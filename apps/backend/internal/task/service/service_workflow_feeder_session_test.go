@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // @covers AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.2

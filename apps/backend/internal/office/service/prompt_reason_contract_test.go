@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	workflowcfg "github.com/kandev/kandev/config/workflows"
-	"github.com/kandev/kandev/internal/workflow/models"
+	workflowcfg "github.com/kdlbs/kandev/apps/backend/config/workflows"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // fallbackPromptPrefix is BuildPrompt's default-branch marker (prompt_builder.go).

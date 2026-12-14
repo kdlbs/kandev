@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/outcomes/recorder"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes/recorder"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func outcomeCount(t *testing.T, p routeParams) int {

@@ -5,7 +5,7 @@ package lifecycle
 import (
 	"os"
 
-	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 )
 
 // CommandBuilder builds agent commands from agent configuration.

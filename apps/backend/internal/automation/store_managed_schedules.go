@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	executoridentity "github.com/kandev/kandev/internal/executors/identity"
+	executoridentity "github.com/kdlbs/kandev/apps/backend/internal/executors/identity"
 	"time"
 
 	"github.com/google/uuid"

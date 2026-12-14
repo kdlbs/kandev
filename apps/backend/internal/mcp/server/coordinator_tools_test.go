@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // TestServerSurfaceCoordinatorToolCatalog pins the coordinator

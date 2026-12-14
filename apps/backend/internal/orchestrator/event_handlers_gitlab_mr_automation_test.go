@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 

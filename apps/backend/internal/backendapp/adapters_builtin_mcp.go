@@ -2,7 +2,7 @@ package backendapp
 
 import (
 	"context"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func (w *orchestratorWrapper) PrepareBuiltinIntent(ctx context.Context, taskID, sessionID, intent string) (context.Context, error) {

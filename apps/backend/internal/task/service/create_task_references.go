@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // ErrTaskReferenceNotFound marks a create rejected because a caller-supplied

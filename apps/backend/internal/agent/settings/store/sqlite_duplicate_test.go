@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // TestDuplicateAgentProfile_RoundTrip verifies the atomic copy path: the copy

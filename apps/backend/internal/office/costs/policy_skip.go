@@ -1,6 +1,6 @@
 package costs
 
-import "github.com/kandev/kandev/internal/office/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 
 // policyValidationIssues is every reason classifyStoredPolicy found to skip
 // a stored policy (AC-OFFICE-BUDGET-002.5/.11/.14). All fields are detected

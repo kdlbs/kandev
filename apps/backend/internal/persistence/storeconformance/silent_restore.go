@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepository "github.com/kandev/kandev/internal/task/repository"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepository "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 type silentRestoreScenarioStore interface {

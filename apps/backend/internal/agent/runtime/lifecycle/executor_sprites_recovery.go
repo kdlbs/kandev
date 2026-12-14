@@ -7,10 +7,10 @@ import (
 
 	spritesapi "github.com/superfly/sprites-go"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentruntime"
-	spritesutil "github.com/kandev/kandev/internal/sprites"
-	"github.com/kandev/kandev/internal/task/models"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	spritesutil "github.com/kdlbs/kandev/apps/backend/internal/sprites"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (r *SpritesExecutor) setSpritesClientFactory(factory func(string) *spritesapi.Client) {

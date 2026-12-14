@@ -8,9 +8,9 @@ import (
 
 	"go.uber.org/zap"
 
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 type dynamicCandidateSnapshotUpdater interface {

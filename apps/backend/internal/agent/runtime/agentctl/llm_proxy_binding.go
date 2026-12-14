@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/gorilla/websocket"
-	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	llmproxytypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 var (

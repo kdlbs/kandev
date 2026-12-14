@@ -8,9 +8,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	"github.com/kandev/kandev/internal/reposync"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 // DefaultPath is the prompt directory used when the configuration omits one.

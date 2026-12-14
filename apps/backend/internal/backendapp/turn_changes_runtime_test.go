@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/changes"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/changes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 	"github.com/stretchr/testify/require"
 )
 

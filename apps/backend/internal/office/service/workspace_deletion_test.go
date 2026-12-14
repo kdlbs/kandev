@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/configsync"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/configsync"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestDeleteWorkspaceStopsTasksDeletesDataAndConfig(t *testing.T) {

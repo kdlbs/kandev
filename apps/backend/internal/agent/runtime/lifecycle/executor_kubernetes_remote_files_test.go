@@ -19,10 +19,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
 )
 
 const (

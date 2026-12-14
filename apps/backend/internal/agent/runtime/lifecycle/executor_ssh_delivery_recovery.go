@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ReconnectDeliveryInstance stages a same-process transport without starting work.

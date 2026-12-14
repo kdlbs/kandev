@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // decodeSidebarTaskColors normalizes each stored entry independently so one

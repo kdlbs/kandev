@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/auth/store"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 const (

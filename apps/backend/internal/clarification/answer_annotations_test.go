@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
 	"github.com/stretchr/testify/require"
 )
 

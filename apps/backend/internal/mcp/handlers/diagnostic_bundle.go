@@ -7,11 +7,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/system/logbundle"
-	userstore "github.com/kandev/kandev/internal/user/store"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/logbundle"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type DiagnosticBundleProvider interface {

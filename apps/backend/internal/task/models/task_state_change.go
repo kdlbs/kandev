@@ -1,6 +1,6 @@
 package models
 
-import v1 "github.com/kandev/kandev/pkg/api/v1"
+import v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 
 // TaskStateWrite describes a guarded task-state mutation. A nil guard is
 // absent; a pointer to an empty workflow-step ID is an explicit empty-step

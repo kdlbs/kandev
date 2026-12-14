@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type authorizationSessionFallback struct{ repository.SessionRepository }

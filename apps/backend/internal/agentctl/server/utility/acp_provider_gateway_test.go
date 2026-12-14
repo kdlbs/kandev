@@ -9,7 +9,7 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/common/acpprovider"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpprovider"
 	"go.uber.org/zap"
 	"strings"
 )

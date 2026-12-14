@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // credentialScan accumulates the outcome of condition 3 over its sources.

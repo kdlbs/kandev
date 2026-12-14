@@ -6,8 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/common/ownershipproof"
-	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ownershipproof"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 )
 
 // ProveOwnership returns one proof per credential currently acceptable to

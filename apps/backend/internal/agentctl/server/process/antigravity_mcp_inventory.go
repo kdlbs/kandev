@@ -4,9 +4,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/antigravityruntime"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/antigravityruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
 )
 
 func scanAntigravityNativeMCPNames(cfg *config.InstanceConfig) ([]string, bool) {

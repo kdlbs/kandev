@@ -10,6 +10,22 @@ import { sdkModule, goEnvironment, startProxy } from "./go-consumer.mjs";
 const run = promisify(execFile);
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
+export const backendModules = [
+  "github.com/kandev/kandev",
+  "github.com/kdlbs/kandev/apps/backend",
+];
+
+export function assertNoBackendModules(graph) {
+  const modules = new Set(
+    graph
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/)[0])
+      .filter(Boolean),
+  );
+  const found = backendModules.find((module) => modules.has(module));
+  if (found) throw new Error(`consumer graph includes backend module ${found}`);
+}
+
 export async function localSDKVersion(sourceRoot) {
   const record = JSON.parse(
     await readFile(join(sourceRoot, "pluginsdk/sdk-release.json"), "utf8"),
@@ -75,13 +91,7 @@ async function exerciseGo(cwd, env, version) {
     });
   await go(["mod", "tidy"]);
   const { stdout: graph } = await go(["list", "-m", "all"]);
-  if (
-    graph
-      .split("\n")
-      .some((line) => line.startsWith("github.com/kandev/kandev "))
-  ) {
-    throw new Error("consumer graph includes backend module");
-  }
+  assertNoBackendModules(graph);
   const { stdout: selected } = await go(["list", "-m", "-json", sdkModule]);
   const module = JSON.parse(selected);
   if (module.Replace || module.Version !== version)

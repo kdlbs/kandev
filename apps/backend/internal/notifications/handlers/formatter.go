@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/common/httpmw"
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/notifications/service"
-	"github.com/kandev/kandev/internal/notifications/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
 )
 
 func (h *Handlers) httpFormatter(c *gin.Context) {

@@ -1,8 +1,8 @@
 package agents
 
 import (
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 // CreateAgentRequest is the request body for creating an agent instance.

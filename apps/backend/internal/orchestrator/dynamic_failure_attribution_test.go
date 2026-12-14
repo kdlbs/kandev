@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // A dynamic route moved from candidate-a to candidate-b, but the candidate-b

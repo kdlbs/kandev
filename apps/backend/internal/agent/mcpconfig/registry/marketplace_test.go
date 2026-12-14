@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 )
 
 func TestMarketplaceLabelsUnsupportedPackagesAndInstallChoices(t *testing.T) {

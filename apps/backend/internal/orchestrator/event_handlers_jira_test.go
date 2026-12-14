@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/jira"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/jira"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // mockJiraService records dedup calls so tests can assert on the

@@ -7,10 +7,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/office/dashboard"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 )
 
 type fakeSeatSetter struct {

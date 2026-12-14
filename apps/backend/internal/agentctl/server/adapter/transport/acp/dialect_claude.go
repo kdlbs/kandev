@@ -3,9 +3,9 @@ package acp
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 const claudePermissionOtherActionType = acpToolCallKindOther

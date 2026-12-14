@@ -9,12 +9,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/coordinator"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // coordinatorSurfaceActions is the execution-time mirror of the coordinator

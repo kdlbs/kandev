@@ -1,8 +1,8 @@
 package automation
 
 import (
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/testutil"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"testing"
 )

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"

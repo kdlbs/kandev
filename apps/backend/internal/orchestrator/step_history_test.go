@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // fakeStepHistoryRecorder captures CreateStepTransition calls for assertion.

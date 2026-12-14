@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 func resumeMetadataForTest(t *testing.T, server *fakeSSHServer, receipt sshlaunch.Receipt) map[string]interface{} {

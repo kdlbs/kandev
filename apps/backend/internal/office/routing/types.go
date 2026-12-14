@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // Tier is a normalized model strength bucket. Workspace and agent

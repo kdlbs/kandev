@@ -10,7 +10,7 @@ import (
 	sprites "github.com/superfly/sprites-go"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 )
 
 // prepareSpritesStateLayout creates the private per-session state root inside

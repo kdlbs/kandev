@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/opencodeplugin"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 func TestOpenCodePluginClaimsRetainConfirmedLaunches(t *testing.T) {

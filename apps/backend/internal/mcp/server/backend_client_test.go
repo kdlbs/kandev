@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcporigin "github.com/kdlbs/kandev/apps/backend/internal/mcp/origin"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"

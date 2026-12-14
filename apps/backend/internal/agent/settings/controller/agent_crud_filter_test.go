@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // TestListAgents_ExcludesWorkspaceScopedProfiles regresses the bug where the

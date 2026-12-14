@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"encoding/json"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // A retained event keeps the child generation that produced it even when a

@@ -8,20 +8,20 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/common/logger"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
-	"github.com/kandev/kandev/internal/office/scheduler"
-	"github.com/kandev/kandev/internal/office/service"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 const (

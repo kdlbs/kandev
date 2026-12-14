@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/office/models"
-	sqliterepo "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 // HandlePostStartFailure is the post-start fallback hook. Called by the

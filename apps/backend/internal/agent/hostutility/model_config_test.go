@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
 	"github.com/stretchr/testify/require"
 )
 

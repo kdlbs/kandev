@@ -12,9 +12,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	promptcfg "github.com/kandev/kandev/config/prompts"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/prompts/models"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
 )
 
 const (

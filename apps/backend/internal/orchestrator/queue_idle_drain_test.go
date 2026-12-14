@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // A message left on an idle session, with no turn end or enqueue to drain it,

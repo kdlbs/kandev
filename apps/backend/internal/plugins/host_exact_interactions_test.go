@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/state"
-	pluginstore "github.com/kandev/kandev/internal/plugins/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
+	pluginstore "github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 	_ "github.com/mattn/go-sqlite3"
 )

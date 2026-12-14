@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/recoveryartifact"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryartifact"
 )
 
 func (r *Repository) RegisterTaskEnvironmentRecoveryArtifacts(

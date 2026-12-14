@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // @covers AC-TASKS-REMOTE-OPTIONS-002.1

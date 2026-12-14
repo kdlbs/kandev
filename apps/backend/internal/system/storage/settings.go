@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 const settingsKey = "storage_maintenance"

@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/uuid"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/models"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // missingCheckoutChildFD is the descriptor slot used by ExtraFiles to pass the pinned target to Git.

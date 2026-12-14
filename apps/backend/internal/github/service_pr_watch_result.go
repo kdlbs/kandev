@@ -12,8 +12,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 )
 
 var errInboxObservationSuperseded = errors.New("PR observation superseded")

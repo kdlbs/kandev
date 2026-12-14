@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/orchestrator"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // fakeConversationTasks is a test double for ConversationTaskManager backed by

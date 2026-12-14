@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // connectMCPStream opens the agent updates WebSocket for a PASSTHROUGH session

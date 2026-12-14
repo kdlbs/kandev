@@ -4,12 +4,12 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
-	"github.com/kandev/kandev/internal/common/opencode"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	llmproxytypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // SurvivalCapabilities lists every named capability this build of agentctl

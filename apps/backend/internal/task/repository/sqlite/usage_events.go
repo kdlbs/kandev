@@ -10,9 +10,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/task/models"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // usageEventTransientBackoffs is AC-32's fixed exponential backoff between

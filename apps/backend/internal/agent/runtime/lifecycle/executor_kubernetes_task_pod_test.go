@@ -2,8 +2,8 @@ package lifecycle
 
 import (
 	"context"
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/task/models"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

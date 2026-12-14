@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
 

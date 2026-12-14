@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // CandidatePair is a (task, repository) pair eligible for evaluation.

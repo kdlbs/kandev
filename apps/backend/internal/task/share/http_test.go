@@ -11,8 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/i18n"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func init() { gin.SetMode(gin.TestMode) }

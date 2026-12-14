@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/prompts/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
 )
 
 type Repository interface {

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestStreamDisconnectDoesNotReplaceCompletedPromptOutcome(t *testing.T) {

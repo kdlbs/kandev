@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 func TestCaptureWorkflowStartPromptAdmission_BackfillsLegacyEntry(t *testing.T) {

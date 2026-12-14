@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	"github.com/kandev/kandev/internal/task/models"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // In-session MCP tool calls arrive over the agent's WebSocket stream, which

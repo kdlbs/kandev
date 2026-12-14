@@ -10,11 +10,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
-	backendmcp "github.com/kandev/kandev/internal/mcp/handlers"
-	"github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	backendmcp "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/require"
 )

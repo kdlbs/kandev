@@ -7,9 +7,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/filelock"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/filelock"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 const managedCommandOutputLimit = 1 << 20

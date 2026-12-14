@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (unsupportedTaskFieldUpdater) UpdateTaskGitHubIssue(context.Context, string, *models.TaskGitHubIssueLink) (*models.Task, error) {

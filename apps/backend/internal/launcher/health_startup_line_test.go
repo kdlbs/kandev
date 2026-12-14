@@ -14,7 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 // TestFormatDurationEstimate covers AC-PLATFORM-STARTUP-PROGRESS-003.10: 60s

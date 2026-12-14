@@ -10,11 +10,11 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // staleApproveWindow is the two-minute rule an approve request uses to decide

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 const backupProbeSchema = "CREATE TABLE snapshot_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)"

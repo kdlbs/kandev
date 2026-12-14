@@ -1,6 +1,6 @@
 package models
 
-import wfmodels "github.com/kandev/kandev/internal/workflow/models"
+import wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 
 // seatRolePools maps a participant role to the agent roles eligible for its
 // seat: approver draws from `ceo`; reviewer

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 // findRepoRoot returns the nearest ancestor of startDir that contains both

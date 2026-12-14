@@ -15,10 +15,10 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/system/storage"
-	"github.com/kandev/kandev/internal/system/storage/gocache"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/gocache"
 )
 
 type managedGoCacheSettingsStub struct {

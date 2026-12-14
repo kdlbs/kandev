@@ -2,7 +2,7 @@ package remoteauth
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 type orgAdmissionContextKey struct{}

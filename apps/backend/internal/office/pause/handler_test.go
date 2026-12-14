@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/pause"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/pause"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
 )
 
 func newPauseTestRouter(t *testing.T, svc *pause.Service, asAgentCaller bool) *gin.Engine {

@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/store"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // Sentinel errors for the external (OIDC/SAML) login path.

@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/webapp"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type transitionDataSource interface {

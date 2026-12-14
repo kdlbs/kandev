@@ -7,8 +7,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // DefaultGateFailureThreshold is the consecutive fail-closed evaluation

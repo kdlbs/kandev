@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
 )
 
 // resultSession is a dial-stdio session whose command has already finished

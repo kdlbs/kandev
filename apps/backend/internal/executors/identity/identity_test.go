@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestExecutorCreatorIdentityPrecedence(t *testing.T) {

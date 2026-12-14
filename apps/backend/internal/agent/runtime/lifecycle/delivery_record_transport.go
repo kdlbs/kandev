@@ -2,8 +2,8 @@ package lifecycle
 
 import (
 	"context"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 func (m *Manager) inspectDeliveryRecordTransport(ctx context.Context, lease *agentctl.RuntimeLease, control *agentctl.ControlClient, instance *agentctl.InstanceInfo, request DeliveryRecordEvidenceRequest) (*DeliveryRecordEvidence, error) {

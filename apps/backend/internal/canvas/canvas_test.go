@@ -15,8 +15,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	plugininstances "github.com/kandev/kandev/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	plugininstances "github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
 )
 
 func openCanvasPool(t *testing.T, path string) *db.Pool {

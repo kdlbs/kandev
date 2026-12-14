@@ -4,7 +4,7 @@ import (
 	"expvar"
 	"strings"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 // loopCounterMapNames lists every office_loop_* expvar.Map counter

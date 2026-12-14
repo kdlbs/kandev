@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
 	"github.com/stretchr/testify/require"
 )
 

@@ -2,8 +2,8 @@ package backendapp
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/orchestrator"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func (w *orchestratorWrapper) PromptTaskWithDeliverySubmissionID(

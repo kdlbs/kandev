@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/agentctl/tracing"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/tracing"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"

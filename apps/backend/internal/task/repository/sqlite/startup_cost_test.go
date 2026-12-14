@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	dbpkg "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence"
+	dbpkg "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
 	"github.com/mattn/go-sqlite3"
 )
 

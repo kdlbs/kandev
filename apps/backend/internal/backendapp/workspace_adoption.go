@@ -2,9 +2,9 @@ package backendapp
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/authn"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
 )
 
 // The host composition owns agent HTTP identity; the task module owns adoption.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // ctxCapturingPublisher is a fake TaskLifecyclePublisher that records the

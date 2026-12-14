@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
-	storagepkg "github.com/kandev/kandev/internal/system/storage"
-	"github.com/kandev/kandev/internal/system/storage/gocache"
-	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
-	"github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
+	storagepkg "github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/gocache"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/tempartifacts"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 type workspaceQuarantineController struct {

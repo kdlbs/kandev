@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/office/agents"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // ServiceIface is the subset of ApprovalService used by the HTTP handlers.

@@ -8,12 +8,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // retainedFixture is a task in Alice's workspace, shared with collaborator

@@ -2,8 +2,8 @@ package lifecycle
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/sshconnections"
-	"github.com/kandev/kandev/internal/sshtransport"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshtransport"
 	"golang.org/x/crypto/ssh"
 	"strconv"
 )

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
 )
 
 // Option is the wire type used by clarification requests.

@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/linear"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/linear"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // linearWatchMetadataKey is the task-metadata key a Linear watcher-created

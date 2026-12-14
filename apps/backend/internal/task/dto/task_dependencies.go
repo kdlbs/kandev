@@ -1,8 +1,8 @@
 package dto
 
 import (
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // TaskDependencyRefDTO is one end of a dependency edge, carrying enough detail

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 // testCopyMoveService builds a service over the user-visible SQLite store with

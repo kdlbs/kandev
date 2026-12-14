@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
 )
 
 func TestListPorts_UnwrapsPortsEnvelopeAndDecodesEveryField(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 func stripCopilotAppGrantSelector(env map[string]string) {

@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // runDeadline bounds a single sync run (AC-OFFICE-CONFIG-SYNC-004.4a). It is

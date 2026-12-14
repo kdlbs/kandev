@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestPreparePromptMCPSkipsTasklessRun(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 var errInboxCursor = errors.New("invalid PR attention cursor")

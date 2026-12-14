@@ -6,10 +6,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
 )
 
 func TestOpenCodeConfigIsStrippedOnlyForProxyLaunches(t *testing.T) {

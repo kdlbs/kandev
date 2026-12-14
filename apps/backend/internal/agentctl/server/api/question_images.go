@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/common/imagepreview"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/imagepreview"
 )
 
 func (s *Server) handleQuestionImage(c *gin.Context) {

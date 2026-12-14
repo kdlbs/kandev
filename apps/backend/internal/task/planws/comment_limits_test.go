@@ -4,8 +4,8 @@ package planws
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/plancomments"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestPlanCommentLimitsAreValidationErrors(t *testing.T) {

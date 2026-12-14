@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // setupTestService builds a Service against an in-memory SQLite DB. Callers

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
 )
 
 func env(values map[string]string) func(string) string {

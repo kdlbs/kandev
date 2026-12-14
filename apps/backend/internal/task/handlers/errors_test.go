@@ -12,12 +12,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/worktree"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // TestErrorsAreClassifiable verifies that the package's error-classification

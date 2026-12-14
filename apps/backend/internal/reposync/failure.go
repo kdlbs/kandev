@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
 )
 
 // GitHubConnectionFailureMessage is the sanitized message for a workspace

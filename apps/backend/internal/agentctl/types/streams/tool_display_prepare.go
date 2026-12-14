@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/deliverylimits"
 )
 
 // toolTruncationSuffix marks a bounded text carrier. It is ordinary text in an

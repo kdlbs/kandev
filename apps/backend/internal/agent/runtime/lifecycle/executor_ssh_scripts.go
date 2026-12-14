@@ -11,8 +11,8 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/scriptengine"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/scriptengine"
 )
 
 const sshPrepareOutputMaxLines = 20

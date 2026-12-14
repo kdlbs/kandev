@@ -3,7 +3,7 @@ package launchwrapper
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // StripControlCredentials removes control-plane credentials from child environments.

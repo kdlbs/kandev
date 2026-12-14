@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func TestCompileStep_CompilesLegacyActionsToTypedActions(t *testing.T) {

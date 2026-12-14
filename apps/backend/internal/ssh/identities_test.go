@@ -15,7 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 // writeKey generates an ed25519 private key at path, optionally encrypted with

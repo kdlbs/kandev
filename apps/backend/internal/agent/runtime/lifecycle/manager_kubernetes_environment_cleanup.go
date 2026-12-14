@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/agent/executor"
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 	"k8s.io/apimachinery/pkg/util/wait"
 )
 

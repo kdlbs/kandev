@@ -9,12 +9,12 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/db"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // @covers AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.4

@@ -7,12 +7,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/auth/httpmw"
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
-	officeprojects "github.com/kandev/kandev/internal/office/projects"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
+	officeprojects "github.com/kdlbs/kandev/apps/backend/internal/office/projects"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
 )
 
 type externalAgentProjectAdapter struct {

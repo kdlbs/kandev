@@ -7,8 +7,8 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
 )
 
 func TestAntigravitySessionAuthentication(t *testing.T) {

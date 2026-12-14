@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func improvementRoutes(t *testing.T, f *improvementFixture) (*gin.Engine, string) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	acpsdk "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // These JSON shapes come from codex-acp 2.2.2's standard-client

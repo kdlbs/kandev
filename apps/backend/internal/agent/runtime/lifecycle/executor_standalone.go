@@ -11,16 +11,16 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/executor"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/executors/policy"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // defaultRecoveryReadTimeout and defaultRecoveryReadRetries are the

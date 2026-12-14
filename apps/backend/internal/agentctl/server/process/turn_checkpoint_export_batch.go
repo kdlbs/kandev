@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 )
 
 const (

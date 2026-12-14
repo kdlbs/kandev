@@ -3,13 +3,13 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (s *Service) stopFailedContinuationRestore(ctx context.Context, taskID, sessionID string, entry *transientRetryEntry) bool {

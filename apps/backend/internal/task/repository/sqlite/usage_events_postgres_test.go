@@ -13,7 +13,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestPostgresCreateTaskUsageEvent_HappyPath_InsertsRowAndIncrementsRollup(t *testing.T) {

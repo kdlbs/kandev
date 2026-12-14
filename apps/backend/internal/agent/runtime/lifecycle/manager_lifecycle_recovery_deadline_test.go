@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // deadlineRecoveringExecutor is a minimal ExecutorBackend that returns a

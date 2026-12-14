@@ -5,7 +5,7 @@ import (
 	"errors"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
 )
 
 func hydrateRetryAutomationEvent(ctx context.Context, evt *automation.AutomationTriggeredEvent, binding automationRunBinding) (*automation.Automation, bool, error) {

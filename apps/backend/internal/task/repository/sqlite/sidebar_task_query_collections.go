@@ -3,7 +3,7 @@ package sqlite
 import (
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 func sidebarStringListSQL(driver string, values []string) (string, []any) {

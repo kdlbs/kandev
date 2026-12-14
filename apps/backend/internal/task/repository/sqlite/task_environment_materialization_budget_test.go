@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
 )
 
 // @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.3

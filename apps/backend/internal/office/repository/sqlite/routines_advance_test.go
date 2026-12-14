@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestAdvanceTriggerWithoutFiring_AdvancesCursor covers the repository half

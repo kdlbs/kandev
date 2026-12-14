@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agent/docker"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // dockerDialStdioCommand is the Docker CLI subcommand that proxies the Engine

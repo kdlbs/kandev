@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/prompts/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
 )
 
 var ErrPromptWriteRejected = errors.New("shared prompt changed; read it again before saving")

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	promptdto "github.com/kandev/kandev/internal/prompts/dto"
-	"github.com/kandev/kandev/internal/prompts/models"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	promptdto "github.com/kdlbs/kandev/apps/backend/internal/prompts/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

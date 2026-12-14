@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func createTestRoutineForLastRun(t *testing.T, repo interface {

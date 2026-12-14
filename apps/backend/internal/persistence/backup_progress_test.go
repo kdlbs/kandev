@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 func newBackupStepContext() (context.Context, *startup.Reporter) {

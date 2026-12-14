@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/inventoryrepair"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/inventoryrepair"
 )
 
 func main() {

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 // RepairManagedRuntimeCache resolves npm's cache in the instance environment

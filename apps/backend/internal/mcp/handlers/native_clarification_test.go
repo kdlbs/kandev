@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/clarification/protocol"
-	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
+	mcporigin "github.com/kdlbs/kandev/apps/backend/internal/mcp/origin"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

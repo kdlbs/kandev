@@ -3,7 +3,7 @@ package dynamic
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // RecordFailureCircuit charges a qualifying classified failure to the shared

@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 )
 
 const vscodeStatusPath = "/api/v1/vscode/status"

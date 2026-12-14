@@ -15,7 +15,7 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 const (

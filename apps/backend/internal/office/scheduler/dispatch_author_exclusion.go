@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // RouteAttemptOutcomeSkippedAuthorProvider records the provider that did the

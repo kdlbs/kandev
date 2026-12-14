@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/common/logger"
-	protocol "github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	protocol "github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 type nativeForkCapability interface {

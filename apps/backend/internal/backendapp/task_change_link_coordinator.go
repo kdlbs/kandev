@@ -7,13 +7,13 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
-	mcp "github.com/kandev/kandev/internal/mcp/handlers"
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	mcp "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 	"go.uber.org/zap"
 )
 

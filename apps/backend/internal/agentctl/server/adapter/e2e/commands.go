@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 )
 
 // acpCommand derives the standalone ACP launch command for an agent from its

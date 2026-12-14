@@ -10,11 +10,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/common/opencode"
-	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
 )
 
 const openCodeCredentialMethodID = "agent:opencode-acp:files:0"

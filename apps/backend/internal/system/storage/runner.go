@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
 )
 
 type RunStore interface {

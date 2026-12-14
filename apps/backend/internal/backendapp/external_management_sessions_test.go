@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/clarification"
-	"github.com/kandev/kandev/internal/externalagent/sessions"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/sessions"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zaptest/observer"
 )

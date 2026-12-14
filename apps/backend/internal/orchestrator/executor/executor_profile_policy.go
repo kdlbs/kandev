@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/executors/authmode"
-	"github.com/kandev/kandev/internal/executors/launchclass"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/launchclass"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // defaultAgentAuthMode applies the AC-002.3 default matrix when no profile

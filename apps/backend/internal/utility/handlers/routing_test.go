@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/utility/controller"
-	"github.com/kandev/kandev/internal/utility/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/service"
 )
 
 type profilePromptCall struct {

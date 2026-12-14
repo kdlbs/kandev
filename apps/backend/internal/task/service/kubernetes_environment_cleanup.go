@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 	"strings"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (s *Service) teardownKubernetesEnvironment(ctx context.Context, env *models.TaskEnvironment) error {

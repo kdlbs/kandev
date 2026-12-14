@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func seatEventsStep(id, name string) *models.WorkflowStep {

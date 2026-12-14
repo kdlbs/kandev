@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 	"github.com/stretchr/testify/require"
 )
 

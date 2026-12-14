@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // TestDiscoverAgentsEndpointInvalidatesCacheAndBroadcasts asserts the scan

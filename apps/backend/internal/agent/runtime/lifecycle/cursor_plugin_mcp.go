@@ -16,12 +16,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 var cursorProjectMCPMutex sync.Mutex

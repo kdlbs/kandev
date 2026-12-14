@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func TestActivityEntry_CreateAndList(t *testing.T) {

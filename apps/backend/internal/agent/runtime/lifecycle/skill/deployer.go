@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/logger"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // MetadataKeySkillManifestJSON mirrors lifecycle.MetadataKeySkillManifestJSON

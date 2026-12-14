@@ -1,6 +1,6 @@
 package watcher
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // withDeliveryStorageCause projects validated terminal storage evidence into
 // the existing bounded cause list. It never classifies the error message.

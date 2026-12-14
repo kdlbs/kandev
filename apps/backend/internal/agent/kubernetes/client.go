@@ -9,7 +9,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 const kubernetesUserAgent = "kandev-kubernetes-executor"

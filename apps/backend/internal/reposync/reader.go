@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
 )
 
 // GitHubClientProvider exposes workspace-routed GitHub repository reads.

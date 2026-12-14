@@ -14,12 +14,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepository "github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepository "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 type WorkspaceSourceKind string

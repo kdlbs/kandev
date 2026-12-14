@@ -3,10 +3,10 @@ package executor
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/worktree"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

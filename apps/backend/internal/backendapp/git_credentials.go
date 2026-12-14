@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/repoclone"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

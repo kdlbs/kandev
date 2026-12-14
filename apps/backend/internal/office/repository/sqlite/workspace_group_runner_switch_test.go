@@ -9,12 +9,12 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	dbutil "github.com/kandev/kandev/internal/db"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskrepoerrors "github.com/kandev/kandev/internal/task/repository/repoerrors"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepoerrors "github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // newRunnerSwitchGroupTestRepos opens one shared writer/reader pair — the

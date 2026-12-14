@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // @covers AC-OFFICE-AUTOMATIONS-PR-FOLLOW-UP-004.10

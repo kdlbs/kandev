@@ -8,7 +8,7 @@ package sqlite
 import (
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // Repository provides SQLite-based runs queue storage. It holds

@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
-	officeenginedispatcher "github.com/kandev/kandev/internal/office/engine_dispatcher"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	officeenginedispatcher "github.com/kdlbs/kandev/apps/backend/internal/office/engine_dispatcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // spyDecisionDispatcher satisfies shared.WorkflowEngineDispatcher plus the

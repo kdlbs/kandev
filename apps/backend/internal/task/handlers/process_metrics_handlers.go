@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	agentctlmetrics "github.com/kandev/kandev/internal/system/metrics"
+	agentctlmetrics "github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 )
 
 const agentctlNotReadyError = "agentctl not ready"

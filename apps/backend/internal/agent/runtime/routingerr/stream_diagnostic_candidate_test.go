@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/replayfixtures"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/replayfixtures"
 )
 
 func TestStreamDiagnosticCandidateMatchesFullClassification(t *testing.T) {

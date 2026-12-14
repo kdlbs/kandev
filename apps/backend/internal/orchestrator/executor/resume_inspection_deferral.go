@@ -3,7 +3,7 @@ package executor
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 type safeResumeInspectionDeferralError struct {

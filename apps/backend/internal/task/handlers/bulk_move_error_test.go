@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/completion"
-	"github.com/kandev/kandev/internal/task/service"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 type bulkMoveHTTPRefusalPolicy struct{}

@@ -11,12 +11,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agentruntime"
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/processidentity"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func testSSHLaunchOwner() sshlaunch.Owner {

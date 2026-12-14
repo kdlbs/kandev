@@ -8,7 +8,7 @@ import (
 	"hash/fnv"
 	"maps"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

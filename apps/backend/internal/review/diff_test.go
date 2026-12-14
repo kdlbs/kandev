@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/utility/hash"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/hash"
 )
 
 type fakeChangeSource struct {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func injectInstanceBuiltinMCP(cfg *InstanceConfig) ([]McpServerConfig, error) {

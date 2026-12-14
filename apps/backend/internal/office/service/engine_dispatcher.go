@@ -1,7 +1,7 @@
 package service
 
 import (
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // SetWorkflowEngineDispatcher wires a dispatcher onto the office service.

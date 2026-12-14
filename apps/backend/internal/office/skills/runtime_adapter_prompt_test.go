@@ -9,13 +9,13 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	runtimeskill "github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/office/models"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
+	runtimeskill "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
 )
 
 const (

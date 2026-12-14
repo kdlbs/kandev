@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 // evaluatePRRepo lists one repository's open PRs once and evaluates every

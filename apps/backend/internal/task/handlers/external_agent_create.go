@@ -11,13 +11,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskrepository "github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepository "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 const externalMaxBodyBytes = 1 << 20

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // TestCheckSessionMRRedirectsToWorkspaceGroupOwner covers Review Round 3's F-B

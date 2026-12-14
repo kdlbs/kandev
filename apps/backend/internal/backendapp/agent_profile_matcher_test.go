@@ -15,10 +15,10 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/common/logger"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 )
 
 // newMatcherTestRepos opens an isolated SQLite-backed agent settings store for

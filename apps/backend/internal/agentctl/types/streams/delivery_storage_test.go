@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 func int64Pointer(value int64) *int64 { return &value }

@@ -5,9 +5,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	commonopencodeplugin "github.com/kandev/kandev/internal/common/opencodeplugin"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	commonopencodeplugin "github.com/kdlbs/kandev/apps/backend/internal/common/opencodeplugin"
 )
 
 func TestOpenCodePluginRuntimeEligibility(t *testing.T) {

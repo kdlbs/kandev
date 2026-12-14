@@ -15,14 +15,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/orchestrator"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/task/repository/completion"
-	"github.com/kandev/kandev/internal/task/service"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // recordingOrchestrator is a non-nil OrchestratorStarter that records

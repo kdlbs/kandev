@@ -5,7 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 // A single coverage aggregate and its cursor bound the resolver's memory and each transaction's source reads.

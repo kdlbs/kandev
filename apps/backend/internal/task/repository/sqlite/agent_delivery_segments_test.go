@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 

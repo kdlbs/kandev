@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 func TestMCPServerDefinitionRoundTrip(t *testing.T) {

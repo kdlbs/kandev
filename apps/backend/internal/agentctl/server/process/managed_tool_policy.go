@@ -3,10 +3,10 @@ package process
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 const managedMCPHTTPTransport = "http"

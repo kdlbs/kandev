@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 func TestBrokerRefreshMetricsClosedLabels(t *testing.T) {

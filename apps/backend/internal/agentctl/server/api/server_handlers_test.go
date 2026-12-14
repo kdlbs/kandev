@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func serverGet(t *testing.T, srv *Server, path string) *httptest.ResponseRecorder {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 // approvalLedger returns the ledger wired by SetPluginsDir. Callers handle a

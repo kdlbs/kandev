@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestSQLiteStore_CreateWorktreePlacementOnPostgres(t *testing.T) {

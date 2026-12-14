@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // counterHasLabel reports whether the named expvar.Map has an entry whose

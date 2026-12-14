@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/plancomments"
-	"github.com/kandev/kandev/internal/testutil"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

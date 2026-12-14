@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 // stubReviewResolver is a minimal RepositoryResolver that always resolves to a

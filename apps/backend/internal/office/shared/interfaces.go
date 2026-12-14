@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // ErrEngineNoSession is returned by WorkflowEngineDispatcher when a task has

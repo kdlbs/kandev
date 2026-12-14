@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 // @covers AC-PLATFORM-STARTUP-PROGRESS-003.14

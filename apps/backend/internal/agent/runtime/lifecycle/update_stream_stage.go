@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // streamProjectionProgress tracks the durable projection queue for one

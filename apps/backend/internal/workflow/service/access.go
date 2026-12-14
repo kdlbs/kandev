@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // Per-user scoping for the workflow-step surface (opt-in authentication).

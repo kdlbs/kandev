@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"testing"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/webapp"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 // bootRepositorySetsPayload drives /api/v1/app-state for one route and returns

@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func openNotificationTestDB(t *testing.T) *sqlx.DB {

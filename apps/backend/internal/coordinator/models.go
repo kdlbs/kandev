@@ -8,7 +8,7 @@ package coordinator
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/mcpcontract"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/mcpcontract"
 )
 
 // ActionProposeTask is the MCP action name the copilot's propose_task_kandev

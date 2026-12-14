@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/sentry"
+	"github.com/kdlbs/kandev/apps/backend/internal/sentry"
 )
 
 type fakeSentryService struct {

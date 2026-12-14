@@ -16,10 +16,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/testutil"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func TestCheckoutCredentialEnvironmentRealGitPath(t *testing.T) {

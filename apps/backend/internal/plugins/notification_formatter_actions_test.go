@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/notifications/models"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar/pkgtartest"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )

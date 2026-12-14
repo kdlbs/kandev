@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 // TestAttachWorkspaceStreamSubscriber_ReplaysAcceptedSnapshot verifies that a

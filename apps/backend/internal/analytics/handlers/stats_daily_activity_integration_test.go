@@ -13,11 +13,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/analytics/dto"
-	analyticsqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/dto"
+	analyticsqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 type dailyActivityFixture struct {

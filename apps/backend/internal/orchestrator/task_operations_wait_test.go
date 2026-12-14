@@ -7,8 +7,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // deadlineRecordingRepo wraps the real session store and captures whether the

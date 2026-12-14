@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestComputeCatchUp_HappyPath: NextRunAt == now, no backlog — expect

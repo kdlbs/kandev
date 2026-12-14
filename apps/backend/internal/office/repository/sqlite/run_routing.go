@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/office/models"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // likeEscaper escapes SQLite LIKE metacharacters so a caller-supplied

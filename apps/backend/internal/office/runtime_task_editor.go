@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	rt "github.com/kandev/kandev/internal/office/runtime"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	rt "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type taskWriter interface {

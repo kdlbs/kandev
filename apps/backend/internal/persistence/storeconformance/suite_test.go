@@ -3,8 +3,8 @@ package storeconformance
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 func TestStoreCatalogCompleteness(t *testing.T) {

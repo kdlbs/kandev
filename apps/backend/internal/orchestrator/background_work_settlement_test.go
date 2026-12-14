@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/task/models"
+	agentapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type settlingBackgroundWorkObserver struct {

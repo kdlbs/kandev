@@ -3,12 +3,12 @@ package controller
 import (
 	"context"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/utility/dto"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/service"
-	"github.com/kandev/kandev/internal/utility/template"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 // Controller handles utility agent operations.

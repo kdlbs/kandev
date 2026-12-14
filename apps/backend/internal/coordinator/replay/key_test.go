@@ -3,7 +3,7 @@ package replay
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/coordinator/replay/stub"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay/stub"
 )
 
 func TestKey(t *testing.T) {

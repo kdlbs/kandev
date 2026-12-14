@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/kandev/kandev/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
 	"net/http"
 	"net/http/httptest"
 	"net/url"

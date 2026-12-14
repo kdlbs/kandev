@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/gin-gonic/gin"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/mark3labs/mcp-go/server"
 )
 

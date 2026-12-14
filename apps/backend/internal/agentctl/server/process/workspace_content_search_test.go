@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
 )
 
 func TestWorkspaceTrackerSearchContentRanksContiguousMatchAndUsesUTF16Ranges(t *testing.T) {

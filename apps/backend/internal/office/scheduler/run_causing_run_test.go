@@ -10,13 +10,13 @@ import (
 	"context"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/models"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 
-	"github.com/kandev/kandev/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
 )
 
 func findRunByAgent(t *testing.T, repo interface {

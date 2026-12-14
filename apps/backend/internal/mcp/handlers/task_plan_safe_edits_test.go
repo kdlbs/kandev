@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type mcpPlanEventRecorder struct {

@@ -3,9 +3,9 @@ package controller
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	"github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 	"github.com/stretchr/testify/require"
 )
 

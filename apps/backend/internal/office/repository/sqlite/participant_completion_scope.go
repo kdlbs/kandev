@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"github.com/jmoiron/sqlx"
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 type participantTaskScope struct{ workspace, workflow, step string }

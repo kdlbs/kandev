@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // TestDispatcher_RecordDecision_ResolvesActiveSessionAndForwards covers the

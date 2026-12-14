@@ -1,6 +1,6 @@
 package acp
 
-import "github.com/kandev/kandev/internal/agentctl/types/streams"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 
 func (a *Adapter) beginContinuationPermission(turn *promptTurnState, sessionID, toolCallID string, options []PermissionOption) func(*PermissionResponse, error) {
 	a.mu.RLock()

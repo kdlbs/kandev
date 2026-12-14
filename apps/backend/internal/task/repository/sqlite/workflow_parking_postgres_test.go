@@ -8,11 +8,11 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/testutil"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowrepository "github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowrepository "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // TestPostgresWorkflowParking runs the same stamped metadata contract against

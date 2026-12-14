@@ -8,12 +8,12 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/pkg/agent"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func modelFailureConsumerClient(t *testing.T, kind string) (*agentctl.Client, *mockAgentServer) {

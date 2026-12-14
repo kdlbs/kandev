@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 func TestBuiltinMCPInstanceInvalidIDDoesNotAllocatePort(t *testing.T) {

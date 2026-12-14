@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // TestMapUserSettingsStateIncludesArchiveConfirmation verifies boot state carries the archive confirmation flag.

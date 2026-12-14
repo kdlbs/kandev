@@ -8,10 +8,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // With phase 3 effective but create_task still requiring approval, the propose

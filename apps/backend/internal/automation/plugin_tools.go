@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/mcp/plugintools"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
 )
 
 const maxAutomationPluginGroups = 16

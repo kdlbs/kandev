@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // FindHistoryContinuationSnapshot binds an authorized snapshot to the committed

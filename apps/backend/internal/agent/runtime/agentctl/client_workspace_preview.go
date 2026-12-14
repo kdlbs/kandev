@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 const MaxWorkspacePreviewContentBytes = agentctltypes.MaxWorkspacePreviewContentBytes

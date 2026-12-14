@@ -11,8 +11,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/backendapp/ownershiplock"
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp/ownershiplock"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 const (

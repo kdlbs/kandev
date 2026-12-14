@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,12 +13,12 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/task/archivecascade"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/archivecascade"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	managed "github.com/kdlbs/kandev/apps/backend/internal/task/repository/managedconversation"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 const (

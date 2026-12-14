@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 func newTestCustomACPAgent() *CustomACPAgent {

@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepository "github.com/kandev/kandev/internal/task/repository"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepository "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // failingActiveTurnRepo forces the non-creating active-turn lookup to fail so

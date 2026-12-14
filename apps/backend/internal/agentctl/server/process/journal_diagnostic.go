@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 // logDeliveryJournalOpenFailure emits one bounded diagnostic at the

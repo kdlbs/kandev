@@ -3,8 +3,8 @@ package backendapp
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/task/conversationsearch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/conversationsearch"
 )
 
 func startConversationSearch(ctx context.Context, repository any, log *logger.Logger, register func(func() error)) {

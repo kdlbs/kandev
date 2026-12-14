@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 

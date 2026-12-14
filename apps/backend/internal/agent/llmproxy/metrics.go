@@ -6,7 +6,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 var metricProviders = []llmproxy.Provider{

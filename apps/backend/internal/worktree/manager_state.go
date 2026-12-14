@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/gitref"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitref"
 	"go.uber.org/zap"
 )
 

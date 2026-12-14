@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
 	"sync"
 )
 

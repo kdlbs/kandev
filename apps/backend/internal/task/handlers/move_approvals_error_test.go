@@ -13,16 +13,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	officecompletionpolicy "github.com/kandev/kandev/internal/office/completionpolicy"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/completion"
-	"github.com/kandev/kandev/internal/task/service"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	officecompletionpolicy "github.com/kdlbs/kandev/apps/backend/internal/office/completionpolicy"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // @covers AC-OFFICE-HUMAN-DONE-002.1

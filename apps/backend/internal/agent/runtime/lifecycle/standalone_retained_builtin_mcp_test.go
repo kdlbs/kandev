@@ -9,16 +9,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	instancepkg "github.com/kandev/kandev/internal/agentctl/server/instance"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/common/logger"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	instancepkg "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/instance"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // retainedBuiltinAdoptionBackend models the standalone executor returning the

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
-	officemodels "github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func TestCreateOfficeProfileNormalizesNativeErrors(t *testing.T) {

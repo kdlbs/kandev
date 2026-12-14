@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/delivery"
 )
 
 func at(minutesFromEpoch int) time.Time {

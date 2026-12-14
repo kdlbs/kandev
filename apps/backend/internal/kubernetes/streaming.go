@@ -22,7 +22,7 @@ import (
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/tools/remotecommand"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 func probeStreamingTransport(

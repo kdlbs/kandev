@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/system/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/maintenance"
 )
 
 // Vacuum runs VACUUM via a tracked job and returns the job ID. The job

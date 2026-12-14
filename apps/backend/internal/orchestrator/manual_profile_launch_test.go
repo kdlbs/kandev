@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestLaunchSessionExplicitProfilePrecedence(t *testing.T) {

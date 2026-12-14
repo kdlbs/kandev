@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 const errWorkspaceOwnershipMarkerConflict = "workspace ownership marker conflicts with requested task root"

@@ -6,15 +6,15 @@ import (
 	"errors"
 	"fmt"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/pause"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/pause"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // Concurrency policy values stored on office_routines.concurrency_policy.

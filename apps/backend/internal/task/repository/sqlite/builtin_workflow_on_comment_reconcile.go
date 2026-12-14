@@ -7,8 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
-	workflowcfg "github.com/kandev/kandev/config/workflows"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowcfg "github.com/kdlbs/kandev/apps/backend/config/workflows"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // maxOnCommentReconcileAttempts bounds the read-modify-write retry loop in

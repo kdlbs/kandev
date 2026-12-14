@@ -9,15 +9,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/httpmw"
-	"github.com/kandev/kandev/internal/common/config"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
-	officeprojects "github.com/kandev/kandev/internal/office/projects"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
-	"github.com/kandev/kandev/internal/task/service"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	officeprojects "github.com/kdlbs/kandev/apps/backend/internal/office/projects"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func TestOfficePATAuthentication(t *testing.T) {

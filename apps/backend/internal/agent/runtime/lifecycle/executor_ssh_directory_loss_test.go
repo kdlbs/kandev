@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // testSSHLaunchReceiptForServer builds a receipt whose target binding is the

@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/ledger"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/ledger"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestCoordinatorMalformedJSONUsesStableClientError(t *testing.T) {

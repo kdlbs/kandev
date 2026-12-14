@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/httpmw"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestReorderProfilesEndpointSavesAndBroadcastsChangedOrder(t *testing.T) {

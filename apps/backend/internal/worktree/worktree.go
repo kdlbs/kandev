@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // SyncProgressStatus represents the status of a base-branch sync progress event.

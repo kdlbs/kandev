@@ -8,7 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/usagehistory"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
 )
 
 // The ledger's task and event identity select the accounting copy. Ownership

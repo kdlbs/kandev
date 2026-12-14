@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // CommandContext creates a Git initialization command for platforms without inherited fd support.

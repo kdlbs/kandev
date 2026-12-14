@@ -8,11 +8,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	workflowctrl "github.com/kandev/kandev/internal/workflow/controller"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	workflowctrl "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // The workflow-step guards deny by returning the one not-found error the

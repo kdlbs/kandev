@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
 )
 
 func TestManualRunnerIgnoresQuietPeriodWithoutActiveTaskWork(t *testing.T) {

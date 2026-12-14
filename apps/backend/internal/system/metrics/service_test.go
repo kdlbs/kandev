@@ -9,9 +9,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestServiceSubscribeLifecycle(t *testing.T) {

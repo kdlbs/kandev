@@ -3,7 +3,7 @@ package backendapp
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/changes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/changes"
 )
 
 type runtimeTurnChangeOperationGuard struct {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 // Per-user scoping for dispatched WS RPC actions.

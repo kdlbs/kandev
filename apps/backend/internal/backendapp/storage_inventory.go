@@ -9,13 +9,13 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	storagepkg "github.com/kandev/kandev/internal/system/storage"
-	"github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/retention"
-	"github.com/kandev/kandev/internal/worktree"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	storagepkg "github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type storageInventory struct {

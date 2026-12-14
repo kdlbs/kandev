@@ -3,7 +3,7 @@ package models
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // SessionNotice is the committed presentation of one session advisory.

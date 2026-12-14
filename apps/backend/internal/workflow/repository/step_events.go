@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // StepEventsUpdate replaces one step's events, provided the step still has the

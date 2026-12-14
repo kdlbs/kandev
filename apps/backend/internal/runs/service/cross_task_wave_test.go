@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 type engineRunsServiceAdapter struct {

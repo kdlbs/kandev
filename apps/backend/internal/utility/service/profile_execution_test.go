@@ -9,11 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	settings "github.com/kandev/kandev/internal/agent/settings/models"
-	utility "github.com/kandev/kandev/internal/agentctl/server/utility"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	settings "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	utility "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
 )
 
 type promptRouteResolver struct {

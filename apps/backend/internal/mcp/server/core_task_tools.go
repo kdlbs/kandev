@@ -1,7 +1,7 @@
 package mcp
 
 import (
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 

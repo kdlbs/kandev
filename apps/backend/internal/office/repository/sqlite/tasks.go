@@ -11,10 +11,10 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // ErrTaskNotFound is returned (wrapped) by repository task lookups when the

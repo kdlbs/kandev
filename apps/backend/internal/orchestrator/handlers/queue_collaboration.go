@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/authz"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type queueActionAuthorizer interface {

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	runtimekind "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	runtimekind "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // A dynamic session whose launch failed keeps its route claim "starting" with

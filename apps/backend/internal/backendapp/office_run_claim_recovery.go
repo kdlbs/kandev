@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	officeservice "github.com/kandev/kandev/internal/office/service"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	officeservice "github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type runClaimTaskSessionReader interface {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/modelcatalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/modelcatalog"
 )
 
 func devinChoiceNode(value, label string) modelcatalog.Node {

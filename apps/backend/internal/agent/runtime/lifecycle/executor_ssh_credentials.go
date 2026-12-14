@@ -16,8 +16,8 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // uploadCredentials reads the remote_credentials metadata, runs env-credential

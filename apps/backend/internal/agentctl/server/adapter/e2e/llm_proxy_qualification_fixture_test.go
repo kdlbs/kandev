@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	llmproxyserver "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 // qualificationFixture is the trusted TLS upstream for the real-CLI proxy

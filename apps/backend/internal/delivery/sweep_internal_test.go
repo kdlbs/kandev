@@ -11,9 +11,9 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	dbutil "github.com/kandev/kandev/internal/db"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 // newInternalTestRepo is a package-internal twin of the external test

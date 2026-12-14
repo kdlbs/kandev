@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
 )
 
 // recordSuccessRun writes the task_created row: this is the "the run really

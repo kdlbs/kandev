@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 // gitUntrackedFilesArgs is the shared query for eligible untracked paths.

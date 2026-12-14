@@ -7,8 +7,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
 )
 
 // preOutcomeGithubTaskPRsDDL is a snapshot of the github_task_prs DDL as it

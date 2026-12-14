@@ -9,8 +9,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	dbutil "github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // Store owns the telemetry_activations table: creating it, activating

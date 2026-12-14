@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/orchestrator"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 )
 
 func TestResolverRouteActionMapsOnlyAutomaticTryNext(t *testing.T) {

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

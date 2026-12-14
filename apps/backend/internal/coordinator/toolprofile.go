@@ -1,8 +1,8 @@
 package coordinator
 
 import (
-	"github.com/kandev/kandev/internal/coordinator/mcpcontract"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/mcpcontract"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // activityTool is the phase-2 read tool over the coordinator's own activity.

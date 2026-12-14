@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/plugins/state"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

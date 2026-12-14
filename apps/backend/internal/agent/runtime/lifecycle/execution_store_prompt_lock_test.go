@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestWithPromptLifecycleLockRejectsRemovedOrReplacedExecution(t *testing.T) {

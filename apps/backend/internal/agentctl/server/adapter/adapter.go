@@ -13,12 +13,12 @@ import (
 	"io"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/common/acpprovider"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpprovider"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // Re-export permission types from the shared types package for convenience.

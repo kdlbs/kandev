@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // tryHealWorkflowStepEvents performs the shared read-modify-write operation

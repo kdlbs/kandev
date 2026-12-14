@@ -3,8 +3,8 @@ package plugins
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 // webhookAccess assigns access declarations to a test record's webhooks.

@@ -11,10 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/executors/policy"
-	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
 )
 
 const executorPolicyPath = "/api/v1/instance/executor-policy"

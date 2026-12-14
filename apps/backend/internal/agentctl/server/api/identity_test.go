@@ -8,12 +8,12 @@ import (
 	"slices"
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/instance"
-	"github.com/kandev/kandev/internal/common/logger"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/instance"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // TestHandleIdentityIsReachableWithoutAuthAndReportsIdentityAndCapabilities

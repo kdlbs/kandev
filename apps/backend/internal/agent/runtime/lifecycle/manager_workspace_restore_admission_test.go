@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
-	"github.com/kandev/kandev/pkg/api/v1"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestWorkspaceRestoreTerminalAdmission(t *testing.T) {

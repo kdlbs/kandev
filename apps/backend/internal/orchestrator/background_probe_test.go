@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 // TestProbeBackgroundWorkloads_AuthorizedCallReachesExecutor pins the happy

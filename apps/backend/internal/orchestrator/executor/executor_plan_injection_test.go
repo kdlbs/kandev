@@ -9,10 +9,10 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/agent/planinjection"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/sysprompt"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/planinjection"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // newTestExecutorWithObservedLogger is newTestExecutor plus an in-memory log

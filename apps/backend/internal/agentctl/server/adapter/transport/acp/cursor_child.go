@@ -7,8 +7,8 @@ import (
 
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/google/uuid"
-	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	acpclient "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/acp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 type cursorSessionClient struct {

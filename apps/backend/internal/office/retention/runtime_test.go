@@ -6,9 +6,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 func newTestRuntime(t *testing.T) *Runtime {

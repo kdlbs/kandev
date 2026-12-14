@@ -1,7 +1,7 @@
 package acp
 
 import (
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // EnrichFrame carries ACP-first tool-call fields passed into agent enrichers.

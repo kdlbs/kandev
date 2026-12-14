@@ -3,7 +3,7 @@ package reachability
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ProbeResult is what ProbeAndWait returns: the durable record when available,

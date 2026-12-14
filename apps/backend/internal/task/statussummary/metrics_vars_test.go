@@ -5,8 +5,8 @@ import (
 	"expvar"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 )
 
 func TestStatusSummaryOperationalMetricsPublished(t *testing.T) {

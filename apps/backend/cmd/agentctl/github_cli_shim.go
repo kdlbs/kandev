@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 const envGitHubCLIShimDir = githubauth.CredentialCLIShimDirEnv

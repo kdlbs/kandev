@@ -12,13 +12,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/executors/authmode"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (r *KubernetesExecutor) RecoverInstancesDetailed(

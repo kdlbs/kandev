@@ -1,6 +1,6 @@
 package dto
 
-import "github.com/kandev/kandev/internal/task/statussummary"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 
 // EnrichTaskStatusSummary carries a summary or an explicit invalidation. A
 // missing map entry remains ordinary omission for partial-response safety.

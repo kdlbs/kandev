@@ -8,15 +8,15 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	workflowcfg "github.com/kandev/kandev/config/workflows"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	workflowrepository "github.com/kandev/kandev/internal/workflow/repository"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	workflowcfg "github.com/kdlbs/kandev/apps/backend/config/workflows"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowrepository "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 )
 
 func loadPreviousImprovePrompts(t *testing.T) map[string]string {

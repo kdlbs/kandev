@@ -17,10 +17,10 @@ import (
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
 )
 
 var kubernetesSafePathComponent = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)

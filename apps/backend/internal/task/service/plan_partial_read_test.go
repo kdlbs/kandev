@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/contract"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/contract"
 	"github.com/stretchr/testify/require"
 )
 

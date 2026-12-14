@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/scriptengine"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/scriptengine"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestKandevBranchCheckoutPostlude_HasInvariantSteps asserts the kandev-

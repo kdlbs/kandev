@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/plugins/state"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

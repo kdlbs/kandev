@@ -20,7 +20,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // configSecretMask is the placeholder returned in place of a secret config

@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestRemoteRecoverySettlesRetainedTerminalOutcome(t *testing.T) {

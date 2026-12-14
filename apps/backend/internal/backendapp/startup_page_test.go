@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 func int64Ptr(v int64) *int64 { return &v }

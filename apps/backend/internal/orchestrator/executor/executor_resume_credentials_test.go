@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

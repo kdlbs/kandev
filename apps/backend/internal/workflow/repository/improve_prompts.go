@@ -12,9 +12,9 @@ import (
 
 	"go.uber.org/zap"
 
-	workflowcfg "github.com/kandev/kandev/config/workflows"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/workflow/models"
+	workflowcfg "github.com/kdlbs/kandev/apps/backend/config/workflows"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 //go:embed testdata/improve-kandev-before-lifecycle.yml

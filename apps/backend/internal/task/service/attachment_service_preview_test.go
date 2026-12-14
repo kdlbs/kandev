@@ -10,7 +10,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/previewfeedback"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/previewfeedback"
 )
 
 func encodePreviewPNG(t *testing.T, bounds image.Rectangle) []byte {

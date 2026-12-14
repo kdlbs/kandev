@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/models"
+	analyticssqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestUsageHistoryTaskDeleteBackfillsLegacyAndDetachesLinks(t *testing.T) {

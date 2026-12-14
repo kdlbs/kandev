@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // TestRunGitCmd_SaturatedThrottleBlocks verifies that runGitCmd routes

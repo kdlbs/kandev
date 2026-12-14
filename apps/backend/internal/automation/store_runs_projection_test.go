@@ -8,8 +8,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 // TestListRuns_ReturnsRepositoryAndDedupReason_WithTasksTablePresent guards

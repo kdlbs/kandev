@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/npmresolution"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/npmresolution"
 )
 
 const maxNpxPackageManifestBytes = 64 << 10

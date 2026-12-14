@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // AuthorizeTaskWorkspaceScope verifies that a task still belongs to the

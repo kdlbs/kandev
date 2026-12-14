@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // ReservedDecisionSkillSlug is launch-scoped. It is admitted only through

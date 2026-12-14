@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/system/sessioncapacity"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/sessioncapacity"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type fakeGradedExecutionLister struct {

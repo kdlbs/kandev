@@ -4,8 +4,8 @@ import (
 	"errors"
 
 	acpsdk "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // ProjectSessionOperationFailure projects only the ACP authentication error

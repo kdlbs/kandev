@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 // childSection returns just the child list section of a children-completed

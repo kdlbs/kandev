@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ExecutorProfileReader loads session state, task-cleanup admission, and the

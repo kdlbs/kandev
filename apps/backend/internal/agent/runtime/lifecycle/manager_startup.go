@@ -11,17 +11,17 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/common/appctx"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/executors/authmode"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/appctx"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const defaultRemoteContributionPreflightTimeout = 2 * time.Minute

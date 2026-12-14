@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 func TestAntigravityUtilityRequiresCLIHelperCapability(t *testing.T) {

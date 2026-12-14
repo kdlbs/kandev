@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestIsPRWatchUniqueViolation_PostgresConstraint(t *testing.T) {

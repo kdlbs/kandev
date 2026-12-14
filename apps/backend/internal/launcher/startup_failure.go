@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 const startupTroubleshootingURL = "https://github.com/kdlbs/kandev/blob/main/docs/public/cli.md#startup-health-check-times-out"

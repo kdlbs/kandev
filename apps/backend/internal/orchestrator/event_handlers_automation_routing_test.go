@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 	"github.com/stretchr/testify/require"
 )
 

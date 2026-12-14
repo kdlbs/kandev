@@ -6,12 +6,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/utility/dto"
-	"github.com/kandev/kandev/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
 )
 
 // executePrompt POSTs to /utility/execute and decodes the response.

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // recordingTaskLifecyclePublisher is a fake dashboard.TaskLifecyclePublisher

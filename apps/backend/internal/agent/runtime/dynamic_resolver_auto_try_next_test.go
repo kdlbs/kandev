@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 func newAutoTryNextResolver(t *testing.T) (*ProfileExecutionResolver, int64) {

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events"
-	orchmodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type failingTaskDependencyCleaner struct {

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func TestStartupRecoveryPass_RecoversStaleRowAndCreatesTask(t *testing.T) {

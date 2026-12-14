@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/securityutil"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 var ErrInvalidRemoteContributionURL = errors.New("invalid GitHub pull request URL")

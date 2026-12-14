@@ -12,9 +12,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/remoteconfig"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // selectedPortableConfigBundleIDs decodes the executor-profile value without

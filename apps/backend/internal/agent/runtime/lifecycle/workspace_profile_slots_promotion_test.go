@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {

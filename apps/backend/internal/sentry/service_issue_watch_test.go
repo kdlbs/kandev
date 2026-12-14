@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/integrations/optional"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/optional"
 )
 
 // withSearchResults returns a fakeClient that always returns the given issues

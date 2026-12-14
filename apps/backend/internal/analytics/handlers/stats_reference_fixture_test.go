@@ -7,9 +7,9 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	analyticsqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
-	"github.com/kandev/kandev/internal/db"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	analyticsqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 const statsReferenceWorkspaceID = "ws-reference"

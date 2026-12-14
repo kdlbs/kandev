@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/routing"
-	"github.com/kandev/kandev/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
 )
 
 type suspendedCircuitError struct{}

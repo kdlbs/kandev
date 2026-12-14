@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	runmodels "github.com/kandev/kandev/internal/runs/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	runmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // newStepTransitionCarrierTestService extends

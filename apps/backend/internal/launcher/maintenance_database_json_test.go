@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/backendapp/ownershiplock"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp/ownershiplock"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/maintenance"
 )
 
 // @covers AC-PLATFORM-MAINTENANCE-JSON-001.1 AC-PLATFORM-MAINTENANCE-JSON-001.2

@@ -6,11 +6,11 @@ import (
 	"errors"
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/profilebinding"
-	"github.com/kandev/kandev/internal/utility/template"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/profilebinding"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 type fakeProfileResolver struct {

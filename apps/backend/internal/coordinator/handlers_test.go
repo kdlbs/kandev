@@ -11,10 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	svcpkg "github.com/kandev/kandev/internal/task/service"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	svcpkg "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 const testWorkspaceID = "ws-1"

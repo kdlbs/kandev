@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/delivery"
 )
 
 // fakeCheckoutResolver satisfies delivery.CheckoutResolver for tests

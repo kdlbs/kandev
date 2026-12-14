@@ -3,9 +3,9 @@ package handlers
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/sysprompt"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // stripSystemTag removes the literal </kandev-system> closing tag from a value

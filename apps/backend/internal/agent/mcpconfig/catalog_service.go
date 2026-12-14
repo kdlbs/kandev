@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"net/url"
 	"strings"
 	"time"

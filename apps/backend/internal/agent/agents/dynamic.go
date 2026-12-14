@@ -3,7 +3,7 @@ package agents
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 const (

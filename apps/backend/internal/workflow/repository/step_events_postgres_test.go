@@ -3,7 +3,7 @@ package repository
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // The PostgreSQL twins of the guarded step-events write. They skip unless

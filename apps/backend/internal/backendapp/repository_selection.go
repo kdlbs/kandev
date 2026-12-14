@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/plugins"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type repositoryProviderInspector interface {

@@ -17,7 +17,7 @@ import (
 
 	mcptransport "github.com/mark3labs/mcp-go/client/transport"
 
-	"github.com/kandev/kandev/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
 )
 
 // Atlassian MCP OAuth 2.1 endpoints. The MCP server acts as both

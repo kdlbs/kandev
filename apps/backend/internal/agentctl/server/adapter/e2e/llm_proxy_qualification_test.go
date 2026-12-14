@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
-	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	commonopencode "github.com/kandev/kandev/internal/common/opencode"
-	"github.com/kandev/kandev/pkg/agent"
+	brokerllm "github.com/kdlbs/kandev/apps/backend/internal/agent/llmproxy"
+	llmproxyserver "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	llmproxytypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	commonopencode "github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 const (

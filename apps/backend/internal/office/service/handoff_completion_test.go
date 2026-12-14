@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/pause"
-	"github.com/kandev/kandev/internal/office/service"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/pause"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type handoffCommentPublishFailureBus struct {

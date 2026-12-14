@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/ledger"
-	"github.com/kandev/kandev/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/ledger"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
 )
 
 // turnReaderSetter is the MCP handlers' seam for the phase 3.1 turn reader.

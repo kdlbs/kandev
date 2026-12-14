@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics"
 )
 
 func TestAnalyticsAdmissionBound(t *testing.T) {

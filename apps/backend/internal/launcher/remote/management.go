@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
 )
 
 const maxRequestBytes = 1 << 20

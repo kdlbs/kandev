@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/managednpm"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/managednpm"
 )
 
 // Context contains the final execution-host process context.

@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // Adapter exposes upsert-style access on top of secrets.SecretStore.

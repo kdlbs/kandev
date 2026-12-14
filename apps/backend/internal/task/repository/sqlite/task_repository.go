@@ -13,8 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	kandevdb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
+	kandevdb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // CreateTaskRepository creates a new task-repository link

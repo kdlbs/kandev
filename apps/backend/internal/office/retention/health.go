@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/health"
+	"github.com/kdlbs/kandev/apps/backend/internal/health"
 )
 
 const (

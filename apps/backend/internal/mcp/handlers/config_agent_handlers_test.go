@@ -9,15 +9,15 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	settingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	agentsettingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	settingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // newAgentSettingsHandlers wires the MCP handlers to a real agent-settings

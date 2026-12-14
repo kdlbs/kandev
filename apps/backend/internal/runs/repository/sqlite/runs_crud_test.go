@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // fixedRetryAt is a whole-second timestamp so the round-trip assertion

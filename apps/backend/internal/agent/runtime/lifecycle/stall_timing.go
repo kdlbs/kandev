@@ -4,7 +4,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kandev/kandev/internal/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/profiles"
 )
 
 func promptStallTiming() (interval, threshold time.Duration) {

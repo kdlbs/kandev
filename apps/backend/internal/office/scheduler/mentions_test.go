@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 func TestFindMentionedAgentsKeepsEscapedExtractMentionsLiteral(t *testing.T) {

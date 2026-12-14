@@ -9,10 +9,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // newParticipantUUID is a thin wrapper over uuid.New so the migration

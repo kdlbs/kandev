@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"gopkg.in/yaml.v3"
 )
 

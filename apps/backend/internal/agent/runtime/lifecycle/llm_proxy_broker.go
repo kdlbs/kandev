@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
+	brokerllm "github.com/kdlbs/kandev/apps/backend/internal/agent/llmproxy"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"go.uber.org/zap"
 )
 

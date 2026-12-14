@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/recoveryoperation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryoperation"
 )
 
 func TestRecoveryProgressFinishRetriesAfterTransientWriteFailure(t *testing.T) {

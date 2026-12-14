@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestResolveTaskRepoInfo_BackfillsDefaultBranchAfterClone is the regression

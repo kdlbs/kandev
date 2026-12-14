@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 )
 
 // TestSanitizeEnvForAgentOmitsACPDebugSettings pins that one-shot probe and

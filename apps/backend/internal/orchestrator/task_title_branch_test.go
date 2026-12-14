@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestRenderTitleBranchNameUsesFinalTitleAndRepositoryTemplate(t *testing.T) {

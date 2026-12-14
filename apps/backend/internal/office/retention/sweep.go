@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // TableSweepResult is one reported table's outcome for one sweep

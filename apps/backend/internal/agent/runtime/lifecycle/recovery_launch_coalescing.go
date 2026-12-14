@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
 )
 
 func (m *Manager) coalesceSessionLaunch(ctx context.Context, req *LaunchRequest) (interface{}, error) {

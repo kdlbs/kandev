@@ -8,11 +8,11 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/backendapp/ownershiplock"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/maintenance"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp/ownershiplock"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // TestParseMaintenanceDatabaseArgsDefaults confirms no flags parses to the

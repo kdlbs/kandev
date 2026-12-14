@@ -8,7 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/delivery"
 )
 
 func seedTaskSession(t *testing.T, db *sqlx.DB, id, taskID, repositoryID string) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
 )
 
 // recordingTerminator captures TerminateOfficeSession calls so tests can

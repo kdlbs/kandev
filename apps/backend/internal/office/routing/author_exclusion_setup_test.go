@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 func setupAgent(t *testing.T, id string, role models.AgentRole, status models.AgentStatus, pin []routing.ProviderID) *models.AgentInstance {

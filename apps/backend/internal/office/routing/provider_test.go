@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/office/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // fakeProviderRepo satisfies ProviderRepo without sqlite.

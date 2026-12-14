@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/physicalclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/physicalclaim"
 )
 
 // guardTaskEnvironmentRepoTx locks both identities before checking a replacement.

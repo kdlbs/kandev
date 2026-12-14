@@ -8,13 +8,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/github"
-	promptdto "github.com/kandev/kandev/internal/prompts/dto"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	promptdto "github.com/kdlbs/kandev/apps/backend/internal/prompts/dto"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 type controller struct {

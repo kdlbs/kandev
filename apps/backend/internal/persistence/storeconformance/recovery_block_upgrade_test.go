@@ -6,10 +6,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 // @covers AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001.2 AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001.6

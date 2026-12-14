@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 const (

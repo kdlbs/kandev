@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 // BackgroundProbe is the port task-05's parked-projection uses to sample an

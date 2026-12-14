@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	dbutil "github.com/kandev/kandev/internal/db"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 func TestArchiveUnarchiveDeleteWriteNoRow(t *testing.T) {

@@ -15,8 +15,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 // journalReconnectControl models the authenticated agentctl control API with a

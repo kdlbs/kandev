@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/completion"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/repository"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type workflowChangeExecutorValidator struct {

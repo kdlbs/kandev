@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	runmodels "github.com/kandev/kandev/internal/runs/models"
+	runmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // TestGetRunBySessionAt_MatchesTheRunClaimedAtOrBeforeTheGivenTime covers

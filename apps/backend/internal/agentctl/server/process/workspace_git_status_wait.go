@@ -1,6 +1,6 @@
 package process
 
-import "github.com/kandev/kandev/internal/agentctl/types"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 
 // Completed enrichment advances the publication revision while retaining the
 // revision of its basic evidence. A waiter can use that completion only when

@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/common/logger"
-	gateways "github.com/kandev/kandev/internal/gateway/websocket"
-	"github.com/kandev/kandev/internal/task/models"
-	sqlitetaskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	gateways "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqlitetaskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 type gitStatusEnvironmentFixture struct {

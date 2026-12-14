@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // recordingTerminalShapeRecorder captures RecordCancelledRunTerminalShapes

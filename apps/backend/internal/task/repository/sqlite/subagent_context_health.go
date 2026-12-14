@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // These three functions are the package-private health surface for AC-28/AC-29.

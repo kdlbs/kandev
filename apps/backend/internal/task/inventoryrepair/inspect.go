@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/proclive"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/proclive"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 func Preview(ctx context.Context, p Plan) (*Report, error) {

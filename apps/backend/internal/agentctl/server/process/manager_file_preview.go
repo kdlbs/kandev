@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func (m *Manager) filePreviewStore() *filePreviewPool {

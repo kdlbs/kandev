@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 )
 
 const AntigravitySkipPermissionsFlag = "--dangerously-skip-permissions"

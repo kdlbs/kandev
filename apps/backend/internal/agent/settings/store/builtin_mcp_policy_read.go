@@ -7,8 +7,8 @@ import (
 	"errors"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func (r *sqliteRepository) GetBuiltinPolicySnapshot(ctx context.Context, workspaceID, taskID string) (*mcpconfig.BuiltinPolicySnapshot, error) {

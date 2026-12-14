@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
 )
 
 // ErrProviderNotFound reports that no provider with the requested ID is

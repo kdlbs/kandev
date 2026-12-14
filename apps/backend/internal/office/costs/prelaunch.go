@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // windowStart computes the UTC start of period's spend window ending at at,

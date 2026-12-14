@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

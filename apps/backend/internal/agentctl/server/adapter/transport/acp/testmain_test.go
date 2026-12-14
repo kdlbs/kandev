@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
 )
 
 // TestMain keeps adapter frames out of the developer's real ACP log directory.

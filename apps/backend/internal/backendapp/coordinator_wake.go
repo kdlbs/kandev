@@ -5,10 +5,10 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // wakeTaskAPI is the part of the task service the wake reader adapts.

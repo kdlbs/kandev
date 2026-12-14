@@ -2,8 +2,8 @@ package executor
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
 )
 
 func (m *mockRepository) AcquireTaskEnvironmentRecoveryClaim(_ context.Context, req models.TaskEnvironmentRecoveryClaimRequest) (*models.TaskEnvironmentRecoveryClaim, error) {

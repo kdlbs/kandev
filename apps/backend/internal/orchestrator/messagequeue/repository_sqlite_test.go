@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	internaldb "github.com/kandev/kandev/internal/db"
-	workflowmove "github.com/kandev/kandev/internal/workflow/move"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	workflowmove "github.com/kdlbs/kandev/apps/backend/internal/workflow/move"
 	_ "github.com/mattn/go-sqlite3"
 )
 

@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 	"sort"
 	"strings"
 	"sync"

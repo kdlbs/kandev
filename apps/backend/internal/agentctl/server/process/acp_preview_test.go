@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
-	"github.com/kandev/kandev/internal/common/opencode"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 	"github.com/stretchr/testify/require"
 )
 

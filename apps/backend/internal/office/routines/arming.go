@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // ScheduleState reports whether a routine's triggers can currently fire it,

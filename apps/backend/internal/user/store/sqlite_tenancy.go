@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // Tenancy operations: assigning accounts to an organization, the instance

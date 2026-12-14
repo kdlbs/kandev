@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // getRun reads back a single run row by agent + reason for assertions.

@@ -2,13 +2,13 @@ package backendapp
 
 import (
 	"context"
-	officecompletionpolicy "github.com/kandev/kandev/internal/office/completionpolicy"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/repository/completion"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
+	officecompletionpolicy "github.com/kdlbs/kandev/apps/backend/internal/office/completionpolicy"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type officeApproverNameReader interface {

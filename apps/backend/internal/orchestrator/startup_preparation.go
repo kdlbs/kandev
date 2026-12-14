@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // PrepareStartup completes local housekeeping without activating producers.

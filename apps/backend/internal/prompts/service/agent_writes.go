@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/prompts/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
 )
 
 var (

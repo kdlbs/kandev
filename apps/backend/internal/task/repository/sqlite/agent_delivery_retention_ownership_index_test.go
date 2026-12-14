@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 const retentionWideOwnershipIndex = `CREATE INDEX idx_agent_delivery_effects_retirement

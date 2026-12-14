@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	processconfig "github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/githubauth"
+	processconfig "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 // @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.15

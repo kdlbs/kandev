@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
 	"os/exec"
 	"time"
 )

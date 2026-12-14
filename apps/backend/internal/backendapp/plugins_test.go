@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/plugins/delivery"
-	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
-	"github.com/kandev/kandev/internal/plugins/store"
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar/pkgtartest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

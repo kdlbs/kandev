@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 )
 
 const metaKeyWorkflowStartPromptEntry = "workflow_start_prompt_entry"

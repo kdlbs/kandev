@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // TestBaseBranchSelection_Propagation pins the typed policy through the

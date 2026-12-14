@@ -12,7 +12,7 @@ import (
 	kubernetesfake "k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 func TestRunPodDryRunRejectsAdmissionMutationOfOwnedInvariants(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 const captureQueueCap = 1000

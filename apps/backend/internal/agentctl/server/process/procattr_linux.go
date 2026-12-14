@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/kandev/kandev/internal/common/procstat"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/procstat"
 )
 
 // setProcGroup configures the command to run in its own process group.

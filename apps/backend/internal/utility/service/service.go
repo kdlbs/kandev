@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/profilebinding"
-	"github.com/kandev/kandev/internal/utility/store"
-	"github.com/kandev/kandev/internal/utility/template"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/profilebinding"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 var (

@@ -7,9 +7,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

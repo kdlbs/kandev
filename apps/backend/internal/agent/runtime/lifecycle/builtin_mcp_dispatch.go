@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 type BuiltinActionResolver func(p.Context) ([]string, error)

@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
 )
 
 // fakeAccountBlockReleaser holds a set of execution profiles, the way the

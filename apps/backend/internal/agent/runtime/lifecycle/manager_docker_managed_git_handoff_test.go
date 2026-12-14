@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	processconfig "github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/githubauth"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	processconfig "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 	"github.com/stretchr/testify/require"
 )
 

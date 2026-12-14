@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	svcpkg "github.com/kandev/kandev/internal/task/service"
+	svcpkg "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 
 	"github.com/gin-gonic/gin"
 )

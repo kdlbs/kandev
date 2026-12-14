@@ -3,7 +3,7 @@ package models
 import (
 	"encoding/json"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // ContinuationScopeForRun computes the continuation-summary scope key for

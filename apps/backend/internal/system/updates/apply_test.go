@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/persistence"
-	"github.com/kandev/kandev/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
 )
 
 func TestService_ApplyQueuesSelfUpdateJobAndWritesIntent(t *testing.T) {

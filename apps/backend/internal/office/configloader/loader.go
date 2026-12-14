@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // WorkspaceConfig holds the parsed configuration for a single workspace.

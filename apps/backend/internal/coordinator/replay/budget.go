@@ -6,7 +6,7 @@ import (
 	"math"
 	"sync"
 
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
 )
 
 // errBudget stops a replay: the spend cannot be measured, or the next call

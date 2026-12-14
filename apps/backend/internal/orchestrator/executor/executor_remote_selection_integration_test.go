@@ -11,15 +11,15 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/task/models"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	tasksvc "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/testutil"
-	"github.com/kandev/kandev/internal/worktree"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	tasksvc "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 var remoteSelectionSQLiteTemplate = testutil.NewSQLiteTemplate(func(database *sqlx.DB) error {

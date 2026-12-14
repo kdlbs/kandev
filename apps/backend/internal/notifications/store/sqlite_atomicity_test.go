@@ -10,8 +10,8 @@ import (
 	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // @covers AC-PLATFORM-NOTIFICATIONS-001.9, AC-PLATFORM-NOTIFICATIONS-001.10

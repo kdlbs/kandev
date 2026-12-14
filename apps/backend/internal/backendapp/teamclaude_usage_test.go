@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 func TestTeamClaudeStatusURL(t *testing.T) {

@@ -12,14 +12,14 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/runs/dedupkeys"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/dedupkeys"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // queueRunDispatcher is a test-only WorkflowEngineDispatcher that turns

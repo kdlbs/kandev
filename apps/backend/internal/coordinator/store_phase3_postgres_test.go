@@ -12,8 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/testutil"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // newMultiConnStorePostgres opens a store over a pool of several connections

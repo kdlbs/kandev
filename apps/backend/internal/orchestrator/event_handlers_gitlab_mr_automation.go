@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
 )
 
 // gitlabMRState* are the normalized MR state constants (mirroring

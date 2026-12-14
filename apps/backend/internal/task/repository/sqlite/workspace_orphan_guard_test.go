@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func seedOrphanGuardParentAndChild(t *testing.T, repo *Repository, parentID, childID string, parentArchived bool) {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // @covers AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.3

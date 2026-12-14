@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // runtimeSecretContext is used only after runtimeSecretRef verifies ownership

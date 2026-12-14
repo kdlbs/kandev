@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestUnnumberedDeliveryCancellationCannotCompleteSuccessor(t *testing.T) {

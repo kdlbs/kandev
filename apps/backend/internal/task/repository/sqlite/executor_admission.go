@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // AdmitExecutorUse defines the ownership cutover without holding a database

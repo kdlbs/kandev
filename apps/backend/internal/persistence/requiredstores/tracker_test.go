@@ -1,7 +1,7 @@
 package requiredstores
 
 import (
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 	"strings"
 	"testing"
 )

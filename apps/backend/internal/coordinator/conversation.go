@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/orchestrator"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 	"go.uber.org/zap"
 )
 

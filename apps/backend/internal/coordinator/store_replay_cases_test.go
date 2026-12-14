@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
 )
 
 func execAll(t *testing.T, s *Store, q string, args ...any) {

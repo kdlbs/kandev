@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // newCleanerWithTasksRoot constructs a HandoffCleaner whose managed

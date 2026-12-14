@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/winpath"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/winpath"
 )
 
 const npxExecutionKeyLength = 16

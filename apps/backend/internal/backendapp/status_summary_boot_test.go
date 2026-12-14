@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/task/statussummary"
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 func TestBootKanbanSnapshotReconcilesExistingPendingSummary(t *testing.T) {

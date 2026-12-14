@@ -4,14 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 )
 
 type acceptedSetupResolverFake struct{ state *sessionMCPStateFake }

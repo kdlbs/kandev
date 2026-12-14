@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 
 type AutomationCredentialBinding = lifecycle.AutomationCredentialBinding
 type AutomationCredentialBindingReader = lifecycle.AutomationCredentialBindingReader

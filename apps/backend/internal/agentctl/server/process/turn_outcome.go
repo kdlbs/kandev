@@ -1,6 +1,6 @@
 package process
 
-import "github.com/kandev/kandev/internal/agentctl/server/adapter"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
 
 // TurnOutcomeRecorder retains the last terminal outcome observed for an
 // instance so a backend that re-attaches after a restart

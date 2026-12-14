@@ -3,7 +3,7 @@ package dto
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/prompts/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
 )
 
 type PromptDTO struct {

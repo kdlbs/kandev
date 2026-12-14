@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
 )
 
 func TestFromProviderNormalizesNilEventsToEmptyArray(t *testing.T) {

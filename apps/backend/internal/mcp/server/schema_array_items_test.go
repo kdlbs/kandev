@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/mcp/plugintools"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	mcpserver "github.com/mark3labs/mcp-go/server"
 	"github.com/stretchr/testify/require"
 )

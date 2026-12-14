@@ -1,8 +1,8 @@
 package mcpconfig
 
 import (
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // BuiltinSessionView separates next-start selection from accepted execution evidence.

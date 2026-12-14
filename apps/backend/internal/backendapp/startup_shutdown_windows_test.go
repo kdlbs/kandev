@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/winproc"
 )
 
 // The launcher stops a console-less backend through its cooperative shutdown

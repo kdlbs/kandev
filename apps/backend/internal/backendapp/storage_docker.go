@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	agentdocker "github.com/kandev/kandev/internal/agent/docker"
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
-	"github.com/kandev/kandev/internal/system/storage/dockerstore"
+	agentdocker "github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/dockerstore"
 )
 
 const (

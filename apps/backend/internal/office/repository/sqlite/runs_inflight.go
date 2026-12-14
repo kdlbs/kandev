@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // inFlightRunStatuses are the run statuses that mean work is still owed on a

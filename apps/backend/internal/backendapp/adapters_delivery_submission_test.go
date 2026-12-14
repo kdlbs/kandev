@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 func TestLifecycleAdapterExposesInitialDeliverySubmissionBinding(t *testing.T) {

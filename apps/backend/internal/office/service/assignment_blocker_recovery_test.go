@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // @covers AC-OFFICE-SCHEDULER-002.5 AC-OFFICE-SCHEDULER-002.8 AC-OFFICE-BLOCKER-POLICY-001.1

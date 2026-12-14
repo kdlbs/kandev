@@ -3,9 +3,9 @@ package backendapp
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/service"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // directoryAccounts is the one method this adapter needs. Narrowing it from

@@ -10,17 +10,17 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/ports"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/marketplace"
-	"github.com/kandev/kandev/internal/plugins/runtime"
-	"github.com/kandev/kandev/internal/plugins/state"
-	"github.com/kandev/kandev/internal/plugins/store"
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ports"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/marketplace"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 )
 
 // marketplaceURLEnv overrides the built-in official marketplace source URL at

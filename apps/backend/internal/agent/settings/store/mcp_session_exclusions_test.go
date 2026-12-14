@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 )
 
 // @covers AC-AGENTS-SESSION-MCP-EXCLUSIONS-001.2, AC-AGENTS-SESSION-MCP-EXCLUSIONS-002.5, AC-AGENTS-SESSION-MCP-EXCLUSIONS-002.6

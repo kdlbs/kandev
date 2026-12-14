@@ -16,7 +16,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 func TestKubernetesStreamingConfigClearsRequestTimeoutWithoutMutatingAPIConfig(t *testing.T) {

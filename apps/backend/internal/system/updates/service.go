@@ -17,10 +17,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence"
-	"github.com/kandev/kandev/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
 )
 
 // PollInterval is the cadence at which the background goroutine polls the

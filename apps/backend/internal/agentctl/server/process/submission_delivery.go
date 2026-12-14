@@ -8,7 +8,7 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 var ErrSubmissionUncertain = errors.New("agent delivery submission outcome is uncertain")

@@ -13,19 +13,19 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/steptelemetry"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/task/repository/completion"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowmove "github.com/kandev/kandev/internal/workflow/move"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/steptelemetry"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowmove "github.com/kdlbs/kandev/apps/backend/internal/workflow/move"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sync"
 
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // ErrExecutionNotFound is returned when an execution doesn't exist in the store.

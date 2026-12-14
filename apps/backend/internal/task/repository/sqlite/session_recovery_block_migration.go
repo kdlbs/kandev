@@ -7,7 +7,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 const recoveryBlockIncidentUniqueIndex = `CREATE UNIQUE INDEX IF NOT EXISTS idx_session_recovery_blocks_open_reason

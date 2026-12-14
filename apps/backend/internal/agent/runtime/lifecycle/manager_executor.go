@@ -1,7 +1,7 @@
 package lifecycle
 
 import (
-	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
 )
 
 // RegisterExecutorBackend adds a runtime backend before the manager starts.

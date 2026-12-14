@@ -11,9 +11,9 @@ import (
 	"time"
 
 	acpsdk "github.com/coder/acp-go-sdk"
-	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	acpclient "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/acp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 type sessionRequestCaptureAgent struct {

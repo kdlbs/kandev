@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 )
 
 // Undo refusal codes and reasons (the 409 bodies).

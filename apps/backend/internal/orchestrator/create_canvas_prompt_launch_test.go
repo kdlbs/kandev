@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	"github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

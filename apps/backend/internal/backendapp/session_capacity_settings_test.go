@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/system/sessioncapacity"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/sessioncapacity"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 func TestResolveSessionCapacityStartupRestoresSavedSetting(t *testing.T) {

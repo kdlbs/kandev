@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const modulePath = "github.com/kandev/kandev/"
+const modulePath = "github.com/kdlbs/kandev/apps/backend/"
 
 // allowedInternal are the only repository packages the evaluator may reach.
 var allowedInternal = map[string]bool{

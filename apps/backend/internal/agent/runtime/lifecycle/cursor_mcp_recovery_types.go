@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 )
 
 // ErrCursorMCPRecoverySessionBusy is returned when recovery would interfere

@@ -10,16 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/events/bus"
-	mcph "github.com/kandev/kandev/internal/mcp/handlers"
-	mcpp "github.com/kandev/kandev/internal/mcp/profile"
-	mcps "github.com/kandev/kandev/internal/mcp/scope"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/repoclone"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	mcph "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	mcpp "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcps "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type branchGitCompatibilityFixture struct {

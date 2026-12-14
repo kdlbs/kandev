@@ -8,12 +8,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	canvasservice "github.com/kandev/kandev/internal/canvas"
-	"github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/webapp"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	canvasservice "github.com/kdlbs/kandev/apps/backend/internal/canvas"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 var errCanvasWebAppNotDeclared = errors.New("canvas web application is not declared")

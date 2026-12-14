@@ -76,8 +76,11 @@ The Go release tag is `pluginsdk/v0.1.0`, matching the module subdirectory.
 
 ## Host integration and migration
 
-The backend keeps its existing module identity. Require the new SDK module and
-use `replace github.com/kdlbs/kandev/pluginsdk => ../../pluginsdk` for same-tree
+At extraction time, the backend kept its then-current module identity. The
+subsequent [backend module rename](../../platform/system-design/backend-go-module.md)
+does not change the SDK module, wire contract, or host behavior described here.
+Require the new SDK module and use
+`replace github.com/kdlbs/kandev/pluginsdk => ../../pluginsdk` for same-tree
 development. This replacement belongs to the backend main module only; the
 SDK's published `go.mod` must contain no replacement. Do not introduce `go.work`
 as a prerequisite for existing host commands.

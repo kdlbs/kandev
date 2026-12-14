@@ -3,8 +3,8 @@ package backendapp
 import (
 	"context"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/changes"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/changes"
 )
 
 // runtimeTurnChangeExportProviderAdapter gives the task-owned content

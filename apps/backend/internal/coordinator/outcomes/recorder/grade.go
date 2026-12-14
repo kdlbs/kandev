@@ -11,8 +11,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator/outcomes"
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // Grader computes and stores the outcome row of a decided proposal.

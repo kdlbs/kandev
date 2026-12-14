@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestIsAgentActive_AcceptsWorking is the tripwire the "working" status

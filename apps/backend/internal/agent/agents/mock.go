@@ -3,13 +3,13 @@ package agents
 import (
 	"context"
 	_ "embed"
-	"github.com/kandev/kandev/internal/agent/hostcli"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostcli"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 //go:embed logos/mock_light.svg

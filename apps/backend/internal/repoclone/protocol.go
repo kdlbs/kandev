@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // ProtocolSSH is the SSH git protocol.

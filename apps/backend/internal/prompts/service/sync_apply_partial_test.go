@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/prompts/models"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
 )
 
 // failingReferenceRepo saves writes normally but fails the reference read the

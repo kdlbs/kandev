@@ -3,15 +3,15 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

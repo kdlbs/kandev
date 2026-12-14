@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 var (

@@ -13,7 +13,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // pendingKeys reads r.pending directly; the test lives in package dynamic so

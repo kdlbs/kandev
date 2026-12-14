@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // ReconcileAlreadyResumedDelivery keeps a loaded native successor while retiring

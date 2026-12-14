@@ -9,14 +9,14 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/clarification"
-	"github.com/kandev/kandev/internal/common/httpcookie"
-	officedashboard "github.com/kandev/kandev/internal/office/dashboard"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpcookie"
+	officedashboard "github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 // tasksPageBootData builds the tasks page boot payload: workspaces, repositories, workflows, steps, tasks, and the user's settings.

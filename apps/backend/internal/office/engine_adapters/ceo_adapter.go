@@ -11,9 +11,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // OfficeRepo captures the subset of *sqlite.Repository methods the CEO

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 // GetOrEnsureEnvironmentShellExecution pins environment-scoped remote shells

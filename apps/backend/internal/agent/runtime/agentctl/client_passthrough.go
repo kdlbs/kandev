@@ -12,7 +12,7 @@ import (
 	"strconv"
 
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 var ErrPassthroughUnsupported = errors.New("remote helper does not support CLI passthrough. Update Kandev and start a fresh session")

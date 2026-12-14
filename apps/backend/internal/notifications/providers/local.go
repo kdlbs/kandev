@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	gatewayws "github.com/kandev/kandev/internal/gateway/websocket"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	gatewayws "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type LocalProvider struct {

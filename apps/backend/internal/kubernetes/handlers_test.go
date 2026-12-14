@@ -26,10 +26,10 @@ import (
 	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/auth/authn"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func registerTestRoutes(t *testing.T, router *gin.Engine, dispatcher *ws.Dispatcher) {

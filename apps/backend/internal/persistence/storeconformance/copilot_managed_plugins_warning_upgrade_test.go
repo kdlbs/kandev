@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"testing"
 
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 func TestPreviousStableUpgrade_AddsCopilotManagedPluginsWarningColumn(t *testing.T) {

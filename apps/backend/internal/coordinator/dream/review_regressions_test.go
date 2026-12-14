@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 func TestHealthSpacingExposesNextDreamTime(t *testing.T) {

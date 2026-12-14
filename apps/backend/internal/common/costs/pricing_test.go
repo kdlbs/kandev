@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/costs"
 )
 
 func TestCalculateCostSubcents(t *testing.T) {

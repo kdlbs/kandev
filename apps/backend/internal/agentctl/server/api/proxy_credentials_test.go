@@ -16,8 +16,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
 )
 
 func proxyCredentialRouter(t *testing.T, srv *Server, auth gin.HandlerFunc, kind string, port int) (*gin.Engine, string) {

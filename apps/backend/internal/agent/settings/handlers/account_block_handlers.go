@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
 )
 
 // httpReleaseAccountBlock closes the hold a provider account restriction put

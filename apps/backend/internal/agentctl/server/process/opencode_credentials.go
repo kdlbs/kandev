@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/filelock"
-	"github.com/kandev/kandev/internal/common/npmresolution"
-	"github.com/kandev/kandev/internal/common/opencode"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/filelock"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/npmresolution"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 const (

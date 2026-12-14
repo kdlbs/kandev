@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 )
 
 var errQueuedDispatchSupersededBySendNow = errors.New("queued dispatch superseded by send now")

@@ -3,9 +3,9 @@ package backendapp
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/clarification/protocol"
-	"github.com/kandev/kandev/internal/common/imagepreview"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/imagepreview"
 )
 
 type questionImageExecutionLookup interface {

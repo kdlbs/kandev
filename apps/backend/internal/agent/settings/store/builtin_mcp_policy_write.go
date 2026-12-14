@@ -7,9 +7,9 @@ import (
 	"maps"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	internaldb "github.com/kandev/kandev/internal/db"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 var _ mcpconfig.BuiltinPolicyRepository = (*sqliteRepository)(nil)

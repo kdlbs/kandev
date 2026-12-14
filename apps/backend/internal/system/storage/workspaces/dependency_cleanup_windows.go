@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/kandev/kandev/internal/common/winpath"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/winpath"
 )
 
 const (

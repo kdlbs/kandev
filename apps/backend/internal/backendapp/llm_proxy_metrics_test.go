@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
+	brokerllm "github.com/kdlbs/kandev/apps/backend/internal/agent/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func TestLLMProxyMetricsHandler(t *testing.T) {

@@ -8,12 +8,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/agent/loginpty"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/executors/policy"
-	"github.com/kandev/kandev/internal/quickterminal/models"
-	"github.com/kandev/kandev/internal/quickterminal/repository"
-	"github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/loginpty"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/quickterminal/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/quickterminal/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 var (

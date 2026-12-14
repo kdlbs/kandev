@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentruntime"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // mockProxyInvalidator tracks InvalidateProxy calls.

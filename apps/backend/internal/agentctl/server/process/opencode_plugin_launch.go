@@ -11,10 +11,10 @@ import (
 	"github.com/tailscale/hujson"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	commonopencodeplugin "github.com/kandev/kandev/internal/common/opencodeplugin"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/opencodeplugin"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	commonopencodeplugin "github.com/kdlbs/kandev/apps/backend/internal/common/opencodeplugin"
 )
 
 const (

@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 // ResolveBranchForWatch keeps checkout identity scoped to the source session.

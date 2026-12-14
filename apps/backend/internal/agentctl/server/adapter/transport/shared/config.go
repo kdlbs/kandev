@@ -3,9 +3,9 @@ package shared
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/acpprovider"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpprovider"
 )
 
 // DefaultPermissionTimeout is the default timeout for permission requests (5 minutes).

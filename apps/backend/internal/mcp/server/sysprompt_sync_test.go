@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	promptcfg "github.com/kandev/kandev/config/prompts"
-	"github.com/kandev/kandev/internal/sysprompt"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

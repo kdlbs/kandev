@@ -15,11 +15,11 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryartifact"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
-	"github.com/kandev/kandev/internal/task/recoveryoperation"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryartifact"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryoperation"
 )
 
 // RecoverySlot is one canonical repository entry selected for recovery

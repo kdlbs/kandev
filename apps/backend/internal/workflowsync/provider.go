@@ -3,7 +3,7 @@ package workflowsync
 import (
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // Provide builds the workflow sync service. Cleanup is a no-op today but the

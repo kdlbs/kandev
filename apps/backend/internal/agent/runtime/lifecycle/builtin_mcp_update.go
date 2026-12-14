@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	mcpproviders "github.com/kandev/kandev/internal/mcp/providers"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpproviders "github.com/kdlbs/kandev/apps/backend/internal/mcp/providers"
 )
 
 // updateBuiltinProfile serializes control updates with dispatch admission.

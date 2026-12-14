@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
 )
 
 type sshSkillWorkspace interface {

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	protocol "github.com/kandev/kandev/pkg/codexappserver"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	protocol "github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // bareAgentAdapter satisfies adapter.AgentAdapter and nothing else, so it

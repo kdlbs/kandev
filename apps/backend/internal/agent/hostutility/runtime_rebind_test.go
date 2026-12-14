@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
 )
 
 func TestHostUtilityRuntimeRebind(t *testing.T) {

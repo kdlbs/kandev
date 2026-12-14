@@ -3,7 +3,7 @@ package github
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // @covers AC-INTEGRATIONS-GITHUB-ENTERPRISE-003.2

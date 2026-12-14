@@ -13,7 +13,7 @@ import (
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 // bridgingKubernetesExec answers `agentctl tcp-stdio` exec streams by

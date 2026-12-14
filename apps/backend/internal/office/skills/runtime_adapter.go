@@ -11,8 +11,8 @@ import (
 
 	"go.uber.org/zap"
 
-	runtimeskill "github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
-	"github.com/kandev/kandev/internal/office/models"
+	runtimeskill "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // officeSkillReader wraps anything that knows how to look up an

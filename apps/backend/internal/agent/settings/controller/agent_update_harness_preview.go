@@ -3,9 +3,9 @@ package controller
 import (
 	"context"
 	"github.com/Masterminds/semver/v3"
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 	"strings"
 )
 

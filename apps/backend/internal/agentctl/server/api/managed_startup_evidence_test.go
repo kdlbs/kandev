@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/pkg/agent"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 const managedStartupAPIExitHelperEnv = "KANDEV_MANAGED_STARTUP_API_EXIT_HELPER"

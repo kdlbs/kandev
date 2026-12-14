@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )

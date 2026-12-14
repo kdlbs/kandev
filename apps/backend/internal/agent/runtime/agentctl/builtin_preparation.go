@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // ErrBuiltinMCPBindingMismatch identifies a helper whose retained authority differs.

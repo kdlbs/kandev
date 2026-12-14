@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Explicit opt-in: this fixture needs several GiB and retains its DB and backup

@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/gitref"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitref"
 )
 
 const (

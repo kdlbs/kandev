@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // A generic fence has no submission binding. Native resume must have retired

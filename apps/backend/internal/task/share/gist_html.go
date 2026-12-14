@@ -5,7 +5,7 @@ import (
 	"html"
 	"strings"
 
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 // kandevRepoURL is the public GitHub repo for the project — used in the

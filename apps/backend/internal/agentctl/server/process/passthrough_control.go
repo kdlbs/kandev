@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func (o *PassthroughOwner) validateTargetLocked(target types.PassthroughTarget) error {

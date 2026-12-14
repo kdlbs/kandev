@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 // ScriptedBackgroundProbe is a test-only BackgroundProbe double, structurally

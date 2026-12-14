@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 // TestUpsertWorkspaceRouting_RoleTiersRoundTrip pins the JSON round-trip

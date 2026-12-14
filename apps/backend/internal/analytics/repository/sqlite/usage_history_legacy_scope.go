@@ -9,8 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/common/usagehistory"
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 var errUsageScopeUnproven = errors.New("consumption scope is not proven")

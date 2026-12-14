@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	orchmodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/task/archivecascade"
-	"github.com/kandev/kandev/internal/task/models"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/archivecascade"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // fakeCascadeRepo extends phase4TaskRepo with archive/unarchive support

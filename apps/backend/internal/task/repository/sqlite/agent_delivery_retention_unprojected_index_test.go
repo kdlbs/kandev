@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 const retentionFullUnprojectedIndex = `CREATE INDEX IF NOT EXISTS idx_agent_delivery_inbox_unprojected

@@ -3,7 +3,7 @@ package sqlite
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 const sidebarRepositoryLabel = `CASE

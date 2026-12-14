@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	svcpkg "github.com/kandev/kandev/internal/task/service"
+	svcpkg "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type fakeMeasures struct {

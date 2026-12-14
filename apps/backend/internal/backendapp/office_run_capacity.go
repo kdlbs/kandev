@@ -3,9 +3,9 @@ package backendapp
 import (
 	"context"
 
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/task/models"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // officeRunCapacityIDPrefix keeps Office run-session IDs apart from task

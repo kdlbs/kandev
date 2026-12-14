@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 	"go.uber.org/zap"
 )
 

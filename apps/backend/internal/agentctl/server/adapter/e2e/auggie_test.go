@@ -5,8 +5,8 @@ package e2e
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // https://www.npmjs.com/package/@augmentcode/auggie

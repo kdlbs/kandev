@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/kandev/kandev/internal/common/passthroughconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/passthroughconfig"
 )
 
 func acquirePassthroughMCPFileLock(ctx context.Context, path string) (*os.File, error) {

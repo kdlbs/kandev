@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/messageconstraints"
+	"github.com/kdlbs/kandev/apps/backend/internal/messageconstraints"
 )
 
 // Outcome is the caller-supplied resolution ResolveBundle is asked to

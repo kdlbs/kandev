@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/deliveryretention"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/deliveryretention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func startRetentionBenchmarkCleanup(b *testing.B, repo *Repository, active bool) func() {

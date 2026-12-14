@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type runningSessionRepositoryStore struct {

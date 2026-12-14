@@ -3,9 +3,9 @@ package profiles
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 	"github.com/stretchr/testify/require"
 )
 

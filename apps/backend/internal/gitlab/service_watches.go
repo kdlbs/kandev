@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	executoridentity "github.com/kandev/kandev/internal/executors/identity"
+	executoridentity "github.com/kdlbs/kandev/apps/backend/internal/executors/identity"
 	"net/url"
 	"strings"
 	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/watchreset"
+	"github.com/kdlbs/kandev/apps/backend/internal/watchreset"
 )
 
 // eventSource is the `source` field on every bus.Event published by this

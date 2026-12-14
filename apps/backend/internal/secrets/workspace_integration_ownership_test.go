@@ -3,8 +3,8 @@ package secrets
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 

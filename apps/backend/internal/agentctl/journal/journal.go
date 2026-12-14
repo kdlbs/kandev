@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
-	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/deliverylimits"
+	systemmetrics "github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 	bolt "go.etcd.io/bbolt"
 )
 

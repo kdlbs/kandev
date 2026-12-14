@@ -5,9 +5,9 @@ import (
 	_ "embed"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 //go:embed logos/pi_acp_light.svg

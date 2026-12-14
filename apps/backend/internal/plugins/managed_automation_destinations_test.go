@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	pluginstore "github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	pluginstore "github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

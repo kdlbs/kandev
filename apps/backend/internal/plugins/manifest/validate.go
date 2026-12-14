@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/mcp/toolschema"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/toolschema"
 )
 
 // idPattern matches the required plugin id shape: lowercase alphanumerics,

@@ -14,14 +14,14 @@ import (
 	gorillaws "github.com/gorilla/websocket"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/scripts"
-	"github.com/kandev/kandev/internal/common/wskeepalive"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/scripts"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wskeepalive"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 )
 
 // UserService interface for getting user preferences.

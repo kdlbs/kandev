@@ -5,6 +5,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { goEnvironment, startProxy, sdkModule } from "./go-consumer.mjs";
 
+// @covers AC-PLATFORM-GOMOD-003.2
+test("consumer graph rejects both historical and current backend module identities", async () => {
+  const { assertNoBackendModules } = await import("./consumer-smoke.mjs");
+  for (const module of [
+    "github.com/kandev/kandev",
+    "github.com/kdlbs/kandev/apps/backend",
+  ]) {
+    assert.throws(
+      () =>
+        assertNoBackendModules(
+          `${module} v0.0.0\n${sdkModule} v0.1.0\n`,
+        ),
+      /backend module/,
+    );
+  }
+  assert.doesNotThrow(() =>
+    assertNoBackendModules(
+      `${sdkModule} v0.1.0\ngithub.com/kdlbs/kandev/apps/backend-extra v0.0.0\n`,
+    ),
+  );
+});
+
 test("local smoke selects the version from the source SDK record", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdk-smoke-version-"));
   t.after(() => rm(root, { recursive: true, force: true }));

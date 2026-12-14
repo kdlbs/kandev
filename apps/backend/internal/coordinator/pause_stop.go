@@ -7,8 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator/pause"
-	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/pause"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 )
 
 var (

@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/clarification/protocol"
-	"github.com/kandev/kandev/internal/common/imagepreview"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/imagepreview"
 )
 
 // ReadQuestionImage reads only a raster file inside an authorized workspace root.

@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 )
 
 // statefulHostStub is a goroutine-safe stub that models the real probe

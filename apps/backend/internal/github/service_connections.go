@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
 	"go.uber.org/zap"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 const workspacePATSecretName = "GitHub workspace PAT"

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/office/wakeup"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/wakeup"
 )
 
 // maxBlockerFailedDependents bounds the held-dependent list rendered into a

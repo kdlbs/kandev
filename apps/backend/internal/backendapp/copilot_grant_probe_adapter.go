@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 // copilotGrantProbeAdapter resolves a saved-profile Copilot grant for an

@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/gitcheckout"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcheckout"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type checkoutContextKey struct{}

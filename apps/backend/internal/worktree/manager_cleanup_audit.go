@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 // ErrDirtyWorktreeCleanup identifies the expected refusal when cleanup reaches

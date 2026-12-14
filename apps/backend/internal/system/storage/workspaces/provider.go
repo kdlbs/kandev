@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/system/storage"
-	"github.com/kandev/kandev/internal/system/storage/filescan"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/filescan"
 )
 
 type Provider struct {

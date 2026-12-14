@@ -7,11 +7,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/auth/store"
-	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
-	"github.com/kandev/kandev/internal/externalagent/sessions"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	externalprofiles "github.com/kdlbs/kandev/apps/backend/internal/externalagent/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/sessions"
 )
 
 func TestExternalManagementOperatorUsesOnlyCurrentTenantAuthority(t *testing.T) {

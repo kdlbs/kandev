@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
 )
 
 // Harness replays decided turns against a candidate.

@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
 )
 
 // StoreDiagnostic is the public, sanitized view of one catalog entry.

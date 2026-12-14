@@ -9,8 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/office/models"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 func (r *Repository) createTreeHoldTables() error {

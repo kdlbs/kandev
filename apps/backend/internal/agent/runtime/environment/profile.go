@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ResolveProfile applies profile declarations before managed agent defaults.

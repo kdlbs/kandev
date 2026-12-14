@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const profileSecretBindingColumns = `workspace_id, slot_id, profile_kind, profile_id, secret_id, revision, created_at, updated_at`

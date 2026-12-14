@@ -3,7 +3,7 @@ package github
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // Why this throttle exists:

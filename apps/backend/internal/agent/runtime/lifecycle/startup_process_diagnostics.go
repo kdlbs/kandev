@@ -3,10 +3,10 @@ package lifecycle
 import (
 	"errors"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/startupdiag"
-	"github.com/kandev/kandev/internal/task/models"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/startupdiag"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // startupProcessBootstrapFailure converts matching pre-initialize process

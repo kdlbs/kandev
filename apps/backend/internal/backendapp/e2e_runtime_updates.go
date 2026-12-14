@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentsettingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 )
 

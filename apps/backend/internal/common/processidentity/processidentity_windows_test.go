@@ -16,7 +16,7 @@ import (
 	"unsafe"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/common/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/winproc"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
 )

@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 const (

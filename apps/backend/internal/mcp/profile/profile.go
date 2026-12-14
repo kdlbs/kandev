@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 const ManagedToolPolicyMetadataKey = "kandev.managed_tool_policy"

@@ -3,10 +3,10 @@ package service
 import (
 	"math"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/office/shared"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // carrierMetadataFromRun builds the task-boundary causation carrier set

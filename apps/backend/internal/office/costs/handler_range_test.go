@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/office/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/costs"
 )
 
 // @covers AC-OFFICE-COSTS-001.2 AC-OFFICE-COSTS-001.8

@@ -4,9 +4,9 @@ import (
 	"context"
 	"sort"
 
-	"github.com/kandev/kandev/internal/editors/discovery"
-	"github.com/kandev/kandev/internal/editors/dto"
-	"github.com/kandev/kandev/internal/editors/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/discovery"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/service"
 )
 
 type Controller struct {

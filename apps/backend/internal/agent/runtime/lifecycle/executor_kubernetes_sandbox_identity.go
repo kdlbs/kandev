@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"reflect"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

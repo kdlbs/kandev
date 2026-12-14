@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // newAutoOriginWorkflowStore builds a workflow repository over the same DB as

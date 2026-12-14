@@ -6,11 +6,11 @@ import (
 	"errors"
 	"strings"
 
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 const stopTaskStatusKey = "status"

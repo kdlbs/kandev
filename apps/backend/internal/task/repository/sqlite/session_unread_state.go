@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // unreadWalkPageSize bounds each backwards page of the unread walk. A cursor

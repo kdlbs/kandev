@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // agentActorPayload and userActorPayload build task_assigned payloads for

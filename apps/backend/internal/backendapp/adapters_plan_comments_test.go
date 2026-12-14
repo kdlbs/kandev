@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // @covers AC-TASKS-PLAN-COMMENTS-002.2

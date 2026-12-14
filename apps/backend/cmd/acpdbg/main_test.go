@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/acpdbg"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/acpdbg"
 )
 
 func TestProbeRunConfigAdvertisesConfiguredAIRCapabilities(t *testing.T) {

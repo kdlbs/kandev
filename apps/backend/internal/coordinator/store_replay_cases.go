@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
 )
 
 // ReplayCases reads the recorded past for the replay harness over the

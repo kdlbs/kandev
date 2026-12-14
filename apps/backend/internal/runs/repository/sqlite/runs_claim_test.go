@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 	"github.com/jmoiron/sqlx"
 
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // queueRunAt seeds a queued run for an agent and backdates it so

@@ -1,6 +1,6 @@
 package lifecycle
 
-import "github.com/kandev/kandev/internal/agentctl/journal"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 
 type DurableDeliveryMode string
 

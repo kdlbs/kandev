@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 )
 
 // installChildLifecycle is a no-op on Unix. The Unix parent-liveness path uses

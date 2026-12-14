@@ -7,14 +7,14 @@ package agents
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/agent/hostcli"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostcli"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // ErrNotSupported is returned when an agent does not support an operation.

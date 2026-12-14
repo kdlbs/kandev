@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // ErrForbidden reports that the caller can see the resource but lacks the

@@ -3,7 +3,7 @@
 // package so task and Office code share one boundary rule.
 package truncate
 
-import commontruncate "github.com/kandev/kandev/internal/common/truncate"
+import commontruncate "github.com/kdlbs/kandev/apps/backend/internal/common/truncate"
 
 // UTF8 delegates to the shared implementation.
 func UTF8(s string, maxBytes int) string {

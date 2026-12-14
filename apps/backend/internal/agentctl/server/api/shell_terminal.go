@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agentctl/server/shell"
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/shell"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 	"go.uber.org/zap"
 )
 

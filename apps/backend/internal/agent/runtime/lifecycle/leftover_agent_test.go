@@ -15,8 +15,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctlprocess "github.com/kandev/kandev/internal/agentctl/server/process"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctlprocess "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
 )
 
 type leftoverAgentctl struct {

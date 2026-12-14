@@ -3,8 +3,8 @@ package promptcontext
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/sysprompt"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RepositoryNameResolver resolves a repository's display name for prompt context.

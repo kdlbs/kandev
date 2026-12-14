@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // initGitRepoWithOriginAheadLocal builds the shape that matters here: a normal

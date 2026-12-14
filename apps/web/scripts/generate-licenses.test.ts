@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
+import { isBackendGoPackage } from "./generate-licenses";
 
 const OUTPUT_FILE = join(__dirname, "..", "generated", "licenses.json");
 
@@ -29,6 +30,17 @@ function compareKeys(a: LicenseEntry, b: LicenseEntry): number {
   if (a.version !== b.version) return a.version < b.version ? -1 : 1;
   return 0;
 }
+
+// @covers AC-PLATFORM-GOMOD-002.2
+describe("backend Go package classification", () => {
+  it("excludes only the backend module root and its descendants", () => {
+    expect(isBackendGoPackage("github.com/kdlbs/kandev/apps/backend")).toBe(true);
+    expect(isBackendGoPackage("github.com/kdlbs/kandev/apps/backend/internal/task")).toBe(true);
+    expect(isBackendGoPackage("github.com/kdlbs/kandev/apps/backend-extra")).toBe(false);
+    expect(isBackendGoPackage("github.com/kdlbs/kandev/pluginsdk")).toBe(false);
+    expect(isBackendGoPackage("github.com/kandev/kandev")).toBe(false);
+  });
+});
 
 describe("generated/licenses.json", () => {
   const entries = loadEntries();

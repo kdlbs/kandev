@@ -3,8 +3,8 @@ package plugins
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 	"go.uber.org/zap"
 )
 

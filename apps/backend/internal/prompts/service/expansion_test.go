@@ -8,7 +8,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 
-	"github.com/kandev/kandev/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 )
 
 func TestService_AppendReferenceExpansions_NoAtSign(t *testing.T) {

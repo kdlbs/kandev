@@ -1,9 +1,9 @@
 package lifecycle
 
 import (
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RecoveryCorrelationResult is the outcome of correlating adopted-server

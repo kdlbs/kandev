@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 )
 
 func (r *Repository) migrateWorkspaceProtection(ctx context.Context) error {

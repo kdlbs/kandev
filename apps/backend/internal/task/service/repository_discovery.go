@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/fsdiagnostics"
-	"github.com/kandev/kandev/internal/common/gitref"
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/fsdiagnostics"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitref"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type RepositoryDiscoveryConfig struct {

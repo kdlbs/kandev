@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/task/models"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const autoResumeBlockedStoppedSandbox = "sandbox_explicit_activation_required"

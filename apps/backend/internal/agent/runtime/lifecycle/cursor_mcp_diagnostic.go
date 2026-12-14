@@ -5,7 +5,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 )
 
 func (m *Manager) logCursorMCPDiagnostic(execution *AgentExecution, recorder *prepareProgressRecorder, serverID string, diagnostic *mcpconfig.NativeMCPDiagnostic) {

@@ -10,7 +10,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 // restoreKubernetesAuthVolume re-creates the memory-backed control credential

@@ -1,6 +1,6 @@
 package routingerr
 
-import "github.com/kandev/kandev/internal/common/securityutil"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
 
 // MaxRawExcerptBytes caps the sanitized excerpt before persistence.
 const MaxRawExcerptBytes = securityutil.MaxRawExcerptBytes

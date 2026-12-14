@@ -16,12 +16,12 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 var credentialFixtureSequence atomic.Uint64

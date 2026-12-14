@@ -3,7 +3,7 @@ package streams
 import (
 	"slices"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // BuiltinMCPAuthority is resolved from authenticated execution state. An agent

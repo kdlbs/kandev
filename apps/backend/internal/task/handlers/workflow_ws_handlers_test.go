@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/dto"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // wsWorkflowRequest builds a request frame with an arbitrary payload.

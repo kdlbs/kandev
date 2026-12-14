@@ -3,7 +3,7 @@ package process
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 func (m *Manager) recordAdapterStage() {

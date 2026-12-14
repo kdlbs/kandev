@@ -3,8 +3,8 @@ package executor
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 // managedRuntimeOwnerUserID resolves the trusted application owner for a

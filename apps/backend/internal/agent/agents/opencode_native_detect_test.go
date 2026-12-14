@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
 )
 
 type versionRun struct {

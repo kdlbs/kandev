@@ -9,8 +9,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/analytics/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/repository"
 )
 
 // Service exposes analytics/session aggregation operations backed by a

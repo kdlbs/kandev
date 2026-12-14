@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/secrets"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 	corev1 "k8s.io/api/core/v1"
 )
 

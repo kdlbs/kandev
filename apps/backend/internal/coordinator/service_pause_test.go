@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	svcpkg "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	svcpkg "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type fakeNames struct {

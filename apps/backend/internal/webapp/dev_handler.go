@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 // DevHandler fronts a Vite dev server with the same Go boot-payload shell used

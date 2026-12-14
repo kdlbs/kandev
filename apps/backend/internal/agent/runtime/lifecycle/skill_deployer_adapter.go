@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
 )
 
 // concreteDeployer is the actual deployer interface implemented by

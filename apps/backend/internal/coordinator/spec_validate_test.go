@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // specValidateFixtureSimple builds a fakeDecisionTaskService with one

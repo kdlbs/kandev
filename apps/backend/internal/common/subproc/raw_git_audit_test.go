@@ -198,7 +198,7 @@ func TestScanGoSourceRejectsDirectGitLifecycle(t *testing.T) {
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 func run() {
@@ -216,7 +216,7 @@ func TestScanGoSourceAllowsClassifiedGitLifecycle(t *testing.T) {
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 func run() error {

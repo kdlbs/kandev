@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
 )
 
 type capturingConcreteDeployer struct {

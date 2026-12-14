@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"go.uber.org/zap"
 )
 

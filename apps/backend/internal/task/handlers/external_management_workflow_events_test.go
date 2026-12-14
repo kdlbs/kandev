@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	workflowcontroller "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
 )
 
 type externalManagementStepEventRecorder struct {

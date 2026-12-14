@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func TestCopyFilesStep_SingleFile(t *testing.T) {

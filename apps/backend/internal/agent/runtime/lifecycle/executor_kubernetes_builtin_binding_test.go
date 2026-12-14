@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"testing"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 )
 

@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/backendapp/ownershiplock"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp/ownershiplock"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 const (

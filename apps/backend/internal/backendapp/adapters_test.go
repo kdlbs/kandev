@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/clarification"
-	"github.com/kandev/kandev/internal/common/logger"
-	githubsvc "github.com/kandev/kandev/internal/github"
-	officeservice "github.com/kandev/kandev/internal/office/service"
-	orchestratorexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/repoclone"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	githubsvc "github.com/kdlbs/kandev/apps/backend/internal/github"
+	officeservice "github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	orchestratorexecutor "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func newTestLogger() *logger.Logger {

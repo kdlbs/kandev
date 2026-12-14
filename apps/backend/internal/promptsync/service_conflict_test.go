@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	promptmodels "github.com/kandev/kandev/internal/prompts/models"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	"github.com/kandev/kandev/internal/reposync"
+	promptmodels "github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 func (f *syncFixture) prompt(t *testing.T, name string) *promptmodels.Prompt {

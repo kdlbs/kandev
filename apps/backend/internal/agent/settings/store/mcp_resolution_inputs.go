@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // ReadMCPResolutionInputs freezes catalog definitions and all selecting scopes

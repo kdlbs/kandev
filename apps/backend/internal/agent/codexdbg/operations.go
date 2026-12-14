@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 const maxModelPages = 50

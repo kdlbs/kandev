@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
 )
 
 type personalAuthMemoryRepository struct {

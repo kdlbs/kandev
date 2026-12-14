@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	runtimeskill "github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	runtimeskill "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 // fakeProfileReader returns a canned profile (or error) so we can drive the

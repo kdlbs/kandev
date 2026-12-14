@@ -11,11 +11,11 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types/instanceauth"
-	"github.com/kandev/kandev/internal/common/logger"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/instanceauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 var errKubernetesInstanceModeRead = errors.New("kubernetes lifecycle: retained agentctl route mode could not be read")

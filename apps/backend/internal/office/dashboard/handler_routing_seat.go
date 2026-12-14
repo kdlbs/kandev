@@ -8,8 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/office/agents"
-	"github.com/kandev/kandev/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 // Errors a SeatAuthorExclusionWriter wraps so the handler can answer with the

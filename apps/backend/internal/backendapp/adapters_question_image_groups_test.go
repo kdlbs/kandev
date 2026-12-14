@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
 	"github.com/stretchr/testify/require"
 )
 

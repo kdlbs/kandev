@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/user/dto"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 	"go.uber.org/zap"
 	"testing"
 )

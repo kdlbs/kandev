@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/gitcredentials"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const gitHubTokenUsername = "x-access-token"

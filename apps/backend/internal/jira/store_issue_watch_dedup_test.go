@@ -10,7 +10,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	dbutil "github.com/kandev/kandev/internal/db"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 func createDedupWatch(t *testing.T, store *Store, workspaceID string) *IssueWatch {

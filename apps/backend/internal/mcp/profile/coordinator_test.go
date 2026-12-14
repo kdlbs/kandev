@@ -3,7 +3,7 @@ package profile
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 // TestSurfaceCoordinator_Value pins the coordinator MCP surface value used by

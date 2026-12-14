@@ -1,9 +1,9 @@
 package backendapp
 
 import (
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	taskusage "github.com/kandev/kandev/internal/task/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	taskusage "github.com/kdlbs/kandev/apps/backend/internal/task/usage"
 )
 
 func startTaskUsageWriter(

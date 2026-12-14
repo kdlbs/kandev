@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	backendexecutor "github.com/kandev/kandev/internal/agent/executor"
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/task/models"
+	backendexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 

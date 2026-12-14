@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/models"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // blockingReferenceStore pauses cleanup after removeWorktree has copied the

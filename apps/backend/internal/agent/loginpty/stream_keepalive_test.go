@@ -14,7 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	gorillaws "github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/common/wskeepalive"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wskeepalive"
 )
 
 func TestLoginStreamKeepaliveIdle(t *testing.T) {

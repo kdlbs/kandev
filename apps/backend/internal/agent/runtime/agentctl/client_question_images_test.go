@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/common/imagepreview"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/imagepreview"
 	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"

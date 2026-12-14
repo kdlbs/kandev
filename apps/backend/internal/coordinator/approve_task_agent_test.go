@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 type taskAgentFixture struct {

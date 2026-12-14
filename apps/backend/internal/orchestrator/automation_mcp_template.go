@@ -3,8 +3,8 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
 )
 
 type automationMCPTemplateReader interface {

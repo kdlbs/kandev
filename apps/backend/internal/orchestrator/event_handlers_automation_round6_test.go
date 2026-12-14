@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
 )
 
 func retrySnapshotForTest(run *automation.AutomationRun, a *automation.Automation) string {

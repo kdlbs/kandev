@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/winproc"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func newTestLauncher(t *testing.T) *Launcher {

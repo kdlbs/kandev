@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // BenchmarkTaskArchiveCapture compares one session with two sessions sharing

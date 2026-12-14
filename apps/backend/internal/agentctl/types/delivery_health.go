@@ -3,7 +3,7 @@ package types
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // Closed delivery failure reasons. They describe why the producer stopped

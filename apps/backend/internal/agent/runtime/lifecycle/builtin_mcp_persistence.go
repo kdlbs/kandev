@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type builtinMCPBindingWriter interface {

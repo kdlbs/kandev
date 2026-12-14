@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/unidiff"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/unidiff"
 )
 
 func TestPATClientProviderActionContract(t *testing.T) {

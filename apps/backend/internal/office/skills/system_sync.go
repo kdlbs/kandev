@@ -16,11 +16,11 @@ import (
 	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/skillslug"
-	"github.com/kandev/kandev/internal/office/configloader"
-	"github.com/kandev/kandev/internal/office/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/skillslug"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/configloader"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // SourceTypeSystem marks an office_skills row as kandev-owned. The

@@ -3,8 +3,8 @@ package handlers
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/automation"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // AutomationCreator preserves the automation service's validation and access checks.

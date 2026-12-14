@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
 )
 
 // SessionUnreadStateLoader returns unread ranks for the requested sessions.

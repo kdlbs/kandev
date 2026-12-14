@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // TestSyncWatchesBatched_NegativeCache_ShortCircuits is the regression

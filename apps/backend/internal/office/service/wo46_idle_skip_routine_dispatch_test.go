@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // TestIdleSkip_RoutineDispatchNoTasks_Skipped is the WO-46 regression test.

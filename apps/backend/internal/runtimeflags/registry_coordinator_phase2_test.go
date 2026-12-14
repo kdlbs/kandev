@@ -3,7 +3,7 @@ package runtimeflags
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/profiles"
 )
 
 func TestCoordinatorPhase2FlagRegistration(t *testing.T) {

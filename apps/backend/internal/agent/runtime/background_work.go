@@ -3,7 +3,7 @@ package runtime
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // BackgroundWorkController exposes background workload snapshot and action operations for an execution.

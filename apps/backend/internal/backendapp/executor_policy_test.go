@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 func TestExecutorPolicyAdministration(t *testing.T) {

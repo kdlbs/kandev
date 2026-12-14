@@ -4,18 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	executoridentity "github.com/kandev/kandev/internal/executors/identity"
+	executoridentity "github.com/kdlbs/kandev/apps/backend/internal/executors/identity"
 	"math"
 	"strings"
 	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/watchreset"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/watchreset"
 )
 
 // ErrIssueWatchNotFound is returned when GetIssueWatch's caller looks up an ID

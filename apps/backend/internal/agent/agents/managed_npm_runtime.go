@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
 )
 
 // ManagedNPMRuntimeSpec defines a built-in npm-distributed agent runtime.

@@ -22,11 +22,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/netprobe"
-	"github.com/kandev/kandev/internal/common/processidentity"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/netprobe"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 	"go.uber.org/zap"
 )
 

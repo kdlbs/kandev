@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 func TestCensusRoutineRuns_RetainedCountIsSumOfEveryStatus(t *testing.T) {

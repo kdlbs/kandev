@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
 )
 
 // world is an in-memory set of dependencies for Run tests.

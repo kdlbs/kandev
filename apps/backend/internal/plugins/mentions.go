@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/mentions"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/mentions"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

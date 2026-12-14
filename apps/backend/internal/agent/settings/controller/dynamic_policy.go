@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 )
 
 const (

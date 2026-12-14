@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestSSHLiveStatusApplies pins which executor types have an SSH connection

@@ -9,8 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // RegisterRoutes registers HTTP and WebSocket routes for automations.

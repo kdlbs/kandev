@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // TestHandleSessionFocus_IsAckOnly verifies that session.focus only changes

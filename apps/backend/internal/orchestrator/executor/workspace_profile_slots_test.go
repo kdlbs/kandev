@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	"github.com/kandev/kandev/internal/task/models"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 

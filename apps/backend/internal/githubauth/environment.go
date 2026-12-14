@@ -3,7 +3,7 @@ package githubauth
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/gitconfigenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitconfigenv"
 )
 
 const (

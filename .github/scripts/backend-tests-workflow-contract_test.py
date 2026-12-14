@@ -189,6 +189,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             self.assertEqual(set(re.findall(r"\./internal/[\w/.-]+", warmup)), selected)
             self.assertNotIn("continue-on-error", warmup)
 
+    # @covers AC-PLATFORM-GOMOD-002.1
     def test_four_ordinary_shards_cover_native_packages_once_except_repository(self) -> None:
         source = self.workflow.split("  test_shards:\n", 1)[1].split("  repository_tests:\n", 1)[0]
         self.assertEqual(re.findall(r"- shard: (\d+)\n            index: (\d+)", source),
@@ -197,11 +198,11 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         script = textwrap.dedent(step.split("        run: |\n", 1)[1])
         script = script.split("# Keep complete JSON", 1)[0]
         script += "\nprintf '%s\\n' \"${shard_packages[@]}\"\n"
-        packages = ["github.com/kandev/kandev/internal/future/part" + str(n) for n in range(40)]
-        heavy = ["github.com/kandev/kandev/internal/" + name for name in
+        packages = ["github.com/kdlbs/kandev/apps/backend/internal/future/part" + str(n) for n in range(40)]
+        heavy = ["github.com/kdlbs/kandev/apps/backend/internal/" + name for name in
                  ("backendapp", "agentctl/server/adapter/transport/acp", "coordinator")]
         packages.extend(heavy)
-        repository = "github.com/kandev/kandev/internal/task/repository/sqlite"
+        repository = "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             go = root / "go"
@@ -220,7 +221,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
 
     def test_repository_cohorts_are_required_and_excluded_only_from_ordinary_jobs(self) -> None:
         normal = self.workflow.split("  test_shards:\n", 1)[1].split("  test_ambient_env:\n", 1)[0]
-        self.assertIn('if [[ "${package}" == github.com/kandev/kandev/internal/task/repository/sqlite ]]; then continue; fi', normal)
+        self.assertIn('if [[ "${package}" == github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite ]]; then continue; fi', normal)
         self.assertIn("  repository_tests:\n", self.workflow)
         repository = self.workflow.split("  repository_tests:\n", 1)[1].split("  test_ambient_env:\n", 1)[0]
         self.assertIn("shard: [1, 2, 3]", repository)

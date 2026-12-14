@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 const antigravityQuestionFrame = `{"jsonrpc":"2.0","id":77,"method":"session/request_permission","params":{"sessionId":"session-1","toolCall":{"toolCallId":"interaction_q1","title":"Which approach?","kind":"other"},"options":[{"optionId":"option-a","name":"Option A","kind":"allow_once"},{"optionId":"option-b","name":"Option B","kind":"allow_once"}]}}`

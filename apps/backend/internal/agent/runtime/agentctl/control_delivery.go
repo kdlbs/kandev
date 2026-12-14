@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 func (c *ControlClient) ReadRetainedDelivery(ctx context.Context, input journal.RetainedRecoveryRequest) (*journal.RetainedRecoveryResponse, error) {

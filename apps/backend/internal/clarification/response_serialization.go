@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
 )
 
 // serializedAttachment is the durable/browser projection of one answer

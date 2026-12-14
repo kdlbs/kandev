@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/storage/databasestore"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/databasestore"
 )
 
 func TestOverviewCacheReadStartsColdScanWithoutWaiting(t *testing.T) {

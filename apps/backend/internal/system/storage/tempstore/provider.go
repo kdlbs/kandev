@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/storage/filescan"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/filescan"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 var requestDefaults = map[string]json.RawMessage{

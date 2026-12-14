@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
 )
 
 const OpenCodeCredentialCapability = opencode.CredentialCapability

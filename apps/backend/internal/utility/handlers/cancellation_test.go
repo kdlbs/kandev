@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	settings "github.com/kandev/kandev/internal/agent/settings/models"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/utility/dto"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/template"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	settings "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 // executePromptWithCanceledContext posts through the production router with an

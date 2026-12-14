@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/lsp/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/lsp/protocol"
 	"go.uber.org/zap"
 )
 

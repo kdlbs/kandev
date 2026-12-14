@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/prompts/models"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
 )
 
 // ErrPromptNotLinked rejects a version save for a prompt that Prompt Sync

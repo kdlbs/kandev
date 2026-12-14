@@ -18,7 +18,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
 )
 
 var ErrIdentityMismatch = errors.New("task environment recovery artifact identity mismatch")

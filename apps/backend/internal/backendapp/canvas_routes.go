@@ -14,18 +14,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/authz"
-	canvasservice "github.com/kandev/kandev/internal/canvas"
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/webapp"
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	userstore "github.com/kandev/kandev/internal/user/store"
-	"github.com/kandev/kandev/internal/worktree/copyfiles"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	canvasservice "github.com/kdlbs/kandev/apps/backend/internal/canvas"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree/copyfiles"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // canvasHTTPHandler is the workspace-authorized browser API for canvas metadata

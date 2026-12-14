@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	settings "github.com/kandev/kandev/internal/agent/settings/models"
-	utility "github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/utility/controller"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	settings "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	utility "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/service"
 	"github.com/stretchr/testify/require"
 )
 

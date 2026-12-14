@@ -4,12 +4,12 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/notifications/dto"
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/notifications/service"
-	"github.com/kandev/kandev/internal/notifications/webpush"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/webpush"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 type Controller struct {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
 )
 
 const (

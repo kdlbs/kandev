@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 func TestTaskListOrderBy_UsesDialectTitleOrdering(t *testing.T) {

@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // SetAdmittedExecutionGrade owns the admission snapshot. Ordinary full-row and

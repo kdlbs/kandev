@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

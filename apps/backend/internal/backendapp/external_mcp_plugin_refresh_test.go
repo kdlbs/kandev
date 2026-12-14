@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	gateways "github.com/kandev/kandev/internal/gateway/websocket"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	gateways "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	executoridentity "github.com/kandev/kandev/internal/executors/identity"
+	executoridentity "github.com/kdlbs/kandev/apps/backend/internal/executors/identity"
 	"net/url"
 	"strings"
 	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // CreateIssueWatch persists a new issue watch.

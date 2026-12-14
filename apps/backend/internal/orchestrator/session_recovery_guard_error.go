@@ -1,7 +1,7 @@
 package orchestrator
 
 import (
-	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 )
 
 const detailsKeyKind = "kind"

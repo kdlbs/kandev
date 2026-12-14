@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // settledCatalogState builds a CachedModelState whose config-option catalog is

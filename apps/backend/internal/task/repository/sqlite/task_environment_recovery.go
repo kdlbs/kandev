@@ -3,8 +3,8 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
 )
 
 // AcquireTaskEnvironmentRecoveryClaim obtains the durable, environment-scoped

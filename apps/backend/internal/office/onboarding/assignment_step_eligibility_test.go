@@ -13,8 +13,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // fakeOnboardingStepGetter is a minimal shared.AssignmentStepGetter test

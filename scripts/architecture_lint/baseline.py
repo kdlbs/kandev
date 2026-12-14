@@ -14,6 +14,29 @@ def canonical_identity(identity: dict[str, object]) -> str:
     return json.dumps(identity, sort_keys=True, separators=(",", ":"))
 
 
+# Baseline identities may be rewritten when the backend module path changes.
+# Normalize only the module component; path and every other identity field must
+# still match the reviewed base entry.
+IMPORT_PATH_MIGRATIONS = (
+    ("github.com/kandev/kandev", "github.com/kdlbs/kandev/apps/backend"),
+)
+
+
+def normalize_baseline_identity(entry: dict[str, object]) -> dict[str, object]:
+    normalized = dict(entry)
+    import_path = normalized.get("import")
+    if not isinstance(import_path, str):
+        return normalized
+    for old, new in IMPORT_PATH_MIGRATIONS:
+        if import_path == old:
+            normalized["import"] = new
+            break
+        if import_path.startswith(old + "/"):
+            normalized["import"] = new + import_path[len(old):]
+            break
+    return normalized
+
+
 def load_json_file(path: Path) -> Any:
     try:
         with path.open(encoding="utf-8") as handle:
@@ -114,8 +137,12 @@ def baseline_growth_diagnostics(
     for rule in rules:
         if base[rule.id] is None:
             continue
-        current_entries = {canonical_identity(entry) for entry in current[rule.id]}
-        base_entries = {canonical_identity(entry) for entry in base[rule.id] or []}
+        current_entries = {
+            canonical_identity(normalize_baseline_identity(entry)) for entry in current[rule.id]
+        }
+        base_entries = {
+            canonical_identity(normalize_baseline_identity(entry)) for entry in base[rule.id] or []
+        }
         for added in sorted(current_entries - base_entries):
             diagnostics.append(
                 Diagnostic(

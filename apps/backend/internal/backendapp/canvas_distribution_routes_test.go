@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/authn"
-	canvasservice "github.com/kandev/kandev/internal/canvas"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	canvasservice "github.com/kdlbs/kandev/apps/backend/internal/canvas"
 )
 
 func TestCanvasRenameRequiresWorkspaceManageScope(t *testing.T) {

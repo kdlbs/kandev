@@ -16,14 +16,14 @@ import (
 	"testing"
 	"time"
 
-	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/common/logger"
-	commonopencode "github.com/kandev/kandev/internal/common/opencode"
+	llmproxyserver "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	commonopencode "github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
 )
 
 func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID string) {

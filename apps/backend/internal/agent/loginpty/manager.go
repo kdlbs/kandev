@@ -20,9 +20,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/ptyexec"
-	"github.com/kandev/kandev/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ptyexec"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
 	"go.uber.org/zap"
 )
 

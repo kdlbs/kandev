@@ -11,8 +11,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/plugins/marketplace"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/marketplace"
 )
 
 // attachMarketplaceWithSource wires an in-memory marketplace onto svc whose

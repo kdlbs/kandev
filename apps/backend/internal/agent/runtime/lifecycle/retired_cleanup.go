@@ -1,6 +1,6 @@
 package lifecycle
 
-import "github.com/kandev/kandev/internal/common/processidentity"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 
 // Retired leases are detached only after proving the original process and its
 // owned process group have terminated. Their SQL row remains for caller CAS.

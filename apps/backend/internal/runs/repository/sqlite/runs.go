@@ -12,10 +12,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/runs/commentkeys"
-	runmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/commentkeys"
+	runmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // CreateRunTx creates a new run queue entry using a transaction the caller

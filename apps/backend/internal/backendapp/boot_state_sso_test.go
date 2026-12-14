@@ -7,10 +7,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/auth"
-	authstore "github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/common/config"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	authstore "github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // newSSOTestAuthService builds an auth service with features.auth on, which

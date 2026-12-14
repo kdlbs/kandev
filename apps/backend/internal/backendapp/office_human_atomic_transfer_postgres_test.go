@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/testutil"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"github.com/stretchr/testify/require"
 )
 

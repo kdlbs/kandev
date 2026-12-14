@@ -8,8 +8,8 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 func (a *Adapter) requestPermission(ctx context.Context, request wire.RequestPermissionRequest) (wire.RequestPermissionResponse, error) {

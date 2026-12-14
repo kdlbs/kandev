@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 var errInboxNoObservation = errors.New("PR refresh produced no observation")

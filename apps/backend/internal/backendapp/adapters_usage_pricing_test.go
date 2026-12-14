@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	officeshared "github.com/kandev/kandev/internal/office/shared"
+	officeshared "github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 type stubModelsDevLookup struct {

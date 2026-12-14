@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 const (

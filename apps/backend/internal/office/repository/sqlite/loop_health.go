@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // TriggerHealthRow is one overdue or stranded cron trigger

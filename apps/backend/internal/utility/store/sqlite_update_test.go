@@ -8,8 +8,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/testutil"
-	"github.com/kandev/kandev/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
 )
 
 func TestUpdateAgentDisableSurvivesSchemaReplay(t *testing.T) {

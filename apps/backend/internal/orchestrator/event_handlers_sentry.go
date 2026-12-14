@@ -8,10 +8,10 @@ import (
 
 	"go.uber.org/zap"
 
-	promptcfg "github.com/kandev/kandev/config/prompts"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/sentry"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/sentry"
 )
 
 // SentryService is the subset of sentry.Service the orchestrator needs to

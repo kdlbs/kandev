@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 // testRecord returns a minimal valid installed record for tests.

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type BuiltinPackageDescriptor struct {

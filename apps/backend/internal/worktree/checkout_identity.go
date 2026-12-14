@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/kandev/kandev/internal/common/gitref"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitref"
 )
 
 type CheckoutIdentity struct {

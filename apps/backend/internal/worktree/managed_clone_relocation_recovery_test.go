@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryartifact"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryartifact"
 )
 
 func TestAdmitRecoveryReconcilesPublishedRelocationClaimAfterRestart(t *testing.T) {

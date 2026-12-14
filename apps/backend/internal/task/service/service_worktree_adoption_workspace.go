@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func (s *Service) materializeAdoptedWorktree(ctx context.Context, taskID string, batch *models.WorkspaceSourceBatch, state *worktreeAdoptionState) (*WorkspaceSourceMaterializationResult, error) {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // The Office service is a pass-through for agent task relations: whatever the

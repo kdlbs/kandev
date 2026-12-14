@@ -3,8 +3,8 @@ package identity
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // CreatorUserID preserves synthetic and explicitly bound actor precedence.

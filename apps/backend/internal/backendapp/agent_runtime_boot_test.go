@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/webapp"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 func TestBootInitialStateHydratesAgentRuntimeAvailability(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/docker"
-	commonconfig "github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 // archiveIntegrationImage is a base image every daemon can pull quickly. The

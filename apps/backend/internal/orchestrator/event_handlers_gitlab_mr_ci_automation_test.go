@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/sysprompt"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // --- Pure decision functions (AC9, AC12, AC14, AC15) ---

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
 	"github.com/stretchr/testify/require"
 )
 

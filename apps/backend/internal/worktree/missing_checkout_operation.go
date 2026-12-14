@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/models"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (m *Manager) missingCheckoutOperationLockPath(ctx context.Context, slot RecoverySlot) (string, error) {

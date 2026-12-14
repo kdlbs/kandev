@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // settleExecutionLessSessionStop handles a stop for a session with no live

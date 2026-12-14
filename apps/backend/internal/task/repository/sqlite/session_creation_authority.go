@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (r *Repository) authorizeManualCreation(ctx context.Context, exec taskSessionExecutor, kind, id, taskID string) error {

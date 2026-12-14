@@ -6,7 +6,7 @@ import (
 
 	"github.com/coder/acp-go-sdk"
 
-	"github.com/kandev/kandev/internal/common/modelcatalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/modelcatalog"
 )
 
 func groupedProbeOptions() []acp.SessionConfigOption {

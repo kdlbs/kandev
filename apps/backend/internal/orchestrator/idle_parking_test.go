@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	agentapi "github.com/kandev/kandev/internal/agent/runtime"
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type idleParkingTestAgent struct {

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 	"gopkg.in/yaml.v3"
 )
 

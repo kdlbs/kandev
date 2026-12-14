@@ -3,7 +3,7 @@ package sqlite
 import (
 	"fmt"
 
-	internaldb "github.com/kandev/kandev/internal/db"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // dropRetiredSlackIntegration removes the storage the in-tree Slack

@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
 )
 
 // LLMProxyBindingsConfigKey is the executor profile config key that selects

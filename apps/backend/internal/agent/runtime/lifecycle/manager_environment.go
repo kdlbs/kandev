@@ -3,10 +3,10 @@ package lifecycle
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
 )
 
 // ContainerLiveStatus is a runtime snapshot of a Docker container's state,

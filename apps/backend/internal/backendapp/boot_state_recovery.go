@@ -2,8 +2,8 @@ package backendapp
 
 import (
 	"context"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (b bootStateBuilder) enrichSessionRecoveryBlocks(ctx context.Context, dto *taskdto.TaskSessionDTO, session *taskmodels.TaskSession) {

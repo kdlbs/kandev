@@ -6,10 +6,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/notifications/controller"
-	"github.com/kandev/kandev/internal/notifications/dto"
-	"github.com/kandev/kandev/internal/notifications/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
 	"go.uber.org/zap"
 )
 

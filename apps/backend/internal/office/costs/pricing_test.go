@@ -3,7 +3,7 @@ package costs_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/costs"
 )
 
 func TestProviderForModel(t *testing.T) {

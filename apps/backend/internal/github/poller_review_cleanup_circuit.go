@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
 )
 
 type reviewCleanupCircuits struct {

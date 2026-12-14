@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/webapp"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 func TestSettingsBootCarriesSavedWorkspaceIdlePolicy(t *testing.T) {

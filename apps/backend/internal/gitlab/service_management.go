@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/workspacescope"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 const configTestFailedMessage = "GitLab connection test failed"

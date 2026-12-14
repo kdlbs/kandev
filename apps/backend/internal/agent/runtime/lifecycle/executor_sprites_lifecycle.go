@@ -9,8 +9,8 @@ import (
 	sprites "github.com/superfly/sprites-go"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/scriptengine"
-	spritesutil "github.com/kandev/kandev/internal/sprites"
+	"github.com/kdlbs/kandev/apps/backend/internal/scriptengine"
+	spritesutil "github.com/kdlbs/kandev/apps/backend/internal/sprites"
 )
 
 func (r *SpritesExecutor) reconnectSprite(ctx context.Context, client *sprites.Client, name string) (*sprites.Sprite, error) {

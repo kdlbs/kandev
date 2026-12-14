@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type gitLabConnectionReaderStub struct {

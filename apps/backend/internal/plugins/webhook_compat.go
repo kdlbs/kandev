@@ -3,7 +3,7 @@ package plugins
 import (
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 func undeclaredLegacyWebhookKeys(m manifest.Manifest) []string {

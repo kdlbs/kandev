@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestTaskPreviewFeedbackUpdateRoutesCaptureToScreenshotReplace(t *testing.T) {

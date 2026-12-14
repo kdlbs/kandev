@@ -3,8 +3,8 @@ package retention
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/db"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 // Runtime composes every retention component behind one Start/Stop pair,

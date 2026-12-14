@@ -3,8 +3,8 @@ package watcher
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func TestACPSessionEventDataDecodesNativeConversationReplacement(t *testing.T) {

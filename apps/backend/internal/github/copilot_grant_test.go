@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/credentialrefresh"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 func TestCopilotAppGrantAuthorization(t *testing.T) {

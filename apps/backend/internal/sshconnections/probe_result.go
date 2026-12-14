@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/sshtransport"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshtransport"
 	"strings"
 	"time"
 )

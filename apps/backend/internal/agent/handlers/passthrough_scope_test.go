@@ -8,9 +8,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // agent.stdin and agent.resize resolve the execution with a bare in-memory

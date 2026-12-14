@@ -1,7 +1,7 @@
 package config
 
 import (
-	"github.com/kandev/kandev/internal/common/mcpurl"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpurl"
 )
 
 // MCPReachableHost returns a host that a process in agentctl's execution

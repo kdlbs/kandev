@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	mcpproviders "github.com/kandev/kandev/internal/mcp/providers"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcpproviders "github.com/kdlbs/kandev/apps/backend/internal/mcp/providers"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type taskMCPProviderRefresherRepo interface {

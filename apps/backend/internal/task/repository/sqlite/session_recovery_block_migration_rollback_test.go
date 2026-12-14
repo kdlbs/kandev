@@ -7,7 +7,7 @@ import (
 	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // @covers AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-004.2 AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-006.1

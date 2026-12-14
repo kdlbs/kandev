@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/common/managednpm"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/managednpm"
 	"github.com/tailscale/hujson"
 )
 

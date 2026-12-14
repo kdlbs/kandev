@@ -1,11 +1,11 @@
 package backendapp
 
 import (
-	"github.com/kandev/kandev/internal/agent/loginpty"
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/quickterminal"
-	quickterminalrepo "github.com/kandev/kandev/internal/quickterminal/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/loginpty"
+	agentsettingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/quickterminal"
+	quickterminalrepo "github.com/kdlbs/kandev/apps/backend/internal/quickterminal/repository"
 )
 
 func buildLoginPTYServices(

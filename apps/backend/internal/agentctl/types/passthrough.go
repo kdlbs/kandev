@@ -1,7 +1,7 @@
 package types
 
 import (
-	"github.com/kandev/kandev/internal/common/passthroughconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/passthroughconfig"
 	"time"
 )
 

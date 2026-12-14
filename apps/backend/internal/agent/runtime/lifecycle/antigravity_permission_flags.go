@@ -1,10 +1,10 @@
 package lifecycle
 
 import (
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/antigravityruntime"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/antigravityruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func antigravitySkipPermissionsAllowed(selection agents.LocalRuntimeSelection, req *LaunchRequest) bool {

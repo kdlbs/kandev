@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/sysprompt"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const maxMessageTextRunes = 4000

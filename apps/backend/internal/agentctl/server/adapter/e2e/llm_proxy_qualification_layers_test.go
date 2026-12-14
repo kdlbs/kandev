@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	commonopencode "github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	commonopencode "github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
 )
 
 func assertOpenCodeQualificationLayers(t *testing.T, manager *process.Manager, spec proxyQualificationCase, routeID string) {

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/gitcheckout"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcheckout"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 const (

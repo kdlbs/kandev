@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // ceilingManualOverrideMetadataKey is AC-53's session metadata key: an

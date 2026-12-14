@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/proclive"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/proclive"
 )
 
 // OwnerRecord is advisory diagnostic metadata about the process that acquired

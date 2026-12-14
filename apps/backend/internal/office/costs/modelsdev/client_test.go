@@ -14,9 +14,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/costs/modelsdev"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/costs/modelsdev"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // sampleDataset mimics the models.dev /api.json shape: provider keys

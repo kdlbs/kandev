@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/credentials/hostusage"
 )
 
 func localUsageClient(t *testing.T, provider, endpoint string) ProviderUsageClient {

@@ -11,11 +11,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

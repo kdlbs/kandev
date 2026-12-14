@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/backendapp/ownershiplock"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp/ownershiplock"
 )
 
 func observedPlan(t *testing.T, f fixture) Plan {

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/sshconnections"
-	"github.com/kandev/kandev/internal/sshtransport"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshtransport"
 	"golang.org/x/crypto/ssh"
 )
 

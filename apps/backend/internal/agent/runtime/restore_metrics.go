@@ -1,6 +1,6 @@
 package runtime
 
-import restoremetrics "github.com/kandev/kandev/internal/agent/runtime/lifecycle/metrics"
+import restoremetrics "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/metrics"
 
 // RecordRestoreAttempt publishes bounded lifecycle restore telemetry through
 // the runtime seam used by higher-level coordinators.

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/system/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 )
 
 const (

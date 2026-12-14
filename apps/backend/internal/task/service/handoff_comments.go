@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/truncate"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/truncate"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 // commentBodyMaxBytes and commentResponseBudgetBytes are the per-comment

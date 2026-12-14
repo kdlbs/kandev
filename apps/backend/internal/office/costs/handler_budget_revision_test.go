@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/office/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/costs"
 )
 
 // newBudgetTestRouter mounts the budget routes over a fresh CostService, for

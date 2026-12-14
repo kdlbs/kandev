@@ -1,7 +1,7 @@
 package service
 
 import (
-	"github.com/kandev/kandev/internal/task/quickchatidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/quickchatidentity"
 )
 
 var ErrQuickChatCreationIDInvalid = quickchatidentity.ErrInvalidCreationID

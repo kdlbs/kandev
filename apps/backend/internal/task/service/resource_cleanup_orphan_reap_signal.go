@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/proclive"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/proclive"
 )
 
 // orphanReapSignal is a portable enum for the two signals this phase ever

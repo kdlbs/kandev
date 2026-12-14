@@ -8,10 +8,10 @@ import (
 	"testing/synctest"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )

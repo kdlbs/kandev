@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // MachineState captures runtime workflow state for a task session.

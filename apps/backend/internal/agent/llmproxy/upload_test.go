@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	agentctlproxy "github.com/kandev/kandev/internal/agentctl/llmproxy"
+	agentctlproxy "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
 )
 
 func TestLLMProxyHairpinSlowUploadKeepsFlowing(t *testing.T) {

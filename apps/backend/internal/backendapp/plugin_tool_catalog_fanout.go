@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/mcp/plugintools"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
 	"go.uber.org/zap"
 )
 

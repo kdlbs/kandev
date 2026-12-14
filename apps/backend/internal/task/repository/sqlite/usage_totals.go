@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // costSourceUnpriced mirrors internal/task/usage.CostSourceUnpriced. It is

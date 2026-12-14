@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/kandev/kandev/internal/editors/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/service"
 )
 
 func TestServiceErrorStatus(t *testing.T) {

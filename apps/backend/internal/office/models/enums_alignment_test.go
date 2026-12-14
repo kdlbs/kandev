@@ -3,8 +3,8 @@ package models_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestAdapterPhaseAlignment fails to compile (referenced constant removed) or

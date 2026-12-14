@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/i18n"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

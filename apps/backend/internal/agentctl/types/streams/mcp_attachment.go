@@ -3,7 +3,7 @@ package streams
 import (
 	"context"
 	"encoding/json"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 type mcpAttachmentContextKey struct{}

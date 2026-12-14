@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/mcp/plugintools"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
 )
 
 type pluginToolSourceFake struct{ snapshot plugintools.Snapshot }

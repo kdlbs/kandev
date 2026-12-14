@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // proposeKindHandler backs coordinator.propose_resume, propose_message and

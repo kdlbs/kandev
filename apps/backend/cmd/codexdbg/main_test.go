@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/codexdbg"
-	"github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/codexdbg"
+	"github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 func TestCommandParsingAndErrors(t *testing.T) {

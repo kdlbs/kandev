@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // @covers AC-WORKSPACES-REPOSITORY-SECRETS-001.11

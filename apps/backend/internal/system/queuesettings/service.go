@@ -6,8 +6,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 	"go.uber.org/zap"
 )
 

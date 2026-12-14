@@ -3,7 +3,7 @@ package models
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/messageconstraints"
+	"github.com/kdlbs/kandev/apps/backend/internal/messageconstraints"
 )
 
 const (

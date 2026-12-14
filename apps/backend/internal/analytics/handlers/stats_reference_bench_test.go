@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // BenchmarkStatsHTTPSerializationReference measures handler and JSON

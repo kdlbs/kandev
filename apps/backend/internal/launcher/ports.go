@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/netprobe"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/netprobe"
 )
 
 type portConfig struct {

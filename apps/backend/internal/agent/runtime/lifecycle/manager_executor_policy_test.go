@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/executors/policy"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestPolicyRejectsLaunchBeforeSetup(t *testing.T) {

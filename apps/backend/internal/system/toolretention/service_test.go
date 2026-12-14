@@ -3,8 +3,8 @@ package toolretention
 import (
 	"context"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 	"github.com/stretchr/testify/require"
 	"path/filepath"
 	"testing"

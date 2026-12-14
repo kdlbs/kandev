@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/office/routing"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 // Resolver regression: agent.Role routes tier selection; agent.Model is

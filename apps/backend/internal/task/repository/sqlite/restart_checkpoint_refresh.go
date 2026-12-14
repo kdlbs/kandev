@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // Notice updates may refresh an unclaimed attempt. Allocating a candidate
 // pins the source so concurrent delivery notices cannot change its authority.

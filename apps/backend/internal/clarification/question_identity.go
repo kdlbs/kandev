@@ -1,6 +1,6 @@
 package clarification
 
-import taskmodels "github.com/kandev/kandev/internal/task/models"
+import taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // QuestionIdentities projects a newly asked bundle onto the fields compared
 // when it replaces an older unanswered bundle of the same task.

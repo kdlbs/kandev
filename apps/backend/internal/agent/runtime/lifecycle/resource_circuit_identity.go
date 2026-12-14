@@ -1,6 +1,6 @@
 package lifecycle
 
-import settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+import settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 
 const MetadataKeyResourceCircuitIdentity = "resource_circuit_identity"
 

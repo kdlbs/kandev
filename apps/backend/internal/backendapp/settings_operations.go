@@ -9,17 +9,17 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
-	"github.com/kandev/kandev/internal/settingscatalog"
-	usercontroller "github.com/kandev/kandev/internal/user/controller"
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	userservice "github.com/kandev/kandev/internal/user/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	agentsettingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	mcphandlers "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
+	usercontroller "github.com/kdlbs/kandev/apps/backend/internal/user/controller"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type settingsOperations struct {

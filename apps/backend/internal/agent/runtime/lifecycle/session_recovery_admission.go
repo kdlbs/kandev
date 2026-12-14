@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	restoremetrics "github.com/kandev/kandev/internal/agent/runtime/lifecycle/metrics"
-	"github.com/kandev/kandev/internal/task/models"
+	restoremetrics "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ErrSessionRecoveryRequired is returned before prompt admission when the

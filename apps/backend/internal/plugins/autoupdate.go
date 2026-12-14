@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/plugins/marketplace"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/marketplace"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 // SetSettings attaches the instance-wide plugin settings store. Called by

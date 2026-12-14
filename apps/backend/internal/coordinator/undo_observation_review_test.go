@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/outcomes"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes"
 )
 
 func TestCommittedUndoIsObservedAfterRequestCancellation(t *testing.T) {

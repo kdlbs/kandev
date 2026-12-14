@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/shared"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // deferredTotalForGate reads office_launch_deferred_total's current count

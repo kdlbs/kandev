@@ -15,12 +15,12 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/system/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/maintenance"
 )
 
 // pingFailureDriver wraps the real SQLite driver so acquisition still succeeds

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 // TestPromptSuggestionCapabilitiesForwarded pins the provider-neutral

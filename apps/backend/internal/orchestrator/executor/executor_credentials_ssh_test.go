@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // A repository cloned over SSH stores an SSH remote_url, which names the same

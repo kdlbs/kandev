@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	shared "github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	shared "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func (m *Manager) preparePassthroughCommentPrompt(ctx context.Context, execution *AgentExecution, prompt string) (string, error) {

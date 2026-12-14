@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // @covers AC-AGENTS-MANAGED-RUNTIME-RECOVERY-004.6

@@ -4,8 +4,8 @@ import (
 	"context"
 	"maps"
 
-	agentmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	agentmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func portableProfileMatches(p *agentmodels.AgentProfile, descriptor *wfmodels.AgentProfilePortable) bool {

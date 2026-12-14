@@ -3,8 +3,8 @@ package service
 import (
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // QueueOutcomeNone means no enqueue was attempted, or the attempt returned

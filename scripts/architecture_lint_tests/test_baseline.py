@@ -42,6 +42,46 @@ class BaselineTest(ArchitectureFixture):
         shrink = self.run_cli("--all", "--baseline-base-ref", base)
         self.assertEqual(shrink.returncode, 0, shrink.stdout + shrink.stderr)
 
+    def test_module_path_rewrite_preserves_grandfathered_entries(self) -> None:
+        path = "apps/backend/internal/example/grandfathered.go"
+        legacy_import = RUNTIME_IMPORT.replace(
+            "github.com/kdlbs/kandev/apps/backend", "github.com/kandev/kandev"
+        )
+        self.write(path, f'package example\nimport "{legacy_import}"\n')
+        self.write_baseline(runtime=[{"path": path, "import": legacy_import}])
+        self.track_all()
+        self.git("commit", "-qm", "base")
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+
+        self.write(path, f'package example\nimport "{RUNTIME_IMPORT}"\n')
+        self.write_baseline(runtime=[self.runtime_entry(path)])
+        self.track_all()
+
+        result = self.run_cli("--all", "--baseline-base-ref", base)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_module_path_rewrite_rejects_unrelated_module(self) -> None:
+        path = "apps/backend/internal/example/unrelated.go"
+        legacy_import = (
+            "github.com/kandev/kandev-extra/internal/agent/runtime/lifecycle"
+        )
+        self.write(path, "package example\n")
+        self.write_baseline(runtime=[{"path": path, "import": legacy_import}])
+        self.track_all()
+        self.git("commit", "-qm", "base")
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+
+        self.write(path, f'package example\nimport "{RUNTIME_IMPORT}"\n')
+        self.write_baseline(runtime=[self.runtime_entry(path)])
+        self.track_all()
+
+        result = self.run_cli("--all", "--baseline-base-ref", base)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("baseline may only shrink", result.stdout)
+        self.assertIn(path, result.stdout)
+
     def test_new_rule_can_bootstrap_its_own_missing_base_baseline(self) -> None:
         relative = f"config/architecture-lint/{RULE_FILES[ROOT_STATE_RULE]}"
         (self.repo / relative).unlink()

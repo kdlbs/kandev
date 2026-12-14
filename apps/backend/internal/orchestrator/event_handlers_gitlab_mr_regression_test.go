@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
 )
 
 // A branch that is empty (or whitespace-only, which no git ref can be) must

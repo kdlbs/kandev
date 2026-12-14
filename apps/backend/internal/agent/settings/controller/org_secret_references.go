@@ -3,8 +3,8 @@ package controller
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // OrgSecretAuthority keeps profile configuration separate from runtime delivery.

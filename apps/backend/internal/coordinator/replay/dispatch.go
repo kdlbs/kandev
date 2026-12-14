@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/kandev/kandev/internal/coordinator/replay/stub"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay/stub"
 )
 
 // liveCase is a case that is not skipped, with the record slot it fills.

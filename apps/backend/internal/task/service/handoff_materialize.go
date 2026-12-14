@@ -7,8 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
-	orchmodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/task/models"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // GetSharedGroupEnvironment returns the materialized environment ID of

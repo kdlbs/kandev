@@ -1,8 +1,8 @@
 package lifecycle
 
 import (
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/task/models"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // agentctlStartupConfigForExecutor keeps the host-only survival reaper out of

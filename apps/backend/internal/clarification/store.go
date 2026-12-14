@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
 	"slices"
 	"sync"
 	"time"

@@ -8,12 +8,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/common/mcpmode"
-	"github.com/kandev/kandev/internal/mcp/plugintools"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	mcpserver "github.com/kandev/kandev/internal/mcp/server"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpserver "github.com/kdlbs/kandev/apps/backend/internal/mcp/server"
 )
 
 // modeSurfaces pins each wire mode to the tool surface it must resolve to.

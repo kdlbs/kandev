@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
+	systemmetrics "github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 )
 
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-001.4

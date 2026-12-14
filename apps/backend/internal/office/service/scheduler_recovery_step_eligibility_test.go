@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func TestOfficeRecoveryHandler_StepEligibility(t *testing.T) {

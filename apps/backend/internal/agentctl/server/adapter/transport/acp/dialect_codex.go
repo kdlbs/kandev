@@ -7,8 +7,8 @@ import (
 
 	"github.com/coder/acp-go-sdk"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/common/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpcompat"
 )
 
 const (

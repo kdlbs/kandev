@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/common/turnchanges"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestTurnCheckpointProvenanceReceiptSurvivesHeadMove(t *testing.T) {

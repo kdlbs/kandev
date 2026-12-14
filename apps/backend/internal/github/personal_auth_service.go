@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
 )
 
 const personalTokenRefreshMargin = 5 * time.Minute

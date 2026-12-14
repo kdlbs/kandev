@@ -193,7 +193,7 @@ func findEvaluateOnlyOperationMarkingSites(root string) (map[string]bool, error)
 // internal/workflow/engine ("" if the file does not import it), resolving a
 // renamed import instead of assuming the package name "engine".
 func engineImportAlias(file *ast.File) string {
-	const enginePath = "github.com/kandev/kandev/internal/workflow/engine"
+	const enginePath = "github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 	for _, imp := range file.Imports {
 		path, err := strconv.Unquote(imp.Path.Value)
 		if err != nil || path != enginePath {

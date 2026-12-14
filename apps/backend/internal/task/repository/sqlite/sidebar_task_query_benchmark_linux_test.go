@@ -3,7 +3,7 @@
 package sqlite
 
 import (
-	"github.com/kandev/kandev/internal/testutil/sqlitememory"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil/sqlitememory"
 	"testing"
 )
 

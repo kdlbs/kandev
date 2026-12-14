@@ -1,7 +1,7 @@
 package backendapp
 
 import (
-	userdto "github.com/kandev/kandev/internal/user/dto"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
 	"testing"
 )
 

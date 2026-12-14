@@ -4,8 +4,8 @@ package capabilities
 import (
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // pluginExecutorMetadataKey is the executor_running metadata key under which

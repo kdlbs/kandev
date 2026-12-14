@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // counterValue returns the current value of one key in a *expvar.Map, or 0

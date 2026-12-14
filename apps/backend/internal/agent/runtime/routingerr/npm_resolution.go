@@ -1,6 +1,6 @@
 package routingerr
 
-import "github.com/kandev/kandev/internal/common/npmresolution"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/npmresolution"
 
 // ManagedRuntimeNpmResolutionMatchesPackage reports whether stderr contains a
 // bounded npm ETARGET diagnostic for the exact managed package specification.

@@ -1,6 +1,6 @@
 package managedruntime
 
-import "github.com/kandev/kandev/internal/common/managednpm"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/managednpm"
 
 // NPMProjectPrefix is the trusted execution-host project marker.
 const NPMProjectPrefix = managednpm.NPMProjectPrefix

@@ -3,16 +3,16 @@ package backendapp
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/common/logger"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	"github.com/kandev/kandev/internal/office/dashboard"
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
-	"github.com/kandev/kandev/internal/orchestrator"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowcontroller "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
 )
 
 // handoffLaunchAdapter narrows orchestrator.Service.LaunchSession to the

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
 )
 
 func TestTerminalOutcomeDeliveryDoesNotWaitForLifecycleLock(t *testing.T) {

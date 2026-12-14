@@ -3,7 +3,7 @@ package models
 import (
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 func TestContinuationScopeForRun(t *testing.T) {

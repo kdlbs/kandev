@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/plugins/state"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

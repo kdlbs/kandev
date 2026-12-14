@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func prepareGitLabPRRepo(t *testing.T, remoteURL string) (*GitOperator, string) {

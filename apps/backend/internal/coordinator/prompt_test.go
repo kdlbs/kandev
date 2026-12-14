@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 )
 
 // TestStandingInstructions covers the first-prompt system block

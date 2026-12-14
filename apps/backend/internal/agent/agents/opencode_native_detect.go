@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
 )
 
 // opencodeNativeVersionTimeout bounds one `opencode --version` run.

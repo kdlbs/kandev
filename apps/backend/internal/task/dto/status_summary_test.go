@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 func TestTaskDTOStatusSummaryIsBoundedAndOptional(t *testing.T) {

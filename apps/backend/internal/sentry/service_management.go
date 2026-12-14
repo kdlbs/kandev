@@ -2,7 +2,7 @@ package sentry
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 )
 
 // SetWorkspaceDecisionAuthorizer wires configuration authority without changing runtime access.

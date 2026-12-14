@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 func testProxy(t *testing.T, upstream *httptest.Server, limits Limits) (*Server, string, llmproxy.Owner) {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 func newEndActionFixture(t *testing.T, merged, closed PREndAction) (*prFollowUpFixture, *fakePRTaskController) {

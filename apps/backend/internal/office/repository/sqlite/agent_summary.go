@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	runmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	runmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // AgentRunDayRow holds per-day run outcome counts for one agent.

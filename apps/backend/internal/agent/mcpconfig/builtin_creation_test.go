@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
 	"github.com/stretchr/testify/require"
 )
 

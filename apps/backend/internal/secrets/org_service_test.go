@@ -3,17 +3,17 @@ package secrets
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/org"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/org"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 // @covers AC-WORKSPACES-ORG-SECRETS-001.1 AC-WORKSPACES-ORG-SECRETS-006.2

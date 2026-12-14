@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"strings"
 
-	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	brokerllm "github.com/kdlbs/kandev/apps/backend/internal/agent/llmproxy"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // StopReasonAgentBootstrapFailed lets the lifecycle manager reclaim a fresh

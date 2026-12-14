@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
+	systemmetrics "github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 )
 
 func TestDeliveryStorageDiskGuardReportsMeasurements(t *testing.T) {

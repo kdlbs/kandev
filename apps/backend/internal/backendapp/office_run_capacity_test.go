@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	officemodels "github.com/kandev/kandev/internal/office/models"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 type fakeAdmittedRunSessions struct {

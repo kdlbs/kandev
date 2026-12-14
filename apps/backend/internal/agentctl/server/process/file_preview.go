@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 const maxFilePreviewBytes int64 = 64 << 20

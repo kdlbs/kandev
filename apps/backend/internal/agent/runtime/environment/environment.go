@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/gitconfigenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitconfigenv"
 )
 
 const gitConfigCountKey = "GIT_CONFIG_COUNT"

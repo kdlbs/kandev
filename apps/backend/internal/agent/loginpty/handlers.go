@@ -18,11 +18,11 @@ import (
 	gorillaws "github.com/gorilla/websocket"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/common/wsinput"
-	"github.com/kandev/kandev/internal/common/wskeepalive"
-	"github.com/kandev/kandev/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wsinput"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wskeepalive"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
 )
 
 // LoginCommandLookup returns the agent's LoginCommand or nil. Implemented by

@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/common/turnchanges"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ReadPatch renders one historical file patch from the exact accepted trees.

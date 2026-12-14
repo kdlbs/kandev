@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 const defaultGitHubHost = "github.com"

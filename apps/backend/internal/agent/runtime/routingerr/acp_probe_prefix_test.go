@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/managednpm"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/managednpm"
 )
 
 // fakeBinaryRecordArgs records its argv (one per line) into $ARGS_OUT and

@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type configChatAdmission struct {

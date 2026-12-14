@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // TestPostgresQueueRun_DedupesOnIdempotencyIndexRace is the PostgreSQL twin

@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // An executor eligibility refusal on an existing step is forbidden, not a

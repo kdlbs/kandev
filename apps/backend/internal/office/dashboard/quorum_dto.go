@@ -1,6 +1,6 @@
 package dashboard
 
-import "github.com/kandev/kandev/internal/workflow/engine"
+import "github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 
 // GuardStateDTO is the direct JSON projection of a single AC-57d guard
 // entry (`engine.QuorumGuardState`), shared verbatim by the AC-24b HTTP

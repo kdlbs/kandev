@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 	"github.com/stretchr/testify/require"
 )
 

@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/replay"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // ProfileReader reads an agent profile by id.

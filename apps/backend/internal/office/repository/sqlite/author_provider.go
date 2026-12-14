@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/office/routing"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // GetWorkflowStepEvents returns a workflow step's decoded event actions. A

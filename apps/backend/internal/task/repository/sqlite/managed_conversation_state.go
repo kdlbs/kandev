@@ -6,8 +6,8 @@ import (
 	"strconv"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/models"
-	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	managed "github.com/kdlbs/kandev/apps/backend/internal/task/repository/managedconversation"
 )
 
 func (r *Repository) ChangeManagedConversationState(ctx context.Context, input managed.StateRequest) (managed.Result, error) {

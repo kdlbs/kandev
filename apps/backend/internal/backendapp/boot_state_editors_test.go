@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"testing"
 
-	editorcontroller "github.com/kandev/kandev/internal/editors/controller"
-	editormodels "github.com/kandev/kandev/internal/editors/models"
-	editorservice "github.com/kandev/kandev/internal/editors/service"
-	editorstore "github.com/kandev/kandev/internal/editors/store"
+	editorcontroller "github.com/kdlbs/kandev/apps/backend/internal/editors/controller"
+	editormodels "github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	editorservice "github.com/kdlbs/kandev/apps/backend/internal/editors/service"
+	editorstore "github.com/kdlbs/kandev/apps/backend/internal/editors/store"
 )
 
 type bootEditorRepository struct{ editorstore.Repository }

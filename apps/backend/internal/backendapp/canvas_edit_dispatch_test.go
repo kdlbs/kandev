@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 )
 
 // @covers AC-CANVASES-AGENT-WEB-APPS-004.1

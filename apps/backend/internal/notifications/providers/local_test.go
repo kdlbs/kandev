@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	gatewayws "github.com/kandev/kandev/internal/gateway/websocket"
-	"github.com/kandev/kandev/internal/notifications/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	gatewayws "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

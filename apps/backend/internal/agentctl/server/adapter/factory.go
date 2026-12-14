@@ -3,11 +3,11 @@ package adapter
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2"
-	codexappserver "github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acpv2"
+	codexappserver "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // NewAdapter creates a protocol adapter for the selected agent runtime.

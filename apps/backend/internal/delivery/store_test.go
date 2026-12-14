@@ -8,10 +8,10 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/delivery"
-	"github.com/kandev/kandev/internal/persistence"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 // newTestDB opens a file-backed SQLite database with foreign key

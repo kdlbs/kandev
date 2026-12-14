@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	mcpsrv "github.com/mark3labs/mcp-go/server"
 	"github.com/stretchr/testify/assert"

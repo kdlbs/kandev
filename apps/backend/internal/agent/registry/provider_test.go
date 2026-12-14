@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 )
 
 type recordingManagedProviderAgent struct {

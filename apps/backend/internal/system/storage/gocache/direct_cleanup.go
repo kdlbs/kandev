@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/metrics"
-	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 const (

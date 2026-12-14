@@ -2,7 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 // ListCanonicalUsagePage returns the last committed projection generation.

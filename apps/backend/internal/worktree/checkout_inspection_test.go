@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 // writeFakeGitForInspection installs a Git shim that the production resolver

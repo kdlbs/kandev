@@ -8,9 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // Name and context length limits, in Unicode code points after trimming

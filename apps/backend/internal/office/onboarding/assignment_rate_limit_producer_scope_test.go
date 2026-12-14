@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // fakeOnboardingRunQueuer is a minimal shared.RunQueuer fake that captures

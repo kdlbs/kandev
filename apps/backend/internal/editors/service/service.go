@@ -14,13 +14,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/editors/capabilities"
-	"github.com/kandev/kandev/internal/editors/models"
-	"github.com/kandev/kandev/internal/editors/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/capabilities"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // taskSessionReader is the minimal task repository interface required by the editors service.

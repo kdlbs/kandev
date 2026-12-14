@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"testing"
 
-	editormodels "github.com/kandev/kandev/internal/editors/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	editormodels "github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type editorContainmentCase struct {

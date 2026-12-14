@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	clarificationprotocol "github.com/kandev/kandev/internal/clarification/protocol"
-	"github.com/kandev/kandev/internal/common/logger"
-	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
-	mcp "github.com/kandev/kandev/internal/mcp/server"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	clarificationprotocol "github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcporigin "github.com/kdlbs/kandev/apps/backend/internal/mcp/origin"
+	mcp "github.com/kdlbs/kandev/apps/backend/internal/mcp/server"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

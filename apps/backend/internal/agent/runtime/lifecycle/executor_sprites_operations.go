@@ -18,11 +18,11 @@ import (
 	sprites "github.com/superfly/sprites-go"
 	"go.uber.org/zap"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/scriptengine"
-	"github.com/kandev/kandev/internal/task/models"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/skill"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/scriptengine"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // validSlugRe matches slugs that are safe for use in shell commands and file paths.

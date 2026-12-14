@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
 )
 
 // pollerCircuits tracks a per-workspace in-memory auth/config circuit for

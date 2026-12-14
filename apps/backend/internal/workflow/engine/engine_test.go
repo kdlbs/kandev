@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 type fakeStore struct {

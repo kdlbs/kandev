@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar/pkgtartest"
 )
 
 // hostPlatformKey is the "<goos>-<goarch>" key the current test process

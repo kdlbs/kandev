@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/kandev/kandev/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
 )
 
 const publicGitHubHost = "github.com"

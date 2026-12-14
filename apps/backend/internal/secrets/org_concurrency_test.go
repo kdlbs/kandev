@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // @covers AC-WORKSPACES-ORG-SECRETS-001.3 AC-WORKSPACES-ORG-SECRETS-001.4

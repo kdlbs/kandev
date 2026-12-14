@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	githubsvc "github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	githubsvc "github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // fakeSessionMsgRepo is a minimal stub for taskSessionCheckerAdapter.repo

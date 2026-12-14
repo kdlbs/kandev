@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 )
 
 func acceptedTurnCheckpointPair(t testing.TB, operator *GitOperator, changeSetID, checkoutID, repo string) turnchanges.CompareRequest {

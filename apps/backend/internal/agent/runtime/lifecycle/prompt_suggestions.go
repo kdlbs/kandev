@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 // PromptSuggestionsPreference reports whether the user enabled next-prompt

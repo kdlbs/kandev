@@ -12,8 +12,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/pkgtar"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar"
 	"github.com/stretchr/testify/require"
 )
 

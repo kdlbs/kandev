@@ -10,16 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 // allowedImports is every non-standard import the package may have. None of
 // them is a writer of context, standing orders, notes or settings.
 var allowedImports = map[string]bool{
-	"github.com/google/uuid":                               true,
-	"go.uber.org/zap":                                      true,
-	"github.com/kandev/kandev/internal/coordinator":        true,
-	"github.com/kandev/kandev/internal/coordinator/replay": true,
+	"github.com/google/uuid": true,
+	"go.uber.org/zap":        true,
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator":        true,
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay": true,
 }
 
 // allowedStoreMethods is every coordinator.Store method the package may call.

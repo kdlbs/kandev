@@ -7,7 +7,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func observingTestLogger(t *testing.T) (*commonlogger.Logger, *observer.ObservedLogs) {

@@ -7,7 +7,7 @@ import (
 	hclog "github.com/hashicorp/go-hclog"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // pluginExitedMsg is the message go-plugin's monitor goroutine logs when the

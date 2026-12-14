@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func registerTestClient(h *Hub, c *Client) {

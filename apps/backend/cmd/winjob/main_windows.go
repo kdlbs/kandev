@@ -23,7 +23,7 @@ import (
 	"os/exec"
 	"os/signal"
 
-	"github.com/kandev/kandev/internal/agentctl/server/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/winproc"
 )
 
 func main() {

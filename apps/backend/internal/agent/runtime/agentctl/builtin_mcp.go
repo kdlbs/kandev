@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func (c *ControlClient) requireBuiltinPackages(ctx context.Context, request *CreateInstanceRequest) error {

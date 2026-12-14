@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // WorktreeRecoveryError reports an existing checkout that must be preserved

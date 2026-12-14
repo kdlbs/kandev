@@ -6,9 +6,9 @@ import (
 	"sync"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/authz"
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 var ErrManagementForbidden = errors.New("integration management permission denied")

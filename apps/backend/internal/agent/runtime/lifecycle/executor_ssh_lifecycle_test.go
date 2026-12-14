@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"github.com/kandev/kandev/internal/sshconnections"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,10 +21,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 // writeTestIdentityFile writes an unencrypted ed25519 private key so the SSH

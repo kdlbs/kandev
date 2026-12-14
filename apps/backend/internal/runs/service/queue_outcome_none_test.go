@@ -3,9 +3,9 @@ package service_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // TestQueueOutcomeNone_MatchesEngineDeclaration pins the "both MUST match"

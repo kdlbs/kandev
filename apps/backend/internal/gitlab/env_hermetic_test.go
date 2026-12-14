@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // envMockGitLab mirrors the mock switch that factory.go and service_config.go

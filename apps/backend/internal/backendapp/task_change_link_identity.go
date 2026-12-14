@@ -1,9 +1,9 @@
 package backendapp
 
 import (
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
 )
 
 // taskChangeLinkIdentityResolver supplies the host's single-user identity only

@@ -3,7 +3,7 @@ package health
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // Service runs all registered health checks.

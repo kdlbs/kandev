@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type BuiltinPolicyReader interface {

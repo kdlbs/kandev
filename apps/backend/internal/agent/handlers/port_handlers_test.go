@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type recordingTunnelController struct {

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // @covers AC-WORKSPACES-WORKSPACE-BASE-BRANCH-PROPAGATION-001.2, AC-WORKSPACES-WORKSPACE-BASE-BRANCH-PROPAGATION-001.3, AC-WORKSPACES-WORKSPACE-BASE-BRANCH-PROPAGATION-001.10

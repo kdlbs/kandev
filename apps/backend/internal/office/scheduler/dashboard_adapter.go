@@ -3,7 +3,7 @@ package scheduler
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
 )
 
 // DashboardReactivityAdapter implements dashboard.ReactivityApplier by

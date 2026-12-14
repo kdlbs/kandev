@@ -4,7 +4,7 @@ import (
 	"context"
 	"maps"
 
-	"github.com/kandev/kandev/internal/system/sessioncapacity"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/sessioncapacity"
 )
 
 // SessionCapacityObservation projects the admission controller's current

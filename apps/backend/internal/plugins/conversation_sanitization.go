@@ -1,7 +1,7 @@
 package plugins
 
 import (
-	"github.com/kandev/kandev/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 )
 
 //nolint:goconst // These keys are an explicit privacy allowlist.

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
-	"github.com/kandev/kandev/internal/common/logger"
+	analyticsservice "github.com/kdlbs/kandev/apps/backend/internal/analytics/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func startUsageHistoryProjection(ctx context.Context, store analyticsservice.UsageProjectionBatchStore, log *logger.Logger) func() error {

@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // TaskStatusSummaryEventProjector is the synchronous status-summary boundary

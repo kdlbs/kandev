@@ -3,8 +3,8 @@ package orchestrator
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 	"github.com/stretchr/testify/require"
 	"sync"
 	"testing"

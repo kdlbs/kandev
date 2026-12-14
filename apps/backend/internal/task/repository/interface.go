@@ -4,14 +4,14 @@ import (
 	"context"
 	"time"
 
-	agentdto "github.com/kandev/kandev/internal/agent/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryartifact"
-	"github.com/kandev/kandev/internal/task/repository/managedconversation"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/task/statussummary"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentdto "github.com/kdlbs/kandev/apps/backend/internal/agent/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryartifact"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/managedconversation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 var ErrWorkspaceNameMismatch = repoerrors.ErrWorkspaceNameMismatch

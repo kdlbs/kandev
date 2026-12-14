@@ -3,8 +3,8 @@ package runtime
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // WildcardTaskScope grants task mutation access to any task in the run's workspace.

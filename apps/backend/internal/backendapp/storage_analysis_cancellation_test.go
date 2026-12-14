@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	storagepkg "github.com/kandev/kandev/internal/system/storage"
-	"github.com/kandev/kandev/internal/system/storage/dockerstore"
-	"github.com/kandev/kandev/internal/system/storage/gocache"
-	"github.com/kandev/kandev/internal/system/storage/workspaces"
+	storagepkg "github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/dockerstore"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/gocache"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 func TestOverviewCacheDoesNotCommitCancelledStorageOverview(t *testing.T) {

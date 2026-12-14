@@ -11,7 +11,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 )
 
 type packageDescriptor struct {

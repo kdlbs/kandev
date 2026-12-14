@@ -10,16 +10,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	editorcontroller "github.com/kandev/kandev/internal/editors/controller"
-	editorhandlers "github.com/kandev/kandev/internal/editors/handlers"
-	editormodels "github.com/kandev/kandev/internal/editors/models"
-	editorservice "github.com/kandev/kandev/internal/editors/service"
-	editorstore "github.com/kandev/kandev/internal/editors/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	editorcontroller "github.com/kdlbs/kandev/apps/backend/internal/editors/controller"
+	editorhandlers "github.com/kdlbs/kandev/apps/backend/internal/editors/handlers"
+	editormodels "github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	editorservice "github.com/kdlbs/kandev/apps/backend/internal/editors/service"
+	editorstore "github.com/kdlbs/kandev/apps/backend/internal/editors/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 const (

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 type canvasWorkspaceOwnerAccessStub struct {

@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestLaunchRequest_RepoSpecs_ReturnsExplicitListWhenSet(t *testing.T) {

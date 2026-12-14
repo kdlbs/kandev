@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 )
 
 const skillExpansionTestRules = "Prefer the simplest change that works."

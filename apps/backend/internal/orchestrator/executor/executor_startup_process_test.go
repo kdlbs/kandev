@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/executors/policy"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.1, AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3

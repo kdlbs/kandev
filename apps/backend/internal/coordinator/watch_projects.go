@@ -6,9 +6,9 @@ import (
 
 	"go.uber.org/zap"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
-	"github.com/kandev/kandev/internal/coordinator/watch"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/watch"
 )
 
 // ProjectReader is the read surface the project scope resolves through: the

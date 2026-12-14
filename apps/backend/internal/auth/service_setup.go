@@ -5,9 +5,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/store"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // Setup completes the first-run wizard: it promotes the pre-auth default-user

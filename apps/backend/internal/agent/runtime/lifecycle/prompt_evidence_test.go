@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/events"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
 )
 
 func TestAgentFailedPayloadCarriesTerminalPromptEvidence(t *testing.T) {

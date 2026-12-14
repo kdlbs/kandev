@@ -1,6 +1,6 @@
 package controller
 
-import "github.com/kandev/kandev/internal/agent/settings/dto"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 
 // CreateProfileRequestFromDTO is the single transport-to-domain conversion for
 // profile creation. It intentionally copies values without applying defaults;

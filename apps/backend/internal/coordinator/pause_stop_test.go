@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 )
 
 func (f *ceilingFixture) pause(t *testing.T) {

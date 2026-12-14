@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/github"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // TestCreateIssueTask_SelfHealsWhenAgentProfileSoftDeleted is the regression

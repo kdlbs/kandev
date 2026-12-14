@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 
 // RestoreRequiredError is the runtime-boundary form of a native restore
 // failure that requires recovery policy from its caller.

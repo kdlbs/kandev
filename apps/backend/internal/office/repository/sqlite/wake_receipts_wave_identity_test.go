@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/waveidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/waveidentity"
 )
 
 // TestListStuckParents_CancelledWaveMembersDoNotConsumeLimit ensures parents

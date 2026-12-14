@@ -3,7 +3,7 @@ package requiredstores
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 // TestCatalogSweepAssignmentIsCompleteAndNonOverlapping is completeness test 1

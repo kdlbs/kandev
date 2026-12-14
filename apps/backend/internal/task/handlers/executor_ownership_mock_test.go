@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (m *mockRepository) DeleteExecutorIfOwnershipUnmodified(ctx context.Context, id, owner string) error {

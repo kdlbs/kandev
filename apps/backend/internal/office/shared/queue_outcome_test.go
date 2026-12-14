@@ -3,8 +3,8 @@ package shared_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/shared"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // TestQueueOutcomeMatchesRunsService verifies that the runs service exposes

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	commonopencode "github.com/kandev/kandev/internal/common/opencode"
+	llmproxyserver "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	commonopencode "github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
 )
 
 func qualificationProxyStatus(proxy *llmproxyserver.Server, contract qualificationRouteContract, nonce string) int {

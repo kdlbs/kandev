@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Principal is the server-derived identity of an in-session MCP caller.

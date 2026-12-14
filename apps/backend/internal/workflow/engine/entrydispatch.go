@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kandev/kandev/internal/workflow/stepentry"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/stepentry"
 )
 
 // isSessionShapedActionKind reports whether kind is one of the step-entry

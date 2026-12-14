@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"

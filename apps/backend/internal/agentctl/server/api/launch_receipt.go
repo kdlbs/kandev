@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // buildLaunchReceipt captures this process's own identity for a managed SSH

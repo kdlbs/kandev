@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/models"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userservice "github.com/kandev/kandev/internal/user/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
 )
 
 const (

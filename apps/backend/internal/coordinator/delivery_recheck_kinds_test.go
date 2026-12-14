@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // kindWake seeds an own task with one pending wake of the given kind and

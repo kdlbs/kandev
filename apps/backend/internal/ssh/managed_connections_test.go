@@ -3,8 +3,8 @@ package ssh
 import (
 	"context"
 	"encoding/json"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/sshconnections"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
 	cryptossh "golang.org/x/crypto/ssh"
 	"testing"
 )

@@ -13,8 +13,8 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/entityrefs"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/entityrefs"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // newTestPostgresRepo opens an isolated Postgres schema (skipping unless

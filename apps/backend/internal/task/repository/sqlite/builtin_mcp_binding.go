@@ -8,9 +8,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // UpdateBuiltinMCPBinding changes only the binding of the expected execution.

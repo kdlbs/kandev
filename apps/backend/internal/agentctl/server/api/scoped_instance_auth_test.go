@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/instanceauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/instanceauth"
 	"github.com/stretchr/testify/require"
 )
 

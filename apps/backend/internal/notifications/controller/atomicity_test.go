@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/notifications/dto"
-	"github.com/kandev/kandev/internal/notifications/service"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // @covers AC-PLATFORM-NOTIFICATIONS-001.6, AC-PLATFORM-NOTIFICATIONS-001.10

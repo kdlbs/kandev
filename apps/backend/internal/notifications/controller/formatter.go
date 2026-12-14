@@ -3,8 +3,8 @@ package controller
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/notifications/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
 )
 
 type FormatterSettings struct {

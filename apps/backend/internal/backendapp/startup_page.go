@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kandev/kandev/internal/i18n"
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 // writeStartupPage renders the self-contained HTML startup page

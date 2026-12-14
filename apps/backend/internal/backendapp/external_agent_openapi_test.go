@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
 )
 
 func TestExternalAgentAPIMatchesOpenAPI(t *testing.T) {

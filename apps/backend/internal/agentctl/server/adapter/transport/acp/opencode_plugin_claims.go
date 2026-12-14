@@ -3,8 +3,8 @@ package acp
 import (
 	"sort"
 
-	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/opencodeplugin"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // OpenCodePluginClaims returns the immutable launch bindings confirmed for the

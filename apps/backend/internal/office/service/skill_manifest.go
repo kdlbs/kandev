@@ -5,8 +5,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/office/models"
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
 )
 
 const decisionSkillSlug = "kandev-step-decision"

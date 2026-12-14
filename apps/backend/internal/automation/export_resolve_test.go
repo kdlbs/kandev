@@ -7,9 +7,9 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // AC-19: resolveDescriptors resolves an automation's agent profile, executor

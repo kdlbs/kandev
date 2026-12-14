@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // ErrNotRunOwnedExecution rejects a run-keyed permission call for an

@@ -8,8 +8,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/task/statussummary"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestListTaskIDsWithLaunchQueueSummary(t *testing.T) {

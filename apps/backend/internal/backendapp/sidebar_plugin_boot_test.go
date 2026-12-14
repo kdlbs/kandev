@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userservice "github.com/kandev/kandev/internal/user/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )

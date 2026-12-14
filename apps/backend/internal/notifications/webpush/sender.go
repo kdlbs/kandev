@@ -7,7 +7,7 @@ import (
 
 	webpushlib "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
 )
 
 // sendTimeout bounds one push request so a stalled push service cannot hold up

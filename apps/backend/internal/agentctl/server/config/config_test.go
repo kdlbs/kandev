@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/pkg/agent"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 func TestLoadWithStartupUsesExplicitManagedValues(t *testing.T) {

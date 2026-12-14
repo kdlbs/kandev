@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/winproc"
 )
 
 // waitShellCommand reaps a ConPTY shell. ConPTY started the process, so

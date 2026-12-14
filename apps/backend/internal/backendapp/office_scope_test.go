@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/config"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
-	officedashboard "github.com/kandev/kandev/internal/office/dashboard"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
-	"github.com/kandev/kandev/internal/office/shared"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	officedashboard "github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // officeScopeHarness is one SQLite database carrying two workspaces owned by

@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Prompt preflights inspect placement/session state for dispatch, not conversation

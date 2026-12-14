@@ -3,7 +3,7 @@ package service
 import (
 	"expvar"
 
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // expvar maps for AC-OFFICE-BUDGET-005.4's nine required counters, in the

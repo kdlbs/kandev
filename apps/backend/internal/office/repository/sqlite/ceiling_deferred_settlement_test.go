@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 func TestSettleCeilingDeferredRun(t *testing.T) {

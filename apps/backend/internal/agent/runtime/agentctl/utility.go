@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 // doLongRunningJSON posts a JSON body to the given path on the long-running

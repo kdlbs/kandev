@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	protocol "github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	protocol "github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 func TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents(t *testing.T) {

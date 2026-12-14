@@ -3,7 +3,7 @@ package engine
 import (
 	"fmt"
 
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // Trigger identifies when a step event should be evaluated.

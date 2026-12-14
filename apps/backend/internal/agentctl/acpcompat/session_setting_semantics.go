@@ -1,6 +1,6 @@
 package acpcompat
 
-import "github.com/kandev/kandev/internal/agentctl/types/streams"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 
 const PiAgentID = "pi-acp"
 const ThoughtLevelCategory = "thought_level"

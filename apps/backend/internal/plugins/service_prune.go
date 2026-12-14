@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 // pluginDataDirName is the plugin-owned writable directory the runtime

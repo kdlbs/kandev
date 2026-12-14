@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
 )
 
 func TestDispatchAuthorExclusion_ExhaustedFallbackRecordsAuthorSkip(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"context"
 	"os/exec"
 
-	commonwinproc "github.com/kandev/kandev/internal/common/winproc"
+	commonwinproc "github.com/kdlbs/kandev/apps/backend/internal/common/winproc"
 )
 
 type KillOnCloseJob = commonwinproc.KillOnCloseJob

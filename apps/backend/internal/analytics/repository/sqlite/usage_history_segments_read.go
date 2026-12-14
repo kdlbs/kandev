@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/kandev/kandev/internal/analytics/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 
 type usageProjectedFactPayload struct {
 	Payload    string `db:"payload"`

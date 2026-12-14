@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 )
 
 func activityHandlers(t *testing.T, phase2 bool) (*Handlers, *Store, *Coordinator, *fakeWorkspaceAuthorizer, *fakeUndoTasks) {

@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ListInboxAttentionForBoot supplies the local badge seed.

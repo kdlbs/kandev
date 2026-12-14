@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/utility/dto"
-	"github.com/kandev/kandev/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
 )
 
 // fixedUtilityTime pins seeded timestamps so a response body can be compared

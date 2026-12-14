@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // LoadTaskStatusSummaryQuotaWaits projects only live task-session routes whose

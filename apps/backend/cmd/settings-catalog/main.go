@@ -12,10 +12,10 @@ import (
 	"sort"
 	"strings"
 
-	agentcatalog "github.com/kandev/kandev/internal/agent/settings/catalog"
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/settingscatalog"
-	userdto "github.com/kandev/kandev/internal/user/dto"
+	agentcatalog "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/catalog"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
 )
 
 const schemaVersion = "settings-catalog.v1"

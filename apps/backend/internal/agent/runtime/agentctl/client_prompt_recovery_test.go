@@ -12,8 +12,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // refusingPromptServer answers the first `refusals` agent.prompt frames with

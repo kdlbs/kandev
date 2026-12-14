@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 // Direction is the bounded byte-counter direction label.

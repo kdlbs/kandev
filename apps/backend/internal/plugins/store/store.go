@@ -14,7 +14,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 // Status values for a plugin registration, per the state machine in

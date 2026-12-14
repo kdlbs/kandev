@@ -4,8 +4,8 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/kandev/kandev/internal/gitconfigenv"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitconfigenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 // MaterializationGitEnvironment returns one detached current-instance snapshot.

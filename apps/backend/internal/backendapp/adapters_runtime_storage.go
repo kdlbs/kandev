@@ -1,6 +1,6 @@
 package backendapp
 
-import agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+import agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 
 // RuntimeStorageObservation forwards the lifecycle-owned advisory projection
 // so the orchestrator's optional provider assertion works in production.

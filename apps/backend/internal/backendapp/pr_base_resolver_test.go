@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"testing"
 
-	githubpkg "github.com/kandev/kandev/internal/github"
-	executorpkg "github.com/kandev/kandev/internal/orchestrator/executor"
+	githubpkg "github.com/kdlbs/kandev/apps/backend/internal/github"
+	executorpkg "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 type githubPRBaseLookupServiceStub struct {

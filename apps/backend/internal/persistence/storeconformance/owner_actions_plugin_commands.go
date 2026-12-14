@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	pluginstate "github.com/kandev/kandev/internal/plugins/state"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	pluginstate "github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 const (

@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/coordinator/outcomes"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes"
 )
 
 // proposalRejectReasonMaxRunes is RejectProposalRequest.Reason's length

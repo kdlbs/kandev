@@ -3,9 +3,9 @@ package backendapp
 import (
 	"context"
 
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/common/logger"
-	userservice "github.com/kandev/kandev/internal/user/service"
+	agentsettingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
 	"go.uber.org/zap"
 )
 

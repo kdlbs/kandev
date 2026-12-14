@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 type staticAgentProfiles struct {

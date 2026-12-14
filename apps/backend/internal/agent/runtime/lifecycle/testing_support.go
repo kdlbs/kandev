@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"maps"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // ExecutionStoreForTesting returns the manager's execution store.

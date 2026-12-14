@@ -1,6 +1,6 @@
 package routing
 
-import "github.com/kandev/kandev/internal/agent/registry"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
 
 // v1AllowList is the static set of provider IDs eligible for routing in
 // v1. It is filtered against the live registry so a workspace cannot

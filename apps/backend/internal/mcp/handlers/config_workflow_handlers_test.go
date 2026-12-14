@@ -12,15 +12,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	eventtypes "github.com/kandev/kandev/internal/events"
-	eventbus "github.com/kandev/kandev/internal/events/bus"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowctrl "github.com/kandev/kandev/internal/workflow/controller"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowsvc "github.com/kandev/kandev/internal/workflow/service"
+	eventtypes "github.com/kdlbs/kandev/apps/backend/internal/events"
+	eventbus "github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowctrl "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowsvc "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 
-	"github.com/kandev/kandev/internal/workflow/repository"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // memWorkflowProvider is a minimal in-memory WorkflowProvider for import tests.

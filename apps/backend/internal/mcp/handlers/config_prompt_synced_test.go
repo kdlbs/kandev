@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

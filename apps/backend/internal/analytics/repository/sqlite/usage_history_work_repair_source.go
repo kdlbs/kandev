@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 func (r *Repository) nextUsageRepairScopeTx(ctx context.Context, tx *sqlx.Tx) (string, error) {

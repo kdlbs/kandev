@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/gitcheckout"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcheckout"
 	"github.com/stretchr/testify/require"
 )
 

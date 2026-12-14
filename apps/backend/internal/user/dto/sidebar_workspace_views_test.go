@@ -2,7 +2,7 @@ package dto
 
 import (
 	"encoding/json"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 	"testing"
 )
 

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/skillslug"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/skillslug"
 )
 
 // isValidSlug reports whether the given slug is safe for use in shell

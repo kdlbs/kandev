@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/proclive"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/proclive"
 )
 
 const parentWatchPollInterval = 2 * time.Second

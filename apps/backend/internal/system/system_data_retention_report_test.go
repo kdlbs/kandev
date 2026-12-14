@@ -6,12 +6,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/system/dataretention"
-	"github.com/kandev/kandev/internal/system/jobs"
-	"github.com/kandev/kandev/internal/system/toolretention"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/dataretention"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/toolretention"
 )
 
 func TestReportDataRetentionMapsPartialToTerminalJobState(t *testing.T) {

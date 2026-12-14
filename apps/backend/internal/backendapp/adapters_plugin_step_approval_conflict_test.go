@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

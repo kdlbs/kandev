@@ -5,12 +5,12 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	officeenginedispatcher "github.com/kandev/kandev/internal/office/engine_dispatcher"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	workflowadapters "github.com/kandev/kandev/internal/workflow/adapters"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	officeenginedispatcher "github.com/kdlbs/kandev/apps/backend/internal/office/engine_dispatcher"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowadapters "github.com/kdlbs/kandev/apps/backend/internal/workflow/adapters"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // newTestEngineDispatcher wires a real workflow engine (AC-57: the slate

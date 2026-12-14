@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func TestGatherOrphanReapRootCandidatesResolvesWhileTheyExist(t *testing.T) {

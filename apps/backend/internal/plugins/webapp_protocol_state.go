@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/state"
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 )
 
 type webAppStateEntry struct {

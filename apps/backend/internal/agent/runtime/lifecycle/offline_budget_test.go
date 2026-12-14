@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/offlinebudget"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/offlinebudget"
 )
 
 func TestOfflineBudgetFromMetadataAlwaysSendsAValue(t *testing.T) {

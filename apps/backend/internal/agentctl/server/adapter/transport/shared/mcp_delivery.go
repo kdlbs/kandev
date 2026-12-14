@@ -3,8 +3,8 @@ package shared
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // RequireBuiltinMCPDelivery verifies every host-injected package has an

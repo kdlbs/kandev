@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/truncate"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/truncate"
 )
 
 // continuationSummaryMaxBytes caps the markdown body stored in

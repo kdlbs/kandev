@@ -3,11 +3,11 @@ package backendapp
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
-	"github.com/kandev/kandev/internal/plugins"
-	userservice "github.com/kandev/kandev/internal/user/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	authhttpmw "github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
 )
 
 // pluginLinkedUserResolver resolves the Kandev user behind a plugin identity

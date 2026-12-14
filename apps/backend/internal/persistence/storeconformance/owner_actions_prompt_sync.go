@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/promptsync"
-	"github.com/kandev/kandev/internal/reposync"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/promptsync"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 func promptSyncFactory(s testconformance.ScenarioContext) (*promptsync.Store, error) {

@@ -4,10 +4,10 @@ package handlers
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/controller"
-	"github.com/kandev/kandev/internal/agent/dto"
-	"github.com/kandev/kandev/internal/common/logger"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

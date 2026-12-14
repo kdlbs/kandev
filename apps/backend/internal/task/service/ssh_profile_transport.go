@@ -3,8 +3,8 @@ package service
 import (
 	"fmt"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // The executor owns SSH routing. Profiles can configure the shell and workload.

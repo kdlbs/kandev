@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitconfigenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitconfigenv"
 )
 
 func TestManagedGitConfigOwnership(t *testing.T) {

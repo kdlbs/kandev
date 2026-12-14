@@ -8,7 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
 )
 
 // ScenarioContext is shared by all engine-specific and behavior callbacks.

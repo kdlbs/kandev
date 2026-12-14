@@ -1,6 +1,6 @@
 package service
 
-import "github.com/kandev/kandev/internal/task/contract"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/contract"
 
 // PlanWriteMode selects how a plan write's content composes against the
 // stored plan (REQ-TASKS-PLAN-APPEND-001).

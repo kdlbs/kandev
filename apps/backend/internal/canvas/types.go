@@ -10,7 +10,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	plugininstances "github.com/kandev/kandev/internal/plugins/instances"
+	plugininstances "github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/kandev/kandev/internal/agentctl/server/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/winproc"
 	"golang.org/x/sys/windows"
 )
 

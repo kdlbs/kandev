@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 func miniMaxAgent(t *testing.T) agents.Agent {

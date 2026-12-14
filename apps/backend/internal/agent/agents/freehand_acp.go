@@ -7,8 +7,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // Logos derive from Microsoft FreeHand's MIT-licensed repository artwork

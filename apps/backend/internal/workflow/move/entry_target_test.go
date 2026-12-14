@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // AC-TASKS-WORKFLOW-STAGE-MOVES-004.1, 004.2

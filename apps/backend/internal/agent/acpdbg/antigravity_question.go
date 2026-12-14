@@ -3,7 +3,7 @@ package acpdbg
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 // methodSessionRequestPermission is the ACP request an agent uses to ask for

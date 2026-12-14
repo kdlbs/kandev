@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-PACKAGE = "github.com/kandev/kandev/internal/task/repository/sqlite"
+PACKAGE = "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 PACKAGE_PATH = "./internal/task/repository/sqlite"
 SCALE_SKIP = "^TestDeliveryRetentionStorage(ProtectedGap)?$/SQLite$"
 

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentruntime"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // TestEnsureWorkspaceExecutionReplacesTerminalCachedExecution proves a failed

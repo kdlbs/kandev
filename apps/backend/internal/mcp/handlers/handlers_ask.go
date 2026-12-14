@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/clarification"
-	"github.com/kandev/kandev/internal/clarification/protocol"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type askUserQuestionRequest struct {

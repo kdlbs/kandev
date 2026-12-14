@@ -1,6 +1,6 @@
 package executor
 
-import mcpproviders "github.com/kandev/kandev/internal/mcp/providers"
+import mcpproviders "github.com/kdlbs/kandev/apps/backend/internal/mcp/providers"
 
 // deriveMCPProviders returns the normalized provider capability union for the
 // task's resolved repositories. It deliberately reads only the persisted

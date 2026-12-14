@@ -6,7 +6,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	dbutil "github.com/kandev/kandev/internal/db"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 func TestSQLiteSchemaReinitializes(t *testing.T) {

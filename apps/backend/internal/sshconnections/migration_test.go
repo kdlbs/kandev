@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"

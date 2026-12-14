@@ -9,7 +9,7 @@ package usage
 import (
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 )
 
 // usageEventPayload mirrors lifecycle.SessionPromptUsageEventPayload's JSON

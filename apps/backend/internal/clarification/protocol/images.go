@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/common/workspacepath"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/workspacepath"
 )
 
 // QuestionImage identifies a raster file in the source session's workspace.

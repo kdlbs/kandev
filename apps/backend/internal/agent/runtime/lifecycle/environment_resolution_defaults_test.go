@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // TestAppendAgentRuntimeDefaultsFillsOnlyMissingKeys pins the runtime

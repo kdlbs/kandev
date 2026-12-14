@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 )
 
 func TestOrchestratorWrapperForwardsPostMessageGuidance(t *testing.T) {

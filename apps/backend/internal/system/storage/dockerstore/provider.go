@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 	"time"
 
-	agentdocker "github.com/kandev/kandev/internal/agent/docker"
-	"github.com/kandev/kandev/internal/system/storage"
+	agentdocker "github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 var (

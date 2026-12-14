@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/clarification/protocol"
-	"github.com/kandev/kandev/internal/common/imagepreview"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/imagepreview"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // QuestionImageReader resolves files only through the authorized source session.

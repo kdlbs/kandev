@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

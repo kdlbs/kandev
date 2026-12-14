@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func TestTaskUpdatePermission(t *testing.T) {

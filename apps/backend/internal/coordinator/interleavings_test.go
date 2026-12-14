@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // The tests in this file are the rows of the Interleavings table in

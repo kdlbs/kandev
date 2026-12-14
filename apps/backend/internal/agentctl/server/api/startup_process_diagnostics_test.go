@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/startupdiag"
-	"github.com/kandev/kandev/pkg/agent"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/startupdiag"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 const startupProcessAPIHelperEnv = "KANDEV_STARTUP_PROCESS_API_HELPER"

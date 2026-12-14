@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/backendapp/ownershiplock"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/task/inventoryrepair"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp/ownershiplock"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/inventoryrepair"
 )
 
 func TestInventoryRepairStartupExplainsRecovery(t *testing.T) {

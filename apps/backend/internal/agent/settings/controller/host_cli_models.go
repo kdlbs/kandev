@@ -3,15 +3,15 @@ package controller
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/agent/discovery"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/discovery"
 	"sync"
 	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/hostcli"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostcli"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 )
 
 // hostCLIRefreshTimeout bounds one post-install rediscovery.

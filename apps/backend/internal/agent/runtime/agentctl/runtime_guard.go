@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 type runtimeBindingGuard struct {

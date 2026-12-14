@@ -11,7 +11,7 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func postgresColumnDataType(t *testing.T, repo *Repository, table, column string) string {

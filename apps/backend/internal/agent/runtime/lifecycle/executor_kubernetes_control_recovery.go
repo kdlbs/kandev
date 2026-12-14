@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/secrets"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 func (r *KubernetesExecutor) handshakeAndPersistKubernetesControlToken(

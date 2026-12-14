@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/testutil/sqlitememory"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil/sqlitememory"
 )
 
 const sidebarMemoryChild = "KANDEV_SIDEBAR_MEMORY_CHILD"

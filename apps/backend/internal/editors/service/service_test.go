@@ -8,10 +8,10 @@ import (
 	"reflect"
 	"testing"
 
-	editormodels "github.com/kandev/kandev/internal/editors/models"
-	editorstore "github.com/kandev/kandev/internal/editors/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	editormodels "github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	editorstore "github.com/kdlbs/kandev/apps/backend/internal/editors/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 type openEditorRepository struct {

@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/sshtransport"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshtransport"
 	"golang.org/x/crypto/ssh"
 )
 

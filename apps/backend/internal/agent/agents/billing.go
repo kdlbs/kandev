@@ -1,8 +1,8 @@
 package agents
 
 import (
-	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
-	"github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/credentials/hostusage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 // defaultBillingType returns BillingTypeAPIKey. Used by agents that do not

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func recoverableDeleteInspection(ctx context.Context, err error) bool {

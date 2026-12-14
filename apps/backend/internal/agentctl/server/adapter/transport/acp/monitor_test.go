@@ -7,7 +7,7 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // monitorMeta builds the `_meta.claudeCode.toolName=Monitor` payload Claude-acp

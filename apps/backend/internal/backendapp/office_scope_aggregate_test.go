@@ -7,9 +7,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
 )
 
 // driveOfficeAggregate mounts the Office scope guard in front of a recording

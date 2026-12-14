@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/agents"
 )
 
 func TestAgentAuth_MintAndValidate(t *testing.T) {

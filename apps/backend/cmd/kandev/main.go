@@ -6,8 +6,8 @@ import (
 	"strconv"
 	_ "time/tzdata" // embed the IANA timezone database so LoadLocation works without a system zoneinfo (Windows)
 
-	"github.com/kandev/kandev/internal/backendapp"
-	"github.com/kandev/kandev/internal/launcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/launcher"
 )
 
 // Build-time variables injected via -ldflags "-X main.Version=... -X main.Commit=... -X main.BuildTime=..."

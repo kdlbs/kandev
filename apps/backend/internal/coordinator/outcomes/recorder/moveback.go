@@ -12,7 +12,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator/outcomes"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes"
 )
 
 const (

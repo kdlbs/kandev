@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 )
 
 // ErrLaunchWrapperUnsupported prevents old agentctl builds from ignoring a wrapper.

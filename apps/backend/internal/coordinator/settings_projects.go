@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator/watch"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/watch"
 )
 
 // maxWatchedProjects bounds a selected project list.

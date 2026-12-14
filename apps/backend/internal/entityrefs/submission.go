@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 var ErrUnauthorizedReference = errors.New("entity reference is not authorized")

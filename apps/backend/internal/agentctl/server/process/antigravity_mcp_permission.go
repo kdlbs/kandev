@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func (m *Manager) resolveAntigravityMCPToolAlias(name string) (string, string, bool) {

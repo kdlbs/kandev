@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 )
 
 const maxAgentRuntimeRecoveryBodyBytes = 4 * 1024

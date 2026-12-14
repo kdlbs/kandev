@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/kandev/kandev/internal/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/maintenance"
 )
 
 const maintenanceJSONExecuteMode = "execute"

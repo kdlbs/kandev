@@ -6,9 +6,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // PreviewItem mirrors the dashboard's AgentRoutePreview shape but lives

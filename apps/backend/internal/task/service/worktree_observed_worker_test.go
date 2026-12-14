@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
 )
 
 func TestWorktreeObservationWorkerCoalescesLatestSnapshotPerEnvironment(t *testing.T) {

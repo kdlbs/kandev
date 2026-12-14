@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	orchmodels "github.com/kandev/kandev/internal/office/models"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 	"go.uber.org/zap"
 )
 

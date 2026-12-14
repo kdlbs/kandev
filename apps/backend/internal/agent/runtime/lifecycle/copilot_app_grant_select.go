@@ -4,10 +4,10 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
 )
 
 const copilotTokenEnvKey = "COPILOT_GITHUB_TOKEN"

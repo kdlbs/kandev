@@ -1,6 +1,6 @@
 package lifecycle
 
-import p "github.com/kandev/kandev/internal/mcp/profile"
+import p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 
 // builtinMCPManifestSnapshot exposes only the execution's sealed package
 // selection. It makes no claim that a process accepted it or connected.

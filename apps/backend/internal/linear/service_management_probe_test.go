@@ -2,7 +2,7 @@ package linear
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 	"github.com/stretchr/testify/require"
 	"sync"
 	"testing"

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/kandev/kandev/internal/steptelemetry"
+	"github.com/kdlbs/kandev/apps/backend/internal/steptelemetry"
 )
 
 // StepTransitionActor is the subset of one task_step_transitions ledger

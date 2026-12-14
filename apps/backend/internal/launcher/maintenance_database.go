@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/maintenance"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const maintenanceHelp = `kandev maintenance database — offline SQLite retention and compaction
