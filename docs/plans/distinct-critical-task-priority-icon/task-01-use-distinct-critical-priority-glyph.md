@@ -78,6 +78,12 @@ view title rows (`AC-TASKS-PRIORITY-VISIBILITY-005.3`,
 
 ## Verification
 
+In a fresh worktree, install workspace dependencies before any package command:
+
+~~~bash
+pnpm --dir apps install --frozen-lockfile
+~~~
+
 First add `renders a Critical priority glyph distinct from a failed session`.
 Render `TaskPriorityIndicator` with `priority="critical"` and
 `getSessionStateIcon("FAILED")`. Assert both SVGs exist and compare their child
