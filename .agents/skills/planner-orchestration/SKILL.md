@@ -44,13 +44,24 @@ when such confirmation is needed.
 
 ## Work-Order Workflow
 
+For new packages run `python3 scripts/plan.py validate docs/plans/<initiative>`
+at handoff and `python3 scripts/plan.py next docs/plans/<initiative> --json`
+before authorized execution and after completion. Requires PyYAML. Review
+start and finish blockers, current evidence and the diff before acting.
+Resolve reported errors first. For legacy formats inspect the original
+references manually and report ambiguity. Never infer numeric dependencies.
+Eligibility does not grant authorization. Surface readiness with Kandev
+rich output where available.
+
 Feature work still follows `/spec`, `/plan`, and `/spec-driven-development`:
 
 - Store requirements in `docs/specs/<system>/requirements/`.
 - Store technical design in `docs/specs/<system>/system-design/`.
 - Store `plan.md` and independently actionable sibling work orders in
   `docs/plans/<initiative>/`.
-- Use `pending`, `in_progress`, and `done` work-order status as the durable
+- Follow [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence)
+  for pause, cancellation, resumption and scenario verdicts.
+  Use the work-order status as the durable
   execution record. The primary agent updates both the current work order and
   the plan's status after each completed work order.
 - Keep work orders small enough that the same conversation can resume from their

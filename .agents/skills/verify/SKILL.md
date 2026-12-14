@@ -13,6 +13,13 @@ last successfully verified SHA when available.
 
 ## What to do
 
+Include the [rendered UI review](../qa/references/ui-review.md) in the audit.
+Report simplicity and visual quality separately alongside technical results.
+Carry any failed or blocked judgment into the overall verdict.
+Use [control-kandev](../control-kandev/SKILL.md) for missing runtime
+evidence. Reuse relevant current results. Preserve every failed attempt
+and report unexplained intermittent failures even after a passing rerun.
+
 Run the selected commands once in the primary session. Avoid overlapping full
 suites in the same checkout; wait for a running command to finish before
 starting another. Capture targeted failure evidence instead of repeatedly

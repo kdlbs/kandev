@@ -168,6 +168,7 @@ title: "<Title>"
 status: pending
 wave: 1
 depends_on: []
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-<SYSTEM>-<CAPABILITY>-001
@@ -203,6 +204,9 @@ Omit for work orders without rendered UI changes.
 
 ## Verification
 
+List each required scenario with its AC, setup, action, observable effect
+and check per [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence).
+
 ```bash
 <exact targeted command>
 ```
@@ -227,6 +231,11 @@ Name prior work orders or write `None`.
 
 - Requirement and system-design sections.
 - Existing code and test patterns.
+
+## Resume
+
+Replace at handoff with completed work, evidence, remaining work, blockers
+and next action. Omit before work starts.
 
 ## Results
 
