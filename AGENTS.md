@@ -42,7 +42,7 @@ Only required product localization and product data can use another language.
 
 ### Commit Conventions (enforced by CI)
 
-Commits to `main` **must** follow [Conventional Commits](https://www.conventionalcommits.org/) (`type: description`). PRs are squash-merged - the PR title becomes the commit, validated by CI. Changelog is auto-generated from these via git-cliff (`cliff.toml`). See `.agents/skills/commit/SKILL.md` for allowed types and examples.
+Commits to `main` **must** follow [Conventional Commits](https://www.conventionalcommits.org/) (`type: description`). PRs are squash-merged - the PR title becomes the commit, validated by CI. Stable indexes all merged PRs by title. Evaluate every task for a user-facing highlight and follow the [PR skill](.agents/skills/pr/references/release-highlights.md) once the PR number exists. Reserve highlights for significant changes and always include breaking changes. See `.agents/skills/commit/SKILL.md` for allowed types and examples.
 
 The commitlint hook caps the header at **100 characters** (`type(scope): description`). The pre-commit prettier hook reformats staged TS/TSX files, and the `gofmt (backend)` hook can reformat staged Go files; if either hook changes files, the commit fails. Re-stage the reformatted files and create a new commit (don't `--amend`). Before committing, use `git diff --cached --name-only | grep '\.go$' | xargs gofmt -l`; run `gofmt -w` and re-add any files it reports.
 
