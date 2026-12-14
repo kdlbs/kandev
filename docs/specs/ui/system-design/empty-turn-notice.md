@@ -71,9 +71,10 @@ suppresses fallback on replay, including after a configuration result is strippe
 For a completed or content_filtered disposition require an initiating prompt,
 no visible output and no validated configuration receipt. Map completed to
 empty and preserve content_filtered. Map excluded to none. Explicit
-evidence takes precedence over slash hints. Cancellation, recovery, cleanup,
-lifecycle-only completion and uncertain reads suppress both. Keep session
-surface and passthrough guards at render time.
+evidence takes precedence over slash hints. Cancellation, recovery, cleanup
+and lifecycle-only completion suppress both. A message-read failure aborts the
+completion transaction so no outcome is recorded and the caller can retry. Keep
+session surface and passthrough guards at render time.
 
 In the task repository completion transaction, after tool settlement, use the
 same indexed turn facts as the service. Share the output predicate and receipt

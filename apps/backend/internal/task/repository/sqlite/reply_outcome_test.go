@@ -179,3 +179,32 @@ func TestCompleteTurnWithOutcomePreservesPatchedMetadata(t *testing.T) {
 		t.Fatalf("reply_outcome = %#v, want empty", got)
 	}
 }
+
+func TestCompleteTurnWithOutcomeMessageReadFailureLeavesTurnOpen(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	const (
+		taskID    = "task-reply-read-failure"
+		sessionID = "session-reply-read-failure"
+		turnID    = "turn-reply-read-failure"
+	)
+	seedForMsgTest(t, repo, taskID, sessionID, turnID)
+	if _, err := repo.db.ExecContext(ctx, `ALTER TABLE task_session_messages RENAME TO task_session_messages_unavailable`); err != nil {
+		t.Fatalf("inject message read failure: %v", err)
+	}
+	if _, err := repo.CompleteTurnWithOutcome(ctx, turnID, models.TurnCompletionRequest{
+		ReplyDisposition: streams.ReplyDispositionCompleted,
+	}); err == nil {
+		t.Fatal("CompleteTurnWithOutcome succeeded after the message read failed")
+	}
+	stored, err := repo.GetTurn(ctx, turnID)
+	if err != nil {
+		t.Fatalf("GetTurn: %v", err)
+	}
+	if stored.CompletedAt != nil {
+		t.Fatal("turn was completed despite the failed message read")
+	}
+	if _, exists := stored.Metadata["reply_outcome"]; exists {
+		t.Fatal("reply outcome was persisted from an uncertain message read")
+	}
+}

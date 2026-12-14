@@ -99,12 +99,12 @@ func (r *Repository) applyTurnCompletionOutcomeTx(
 		return models.TurnCompletionResult{}, err
 	}
 	turn = current
-	messages, readErr := r.listMessagesByTurnIDTx(ctx, tx, turn.ID)
-	hadOutput := true
-	if readErr == nil {
-		errorTerminated, _ := turn.Metadata[models.TurnMetaKeyErrorTerminated].(bool)
-		hadOutput = errorTerminated || replyoutcome.HadAgentOutput(messages, turn.ID)
+	messages, err := r.listMessagesByTurnIDTx(ctx, tx, turn.ID)
+	if err != nil {
+		return models.TurnCompletionResult{}, err
 	}
+	errorTerminated, _ := turn.Metadata[models.TurnMetaKeyErrorTerminated].(bool)
+	hadOutput := errorTerminated || replyoutcome.HadAgentOutput(messages, turn.ID)
 	userMessage := replyoutcome.UserMessage(messages, turn.ID)
 	configurationResult := request.ConfigurationResult
 	if !replyoutcome.IsConfigurationCommandMessage(userMessage, configurationResult) {
