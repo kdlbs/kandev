@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/coder/acp-go-sdk"
@@ -53,6 +54,7 @@ func (a *Adapter) routeACPNotice(n acp.SessionNotification, notice *AgentEvent) 
 		return
 	}
 	if a.sessionCreationPending || a.bindingCopilotNative {
+		a.stampStartupNoticeOriginLocked(notice)
 		staged := a.stageNativeBindingEventLocked(decodedCopilotNativeEvent{
 			SessionID: notice.SessionID, Type: streams.EventTypeSessionNotice, notice: notice,
 		})
@@ -68,6 +70,28 @@ func (a *Adapter) routeACPNotice(n acp.SessionNotification, notice *AgentEvent) 
 		a.logACPNotice(n, notice)
 		a.sendUpdate(*notice)
 	}
+}
+
+// stampStartupNoticeOriginLocked binds a recognized startup model notice to
+// the host operation that opened the current binding barrier. The operation is
+// captured before asynchronous delivery, so a delayed receipt can still prove
+// which startup attempt observed it. Callers hold a.mu.
+func (a *Adapter) stampStartupNoticeOriginLocked(notice *AgentEvent) {
+	if notice == nil || notice.SessionNotice == nil || notice.SessionNotice.StartupModel == nil {
+		return
+	}
+	notice.OperationID = a.bindingStartupNoticeOrigin
+}
+
+// startupNoticeBindingOrigin returns the host attachment attempt that owns the
+// session operation currently opening the native binding barrier. The value is
+// captured from the operation context, never from provider data.
+func startupNoticeBindingOrigin(ctx context.Context) string {
+	attachment, ok := streams.MCPAttachmentContextFromContext(ctx)
+	if !ok {
+		return ""
+	}
+	return attachment.Attempt.AttemptID
 }
 
 func (a *Adapter) logACPNotice(n acp.SessionNotification, event *AgentEvent) {

@@ -181,7 +181,7 @@ func TestStartupModelWarningSettlement(t *testing.T) {
 		execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")
 		decision := execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-a", StartingModel: "model-b",
-		}, "", false)
+		}, "", "", false)
 		require.True(t, decision.Pending)
 		_, ready := execution.settleStartupModelNoticeWindow(token, startupProof("model-a"))
 		require.False(t, ready, "an in-flight projection defers settlement")
@@ -237,11 +237,11 @@ func TestStartupModelWarningSettlement(t *testing.T) {
 
 		decision := execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-a", StartingModel: "model-b",
-		}, "", false)
+		}, "", "", false)
 		require.True(t, decision.Suppress)
 		decision = execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-z", StartingModel: "model-b",
-		}, "", false)
+		}, "", "", false)
 		require.False(t, decision.Suppress, "a different recorded model stays visible")
 		require.False(t, decision.Pending)
 
@@ -251,20 +251,20 @@ func TestStartupModelWarningSettlement(t *testing.T) {
 		execution.closeStartupModelNoticeWindow(token)
 		decision = execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-a", StartingModel: "model-b",
-		}, "", false)
+		}, "", "", false)
 		require.False(t, decision.Suppress)
 		require.False(t, decision.Pending)
 		decision = execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-a", StartingModel: "model-b",
-		}, "", true)
+		}, "", "", true)
 		require.False(t, decision.Suppress, "recovery without an attempt ID is not provenance")
 		decision = execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-a", StartingModel: "model-b",
-		}, "attempt-1", true)
+		}, "attempt-1", "", true)
 		require.True(t, decision.Suppress)
 		decision = execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-a", StartingModel: "model-b",
-		}, "attempt-old", true)
+		}, "attempt-old", "", true)
 		require.False(t, decision.Suppress, "another attempt cannot borrow the proof")
 
 		// A new attempt starts a fresh window and cannot borrow the old proof.
@@ -272,9 +272,166 @@ func TestStartupModelWarningSettlement(t *testing.T) {
 		execution.beginStartupModelNoticeWindow("model-z")
 		decision = execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 			RecordedModel: "model-z", StartingModel: "model-b",
-		}, "", false)
+		}, "", "", false)
 		require.True(t, decision.Pending)
 		require.Equal(t, "attempt-2", decision.AttemptKey)
+	})
+
+	t.Run("staged resume warning delivered after ready", func(t *testing.T) {
+		execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")
+		execution.acceptStartupModelNoticeOrigin(token, "attachment-1")
+		manager.settleStartupModelNotices(context.Background(), execution, token, startupProof("model-a"))
+		manager.closeStartupModelNotices(context.Background(), execution, token)
+
+		staged := startupNoticePrepared(t, "model-a")
+		staged.event.OperationID = "attachment-1"
+		require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+			repo, staged))
+		require.Equal(t, []models.SessionNoticeVisibilityDecision{{
+			Suppress: true, Token: token, AttemptKey: "attempt-1", RecordedModel: "model-a",
+		}}, repo.decisions)
+		require.Empty(t, published.snapshot(), "a delayed startup occurrence must not appear")
+	})
+
+	t.Run("post-ready warning without matching origin stays visible", func(t *testing.T) {
+		execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")
+		execution.acceptStartupModelNoticeOrigin(token, "attachment-1")
+		manager.settleStartupModelNotices(context.Background(), execution, token, startupProof("model-a"))
+		manager.closeStartupModelNotices(context.Background(), execution, token)
+		repo.exposed = []models.SessionNotice{{Key: "receipt:stream:1"}}
+
+		for _, origin := range []string{"", "attachment-old"} {
+			prepared := startupNoticePrepared(t, "model-a")
+			prepared.event.OperationID = origin
+			require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+				repo, prepared))
+		}
+		require.Empty(t, repo.decisions, "missing or stale origin cannot reuse the decision")
+		require.Len(t, published.snapshot(), 2, "identical later advice keeps normal delivery")
+	})
+
+	t.Run("delayed warning stays visible without confirmed proof", func(t *testing.T) {
+		for name, settle := range map[string]bool{
+			"unresolved":      false,
+			"different model": true,
+		} {
+			t.Run(name, func(t *testing.T) {
+				execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")
+				execution.acceptStartupModelNoticeOrigin(token, "attachment-1")
+				if settle {
+					manager.settleStartupModelNotices(context.Background(), execution, token, startupProof("model-c"))
+				}
+				manager.closeStartupModelNotices(context.Background(), execution, token)
+				repo.exposed = []models.SessionNotice{{Key: "receipt:stream:1"}}
+
+				staged := startupNoticePrepared(t, "model-a")
+				staged.event.OperationID = "attachment-1"
+				require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+					repo, staged))
+				require.Empty(t, repo.decisions)
+				require.Len(t, published.snapshot(), 1)
+			})
+		}
+	})
+
+	t.Run("replaced origin before successor settlement stays visible", func(t *testing.T) {
+		for name, bindSuccessor := range map[string]bool{
+			"before accepted origin": false,
+			"after accepted origin":  true,
+		} {
+			t.Run(name, func(t *testing.T) {
+				execution, manager, repo, published, second := newReplacedStartupNoticeHarness(t)
+				if bindSuccessor {
+					execution.acceptStartupModelNoticeOrigin(second, "attachment-2")
+				}
+
+				stale := startupNoticePrepared(t, "model-a")
+				stale.event.OperationID = "attachment-1"
+				require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+					repo, stale))
+				require.Empty(t, repo.decisions,
+					"a retired origin must not enter the successor window")
+				require.Len(t, published.snapshot(), 1)
+			})
+		}
+	})
+
+	t.Run("replaced origin after successor settlement before close stays visible", func(t *testing.T) {
+		execution, manager, repo, published, second := newReplacedStartupNoticeHarness(t)
+		execution.acceptStartupModelNoticeOrigin(second, "attachment-2")
+		manager.settleStartupModelNotices(context.Background(), execution, second, startupProof("model-a"))
+
+		stale := startupNoticePrepared(t, "model-a")
+		stale.event.OperationID = "attachment-1"
+		require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+			repo, stale))
+		require.Empty(t, repo.decisions,
+			"a retired origin cannot reuse the successor settlement")
+		require.Len(t, published.snapshot(), 1)
+
+		matching := startupNoticePrepared(t, "model-a")
+		matching.event.OperationID = "attachment-2"
+		require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+			repo, matching))
+		require.Equal(t, []models.SessionNoticeVisibilityDecision{{
+			Suppress: true, Token: second, AttemptKey: "attempt-2", RecordedModel: "model-a",
+		}}, repo.decisions)
+		require.Len(t, published.snapshot(), 1, "the surviving operation still reuses its decision")
+	})
+
+	t.Run("matching successor origin stays timely before settlement", func(t *testing.T) {
+		for name, bindSuccessor := range map[string]bool{
+			"before accepted origin": false,
+			"after accepted origin":  true,
+		} {
+			t.Run(name, func(t *testing.T) {
+				execution, manager, repo, _, second := newReplacedStartupNoticeHarness(t)
+				if bindSuccessor {
+					execution.acceptStartupModelNoticeOrigin(second, "attachment-2")
+				}
+
+				matching := startupNoticePrepared(t, "model-a")
+				matching.event.OperationID = "attachment-2"
+				require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+					repo, matching))
+				require.Equal(t, []models.SessionNoticeVisibilityDecision{{
+					Pending: true, Token: second, AttemptKey: "attempt-2", RecordedModel: "model-a",
+				}}, repo.decisions)
+			})
+		}
+	})
+
+	t.Run("untagged startup notice keeps pending admission", func(t *testing.T) {
+		execution, manager, repo, _, second := newReplacedStartupNoticeHarness(t)
+		execution.acceptStartupModelNoticeOrigin(second, "attachment-2")
+		require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+			repo, startupNoticePrepared(t, "model-a")))
+		require.Equal(t, []models.SessionNoticeVisibilityDecision{{
+			Pending: true, Token: second, AttemptKey: "attempt-2", RecordedModel: "model-a",
+		}}, repo.decisions)
+	})
+
+	t.Run("replaced origin after close stays visible", func(t *testing.T) {
+		execution, manager, repo, published, second := newReplacedStartupNoticeHarness(t)
+		execution.acceptStartupModelNoticeOrigin(second, "attachment-2")
+		manager.settleStartupModelNotices(context.Background(), execution, second, startupProof("model-a"))
+		manager.closeStartupModelNotices(context.Background(), execution, second)
+
+		stale := startupNoticePrepared(t, "model-a")
+		stale.event.OperationID = "attachment-1"
+		require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+			repo, stale))
+		require.Empty(t, repo.decisions)
+		require.Len(t, published.snapshot(), 1)
+
+		matching := startupNoticePrepared(t, "model-a")
+		matching.event.OperationID = "attachment-2"
+		require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+			repo, matching))
+		require.Equal(t, []models.SessionNoticeVisibilityDecision{{
+			Suppress: true, Token: second, AttemptKey: "attempt-2", RecordedModel: "model-a",
+		}}, repo.decisions)
+		require.Len(t, published.snapshot(), 1, "the surviving operation still reuses its decision")
 	})
 
 	t.Run("empty request or missing evidence keeps ordinary delivery", func(t *testing.T) {
@@ -353,7 +510,7 @@ func TestStartupModelWarningReleaseOnExecutionRemoval(t *testing.T) {
 	repo.exposed = []models.SessionNotice{{Key: "receipt:stream:1"}}
 	decision := execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 		RecordedModel: "model-a", StartingModel: "model-b",
-	}, "", false)
+	}, "", "", false)
 	require.True(t, decision.Pending)
 	_, ready := execution.finishStartupModelNoticeProjection(
 		execution.currentStartupNoticeToken(), decision.AttemptKey, true,
@@ -372,7 +529,7 @@ func TestStartupModelWarningCloseIsScopedToOriginatingWindow(t *testing.T) {
 	require.NotEqual(t, first, second)
 	decision := execution.admitStartupModelNotice(&streams.SessionNoticeStartupModel{
 		RecordedModel: "model-b", StartingModel: "model-c",
-	}, "", false)
+	}, "", "", false)
 	require.True(t, decision.Pending)
 	_, ready := execution.finishStartupModelNoticeProjection(second, decision.AttemptKey, true)
 	require.False(t, ready, "the window is still open")
@@ -458,6 +615,19 @@ func newStartupNoticeHarness(
 	t.Cleanup(manager.Wait)
 	manager.setAgentDeliveryRepository(repo)
 	return execution, &SessionManager{streamManager: manager, logger: newTestLogger()}, repo, published, token
+}
+
+func newReplacedStartupNoticeHarness(
+	t *testing.T,
+) (*AgentExecution, *SessionManager, *startupNoticeDeliveryRepository, *startupNoticePublications, uint64) {
+	t.Helper()
+	execution, manager, repo, published, first := newStartupNoticeHarness(t, "model-a")
+	execution.acceptStartupModelNoticeOrigin(first, "attachment-1")
+	manager.settleStartupModelNotices(context.Background(), execution, first, startupProof("model-a"))
+	manager.closeStartupModelNotices(context.Background(), execution, first)
+	execution.ResumeAttemptID = "attempt-2"
+	second := execution.beginStartupModelNoticeWindow("model-a")
+	return execution, manager, repo, published, second
 }
 
 func startupNoticePrepared(t *testing.T, recordedModel string) preparedAgentEvent {

@@ -448,9 +448,10 @@ type AgentExecution struct {
 
 	// Startup model notice window is owned by the execution and scoped to one
 	// startup attempt. Admission and settlement serialize through its mutex.
-	startupNoticeMu       sync.Mutex
-	startupNotice         *startupModelNoticeWindow
-	startupNoticeTokenSeq uint64
+	startupNoticeMu             sync.Mutex
+	startupNotice               *startupModelNoticeWindow
+	startupNoticeTokenSeq       uint64
+	startupNoticeRetiredOrigins map[string]struct{}
 
 	// Cached auth methods from agent_capabilities (for error recovery metadata)
 	authMethods   []streams.AuthMethodInfo

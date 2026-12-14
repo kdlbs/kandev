@@ -60,6 +60,7 @@ func (sm *StreamManager) processSessionNotice(
 		decision = execution.admitStartupModelNotice(
 			prepared.event.SessionNotice.StartupModel,
 			durableSessionNoticeAttemptID(prepared.durableEvent),
+			prepared.event.OperationID,
 			prepared.event.Recovered,
 		)
 	}

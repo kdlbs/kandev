@@ -179,6 +179,7 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.mu.Lock()
 	a.sessionCreationPending = false
 	a.pendingSessionStartupWarnings = nil
+	a.bindingStartupNoticeOrigin = ""
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
 }
