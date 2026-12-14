@@ -92,10 +92,21 @@ From the repository root, run the focused commands:
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestObservedCopilotConnectorWarningPair|TestCopilotConnectorWarningPairBoundaries|TestCopilotSkillBudgetWarning.*|TestSessionNoticeCopilotStructuredAdvisories)$' ./internal/agentctl/server/adapter/transport/acp)
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestCopilotConnectorWarningStartupPrecedesSkillBudgetPair|TestCopilotSkillBudgetFixtureEmitsNativePair)$' ./cmd/mock-agent)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestCopilotConnectorWarningStartupPrecedesSkillBudgetPair|TestCopilotSkillBudgetFixtureEmitsNativePair|TestCopilotSkillBudgetIdlePairsEmitBothWarnings)$' ./cmd/mock-agent)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestSessionNoticeProjectionKeepsIndependentOccurrences$/^sqlite$' ./internal/task/repository/sqlite)
 (cd apps && pnpm install --frozen-lockfile)
 make -C apps/backend build
+bash scripts/lint-go-changed \
+  apps/backend/cmd/mock-agent/copilot_connector_warning_fixture_test.go \
+  apps/backend/cmd/mock-agent/copilot_skill_budget_fixture.go \
+  apps/backend/cmd/mock-agent/copilot_skill_budget_fixture_test.go \
+  apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go \
+  apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_connector_warning_test.go \
+  apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_skill_budget_warning.go \
+  apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go \
+  apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_copilot_session_events.go
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings e2e/tests/chat/copilot-skill-budget-warning-helpers.ts e2e/tests/chat/copilot-skill-budget-warning.spec.ts e2e/tests/chat/mobile-copilot-skill-budget-warning.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/chat/copilot-skill-budget-warning.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-copilot-skill-budget-warning.spec.ts)
 python3 scripts/list-docs.py validate
@@ -128,7 +139,10 @@ Sequential.
   exact provider whitespace, and load replay.
 - `TestCopilotConnectorWarningStartupPrecedesSkillBudgetPair` passes in the
   mock-agent package. Startup writes the captured connector pair before the
-  existing skill-budget pair, and idle skill-budget reports are unchanged.
+  existing skill-budget pair.
+- `TestCopilotSkillBudgetIdlePairsEmitBothWarnings` passes in the mock-agent
+  package. The idle emitter writes both skill-budget warnings with their exact
+  messages and echoes.
 - The existing skill-budget and structured-advisory adapter tests remain green.
   `TestSessionNoticeProjectionKeepsIndependentOccurrences` passes on SQLite for
   independent equal generic occurrences, receipt replay, and list projection.

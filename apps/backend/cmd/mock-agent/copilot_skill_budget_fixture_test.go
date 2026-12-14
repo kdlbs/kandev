@@ -88,6 +88,43 @@ func TestCopilotSkillBudgetSubscriptionRequested(t *testing.T) {
 	}
 }
 
+func TestCopilotSkillBudgetIdlePairsEmitBothWarnings(t *testing.T) {
+	t.Setenv(copilotSkillBudgetFixtureEnv, "true")
+	signalPath := filepath.Join(t.TempDir(), "skill-budget-idle.signal")
+	t.Setenv(copilotSkillBudgetSignalEnv, signalPath)
+	if err := os.WriteFile(signalPath, []byte("idle"), 0o600); err != nil {
+		t.Fatalf("write fixture signal: %v", err)
+	}
+	const sessionID = acp.SessionId("copilot-skill-budget-idle")
+	updater := &recordingSessionUpdater{}
+	path := filepath.Join(t.TempDir(), "frames.jsonl")
+	output, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("create frame file: %v", err)
+	}
+	defer func() { _ = output.Close() }()
+	agent := &mockAgent{
+		conn: updater, rawOut: newSerializedACPWriter(output),
+		copilotSkillBudgetSubscribed: true,
+	}
+
+	agent.emitCopilotSkillBudgetIdlePairs(context.Background(), sessionID)
+
+	if len(updater.updates) != 2 {
+		t.Fatalf("echo updates = %d, want two", len(updater.updates))
+	}
+	frames := readRecordedFrames(t, path)
+	if len(frames) != 2 {
+		t.Fatalf("native frames = %d, want two", len(frames))
+	}
+	assertNativeWarningFrame(t, frames[0], string(sessionID), copilotSkillBudgetWarningType,
+		copilotSkillBudgetFirstMessage)
+	assertEchoUpdate(t, updater.updates[0], string(sessionID), copilotSkillBudgetFirstMessage)
+	assertNativeWarningFrame(t, frames[1], string(sessionID), copilotSkillBudgetWarningType,
+		copilotSkillBudgetLaterMessage)
+	assertEchoUpdate(t, updater.updates[1], string(sessionID), copilotSkillBudgetLaterMessage)
+}
+
 func TestCopilotSkillBudgetSignalGatesIdlePairs(t *testing.T) {
 	t.Setenv(copilotSkillBudgetFixtureEnv, "true")
 	signalPath := filepath.Join(t.TempDir(), "skill-budget.signal")
