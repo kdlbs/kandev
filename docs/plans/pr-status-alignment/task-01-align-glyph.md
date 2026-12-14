@@ -112,6 +112,7 @@ Record results and remaining differences here and in the plan.
 
 ```sh
 go test -C apps/backend -trimpath ./internal/task/statussummary -run 'CIState|Display'
+(cd apps && pnpm install --frozen-lockfile)
 cd apps/web
 pnpm exec vitest run --retry=0 lib/task-pr-info.test.ts components/github/pr-ci-state.test.ts components/github/pr-entry-status.test.tsx components/github/pr-status-glyph.test.tsx components/github/pr-topbar-button.ci-state.test.tsx components/github/pr-task-icon.compact-ci.test.tsx components/github/pr-task-icon.ci-bubble.test.tsx components/github/pr-status-chip.ci-state.test.tsx
 pnpm e2e:run --host --project chromium tests/pr/pr-ci-bubble.spec.ts tests/pr/pr-multi-popover.spec.ts -- --retries=0
@@ -134,3 +135,7 @@ All 19 Chromium and 9 mobile Chrome tests passed with retries disabled.
 UI-01 matched the rendered spinner positions and stable label placement.
 The phone picker and drawer preserved CI explanations. Web type checking,
 changed-file lint, specification validation and public docs validation passed.
+
+PR follow-up verified the frozen-lockfile installation and reran the listed
+Vitest command. All 126 tests passed. A focused Chromium check also showed
+the entire spinner inside the top-bar button at eight rotation angles.
