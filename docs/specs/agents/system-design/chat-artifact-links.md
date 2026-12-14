@@ -30,8 +30,10 @@ TaskMarkdownFileLinkProvider supplies the mounted session context.
 MarkdownFileAnchor passes a supported path through resolveMarkdownFileTarget
 and the existing openFile callback. Use the existing desktop file panel and
 phone MobileFileViewerPanel. Preserve their image sizing, available zoom,
-back navigation, error handling and permissions. Never bind a cached Markdown
-tree to the session that first rendered it.
+back navigation, error handling and permissions. Keep the existing error
+presentation when a supported path cannot be opened; a failed image read
+reports an error without opening a viewer. Never bind a cached Markdown tree
+to the session that first rendered it.
 
 ## Rejected targets and compatibility (001.3, 001.4)
 

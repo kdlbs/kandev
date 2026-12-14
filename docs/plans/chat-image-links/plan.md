@@ -67,12 +67,14 @@ The existing preview card's Open file action stays available independently.
 - 001.1: Extend TestBuiltinGuidanceFollowsBoundManifest in
   builtin_packages_test.go. Check selected and omitted instructions and run
   TestKandevContext_RenderedSizesDeliverRecordedCompaction.
-- 001.2 to 001.4: In markdown-components.test.tsx add
+- 001.2 to 001.4: In markdown-link-safety.test.tsx add
   "keeps rejected links inert beside a working PNG". Exercise real Markdown,
   provider and fallback, sandbox, empty, whitespace, unsafe scheme, formatted
   label, valid relative PNG, HTTPS, fragment and task link. Assert semantics,
-  keyboard activation and the exact file callback. In memoized-markdown.test.tsx
-  cover "keeps stripped links inert on replay" across mounts.
+  focus and the exact file callback. In memoized-markdown.test.tsx cover
+  stripped links and valid PNG callback rebinding on replay across mounts.
+  Cover chat-opened and Files-opened mobile viewer close behavior in
+  session-mobile-layout.test.tsx.
 
 ## E2E tests
 
@@ -82,7 +84,9 @@ For 001.2 to 001.4 seed a real workspace PNG beside an unsupported sandbox
 reference with the same basename. Check live and reloaded chat. Assert plain
 text without a focusable anchor or read for the rejected label, a decoded
 image with expected dimensions and path for the valid link, no popup or URL
-change, and return to chat. Retain linked thumbnail and missing-file cases.
+change, and return to chat. Use pointer and touch activation, plus focused Enter
+activation for the restored desktop link. Retain linked thumbnail and
+missing-file cases.
 
 ## Work orders
 
@@ -90,7 +94,7 @@ change, and return to chat. Retain linked thumbnail and missing-file cases.
 
 ## Verification results
 
-Implemented 2026-12-14. Targeted web unit tests passed (4 files, 119 tests),
+Implemented 2026-12-14. Targeted web unit tests passed (5 files, 119 tests),
 targeted backend guidance tests passed, desktop and mobile local Markdown link
 E2E specs each passed through the managed host runner, and web typecheck, lint,
 Go changed-file lint, documentation validation, specification lint, Prettier,

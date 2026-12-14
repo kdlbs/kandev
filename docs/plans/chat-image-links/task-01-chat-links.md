@@ -55,7 +55,7 @@ Run from the repository root. Install once in a fresh worktree.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run components/shared/markdown-components.test.tsx components/shared/memoized-markdown.test.tsx lib/markdown/file-link-target.test.ts)
+(cd apps/web && pnpm exec vitest run components/shared/markdown-components.test.tsx components/shared/markdown-link-safety.test.tsx components/shared/memoized-markdown.test.tsx lib/markdown/file-link-target.test.ts components/task/mobile/session-mobile-layout.test.tsx)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/sysprompt ./internal/mcp/server -run 'Test(BuiltinGuidance|KandevContext|RichOutputDocs)')
 (cd apps/web && pnpm e2e:run --host --project chromium tests/chat/local-markdown-links.spec.ts)
 (cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/chat/mobile-local-markdown-links.spec.ts)
@@ -66,7 +66,8 @@ git diff --check
 
 ## Files likely touched
 
-- `apps/web/components/shared/markdown-components.tsx`, `markdown-components.test.tsx` and `memoized-markdown.test.tsx` in that directory
+- `apps/web/components/shared/markdown-components.tsx`, `markdown-components.test.tsx`, `markdown-link-safety.test.tsx` and `memoized-markdown.test.tsx` in that directory
+- `apps/web/components/task/mobile/session-mobile-layout.tsx` and its test for returning chat-opened viewers to Chat
 - `apps/backend/internal/sysprompt/sysprompt.go` and adjacent `builtin_packages_test.go`
 - `apps/web/e2e/helpers/local-markdown-links.ts` shared by both chat specs
 
@@ -101,3 +102,8 @@ viewers retain their file-tree return.
 - Managed Chromium E2E (`tests/chat/local-markdown-links.spec.ts`): 1 passed, including pointer activation live and focused Enter activation after reload.
 - Managed Mobile Chrome E2E (`tests/chat/mobile-local-markdown-links.spec.ts`): 1 passed with touch activation.
 - `pnpm run typecheck`, changed-file Oxlint, Go changed-file lint, docs validation, spec lint, Prettier check, and `git diff --check`: passed.
+
+Review reconciliation: the verification command includes all five focused
+suites, the plan points at `markdown-link-safety.test.tsx`, and AC 001.4
+preserves the existing error presentation for missing or denied valid file
+requests rather than requiring a viewer state for failed image reads.
