@@ -375,10 +375,15 @@ export async function seedManagedCloneRelocationFixture(
   const gitEnv = makeGitEnv(backend.tmpDir);
 
   fs.mkdirSync(path.dirname(sourceClonePath), { recursive: true });
-  execFileSync("git", ["clone", "--local", seedData.repositoryPath, sourceClonePath], {
-    env: gitEnv,
-    stdio: "pipe",
-  });
+  // The shared seed checkout can be on another branch after a previous test.
+  execFileSync(
+    "git",
+    ["clone", "--local", "--branch", "main", seedData.repositoryPath, sourceClonePath],
+    {
+      env: gitEnv,
+      stdio: "pipe",
+    },
+  );
   execFileSync("git", ["-C", sourceClonePath, "remote", "set-url", "origin", origin], {
     env: gitEnv,
     stdio: "pipe",

@@ -145,7 +145,7 @@ type Adapter struct {
 	copilotNativeActive atomic.Bool
 
 	// pendingCopilotWarningEcho is the one paired assistant chunk expected
-	// after a native skill budget warning. Guarded by mu.
+	// after an eligible native Copilot warning. Guarded by mu.
 	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
 
 	// pendingCopilotNative buffers bounded vendor events that arrive while the

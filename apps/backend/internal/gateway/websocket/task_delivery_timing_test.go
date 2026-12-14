@@ -528,7 +528,13 @@ func TestTaskDeliveryTimingWithheldPongTimesOut(t *testing.T) {
 	t.Cleanup(func() { setDeliveryTimingEnabledForTest(false) })
 
 	cc := newConnectedClient(t)
-	if err := cc.client.conn.SetReadDeadline(time.Now().Add(20 * time.Millisecond)); err != nil {
+	// Registration precedes ReadPump's initial deadline. A reply proves the
+	// pump has installed it before we shorten the underlying socket deadline.
+	ack := cc.request(t, "ready", ws.ActionTaskSubscribe, SubscribeRequest{TaskID: "task-1"})
+	if ack.Type != ws.MessageTypeResponse {
+		t.Fatalf("read pump readiness response = %+v", ack)
+	}
+	if err := cc.client.conn.NetConn().SetReadDeadline(time.Now().Add(20 * time.Millisecond)); err != nil {
 		t.Fatalf("set read deadline: %v", err)
 	}
 	joinWithin(t, cc.stopped, "client pumps after withheld pong")

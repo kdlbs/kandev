@@ -277,8 +277,8 @@ func (a *Adapter) handleACPUpdate(
 ) {
 	sessionID := string(n.SessionId)
 	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
-		// The provider echoes the native skill budget warning as assistant text.
-		// The typed warning already owns this information.
+		// The provider echoes an eligible native warning as assistant text. The
+		// typed warning already owns this information.
 		return
 	}
 	if n.Update.Notice != nil {
