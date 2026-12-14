@@ -72,9 +72,15 @@ test.describe("Mobile config chat popover", () => {
     await expectTouchTarget(submit);
 
     await attachPng(testPage, attach, "mobile-config-first.png");
-    await expect(popover.getByText(/Image \(/)).toBeVisible({ timeout: 10_000 });
+    const imageChip = popover.getByText(/Image \(/);
+    await expect(imageChip).toBeVisible({ timeout: 10_000 });
     await waitForReadyDraftAttachment(testPage, sessionId, "mobile-config-first.png");
+    await imageChip.tap();
+    const preview = testPage.getByRole("dialog", { name: /Image \(/ });
+    await expect(preview.getByRole("img", { name: "Preview" })).toBeVisible();
     await testPage.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(popover).toHaveAttribute("data-state", "open");
     const remove = popover.getByTestId("context-chip-remove");
     await expect(remove).toHaveCount(1);
     await expectTouchTarget(remove);

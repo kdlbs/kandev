@@ -135,3 +135,13 @@ Under `apps/web/`:
 - `python3 scripts/list-docs.py validate` and
   `python3 scripts/lint-spec-files.py --all` — passed.
 
+
+### CI follow-up
+
+Open the image drawer before dismissing it and verify that Configuration Chat
+stays open. Wait for both touch dimensions to reach 44px. The same shard also
+exposed slow session hydration, so the boot fixture waits for session activation
+before checking which conversation is visible.
+
+- `cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-config-chat-popover.spec.ts --retries=0 --repeat-each=3` passed all six checks.
+- `cd apps/web && pnpm e2e:run --host --no-build --shards 1 --project chromium tests/session/session-primary-removal.spec.ts --grep 'real Go boot' --retries=0` passed all six checks.

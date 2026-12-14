@@ -119,11 +119,15 @@ export async function completeQuickChatOpening(
 }
 
 export async function expectTouchTarget(control: Locator, minimum = 44): Promise<void> {
-  const box = await control.boundingBox();
-  expect(box).not.toBeNull();
-  if (!box) return;
-  expect(box.width).toBeGreaterThanOrEqual(minimum);
-  expect(box.height).toBeGreaterThanOrEqual(minimum);
+  await expect
+    .poll(
+      async () => {
+        const box = await control.boundingBox();
+        return box ? Math.min(box.width, box.height) : 0;
+      },
+      { message: `expected touch target to settle at ${minimum}px or larger` },
+    )
+    .toBeGreaterThanOrEqual(minimum);
 }
 
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
