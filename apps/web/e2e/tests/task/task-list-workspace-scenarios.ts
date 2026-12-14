@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { expectTaskListArchiveMode } from "./task-list-archive-helpers";
 
 async function navigateInSpa(page: Page, href: string) {
   await page.evaluate((url) => {
@@ -63,10 +64,7 @@ export function taskListWorkspaceScenarios(touch: boolean) {
         testPage.getByTestId("sidebar-view-chip").filter({ hasText: "All tasks" }),
       ).toHaveAttribute("data-active", "true");
     } else {
-      await expect(testPage.getByTestId("tasks-list-archive-active")).toHaveAttribute(
-        "data-state",
-        "on",
-      );
+      await expectTaskListArchiveMode(testPage, "active", touch);
     }
     await expect(testPage.getByRole("alert")).toHaveCount(0);
   });

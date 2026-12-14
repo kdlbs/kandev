@@ -189,6 +189,12 @@ test.describe("Mobile Create Project dialog", () => {
     await expect(projectLink).toBeVisible({ timeout: 10_000 });
     await projectLink.tap();
     await expect(detailChip).toBeVisible({ timeout: 10_000 });
+    const tasks = testPage.getByRole("heading", { name: "Tasks", exact: true });
+    const repositories = testPage.getByRole("heading", { name: "Repositories", exact: true });
+    expect((await requireBox(tasks, "tasks")).y).toBeLessThan(
+      (await requireBox(repositories, "repositories")).y,
+    );
+    await assertNoDocumentHorizontalOverflow(testPage, "project detail");
     await testPage.reload();
     await expect(
       testPage.locator(`[data-repository-value="${suggestions[0].path}"]`),

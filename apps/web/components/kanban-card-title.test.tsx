@@ -107,6 +107,12 @@ async function openCard() {
 }
 
 describe("CardTitle", () => {
+  it("clamps the title to two lines so longer task names remain readable", () => {
+    renderCardTitle(makeTask({ title: "A deliberately long title that wraps over two lines" }));
+
+    expect(screen.getByTestId("task-card-title").className).toContain("line-clamp-2");
+  });
+
   it("passes the task's description into the hover card", async () => {
     renderCardTitle(makeTask({ description: "A task description" }));
 

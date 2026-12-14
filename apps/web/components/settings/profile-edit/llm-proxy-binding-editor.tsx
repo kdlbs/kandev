@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -63,6 +63,7 @@ type LLMProxyBindingEditorProps = {
   catalog: LLMProxyCatalog | null;
   authEnabled: boolean;
   identityKey: string;
+  focusReturnRef: RefObject<HTMLElement | null>;
   activeWorkspaceId?: string;
   workspaces: Array<{ id: string; name: string }>;
   globalSecrets: SecretListItem[];
@@ -253,11 +254,20 @@ function useEditorSecrets(workspaceId: string, globalSecrets: SecretListItem[]) 
   };
 }
 
+function confirmPendingReset(
+  pendingReset: (() => void) | null,
+  clearPendingReset: (value: null) => void,
+) {
+  clearPendingReset(null);
+  pendingReset?.();
+}
+
 export function LLMProxyBindingEditor({
   request,
   catalog,
   authEnabled,
   identityKey,
+  focusReturnRef,
   activeWorkspaceId,
   workspaces,
   globalSecrets,
@@ -343,12 +353,11 @@ export function LLMProxyBindingEditor({
       title={request.displayName}
       body={body}
       resetPending={resetGuard.pendingReset !== null}
+      focusReturnRef={focusReturnRef}
       onResetCancel={() => resetGuard.setPendingReset(null)}
-      onResetConfirm={() => {
-        const action = resetGuard.pendingReset;
-        resetGuard.setPendingReset(null);
-        action?.();
-      }}
+      onResetConfirm={() =>
+        confirmPendingReset(resetGuard.pendingReset, resetGuard.setPendingReset)
+      }
       onApply={apply}
       onClose={onClose}
     />
@@ -359,6 +368,7 @@ type EditorSurfaceProps = {
   title: string;
   body: React.ReactNode;
   resetPending: boolean;
+  focusReturnRef: RefObject<HTMLElement | null>;
   onResetCancel: () => void;
   onResetConfirm: () => void;
   onApply: () => void;
@@ -374,6 +384,7 @@ function MobileEditorSurface({
   title,
   body,
   resetPending,
+  focusReturnRef,
   onResetCancel,
   onResetConfirm,
   onApply,
@@ -397,6 +408,7 @@ function MobileEditorSurface({
       <DrawerContent
         data-testid="llm-proxy-binding-editor"
         className="data-[vaul-drawer-direction=bottom]:h-[calc(100dvh-1rem)] data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-1rem)] overflow-hidden"
+        onCloseAutoFocus={(event) => restoreEditorFocus(event, focusReturnRef)}
       >
         <DrawerHeader className="shrink-0 border-b">
           <DrawerTitle>{t("executors:llmProxyEditorTitle", { agent: title })}</DrawerTitle>
@@ -446,6 +458,7 @@ function DesktopEditorSurface({
   title,
   body,
   resetPending,
+  focusReturnRef,
   onResetCancel,
   onResetConfirm,
   onApply,
@@ -458,6 +471,7 @@ function DesktopEditorSurface({
         <DialogContent
           data-testid="llm-proxy-binding-editor"
           className="max-h-[90vh] overflow-y-auto"
+          onCloseAutoFocus={(event) => restoreEditorFocus(event, focusReturnRef)}
         >
           <DialogHeader>
             <DialogTitle>{t("executors:llmProxyEditorTitle", { agent: title })}</DialogTitle>
@@ -483,6 +497,13 @@ function DesktopEditorSurface({
       />
     </>
   );
+}
+
+function restoreEditorFocus(event: Event, focusReturnRef: RefObject<HTMLElement | null>) {
+  const trigger = focusReturnRef.current;
+  if (!trigger?.isConnected) return;
+  event.preventDefault();
+  trigger.focus({ preventScroll: true });
 }
 
 export { buildLLMProxyBindingFromRows } from "./llm-proxy-binding-editor-helpers";

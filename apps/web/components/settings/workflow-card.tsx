@@ -38,6 +38,7 @@ import { useAppStore } from "@/components/state-provider";
 import { WorkflowCompactRow, type WorkflowReadOnlyReason } from "./workflow-compact-row";
 import { WorkflowCardDisclosureBody, useWorkflowCardDisclosure } from "./workflow-card-disclosure";
 import { WorkflowAdvancedSettings } from "./workflow-advanced-settings";
+import { WorkflowTasksLink } from "./workflow-tasks-link";
 
 const TEMP_WORKFLOW_PREFIX = "temp-workflow-";
 
@@ -194,6 +195,7 @@ type WorkflowCardBodyProps = {
   savedWorkflowSteps: WorkflowStep[];
   diagnostics: WorkflowReplayCycleDiagnostic[];
   mutationPending: boolean;
+  compact: boolean;
   /** Read-only reason label: Improve Kandev workspace vs GitHub sync. */
   isImproveWorkspace?: boolean;
   stepActions: {
@@ -217,9 +219,10 @@ function WorkflowNameField({
   "workflow" | "savedWorkflow" | "onUpdateWorkflow" | "readOnly" | "isImproveWorkspace"
 >) {
   const { t } = useTranslation();
+  const nameInputId = `workflow-name-${workflow.id}`;
   return (
     <div className="flex-1 space-y-1.5">
-      <Label className="flex items-center gap-2">
+      <Label htmlFor={nameInputId} className="flex items-center gap-2">
         <span>{t("workflows:workflowName")}</span>
         {readOnly && workflow.source === "github" && (
           <WorkflowSyncedBadge sourcePath={workflow.source_path} />
@@ -233,6 +236,8 @@ function WorkflowNameField({
         )}
       </Label>
       <Input
+        id={nameInputId}
+        data-testid="workflow-edit-name-input"
         value={workflow.name}
         onChange={(e) => onUpdateWorkflow({ name: e.target.value })}
         disabled={readOnly}
@@ -296,6 +301,7 @@ function WorkflowCardBody({
   savedWorkflowSteps,
   diagnostics,
   mutationPending,
+  compact,
   isImproveWorkspace,
   stepActions,
   readOnly,
@@ -305,7 +311,28 @@ function WorkflowCardBody({
 
   return (
     <>
-      <Label>{t("workflows:workflowDetails")}</Label>
+      <div className="space-y-2">
+        <Label>{t("workflows:workflowSteps")}</Label>
+        {workflowLoading ? (
+          <div className="text-sm text-muted-foreground">{t("workflows:loadingWorkflowSteps")}</div>
+        ) : (
+          <WorkflowPipelineEditor
+            steps={workflowSteps}
+            savedSteps={savedWorkflowSteps}
+            diagnostics={diagnostics}
+            onUpdateStep={stepActions.handleUpdateWorkflowStep}
+            onAddStep={stepActions.handleAddWorkflowStep}
+            onRemoveStep={stepActions.handleRemoveWorkflowStep}
+            onReorderSteps={stepActions.handleReorderWorkflowSteps}
+            readOnly={mutationPending || readOnly}
+            onSessionConfigResolutionPendingChange={onSessionConfigResolutionPendingChange}
+          />
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label>{t("workflows:workflowDetails")}</Label>
+        {!compact && <WorkflowTasksLink workflow={workflow} />}
+      </div>
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-2">
         <WorkflowNameField
           workflow={workflow}
@@ -339,24 +366,6 @@ function WorkflowCardBody({
         readOnly={readOnly}
         onUpdate={onAutoApproveForkCIChange}
       />
-      <div className="space-y-2">
-        <Label>{t("workflows:workflowSteps")}</Label>
-        {workflowLoading ? (
-          <div className="text-sm text-muted-foreground">{t("workflows:loadingWorkflowSteps")}</div>
-        ) : (
-          <WorkflowPipelineEditor
-            steps={workflowSteps}
-            savedSteps={savedWorkflowSteps}
-            diagnostics={diagnostics}
-            onUpdateStep={stepActions.handleUpdateWorkflowStep}
-            onAddStep={stepActions.handleAddWorkflowStep}
-            onRemoveStep={stepActions.handleRemoveWorkflowStep}
-            onReorderSteps={stepActions.handleReorderWorkflowSteps}
-            readOnly={mutationPending || readOnly}
-            onSessionConfigResolutionPendingChange={onSessionConfigResolutionPendingChange}
-          />
-        )}
-      </div>
     </>
   );
 }
@@ -579,6 +588,7 @@ export function WorkflowCard(props: WorkflowCardProps) {
               savedWorkflowSteps={visibleSavedSteps}
               diagnostics={s.mutationGuard.diagnostics}
               mutationPending={s.mutationGuard.isMutationPending}
+              compact={compact}
               isImproveWorkspace={props.isImproveWorkspace}
               stepActions={s.stepActions}
               readOnly={s.readOnly}

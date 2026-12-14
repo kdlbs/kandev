@@ -2,14 +2,13 @@ import { useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import type {
   OfficeTask,
-  OfficeTaskStatus,
-  TaskGroupBy,
-  TaskSortField,
-  TaskSortDir,
   TaskFilterState,
+  TaskGroupBy,
+  TaskSortDir,
+  TaskSortField,
 } from "@/lib/state/slices/office/types";
 
-const FALLBACK_STATUS_ORDER: Record<OfficeTaskStatus, number> = {
+const FALLBACK_STATUS_ORDER: Record<string, number> = {
   backlog: 0,
   todo: 1,
   in_progress: 2,
@@ -27,25 +26,60 @@ const FALLBACK_PRIORITY_ORDER: Record<string, number> = {
   none: 4,
 };
 
+const NO_FILTERS: TaskFilterState = {
+  statuses: [],
+  priorities: [],
+  assigneeIds: [],
+  projectIds: [],
+  search: "",
+};
+
+export const UNASSIGNED_GROUP_VALUE = "__unassigned__";
+export const NO_PARENT_GROUP_VALUE = "__no_parent__";
+
+export function filterOfficeTasks(tasks: OfficeTask[], filters: TaskFilterState): OfficeTask[] {
+  return tasks.filter((task) => matchesFilters(task, filters));
+}
+
 function matchesFilters(task: OfficeTask, filters: TaskFilterState): boolean {
-  if (filters.search && !task.title.toLowerCase().includes(filters.search.toLowerCase())) {
-    return false;
-  }
-  if (filters.statuses.length > 0 && !filters.statuses.includes(task.status)) return false;
-  if (filters.priorities.length > 0 && !filters.priorities.includes(task.priority)) return false;
-  if (
-    filters.assigneeIds.length > 0 &&
-    (!task.assigneeAgentProfileId || !filters.assigneeIds.includes(task.assigneeAgentProfileId))
-  ) {
-    return false;
-  }
-  if (
-    filters.projectIds.length > 0 &&
-    (!task.projectId || !filters.projectIds.includes(task.projectId))
-  ) {
-    return false;
-  }
-  return true;
+  return (
+    matchesSearch(task, filters.search) &&
+    matchesStatusAndPriority(task, filters) &&
+    matchesAssigneeAndProject(task, filters)
+  );
+}
+
+function matchesSearch(task: OfficeTask, search: string): boolean {
+  return !search || task.title.toLowerCase().includes(search.toLowerCase());
+}
+
+function matchesStatusAndPriority(task: OfficeTask, filters: TaskFilterState): boolean {
+  const statusMatches = filters.statuses.length === 0 || filters.statuses.includes(task.status);
+  const priorityMatches =
+    filters.priorities.length === 0 || filters.priorities.includes(task.priority);
+  return statusMatches && priorityMatches;
+}
+
+function matchesAssigneeAndProject(task: OfficeTask, filters: TaskFilterState): boolean {
+  return matchesAssignee(task, filters.assigneeIds) && matchesProject(task, filters.projectIds);
+}
+
+function matchesAssignee(task: OfficeTask, assigneeIds: string[]): boolean {
+  if (assigneeIds.length === 0) return true;
+  const assignedToSomeone = Boolean(task.assigneeAgentProfileId || task.assigneeUserId);
+  const matchesUnassigned = assigneeIds.includes(UNASSIGNED_GROUP_VALUE) && !assignedToSomeone;
+  const matchesAssignee = Boolean(
+    (task.assigneeAgentProfileId && assigneeIds.includes(task.assigneeAgentProfileId)) ||
+    (task.assigneeUserId && assigneeIds.includes(task.assigneeUserId)),
+  );
+  return matchesUnassigned || matchesAssignee;
+}
+
+function matchesProject(task: OfficeTask, projectIds: string[]): boolean {
+  if (projectIds.length === 0) return true;
+  const matchesNoProject = projectIds.includes(UNASSIGNED_GROUP_VALUE) && !task.projectId;
+  const matchesProject = Boolean(task.projectId && projectIds.includes(task.projectId));
+  return matchesNoProject || matchesProject;
 }
 
 type SortContext = {
@@ -93,6 +127,16 @@ export type UseIssuesTreeOptions = {
   expandedIds: Set<string>;
 };
 
+type BuildTaskTreeOptions = UseIssuesTreeOptions & {
+  statusOrder: Record<string, number>;
+  priorityOrder: Record<string, number>;
+};
+
+export type TaskTree = {
+  orderedTasks: OfficeTask[];
+  flatNodes: FlatTaskNode[];
+};
+
 export function getExpandableTaskIds(tasks: OfficeTask[]): Set<string> {
   const ids = new Set(tasks.map((task) => task.id));
   const expandableIds = new Set<string>();
@@ -104,7 +148,7 @@ export function getExpandableTaskIds(tasks: OfficeTask[]): Set<string> {
   return expandableIds;
 }
 
-export function buildTaskTreeNodes({
+export function buildTaskTree({
   tasks,
   filters,
   sortField,
@@ -113,65 +157,64 @@ export function buildTaskTreeNodes({
   expandedIds,
   statusOrder,
   priorityOrder,
-}: UseIssuesTreeOptions & {
-  statusOrder: Record<string, number>;
-  priorityOrder: Record<string, number>;
-}): FlatTaskNode[] {
-  const filtered = tasks.filter((i) => matchesFilters(i, filters));
-  const sortCtx: SortContext = {
-    field: sortField,
-    dir: sortDir,
-    statusOrder,
-    priorityOrder,
-  };
-  const sorted = [...filtered].sort((a, b) => compareIssues(a, b, sortCtx));
+}: BuildTaskTreeOptions): TaskTree {
+  const sorted = filterOfficeTasks(tasks, filters).sort((a, b) =>
+    compareIssues(a, b, { field: sortField, dir: sortDir, statusOrder, priorityOrder }),
+  );
 
   if (!nestingEnabled) {
-    return sorted.map((task) => ({ task, level: 0, hasChildren: false }));
+    return {
+      orderedTasks: sorted,
+      flatNodes: sorted.map((task) => ({ task, level: 0, hasChildren: false })),
+    };
   }
 
   const sortedIds = new Set(sorted.map((task) => task.id));
   const childrenMap = new Map<string | undefined, OfficeTask[]>();
   for (const task of sorted) {
     const key = task.parentId && sortedIds.has(task.parentId) ? task.parentId : undefined;
-    const list = childrenMap.get(key);
-    if (list) {
-      list.push(task);
-    } else {
-      childrenMap.set(key, [task]);
-    }
+    const children = childrenMap.get(key);
+    if (children) children.push(task);
+    else childrenMap.set(key, [task]);
   }
 
-  const result: FlatTaskNode[] = [];
+  const flatNodes: FlatTaskNode[] = [];
   function walk(parentId: string | undefined, level: number) {
-    const children = childrenMap.get(parentId) ?? [];
-    for (const task of children) {
-      const kids = childrenMap.get(task.id) ?? [];
-      const hasChildren = kids.length > 0;
-      result.push({ task, level, hasChildren });
-      if (hasChildren && expandedIds.has(task.id)) {
-        walk(task.id, level + 1);
-      }
+    for (const task of childrenMap.get(parentId) ?? []) {
+      const hasChildren = (childrenMap.get(task.id)?.length ?? 0) > 0;
+      flatNodes.push({ task, level, hasChildren });
+      if (hasChildren && expandedIds.has(task.id)) walk(task.id, level + 1);
     }
   }
   walk(undefined, 0);
 
-  return result;
+  return { orderedTasks: sorted, flatNodes };
 }
 
-const groupFields = {
-  status: "status",
-  priority: "priority",
-  project: "projectId",
-  assignee: "assigneeAgentProfileId",
-  parent: "parentId",
-} as const;
+export function buildTaskTreeNodes(options: BuildTaskTreeOptions): FlatTaskNode[] {
+  return buildTaskTree(options).flatNodes;
+}
+
+export function taskGroupValue(task: OfficeTask, groupBy: Exclude<TaskGroupBy, "none">): string {
+  switch (groupBy) {
+    case "status":
+      return task.status;
+    case "priority":
+      return task.priority;
+    case "project":
+      return task.projectId || UNASSIGNED_GROUP_VALUE;
+    case "assignee":
+      return task.assigneeAgentProfileId || task.assigneeUserId || UNASSIGNED_GROUP_VALUE;
+    case "parent":
+      return task.parentId || NO_PARENT_GROUP_VALUE;
+  }
+}
 
 export function partitionTasks(tasks: OfficeTask[], groupBy: TaskGroupBy) {
   if (groupBy === "none") return new Map([["", tasks]]);
   const groups = new Map<string, OfficeTask[]>();
   for (const task of tasks) {
-    const key = task[groupFields[groupBy]] ?? "";
+    const key = taskGroupValue(task, groupBy);
     const group = groups.get(key);
     if (group) group.push(task);
     else groups.set(key, [task]);
@@ -179,47 +222,49 @@ export function partitionTasks(tasks: OfficeTask[], groupBy: TaskGroupBy) {
   return groups;
 }
 
-export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) {
-  const { tasks, filters, sortField, sortDir, nestingEnabled, expandedIds } = opts;
-  const meta = useAppStore((s) => s.office.meta);
+function buildTaskTreesByGroup(
+  options: BuildTaskTreeOptions,
+  groupBy: Exclude<TaskGroupBy, "none">,
+): TaskTree {
+  const matchingTasks = filterOfficeTasks(options.tasks, options.filters);
+  const orderedTasks: OfficeTask[] = [];
+  const flatNodes: FlatTaskNode[] = [];
 
-  const STATUS_ORDER = useMemo(() => {
+  for (const members of partitionTasks(matchingTasks, groupBy).values()) {
+    const tree = buildTaskTree({ ...options, tasks: members, filters: NO_FILTERS });
+    orderedTasks.push(...tree.orderedTasks);
+    flatNodes.push(...tree.flatNodes);
+  }
+
+  return { orderedTasks, flatNodes };
+}
+
+export function useTaskTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy = "none"): TaskTree {
+  const { tasks, filters, sortField, sortDir, nestingEnabled, expandedIds } = opts;
+  const meta = useAppStore((state) => state.office.meta);
+
+  const statusOrder = useMemo(() => {
     if (!meta) return FALLBACK_STATUS_ORDER;
-    const map: Record<string, number> = {};
-    for (const s of meta.statuses) map[s.id] = s.order;
-    return map;
+    return Object.fromEntries(meta.statuses.map((status) => [status.id, status.order]));
   }, [meta]);
 
-  const PRIORITY_ORDER = useMemo(() => {
+  const priorityOrder = useMemo(() => {
     if (!meta) return FALLBACK_PRIORITY_ORDER;
-    const map: Record<string, number> = {};
-    for (const p of meta.priorities) map[p.id] = p.order;
-    return map;
+    return Object.fromEntries(meta.priorities.map((priority) => [priority.id, priority.order]));
   }, [meta]);
 
   return useMemo(() => {
-    const groups = Array.from(partitionTasks(tasks, groupBy), ([key, members]) => ({
-      key,
-      nodes: buildTaskTreeNodes({
-        tasks: members,
-        filters,
-        sortField,
-        sortDir,
-        nestingEnabled,
-        expandedIds,
-        statusOrder: STATUS_ORDER,
-        priorityOrder: PRIORITY_ORDER,
-      }),
-    })).filter((group) => group.nodes.length);
-    if (groupBy === "status" || groupBy === "priority") {
-      const order: Partial<Record<string, number>> =
-        groupBy === "status" ? STATUS_ORDER : PRIORITY_ORDER;
-      groups.sort(
-        (a, b) =>
-          (order[a.key] ?? Number.MAX_SAFE_INTEGER) - (order[b.key] ?? Number.MAX_SAFE_INTEGER),
-      );
-    }
-    return groups;
+    const options = {
+      tasks,
+      filters,
+      sortField,
+      sortDir,
+      nestingEnabled,
+      expandedIds,
+      statusOrder,
+      priorityOrder,
+    };
+    return groupBy === "none" ? buildTaskTree(options) : buildTaskTreesByGroup(options, groupBy);
   }, [
     tasks,
     filters,
@@ -228,7 +273,7 @@ export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) 
     nestingEnabled,
     expandedIds,
     groupBy,
-    STATUS_ORDER,
-    PRIORITY_ORDER,
+    statusOrder,
+    priorityOrder,
   ]);
 }

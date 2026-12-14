@@ -23,6 +23,8 @@ Start with [Get started with Office](office-getting-started.md) to enable Office
 
 The selectors store execution-profile IDs. Model names shown in the editor are derived from those profiles; entering a model name alone is not enough to define a launch.
 
+To configure a narrower route, select **Open overrides** under **Role and event overrides**. You can apply an override to the role, event, or workflow step that needs it.
+
 ## Fallback Behavior
 
 **Automatic provider fallback off** still uses the first configured execution profile for the requested tier. Kandev does not health-filter the route or try later providers.

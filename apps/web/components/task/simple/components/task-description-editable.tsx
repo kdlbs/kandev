@@ -62,7 +62,7 @@ function DescriptionReadView({ description, onActivate }: DescriptionReadViewPro
         data-testid="office-task-description-empty"
         tabIndex={0}
         role="button"
-        className="prose prose-sm mt-4 max-w-none text-sm text-muted-foreground cursor-text rounded-sm outline-none focus-visible:ring-[2px] focus-visible:ring-ring/35"
+        className="prose prose-sm mt-4 min-w-0 max-w-none text-sm text-muted-foreground [overflow-wrap:anywhere] cursor-text rounded-sm outline-none focus-visible:ring-[2px] focus-visible:ring-ring/35"
         onClick={onActivate}
         onKeyDown={handleKeyDown}
       >
@@ -76,7 +76,7 @@ function DescriptionReadView({ description, onActivate }: DescriptionReadViewPro
       data-testid="office-task-description"
       tabIndex={0}
       role="button"
-      className="prose prose-sm mt-4 max-w-none text-sm whitespace-pre-wrap cursor-text rounded-sm outline-none focus-visible:ring-[2px] focus-visible:ring-ring/35"
+      className="prose prose-sm mt-4 min-w-0 max-w-none text-sm whitespace-pre-wrap [overflow-wrap:anywhere] cursor-text rounded-sm outline-none focus-visible:ring-[2px] focus-visible:ring-ring/35"
       onMouseDown={stopSelectionMouseDown}
       onClick={handleClick}
       onKeyDown={handleKeyDown}

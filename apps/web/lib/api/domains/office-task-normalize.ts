@@ -1,10 +1,12 @@
 import type { OfficeTask, OfficeTaskStatus } from "@/lib/state/slices/office/types";
+import { parseTaskLabelNames } from "@/lib/tasks/parse-task-labels";
 
 /** The task shape received before the Office status contract is applied. */
-export type OfficeTaskWire = Omit<OfficeTask, "status" | "rawStatus" | "children"> & {
+export type OfficeTaskWire = Omit<OfficeTask, "status" | "rawStatus" | "children" | "labels"> & {
   status: string;
   rawStatus?: string | null;
   children?: OfficeTaskWire[];
+  labels?: OfficeTask["labels"] | string | null;
 };
 
 /**
@@ -40,6 +42,10 @@ export function normalizeOfficeTask(task: OfficeTaskWire): OfficeTask {
     ...task,
     status: normalizeTaskStatus(rawStatus),
     rawStatus,
+    labels:
+      typeof task.labels === "string"
+        ? parseTaskLabelNames(task.labels)
+        : (task.labels ?? undefined),
     children: task.children?.map(normalizeOfficeTask),
   };
 }

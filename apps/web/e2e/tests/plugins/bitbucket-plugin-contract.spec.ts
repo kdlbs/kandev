@@ -120,7 +120,7 @@ test.describe("Bitbucket plugin contract", () => {
 
     // Native Link submenu action invokes the declared task-scoped action.
     await kanban.goto();
-    await kanban.openTaskContextMenu(task.id);
+    await kanban.openTaskActionsMenu(task.id);
     const linkSubmenu = testPage.getByTestId("task-context-link");
     await linkSubmenu.focus();
     await testPage.keyboard.press("ArrowRight");

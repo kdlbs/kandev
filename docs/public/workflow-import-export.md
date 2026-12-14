@@ -19,6 +19,7 @@ Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md
 ## Use the UI
 
 Open **Settings → Workspaces → select a workspace → Workflows**.
+Open **Workflow actions** beside **Add Workflow** to find **Import** and **Export All**.
 
 - **Export All** opens a YAML dialog for the saved Kanban workflows visible on that settings page. Unsaved drafts and Office-style workflows are excluded. Choose **Copy** to put the text on the clipboard or **Download** to save `workflows.yaml`.
 - A workflow's **Export** button exports only that workflow. In the **Compact** view, select the workflow's row first to open its editor.

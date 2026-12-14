@@ -9,6 +9,11 @@ type TaskListingNavigationInput = {
   currentPage: TaskListingPage;
   workspaceId?: string;
   workflowId?: string | null;
+  repositoryIds?: readonly string[];
+  repositoryId?: string | null;
+  searchQuery?: string;
+  validWorkflowIds?: readonly string[];
+  validRepositoryIds?: readonly string[];
   /** False on phones, where Pipeline has no layout and falls back to Kanban. */
   allowPipeline?: boolean;
 };
@@ -17,6 +22,7 @@ export type TaskListingNavigation = {
   view: TaskListingView;
   /** Null when the current page already renders the chosen view. */
   href: string | null;
+  boardRepositoryId?: string;
 };
 
 const THREADS_PATH = "/threads";
@@ -35,10 +41,37 @@ function hrefFor(
   view: TaskListingView,
   workspaceId: string | undefined,
   workflowId: string | null | undefined,
+  scope: {
+    currentPage: TaskListingPage;
+    repositoryIds?: readonly string[];
+    repositoryId?: string | null;
+    searchQuery?: string;
+  },
 ): string {
-  if (view === "list") return linkToTasks(workspaceId);
+  if (view === "list") {
+    if (scope.currentPage === "threads") return linkToTasks(workspaceId);
+    const params = new URLSearchParams();
+    if (workspaceId) params.set("workspace", workspaceId);
+    if (scope.searchQuery) params.set("q", scope.searchQuery);
+    params.set("workflow", workflowId ?? "all");
+    const boardRepositoryId = scope.repositoryIds?.length === 1 ? scope.repositoryIds[0] : null;
+    const repositoryId = scope.currentPage === "tasks" ? scope.repositoryId : boardRepositoryId;
+    params.set("repository", repositoryId ?? "all");
+    return `/tasks?${params.toString()}`;
+  }
   if (view === "threads") return linkToThreads(workspaceId);
-  return linkToTaskOverview({ workspaceId, workflowId: workflowId ?? undefined });
+  const href = linkToTaskOverview({ workspaceId, workflowId: workflowId ?? undefined });
+  if (!scope.searchQuery) return href;
+  const params = new URLSearchParams(href.split("?")[1]);
+  params.set("q", scope.searchQuery);
+  return `/?${params.toString()}`;
+}
+
+function validScopeId(
+  id: string | null | undefined,
+  availableIds: readonly string[] | undefined,
+): string | null {
+  return id && (!availableIds || availableIds.includes(id)) ? id : null;
 }
 
 /**
@@ -54,14 +87,35 @@ export function resolveTaskListingNavigation({
   currentPage,
   workspaceId,
   workflowId,
+  repositoryIds,
+  repositoryId,
+  searchQuery,
+  validWorkflowIds,
+  validRepositoryIds,
   allowPipeline = true,
 }: TaskListingNavigationInput): TaskListingNavigation | null {
   const parsed = parseTaskListingView(JSON.stringify(view));
   if (!parsed) return null;
   if ((parsed === "pipeline" || parsed === "graph") && !allowPipeline) return null;
+  const supportedWorkflowId = validScopeId(workflowId, validWorkflowIds);
+  const supportedRepositoryIds = validRepositoryIds
+    ? (repositoryIds ?? []).filter((id) => validRepositoryIds.includes(id))
+    : repositoryIds;
+  const supportedRepositoryId = validScopeId(repositoryId, validRepositoryIds);
+  const boardRepositoryId =
+    currentPage === "tasks" && VIEW_PAGE[parsed] === "kanban" ? supportedRepositoryId : null;
   return {
     view: parsed,
-    href: VIEW_PAGE[parsed] === currentPage ? null : hrefFor(parsed, workspaceId, workflowId),
+    href:
+      VIEW_PAGE[parsed] === currentPage
+        ? null
+        : hrefFor(parsed, workspaceId, supportedWorkflowId, {
+            currentPage,
+            repositoryIds: supportedRepositoryIds,
+            repositoryId: supportedRepositoryId,
+            searchQuery,
+          }),
+    ...(boardRepositoryId ? { boardRepositoryId } : {}),
   };
 }
 

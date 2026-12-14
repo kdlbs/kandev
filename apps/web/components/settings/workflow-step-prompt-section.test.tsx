@@ -35,7 +35,7 @@ describe("StepPromptSection", () => {
         savedStep={{ ...step, prompt: "Previous prompt" }}
         localPrompt={step.prompt ?? ""}
         onLocalPromptChange={vi.fn()}
-        debouncedUpdatePrompt={vi.fn()}
+        onUpdatePrompt={vi.fn()}
         readOnly={false}
       />,
     );

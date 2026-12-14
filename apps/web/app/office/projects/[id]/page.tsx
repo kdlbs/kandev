@@ -100,15 +100,15 @@ export default function ProjectDetailPage({ params }: PageProps) {
 
       <Separator />
 
+      <ProjectTasksSection projectId={project.id} workspaceId={project.workspaceId} />
+
+      <Separator />
+
       <ProjectReposSection project={project} />
 
       <Separator />
 
       <ProjectExecutorSection project={project} />
-
-      <Separator />
-
-      <ProjectTasksSection projectId={project.id} workspaceId={project.workspaceId} />
 
       <Separator />
 

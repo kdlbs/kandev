@@ -3,6 +3,7 @@
 import { useDraggable } from "@dnd-kit/core";
 import { KanbanCardContextMenu } from "@/components/kanban-card-context-menu";
 import { KanbanCardShell } from "@/components/kanban-card-content";
+import { useKanbanCardDetailsPreference } from "@/components/kanban-card-details-context";
 import { useActiveWorkspaceRepositories } from "@/components/kanban-card-repositories";
 export { resolveTaskRepositoryChips } from "@/components/kanban-card-repositories";
 import {
@@ -88,25 +89,7 @@ export function dispatchKanbanCardClick(
   handlers.onClick?.(task);
 }
 
-function KanbanCardFrame({
-  task,
-  presentation,
-  repositoryChips,
-  draggable,
-  menu,
-  isPreviewed,
-  isSelected,
-  isMultiSelectMode,
-  showMaximizeButton,
-  isDeleting,
-  isArchiving,
-  onArchive,
-  onClick,
-  onToggleSelect,
-  onOpenFullPage,
-  onKeyDown,
-  isPickedUpForReorder,
-}: Pick<
+type KanbanCardFrameProps = Pick<
   KanbanCardProps,
   | "task"
   | "presentation"
@@ -126,7 +109,28 @@ function KanbanCardFrame({
   isPreviewed: boolean;
   onClick: (e: React.MouseEvent) => void;
   onKeyDown?: (event: React.KeyboardEvent) => void;
-}) {
+};
+
+function KanbanCardFrame({
+  task,
+  presentation,
+  repositoryChips,
+  draggable,
+  menu,
+  isPreviewed,
+  isSelected,
+  isMultiSelectMode,
+  showMaximizeButton,
+  isDeleting,
+  isArchiving,
+  onArchive,
+  onClick,
+  onToggleSelect,
+  onOpenFullPage,
+  onKeyDown,
+  isPickedUpForReorder,
+}: KanbanCardFrameProps) {
+  const showCardDetails = useKanbanCardDetailsPreference();
   return (
     <>
       <div ref={menu.detachAnchorRef} className="w-full">
@@ -138,6 +142,7 @@ function KanbanCardFrame({
             task={task}
             presentation={presentation}
             repositoryChips={repositoryChips}
+            showCardDetails={showCardDetails}
             attributes={draggable.attributes}
             listeners={draggable.listeners}
             setNodeRef={draggable.setNodeRef}

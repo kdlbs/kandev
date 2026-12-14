@@ -59,6 +59,7 @@ export function TasksPageContent(props: Props) {
         facetOptions={props.facetOptions}
         facetValues={props.facetValues}
         workflowStepPreviews={props.workflowStepPreviews}
+        toolbarInHeader={Boolean(props.header.taskListingControls)}
         tasks={props.tasks}
         workflows={props.workflows}
         repositories={props.repositories}

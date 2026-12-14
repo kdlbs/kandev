@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
 // Regression: archiving a task must freeze its runtime `state`. Several
 // backend reconcile paths (turn completion, turn cancel, failed-start
@@ -64,7 +65,9 @@ test.describe("Archiving a task freezes its runtime state", () => {
     await apiClient.saveUserSettings({ repository_ids: [] });
     await testPage.goto("/tasks");
     await testPage.waitForLoadState("networkidle");
-    await testPage.getByTestId("tasks-list-archive-all").click();
+    const filters = await openTaskListingPanel(testPage, "filter");
+    await filters.getByTestId("tasks-list-archive-all").click();
+    await closeTaskListingPanel(testPage, "filter");
 
     const row = testPage
       .getByTestId("tasks-list-row")

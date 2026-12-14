@@ -40,9 +40,9 @@ test.describe("Subtask checklist — stepper (blocker chain)", () => {
     await expect(stepper).toBeVisible({ timeout: 10_000 });
 
     // The stepper renders numbered circles (1, 2, 3) — look for step numbers.
-    await expect(stepper.getByText("1")).toBeVisible({ timeout: 10_000 });
-    await expect(stepper.getByText("2")).toBeVisible({ timeout: 10_000 });
-    await expect(stepper.getByText("3")).toBeVisible({ timeout: 10_000 });
+    await expect(stepper.getByText("1", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(stepper.getByText("2", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(stepper.getByText("3", { exact: true })).toBeVisible({ timeout: 10_000 });
 
     // The subtask titles should appear in the stepper.
     await expect(stepper.getByText("Step A")).toBeVisible({ timeout: 10_000 });

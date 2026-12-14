@@ -72,9 +72,9 @@ workflow instead of being refused.
   approver refusal as other human completions. A refusal shall not redirect
   the human task to in_review.
 - **AC-OFFICE-HUMAN-DONE-001.5:** The board and the status picker shall give
-  the same outcomes on desktop and phone. On a phone, a press-and-hold drag and
-  the status picker shall both reach Done. Every outcome message shall be
-  visible text, not hover-only content.
+  the same outcomes on desktop and phone. On a phone, the Board's Move to
+  action and the task's status picker shall both reach Done. Every outcome
+  message shall appear as visible text.
 
 ### REQ-OFFICE-HUMAN-DONE-002: Human completion respects Office approvers
 

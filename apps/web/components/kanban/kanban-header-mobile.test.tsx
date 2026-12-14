@@ -209,7 +209,7 @@ describe("shared phone listing header", () => {
   });
   // @covers AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.5 AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.7
   it.each([
-    ["kanban", "Kanban"],
+    ["kanban", "Board"],
     ["tasks", "List"],
   ] as const)("uses route-derived context and opens the menu on %s", (currentPage, label) => {
     renderHeader({ currentPage });

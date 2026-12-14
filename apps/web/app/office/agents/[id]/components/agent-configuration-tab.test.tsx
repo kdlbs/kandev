@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/client";
 import type { AgentProfile } from "@/lib/state/slices/office/types";
 import { agentProfileId as toAgentProfileId } from "@/lib/types/ids";
 import { defaultOfficeState } from "@/lib/state/slices/office/office-slice";
+import { SCOPE } from "@/lib/types/team-access";
 import { AgentConfigurationTab } from "./agent-configuration-tab";
 
 // Mock toast so the act-like hooks don't error and we don't need the toast
@@ -58,11 +59,23 @@ const PROFILE_OPTION = {
   cli_passthrough: false,
 };
 
-function renderConfigTab(agents: AgentProfile[], agent: AgentProfile) {
+function renderConfigTab(agents: AgentProfile[], agent: AgentProfile, canManage = false) {
   return render(
     <StateProvider
       initialState={{
-        workspaces: { activeId: WORKSPACE_ID, items: [] },
+        workspaces: {
+          activeId: WORKSPACE_ID,
+          items: [
+            {
+              id: WORKSPACE_ID,
+              name: "Office",
+              owner_id: "owner",
+              scopes: canManage ? [SCOPE.workspaceManage] : [],
+              created_at: AGENT_TIMESTAMP,
+              updated_at: AGENT_TIMESTAMP,
+            },
+          ],
+        },
         office: {
           ...defaultOfficeState.office,
           agentProfilesByWorkspaceId: { [WORKSPACE_ID]: agents },
@@ -98,6 +111,21 @@ describe("AgentConfigurationTab capabilities", () => {
     renderConfigTab([baseAgent], baseAgent);
 
     expect(screen.getByTestId("agent-capability-preview").textContent).toContain("Create agent");
+    expect(screen.queryByRole("link", { name: "Permissions" })).toBeNull();
+  });
+
+  it("puts runtime settings before capabilities and links managers to Permissions", () => {
+    renderConfigTab([baseAgent], baseAgent, true);
+
+    const permissions = screen.getByRole("link", { name: "Permissions" });
+    expect(permissions.getAttribute("href")).toBe(
+      `/office/agents/${baseAgent.id}/permissions?workspaceId=${WORKSPACE_ID}`,
+    );
+    const runtime = screen.getByRole("heading", { name: "Runtime" });
+    const capabilities = screen.getByRole("heading", { name: "Runtime capabilities" });
+    expect(runtime.compareDocumentPosition(capabilities) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("omits create-agent capability for default worker agents", () => {

@@ -143,7 +143,7 @@ function OfficeShellChrome({ children, routePath }: OfficeShellProps) {
         </>
       }
       topbarTestId="office-topbar"
-      className="gap-2 bg-background px-4"
+      className="gap-2 bg-background px-4 md:max-lg:h-auto"
       pageNav={(onClose) => <OfficePageNav onClose={onClose} />}
       scroll="none"
       // The manifest's Tasks row goes to kanban. Office's own Tasks row above it

@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useUserDisplaySettings } from "@/hooks/use-user-display-settings";
 import { useTaskListingView } from "@/hooks/use-task-listing-view";
+import { useKanbanCardDetails } from "@/hooks/use-kanban-card-details";
 import type { TaskListingView } from "@/lib/task-listing/view-preference";
 import { listingHistoryHref } from "@/lib/task-listing/view-navigation";
 import type { WorkflowsState } from "@/lib/state/slices";
@@ -165,38 +166,11 @@ function useStepVisibilityHandlers(
   return { eligibleWorkflows, onToggleStepVisibility, onToggleAutoHideEmpty };
 }
 
-/**
- * Custom hook that consolidates all kanban display settings and eliminates prop drilling.
- * This hook provides access to workspaces, workflows, repositories, and preview settings,
- * along with handlers for changing these settings.
- */
-export function useKanbanDisplaySettings() {
-  const workspaces = useAppStore((state) => state.workspaces.items);
-  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
-  const workflows = useAppStore((state) => state.workflows.items);
-  const activeWorkflowId = useAppStore((state) => state.workflows.activeId);
-  const snapshots = useAppStore((state) => state.kanbanMulti.snapshots);
-  const setActiveWorkspace = useAppStore((state) => state.setActiveWorkspace);
-  const setActiveWorkflow = useAppStore((state) => state.setActiveWorkflow);
-  const enablePreviewOnClick = useAppStore((state) => state.userSettings.enablePreviewOnClick);
-
-  const {
-    settings: userSettings,
-    commitSettings,
-    repositories,
-    repositoriesLoading,
-    allRepositoriesSelected,
-  } = useUserDisplaySettings({ workspaceId: activeWorkspaceId, workflowId: activeWorkflowId });
-
-  const { onWorkspaceChange, onWorkflowChange } = useWorkspaceWorkflowHandlers({
-    activeWorkspaceId,
-    workflows,
-    userSettings,
-    commitSettings,
-    setActiveWorkspace,
-    setActiveWorkflow,
-  });
-
+function useDisplaySettingActions(
+  userSettings: UserSettingsFields,
+  commitSettings: CommitSettingsFn,
+  setKanbanShowCardDetails: (enabled: boolean) => void,
+) {
   const onRepositoryChange = useCallback(
     (value: string | "all") => {
       commitSettings({
@@ -211,6 +185,10 @@ export function useKanbanDisplaySettings() {
       commitSettings({ ...baseSettingsPayload(userSettings), enablePreviewOnClick: enabled });
     },
     [commitSettings, userSettings],
+  );
+  const onToggleKanbanShowCardDetails = useCallback(
+    (enabled: boolean) => setKanbanShowCardDetails(enabled),
+    [setKanbanShowCardDetails],
   );
   const onToggleTasksListShowDetails = useCallback(
     (enabled: boolean) => {
@@ -237,6 +215,56 @@ export function useKanbanDisplaySettings() {
     [commitSettings, userSettings],
   );
 
+  return {
+    onRepositoryChange,
+    onTogglePreviewOnClick,
+    onToggleKanbanShowCardDetails,
+    onToggleTasksListShowDetails,
+    onBoardSortChange,
+    onPriorityFilterChange,
+  };
+}
+
+/**
+ * Custom hook that consolidates all kanban display settings and eliminates prop drilling.
+ * This hook provides access to workspaces, workflows, repositories, and preview settings,
+ * along with handlers for changing these settings.
+ */
+export function useKanbanDisplaySettings() {
+  const workspaces = useAppStore((state) => state.workspaces.items);
+  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
+  const workflows = useAppStore((state) => state.workflows.items);
+  const activeWorkflowId = useAppStore((state) => state.workflows.activeId);
+  const snapshots = useAppStore((state) => state.kanbanMulti.snapshots);
+  const setActiveWorkspace = useAppStore((state) => state.setActiveWorkspace);
+  const setActiveWorkflow = useAppStore((state) => state.setActiveWorkflow);
+  const enablePreviewOnClick = useAppStore((state) => state.userSettings.enablePreviewOnClick);
+  const { showCardDetails: kanbanShowCardDetails, setShowCardDetails: setKanbanShowCardDetails } =
+    useKanbanCardDetails();
+
+  const {
+    settings: userSettings,
+    commitSettings,
+    repositories,
+    repositoriesLoading,
+    allRepositoriesSelected,
+  } = useUserDisplaySettings({ workspaceId: activeWorkspaceId, workflowId: activeWorkflowId });
+
+  const { onWorkspaceChange, onWorkflowChange } = useWorkspaceWorkflowHandlers({
+    activeWorkspaceId,
+    workflows,
+    userSettings,
+    commitSettings,
+    setActiveWorkspace,
+    setActiveWorkflow,
+  });
+
+  const displayActions = useDisplaySettingActions(
+    userSettings,
+    commitSettings,
+    setKanbanShowCardDetails,
+  );
+
   const { eligibleWorkflows, onToggleStepVisibility, onToggleAutoHideEmpty } =
     useStepVisibilityHandlers(workflows, snapshots, userSettings, commitSettings, activeWorkflowId);
 
@@ -251,8 +279,10 @@ export function useKanbanDisplaySettings() {
     repositoriesLoading,
     allRepositoriesSelected,
     selectedRepositoryId: userSettings.repositoryIds[0] ?? null,
+    selectedRepositoryIds: userSettings.repositoryIds,
     enablePreviewOnClick,
     tasksListShowDetails: userSettings.tasksListShowDetails ?? false,
+    kanbanShowCardDetails,
     effectiveTaskListingView: effectiveView,
     eligibleWorkflows,
     snapshots,
@@ -262,13 +292,9 @@ export function useKanbanDisplaySettings() {
     priorityFilterTokens: userSettings.kanbanPriorityFilterTokens ?? [],
     onWorkspaceChange,
     onWorkflowChange,
-    onRepositoryChange,
-    onTogglePreviewOnClick,
-    onToggleTasksListShowDetails,
     onToggleStepVisibility,
     onToggleAutoHideEmpty,
-    onBoardSortChange,
-    onPriorityFilterChange,
     onViewModeChange,
+    ...displayActions,
   };
 }

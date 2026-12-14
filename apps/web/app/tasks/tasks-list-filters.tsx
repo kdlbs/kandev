@@ -29,6 +29,7 @@ export function TasksListFilters(
     displayOptions: ReactNode;
     total: number;
     isLoading: boolean;
+    toolbarInHeader?: boolean;
   },
 ) {
   const { t } = useTranslation();
@@ -38,9 +39,13 @@ export function TasksListFilters(
   return (
     <div className="space-y-3" data-testid="tasks-list-filters">
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <TasksListArchiveModes value={props.archiveMode} onChange={props.onArchiveModeChange} />
+        {(!props.toolbarInHeader || isMobile) && (
+          <TasksListArchiveModes value={props.archiveMode} onChange={props.onArchiveModeChange} />
+        )}
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <TaskListSearch value={props.searchQuery} onChange={props.onSearchChange} />
+          {(!props.toolbarInHeader || isMobile) && (
+            <TaskListSearch value={props.searchQuery} onChange={props.onSearchChange} />
+          )}
           {isMobile ? (
             <TasksListFiltersDrawer count={count}>{fields}</TasksListFiltersDrawer>
           ) : (
@@ -50,7 +55,7 @@ export function TasksListFilters(
           )}
         </div>
       </div>
-      {!isMobile && (
+      {!isMobile && !props.toolbarInHeader && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {fields}
           {props.displayOptions}
@@ -92,7 +97,7 @@ function TaskListSearch({ value, onChange }: { value: string; onChange: (value: 
   );
 }
 
-function TasksListScopeFields(props: TasksListFilterProps) {
+export function TasksListScopeFields(props: TasksListFilterProps) {
   const { t } = useTranslation();
   const hasFilters = Boolean(
     props.searchQuery || props.workflowId !== null || props.repositoryId !== null,

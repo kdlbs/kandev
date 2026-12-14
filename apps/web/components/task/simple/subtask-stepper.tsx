@@ -11,9 +11,10 @@ import { useTranslation } from "react-i18next";
 type SubtaskStepperProps = {
   items: Task["children"];
   activeHold: TreeHold | null;
+  touchSized?: boolean;
 };
 
-export function SubtaskStepper({ items, activeHold }: SubtaskStepperProps) {
+export function SubtaskStepper({ items, activeHold, touchSized = false }: SubtaskStepperProps) {
   const { t } = useTranslation();
   if (items.length === 0) return null;
 
@@ -30,7 +31,9 @@ export function SubtaskStepper({ items, activeHold }: SubtaskStepperProps) {
 
   return (
     <div className="mt-8" data-testid="subtask-stepper">
-      <h2 className="text-sm font-semibold mb-4">{t("task:subTasks")}</h2>
+      <h2 className="text-sm font-semibold mb-4">
+        {t("task:subtasksHeading", { count: items.length })}
+      </h2>
       <div className="relative">
         <div className="absolute left-4 top-0 bottom-0 w-px bg-border" />
         <div className="space-y-1 pl-10">
@@ -54,7 +57,7 @@ export function SubtaskStepper({ items, activeHold }: SubtaskStepperProps) {
                 </div>
                 <Link
                   href={`/office/tasks/${child.id}`}
-                  className={`flex cursor-pointer items-center gap-2 rounded-md px-4 py-2.5 text-sm transition-colors hover:bg-muted/50${isBlocked ? " opacity-60" : ""}`}
+                  className={`flex cursor-pointer items-center gap-2 rounded-md px-4 py-2.5 text-sm transition-colors hover:bg-muted/50${touchSized ? " min-h-11" : ""}${isBlocked ? " opacity-60" : ""}`}
                 >
                   <StatusIcon status={child.status} className="h-3.5 w-3.5 shrink-0" />
                   <span className="text-xs text-muted-foreground font-mono shrink-0">

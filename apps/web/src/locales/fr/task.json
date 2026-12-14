@@ -1,5 +1,6 @@
 {
   "postMessageTool": "Kandev : message publié",
+  "properties": "Propriétés",
   "workspaceSourcePlacementUnchanged": "Le répertoire de travail, la session d'agent et les processus en cours restent inchangés.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} ligne supplémentaire n'est pas incluse. Seule la première ligne de chaque dépôt est enregistrée, y compris son choix de base.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} lignes supplémentaires ne sont pas incluses. Seule la première ligne de chaque dépôt est enregistrée, y compris son choix de base.",

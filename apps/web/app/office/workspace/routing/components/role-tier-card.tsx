@@ -56,13 +56,14 @@ export function RoleTierCard({ roles, config, value, onChange, disabled }: Props
         </p>
       </CardHeader>
       <CardContent className="divide-y divide-border">
-        {roles.map((role) => (
+        {roles.map((role, index) => (
           <RoleRow
             key={role.id}
             role={role}
             tier={value[role.id as AgentRole]}
             config={config}
             disabled={disabled}
+            focusTarget={index === 0}
             onChange={(tier) => handleRowChange(role.id as AgentRole, tier)}
           />
         ))}
@@ -76,16 +77,23 @@ type RowProps = {
   tier: Tier | undefined;
   config: WorkspaceRouting;
   disabled?: boolean;
+  focusTarget: boolean;
   onChange: (tier: Tier | typeof USE_WORKSPACE_DEFAULT) => void;
 };
 
-function RoleRow({ role, tier, config, disabled, onChange }: RowProps) {
+function RoleRow({ role, tier, config, disabled, focusTarget, onChange }: RowProps) {
   const labelId = `role-tier-label-${role.id}`;
   return (
     <div className="py-3 space-y-2 first:pt-0 last:pb-0">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <RowLabel role={role} labelId={labelId} />
-        <TierSelect tier={tier} onChange={onChange} disabled={disabled} ariaLabelledBy={labelId} />
+        <TierSelect
+          tier={tier}
+          onChange={onChange}
+          disabled={disabled}
+          ariaLabelledBy={labelId}
+          focusTarget={focusTarget}
+        />
       </div>
       <ResolvedRow tier={tier} config={config} />
     </div>
@@ -129,11 +137,13 @@ function TierSelect({
   onChange,
   disabled,
   ariaLabelledBy,
+  focusTarget,
 }: {
   tier: Tier | undefined;
   onChange: (tier: Tier | typeof USE_WORKSPACE_DEFAULT) => void;
   disabled?: boolean;
   ariaLabelledBy: string;
+  focusTarget: boolean;
 }) {
   const { t } = useTranslation();
   const selected = tier ?? USE_WORKSPACE_DEFAULT;
@@ -145,7 +155,8 @@ function TierSelect({
     >
       <SelectTrigger
         aria-labelledby={ariaLabelledBy}
-        className={controlSizingClassName("standard", "w-[220px] cursor-pointer")}
+        data-routing-override-focus={focusTarget ? "role_tiers" : undefined}
+        className={controlSizingClassName("standard", "w-full cursor-pointer md:w-[220px]")}
       >
         <SelectValue />
       </SelectTrigger>

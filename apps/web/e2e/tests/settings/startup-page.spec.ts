@@ -215,7 +215,7 @@ test.describe("Threads Home default", () => {
     await testPage.reload();
     await expect(kanban.viewTogglePipeline).toHaveAttribute("data-state", "on");
     await kanban.viewToggleKanban.click();
-    await testPage.getByTestId("view-toggle-list").click();
+    await testPage.getByTestId("task-listing-view-list").click();
     await expect(testPage.getByTestId("tasks-list")).toBeVisible();
     await testPage.goto(`/?workspaceId=${seedData.workspaceId}&workflowId=${seedData.workflowId}`);
     await expect(kanban.board).toBeVisible();

@@ -26,7 +26,6 @@ vi.mock("./components/human-assignee-picker", () => ({
 vi.mock("./components/project-picker", () => ({ ProjectPicker: () => null }));
 vi.mock("./components/parent-picker", () => ({ ParentPicker: () => null }));
 vi.mock("./components/blockers-picker", () => ({ BlockersPicker: () => null }));
-vi.mock("./components/sub-issues-row", () => ({ SubIssuesRow: () => null }));
 vi.mock("./components/reviewers-picker", () => ({ ReviewersPicker: () => null }));
 vi.mock("./components/approvers-picker", () => ({ ApproversPicker: () => null }));
 vi.mock("./components/pending-approval-badge", () => ({ PendingApprovalBadge: () => null }));
@@ -80,5 +79,20 @@ describe("TaskProperties human assignee", () => {
 
     expect(screen.getByText("Assigned to", { exact: true })).toBeTruthy();
     expect(screen.getByTestId("human-assignee-picker-trigger")).toBeTruthy();
+  });
+});
+
+describe("TaskProperties subtask presentation", () => {
+  it("leaves the only subtask list in the task body (AC-OFFICE-TASK-WORKSPACE-001.1)", () => {
+    render(
+      <TaskProperties
+        task={{
+          ...TASK,
+          children: [{ id: "child-1", identifier: "TASK-2", title: "Child task", status: "todo" }],
+        }}
+      />,
+    );
+
+    expect(screen.queryByText("Sub-issues", { exact: true })).toBeNull();
   });
 });

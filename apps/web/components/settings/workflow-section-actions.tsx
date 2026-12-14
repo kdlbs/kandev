@@ -1,8 +1,14 @@
 "use client";
 
-import { IconDownload, IconPlus, IconUpload } from "@tabler/icons-react";
+import { IconDots, IconDownload, IconPlus, IconUpload } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
 import { WorkflowSyncButton } from "@/components/settings/workflow-sync-section";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
@@ -13,8 +19,7 @@ type WorkflowSectionActionsProps = {
   onGitHubSync: () => void;
 };
 
-// WorkflowSectionActions is the toolbar of the Workflows settings section:
-// GitHub Sync, Export All, Import, and Add Workflow.
+// Add workflow stays prominent; import and export remain available in the secondary menu.
 export function WorkflowSectionActions({
   onExport,
   onImport,
@@ -23,30 +28,32 @@ export function WorkflowSectionActions({
 }: WorkflowSectionActionsProps) {
   const { t } = useTranslation();
   return (
-    // sm:justify-end keeps wrapped rows right-aligned next to the section
-    // title; below sm the toolbar sits under the title, left-aligned.
     <div className="flex flex-wrap gap-2 sm:justify-end">
       <WorkflowSyncButton onClick={onGitHubSync} />
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={onExport}
-        className={settingsActionClassName("cursor-pointer")}
-      >
-        <IconDownload className="h-4 w-4 mr-2" />
-        {t("workflows:exportAll")}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={onImport}
-        className={settingsActionClassName("cursor-pointer")}
-      >
-        <IconUpload className="h-4 w-4 mr-2" />
-        {t("workflows:import")}
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            aria-label={t("workflows:workflowActions")}
+            data-testid="workflow-actions-menu-trigger"
+          >
+            <IconDots className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={onExport} data-testid="workflow-action-export-all">
+            <IconDownload className="h-4 w-4" aria-hidden="true" />
+            {t("workflows:exportAll")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onImport} data-testid="workflow-action-import">
+            <IconUpload className="h-4 w-4" aria-hidden="true" />
+            {t("workflows:import")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button
         type="button"
         size="sm"

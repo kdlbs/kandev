@@ -53,6 +53,7 @@ export type KanbanCardShellProps = KanbanCardActionProps &
   DraggableCardState & {
     presentation?: KanbanPresentation;
     repositoryChips?: RepositoryChip[];
+    showCardDetails?: boolean;
     isSelected?: boolean;
     isMultiSelectMode?: boolean;
     isPreviewed: boolean;
@@ -68,17 +69,19 @@ export function KanbanCardBody({
   repositoryChips,
   actions,
   enableTitleHover,
+  showCardDetails = true,
 }: {
   task: Task;
   repositoryChips: RepositoryChip[];
   actions?: React.ReactNode;
   enableTitleHover?: boolean;
+  showCardDetails?: boolean;
 }) {
   return (
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <RepoChipRow chips={repositoryChips} />
+          {showCardDetails && <RepoChipRow chips={repositoryChips} />}
           <div className="flex items-center gap-1 min-w-0" data-testid="kanban-card-title-row">
             <CardTitle task={task} enableTitleHover={enableTitleHover} />
             <KanbanCardPriorityIndicator priority={task.priority} />
@@ -99,8 +102,11 @@ export function KanbanCardBody({
         )}
         {actions}
       </div>
-      {task.description && (
-        <p className="text-xs text-muted-foreground mt-1 leading-tight line-clamp-1">
+      {showCardDetails && task.description && (
+        <p
+          data-testid="kanban-card-description"
+          className="text-xs text-muted-foreground mt-1 leading-tight line-clamp-1"
+        >
           {task.description}
         </p>
       )}
@@ -150,7 +156,7 @@ function getKanbanCardShellClassName(
 ): string {
   const { isSelected, isDragging, isPreviewed, isPickedUpForReorder } = state;
   return cn(
-    "group max-h-48 bg-card rounded-sm data-[size=sm]:py-1 cursor-pointer mb-2 w-full py-0 relative border border-border overflow-visible shadow-none ring-0",
+    "group bg-card rounded-sm data-[size=sm]:py-1 cursor-pointer mb-2 w-full py-0 relative border border-border overflow-visible shadow-none ring-0",
     "touch-auto",
     needsAction(task) && !isSelected && "border-l-2 border-l-amber-500",
     isDragging && "opacity-50 z-50",
@@ -215,6 +221,7 @@ export function KanbanCardShell({
   task,
   presentation = "desktop",
   repositoryChips,
+  showCardDetails = true,
   attributes,
   listeners,
   setNodeRef,
@@ -280,6 +287,7 @@ export function KanbanCardShell({
               task={task}
               repositoryChips={repositoryChips ?? []}
               enableTitleHover={!isMultiSelectMode}
+              showCardDetails={showCardDetails}
               actions={
                 <KanbanCardActionSlot
                   isMultiSelectMode={isMultiSelectMode}

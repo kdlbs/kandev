@@ -197,8 +197,8 @@ test("overview keeps workflow filters scoped", async ({ testPage, apiClient, see
     await testPage.goto("/?home=overview");
     await expect(kanban.taskCard(available.id)).toBeVisible();
     await expect(kanban.taskCard(delayed.id)).toBeVisible();
-    await expect(testPage.getByTestId("display-button")).toBeEnabled();
-    await testPage.getByTestId("display-button").click();
+    await expect(testPage.getByTestId("task-listing-filter-button")).toBeEnabled();
+    await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
     await testPage.getByTestId("display-workflow-filter").click();
     await testPage

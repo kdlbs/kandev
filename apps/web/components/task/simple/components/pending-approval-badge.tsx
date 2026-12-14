@@ -61,7 +61,7 @@ export function PendingApprovalBadge({ task }: PendingApprovalBadgeProps) {
       <TooltipTrigger asChild>
         <Badge
           variant="outline"
-          className="text-xs cursor-help"
+          className="h-auto min-h-5 max-w-full cursor-help whitespace-normal break-words text-xs"
           data-testid="pending-approval-badge"
         >
           {label}

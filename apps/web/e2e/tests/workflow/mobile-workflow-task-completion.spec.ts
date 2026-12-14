@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
@@ -30,18 +31,23 @@ test.describe("Workflow task completion on mobile", () => {
     const checkbox = settings.completeTaskOnEnterCheckbox(card, final.id);
     const help = settings.completeTaskOnEnterHelp(card, final.id);
     await expect(checkbox).toBeChecked();
+    const editor = settings.workflowStepEditorDialog(final.id);
+    await waitForFiniteAnimations(editor);
     const helpBox = await help.boundingBox();
     expect(helpBox).not.toBeNull();
     expect(helpBox!.height).toBeGreaterThanOrEqual(44);
     await help.evaluate((element) => (element as HTMLElement).blur());
     await expect(testPage.getByRole("tooltip")).toHaveCount(0);
     await help.tap();
-    await expect(testPage.getByRole("dialog")).toContainText(
-      "Marks the task complete when it enters this final step",
-    );
+    const drawer = testPage.getByRole("dialog", {
+      name: "More information about completing the task on the final step",
+      exact: true,
+    });
+    await expect(drawer).toContainText("Marks the task complete when it enters this final step");
     await expect(checkbox).toBeChecked();
     await testPage.keyboard.press("Escape");
-    await expect(testPage.getByRole("dialog")).toHaveCount(0);
+    await expect(drawer).toHaveCount(0);
+    await expect(editor).toBeVisible();
 
     await checkbox.tap();
     await expect(checkbox).not.toBeChecked();

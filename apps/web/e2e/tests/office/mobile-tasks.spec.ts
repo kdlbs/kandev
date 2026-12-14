@@ -1,5 +1,7 @@
 import { test, expect } from "../../fixtures/office-fixture";
 import type { OfficeApiClient } from "../../helpers/office-api-client";
+import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { openMobileOfficeBoard, selectMobileOfficeStatus } from "../../helpers/office-mobile-board";
 
 const ROUTING_PROFILE_WAIT_MS = 20_000;
 const ROUTING_MOCK_MODEL = "mock-fast";
@@ -135,6 +137,81 @@ test.describe("Tasks on mobile", () => {
 
     await expect(testPage.getByText(parentTitle)).toBeVisible({ timeout: 10_000 });
     await expect(testPage.getByText(childTitle)).toBeVisible();
+  });
+
+  test("keeps an empty status focused and adds a task with that status", async ({
+    testPage,
+    apiClient,
+    officeApi,
+    officeSeed,
+  }) => {
+    const projectName = "Board column project";
+    await officeApi.createProject(officeSeed.workspaceId, projectName);
+    await apiClient.createTask(officeSeed.workspaceId, "Mobile board status seed", {
+      workflow_id: officeSeed.workflowId,
+    });
+
+    await testPage.goto("/office/tasks");
+    await openMobileOfficeBoard(testPage);
+    await selectMobileOfficeStatus(testPage, "todo");
+    await selectMobileOfficeStatus(testPage, "done");
+    await expect(testPage.getByTestId("mobile-task-board-column-done")).toContainText("No tasks");
+    await expect(testPage.getByTestId("mobile-task-board-add-task")).toHaveCount(0);
+
+    await assertNoDocumentHorizontalOverflow(testPage, "Office mobile task board");
+    await selectMobileOfficeStatus(testPage, "in_progress");
+    await testPage.getByTestId("mobile-task-board-add-task").tap();
+
+    const dialog = testPage.getByTestId("office-new-issue-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "In Progress" })).toBeVisible();
+    const title = "Task from the focused status";
+    await dialog.getByPlaceholder("Task title").fill(title);
+    await dialog.getByRole("button", { name: "Project" }).tap();
+    await testPage.getByRole("button", { name: projectName, exact: true }).tap();
+    await dialog.getByRole("button", { name: "Create Task" }).tap();
+    await expect(dialog).toBeHidden();
+    await expect(
+      testPage
+        .getByTestId("mobile-task-board-column-in_progress")
+        .getByText(title, { exact: true }),
+    ).toBeVisible();
+  });
+
+  test("opens a task card and moves a task through the touch status sheet", async ({
+    testPage,
+    apiClient,
+    officeApi,
+    officeSeed,
+  }) => {
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Mobile board move task", {
+      workflow_id: officeSeed.workflowId,
+    });
+
+    await testPage.goto("/office/tasks");
+    await openMobileOfficeBoard(testPage);
+    await selectMobileOfficeStatus(testPage, "todo");
+
+    const card = testPage.getByTestId(`mobile-task-board-card-${task.id}`);
+    await expect(card).toBeVisible();
+    await card.tap();
+    await expect(testPage).toHaveURL(new RegExp(`/office/tasks/${task.id}$`));
+
+    await testPage.goBack();
+    await openMobileOfficeBoard(testPage);
+    await selectMobileOfficeStatus(testPage, "todo");
+    await testPage.getByTestId(`mobile-task-board-move-${task.id}`).tap();
+    await testPage.getByTestId("mobile-task-board-move-option-in_progress").tap();
+
+    await expect
+      .poll(
+        async () => {
+          const persisted = (await officeApi.getTask(task.id)) as { task: { status: string } };
+          return persisted.task.status;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe("in_progress");
   });
 });
 

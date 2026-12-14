@@ -1,5 +1,5 @@
 import path from "node:path";
-import { devices, expect, type BrowserContext, type Page } from "@playwright/test";
+import { devices, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { acceptInvite, createInviteToken, login, setupAdmin } from "../../helpers/auth";
 import { waitForHttp } from "../../helpers/causal-waits";
@@ -83,6 +83,25 @@ async function listHandles(context: BrowserContext, setup: Setup) {
 
 function clickOrTap(page: Page, mobile: boolean, locator: ReturnType<Page["locator"]>) {
   return mobile ? locator.tap() : locator.click();
+}
+
+async function assertLLMProxyEditorControlGeometry(editor: Locator, mobile: boolean) {
+  for (const name of ["Source", "Workspace", "Handle"]) {
+    const control = editor.getByRole("combobox", { name });
+    const [controlBox, fieldBox] = await Promise.all([
+      control.boundingBox(),
+      control.locator("xpath=..").boundingBox(),
+    ]);
+    expect(controlBox).not.toBeNull();
+    expect(fieldBox).not.toBeNull();
+    expect(Math.abs(controlBox!.width - fieldBox!.width)).toBeLessThanOrEqual(1);
+    if (mobile) {
+      expect(controlBox!.height).toBeGreaterThanOrEqual(44);
+    } else {
+      expect(controlBox!.height).toBeGreaterThanOrEqual(27);
+      expect(controlBox!.height).toBeLessThanOrEqual(29);
+    }
+  }
 }
 
 async function createHandleViaUI(page: Page, setup: Setup, mobile: boolean) {
@@ -197,7 +216,10 @@ function register(mobile: boolean) {
       await page.getByRole("option", { name: WORKSPACE_NAME }).click();
       await editor.getByRole("combobox", { name: "Handle" }).click();
       await page.getByRole("option", { name: MEMBER_HANDLE_NAME }).click();
+      await assertLLMProxyEditorControlGeometry(editor, mobile);
       await clickOrTap(page, mobile, editor.getByRole("button", { name: "Apply" }));
+      const proxyRow = page.getByTestId("llm-proxy-row-codex-acp");
+      await expect(proxyRow.getByRole("button", { name: "Edit LLM proxy" })).toBeFocused();
 
       const saveResponse = waitForHttp(
         page,

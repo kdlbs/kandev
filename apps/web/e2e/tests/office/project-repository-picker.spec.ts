@@ -53,7 +53,13 @@ test.describe("Project repository picker", () => {
   }) => {
     const projectId = await createProject(apiClient, officeSeed.workspaceId, "Repo Picker Project");
     await testPage.goto(`/office/projects/${projectId}`);
-    await expect(testPage.getByText("Repositories").first()).toBeVisible({ timeout: 10_000 });
+    const repositories = testPage.getByRole("heading", { name: "Repositories", exact: true });
+    await expect(repositories).toBeVisible({ timeout: 10_000 });
+    const tasks = await requireBox(
+      testPage.getByRole("heading", { name: "Tasks", exact: true }),
+      "tasks",
+    );
+    expect(tasks.y).toBeLessThan((await requireBox(repositories, "repositories")).y);
 
     // Empty state until something gets added.
     await expect(testPage.getByText("No repositories added yet.")).toBeVisible();

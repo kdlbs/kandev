@@ -29,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import { useMobileMenuSheetState } from "@/hooks/use-mobile-menu-sheet-state";
 import { MobileDisplayOptions } from "./mobile-display-options";
 import type { MobileDisplayOptionsProps } from "./mobile-display-options";
+import { TaskListingToolbarControls } from "@/components/task-listing-toolbar-controls";
 import { MobileSidebarViewEditor } from "@/components/task/sidebar-filter/mobile-sidebar-view-editor";
 export type { MobileDisplayOptionsProps, MobileColumnsSection } from "./mobile-display-options";
 import {
@@ -47,8 +48,11 @@ export type MobileMenuSheetProps = {
   currentPage?: TaskListingPage;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  workflowScope?: string | null;
+  repositoryScope?: string | null;
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
+  taskListFilterContent?: ReactNode;
   pageActions?: ReactNode;
   listingOnly?: boolean;
   listingControls?: ReactNode;
@@ -103,10 +107,14 @@ function MobileViewSection({
   viewValue,
   onViewChange,
   showPipeline,
+  includeBoardList = true,
+  boardLabel = false,
 }: {
   viewValue: string;
   onViewChange: (value: string) => void;
   showPipeline: boolean;
+  includeBoardList?: boolean;
+  boardLabel?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -119,17 +127,19 @@ function MobileViewSection({
         variant="outline"
         className="w-full justify-start"
       >
-        <ToggleGroupItem
-          value="kanban"
-          className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
-        >
-          <IconLayoutKanban className={mobileControlIconClass} />
-          {t("kanban:kanban")}
-        </ToggleGroupItem>
+        {includeBoardList && (
+          <ToggleGroupItem
+            value="kanban"
+            className="h-11 min-h-11 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
+          >
+            <IconLayoutKanban className={mobileControlIconClass} />
+            {boardLabel ? t("kanban:board") : t("kanban:kanban")}
+          </ToggleGroupItem>
+        )}
         {showPipeline && (
           <ToggleGroupItem
             value="pipeline"
-            className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
+            className="h-11 min-h-11 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
           >
             <IconTimeline className={mobileControlIconClass} />
             {t("kanban:pipeline")}
@@ -138,7 +148,7 @@ function MobileViewSection({
         {showPipeline && (
           <ToggleGroupItem
             value="graph"
-            className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
+            className="h-11 min-h-11 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
           >
             <IconHierarchy3 className={mobileControlIconClass} />
             {t("kanban:graph")}
@@ -146,18 +156,20 @@ function MobileViewSection({
         )}
         <ToggleGroupItem
           value="threads"
-          className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
+          className="h-11 min-h-11 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
         >
           <IconColumns className={mobileControlIconClass} />
           {t("kanban:threads")}
         </ToggleGroupItem>
-        <ToggleGroupItem
-          value="list"
-          className="h-10 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
-        >
-          <IconList className={mobileControlIconClass} />
-          {t("kanban:list")}
-        </ToggleGroupItem>
+        {includeBoardList && (
+          <ToggleGroupItem
+            value="list"
+            className="h-11 min-h-11 min-w-0 flex-1 cursor-pointer gap-2 text-sm data-[state=on]:bg-muted data-[state=on]:text-foreground"
+          >
+            <IconList className={mobileControlIconClass} />
+            {t("kanban:list")}
+          </ToggleGroupItem>
+        )}
       </ToggleGroup>
     </div>
   );
@@ -273,6 +285,7 @@ function MobileMenuContent({
   mobileListFacets,
   currentPage,
   listingControls,
+  taskListFilterContent,
 }: Pick<
   MobileMenuSheetProps,
   | "workspaceId"
@@ -285,6 +298,7 @@ function MobileMenuContent({
   | "mobileListFacets"
   | "currentPage"
   | "listingControls"
+  | "taskListFilterContent"
 > & {
   isMobile: boolean;
   open: boolean;
@@ -302,6 +316,7 @@ function MobileMenuContent({
             viewValue={viewValue}
             onViewChange={onViewChange}
             showPipeline={false}
+            boardLabel
           />
         </div>
         <MobileSidebarViewEditor
@@ -324,12 +339,15 @@ function MobileMenuContent({
         pageActions
       )}
       {!listingOnly && <MobileWorkspaceSection onOpenChange={onOpenChange} />}
-      <MobileViewSection
+      <MobileListingSections
+        open={open}
+        currentPage={currentPage}
         viewValue={viewValue}
         onViewChange={onViewChange}
         showPipeline={showPipeline}
+        displayOptions={displayOptions}
+        taskListFilterContent={taskListFilterContent}
       />
-      <MobileDisplayOptions open={open} {...displayOptions} />
       {listingControls && (
         <MobileListingOptionsContext.Provider value={{ close: () => onOpenChange(false) }}>
           {listingControls}
@@ -349,6 +367,59 @@ function MobileMenuContent({
   );
 }
 
+function MobileListingSections({
+  open,
+  currentPage,
+  viewValue,
+  onViewChange,
+  showPipeline,
+  displayOptions,
+  taskListFilterContent,
+}: Pick<MobileMenuSheetProps, "currentPage" | "taskListFilterContent"> & {
+  open: boolean;
+  viewValue: string;
+  onViewChange: (value: string) => void;
+  showPipeline: boolean;
+  displayOptions: MobileDisplayOptionsProps;
+}) {
+  if (currentPage === "threads") {
+    return (
+      <>
+        <MobileViewSection
+          viewValue={viewValue}
+          onViewChange={onViewChange}
+          showPipeline={showPipeline}
+        />
+        <MobileDisplayOptions open={open} {...displayOptions} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <TaskListingToolbarControls
+        view={currentPage === "tasks" ? "list" : "board"}
+        onViewChange={(view) => onViewChange(view === "list" ? "list" : "kanban")}
+        presentation="menu"
+        filterContent={
+          currentPage === "tasks" && taskListFilterContent ? (
+            taskListFilterContent
+          ) : (
+            <MobileDisplayOptions open={open} section="filters" {...displayOptions} />
+          )
+        }
+        displayContent={<MobileDisplayOptions open={open} section="display" {...displayOptions} />}
+      />
+      <MobileViewSection
+        viewValue={viewValue === "kanban" || viewValue === "list" ? "" : viewValue}
+        onViewChange={onViewChange}
+        showPipeline={showPipeline}
+        includeBoardList={false}
+      />
+    </>
+  );
+}
+
 export function MobileMenuSheet({
   open,
   onOpenChange,
@@ -357,8 +428,11 @@ export function MobileMenuSheet({
   currentPage = "kanban",
   searchQuery = "",
   onSearchChange,
+  workflowScope,
+  repositoryScope,
   isSearchLoading = false,
   tasksListOptions,
+  taskListFilterContent,
   pageActions,
   listingOnly = false,
   mobileListFacets,
@@ -366,7 +440,16 @@ export function MobileMenuSheet({
 }: MobileMenuSheetProps) {
   const navControls = useAppNavDialogs(() => onOpenChange(false));
   const { contentRef, isMobile, viewValue, handleViewChange, displayOptions, focusMenu } =
-    useMobileMenuSheetState({ open, onOpenChange, workspaceId, currentPage, tasksListOptions });
+    useMobileMenuSheetState({
+      open,
+      onOpenChange,
+      workspaceId,
+      currentPage,
+      searchQuery,
+      workflowScope,
+      repositoryScope,
+      tasksListOptions,
+    });
 
   return (
     <MobileMenuRender
@@ -392,6 +475,7 @@ export function MobileMenuSheet({
       listingOnly={listingOnly}
       mobileListFacets={mobileListFacets}
       listingControls={listingControls}
+      taskListFilterContent={taskListFilterContent}
     />
   );
 }
@@ -404,6 +488,7 @@ function MobileMenuRender(
     | "onCloseAutoFocus"
     | "workspaceId"
     | "currentPage"
+    | "taskListFilterContent"
     | "searchQuery"
     | "onSearchChange"
     | "isSearchLoading"

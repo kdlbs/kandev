@@ -57,7 +57,7 @@ workflows:
     try {
       const page = new WorkflowSettingsPage(testPage);
       await page.goto(seedData.workspaceId);
-      await testPage.getByRole("button", { name: "Import", exact: true }).tap();
+      await page.openImportAction(true);
 
       const importDialog = testPage.getByRole("dialog");
       const fileButtonHeight = await importDialog
@@ -143,7 +143,7 @@ workflows:
 
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
-    await testPage.getByRole("button", { name: "Import", exact: true }).tap();
+    await page.openImportAction(true);
     const importDialog = testPage.getByRole("dialog");
     await importDialog.locator("textarea").fill(yamlContent);
     const preview = waitForHttp(

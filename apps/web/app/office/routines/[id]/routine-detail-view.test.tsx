@@ -115,34 +115,36 @@ function renderDetailView(routine: Routine, triggers: RoutineTrigger[]) {
 }
 
 describe("RoutineDetailView next-fire display", () => {
-  it("hides the next-fire countdown as soon as status is changed to paused, before saving", async () => {
+  it("keeps the saved next run visible while status is only drafted as paused", async () => {
     renderDetailView(baseRoutine, [cronTrigger]);
 
-    expect(screen.getByText(/Next fire: 5\/5\/2026/)).toBeTruthy();
+    expect(screen.getByText("Saved · Unassigned · Enabled · */5 * * * * (UTC)")).toBeTruthy();
+    expect(screen.getByText(/Next run: 5\/5\/2026/)).toBeTruthy();
 
     const statusField = screen.getByText("Status").closest("div") as HTMLElement;
     fireEvent.click(within(statusField).getByRole("combobox"));
     const listbox = await screen.findByRole("listbox");
     fireEvent.click(within(listbox).getByRole("option", { name: "Paused" }));
 
-    expect(screen.getByText("Next fire: -")).toBeTruthy();
-    expect(screen.queryByText(/Next fire: 5\/5\/2026/)).toBeNull();
+    expect(screen.getByText(/Next run: 5\/5\/2026/)).toBeTruthy();
+    expect(screen.queryByText("Next run: -")).toBeNull();
+    expect(screen.getByText("Saved · Unassigned · Enabled · */5 * * * * (UTC)")).toBeTruthy();
   });
 
   it("keeps showing the next-fire countdown for a routine loaded as active", () => {
     renderDetailView(baseRoutine, [cronTrigger]);
-    expect(screen.getByText(/Next fire: 5\/5\/2026/)).toBeTruthy();
+    expect(screen.getByText(/Next run: 5\/5\/2026/)).toBeTruthy();
   });
 
   it("shows no next-fire countdown for a routine loaded as paused", () => {
     renderDetailView({ ...baseRoutine, status: "paused" }, [cronTrigger]);
-    expect(screen.getByText("Next fire: -")).toBeTruthy();
+    expect(screen.getByText("Next run: -")).toBeTruthy();
   });
 
   it("shows no next-fire countdown for a routine loaded with an unrecognized status", () => {
     renderDetailView({ ...baseRoutine, status: "draft" }, [cronTrigger]);
-    expect(screen.getByText("Next fire: -")).toBeTruthy();
-    expect(screen.queryByText(/Next fire: 5\/5\/2026/)).toBeNull();
+    expect(screen.getByText("Next run: -")).toBeTruthy();
+    expect(screen.queryByText(/Next run: 5\/5\/2026/)).toBeNull();
   });
 });
 
@@ -182,6 +184,15 @@ describe("RoutineDetailView catch-up max control (AC-003.8)", () => {
 // AC-OFFICE-ROUTINE-CATCHUP-003.6: the summarizing policy's own label must
 // state a single summarized wake, matching the create dialog.
 describe("RoutineDetailView catch-up policy labeling (AC-003.6)", () => {
+  it("uses plain labels for both run behavior policies", () => {
+    renderDetailView(baseRoutine, NO_TRIGGERS);
+
+    expect(screen.getByText("Run behavior")).toBeTruthy();
+    expect(screen.getByText("When it runs")).toBeTruthy();
+    expect(screen.getByText("If a run is already active")).toBeTruthy();
+    expect(screen.getByText("If a run was missed")).toBeTruthy();
+  });
+
   it("labels the summarizing policy option as a single wake", () => {
     renderDetailView(
       { ...baseRoutine, catchUpPolicy: "summarize_missed", catchUpMax: 25 },
@@ -422,8 +433,8 @@ describe("RoutineDetailView save outcome mapping (AC-002.9, SRF-34)", () => {
     // Proves setTriggers(outcome.triggers) actually reaches the DOM: the
     // Schedule card must show the re-listed trigger's next fire, not the
     // pre-save trigger it replaced.
-    expect(screen.getByText(/Next fire: 6\/6\/2026/)).toBeTruthy();
-    expect(screen.queryByText(/Next fire: 5\/5\/2026/)).toBeNull();
+    expect(screen.getByText(/Next run: 6\/6\/2026/)).toBeTruthy();
+    expect(screen.queryByText(/Next run: 5\/5\/2026/)).toBeNull();
   });
 
   it("names the delete failure, the surviving cron count, and renders the re-listed schedule when the re-list succeeds", async () => {
@@ -442,7 +453,7 @@ describe("RoutineDetailView save outcome mapping (AC-002.9, SRF-34)", () => {
       ),
     );
     expect(refreshMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/Next fire: 6\/6\/2026/)).toBeTruthy();
-    expect(screen.queryByText(/Next fire: 5\/5\/2026/)).toBeNull();
+    expect(screen.getByText(/Next run: 6\/6\/2026/)).toBeTruthy();
+    expect(screen.queryByText(/Next run: 5\/5\/2026/)).toBeNull();
   });
 });

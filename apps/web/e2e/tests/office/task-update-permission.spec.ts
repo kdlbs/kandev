@@ -70,7 +70,7 @@ test("the signed CLI renames and reparents a card atomically", async ({
   const read = async () => (await officeApi.getTask(card.id)).task as Record<string, unknown>;
   await testPage.goto("/office/tasks");
   await expect(testPage.getByText("Original", { exact: true })).toBeVisible();
-  const parentRow = testPage.getByRole("button", { name: /Release milestone for CLI edit/ });
+  const parentRow = testPage.getByTestId(`office-task-row-${parent.id}`);
   await expect(parentRow).toBeVisible();
   await cmd("--title", "First playable", "--parent", parent.id);
   const expected = { title: "First playable", parentId: parent.id };

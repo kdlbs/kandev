@@ -1,5 +1,16 @@
 import { expect, type Page } from "@playwright/test";
 import { waitForHttp } from "../../helpers/causal-waits";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
+
+export async function expectTaskListArchiveMode(
+  page: Page,
+  mode: "active" | "archived" | "all",
+  touch = false,
+) {
+  const scope = touch ? page : await openTaskListingPanel(page, "filter");
+  await expect(scope.getByTestId(`tasks-list-archive-${mode}`)).toHaveAttribute("data-state", "on");
+  if (!touch) await closeTaskListingPanel(page, "filter");
+}
 
 export function waitForTaskList(page: Page, mode: "active" | "archived" | "all", query = "") {
   return waitForHttp(page, "GET", /\/api\/v1\/workspaces\/[^/]+\/tasks$/, {
@@ -27,7 +38,7 @@ export async function chooseArchiveCommand(page: Page, touch = false) {
   else await page.keyboard.press("Enter");
   await loaded;
   await expect(palette).toBeHidden();
-  await expect(page.getByTestId("tasks-list-archive-archived")).toHaveAttribute("data-state", "on");
+  await expectTaskListArchiveMode(page, "archived", touch);
 }
 
 export async function selectTaskListFilter(
