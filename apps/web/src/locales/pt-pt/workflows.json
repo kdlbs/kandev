@@ -367,5 +367,15 @@
   "importReviewDescription": "Verifique estes avisos antes de os fluxos de trabalho serem criados.",
   "advancedSettings": "Definições avançadas",
   "autoApproveForkCI": "Aprovar CI de fork automaticamente",
-  "autoApproveForkCIHelp": "Inicia execuções do GitHub Actions para PRs de fork vinculados quando o GitHub exige aprovação do mantenedor."
+  "autoApproveForkCIHelp": "Inicia execuções do GitHub Actions para PRs de fork vinculados quando o GitHub exige aprovação do mantenedor.",
+  "blockerActionFailed": "Não foi possível resolver esta tarefa. Tente novamente.",
+  "blockerArchive": "Arquivar",
+  "blockerArchived": "Tarefa arquivada.",
+  "blockerArchiveFailed": "Não foi possível arquivar esta tarefa. Tente novamente.",
+  "blockerArchiving": "A arquivar...",
+  "blockerMove": "Mover",
+  "blockerRefreshFailed": "Não foi possível atualizar as tarefas.",
+  "blockerResolved": "Não há tarefas bloqueantes.",
+  "blockerRetry": "Tentar novamente",
+  "blockerChanged": "Esta tarefa foi alterada. A lista foi atualizada."
 }

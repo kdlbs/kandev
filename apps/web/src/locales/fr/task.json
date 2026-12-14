@@ -3635,5 +3635,6 @@
   "commentRunActionRecorded": "Action de l'agent enregistrée",
   "commentRunTurnRecorded": "Réponse de l'agent enregistrée",
   "commentRunWaitingForWorkspace": "En attente de l'espace de travail",
-  "commentRunView": "Voir l'exécution"
+  "commentRunView": "Voir l'exécution",
+  "changeWorkflowMoveIdle": "Déplacer sans démarrer l'agent"
 }

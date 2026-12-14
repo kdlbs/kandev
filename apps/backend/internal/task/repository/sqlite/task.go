@@ -4129,11 +4129,55 @@ func (r *Repository) ListTasks(ctx context.Context, workflowID string) ([]*model
 // CountTasksByWorkflow returns the number of non-archived, non-ephemeral tasks in a workflow
 func (r *Repository) CountTasksByWorkflow(ctx context.Context, workflowID string) (int, error) {
 	var count int
-	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`SELECT COUNT(*) FROM tasks WHERE workflow_id = ? AND archived_at IS NULL AND is_ephemeral = 0`+andNotAutomationOrigin), workflowID).Scan(&count)
+	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`SELECT COUNT(*) FROM tasks t WHERE t.workflow_id = ? AND t.archived_at IS NULL AND t.is_ephemeral = 0`+andNotAutomationOriginT), workflowID).Scan(&count)
 	if err != nil {
 		return 0, err
 	}
 	return count, nil
+}
+
+// ListWorkflowBlockerTasks returns the live blockers for the given workflows in
+// one ordered, workspace-scoped read. It uses exactly the same predicate as
+// CountTasksByWorkflow so an empty list and a zero count always agree.
+func (r *Repository) ListWorkflowBlockerTasks(
+	ctx context.Context,
+	workspaceID string,
+	workflowIDs []string,
+) ([]models.WorkflowSyncBlockerTask, error) {
+	tasks := make([]models.WorkflowSyncBlockerTask, 0)
+	if len(workflowIDs) == 0 {
+		return tasks, nil
+	}
+	placeholders := make([]string, len(workflowIDs))
+	args := make([]interface{}, 0, len(workflowIDs)+1)
+	args = append(args, workspaceID)
+	for i, workflowID := range workflowIDs {
+		placeholders[i] = "?"
+		args = append(args, workflowID)
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT t.id, t.workflow_id, t.title
+		FROM tasks t
+		WHERE t.workspace_id = ? AND t.workflow_id IN (`+strings.Join(placeholders, ", ")+`)
+		  AND t.archived_at IS NULL
+		  AND t.is_ephemeral = 0`+andNotAutomationOriginT+`
+		ORDER BY t.created_at ASC, t.id ASC
+	`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var task models.WorkflowSyncBlockerTask
+		if err := rows.Scan(&task.ID, &task.WorkflowID, &task.Title); err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return tasks, nil
 }
 
 // CountTasksByWorkflowStep returns the number of non-archived, non-ephemeral tasks in a workflow step

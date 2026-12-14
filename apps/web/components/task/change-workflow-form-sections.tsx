@@ -1,5 +1,6 @@
 import { IconLoader2, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { Checkbox } from "@kandev/ui/checkbox";
 import { Combobox } from "@/components/combobox";
 import type { ComboboxOption } from "@/components/combobox";
 import { WorkflowMovePreviewFooter } from "@/components/task/workflow-move-preview-footer";
@@ -473,12 +474,24 @@ export function ChangeWorkflowEntryPreview({
       <h3 id="change-workflow-preview-heading" className="text-sm font-semibold">
         {t("task:changeWorkflowEntryPreview")}
       </h3>
+      {state.showIdleOption && (
+        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+          <Checkbox
+            checked={state.skipStepPrompt}
+            onCheckedChange={(checked) => state.setSkipStepPrompt(checked === true)}
+            disabled={state.isSubmitting}
+            data-testid="change-workflow-skip-step-prompt"
+          />
+          <span>{t("task:changeWorkflowMoveIdle")}</span>
+        </label>
+      )}
       <WorkflowMovePreviewFooter
         target={{
           taskId: state.task.id,
           workflowId: state.selectedWorkflowId,
           workflowStepId: state.selectedStepId,
         }}
+        entryOptions={state.entryOptions}
         workflowChange={state.workflowChange}
         isTouchSurface={isTouchSurface}
       />

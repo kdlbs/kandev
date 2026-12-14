@@ -3496,5 +3496,6 @@
   "commentRunActionRecorded": "已记录代理操作",
   "commentRunTurnRecorded": "已记录代理回复",
   "commentRunWaitingForWorkspace": "正在等待工作区",
-  "commentRunView": "查看运行"
+  "commentRunView": "查看运行",
+  "changeWorkflowMoveIdle": "移动但不启动代理"
 }

@@ -1002,6 +1002,18 @@ func (s *Service) workflowMovePendingOptions(task *models.Task) *workflowmove.En
 	return options
 }
 
+// consumeIdleWorkflowMove reads and clears a pending move marker that asks to
+// land idle: skip_step_prompt with no instructions. It is the step-independent
+// form of the suppression check, used when the destination step cannot be read.
+func (s *Service) consumeIdleWorkflowMove(ctx context.Context, task *models.Task) bool {
+	options := s.workflowMovePendingOptions(task)
+	if options == nil || !options.SkipStepPrompt || strings.TrimSpace(options.Instructions) != "" {
+		return false
+	}
+	s.clearWorkflowMovePending(ctx, task.ID)
+	return true
+}
+
 // clearWorkflowMovePending removes the transient marker once the target entry
 // has been dispatched. A missing marker is a no-op. The options are already
 // captured by the caller (overlaid step or threaded value) before this runs.
@@ -1982,9 +1994,19 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 			zap.String("to_step_id", stepID),
 			zap.Error(err))
 		// A failed read is no evidence that the destination cannot run an
-		// agent, so a step move still gets its deferred start attempt.
-		if eventName == events.TaskMoved && s.launchDeferredTask(ctx, task, eventName, false, autoStartOnCreateClaimed) {
-			return
+		// agent, so a step move still gets its deferred start attempt — unless
+		// the move itself asked to land idle. That one-shot suppression does
+		// not need the destination step and must be honored before any launch.
+		if eventName == events.TaskMoved {
+			if s.consumeIdleWorkflowMove(ctx, task) {
+				if autoStartOnCreateClaimed {
+					s.discardAutoStartOnCreate(ctx, taskID, eventName)
+				}
+				return
+			}
+			if s.launchDeferredTask(ctx, task, eventName, false, autoStartOnCreateClaimed) {
+				return
+			}
 		}
 		if autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
@@ -2207,14 +2229,25 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		}
 		return
 	}
+	// One-shot move options can suppress this entry. Read and consume the
+	// transient marker before the deferred-launch check: otherwise an existing
+	// deferred intent would launch the agent even though the move asked to
+	// land idle. Retaining the deferred intent (not deleting it) keeps a later
+	// eligible entry able to use it.
+	moveOptions := s.workflowMovePendingOptions(task)
+	if moveOptions != nil {
+		s.clearWorkflowMovePending(ctx, task.ID)
+	}
+	suppressedByMove := moveOptions != nil && !workflowmove.ShouldAutoStartAgent(step, moveOptions)
 	// A deferred start is task-level intent. A move into an agentless step
 	// preserves the record for the next agent step. Other events retain their
 	// existing deferred-launch eligibility.
-	retainDeferredStart := eventName == events.TaskMoved && !workflowmove.ShouldAutoStartAgent(step, nil)
+	retainDeferredStart := suppressedByMove ||
+		(eventName == events.TaskMoved && !workflowmove.ShouldAutoStartAgent(step, nil))
 	if !retainDeferredStart && s.launchDeferredTask(ctx, task, eventName, restoreQueuePromotion, autoStartOnCreateClaimed) {
 		return
 	}
-	if !workflowmove.ShouldAutoStartAgent(step, nil) {
+	if !workflowmove.ShouldAutoStartAgent(step, moveOptions) {
 		s.logger.Debug(eventName+": target step has no auto-start",
 			zap.String("task_id", task.ID),
 			zap.String("to_step_id", step.ID))
@@ -2231,32 +2264,6 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		return
 	}
 	restoreAutoStartOnCreate := claimResult == autoStartOnCreateClaimOwned
-
-	// A direct no-session move (and the WIP-promotion path) can carry one-shot
-	// entry options on the transient marker. Consume it once here — before the
-	// office branch below — so an office task also applies (or suppresses) the
-	// options and the marker is never stranded (a stranded marker rejects a
-	// later optioned move). The profile override and appended instructions are
-	// threaded through the launch because the auto-start prompt is rebuilt from
-	// the durable step by ID; reset_context is a no-op for a brand-new session.
-	moveOptions := s.workflowMovePendingOptions(task)
-	if moveOptions != nil {
-		s.clearWorkflowMovePending(ctx, task.ID)
-	}
-	if !workflowmove.ShouldAutoStartAgent(step, moveOptions) {
-		// skip_step_prompt with no instructions suppresses the turn entirely.
-		// For a task with no session that means preparing nothing: leave it idle
-		// exactly as a step without auto_start_agent would, so the user starts
-		// the agent manually. This covers the office path too, which is why the
-		// suppression check precedes the office branch.
-		s.logger.Info(eventName+": skip_step_prompt with no instructions; leaving task idle without auto-start",
-			zap.String("task_id", task.ID),
-			zap.String("to_step_id", step.ID))
-		if restoreAutoStartOnCreate {
-			s.discardAutoStartOnCreate(ctx, task.ID, eventName)
-		}
-		return
-	}
 
 	if s.isOfficeTask(ctx, task.ID) {
 		s.autoStartOfficeTaskForLoadedStep(ctx, task, step, eventName, restoreQueuePromotion, stepTransitionID, moveOptions, restoreAutoStartOnCreate)

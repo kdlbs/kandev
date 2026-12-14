@@ -13,6 +13,7 @@ import {
   deleteWorkflowSyncConfig,
   forceWorkflowSync,
 } from "@/lib/api/domains/workflow-sync-api";
+import { archiveTask, fetchTask } from "@/lib/api/domains/kanban-api";
 import type {
   WorkflowSyncConfig,
   WorkflowSyncProvider,
@@ -48,6 +49,25 @@ function configToForm(cfg: WorkflowSyncConfig | null): WorkflowSyncFormState {
   return cfg ? repoFormFromConfig(cfg) : DEFAULT_FORM;
 }
 
+// Config publication is fenced by a per-lifetime epoch. Every config writer
+// (initial load, background poll, explicit refresh, save, sync and blocker
+// action) claims the next epoch when it starts; only the newest claimant may
+// publish. A response that finishes last therefore cannot restore an older
+// snapshot over a newer sync, and a workspace switch disables publication.
+function beginConfigPublication(lifetime: WorkflowSyncLifetime): number | null {
+  if (!lifetime.active) return null;
+  lifetime.configEpoch += 1;
+  return lifetime.configEpoch;
+}
+
+function canPublishConfig(lifetime: WorkflowSyncLifetime, epoch: number | null): boolean {
+  return epoch !== null && lifetime.active && lifetime.configEpoch === epoch;
+}
+
+function invalidateConfigReads(lifetime: WorkflowSyncLifetime): void {
+  if (lifetime.active) lifetime.configEpoch += 1;
+}
+
 // Background refresh so the status banner picks up new poller results
 // (last_ok / last_error / last_warnings) without requiring a page reload. We
 // re-fetch the config rather than the loud full `load()` to avoid flashing
@@ -61,9 +81,10 @@ function useWorkflowSyncConfigRefresh(
     let cancelled = false;
     const id = setInterval(() => {
       if (!lifetime.active) return;
+      const epoch = beginConfigPublication(lifetime);
       getWorkflowSyncConfig({ workspaceId })
         .then((cfg) => {
-          if (!cancelled && lifetime.active) setConfig(cfg);
+          if (!cancelled && canPublishConfig(lifetime, epoch)) setConfig(cfg);
         })
         .catch(() => {
           /* transient failures are fine — next tick retries */
@@ -198,16 +219,17 @@ function useWorkflowSyncInitialLoad(
     if (!lifetime.active) return;
     let cancelled = false;
     const ticket = Symbol();
+    const epoch = beginConfigPublication(lifetime);
     lifetime.loading = ticket;
     setLoading(true);
     getWorkflowSyncConfig({ workspaceId })
       .then((cfg) => {
-        if (cancelled || !lifetime.active) return;
+        if (cancelled || !canPublishConfig(lifetime, epoch)) return;
         setConfig(cfg);
         reset(cfg);
       })
       .catch((err) => {
-        if (cancelled || !lifetime.active) return;
+        if (cancelled || !canPublishConfig(lifetime, epoch)) return;
         toast({
           description: t("workflows:failedToLoadSyncConfig", { error: String(err) }),
           variant: "error",
@@ -235,6 +257,10 @@ export function useWorkflowSync(workspaceId: string) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [pendingBlockerTaskId, setPendingBlockerTaskId] = useState<string | null>(null);
+  const [blockerErrorTaskId, setBlockerErrorTaskId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     if (!lifetime.active) return;
@@ -243,6 +269,10 @@ export function useWorkflowSync(workspaceId: string) {
     setLoading(true);
     setSaving(false);
     setSyncing(false);
+    setRefreshing(false);
+    setRefreshFailed(false);
+    setPendingBlockerTaskId(null);
+    setBlockerErrorTaskId(null);
   }, [lifetime, reset]);
 
   useWorkflowSyncInitialLoad(workspaceId, { setConfig, reset, setLoading, toast }, lifetime);
@@ -260,6 +290,17 @@ export function useWorkflowSync(workspaceId: string) {
     router,
     setSaving,
     setSyncing,
+    setRefreshFailed,
+  });
+  const blockerActions = useWorkflowSyncBlockerActions({
+    workspaceId,
+    lifetime,
+    setConfig,
+    toast,
+    setRefreshing,
+    setRefreshFailed,
+    setPendingBlockerTaskId,
+    setBlockerErrorTaskId,
   });
 
   return {
@@ -271,10 +312,15 @@ export function useWorkflowSync(workspaceId: string) {
     loading,
     saving,
     syncing,
+    refreshing,
+    refreshFailed,
+    pendingBlockerTaskId,
+    blockerErrorTaskId,
     update,
     setUrlInput,
     setProvider,
     ...actions,
+    ...blockerActions,
   };
 }
 
@@ -292,6 +338,7 @@ type WorkflowSyncActionDeps = Omit<InitialLoadDeps, "setLoading"> & {
   router: ReturnType<typeof useRouter>;
   setSaving: (value: boolean) => void;
   setSyncing: (value: boolean) => void;
+  setRefreshFailed: (value: boolean) => void;
 };
 
 function useWorkflowSyncActions({
@@ -305,24 +352,27 @@ function useWorkflowSyncActions({
   router,
   setSaving,
   setSyncing,
+  setRefreshFailed,
 }: WorkflowSyncActionDeps) {
   const handleSave = useCallback(
     async (onDraftAccepted?: () => void) => {
       if (!lifetime.active) return false;
       const ticket = Symbol();
+      const epoch = beginConfigPublication(lifetime);
       lifetime.saving = ticket;
       setSaving(true);
       try {
         const payload: WorkflowSyncSetConfigRequest = repoSyncPayload(draft.form);
         const saved = await setWorkflowSyncConfig(payload, { workspaceId });
-        if (lifetime.active) {
+        if (canPublishConfig(lifetime, epoch)) {
           setConfig(saved);
+          setRefreshFailed(false);
           acknowledgeSave(draft, saved, onDraftAccepted);
           toast({ description: t("workflows:syncConfigSaved"), variant: "success" });
         }
         return true;
       } catch (err) {
-        if (lifetime.active)
+        if (canPublishConfig(lifetime, epoch))
           toast({
             description: t("workflows:saveFailed", { error: String(err) }),
             variant: "error",
@@ -338,11 +388,13 @@ function useWorkflowSyncActions({
   const handleDelete = useCallback(
     async (beforeReset?: () => void) => {
       if (!lifetime.active) return false;
+      const epoch = beginConfigPublication(lifetime);
       try {
         await deleteWorkflowSyncConfig({ workspaceId });
-        if (!lifetime.active) return true;
+        if (!canPublishConfig(lifetime, epoch)) return true;
         beforeReset?.();
         setConfig(null);
+        setRefreshFailed(false);
         reset(null);
         toast({ description: t("workflows:syncRemoved") });
         // Released workflows lose their read-only state server-side; reload the
@@ -350,7 +402,7 @@ function useWorkflowSyncActions({
         router.refresh();
         return true;
       } catch (err) {
-        if (!lifetime.active) return false;
+        if (!canPublishConfig(lifetime, epoch)) return false;
         toast({
           description: t("workflows:syncRemoveFailed", { error: String(err) }),
           variant: "error",
@@ -364,12 +416,14 @@ function useWorkflowSyncActions({
   const handleSyncNow = useCallback(async () => {
     if (!lifetime.active) return;
     const ticket = Symbol();
+    const epoch = beginConfigPublication(lifetime);
     lifetime.syncing = ticket;
     setSyncing(true);
     try {
       const res = await forceWorkflowSync({ workspaceId });
-      if (!lifetime.active) return;
+      if (!canPublishConfig(lifetime, epoch)) return;
       setConfig(res.config);
+      setRefreshFailed(false);
       reset(res.config);
       toast(syncOutcomeToast(res.error, res.result?.warnings));
       // Reload the workflow list when the sync actually changed something so
@@ -378,7 +432,7 @@ function useWorkflowSyncActions({
         router.refresh();
       }
     } catch (err) {
-      if (!lifetime.active) return;
+      if (!canPublishConfig(lifetime, epoch)) return;
       toast({
         description: t("workflows:syncFailedWithError", { error: String(err) }),
         variant: "error",
@@ -389,4 +443,98 @@ function useWorkflowSyncActions({
   }, [workspaceId, toast, reset, router, lifetime]);
 
   return { handleSave, handleDelete, handleSyncNow };
+}
+
+type BlockerActionDeps = {
+  workspaceId: string;
+  lifetime: WorkflowSyncLifetime;
+  setConfig: (cfg: WorkflowSyncConfig | null) => void;
+  toast: ReturnType<typeof useToast>["toast"];
+  setRefreshing: (value: boolean) => void;
+  setRefreshFailed: (value: boolean) => void;
+  setPendingBlockerTaskId: (value: string | null) => void;
+  setBlockerErrorTaskId: (value: string | null) => void;
+};
+
+// useWorkflowSyncBlockerActions owns the resolution actions shown beside a
+// retained-workflow warning. Reads and results are fenced by the settings
+// lifetime: a response from a retired workspace can never publish a config,
+// pending row or toast into the active one. A task action re-reads the task
+// before writing so a blocker moved elsewhere cannot be archived by a stale row.
+function useWorkflowSyncBlockerActions({
+  workspaceId,
+  lifetime,
+  setConfig,
+  toast,
+  setRefreshing,
+  setRefreshFailed,
+  setPendingBlockerTaskId,
+  setBlockerErrorTaskId,
+}: BlockerActionDeps) {
+  const actionInFlight = useRef(false);
+
+  const refreshConfig = useCallback(async () => {
+    if (!lifetime.active) return false;
+    const ticket = Symbol();
+    const epoch = beginConfigPublication(lifetime);
+    lifetime.refreshing = ticket;
+    setRefreshing(true);
+    setRefreshFailed(false);
+    try {
+      const cfg = await getWorkflowSyncConfig({ workspaceId });
+      if (!canPublishConfig(lifetime, epoch)) return false;
+      setConfig(cfg);
+      return true;
+    } catch {
+      if (canPublishConfig(lifetime, epoch)) setRefreshFailed(true);
+      return false;
+    } finally {
+      if (lifetime.active && lifetime.refreshing === ticket) setRefreshing(false);
+    }
+  }, [workspaceId, lifetime, setConfig, setRefreshing, setRefreshFailed]);
+
+  const archiveBlocker = useCallback(
+    async (taskId: string, workflowId: string, options?: { cascade?: boolean }) => {
+      if (!lifetime.active || !taskId || !workflowId || actionInFlight.current) return false;
+      actionInFlight.current = true;
+      const ticket = Symbol();
+      lifetime.blockerAction = ticket;
+      invalidateConfigReads(lifetime);
+      setPendingBlockerTaskId(taskId);
+      setBlockerErrorTaskId(null);
+      try {
+        // Recheck live membership after the confirmation. A task that moved
+        // elsewhere or was archived must be refreshed, never mutated by ID.
+        const task = await fetchTask(taskId);
+        if (!lifetime.active) return false;
+        if (
+          task.workspace_id !== workspaceId ||
+          task.workflow_id !== workflowId ||
+          task.archived_at
+        ) {
+          toast({ description: t("workflows:blockerChanged"), variant: "default" });
+          await refreshConfig();
+          return false;
+        }
+        await archiveTask(taskId, options);
+        if (!lifetime.active) return true;
+        toast({ description: t("workflows:blockerArchived"), variant: "success" });
+        await refreshConfig();
+        return true;
+      } catch {
+        if (!lifetime.active) return false;
+        setBlockerErrorTaskId(taskId);
+        toast({ description: t("workflows:blockerArchiveFailed"), variant: "error" });
+        return false;
+      } finally {
+        actionInFlight.current = false;
+        if (lifetime.active && lifetime.blockerAction === ticket) setPendingBlockerTaskId(null);
+      }
+    },
+    [workspaceId, lifetime, refreshConfig, toast, setPendingBlockerTaskId, setBlockerErrorTaskId],
+  );
+
+  const clearBlockerError = useCallback(() => setBlockerErrorTaskId(null), [setBlockerErrorTaskId]);
+
+  return { refreshConfig, archiveBlocker, clearBlockerError };
 }

@@ -378,5 +378,15 @@
   "importReviewDescription": "Vérifiez ces avis avant la création des flux de travail.",
   "advancedSettings": "Paramètres avancés",
   "autoApproveForkCI": "Approbation automatique de la CI",
-  "autoApproveForkCIHelp": "Démarre les exécutions GitHub Actions pour les PR de fork liées lorsque GitHub exige l'approbation d'un mainteneur."
+  "autoApproveForkCIHelp": "Démarre les exécutions GitHub Actions pour les PR de fork liées lorsque GitHub exige l'approbation d'un mainteneur.",
+  "blockerActionFailed": "Impossible de résoudre cette tâche. Réessayez.",
+  "blockerArchive": "Archiver",
+  "blockerArchived": "Tâche archivée.",
+  "blockerArchiveFailed": "Impossible d'archiver cette tâche. Réessayez.",
+  "blockerArchiving": "Archivage...",
+  "blockerMove": "Déplacer",
+  "blockerRefreshFailed": "Impossible d’actualiser les tâches.",
+  "blockerResolved": "Aucune tâche bloquante.",
+  "blockerRetry": "Réessayer",
+  "blockerChanged": "Cette tâche a changé. La liste a été actualisée."
 }

@@ -367,5 +367,15 @@
   "importReviewDescription": "ワークフローを作成する前に、これらの通知を確認してください。",
   "advancedSettings": "詳細設定",
   "autoApproveForkCI": "フォークCIの自動承認",
-  "autoApproveForkCIHelp": "GitHubがメンテナの承認を要求したとき、リンクされたフォークPRのGitHub Actionsを開始します。"
+  "autoApproveForkCIHelp": "GitHubがメンテナの承認を要求したとき、リンクされたフォークPRのGitHub Actionsを開始します。",
+  "blockerActionFailed": "このタスクを解決できませんでした。再試行してください。",
+  "blockerArchive": "アーカイブ",
+  "blockerArchived": "タスクをアーカイブしました。",
+  "blockerArchiveFailed": "このタスクをアーカイブできませんでした。再試行してください。",
+  "blockerArchiving": "アーカイブ中...",
+  "blockerMove": "移動",
+  "blockerRefreshFailed": "タスクを更新できませんでした。",
+  "blockerResolved": "ブロックしているタスクはありません。",
+  "blockerRetry": "再試行",
+  "blockerChanged": "このタスクは変更されました。一覧を更新しました。"
 }

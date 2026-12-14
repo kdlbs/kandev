@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { ExecutorProfile, Task, Workflow, WorkflowStepDTO } from "@/lib/types/http";
+import { stepHasOnEnterAction } from "@/lib/types/http";
 import { useAppStore } from "@/components/state-provider";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import {
@@ -21,6 +22,11 @@ import { useChangeWorkflowSubmit } from "./use-change-workflow-submit";
 import { buildWorkflowChangePayload } from "./use-change-workflow-utils";
 
 const NO_SOURCE_STEPS: never[] = [];
+
+function sourceMatchesExpected(task: Task | null, workflowId?: string): boolean {
+  if (!workflowId) return true;
+  return task !== null && task.workflow_id === workflowId;
+}
 
 export {
   buildWorkflowChangePayload,
@@ -80,6 +86,46 @@ function buildOverrideRows(
   });
 }
 
+function canSubmitChangeWorkflow({
+  open,
+  task,
+  expectedSourceWorkflowId,
+  taskStatus,
+  workflowsStatus,
+  profilesStatus,
+  snapshotStatus,
+  selectedWorkflow,
+  selectedStepId,
+  snapshotSteps,
+  invalidRows,
+}: {
+  open: boolean;
+  task: Task | null;
+  expectedSourceWorkflowId?: string;
+  taskStatus: ChangeWorkflowLoadStatus;
+  workflowsStatus: ChangeWorkflowLoadStatus;
+  profilesStatus: ChangeWorkflowLoadStatus;
+  snapshotStatus: ChangeWorkflowLoadStatus;
+  selectedWorkflow: Workflow | null;
+  selectedStepId: string;
+  snapshotSteps: WorkflowStepDTO[];
+  invalidRows: unknown[];
+}): boolean {
+  return Boolean(
+    open &&
+    task &&
+    sourceMatchesExpected(task, expectedSourceWorkflowId) &&
+    taskStatus === "success" &&
+    workflowsStatus === "success" &&
+    profilesStatus === "success" &&
+    snapshotStatus === "success" &&
+    selectedWorkflow &&
+    selectedWorkflow.id !== task.workflow_id &&
+    snapshotSteps.some((step) => step.id === selectedStepId) &&
+    invalidRows.length === 0,
+  );
+}
+
 function useChangeWorkflowDraftState({
   task,
   workflows,
@@ -95,6 +141,7 @@ function useChangeWorkflowDraftState({
   workflowsStatus,
   snapshotStatus,
   open,
+  expectedSourceWorkflowId,
 }: {
   task: Task | null;
   workflows: Workflow[];
@@ -110,6 +157,7 @@ function useChangeWorkflowDraftState({
   workflowsStatus: ChangeWorkflowLoadStatus;
   snapshotStatus: ChangeWorkflowLoadStatus;
   open: boolean;
+  expectedSourceWorkflowId?: string;
 }) {
   const workspace = useAppStore((state) =>
     state.workspaces.items.find((item) => item.id === workspaceId),
@@ -139,18 +187,19 @@ function useChangeWorkflowDraftState({
     profilesStatus === "success"
       ? rows.filter((row) => !selectableIds.has(row.replacementProfileId))
       : [];
-  const canSubmit = Boolean(
-    open &&
-    task &&
-    taskStatus === "success" &&
-    workflowsStatus === "success" &&
-    profilesStatus === "success" &&
-    snapshotStatus === "success" &&
-    selectedWorkflow &&
-    selectedWorkflow.id !== task.workflow_id &&
-    snapshotSteps.some((step) => step.id === selectedStepId) &&
-    invalidRows.length === 0,
-  );
+  const canSubmit = canSubmitChangeWorkflow({
+    open,
+    task,
+    expectedSourceWorkflowId,
+    taskStatus,
+    workflowsStatus,
+    profilesStatus,
+    snapshotStatus,
+    selectedWorkflow,
+    selectedStepId,
+    snapshotSteps,
+    invalidRows,
+  });
   return {
     selectedWorkflow,
     destinations,
@@ -163,24 +212,141 @@ function useChangeWorkflowDraftState({
   };
 }
 
+function useIdleEntryOption(
+  steps: readonly WorkflowStepDTO[],
+  stepId: string,
+  open: boolean,
+  taskId: string | null,
+  defaultSkipStepPrompt: boolean,
+) {
+  const [skipStepPrompt, setSkipStepPrompt] = useState(false);
+  useEffect(() => {
+    if (open) setSkipStepPrompt(defaultSkipStepPrompt);
+  }, [open, taskId, defaultSkipStepPrompt]);
+  const step = steps.find((candidate) => candidate.id === stepId);
+  // The option stays checked even when the selected definition changes. The
+  // submitted intent must not depend on the snapshot's current launch policy:
+  // a server-side edit can add auto-start after this dialog opened.
+  const showIdleOption =
+    defaultSkipStepPrompt || Boolean(step && stepHasOnEnterAction(step, "auto_start_agent"));
+  return {
+    skipStepPrompt,
+    setSkipStepPrompt,
+    showIdleOption,
+    entryOptions: skipStepPrompt ? { skip_step_prompt: true } : undefined,
+  };
+}
+
+function useSourceChanged(open: boolean, taskId: string | null) {
+  const [sourceChanged, setSourceChanged] = useState(false);
+  useEffect(() => {
+    if (open) setSourceChanged(false);
+  }, [open, taskId]);
+  return [sourceChanged, setSourceChanged] as const;
+}
+
+function useRefreshTask(
+  taskData: ReturnType<typeof useChangeWorkflowTask>,
+  setSourceChanged: (value: boolean) => void,
+) {
+  return useCallback(async () => {
+    const refreshed = await taskData.refreshTask();
+    if (refreshed) setSourceChanged(true);
+    return refreshed;
+  }, [taskData.refreshTask, setSourceChanged]);
+}
+
+function useStaleSourceGuard({
+  open,
+  expectedSourceWorkflowId,
+  task,
+  onStaleSource,
+  onOpenChange,
+}: {
+  open: boolean;
+  expectedSourceWorkflowId?: string;
+  task: Task | null;
+  onStaleSource?: () => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const staleSourceHandled = useRef(false);
+  const sourceMismatch = Boolean(
+    expectedSourceWorkflowId && task && !sourceMatchesExpected(task, expectedSourceWorkflowId),
+  );
+  useEffect(() => {
+    if (!open) {
+      staleSourceHandled.current = false;
+      return;
+    }
+    if (!sourceMismatch || staleSourceHandled.current) return;
+    staleSourceHandled.current = true;
+    onStaleSource?.();
+    onOpenChange(false);
+  }, [open, sourceMismatch, onStaleSource, onOpenChange]);
+}
+
+function useChangeWorkflowDraftActions(
+  destination: ReturnType<typeof useChangeWorkflowDestination>,
+  clearSubmitError: () => void,
+) {
+  const setOverride = useCallback(
+    (sourceId: string, replacementId: string) => {
+      destination.setOverride(sourceId, replacementId);
+      clearSubmitError();
+    },
+    [destination.setOverride, clearSubmitError],
+  );
+  const setSelectedStepId = useCallback(
+    (stepId: string) => {
+      destination.chooseStep(stepId);
+      clearSubmitError();
+    },
+    [destination.chooseStep, clearSubmitError],
+  );
+  const changeWorkflow = useCallback(
+    (workflowId: string) => {
+      destination.changeWorkflow(workflowId);
+      clearSubmitError();
+    },
+    [destination.changeWorkflow, clearSubmitError],
+  );
+  return { setOverride, setSelectedStepId, changeWorkflow };
+}
+
 export function useChangeWorkflow({
   open,
   taskId,
   workspaceId,
   onOpenChange,
   onSuccess,
+  defaultSkipStepPrompt = false,
+  expectedSourceWorkflowId,
+  onStaleSource,
 }: {
   open: boolean;
   taskId: string | null;
   workspaceId: string | null;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  /** Start the idle-entry option checked (Workflows settings blockers). */
+  defaultSkipStepPrompt?: boolean;
+  /** Reject a submit when the task no longer belongs to this workflow. */
+  expectedSourceWorkflowId?: string;
+  /** Called once when the task's live source no longer matches. */
+  onStaleSource?: () => void;
 }) {
   const taskData = useChangeWorkflowTask({ open, taskId, workspaceId });
   const workflowData = useChangeWorkflowCatalog(open, workspaceId);
   const profileData = useChangeWorkflowProfiles(open, workspaceId);
   const destination = useChangeWorkflowDestination(open);
-  const [sourceChanged, setSourceChanged] = useState(false);
+  const [sourceChanged, setSourceChanged] = useSourceChanged(open, taskId);
+  const idleEntry = useIdleEntryOption(
+    destination.snapshot?.steps ?? [],
+    destination.selectedStepId,
+    open,
+    taskId,
+    defaultSkipStepPrompt,
+  );
   const draft = useChangeWorkflowDraftState({
     task: taskData.task,
     workflows: workflowData.workflows,
@@ -196,12 +362,9 @@ export function useChangeWorkflow({
     workflowsStatus: workflowData.status,
     snapshotStatus: destination.status,
     open,
+    expectedSourceWorkflowId,
   });
-  const refreshTask = useCallback(async () => {
-    const refreshed = await taskData.refreshTask();
-    if (refreshed) setSourceChanged(true);
-    return refreshed;
-  }, [taskData.refreshTask]);
+  const refreshTask = useRefreshTask(taskData, setSourceChanged);
   const submitState = useChangeWorkflowSubmit({
     open,
     canSubmit: draft.canSubmit,
@@ -209,36 +372,23 @@ export function useChangeWorkflow({
     selectedWorkflow: draft.selectedWorkflow,
     selectedStepId: destination.selectedStepId,
     workflowChange: draft.workflowChange,
+    entryOptions: idleEntry.entryOptions,
+    expectedSourceWorkflowId,
     refreshTask,
     onOpenChange,
     onSuccess,
   });
-
-  const setOverride = useCallback(
-    (sourceId: string, replacementId: string) => {
-      destination.setOverride(sourceId, replacementId);
-      submitState.clearSubmitError();
-    },
-    [destination.setOverride, submitState.clearSubmitError],
+  useStaleSourceGuard({
+    open,
+    expectedSourceWorkflowId,
+    task: taskData.task,
+    onStaleSource,
+    onOpenChange,
+  });
+  const { setOverride, setSelectedStepId, changeWorkflow } = useChangeWorkflowDraftActions(
+    destination,
+    submitState.clearSubmitError,
   );
-  const setSelectedStepId = useCallback(
-    (stepId: string) => {
-      destination.chooseStep(stepId);
-      submitState.clearSubmitError();
-    },
-    [destination.chooseStep, submitState.clearSubmitError],
-  );
-  const changeWorkflow = useCallback(
-    (workflowId: string) => {
-      destination.changeWorkflow(workflowId);
-      submitState.clearSubmitError();
-    },
-    [destination.changeWorkflow, submitState.clearSubmitError],
-  );
-
-  useEffect(() => {
-    if (open) setSourceChanged(false);
-  }, [open, taskId]);
 
   return createChangeWorkflowViewModel({
     taskData,
@@ -251,6 +401,10 @@ export function useChangeWorkflow({
     setOverride,
     setSelectedStepId,
     changeWorkflow,
+    skipStepPrompt: idleEntry.skipStepPrompt,
+    setSkipStepPrompt: idleEntry.setSkipStepPrompt,
+    showIdleOption: idleEntry.showIdleOption,
+    entryOptions: idleEntry.entryOptions,
   });
 }
 
@@ -265,6 +419,10 @@ function createChangeWorkflowViewModel({
   setOverride,
   setSelectedStepId,
   changeWorkflow,
+  skipStepPrompt,
+  setSkipStepPrompt,
+  showIdleOption,
+  entryOptions,
 }: {
   taskData: ReturnType<typeof useChangeWorkflowTask>;
   workflowData: ReturnType<typeof useChangeWorkflowCatalog>;
@@ -276,6 +434,10 @@ function createChangeWorkflowViewModel({
   setOverride: (sourceId: string, replacementId: string) => void;
   setSelectedStepId: (stepId: string) => void;
   changeWorkflow: (workflowId: string) => void;
+  skipStepPrompt: boolean;
+  setSkipStepPrompt: (value: boolean) => void;
+  showIdleOption: boolean;
+  entryOptions: { skip_step_prompt?: boolean } | undefined;
 }) {
   return {
     task: taskData.task,
@@ -314,5 +476,9 @@ function createChangeWorkflowViewModel({
     retryWorkflows: workflowData.retry,
     retryProfiles: profileData.retry,
     workflowChange: draft.workflowChange,
+    skipStepPrompt,
+    setSkipStepPrompt,
+    showIdleOption,
+    entryOptions,
   };
 }

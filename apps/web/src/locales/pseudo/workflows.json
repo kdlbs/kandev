@@ -367,5 +367,15 @@
   "importReviewDescription": "Ćĥēćķ ţĥēśē ńōţĩćēś ƀēƒōŕē ţĥē ŵōŕķƒĺōŵś àŕē ćŕēàţēď.",
   "advancedSettings": "Àďvàńćēď śēţţĩńĝś",
   "autoApproveForkCI": "Àũţō-àƥƥŕōvē ĆĨ",
-  "autoApproveForkCIHelp": "Śţàŕţś ĜĩţĤũƀ Àćţĩōńś ŕũńś ƒōŕ ĺĩńķēď ƒōŕķ ƤŔś ŵĥēń ĜĩţĤũƀ ŕēqũĩŕēś ḿàĩńţàĩńēŕ àƥƥŕōvàĺ."
+  "autoApproveForkCIHelp": "Śţàŕţś ĜĩţĤũƀ Àćţĩōńś ŕũńś ƒōŕ ĺĩńķēď ƒōŕķ ƤŔś ŵĥēń ĜĩţĤũƀ ŕēqũĩŕēś ḿàĩńţàĩńēŕ àƥƥŕōvàĺ.",
+  "blockerActionFailed": "Ćōũĺď ńōţ ŕēśōĺvē ţĥĩś ţàśķ. Ţŕŷ àĝàĩń.",
+  "blockerArchive": "Àŕćĥĩvē",
+  "blockerArchived": "Ţàśķ àŕćĥĩvēď.",
+  "blockerArchiveFailed": "Ćōũĺď ńōţ àŕćĥĩvē ţĥĩś ţàśķ. Ţŕŷ àĝàĩń.",
+  "blockerArchiving": "Àŕćĥĩvĩńĝ...",
+  "blockerMove": "Ḿōvē",
+  "blockerRefreshFailed": "Ćōũĺď ńōţ ŕēƒŕēśĥ ţàśķś.",
+  "blockerResolved": "Ńō ƀĺōćķĩńĝ ţàśķś ĺēƒţ.",
+  "blockerRetry": "Ŕēţŕŷ",
+  "blockerChanged": "Ţĥĩś ţàśķ ćĥàńĝēď. Ţĥē ĺĩśţ ŵàś ŕēƒŕēśĥēď."
 }

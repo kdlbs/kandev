@@ -56,6 +56,15 @@ export function WorkflowSyncSection({
             config={sync.config}
             syncing={sync.syncing}
             onSyncNow={sync.handleSyncNow}
+            workspaceId={workspaceId}
+            blockerController={{
+              archive: sync.archiveBlocker,
+              refresh: sync.refreshConfig,
+              refreshing: sync.refreshing,
+              refreshFailed: sync.refreshFailed,
+              pendingTaskId: sync.pendingBlockerTaskId,
+              errorTaskId: sync.blockerErrorTaskId,
+            }}
           />
           <Separator />
         </div>

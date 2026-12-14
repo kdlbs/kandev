@@ -3496,5 +3496,6 @@
   "commentRunActionRecorded": "Àĝēńţ àćţĩōń ŕēćōŕďēď",
   "commentRunTurnRecorded": "Àĝēńţ ŕēƥĺŷ ŕēćōŕďēď",
   "commentRunWaitingForWorkspace": "Ŵàĩţĩńĝ ƒōŕ ŵōŕķśƥàćē",
-  "commentRunView": "Vĩēŵ ŕũń"
+  "commentRunView": "Vĩēŵ ŕũń",
+  "changeWorkflowMoveIdle": "Ḿōvē ŵĩţĥōũţ śţàŕţĩńĝ ţĥē àĝēńţ"
 }

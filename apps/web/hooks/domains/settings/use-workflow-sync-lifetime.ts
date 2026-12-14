@@ -10,6 +10,9 @@ function createLifetime(key: unknown, enabled: boolean) {
     loading: Symbol(),
     saving: Symbol(),
     syncing: Symbol(),
+    refreshing: Symbol(),
+    blockerAction: Symbol(),
+    configEpoch: 0,
   };
 }
 

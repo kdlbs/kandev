@@ -31,6 +31,13 @@ type Applier interface {
 	ReleaseSyncedWorkflows(ctx context.Context, workspaceID string) ([]string, error)
 }
 
+// BlockerResolver hydrates persisted sync-blocker references into live groups.
+// Satisfied by the workflow service. It is separate from Applier so existing
+// hosts and tests keep working without task reads.
+type BlockerResolver interface {
+	ResolveSyncBlockers(ctx context.Context, workspaceID string, refs []workflowmodels.SyncBlockerRef) ([]workflowmodels.SyncBlockerGroup, error)
+}
+
 // GitHubClientProvider exposes workspace-routed GitHub repository reads.
 type GitHubClientProvider = reposync.GitHubClientProvider
 
@@ -67,6 +74,7 @@ type Service struct {
 	githubClients GitHubClientProvider
 	gitlabClients GitLabClientProvider
 	applier       Applier
+	blockers      BlockerResolver
 	logger        *logger.Logger
 	// promptReferences, when set, reports unresolved @name references in
 	// parsed workflow and step prompts as sync warnings.
@@ -151,6 +159,14 @@ func (s *Service) Store() *Store {
 	return s.store
 }
 
+// SetBlockerResolver enables live hydration of retained-workflow blockers.
+// Without a resolver the stored warnings remain text-only.
+func (s *Service) SetBlockerResolver(resolver BlockerResolver) {
+	if s != nil {
+		s.blockers = resolver
+	}
+}
+
 // GetConfigForWorkspace returns the workspace's config, or nil when unset.
 func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string) (*Config, error) {
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
@@ -162,7 +178,43 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 	}
 	cfg.LastError = safeStoredSyncErrorMessage(cfg.LastError)
 	cfg.PollSuspensionReason = safeStoredSyncErrorMessage(cfg.PollSuspensionReason)
+	s.hydrateBlockedWorkflows(ctx, workspaceID, cfg)
 	return cfg, nil
+}
+
+// hydrateBlockedWorkflows attaches live task identities to stored blocker
+// references. Any failure leaves the original text warnings untouched and
+// publishes no groups, so no action can be offered from unreadable data.
+func (s *Service) hydrateBlockedWorkflows(ctx context.Context, workspaceID string, cfg *Config) {
+	if cfg == nil || len(cfg.LastBlockedWorkflows) == 0 || s.blockers == nil {
+		return
+	}
+	refs := make([]workflowmodels.SyncBlockerRef, 0, len(cfg.LastBlockedWorkflows))
+	for _, group := range cfg.LastBlockedWorkflows {
+		refs = append(refs, group.SyncBlockerRef)
+	}
+	groups, err := s.blockers.ResolveSyncBlockers(ctx, workspaceID, refs)
+	if err != nil {
+		s.logger.Warn("failed to resolve workflow sync blockers",
+			zap.String("workspace_id", workspaceID), zap.Error(err))
+		cfg.LastBlockedWorkflows = nil
+		return
+	}
+	valid := make([]workflowmodels.SyncBlockerGroup, 0, len(groups))
+	for _, group := range groups {
+		if group.WarningIndex < 0 || group.WarningIndex >= len(cfg.LastWarnings) {
+			continue
+		}
+		if group.Tasks == nil {
+			group.Tasks = []workflowmodels.SyncBlockerTask{}
+		}
+		valid = append(valid, group)
+	}
+	if len(valid) == 0 {
+		cfg.LastBlockedWorkflows = nil
+		return
+	}
+	cfg.LastBlockedWorkflows = valid
 }
 
 // SetConfigForWorkspace validates and stores the workspace's config.
