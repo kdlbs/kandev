@@ -71,3 +71,10 @@ creates no session or run while the deferred intent remains available to a
 later eligible entry. Tests cover valid placement, revision conflicts, queue
 retention, direct moves and promoted entries with a pre-existing deferred
 launch. Existing office, queue-promotion and ordinary move cases still pass.
+
+Verification: `go build ./...` passed; `go test ./internal/task/service`
+passed; `go test ./internal/orchestrator -run
+'TestIdleWorkflowChange|TestOfficeAutoStart|TestQueuePromotionExistingSession'`
+passed; desktop and mobile blocker E2E flows passed. Full `make -C apps/backend
+test` did not complete in this environment because the Go build cache lacked
+imported packages; CI runs the full suite.

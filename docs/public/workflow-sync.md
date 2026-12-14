@@ -232,7 +232,7 @@ Each row has two actions:
 - **Move** opens the normal Change workflow form. Select another workflow and step in the same workspace. **Move without starting the agent** is selected by default, so the task lands in the destination without a new session or turn. Clear the option when you want the destination step to start normally.
 - **Archive** uses the normal archive confirmation and permissions. Cancelling leaves the task unchanged.
 
-After an action succeeds, the warning refreshes. When no blocking tasks remain, the warning shows **No blocking tasks left**. Choose **Sync now** to run the normal sync, which deletes the old workflow and clears the warning. Actions never delete a workflow by themselves.
+After an action succeeds, the warning refreshes. When no blocking tasks remain, the warning shows **No blocking tasks left**. Before you choose **Sync now**, note that deletion also archives automation-created tasks that the list does not show and cancels their active runs. Choose **Sync now** to run the normal sync, which deletes the old workflow and clears the warning. Actions never delete a workflow by themselves.
 
 </details>
 

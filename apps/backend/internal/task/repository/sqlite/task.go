@@ -5683,7 +5683,7 @@ func (r *Repository) ArchiveTaskIfActiveWithVacatedStep(
 	id string,
 	cascadeID string,
 ) (string, bool, error) {
-	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, "")
+	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, "", "", time.Time{})
 }
 
 // ArchiveTaskIfActiveWithVacatedStepInWorkspace fences an externally
@@ -5695,12 +5695,30 @@ func (r *Repository) ArchiveTaskIfActiveWithVacatedStepInWorkspace(
 	if expectedWorkspaceID == "" {
 		return "", false, errors.New("expected workspace id is required")
 	}
-	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, expectedWorkspaceID)
+	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, expectedWorkspaceID, "", time.Time{})
+}
+
+// ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion additionally fences
+// the write to the workflow and updated_at observed by the caller. A move or
+// edit after that observation loses the conditional update instead of
+// archiving a task that no longer matches the requested blocker row.
+func (r *Repository) ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
+	ctx context.Context,
+	id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+	expectedUpdatedAt time.Time,
+) (string, bool, error) {
+	if expectedWorkspaceID == "" || expectedWorkflowID == "" || expectedUpdatedAt.IsZero() {
+		return "", false, errors.New("expected archive identity is required")
+	}
+	return r.archiveTaskIfActiveWithVacatedStep(
+		ctx, id, cascadeID, expectedWorkspaceID, expectedWorkflowID, expectedUpdatedAt,
+	)
 }
 
 func (r *Repository) archiveTaskIfActiveWithVacatedStep(
 	ctx context.Context,
-	id, cascadeID, expectedWorkspaceID string,
+	id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+	expectedUpdatedAt time.Time,
 ) (string, bool, error) {
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
@@ -5713,7 +5731,9 @@ func (r *Repository) archiveTaskIfActiveWithVacatedStep(
 	if err := r.lockTaskStepForWrite(ctx, tx, id); err != nil {
 		return "", false, err
 	}
-	vacatedStepID, archived, err := r.archiveTaskRowInTx(ctx, tx, id, cascadeID, expectedWorkspaceID)
+	vacatedStepID, archived, err := r.archiveTaskRowInTx(
+		ctx, tx, id, cascadeID, expectedWorkspaceID, expectedWorkflowID, expectedUpdatedAt,
+	)
 	if err != nil {
 		return "", false, err
 	}
@@ -5737,7 +5757,8 @@ func (r *Repository) archiveTaskIfActiveWithVacatedStep(
 func (r *Repository) archiveTaskRowInTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	id, cascadeID, expectedWorkspaceID string,
+	id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+	expectedUpdatedAt time.Time,
 ) (string, bool, error) {
 	_, vacatedStepID, found, err := r.readTaskStepInTx(ctx, tx, id)
 	if err != nil {
@@ -5755,6 +5776,14 @@ func (r *Repository) archiveTaskRowInTx(
 	if expectedWorkspaceID != "" {
 		updateQuery += taskWorkspaceFencePredicate
 		updateArgs = append(updateArgs, expectedWorkspaceID)
+	}
+	if expectedWorkflowID != "" {
+		updateQuery += " AND workflow_id = ?"
+		updateArgs = append(updateArgs, expectedWorkflowID)
+	}
+	if !expectedUpdatedAt.IsZero() {
+		updateQuery += " AND updated_at = ?"
+		updateArgs = append(updateArgs, expectedUpdatedAt)
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(updateQuery), updateArgs...)
 	if err != nil {

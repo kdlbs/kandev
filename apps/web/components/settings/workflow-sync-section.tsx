@@ -60,6 +60,7 @@ export function WorkflowSyncSection({
             blockerController={{
               archive: sync.archiveBlocker,
               refresh: sync.refreshConfig,
+              loadExecutorType: sync.loadExecutorType,
               refreshing: sync.refreshing,
               refreshFailed: sync.refreshFailed,
               pendingTaskId: sync.pendingBlockerTaskId,

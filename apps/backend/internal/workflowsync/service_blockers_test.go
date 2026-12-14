@@ -149,19 +149,29 @@ func TestBlockedWorkflowStatusDeniedRead(t *testing.T) {
 }
 
 func TestBlockedWorkflowStatusCorruptReferencesStayTextOnly(t *testing.T) {
-	store := setupTestStore(t)
-	ctx := context.Background()
-	_, err := store.UpsertConfigForWorkspace(ctx, "ws-1", testRequest())
-	require.NoError(t, err)
-	at := time.Now().UTC()
-	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", true, "", []string{"legacy warning"}, nil, "hash", at, authcircuit.State{},
-	))
-	_, err = store.db.Exec(`UPDATE workflow_sync_configs SET last_blocked_workflows = '{' WHERE workspace_id = 'ws-1'`)
-	require.NoError(t, err)
+	for name, blockedJSON := range map[string]string{
+		"syntax error":      `{`,
+		"partial type loss": `[{"workflow_id":"wf-old","source_path":"old/build.yml","name":"Build","warning_index":"bad"}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := setupTestStore(t)
+			ctx := context.Background()
+			_, err := store.UpsertConfigForWorkspace(ctx, "ws-1", testRequest())
+			require.NoError(t, err)
+			at := time.Now().UTC()
+			require.NoError(t, store.RecordSyncStatus(
+				ctx, "ws-1", true, "", []string{"legacy warning"}, nil, "hash", at, authcircuit.State{},
+			))
+			_, err = store.db.Exec(
+				`UPDATE workflow_sync_configs SET last_blocked_workflows = ? WHERE workspace_id = 'ws-1'`,
+				blockedJSON,
+			)
+			require.NoError(t, err)
 
-	cfg, err := store.GetConfigForWorkspace(ctx, "ws-1")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"legacy warning"}, cfg.LastWarnings)
-	assert.Empty(t, cfg.LastBlockedWorkflows)
+			cfg, err := store.GetConfigForWorkspace(ctx, "ws-1")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"legacy warning"}, cfg.LastWarnings)
+			assert.Empty(t, cfg.LastBlockedWorkflows)
+		})
+	}
 }

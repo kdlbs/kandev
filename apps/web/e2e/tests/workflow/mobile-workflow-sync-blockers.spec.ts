@@ -152,7 +152,7 @@ test.describe("workflow sync blockers on mobile", () => {
     ).toBe(false);
 
     // A failed archive reports an error and keeps the row so the user can retry.
-    await testPage.route(`**/api/v1/tasks/${failedArchive.id}/archive`, (route) =>
+    await testPage.route(`**/api/v1/tasks/${failedArchive.id}/archive*`, (route) =>
       route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -164,7 +164,7 @@ test.describe("workflow sync blockers on mobile", () => {
     await expect(
       warning.getByTestId(`workflow-sync-blocker-error-${failedArchive.id}`),
     ).toBeVisible();
-    await testPage.unroute(`**/api/v1/tasks/${failedArchive.id}/archive`);
+    await testPage.unroute(`**/api/v1/tasks/${failedArchive.id}/archive*`);
 
     await warning.getByTestId(`workflow-sync-blocker-archive-${failedArchive.id}`).tap();
     await testPage.getByTestId(`workflow-sync-blocker-archive-confirm-${failedArchive.id}`).tap();
@@ -181,6 +181,10 @@ test.describe("workflow sync blockers on mobile", () => {
     await moveDrawer.getByTestId("change-workflow-step").tap();
     await testPage.getByRole("option", { name: "Ship" }).tap();
     await expect(moveDrawer.getByTestId("change-workflow-skip-step-prompt")).toBeChecked();
+    const idleRow = moveDrawer.getByTestId("change-workflow-skip-step-prompt-row");
+    const idleBox = await idleRow.boundingBox();
+    expect(idleBox).not.toBeNull();
+    expect(idleBox!.height).toBeGreaterThanOrEqual(44);
     const refreshAfterMove = testPage.waitForResponse(
       (response) =>
         response.url().includes("/api/v1/workflow-sync/config") &&

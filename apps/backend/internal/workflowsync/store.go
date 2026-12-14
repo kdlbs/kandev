@@ -222,8 +222,12 @@ func scanConfig(row configScanner) (*Config, error) {
 	}
 	if blockedJSON != "" {
 		// Corrupt JSON degrades to text-only warnings rather than failing the
-		// read or surfacing controls for an unrelated warning.
-		_ = json.Unmarshal([]byte(blockedJSON), &cfg.LastBlockedWorkflows)
+		// read or surfacing controls for an unrelated warning. Unmarshal can
+		// populate earlier fields before a later type error, so clear the whole
+		// list on error.
+		if err := json.Unmarshal([]byte(blockedJSON), &cfg.LastBlockedWorkflows); err != nil {
+			cfg.LastBlockedWorkflows = nil
+		}
 	}
 	return cfg, nil
 }

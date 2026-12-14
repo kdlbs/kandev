@@ -73,3 +73,11 @@ live task titles with an always-present `tasks` array. Tests cover same-name
 workflows, archived, ephemeral, automation-origin and foreign-workspace rows,
 warning offsets, reload, denied reads, stale IDs, failed lookups, reset,
 corruption fallback and deletion after the last blocker leaves.
+
+Verification: `go build ./...` passed; `go test ./internal/workflowsync
+./internal/workflow/service ./internal/task/service` passed; `go test
+./internal/task/repository/sqlite -run TestWorkflowSyncBlockers` passed;
+`go test ./internal/persistence/storeconformance` passed. Full `make -C
+apps/backend test` did not complete in this environment because the Go build
+cache lacked imported packages; targeted package suites passed and CI runs the
+full suite.

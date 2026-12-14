@@ -49,6 +49,7 @@ function blockerTask(workspace: string) {
     workflow_id: "wf-old",
     workflow_step_id: "step-review",
     title: REVIEW_LOG_TITLE,
+    updated_at: "2026-01-01T00:00:00Z",
     archived_at: null,
   };
 }
@@ -91,7 +92,9 @@ function writeResponse(
   if (pathname.endsWith("/sync")) {
     return Promise.resolve({ config: configs.get(workspace), result: { unchanged: false } });
   }
-  return Promise.resolve(config(workspace, JSON.parse(options?.init?.body as string)));
+  const body = options?.init?.body;
+  if (!body) return Promise.resolve(undefined);
+  return Promise.resolve(config(workspace, JSON.parse(body as string)));
 }
 
 export function transport() {

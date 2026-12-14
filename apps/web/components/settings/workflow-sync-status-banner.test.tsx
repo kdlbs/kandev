@@ -221,6 +221,7 @@ describe("WorkflowSyncStatusCard structured blockers", () => {
         blockerController={{
           archive: vi.fn(),
           refresh: vi.fn(),
+          loadExecutorType: vi.fn().mockResolvedValue(null),
           refreshing: false,
           refreshFailed: false,
           pendingTaskId: null,
@@ -277,6 +278,7 @@ describe("WorkflowSyncStatusCard blocker dialogs", () => {
         blockerController={{
           archive,
           refresh: vi.fn(),
+          loadExecutorType: vi.fn().mockResolvedValue(null),
           refreshing: false,
           refreshFailed: false,
           pendingTaskId: null,
@@ -307,6 +309,7 @@ describe("WorkflowSyncStatusCard blocker dialogs", () => {
     const controller = {
       archive: vi.fn(),
       refresh: vi.fn(),
+      loadExecutorType: vi.fn().mockResolvedValue(null),
       refreshing: false,
       refreshFailed: false,
       pendingTaskId: null,

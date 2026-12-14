@@ -80,6 +80,7 @@ function controller(overrides: Partial<WorkflowSyncController> = {}): WorkflowSy
     blockerErrorTaskId: null,
     refreshConfig: vi.fn().mockResolvedValue(true),
     archiveBlocker: vi.fn().mockResolvedValue(true),
+    loadExecutorType: vi.fn().mockResolvedValue(null),
     clearBlockerError: vi.fn(),
     update: vi.fn(),
     setUrlInput: vi.fn(),

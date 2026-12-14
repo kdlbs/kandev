@@ -74,7 +74,7 @@ Run from the repository root.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run components/settings/workflow-sync-status-banner.test.tsx hooks/domains/settings/use-workflow-sync.lifetime.test.tsx hooks/domains/kanban/use-change-workflow{,-submit}.test.ts)
+(cd apps/web && pnpm exec vitest run components/settings/workflow-sync-status-banner.test.tsx components/settings/workflow-sync-dialog.test.tsx hooks/domains/settings/use-workflow-sync.lifetime.test.tsx hooks/domains/settings/use-workflow-sync.fencing.test.tsx hooks/domains/settings/use-workflow-sync-blocker-actions.test.tsx hooks/domains/kanban/use-change-workflow{,-submit}.test.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/workflow/workflow-sync-blockers.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/workflow/mobile-workflow-sync-blockers.spec.ts)
@@ -124,3 +124,9 @@ IDs, links, legacy/Prompt Sync fallback, stale workspace results, stale
 membership, out-of-order reads, cascade payloads, idle submission, destination
 policy changes and preview options. Chromium and mobile-chrome E2E flows pass
 with real task mutations, cancellation, retry and resync.
+
+Verification results: targeted Vitest 71 passed; `pnpm run lint` passed;
+`pnpm run typecheck` passed; `pnpm run i18n:check` passed;
+`python3 scripts/list-docs.py validate` passed;
+`python3 scripts/lint-spec-files.py --all` passed; `git diff --check` passed;
+Chromium and mobile-chrome E2E specs passed.

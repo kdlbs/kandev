@@ -130,18 +130,23 @@ describe("workflow sync blocker archive payload", () => {
   it("passes the confirmed cascade choice to the archive request", async () => {
     const hook = await mount();
     await act(async () => {
-      await hook.result.current.archiveBlocker(TASK_ID, "wf-old");
+      await expect(hook.result.current.archiveBlocker(TASK_ID, "wf-old")).resolves.toBe(true);
     });
     const plain = wire.requests.find(
       (request) => request.method === "POST" && request.path.startsWith(`${TASK_URL}/archive`),
     );
-    expect(plain?.path).toBe(`${TASK_URL}/archive`);
+    expect(plain?.path).toContain("expected_workflow_id=wf-old");
+    expect(plain?.path).toContain("expected_updated_at=2026-01-01T00%3A00%3A00Z");
+    expect(plain?.path).not.toContain("cascade=true");
 
     await act(async () => {
-      await hook.result.current.archiveBlocker(TASK_ID, "wf-old", { cascade: true });
+      await expect(
+        hook.result.current.archiveBlocker(TASK_ID, "wf-old", { cascade: true }),
+      ).resolves.toBe(true);
     });
     const cascaded = wire.requests.find(
-      (request) => request.method === "POST" && request.path === `${TASK_URL}/archive?cascade=true`,
+      (request) =>
+        request.method === "POST" && request.path.startsWith(`${TASK_URL}/archive?cascade=true`),
     );
     expect(cascaded).toBeDefined();
   });

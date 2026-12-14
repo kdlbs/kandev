@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepository "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
 	"github.com/kandev/kandev/internal/task/statussummary"
@@ -2439,6 +2441,8 @@ func (h *TaskHandlers) httpDeleteTask(c *gin.Context) {
 func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	taskID := c.Param("id")
 	cascade := cascadeQueryParam(c)
+	expectedWorkflowID := strings.TrimSpace(c.Query("expected_workflow_id"))
+	expectedUpdatedAtRaw := strings.TrimSpace(c.Query("expected_updated_at"))
 	// WithoutCancel, not Background: archiving cancels sessions and starts
 	// cleanup, so it must survive the client navigating away — but
 	// context.Background() also drops the request identity used by auth checks.
@@ -2455,8 +2459,37 @@ func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	// memberships are released. When HandoffService is unconfigured
 	// (legacy / tests) fall back to the single-task path.
 	if h.handoffSvc != nil {
-		out, err := h.handoffSvc.ArchiveTaskTree(archiveCtx, taskID, cascade)
+		var out *service.CascadeOutcome
+		var err error
+		if expectedWorkflowID != "" || expectedUpdatedAtRaw != "" {
+			if expectedWorkflowID == "" || expectedUpdatedAtRaw == "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "expected_workflow_id and expected_updated_at are required together"})
+				return
+			}
+			expectedUpdatedAt, parseErr := time.Parse(time.RFC3339Nano, expectedUpdatedAtRaw)
+			if parseErr != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid expected_updated_at"})
+				return
+			}
+			task, taskErr := h.service.GetTask(archiveCtx, taskID)
+			if taskErr != nil {
+				handleNotFound(c, h.logger, taskErr, "task not archived")
+				return
+			}
+			out, err = h.handoffSvc.ArchiveTaskTreeIfCurrent(
+				archiveCtx, taskID, cascade, service.ArchiveTaskCurrentGuard{
+					TaskID: taskID, WorkspaceID: task.WorkspaceID,
+					WorkflowID: expectedWorkflowID, UpdatedAt: expectedUpdatedAt,
+				},
+			)
+		} else {
+			out, err = h.handoffSvc.ArchiveTaskTree(archiveCtx, taskID, cascade)
+		}
 		if err != nil {
+			if errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+				c.JSON(http.StatusConflict, gin.H{"error": "task changed", "code": "task_version_conflict"})
+				return
+			}
 			if !isCascadePostCommitError(err) {
 				handleNotFound(c, h.logger, err, "task not archived")
 				return
@@ -2468,6 +2501,10 @@ func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 				responseKeyPending: true,
 				"task_id":          taskID,
 			})
+			return
+		}
+		if expectedWorkflowID != "" && !slices.Contains(out.ArchivedTaskIDs, taskID) {
+			c.JSON(http.StatusConflict, gin.H{"error": "task changed", "code": "task_version_conflict"})
 			return
 		}
 		response := gin.H{responseKeySuccess: true}

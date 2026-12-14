@@ -56,10 +56,12 @@ Show Sync now for an empty group. Only the normal sync removes a workflow.
 Reuse [Change workflow](change-workflow.md), including expected placement,
 revision checks, profile choices, admission and WIP queue handling. In the
 alert form default to moving without starting. Use the same entry options for
-preview and submit alongside workflow_change. For auto-start destinations send
-skip_step_prompt alone with no instructions. For an agentless destination omit
-the redundant option to avoid ErrEntryTargetUnavailable. Revalidate the selected
-step on submit and reject a changed launch policy before committing.
+preview and submit alongside workflow_change. Send skip_step_prompt alone with
+no instructions for every destination, including agentless destinations, so a
+later auto-start edit cannot launch an agent. Accept that lone option for a
+sessionless manual destination; only instructions and reset_context require a
+recipient. Revalidate the selected step on submit and preserve idle intent when
+the destination launch policy changes after the dialog opens.
 
 The prompt flag alone cannot guarantee idle entry. Verify both OverlayStep
 for existing sessions and ShouldAutoStartAgent for sessionless moves. In

@@ -475,7 +475,13 @@ export function ChangeWorkflowEntryPreview({
         {t("task:changeWorkflowEntryPreview")}
       </h3>
       {state.showIdleOption && (
-        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+        <label
+          data-testid="change-workflow-skip-step-prompt-row"
+          className={cn(
+            "flex cursor-pointer items-center gap-2 text-sm",
+            isTouchSurface ? "min-h-11" : "min-h-9",
+          )}
+        >
           <Checkbox
             checked={state.skipStepPrompt}
             onCheckedChange={(checked) => state.setSkipStepPrompt(checked === true)}

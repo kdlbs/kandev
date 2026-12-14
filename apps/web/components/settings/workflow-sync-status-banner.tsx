@@ -1,7 +1,7 @@
 "use client";
 
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -109,7 +109,7 @@ function BlockerTaskRow({
 }) {
   const { t } = useTranslation();
   const pending = actions.pendingTaskId === task.id;
-  const busy = actions.pendingTaskId !== null;
+  const busy = actions.pendingTaskId !== null || actions.dialogOpen;
   const failed = actions.errorTaskId === task.id;
   return (
     <li
@@ -136,7 +136,7 @@ function BlockerTaskRow({
           type="button"
           variant="outline"
           size="sm"
-          className="cursor-pointer max-md:min-h-11"
+          className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           disabled={busy}
           onClick={() => actions.onMove(group, task)}
           data-testid={`workflow-sync-blocker-move-${task.id}`}
@@ -147,7 +147,7 @@ function BlockerTaskRow({
           type="button"
           variant="outline"
           size="sm"
-          className="cursor-pointer max-md:min-h-11"
+          className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           disabled={busy}
           onClick={() => actions.onArchive(group, task)}
           data-testid={`workflow-sync-blocker-archive-${task.id}`}
@@ -187,7 +187,7 @@ function BlockerWarning({
             type="button"
             variant="outline"
             size="sm"
-            className="cursor-pointer max-md:min-h-11"
+            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
             onClick={actions.onSyncNow}
             disabled={actions.syncing}
             data-testid={`workflow-sync-blocker-sync-${group.workflow_id}`}
@@ -216,6 +216,7 @@ export type WorkflowSyncBlockerActions = {
   refreshFailed: boolean;
   pendingTaskId: string | null;
   errorTaskId: string | null;
+  dialogOpen: boolean;
 };
 
 /** Hook-owned blocker state; the card binds row clicks to its own dialogs. */
@@ -226,6 +227,7 @@ export type WorkflowSyncBlockerController = {
     options?: { cascade?: boolean },
   ) => Promise<boolean> | void;
   refresh: () => void;
+  loadExecutorType: (taskId: string) => Promise<string | null>;
   refreshing: boolean;
   refreshFailed: boolean;
   pendingTaskId: string | null;
@@ -261,7 +263,7 @@ function BlockerWarnings({
               type="button"
               variant="outline"
               size="sm"
-              className="cursor-pointer max-md:min-h-11"
+              className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
               onClick={actions.onRefresh}
               disabled={actions.refreshing}
               data-testid="workflow-sync-blockers-refresh"
@@ -290,20 +292,37 @@ function BlockerDialogs({
   workspaceId: string;
   moveTarget: WorkflowSyncBlockerTarget | null;
   archiveTarget: WorkflowSyncBlockerTarget | null;
-  setMoveTarget: (target: WorkflowSyncBlockerTarget | null) => void;
-  setArchiveTarget: (target: WorkflowSyncBlockerTarget | null) => void;
+  setMoveTarget: Dispatch<SetStateAction<WorkflowSyncBlockerTarget | null>>;
+  setArchiveTarget: Dispatch<SetStateAction<WorkflowSyncBlockerTarget | null>>;
 }) {
+  const [archiveExecutorType, setArchiveExecutorType] = useState<string | null>(null);
+  const archiveTaskId = archiveTarget?.task.id;
+  useEffect(() => {
+    setArchiveExecutorType(null);
+    if (!archiveTaskId) return;
+    let cancelled = false;
+    controller.loadExecutorType(archiveTaskId).then((executorType) => {
+      if (!cancelled) setArchiveExecutorType(executorType);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [archiveTaskId, controller.loadExecutorType]);
   return (
     <>
       {archiveTarget && (
         <TaskArchiveConfirmDialog
           open
           onOpenChange={(open) => {
-            if (!open) setArchiveTarget(null);
+            if (open) return;
+            setArchiveTarget((current) =>
+              current?.task.id === archiveTarget.task.id ? null : current,
+            );
           }}
           taskTitle={archiveTarget.task.title}
           taskId={archiveTarget.task.id}
           isArchiving={controller.pendingTaskId === archiveTarget.task.id}
+          executorType={archiveExecutorType}
           onConfirm={async ({ cascade }) => {
             await controller.archive(archiveTarget.task.id, archiveTarget.group.workflow_id, {
               cascade,
@@ -315,17 +334,18 @@ function BlockerDialogs({
       <ChangeWorkflowDialog
         open={moveTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setMoveTarget(null);
+          if (open) return;
+          setMoveTarget((current) => (current?.task.id === moveTarget?.task.id ? null : current));
         }}
         taskId={moveTarget?.task.id ?? null}
         workspaceId={workspaceId}
         expectedSourceWorkflowId={moveTarget?.group.workflow_id}
         onStaleSource={() => {
-          setMoveTarget(null);
+          setMoveTarget((current) => (current?.task.id === moveTarget?.task.id ? null : current));
           controller.refresh();
         }}
         onSuccess={() => {
-          setMoveTarget(null);
+          setMoveTarget((current) => (current?.task.id === moveTarget?.task.id ? null : current));
           controller.refresh();
         }}
         defaultSkipStepPrompt
@@ -380,6 +400,7 @@ function WarningsAlert({
           onRefresh: controller.refresh,
           onSyncNow,
           syncing,
+          dialogOpen: moveTarget !== null || archiveTarget !== null,
         }
       : undefined;
   return (

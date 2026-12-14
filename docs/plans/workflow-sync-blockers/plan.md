@@ -111,7 +111,7 @@ Under apps/web/e2e/tests/workflow, implement UI-01 for criteria 1 through 4.
 - `go test ./internal/persistence/storeconformance`: passed.
 - `go run ./cmd/sqlguard ./internal`: passed.
 - Targeted Vitest suites for the status banner, lifetime hook, blocker refresh,
-  change-workflow submit and change-workflow hook: 69 passed.
+  config fencing, change-workflow submit and change-workflow hook: 71 passed.
 - `pnpm run typecheck` and targeted Oxlint: passed.
 - `pnpm e2e:run --host --shards 1 --project chromium tests/workflow/workflow-sync-blockers.spec.ts`:
   passed.

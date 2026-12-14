@@ -13,6 +13,8 @@ function createLifetime(key: unknown, enabled: boolean) {
     refreshing: Symbol(),
     blockerAction: Symbol(),
     configEpoch: 0,
+    mutationEpoch: 0,
+    formInitialized: false,
   };
 }
 

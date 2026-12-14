@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/task/archivecascade"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type workspaceEnvironmentRepository interface {
@@ -266,7 +267,31 @@ func cascadePostCommitError(out *CascadeOutcome, err error) error {
 //     archived, stamping the cascade ID on the released row.
 //  6. Evaluate cleanup once per affected group.
 func (s *HandoffService) ArchiveTaskTree(ctx context.Context, rootID string, cascade bool) (*CascadeOutcome, error) {
-	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil)
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil, nil)
+}
+
+// ArchiveTaskCurrentGuard fences an archive to the task placement observed by
+// the caller. A move or edit after that observation loses the conditional
+// archive instead of archiving the task in a new workflow.
+type ArchiveTaskCurrentGuard struct {
+	TaskID      string
+	WorkspaceID string
+	WorkflowID  string
+	UpdatedAt   time.Time
+}
+
+// ArchiveTaskTreeIfCurrent archives a tree only when its root still matches
+// the supplied workspace, workflow and revision at the archive write.
+func (s *HandoffService) ArchiveTaskTreeIfCurrent(
+	ctx context.Context,
+	rootID string,
+	cascade bool,
+	guard ArchiveTaskCurrentGuard,
+) (*CascadeOutcome, error) {
+	if guard.TaskID != rootID || guard.WorkspaceID == "" || guard.WorkflowID == "" || guard.UpdatedAt.IsZero() {
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil, &guard)
 }
 
 // ArchiveTaskTreeForExternalManagement admits each resolved target at its
@@ -280,7 +305,7 @@ func (s *HandoffService) ArchiveTaskTreeForExternalManagement(
 	if authorize == nil {
 		return nil, ErrExternalTaskLifecycleAdmissionRequired
 	}
-	return s.archiveTaskTree(ctx, rootID, cascade, nil, authorize)
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, authorize, nil)
 }
 
 // ArchiveAutoTask archives a candidate only if the task row and its current
@@ -289,7 +314,7 @@ func (s *HandoffService) ArchiveAutoTask(ctx context.Context, candidate *models.
 	if candidate == nil {
 		return nil, errors.New("auto-archive candidate is required")
 	}
-	return s.archiveTaskTree(ctx, candidate.ID, false, candidate, nil)
+	return s.archiveTaskTree(ctx, candidate.ID, false, candidate, nil, nil)
 }
 
 func (s *HandoffService) validateArchiveRoot(ctx context.Context, rootID string) error {
@@ -309,6 +334,7 @@ func (s *HandoffService) archiveTaskTree(
 	cascade bool,
 	autoArchiveCandidate *models.Task,
 	authorize ExternalTaskLifecycleAuthorizer,
+	guard *ArchiveTaskCurrentGuard,
 ) (*CascadeOutcome, error) {
 	archiveDeadline := archivecascade.ArchiveDeadline(ctx)
 	archiveCtx, cancelArchive := context.WithDeadline(ctx, archiveDeadline)
@@ -380,7 +406,7 @@ func (s *HandoffService) archiveTaskTree(
 	}()
 	cleanupErrors, mutationErr := s.applyArchiveTaskMutations(
 		postArchiveCtx, archiveDeadline, all, cascadeID, autoArchiveCandidate,
-		cleanupOps, out, vacatedStepIDs, expectedWorkspaces,
+		cleanupOps, out, vacatedStepIDs, expectedWorkspaces, guard,
 	)
 	if mutationErr != nil {
 		return out, mutationErr
@@ -441,11 +467,12 @@ func (s *HandoffService) applyArchiveTaskMutations(
 	out *CascadeOutcome,
 	vacatedStepIDs map[string]struct{},
 	expectedWorkspaces map[string]string,
+	guard *ArchiveTaskCurrentGuard,
 ) ([]error, error) {
 	var cleanupErrors []error
 	for i := len(all) - 1; i >= 0; i-- {
 		vacatedStepID, ok, err := s.archiveTaskWithVacatedStep(
-			ctx, all[i], cascadeID, autoArchiveCandidate, expectedWorkspaces,
+			ctx, all[i], cascadeID, autoArchiveCandidate, expectedWorkspaces, guard,
 		)
 		if err != nil {
 			cancelErr := s.cancelCascadeResourceCleanupRange(ctx, all[:i+1], cleanupOps)
@@ -931,7 +958,17 @@ func (s *HandoffService) archiveTaskWithVacatedStep(
 	cascadeID string,
 	autoArchiveCandidate *models.Task,
 	expectedWorkspaces map[string]string,
+	guard *ArchiveTaskCurrentGuard,
 ) (string, bool, error) {
+	if guard != nil && guard.TaskID == taskID {
+		repo, ok := s.tasks.(versionedWorkspaceCascadeArchiveTaskRepository)
+		if !ok {
+			return "", false, errors.New("task repo cannot fence workflow archive identity")
+		}
+		return repo.ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
+			ctx, taskID, cascadeID, guard.WorkspaceID, guard.WorkflowID, guard.UpdatedAt,
+		)
+	}
 	if autoArchiveCandidate != nil {
 		repo, ok := s.tasks.(autoArchiveTaskRepository)
 		if !ok {
