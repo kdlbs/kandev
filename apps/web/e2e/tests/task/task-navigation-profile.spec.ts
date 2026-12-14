@@ -165,6 +165,8 @@ for (const scenario of scenarios) {
         gate.release();
       }
       const heldControl = await measureHeldSelection(testPage, gate, a);
+      expect(heldControl.held).toBeGreaterThan(0);
+      expect(heldControl.hiddenWhileHeld).toBe(true);
       if (scenario.profile) {
         browserSamples.push(...(await readAndResetDeliveryProfile(testPage)));
         backendSamples.push(...(await readBackendDeliveryProfile(testPage, backend)));

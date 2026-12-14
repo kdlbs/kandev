@@ -9,6 +9,7 @@ import { useActiveTaskPRsWithFiles } from "./use-active-task-pr-files";
 import { usePRDiff } from "./use-pr-diff";
 
 const GITHUB_HOST = "github.com";
+const RECOVERED_FILE = "recovered.ts";
 const { requestMock, getWebSocketClientMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
   getWebSocketClientMock: vi.fn(),
@@ -133,6 +134,7 @@ describe("PR file authority in the active-task hook", () => {
 
     act(() => store.getState().setConnectionStatus("connecting"));
     expect(requestMock.mock.calls.length).toBe(1);
+    expect(Object.values(result.current.filesByPRKey)[0]?.[0]?.filename).toBe("first.ts");
 
     act(() => store.getState().setConnectionStatus("connected"));
     await waitFor(() => expect(requestMock.mock.calls.length).toBe(2));
@@ -177,17 +179,49 @@ describe("PR file authority in usePRDiff", () => {
   });
 
   it("recovers on reconnect with the same revision", async () => {
-    requestMock.mockResolvedValue({ files: files("recovered.ts") });
+    requestMock.mockResolvedValue({ files: files(RECOVERED_FILE) });
     const { result } = renderHook(() => usePRDiff("acme", "app", 1, "sync-1", GITHUB_HOST), {
       wrapper,
     });
-    await waitFor(() => expect(result.current.files[0]?.filename).toBe("recovered.ts"));
+    await waitFor(() => expect(result.current.files[0]?.filename).toBe(RECOVERED_FILE));
 
     act(() => store.getState().setConnectionStatus("connecting"));
     expect(requestMock.mock.calls.length).toBe(1);
+    expect(result.current.files[0]?.filename).toBe(RECOVERED_FILE);
 
     act(() => store.getState().setConnectionStatus("connected"));
     await waitFor(() => expect(requestMock.mock.calls.length).toBe(2));
-    await waitFor(() => expect(result.current.files[0]?.filename).toBe("recovered.ts"));
+    await waitFor(() => expect(result.current.files[0]?.filename).toBe(RECOVERED_FILE));
+  });
+});
+
+describe("manual PR refresh generations", () => {
+  it("keeps first retries from two mounted consumers independent", async () => {
+    requestMock.mockResolvedValueOnce({ files: files("initial.ts") });
+    const firstRetry = deferred<{ files: ReturnType<typeof files> }>();
+    const secondRetry = deferred<{ files: ReturnType<typeof files> }>();
+    requestMock.mockReturnValueOnce(firstRetry.promise).mockReturnValueOnce(secondRetry.promise);
+
+    const { result } = renderHook(
+      () => ({
+        first: usePRDiff("acme", "app", 1, "sync-1", "github.com"),
+        second: usePRDiff("acme", "app", 1, "sync-1", "github.com"),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.first.files[0]?.filename).toBe("initial.ts"));
+    expect(requestMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.first.refresh();
+      result.current.second.refresh();
+    });
+    expect(requestMock).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      firstRetry.resolve({ files: files("first-retry.ts") });
+      secondRetry.resolve({ files: files("second-retry.ts") });
+      await Promise.all([firstRetry.promise, secondRetry.promise]);
+    });
   });
 });

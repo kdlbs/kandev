@@ -10,7 +10,11 @@ import {
 } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { getWebSocketClient } from "@/lib/ws/connection";
-import { prFilesFlightScope, requestPRFilesFlight } from "@/lib/ws/pr-files-flight";
+import {
+  prFilesAuthorityScope,
+  prFilesTransportScope,
+  requestPRFilesFlight,
+} from "@/lib/ws/pr-files-flight";
 import { createDebugLogger } from "@/lib/debug/log";
 import type { PRDiffFile } from "@/lib/types/github";
 import { t } from "@/lib/i18n";
@@ -38,6 +42,10 @@ type PRDiffRequest = {
   revision: string | null;
   flightGeneration?: string;
 };
+
+// Deliberate refreshes are independent across every mounted consumer. An
+// instance-local counter would let two first retries collide on "manual:1".
+let manualRefreshSequence = 0;
 
 const INITIAL_STATE: KeyedPRDiffState = {
   identityKey: "",
@@ -126,17 +134,18 @@ export function usePRDiff(
   host = "github.com",
 ) {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
-  const flightScope = useAppStore((s) => prFilesFlightScope(s));
+  const authority = useAppStore((s) => prFilesAuthorityScope(s));
+  const transport = useAppStore((s) => prFilesTransportScope(s));
+  const flightScope = `${authority}\u0000${transport}`;
   const connected = useAppStore((s) => s.connection.status === "connected");
   const [state, setState] = useState<KeyedPRDiffState>(INITIAL_STATE);
   const hasParams = !!workspaceId && !!owner && !!repo && !!prNumber;
   const identityKey = hasParams
-    ? `${flightScope}/${workspaceId}/${host}/${owner}/${repo}/${prNumber}`
+    ? `${authority}/${workspaceId}/${host}/${owner}/${repo}/${prNumber}`
     : "";
-  const requestKey = hasParams ? `${identityKey}/${refreshKey ?? ""}` : "";
+  const requestKey = hasParams ? `${identityKey}/${refreshKey ?? ""}/${transport}` : "";
   const requestKeyRef = useRef<string>("");
   const requestIdRef = useRef(0);
-  const manualRefreshRef = useRef(0);
   const latestRevisionRef = useRef<string | null>(refreshKey ?? null);
   const latestScopeRef = useRef(flightScope);
   latestRevisionRef.current = refreshKey ?? null;
@@ -145,7 +154,7 @@ export function usePRDiff(
   const refresh = useCallback(() => {
     if (!connected || !workspaceId || !owner || !repo || !prNumber) return;
     const requestId = ++requestIdRef.current;
-    manualRefreshRef.current += 1;
+    const refreshGeneration = ++manualRefreshSequence;
     void fetchPRFiles(
       {
         workspaceId,
@@ -155,7 +164,7 @@ export function usePRDiff(
         identityKey,
         host,
         revision: latestRevisionRef.current,
-        flightGeneration: `manual:${manualRefreshRef.current}`,
+        flightGeneration: `manual:${refreshGeneration}`,
       },
       (next) => {
         if (requestId !== requestIdRef.current) return;

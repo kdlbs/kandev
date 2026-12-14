@@ -25,7 +25,7 @@ const flightsByClient = new WeakMap<WebSocketClient, Map<string, Flight>>();
  * generation. A request without an expected host is a distinct scope: the host
  * constraint is never dropped to make two identities match.
  */
-export function prFilesFlightScope(state: AppState): string {
+export function prFilesAuthorityScope(state: AppState): string {
   const auth = state.auth as AppState["auth"] | undefined;
   return JSON.stringify([
     getBackendConfig().apiBaseUrl,
@@ -34,9 +34,15 @@ export function prFilesFlightScope(state: AppState): string {
     auth?.user?.id ?? null,
     state.workspaces?.activeId ?? null,
     state.workspaceContextGeneration ?? null,
-    state.connection?.status ?? null,
-    state.connection?.generation ?? null,
   ]);
+}
+
+export function prFilesTransportScope(state: AppState): string {
+  return JSON.stringify([state.connection?.status ?? null, state.connection?.generation ?? null]);
+}
+
+export function prFilesFlightScope(state: AppState): string {
+  return `${prFilesAuthorityScope(state)}\u0000${prFilesTransportScope(state)}`;
 }
 
 function requestIdentity(scope: string, request: PRFilesFlightRequest): string {

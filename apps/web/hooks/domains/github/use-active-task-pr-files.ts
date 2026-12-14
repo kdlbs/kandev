@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useWebSocketClient } from "@/lib/ws/connection";
-import { prFilesFlightScope, requestPRFilesFlight } from "@/lib/ws/pr-files-flight";
+import {
+  prFilesAuthorityScope,
+  prFilesTransportScope,
+  requestPRFilesFlight,
+} from "@/lib/ws/pr-files-flight";
 import type { PRDiffFile, TaskPR } from "@/lib/types/github";
 
 type PRFilesByKey = Record<string, PRDiffFile[]>;
@@ -110,7 +114,9 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
 } {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
-  const flightScope = useAppStore((s) => prFilesFlightScope(s));
+  const authority = useAppStore((s) => prFilesAuthorityScope(s));
+  const transport = useAppStore((s) => prFilesTransportScope(s));
+  const flightScope = `${authority}\u0000${transport}`;
   const connected = useAppStore((s) => s.connection.status === "connected");
   const client = useWebSocketClient();
   const taskPRs = useAppStore((s) => {
@@ -121,7 +127,7 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
   const prs = scopedPRs ?? taskPRs;
 
   const [fileCache, setFileCache] = useState<ScopedPRFiles>({
-    authority: flightScope,
+    authority,
     workspaceId,
     taskId: activeTaskId,
     files: EMPTY_FILES,
@@ -149,7 +155,7 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
     setFileCache,
     inFlightRef,
     fetchedRef,
-    authority: flightScope,
+    authority,
     workspaceId,
     taskId: activeTaskId,
     desiredIdentities,
@@ -160,6 +166,7 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
     client,
     workspaceId,
     taskId: activeTaskId,
+    authority,
     flightScope,
     prs,
     inFlightRef,
@@ -171,7 +178,7 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
 
   const filesByPRKey = useProjectedPRFiles(
     fileCache,
-    { authority: flightScope, workspaceId, taskId: activeTaskId },
+    { authority, workspaceId, taskId: activeTaskId },
     prs,
   );
 
@@ -201,6 +208,7 @@ type PRFileFetchOptions = {
   client: ReturnType<typeof useWebSocketClient>;
   workspaceId: string | null;
   taskId: string | null;
+  authority: string;
   flightScope: string;
   prs: TaskPR[];
   inFlightRef: { current: Set<string> };
@@ -214,6 +222,7 @@ function usePRFileFetch({
   client,
   workspaceId,
   taskId,
+  authority,
   flightScope,
   prs,
   inFlightRef,
@@ -229,7 +238,7 @@ function usePRFileFetch({
       const trackingKey = prTrackingKey(flightScope, workspaceId, taskId, key);
       if (fetchedRef.current.has(trackingKey) || inFlightRef.current.has(trackingKey)) continue;
       inFlightRef.current.add(trackingKey);
-      const scope = { authority: flightScope, workspaceId, taskId };
+      const scope = { authority, workspaceId, taskId };
       void requestPRFilesFlight(client, flightScope, {
         workspaceId,
         expectedHost: pr.github_host,
@@ -256,6 +265,7 @@ function usePRFileFetch({
     // handlers use functional setState so they're safe to land after the
     // effect re-runs.
   }, [
+    authority,
     client,
     connected,
     fetchedRef,
