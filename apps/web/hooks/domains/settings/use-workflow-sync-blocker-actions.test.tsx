@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
 import { useWorkflowSync } from "./use-workflow-sync";
 import { config, Providers, transport } from "./workflow-sync.lifetime.test-helpers";
 
@@ -127,6 +128,30 @@ describe("workflow sync blocker refresh recovery", () => {
 });
 
 describe("workflow sync blocker archive payload", () => {
+  it("refreshes when the archive placement guard loses", async () => {
+    const hook = await mount();
+    const archive = wire.hold("POST", `${TASK_URL}/archive`);
+    const refresh = wire.hold("GET");
+    let outcome!: Promise<boolean>;
+    act(() => {
+      outcome = hook.result.current.archiveBlocker(TASK_ID, "wf-old");
+    });
+    act(() => archive.reject(new ApiError("task changed", 409, { code: "task_version_conflict" })));
+    await waitFor(() =>
+      expect(
+        wire.requests.some(
+          (request) =>
+            request.method === "GET" && request.path.startsWith("/api/v1/workflow-sync/config"),
+        ),
+      ).toBe(true),
+    );
+    await act(async () => {
+      refresh.resolve(config("A"));
+      expect(await outcome).toBe(false);
+    });
+    expect(screen.getByText(/This task changed/)).toBeTruthy();
+  });
+
   it("passes the confirmed cascade choice to the archive request", async () => {
     const hook = await mount();
     await act(async () => {

@@ -14,6 +14,7 @@ import {
   forceWorkflowSync,
 } from "@/lib/api/domains/workflow-sync-api";
 import { archiveTask, fetchTask } from "@/lib/api/domains/kanban-api";
+import { ApiError } from "@/lib/api/client";
 import type {
   WorkflowSyncConfig,
   WorkflowSyncProvider,
@@ -484,6 +485,46 @@ type BlockerActionDeps = {
   setBlockerErrorTaskId: (value: string | null) => void;
 };
 
+type RefreshedToastDeps = {
+  refreshConfig: () => Promise<boolean>;
+  toast: ReturnType<typeof useToast>["toast"];
+  description: string;
+};
+
+async function refreshAfterStaleArchive({
+  refreshConfig,
+  toast,
+  description,
+}: RefreshedToastDeps): Promise<false> {
+  const refreshed = await refreshConfig();
+  if (refreshed) toast({ description, variant: "default" });
+  return false;
+}
+
+type BlockerArchiveErrorDeps = RefreshedToastDeps & {
+  error: unknown;
+  taskId: string;
+  setBlockerErrorTaskId: (value: string | null) => void;
+  failureDescription: string;
+};
+
+async function handleBlockerArchiveError({
+  error,
+  taskId,
+  refreshConfig,
+  toast,
+  setBlockerErrorTaskId,
+  description,
+  failureDescription,
+}: BlockerArchiveErrorDeps): Promise<false> {
+  if (error instanceof ApiError && error.status === 409) {
+    return refreshAfterStaleArchive({ refreshConfig, toast, description });
+  }
+  setBlockerErrorTaskId(taskId);
+  toast({ description: failureDescription, variant: "error" });
+  return false;
+}
+
 // useWorkflowSyncBlockerActions owns the resolution actions shown beside a
 // retained-workflow warning. Reads and results are fenced by the settings
 // lifetime: a response from a retired workspace can never publish a config,
@@ -540,9 +581,11 @@ function useWorkflowSyncBlockerActions({
           task.workflow_id !== workflowId ||
           task.archived_at
         ) {
-          toast({ description: t("workflows:blockerChanged"), variant: "default" });
-          await refreshConfig();
-          return false;
+          return refreshAfterStaleArchive({
+            refreshConfig,
+            toast,
+            description: t("workflows:blockerChanged"),
+          });
         }
         await archiveTask(taskId, {
           ...options,
@@ -553,11 +596,17 @@ function useWorkflowSyncBlockerActions({
         toast({ description: t("workflows:blockerArchived"), variant: "success" });
         await refreshConfig();
         return true;
-      } catch {
+      } catch (error) {
         if (!lifetime.active) return false;
-        setBlockerErrorTaskId(taskId);
-        toast({ description: t("workflows:blockerArchiveFailed"), variant: "error" });
-        return false;
+        return handleBlockerArchiveError({
+          error,
+          taskId,
+          refreshConfig,
+          toast,
+          setBlockerErrorTaskId,
+          description: t("workflows:blockerChanged"),
+          failureDescription: t("workflows:blockerArchiveFailed"),
+        });
       } finally {
         actionInFlight.current = false;
         if (lifetime.active && lifetime.blockerAction === ticket) setPendingBlockerTaskId(null);
