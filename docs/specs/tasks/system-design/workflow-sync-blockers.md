@@ -51,6 +51,22 @@ confirmation. Refresh config on success or stale state, preserving dirty
 source drafts. If refresh fails after success, offer reload without resubmitting.
 Show Sync now for an empty group. Only the normal sync removes a workflow.
 
+### Conditional archive
+
+Settings sends both `expected_workflow_id` and `expected_updated_at` on
+`POST /api/v1/tasks/{id}/archive`. Preserve the timestamp returned by the
+task read at RFC3339Nano precision. A missing partner, empty value or invalid
+timestamp returns 400. Omitting both keeps ordinary archive behavior. A host
+without the guarded handoff service returns 503 for conditional requests.
+
+Check the root under the cascade lock, then condition the root write on the
+authorized workspace, expected workflow, timestamp and active state. A stale
+root returns 409 with `task_version_conflict`. Refresh the list without
+archiving children or canceling their sessions. For `cascade=true` the
+guarded root commits first. Its stored cascade ID identifies retries without
+a preliminary metadata write that would change the expected timestamp.
+Descendants retain deepest-first processing. Successful requests return 200.
+
 ## One-shot entry (criterion 3)
 
 Reuse [Change workflow](change-workflow.md), including expected placement,

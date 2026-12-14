@@ -129,6 +129,20 @@ the following command passed all 20 runs from `apps/backend`:
 go test -trimpath -tags fts5 ./internal/backendapp -run '^TestOrgSecretPostgresSingleConnectionCancellationReleasesTransaction$' -count=20 -v
 ```
 
+### Archive review follow-up
+
+With `KANDEV_TEST_POSTGRES_DSN` pointing to PostgreSQL 16, the following
+command passed from `apps/backend`, including both SQLite and PostgreSQL
+guard tests. A concurrent root move left the entire tree active.
+
+```bash
+go test -trimpath -tags fts5 ./internal/task/handlers ./internal/task/service -run 'Archive|Cascade' -count=1 -v
+```
+
+`bash scripts/pr-state.test.sh` passed. The compact snapshot for PR #5883
+exposed the [review blocker](https://github.com/kdlbs/kandev/pull/5883#issuecomment-7711935567)
+even though the review thread list was empty.
+
 ## Risks
 
 Preserve warning indexes when combining sources. Never launch deferred work

@@ -75,6 +75,9 @@ launch. Existing office, queue-promotion and ordinary move cases still pass.
 Verification: `go build ./...` passed; `go test ./internal/task/service`
 passed; `go test ./internal/orchestrator -run
 'TestIdleWorkflowChange|TestOfficeAutoStart|TestQueuePromotionExistingSession'`
-passed; desktop and mobile blocker E2E flows passed. Full `make -C apps/backend
-test` did not complete in this environment because the Go build cache lacked
-imported packages; CI runs the full suite.
+passed; desktop and mobile blocker E2E flows passed.
+
+The local full backend run stopped because the build cache lacked imported
+packages. The [backend CI gate](https://github.com/kdlbs/kandev/actions/runs/49378013780/job/151989935366)
+passed for implementation commit `444168cc3f5e`. Subsequent changes require
+fresh CI results.

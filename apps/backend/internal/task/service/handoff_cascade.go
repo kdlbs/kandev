@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -317,15 +318,35 @@ func (s *HandoffService) ArchiveAutoTask(ctx context.Context, candidate *models.
 	return s.archiveTaskTree(ctx, candidate.ID, false, candidate, nil, nil)
 }
 
-func (s *HandoffService) validateArchiveRoot(ctx context.Context, rootID string) error {
+func (s *HandoffService) acquireArchiveRoot(ctx context.Context, rootID string, guard *ArchiveTaskCurrentGuard) (func(), error) {
+	if err := s.authorizeTask(ctx, rootID); err != nil {
+		return nil, err
+	}
+	if rootID == "" {
+		return nil, errors.New("rootID is required")
+	}
+	if s.tasks == nil {
+		return nil, errors.New("task repo not configured")
+	}
+	unlock, err := s.lockArchiveCascade(ctx, rootID)
+	if err != nil {
+		return nil, err
+	}
 	root, err := s.tasks.GetTask(ctx, rootID)
 	if err != nil {
-		return err
+		unlock()
+		return nil, err
 	}
 	if root == nil {
-		return taskrepo.ErrTaskNotFound
+		unlock()
+		return nil, taskrepo.ErrTaskNotFound
 	}
-	return nil
+	if guard != nil && (root.ArchivedAt != nil || root.WorkspaceID != guard.WorkspaceID ||
+		root.WorkflowID != guard.WorkflowID || !root.UpdatedAt.Equal(guard.UpdatedAt)) {
+		unlock()
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
+	return unlock, nil
 }
 
 func (s *HandoffService) archiveTaskTree(
@@ -339,20 +360,7 @@ func (s *HandoffService) archiveTaskTree(
 	archiveDeadline := archivecascade.ArchiveDeadline(ctx)
 	archiveCtx, cancelArchive := context.WithDeadline(ctx, archiveDeadline)
 	defer cancelArchive()
-	if err := s.authorizeTask(archiveCtx, rootID); err != nil {
-		return nil, err
-	}
-	if rootID == "" {
-		return nil, errors.New("rootID is required")
-	}
-	if s.tasks == nil {
-		return nil, errors.New("task repo not configured")
-	}
-	// Validate the root before CAS can turn an unknown ID into a no-op.
-	if err := s.validateArchiveRoot(archiveCtx, rootID); err != nil {
-		return nil, err
-	}
-	unlockCascade, err := s.lockArchiveCascade(archiveCtx, rootID)
+	unlockCascade, err := s.acquireArchiveRoot(archiveCtx, rootID, guard)
 	if err != nil {
 		return nil, err
 	}
@@ -371,35 +379,20 @@ func (s *HandoffService) archiveTaskTree(
 	// snapshot, using the same ownership handoff as delete cascades.
 	transferCompensationCtx, cancelTransferCompensation := archivecascade.ContinuationContextUntil(ctx, archiveDeadline)
 	defer cancelTransferCompensation()
-	ownershipTransfers, err := s.transferSharedWorkspaceEnvironmentOwnership(
-		archiveCtx, transferCompensationCtx, all, true)
+	ownershipTransfers, cleanupOps, err := s.prepareArchiveMutations(
+		archiveCtx, transferCompensationCtx, archiveDeadline, all, cascadeID, cascade && guard == nil)
 	if err != nil {
 		return out, err
 	}
-	cleanupOps, err := s.prepareCascadeResourceCleanupWithCompensation(
-		archiveCtx, transferCompensationCtx, archiveDeadline, all, cascadeID,
-		models.TaskResourceCleanupTriggerCascadeArchive, false)
-	if err != nil {
-		return out, s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(
-			transferCompensationCtx, ownershipTransfers, err)
-	}
-	if cascade {
-		s.rememberPartialArchiveCascade(rootID, cascadeID)
-		if err := s.persistPartialArchiveCascadeMarker(archiveCtx, rootID, cascadeID); err != nil {
-			s.forgetPartialArchiveCascade(rootID)
-			return out, err
-		}
-	}
-	archiveContinuationCtx, cancelArchiveContinuation := archivecascade.ContinuationContextUntil(ctx, archiveDeadline)
+	postArchiveCtx, cancelArchiveContinuation := archivecascade.ContinuationContextUntil(ctx, archiveDeadline)
 	defer cancelArchiveContinuation()
-	postArchiveCtx := archiveContinuationCtx
 
 	// Capture active session repositories before cancellation and archive
 	// mutation. Snapshot failures are best effort, matching the legacy path.
 	s.captureArchiveSnapshots(postArchiveCtx, all)
-	s.cancelArchiveRunsForCandidate(postArchiveCtx, all, autoArchiveCandidate)
-	// Archive deepest first so parent_id pointers stay valid through the walk;
-	// not strictly required by the schema, but keeps the audit log readable.
+	if guard == nil {
+		s.cancelArchiveRunsForCandidate(postArchiveCtx, all, autoArchiveCandidate)
+	}
 	vacatedStepIDs := make(map[string]struct{})
 	defer func() {
 		s.pullTasksForVacatedSteps(postArchiveCtx, archiveDeadline, vacatedStepIDs)
@@ -409,6 +402,12 @@ func (s *HandoffService) archiveTaskTree(
 		cleanupOps, out, vacatedStepIDs, expectedWorkspaces, guard,
 	)
 	if mutationErr != nil {
+		if guard != nil && len(out.ArchivedTaskIDs) == 0 {
+			return out, s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(transferCompensationCtx, ownershipTransfers, mutationErr)
+		}
+		if guard != nil {
+			return out, cascadePostCommitError(out, mutationErr)
+		}
 		return out, mutationErr
 	}
 	cleanupErrors, finishErr := s.finishArchiveTaskTree(
@@ -420,6 +419,31 @@ func (s *HandoffService) archiveTaskTree(
 		return out, finishErr
 	}
 	return out, cascadePostCommitError(out, errors.Join(cleanupErrors...))
+}
+
+// Guarded cascades commit the root first. Its cascade ID provides retry
+// provenance without a metadata write that would change the guarded version.
+func (s *HandoffService) prepareArchiveMutations(
+	ctx, compensationCtx context.Context, deadline time.Time, ids []string, cascadeID string, needsMarker bool,
+) ([]workspaceEnvironmentOwnershipTransfer, map[string]string, error) {
+	transfers, err := s.transferSharedWorkspaceEnvironmentOwnership(ctx, compensationCtx, ids, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	ops, err := s.prepareCascadeResourceCleanupWithCompensation(
+		ctx, compensationCtx, deadline, ids, cascadeID, models.TaskResourceCleanupTriggerCascadeArchive, false)
+	if err == nil && needsMarker {
+		rootID := ids[0]
+		s.rememberPartialArchiveCascade(rootID, cascadeID)
+		if err = s.persistPartialArchiveCascadeMarker(ctx, rootID, cascadeID); err != nil {
+			s.forgetPartialArchiveCascade(rootID)
+			err = errors.Join(err, s.cancelCascadeResourceCleanupRange(compensationCtx, ids, ops))
+		}
+	}
+	if err != nil {
+		return nil, nil, s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(compensationCtx, transfers, err)
+	}
+	return transfers, ops, nil
 }
 
 func (s *HandoffService) finishArchiveTaskTree(
@@ -469,6 +493,11 @@ func (s *HandoffService) applyArchiveTaskMutations(
 	expectedWorkspaces map[string]string,
 	guard *ArchiveTaskCurrentGuard,
 ) ([]error, error) {
+	// The loop walks backwards. Fence the root before changing descendants,
+	// then keep the usual deepest-first order for the remaining tasks.
+	if guard != nil && len(all) > 1 {
+		all = slices.Concat(all[1:], all[:1])
+	}
 	var cleanupErrors []error
 	for i := len(all) - 1; i >= 0; i-- {
 		vacatedStepID, ok, err := s.archiveTaskWithVacatedStep(
@@ -481,7 +510,7 @@ func (s *HandoffService) applyArchiveTaskMutations(
 		if ok {
 			out.ArchivedTaskIDs = append(out.ArchivedTaskIDs, all[i])
 			recordVacatedStep(vacatedStepIDs, vacatedStepID)
-			if autoArchiveCandidate != nil {
+			if autoArchiveCandidate != nil || guard != nil {
 				s.cancelActiveRuns(ctx, []string{all[i]}, models.SessionArchiveTreeCancelReason)
 			}
 			cleanupErrors = appendTaskCleanupError(
@@ -965,9 +994,13 @@ func (s *HandoffService) archiveTaskWithVacatedStep(
 		if !ok {
 			return "", false, errors.New("task repo cannot fence workflow archive identity")
 		}
-		return repo.ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
+		step, changed, err := repo.ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
 			ctx, taskID, cascadeID, guard.WorkspaceID, guard.WorkflowID, guard.UpdatedAt,
 		)
+		if err == nil && !changed {
+			err = repoerrors.ErrTaskVersionConflict
+		}
+		return step, changed, err
 	}
 	if autoArchiveCandidate != nil {
 		repo, ok := s.tasks.(autoArchiveTaskRepository)

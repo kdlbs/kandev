@@ -130,3 +130,20 @@ Verification results: targeted Vitest 71 passed; `pnpm run lint` passed;
 `python3 scripts/list-docs.py validate` passed;
 `python3 scripts/lint-spec-files.py --all` passed; `git diff --check` passed;
 Chromium and mobile-chrome E2E specs passed.
+
+### Archive guard follow-up
+
+`TestHTTPArchiveGuardSQLite` and `TestHTTPArchiveGuardPostgres` exercise the
+HTTP handler and service against real databases. They cover incomplete and
+malformed guards (400), changed workflows and timestamps (409 with
+`task_version_conflict`), a missing handoff service (503), and matching
+RFC3339Nano timestamps with and without descendants (200). A move or edit
+injected immediately before the conditional write leaves the task active.
+The move case also verifies that the child remains active.
+
+With `KANDEV_TEST_POSTGRES_DSN` set for PostgreSQL 16, both database
+variants passed as part of the following command from `apps/backend`.
+
+```bash
+go test -trimpath -tags fts5 ./internal/task/handlers ./internal/task/service -run 'Archive|Cascade' -count=1 -v
+```
