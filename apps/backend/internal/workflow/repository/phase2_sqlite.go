@@ -1159,7 +1159,7 @@ func (r *Repository) recordStepDecisionTx(ctx context.Context, d *models.Workflo
 		lockIdentity = strings.Join([]string{d.DeciderID, d.Role}, "|")
 	}
 	if dialect.IsPostgres(r.db.DriverName()) {
-		lockKey := strings.Join([]string{decisionLockNamespace, d.TaskID, d.StepID, lockIdentity}, "|")
+		lockKey := strings.Join([]string{decisionLockNamespace, d.TaskID, lockIdentity}, "|")
 		if _, err := tx.ExecContext(ctx, r.db.Rebind("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"), lockKey); err != nil {
 			return fmt.Errorf("lock active decision identity: %w", err)
 		}
@@ -1188,9 +1188,9 @@ func (r *Repository) recordStepDecisionTx(ctx context.Context, d *models.Workflo
 		if _, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE workflow_step_decisions
 			SET superseded_at = ?
-			WHERE task_id = ? AND step_id = ? AND decider_id = ? AND role = ?
+			WHERE task_id = ? AND decider_id = ? AND role = ?
 			  AND superseded_at IS NULL
-		`), d.DecidedAt, d.TaskID, d.StepID, d.DeciderID, d.Role); err != nil {
+		`), d.DecidedAt, d.TaskID, d.DeciderID, d.Role); err != nil {
 			return fmt.Errorf("supersede prior decisions: %w", err)
 		}
 	} else {
