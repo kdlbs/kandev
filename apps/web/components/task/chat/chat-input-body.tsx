@@ -13,6 +13,7 @@ import { ChatInputFocusHint } from "./chat-input-focus-hint";
 import { ComposerPromptSuggestionHint } from "./composer-prompt-suggestion-hint";
 import { ResizeHandle } from "./resize-handle";
 import { ChatInputToolbar } from "./chat-input-toolbar";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { ContextZone } from "./context-items/context-zone";
 import { Button } from "@kandev/ui/button";
 import type { ContextItem } from "@/lib/types/context";
@@ -62,7 +63,7 @@ export type ChatInputEditorAreaProps = {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   showRequestChangesTooltip: boolean;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   hideAgentControls?: boolean;
   hidePlanMode?: boolean;
   isAgentBusy: boolean;
@@ -373,7 +374,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
         isUtilityConfigured={p.isUtilityConfigured}
         onAttachFiles={handleAttachFiles}
         hideSessionsDropdown={p.hideSessionsDropdown}
-        minimalToolbar={p.minimalToolbar}
+        toolbarVariant={p.toolbarVariant}
         hideAgentControls={p.hideAgentControls}
         hidePlanMode={p.hidePlanMode}
       />
