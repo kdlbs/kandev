@@ -96,6 +96,7 @@ produce no durable hint (.1–.8, .12–.17).
 
 ```bash
 make -C apps/backend build
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run lib/ws/handlers/empty-turn hooks/processed-message-filtering hooks/use-processed-messages)
 (cd apps/web && pnpm run i18n:check)
 (cd apps/web && pnpm run typecheck)
@@ -153,5 +154,8 @@ Completed.
   under their own prompts, survive a client reconnect without reload, and are
   restored under the right prompts after reload. A distinct follow-up reply is
   asserted, and the slash hint remains covered.
+- E2E waits on session turn completion before asserting notices and verifies
+  the persisted `empty`/`content_filtered` outcomes in the backend turn
+  snapshot after reload.
 - `pnpm run lint`, `pnpm run typecheck`, `pnpm run i18n:check` and the focused
   Vitest suites pass.

@@ -1,6 +1,13 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
-import { expectOutcomeUnderPrompt, installReconnectableWebSocket } from "./empty-turn-helpers";
+import {
+  expectOutcomeUnderPrompt,
+  expectOutcomesInSnapshot,
+  installReconnectableWebSocket,
+  primaryTaskSessionId,
+  waitForSessionTurnCompletion,
+  watchTurnCompletion,
+} from "./empty-turn-helpers";
 
 const HINT = /without the leading slash/i;
 const MOCK_OUTPUT = "This is a simple mock response for e2e testing.";
@@ -51,6 +58,7 @@ test.describe("Empty-turn notice", () => {
     seedData,
   }) => {
     const reconnectable = await installReconnectableWebSocket(testPage);
+    const ws = watchTurnCompletion(testPage);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Empty Turn Durable Outcomes",
@@ -62,19 +70,24 @@ test.describe("Empty-turn notice", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
+    const sessionId = await primaryTaskSessionId(apiClient, task.id);
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await expect(session.chat).toContainText(MOCK_OUTPUT, { timeout: 30_000 });
     await session.waitForChatIdle();
 
+    const emptyCompleted = waitForSessionTurnCompletion(ws, sessionId);
     await session.sendMessage("e2e:empty-turn");
-    await expect(session.chat).toContainText(NEUTRAL, { timeout: 30_000 });
+    await emptyCompleted;
+    await expect(session.chat).toContainText(NEUTRAL);
     await session.waitForChatIdle();
     await expectOutcomeUnderPrompt(session, "e2e:empty-turn", NEUTRAL);
 
+    const filteredCompleted = waitForSessionTurnCompletion(ws, sessionId);
     await session.sendMessage("e2e:content-filter");
-    await expect(session.chat).toContainText(FILTERED, { timeout: 30_000 });
+    await filteredCompleted;
+    await expect(session.chat).toContainText(FILTERED);
     await session.waitForChatIdle();
     await expectOutcomeUnderPrompt(session, "e2e:content-filter", FILTERED);
 
@@ -84,15 +97,19 @@ test.describe("Empty-turn notice", () => {
     await expectOutcomeUnderPrompt(session, "e2e:empty-turn", NEUTRAL);
     await expectOutcomeUnderPrompt(session, "e2e:content-filter", FILTERED);
 
+    const followUpCompleted = waitForSessionTurnCompletion(ws, sessionId);
     await session.sendMessage(FOLLOW_UP_PROMPT);
-    await expect(session.chat.getByText(FOLLOW_UP_REPLY, { exact: true })).toHaveCount(1, {
-      timeout: 30_000,
-    });
+    await followUpCompleted;
+    await expect(session.chat.getByText(FOLLOW_UP_REPLY, { exact: true })).toHaveCount(1);
     await session.waitForChatIdle();
 
     await testPage.reload();
     await session.waitForLoad();
     await expect(session.chat).toContainText("e2e:empty-turn", { timeout: 30_000 });
+    await expectOutcomesInSnapshot(apiClient, sessionId, [
+      { prompt: "e2e:empty-turn", outcome: "empty" },
+      { prompt: "e2e:content-filter", outcome: "content_filtered" },
+    ]);
     await expectOutcomeUnderPrompt(session, "e2e:empty-turn", NEUTRAL);
     await expectOutcomeUnderPrompt(session, "e2e:content-filter", FILTERED);
     await expect(session.chat).not.toContainText(HINT);

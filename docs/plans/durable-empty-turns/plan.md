@@ -144,9 +144,9 @@ Implemented.
   `TestCompleteTurnWithOutcome*`, and `TestReplyOutcomeReceipt`. Frontend
   coverage: durable outcome notice tests, live/restored row projection and
   stale-row reconciliation tests, no-churn array reuse, filtering exclusions,
-  i18n check, lint and typecheck. `make -C apps/backend build`, `go build
-  ./...`, the touched Go package tests, `pnpm run lint`, `pnpm run typecheck`
-  and `pnpm run i18n:check` pass.
+  i18n check, lint and typecheck. `make -C apps/backend build`,
+  `make -C apps/backend test`, `go build ./...`, the touched Go package tests,
+  `pnpm run lint`, `pnpm run typecheck` and `pnpm run i18n:check` pass.
 
 ## Risks
 

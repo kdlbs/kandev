@@ -2,6 +2,8 @@ import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type { StoreApi } from "zustand";
 import type { AppState } from "../../../lib/state/store";
 import type { SessionPage } from "../../pages/session-page";
+import type { ApiClient } from "../../helpers/api-client";
+import { watchWs, type WsFrame, type WsWatcher } from "../../helpers/causal-waits";
 
 type ConnectionStatusWindow = Window & {
   __KANDEV_E2E_STORE__: StoreApi<AppState>;
@@ -75,4 +77,45 @@ export async function expectOutcomeUnderPrompt(
       .filter((entry) => entry.turnId === turnId && entry.text.includes(prompt)),
     `prompt ${prompt} was rendered again before its outcome`,
   ).toHaveLength(0);
+}
+
+/** Arms `watchWs` before navigation for a session-scoped completion wait. */
+export function watchTurnCompletion(page: Page): WsWatcher {
+  return watchWs(page);
+}
+
+/** Waits for the next completion on this exact session; arm before sending. */
+export function waitForSessionTurnCompletion(ws: WsWatcher, sessionId: string): Promise<WsFrame> {
+  return ws.waitForEvent("session.turn.completed", {
+    where: (payload) => payload.session_id === sessionId,
+  });
+}
+
+/** Resolves the task's primary session ID through the API. */
+export async function primaryTaskSessionId(apiClient: ApiClient, taskId: string): Promise<string> {
+  const { sessions } = await apiClient.listTaskSessions(taskId);
+  const session = sessions.find((candidate) => candidate.is_primary) ?? sessions[0];
+  expect(session, `task ${taskId} has no session`).toBeDefined();
+  return session.id;
+}
+
+/** Asserts durable reply outcomes in the backend snapshot for prompt turns. */
+export async function expectOutcomesInSnapshot(
+  apiClient: ApiClient,
+  sessionId: string,
+  expected: Array<{ prompt: string; outcome: string }>,
+): Promise<void> {
+  const [{ messages }, { turns }] = await Promise.all([
+    apiClient.listSessionMessages(sessionId),
+    apiClient.listSessionTurns(sessionId),
+  ]);
+  const turnsById = new Map(turns.map((turn) => [turn.id, turn]));
+  for (const { prompt, outcome } of expected) {
+    const promptMessage = messages.find(
+      (message) => message.author_type === "user" && message.content.includes(prompt),
+    );
+    expect(promptMessage?.turn_id, `prompt ${prompt} is missing its turn id`).toBeTruthy();
+    const turn = turnsById.get(promptMessage!.turn_id!);
+    expect(turn?.metadata?.reply_outcome, `reply_outcome for prompt ${prompt}`).toBe(outcome);
+  }
 }

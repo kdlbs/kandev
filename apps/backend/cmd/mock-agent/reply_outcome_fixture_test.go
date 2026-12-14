@@ -31,6 +31,10 @@ func TestContentFilterFixturePrompt(t *testing.T) {
 	if !isContentFilterFixturePrompt("/e2e:content-filter") {
 		t.Fatal("slash content-filter fixture was not recognized")
 	}
+	wrapped := "<kandev-system>\nTask context\n</kandev-system>\ne2e:content-filter"
+	if !isContentFilterFixturePrompt(stripKandevSystem(wrapped)) {
+		t.Fatal("wrapped content-filter fixture was not recognized after system-context stripping")
+	}
 	if isContentFilterFixturePrompt("e2e:empty-turn") {
 		t.Fatal("empty-turn fixture was mistaken for a content filter")
 	}

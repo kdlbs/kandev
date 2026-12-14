@@ -112,4 +112,7 @@ Completed.
   metadata patch, and pass against a local PostgreSQL container.
 - Coverage: `TestReplyDisposition`, ACP v2 turn tests, Codex App Server
   disposition tests, lifecycle payload/generation tests,
-  `TestCompleteTurnWithOutcome*`, and `TestReplyOutcomeReceipt` pass.
+  `TestCompleteTurnWithOutcome*`, `TestReplyOutcomeReceipt`, and the mock
+  content-filter fixture tests pass.
+- Verification: `make -C apps/backend test` passed, and `git diff --check`
+  passed.

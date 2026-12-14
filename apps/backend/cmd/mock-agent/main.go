@@ -646,7 +646,7 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	}
 	go a.emitPromptSuggestionAfterResponse(req.SessionId, prompt)
 	response := acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: mockPromptUsage(prompt)}
-	if isContentFilterFixturePrompt(prompt) {
+	if isContentFilterFixturePrompt(stripKandevSystem(prompt)) {
 		// Mock-only structured evidence: no production ACP wire field is
 		// established, so the shared classifier consumes only this explicit
 		// fixture marker.
