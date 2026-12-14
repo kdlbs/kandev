@@ -190,8 +190,42 @@ func (h *TaskHandlers) externalWorkspaceOperations(
 	if err := h.appendExternalProfileOperations(c, binding, workspaceID, &operations); err != nil {
 		return apiv1.WorkspaceOperations{}, err
 	}
+	if err := h.appendExternalMCPOperations(c, binding, workspaceID, &operations); err != nil {
+		return apiv1.WorkspaceOperations{}, err
+	}
 	operations.Write = uniqueSortedStrings(operations.Write)
 	return operations, nil
+}
+
+func (h *TaskHandlers) appendExternalMCPOperations(
+	c *gin.Context,
+	binding authn.ExternalAgentBinding,
+	workspaceID string,
+	operations *apiv1.WorkspaceOperations,
+) error {
+	if h.externalMCP == nil ||
+		!binding.AllowsManagement("workspaces", "configure_execution") {
+		return nil
+	}
+	if h.externalMCP.CatalogAvailable() {
+		operations.Read = append(operations.Read, "listMCPServers", "getMCPServer")
+	}
+	if h.externalMCP.SelectionsAvailable() &&
+		binding.AllowsManagement("workspaces", "agent_profiles", "configure_execution") {
+		operations.Read = append(operations.Read, "getAgentProfileMCPSelections")
+	}
+	canManage, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
+	if err != nil || !canManage {
+		return err
+	}
+	if h.externalMCP.CatalogAvailable() {
+		operations.Write = append(operations.Write, "createMCPServer", "updateMCPServer")
+	}
+	if h.externalMCP.SelectionsAvailable() &&
+		binding.AllowsManagement("workspaces", "agent_profiles", "configure_execution") {
+		operations.Write = append(operations.Write, "replaceAgentProfileMCPSelections")
+	}
+	return nil
 }
 
 func (h *TaskHandlers) appendExternalSessionOperations(

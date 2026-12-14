@@ -157,10 +157,39 @@ same external API.
   describes proxy rate limits for writes on the existing external HTTPS
   prefix.
 
+### REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-007: Reconcile shared execution settings
+
+- **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-007.1:** An authorized token can
+  create, inspect and edit a global profile with nonsecret environment
+  literals, secret references or workspace inputs, and a supported provider
+  key reference or workspace input. Reads identify saved sources and
+  server-issued slots. Editing the same input preserves its identity.
+  Changing its recipient follows native replacement rules.
+- **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-007.2:** A workspace manager can
+  list, create, read and edit MCP definitions including connection settings,
+  enabled state and secret bindings, and read and replace the workspace's
+  direct profile selections. Updates retain resource IDs. Stale revisions
+  or selection snapshots fail without overwriting newer changes.
+- **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-007.3:** A client can compare saved
+  nonsecret settings and authorized references without writing. Denied or
+  unavailable configuration is distinguishable from an empty collection.
+  No response or diagnostic discloses credential values.
+- **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-007.4:** Changes require the relevant
+  management and execution grants, current account authority and native
+  resource, executor and secret checks. A known ID confers no authority.
+  Saving settings neither starts work nor activates schedules.
+- **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-007.5:** Two workspaces can bind
+  different provider keys to one Codex ACP profile and select separate
+  MCP definitions referencing one permitted Org-owned secret. A member
+  without a personal key or repository can explicitly run a task in each
+  on the shared Kubernetes executor using only that workspace's bindings.
+
+[Shared execution settings plan](../../../plans/external-execution-settings/plan.md)
+
 ## Scope boundary
 
 This package covers application management of tasks, sessions, ordinary
-agent clarifications, workspaces, workflows, and agent profiles. Browser
+agent clarifications, workspaces, workflows, agent profiles and workspace MCP configuration. Browser
 credential administration, provider-native human approvals, autopilot
 parent-only answers, and direct terminal or file access use their existing
 authority and product surfaces. Additional settings operations can enter

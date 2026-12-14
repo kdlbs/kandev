@@ -52,6 +52,7 @@ import (
 	"github.com/kandev/kandev/internal/entityrefs"
 	"github.com/kandev/kandev/internal/events/bus"
 	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
+	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
 	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/failedinbox"
@@ -1384,8 +1385,8 @@ func registerRoutes(p routeParams) {
 	}
 
 	p.gateway.SetupRoutes(p.router)
-	registerTaskRoutes(p, planService, handoffSvc, clarificationResolver)
-	registerSecondaryRoutes(p, workflowCtrl, clarificationStore, clarificationCanceller, clarificationResolver, planService, handoffSvc)
+	taskH := registerTaskRoutes(p, planService, handoffSvc, clarificationResolver)
+	registerSecondaryRoutes(p, taskH, workflowCtrl, clarificationStore, clarificationCanceller, clarificationResolver, planService, handoffSvc)
 	if p.authSvc != nil {
 		authhttpapi.RegisterRoutes(p.router, p.authSvc, p.services.SessionHostnameResolver, p.log)
 	}
@@ -1849,13 +1850,17 @@ func configureExternalManagementRoutes(
 		profileEvents := agentsettingshandlers.NewHandlers(
 			p.agentSettingsController, p.gateway.Hub, p.log, p.interimSettingsInterlockToken,
 		)
-		taskH.SetExternalManagementProfileService(externalprofiles.NewService(
+		profileService := externalprofiles.NewService(
 			p.agentSettingsController,
 			officeProfiles,
 			externalProfileOrganizationAccess{},
 			externalProfileWorkspaceAccess{tasks: p.taskSvc},
 			profileEvents,
-		))
+		)
+		profileService.SetReferenceVisibility(externalProfileReferenceVisibility{
+			secrets: p.secretsSvc, tasks: p.taskSvc,
+		})
+		taskH.SetExternalManagementProfileService(profileService)
 	}
 	registerExternalAgentAPI(p, taskH)
 }
@@ -1930,7 +1935,7 @@ func registerTaskRoutes(
 	planService *taskservice.PlanService,
 	handoffSvc *taskservice.HandoffService,
 	clarificationResolvers ...*clarification.Resolver,
-) {
+) *taskhandlers.TaskHandlers {
 	if attachmentSvc := p.taskSvc.AttachmentService(); attachmentSvc != nil {
 		taskhandlers.RegisterAttachmentRoutes(p.router, attachmentSvc, p.log)
 	} else {
@@ -1976,6 +1981,25 @@ func registerTaskRoutes(
 		p.log.Debug("Registered Public Share Links handlers (HTTP)")
 	}
 	p.log.Debug("Registered Task Service handlers (HTTP + WebSocket)")
+	return taskH
+}
+
+// configureExternalMCPManagement shares the native MCP catalog and selection
+// services with the external workspace management surface.
+func configureExternalMCPManagement(
+	p routeParams,
+	taskH *taskhandlers.TaskHandlers,
+	catalog *mcpconfig.CatalogService,
+	selections *mcpconfig.SelectionService,
+) {
+	if taskH == nil || p.agentSettingsController == nil {
+		return
+	}
+	service := externalmcp.NewService(
+		catalog, selections, p.taskSvc, p.agentSettingsController,
+	)
+	service.SetReferenceVisibility(externalMCPReferenceVisibility{secrets: p.secretsSvc})
+	taskH.SetExternalMCPManagementService(service)
 }
 
 // configureMCPServices installs workspace authorization, selection ownership, and automation usage
@@ -2027,6 +2051,7 @@ func configureMCPServices(
 // prompt, clarification, MCP, and debug routes.
 func registerSecondaryRoutes(
 	p routeParams,
+	taskH *taskhandlers.TaskHandlers,
 	workflowCtrl *workflowcontroller.Controller,
 	clarificationStore *clarification.Store,
 	clarificationCanceller *clarification.Canceller,
@@ -2038,6 +2063,7 @@ func registerSecondaryRoutes(
 	p.log.Info("Registered Workflow handlers (HTTP + WebSocket)")
 
 	mcpCatalogRepo, mcpCatalog, mcpSelectionService := configureMCPServices(p)
+	configureExternalMCPManagement(p, taskH, mcpCatalog, mcpSelectionService)
 	var marketplace *mcpregistry.MarketplaceService
 	if cache, ok := p.agentSettingsRepo.(mcpregistry.CacheStore); ok && mcpCatalogRepo != nil {
 		client, clientErr := mcpregistry.NewClient(mcpregistry.DefaultRegistryURL, nil)

@@ -132,6 +132,51 @@ func (e CreateWorkflowStepRequestStageType) Valid() bool {
 	}
 }
 
+// Defines values for MCPServerExecutionMode.
+const (
+	ExistingExecutable MCPServerExecutionMode = "existing_executable"
+	ManagedPackage     MCPServerExecutionMode = "managed_package"
+	Remote             MCPServerExecutionMode = "remote"
+)
+
+// Valid indicates whether the value is a known member of the MCPServerExecutionMode enum.
+func (e MCPServerExecutionMode) Valid() bool {
+	switch e {
+	case ExistingExecutable:
+		return true
+	case ManagedPackage:
+		return true
+	case Remote:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MCPServerTransport.
+const (
+	Http           MCPServerTransport = "http"
+	Sse            MCPServerTransport = "sse"
+	Stdio          MCPServerTransport = "stdio"
+	StreamableHttp MCPServerTransport = "streamable_http"
+)
+
+// Valid indicates whether the value is a known member of the MCPServerTransport enum.
+func (e MCPServerTransport) Valid() bool {
+	switch e {
+	case Http:
+		return true
+	case Sse:
+		return true
+	case Stdio:
+		return true
+	case StreamableHttp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for QuestionImageGroupKind.
 const (
 	Pair   QuestionImageGroupKind = "pair"
@@ -457,6 +502,15 @@ type AgentProfileCLIFlag struct {
 	Flag    string `json:"flag"`
 }
 
+// AgentProfileEnvVar defines model for AgentProfileEnvVar.
+type AgentProfileEnvVar struct {
+	Key                   string  `json:"key"`
+	SecretId              *string `json:"secret_id,omitempty"`
+	Value                 *string `json:"value,omitempty"`
+	WorkspaceProvided     *bool   `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotId *string `json:"workspace_secret_slot_id,omitempty"`
+}
+
 // AgentProfileResponse defines model for AgentProfileResponse.
 type AgentProfileResponse struct {
 	Profile ManagedAgentProfile `json:"profile"`
@@ -499,27 +553,42 @@ type ClarificationResponse struct {
 
 // CreateAgentProfileRequest defines model for CreateAgentProfileRequest.
 type CreateAgentProfileRequest struct {
-	AllowIndexing           *bool                  `json:"allow_indexing,omitempty"`
-	AutoApprove             *bool                  `json:"auto_approve,omitempty"`
-	AutoFallback            *bool                  `json:"auto_fallback,omitempty"`
-	CliFlags                *[]AgentProfileCLIFlag `json:"cli_flags,omitempty"`
-	CliPassthrough          *bool                  `json:"cli_passthrough,omitempty"`
-	CommandPrefix           *string                `json:"command_prefix,omitempty"`
-	ConfigOptions           *map[string]string     `json:"config_options,omitempty"`
-	CopilotSelectedPlugins  *[]string              `json:"copilot_selected_plugins,omitempty"`
-	CursorMcpAuthEnabled    *bool                  `json:"cursor_mcp_auth_enabled,omitempty"`
-	CursorPluginsMcpEnabled *bool                  `json:"cursor_plugins_mcp_enabled,omitempty"`
-	ExecutionGrade          *string                `json:"execution_grade,omitempty"`
-	FallbackModel           *string                `json:"fallback_model,omitempty"`
-	McpSelectedServers      *[]string              `json:"mcp_selected_servers,omitempty"`
-	McpSelectionMode        *string                `json:"mcp_selection_mode,omitempty"`
-	Mode                    *string                `json:"mode,omitempty"`
-	Model                   *string                `json:"model,omitempty"`
-	Name                    string                 `json:"name"`
-	ProviderApiKeySecretId  *string                `json:"provider_api_key_secret_id,omitempty"`
-	ProviderBaseUrl         *string                `json:"provider_base_url,omitempty"`
-	ProviderKind            *string                `json:"provider_kind,omitempty"`
-	RequireExactModel       *bool                  `json:"require_exact_model,omitempty"`
+	AllowIndexing                   *bool                  `json:"allow_indexing,omitempty"`
+	AutoApprove                     *bool                  `json:"auto_approve,omitempty"`
+	AutoFallback                    *bool                  `json:"auto_fallback,omitempty"`
+	CliFlags                        *[]AgentProfileCLIFlag `json:"cli_flags,omitempty"`
+	CliPassthrough                  *bool                  `json:"cli_passthrough,omitempty"`
+	CommandPrefix                   *string                `json:"command_prefix,omitempty"`
+	ConfigOptions                   *map[string]string     `json:"config_options,omitempty"`
+	CopilotSelectedPlugins          *[]string              `json:"copilot_selected_plugins,omitempty"`
+	CursorMcpAuthEnabled            *bool                  `json:"cursor_mcp_auth_enabled,omitempty"`
+	CursorPluginsMcpEnabled         *bool                  `json:"cursor_plugins_mcp_enabled,omitempty"`
+	EnvVars                         *[]AgentProfileEnvVar  `json:"env_vars,omitempty"`
+	ExecutionGrade                  *string                `json:"execution_grade,omitempty"`
+	FallbackModel                   *string                `json:"fallback_model,omitempty"`
+	McpSelectedServers              *[]string              `json:"mcp_selected_servers,omitempty"`
+	McpSelectionMode                *string                `json:"mcp_selection_mode,omitempty"`
+	Mode                            *string                `json:"mode,omitempty"`
+	Model                           *string                `json:"model,omitempty"`
+	Name                            string                 `json:"name"`
+	ProviderApiKeySecretId          *string                `json:"provider_api_key_secret_id,omitempty"`
+	ProviderApiKeyWorkspaceProvided *bool                  `json:"provider_api_key_workspace_provided,omitempty"`
+	ProviderApiKeyWorkspaceSlotId   *string                `json:"provider_api_key_workspace_slot_id,omitempty"`
+	ProviderBaseUrl                 *string                `json:"provider_base_url,omitempty"`
+	ProviderKind                    *string                `json:"provider_kind,omitempty"`
+	RequireExactModel               *bool                  `json:"require_exact_model,omitempty"`
+}
+
+// CreateMCPServerRequest defines model for CreateMCPServerRequest.
+type CreateMCPServerRequest struct {
+	Connection     *MCPServerConnection      `json:"connection,omitempty"`
+	Description    *string                   `json:"description,omitempty"`
+	DisplayName    string                    `json:"display_name"`
+	Enabled        *bool                     `json:"enabled,omitempty"`
+	ExecutionMode  MCPServerExecutionMode    `json:"execution_mode"`
+	RuntimeName    string                    `json:"runtime_name"`
+	SecretBindings *[]MCPServerSecretBinding `json:"secret_bindings,omitempty"`
+	Transport      MCPServerTransport        `json:"transport"`
 }
 
 // CreateOfficeAgentProfileRequest defines model for CreateOfficeAgentProfileRequest.
@@ -620,6 +689,64 @@ type ExternalOperations struct {
 	Write             []string `json:"write"`
 }
 
+// MCPProfileSelections defines model for MCPProfileSelections.
+type MCPProfileSelections struct {
+	DefinitionIds []string `json:"definition_ids"`
+	ProfileId     string   `json:"profile_id"`
+	WorkspaceId   string   `json:"workspace_id"`
+}
+
+// MCPServer defines model for MCPServer.
+type MCPServer struct {
+	CanManage      *bool                     `json:"can_manage,omitempty"`
+	Connection     MCPServerConnection       `json:"connection"`
+	CreatedAt      *time.Time                `json:"created_at,omitempty"`
+	Description    *string                   `json:"description,omitempty"`
+	DisplayName    string                    `json:"display_name"`
+	Enabled        bool                      `json:"enabled"`
+	ExecutionMode  MCPServerExecutionMode    `json:"execution_mode"`
+	Id             string                    `json:"id"`
+	Revision       int64                     `json:"revision"`
+	RuntimeName    string                    `json:"runtime_name"`
+	SecretBindings *[]MCPServerSecretBinding `json:"secret_bindings,omitempty"`
+	TeamManaged    *bool                     `json:"team_managed,omitempty"`
+	Transport      MCPServerTransport        `json:"transport"`
+	Unavailable    *[]string                 `json:"unavailable,omitempty"`
+	UpdatedAt      *time.Time                `json:"updated_at,omitempty"`
+	WorkspaceId    string                    `json:"workspace_id"`
+}
+
+// MCPServerConnection defines model for MCPServerConnection.
+type MCPServerConnection struct {
+	Args                    *[]string `json:"args,omitempty"`
+	Command                 *string   `json:"command,omitempty"`
+	PackageArguments        *[]string `json:"package_arguments,omitempty"`
+	PackageExecutable       *string   `json:"package_executable,omitempty"`
+	PackageName             *string   `json:"package_name,omitempty"`
+	PackageRegistry         *string   `json:"package_registry,omitempty"`
+	PackageRuntimeArguments *[]string `json:"package_runtime_arguments,omitempty"`
+	PackageType             *string   `json:"package_type,omitempty"`
+	PackageVersion          *string   `json:"package_version,omitempty"`
+	Url                     *string   `json:"url,omitempty"`
+}
+
+// MCPServerExecutionMode defines model for MCPServerExecutionMode.
+type MCPServerExecutionMode string
+
+// MCPServerSecretBinding defines model for MCPServerSecretBinding.
+type MCPServerSecretBinding struct {
+	InputName string `json:"input_name"`
+	SecretId  string `json:"secret_id"`
+}
+
+// MCPServerTransport defines model for MCPServerTransport.
+type MCPServerTransport string
+
+// MCPServersResponse defines model for MCPServersResponse.
+type MCPServersResponse struct {
+	Servers []MCPServer `json:"servers"`
+}
+
 // ManagedAgent defines model for ManagedAgent.
 type ManagedAgent struct {
 	Id       string                `json:"id"`
@@ -629,20 +756,44 @@ type ManagedAgent struct {
 
 // ManagedAgentProfile defines model for ManagedAgentProfile.
 type ManagedAgentProfile struct {
-	AgentDisplayName  *string    `json:"agent_display_name,omitempty"`
-	AgentId           string     `json:"agent_id"`
-	AutoFallback      bool       `json:"auto_fallback"`
-	CreatedAt         *time.Time `json:"created_at,omitempty"`
-	Enabled           bool       `json:"enabled"`
-	FallbackModel     *string    `json:"fallback_model,omitempty"`
-	Id                string     `json:"id"`
-	Kind              string     `json:"kind"`
-	Model             string     `json:"model"`
-	Name              string     `json:"name"`
-	RequireExactModel bool       `json:"require_exact_model"`
-	Role              *string    `json:"role,omitempty"`
-	UpdatedAt         *time.Time `json:"updated_at,omitempty"`
-	WorkspaceId       *string    `json:"workspace_id,omitempty"`
+	AgentDisplayName  *string                       `json:"agent_display_name,omitempty"`
+	AgentId           string                        `json:"agent_id"`
+	AutoFallback      bool                          `json:"auto_fallback"`
+	CreatedAt         *time.Time                    `json:"created_at,omitempty"`
+	Enabled           bool                          `json:"enabled"`
+	Execution         *ManagedAgentProfileExecution `json:"execution,omitempty"`
+	FallbackModel     *string                       `json:"fallback_model,omitempty"`
+	Id                string                        `json:"id"`
+	Kind              string                        `json:"kind"`
+	Model             string                        `json:"model"`
+	Name              string                        `json:"name"`
+	RequireExactModel bool                          `json:"require_exact_model"`
+	Role              *string                       `json:"role,omitempty"`
+	UpdatedAt         *time.Time                    `json:"updated_at,omitempty"`
+	WorkspaceId       *string                       `json:"workspace_id,omitempty"`
+}
+
+// ManagedAgentProfileExecution defines model for ManagedAgentProfileExecution.
+type ManagedAgentProfileExecution struct {
+	AllowIndexing                   *bool                  `json:"allow_indexing,omitempty"`
+	AutoApprove                     *bool                  `json:"auto_approve,omitempty"`
+	CliFlags                        *[]AgentProfileCLIFlag `json:"cli_flags,omitempty"`
+	CliPassthrough                  *bool                  `json:"cli_passthrough,omitempty"`
+	CommandPrefix                   *string                `json:"command_prefix,omitempty"`
+	CopilotSelectedPlugins          *[]string              `json:"copilot_selected_plugins,omitempty"`
+	CursorMcpAuthEnabled            *bool                  `json:"cursor_mcp_auth_enabled,omitempty"`
+	CursorPluginsMcpEnabled         *bool                  `json:"cursor_plugins_mcp_enabled,omitempty"`
+	EnvVars                         []AgentProfileEnvVar   `json:"env_vars"`
+	ExecutionGrade                  *string                `json:"execution_grade,omitempty"`
+	McpSelectedServers              *[]string              `json:"mcp_selected_servers,omitempty"`
+	McpSelectionMode                *string                `json:"mcp_selection_mode,omitempty"`
+	Mode                            *string                `json:"mode,omitempty"`
+	ProviderApiKeySecretId          *string                `json:"provider_api_key_secret_id,omitempty"`
+	ProviderApiKeyWorkspaceProvided *bool                  `json:"provider_api_key_workspace_provided,omitempty"`
+	ProviderApiKeyWorkspaceSlotId   *string                `json:"provider_api_key_workspace_slot_id,omitempty"`
+	ProviderBaseUrl                 *string                `json:"provider_base_url,omitempty"`
+	ProviderKind                    *string                `json:"provider_kind,omitempty"`
+	Unavailable                     *[]string              `json:"unavailable,omitempty"`
 }
 
 // ManagedAgentsResponse defines model for ManagedAgentsResponse.
@@ -795,6 +946,12 @@ type QuestionsResponse struct {
 // ReorderWorkflowStepsRequest defines model for ReorderWorkflowStepsRequest.
 type ReorderWorkflowStepsRequest struct {
 	StepIds []string `json:"step_ids"`
+}
+
+// ReplaceMCPProfileSelectionsRequest defines model for ReplaceMCPProfileSelectionsRequest.
+type ReplaceMCPProfileSelectionsRequest struct {
+	DefinitionIds         []string `json:"definition_ids"`
+	ExpectedDefinitionIds []string `json:"expected_definition_ids"`
 }
 
 // Repository defines model for Repository.
@@ -1076,28 +1233,45 @@ type TaskUpdateRequest struct {
 
 // UpdateAgentProfileRequest defines model for UpdateAgentProfileRequest.
 type UpdateAgentProfileRequest struct {
-	AllowIndexing           *bool                  `json:"allow_indexing,omitempty"`
-	AutoApprove             *bool                  `json:"auto_approve,omitempty"`
-	AutoFallback            *bool                  `json:"auto_fallback,omitempty"`
-	CliFlags                *[]AgentProfileCLIFlag `json:"cli_flags,omitempty"`
-	CliPassthrough          *bool                  `json:"cli_passthrough,omitempty"`
-	CommandPrefix           *string                `json:"command_prefix,omitempty"`
-	ConfigOptions           *map[string]string     `json:"config_options,omitempty"`
-	CopilotSelectedPlugins  *[]string              `json:"copilot_selected_plugins,omitempty"`
-	CursorMcpAuthEnabled    *bool                  `json:"cursor_mcp_auth_enabled,omitempty"`
-	CursorPluginsMcpEnabled *bool                  `json:"cursor_plugins_mcp_enabled,omitempty"`
-	Enabled                 *bool                  `json:"enabled,omitempty"`
-	ExecutionGrade          *string                `json:"execution_grade,omitempty"`
-	FallbackModel           *string                `json:"fallback_model,omitempty"`
-	McpSelectedServers      *[]string              `json:"mcp_selected_servers,omitempty"`
-	McpSelectionMode        *string                `json:"mcp_selection_mode,omitempty"`
-	Mode                    *string                `json:"mode,omitempty"`
-	Model                   *string                `json:"model,omitempty"`
-	Name                    *string                `json:"name,omitempty"`
-	ProviderApiKeySecretId  *string                `json:"provider_api_key_secret_id,omitempty"`
-	ProviderBaseUrl         *string                `json:"provider_base_url,omitempty"`
-	ProviderKind            *string                `json:"provider_kind,omitempty"`
-	RequireExactModel       *bool                  `json:"require_exact_model,omitempty"`
+	AllowIndexing                   *bool                  `json:"allow_indexing,omitempty"`
+	AutoApprove                     *bool                  `json:"auto_approve,omitempty"`
+	AutoFallback                    *bool                  `json:"auto_fallback,omitempty"`
+	CliFlags                        *[]AgentProfileCLIFlag `json:"cli_flags,omitempty"`
+	CliPassthrough                  *bool                  `json:"cli_passthrough,omitempty"`
+	CommandPrefix                   *string                `json:"command_prefix,omitempty"`
+	ConfigOptions                   *map[string]string     `json:"config_options,omitempty"`
+	CopilotSelectedPlugins          *[]string              `json:"copilot_selected_plugins,omitempty"`
+	CursorMcpAuthEnabled            *bool                  `json:"cursor_mcp_auth_enabled,omitempty"`
+	CursorPluginsMcpEnabled         *bool                  `json:"cursor_plugins_mcp_enabled,omitempty"`
+	Enabled                         *bool                  `json:"enabled,omitempty"`
+	EnvVars                         *[]AgentProfileEnvVar  `json:"env_vars,omitempty"`
+	ExecutionGrade                  *string                `json:"execution_grade,omitempty"`
+	FallbackModel                   *string                `json:"fallback_model,omitempty"`
+	McpSelectedServers              *[]string              `json:"mcp_selected_servers,omitempty"`
+	McpSelectionMode                *string                `json:"mcp_selection_mode,omitempty"`
+	Mode                            *string                `json:"mode,omitempty"`
+	Model                           *string                `json:"model,omitempty"`
+	Name                            *string                `json:"name,omitempty"`
+	ProviderApiKeySecretId          *string                `json:"provider_api_key_secret_id,omitempty"`
+	ProviderApiKeyWorkspaceProvided *bool                  `json:"provider_api_key_workspace_provided,omitempty"`
+	ProviderApiKeyWorkspaceSlotId   *string                `json:"provider_api_key_workspace_slot_id,omitempty"`
+	ProviderBaseUrl                 *string                `json:"provider_base_url,omitempty"`
+	ProviderKind                    *string                `json:"provider_kind,omitempty"`
+	RemovedWorkspaceSecretSlotIds   *[]string              `json:"removed_workspace_secret_slot_ids,omitempty"`
+	RequireExactModel               *bool                  `json:"require_exact_model,omitempty"`
+}
+
+// UpdateMCPServerRequest defines model for UpdateMCPServerRequest.
+type UpdateMCPServerRequest struct {
+	Connection       *MCPServerConnection      `json:"connection,omitempty"`
+	Description      *string                   `json:"description,omitempty"`
+	DisplayName      *string                   `json:"display_name,omitempty"`
+	Enabled          *bool                     `json:"enabled,omitempty"`
+	ExecutionMode    *MCPServerExecutionMode   `json:"execution_mode,omitempty"`
+	ExpectedRevision int64                     `json:"expected_revision"`
+	RuntimeName      *string                   `json:"runtime_name,omitempty"`
+	SecretBindings   *[]MCPServerSecretBinding `json:"secret_bindings,omitempty"`
+	Transport        *MCPServerTransport       `json:"transport,omitempty"`
 }
 
 // UpdateWorkflowRequest defines model for UpdateWorkflowRequest.
@@ -1293,6 +1467,9 @@ type PendingId = string
 // ProfileId defines model for ProfileId.
 type ProfileId = string
 
+// ServerId defines model for ServerId.
+type ServerId = string
+
 // SessionId defines model for SessionId.
 type SessionId = string
 
@@ -1353,6 +1530,12 @@ type Unauthorized = Error
 // Unavailable defines model for Unavailable.
 type Unavailable = Error
 
+// ListAgentProfilesParams defines parameters for ListAgentProfiles.
+type ListAgentProfilesParams struct {
+	// IncludeExecution Include saved execution settings when the caller holds configure_execution.
+	IncludeExecution *bool `form:"include_execution,omitempty" json:"include_execution,omitempty"`
+}
+
 // ListQuestionsParams defines parameters for ListQuestions.
 type ListQuestionsParams struct {
 	WorkspaceId *string `form:"workspace_id,omitempty" json:"workspace_id,omitempty"`
@@ -1408,11 +1591,20 @@ type DeleteWorkspaceJSONRequestBody = DeleteWorkspaceRequest
 // UpdateWorkspaceJSONRequestBody defines body for UpdateWorkspace for application/json ContentType.
 type UpdateWorkspaceJSONRequestBody = UpdateWorkspaceRequest
 
+// ReplaceAgentProfileMCPSelectionsJSONRequestBody defines body for ReplaceAgentProfileMCPSelections for application/json ContentType.
+type ReplaceAgentProfileMCPSelectionsJSONRequestBody = ReplaceMCPProfileSelectionsRequest
+
 // CreateOfficeAgentProfileJSONRequestBody defines body for CreateOfficeAgentProfile for application/json ContentType.
 type CreateOfficeAgentProfileJSONRequestBody = CreateOfficeAgentProfileRequest
 
 // UpdateOfficeAgentProfileJSONRequestBody defines body for UpdateOfficeAgentProfile for application/json ContentType.
 type UpdateOfficeAgentProfileJSONRequestBody = UpdateAgentProfileRequest
+
+// CreateMCPServerJSONRequestBody defines body for CreateMCPServer for application/json ContentType.
+type CreateMCPServerJSONRequestBody = CreateMCPServerRequest
+
+// UpdateMCPServerJSONRequestBody defines body for UpdateMCPServer for application/json ContentType.
+type UpdateMCPServerJSONRequestBody = UpdateMCPServerRequest
 
 // RespondQuestionJSONRequestBody defines body for RespondQuestion for application/json ContentType.
 type RespondQuestionJSONRequestBody = QuestionResponseRequest
@@ -1541,7 +1733,7 @@ type ClientInterface interface {
 	// ListAgentProfiles List global profiles for an installed agent family
 	//
 	// Corresponds with GET /agents/{agent_id}/profiles (the `ListAgentProfiles` operationId).
-	ListAgentProfiles(ctx context.Context, agentId AgentId, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListAgentProfiles(ctx context.Context, agentId AgentId, params *ListAgentProfilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAgentProfileWithBody Create a global profile for an installed agent family
 	//
@@ -1638,6 +1830,25 @@ type ClientInterface interface {
 	// Corresponds with PATCH /workspaces/{workspace_id} (the `UpdateWorkspace` operationId).
 	UpdateWorkspace(ctx context.Context, workspaceId WorkspaceId, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAgentProfileMCPSelections Read direct MCP definition membership for a global profile in a workspace
+	//
+	// Corresponds with GET /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `GetAgentProfileMCPSelections` operationId).
+	GetAgentProfileMCPSelections(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceAgentProfileMCPSelectionsWithBody Replace direct MCP definition membership under a membership snapshot
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+	ReplaceAgentProfileMCPSelectionsWithBody(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceAgentProfileMCPSelections Replace direct MCP definition membership under a membership snapshot
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+	ReplaceAgentProfileMCPSelections(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, body ReplaceAgentProfileMCPSelectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOfficeAgentProfiles List Office profiles in a managed workspace
 	//
 	// Corresponds with GET /workspaces/{workspace_id}/agents (the `ListOfficeAgentProfiles` operationId).
@@ -1675,6 +1886,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id} (the `UpdateOfficeAgentProfile` operationId).
 	UpdateOfficeAgentProfile(ctx context.Context, workspaceId WorkspaceId, agentId AgentId, profileId ProfileId, body UpdateOfficeAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMCPServers List workspace MCP definitions with safe connection fields
+	//
+	// Corresponds with GET /workspaces/{workspace_id}/mcp-servers (the `ListMCPServers` operationId).
+	ListMCPServers(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMCPServerWithBody Create a workspace MCP definition through native catalog validation
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+	CreateMCPServerWithBody(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMCPServer Create a workspace MCP definition through native catalog validation
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+	CreateMCPServer(ctx context.Context, workspaceId WorkspaceId, body CreateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMCPServer Read one workspace MCP definition
+	//
+	// Corresponds with GET /workspaces/{workspace_id}/mcp-servers/{server_id} (the `GetMCPServer` operationId).
+	GetMCPServer(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMCPServerWithBody Update one workspace MCP definition under the native revision fence
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+	UpdateMCPServerWithBody(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMCPServer Update one workspace MCP definition under the native revision fence
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+	UpdateMCPServer(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, body UpdateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RespondQuestionWithBody Resolve an ordinary clarification through the shared claim and delivery path
 	//
@@ -1975,8 +2224,8 @@ func (c *Client) ListAgents(ctx context.Context, reqEditors ...RequestEditorFn) 
 // ListAgentProfiles List global profiles for an installed agent family
 //
 // Corresponds with GET /agents/{agent_id}/profiles (the `ListAgentProfiles` operationId).
-func (c *Client) ListAgentProfiles(ctx context.Context, agentId AgentId, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListAgentProfilesRequest(c.Server, agentId)
+func (c *Client) ListAgentProfiles(ctx context.Context, agentId AgentId, params *ListAgentProfilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAgentProfilesRequest(c.Server, agentId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2232,6 +2481,55 @@ func (c *Client) UpdateWorkspace(ctx context.Context, workspaceId WorkspaceId, b
 	return c.Client.Do(req)
 }
 
+// GetAgentProfileMCPSelections Read direct MCP definition membership for a global profile in a workspace
+//
+// Corresponds with GET /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `GetAgentProfileMCPSelections` operationId).
+func (c *Client) GetAgentProfileMCPSelections(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentProfileMCPSelectionsRequest(c.Server, workspaceId, profileId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceAgentProfileMCPSelectionsWithBody Replace direct MCP definition membership under a membership snapshot
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+func (c *Client) ReplaceAgentProfileMCPSelectionsWithBody(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceAgentProfileMCPSelectionsRequestWithBody(c.Server, workspaceId, profileId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceAgentProfileMCPSelections Replace direct MCP definition membership under a membership snapshot
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+func (c *Client) ReplaceAgentProfileMCPSelections(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, body ReplaceAgentProfileMCPSelectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceAgentProfileMCPSelectionsRequest(c.Server, workspaceId, profileId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOfficeAgentProfiles List Office profiles in a managed workspace
 //
 // Corresponds with GET /workspaces/{workspace_id}/agents (the `ListOfficeAgentProfiles` operationId).
@@ -2320,6 +2618,104 @@ func (c *Client) UpdateOfficeAgentProfileWithBody(ctx context.Context, workspace
 // Corresponds with PATCH /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id} (the `UpdateOfficeAgentProfile` operationId).
 func (c *Client) UpdateOfficeAgentProfile(ctx context.Context, workspaceId WorkspaceId, agentId AgentId, profileId ProfileId, body UpdateOfficeAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOfficeAgentProfileRequest(c.Server, workspaceId, agentId, profileId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMCPServers List workspace MCP definitions with safe connection fields
+//
+// Corresponds with GET /workspaces/{workspace_id}/mcp-servers (the `ListMCPServers` operationId).
+func (c *Client) ListMCPServers(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMCPServersRequest(c.Server, workspaceId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateMCPServerWithBody Create a workspace MCP definition through native catalog validation
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+func (c *Client) CreateMCPServerWithBody(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMCPServerRequestWithBody(c.Server, workspaceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateMCPServer Create a workspace MCP definition through native catalog validation
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+func (c *Client) CreateMCPServer(ctx context.Context, workspaceId WorkspaceId, body CreateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMCPServerRequest(c.Server, workspaceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMCPServer Read one workspace MCP definition
+//
+// Corresponds with GET /workspaces/{workspace_id}/mcp-servers/{server_id} (the `GetMCPServer` operationId).
+func (c *Client) GetMCPServer(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMCPServerRequest(c.Server, workspaceId, serverId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateMCPServerWithBody Update one workspace MCP definition under the native revision fence
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+func (c *Client) UpdateMCPServerWithBody(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMCPServerRequestWithBody(c.Server, workspaceId, serverId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateMCPServer Update one workspace MCP definition under the native revision fence
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+func (c *Client) UpdateMCPServer(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, body UpdateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMCPServerRequest(c.Server, workspaceId, serverId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3078,7 +3474,7 @@ func NewListAgentsRequest(server string) (*http.Request, error) {
 }
 
 // NewListAgentProfilesRequest constructs an http.Request for the ListAgentProfiles method
-func NewListAgentProfilesRequest(server string, agentId AgentId) (*http.Request, error) {
+func NewListAgentProfilesRequest(server string, agentId AgentId, params *ListAgentProfilesParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -3101,6 +3497,33 @@ func NewListAgentProfilesRequest(server string, agentId AgentId) (*http.Request,
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.IncludeExecution != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_execution", *params.IncludeExecution, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -3592,6 +4015,101 @@ func NewUpdateWorkspaceRequestWithBody(server string, workspaceId WorkspaceId, c
 	return req, nil
 }
 
+// NewGetAgentProfileMCPSelectionsRequest constructs an http.Request for the GetAgentProfileMCPSelections method
+func NewGetAgentProfileMCPSelectionsRequest(server string, workspaceId WorkspaceId, profileId ProfileId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "profile_id", profileId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/workspaces/" + pathParam0 + "/agent-profiles/" + pathParam1 + "/mcp-selections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceAgentProfileMCPSelectionsRequest calls the generic ReplaceAgentProfileMCPSelections builder with application/json body
+func NewReplaceAgentProfileMCPSelectionsRequest(server string, workspaceId WorkspaceId, profileId ProfileId, body ReplaceAgentProfileMCPSelectionsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceAgentProfileMCPSelectionsRequestWithBody(server, workspaceId, profileId, "application/json", bodyReader)
+}
+
+// NewReplaceAgentProfileMCPSelectionsRequestWithBody constructs an http.Request for the ReplaceAgentProfileMCPSelections method, with any body, and a specified content type
+func NewReplaceAgentProfileMCPSelectionsRequestWithBody(server string, workspaceId WorkspaceId, profileId ProfileId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "profile_id", profileId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/workspaces/" + pathParam0 + "/agent-profiles/" + pathParam1 + "/mcp-selections"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListOfficeAgentProfilesRequest constructs an http.Request for the ListOfficeAgentProfiles method
 func NewListOfficeAgentProfilesRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
 	var err error
@@ -3763,6 +4281,182 @@ func NewUpdateOfficeAgentProfileRequestWithBody(server string, workspaceId Works
 	}
 
 	operationPath := "/workspaces/" + pathParam0 + "/agents/" + pathParam1 + "/profiles/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListMCPServersRequest constructs an http.Request for the ListMCPServers method
+func NewListMCPServersRequest(server string, workspaceId WorkspaceId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/workspaces/" + pathParam0 + "/mcp-servers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateMCPServerRequest calls the generic CreateMCPServer builder with application/json body
+func NewCreateMCPServerRequest(server string, workspaceId WorkspaceId, body CreateMCPServerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateMCPServerRequestWithBody(server, workspaceId, "application/json", bodyReader)
+}
+
+// NewCreateMCPServerRequestWithBody constructs an http.Request for the CreateMCPServer method, with any body, and a specified content type
+func NewCreateMCPServerRequestWithBody(server string, workspaceId WorkspaceId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/workspaces/" + pathParam0 + "/mcp-servers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMCPServerRequest constructs an http.Request for the GetMCPServer method
+func NewGetMCPServerRequest(server string, workspaceId WorkspaceId, serverId ServerId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "server_id", serverId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/workspaces/" + pathParam0 + "/mcp-servers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateMCPServerRequest calls the generic UpdateMCPServer builder with application/json body
+func NewUpdateMCPServerRequest(server string, workspaceId WorkspaceId, serverId ServerId, body UpdateMCPServerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateMCPServerRequestWithBody(server, workspaceId, serverId, "application/json", bodyReader)
+}
+
+// NewUpdateMCPServerRequestWithBody constructs an http.Request for the UpdateMCPServer method, with any body, and a specified content type
+func NewUpdateMCPServerRequestWithBody(server string, workspaceId WorkspaceId, serverId ServerId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "server_id", serverId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/workspaces/" + pathParam0 + "/mcp-servers/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5422,7 +6116,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /agents/{agent_id}/profiles (the `ListAgentProfiles` operationId).
-	ListAgentProfilesWithResponse(ctx context.Context, agentId AgentId, reqEditors ...RequestEditorFn) (*ListAgentProfilesResponse, error)
+	ListAgentProfilesWithResponse(ctx context.Context, agentId AgentId, params *ListAgentProfilesParams, reqEditors ...RequestEditorFn) (*ListAgentProfilesResponse, error)
 
 	// CreateAgentProfileWithBodyWithResponse Create a global profile for an installed agent family
 	//
@@ -5529,6 +6223,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /workspaces/{workspace_id} (the `UpdateWorkspace` operationId).
 	UpdateWorkspaceWithResponse(ctx context.Context, workspaceId WorkspaceId, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
 
+	// GetAgentProfileMCPSelectionsWithResponse Read direct MCP definition membership for a global profile in a workspace
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `GetAgentProfileMCPSelections` operationId).
+	GetAgentProfileMCPSelectionsWithResponse(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, reqEditors ...RequestEditorFn) (*GetAgentProfileMCPSelectionsResponse, error)
+
+	// ReplaceAgentProfileMCPSelectionsWithBodyWithResponse Replace direct MCP definition membership under a membership snapshot
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+	ReplaceAgentProfileMCPSelectionsWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceAgentProfileMCPSelectionsResponse, error)
+
+	// ReplaceAgentProfileMCPSelectionsWithResponse Replace direct MCP definition membership under a membership snapshot
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+	ReplaceAgentProfileMCPSelectionsWithResponse(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, body ReplaceAgentProfileMCPSelectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceAgentProfileMCPSelectionsResponse, error)
+
 	// ListOfficeAgentProfilesWithResponse List Office profiles in a managed workspace
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -5570,6 +6285,48 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id} (the `UpdateOfficeAgentProfile` operationId).
 	UpdateOfficeAgentProfileWithResponse(ctx context.Context, workspaceId WorkspaceId, agentId AgentId, profileId ProfileId, body UpdateOfficeAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOfficeAgentProfileResponse, error)
+
+	// ListMCPServersWithResponse List workspace MCP definitions with safe connection fields
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspace_id}/mcp-servers (the `ListMCPServers` operationId).
+	ListMCPServersWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ListMCPServersResponse, error)
+
+	// CreateMCPServerWithBodyWithResponse Create a workspace MCP definition through native catalog validation
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+	CreateMCPServerWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMCPServerResponse, error)
+
+	// CreateMCPServerWithResponse Create a workspace MCP definition through native catalog validation
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+	CreateMCPServerWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMCPServerResponse, error)
+
+	// GetMCPServerWithResponse Read one workspace MCP definition
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /workspaces/{workspace_id}/mcp-servers/{server_id} (the `GetMCPServer` operationId).
+	GetMCPServerWithResponse(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, reqEditors ...RequestEditorFn) (*GetMCPServerResponse, error)
+
+	// UpdateMCPServerWithBodyWithResponse Update one workspace MCP definition under the native revision fence
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+	UpdateMCPServerWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMCPServerResponse, error)
+
+	// UpdateMCPServerWithResponse Update one workspace MCP definition under the native revision fence
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+	UpdateMCPServerWithResponse(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, body UpdateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMCPServerResponse, error)
 
 	// RespondQuestionWithBodyWithResponse Resolve an ordinary clarification through the shared claim and delivery path
 	//
@@ -6834,6 +7591,172 @@ func (r UpdateWorkspaceResponse) ContentType() string {
 	return ""
 }
 
+type GetAgentProfileMCPSelectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MCPProfileSelections
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentProfileMCPSelectionsResponse) GetJSON200() *MCPProfileSelections {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetAgentProfileMCPSelectionsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetAgentProfileMCPSelectionsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetAgentProfileMCPSelectionsResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetAgentProfileMCPSelectionsResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetAgentProfileMCPSelectionsResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentProfileMCPSelectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentProfileMCPSelectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentProfileMCPSelectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentProfileMCPSelectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReplaceAgentProfileMCPSelectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MCPProfileSelections
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON200() *MCPProfileSelections {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON409() *Conflict {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceAgentProfileMCPSelectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceAgentProfileMCPSelectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceAgentProfileMCPSelectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceAgentProfileMCPSelectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOfficeAgentProfilesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7160,6 +8083,338 @@ func (r UpdateOfficeAgentProfileResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOfficeAgentProfileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMCPServersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MCPServersResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMCPServersResponse) GetJSON200() *MCPServersResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListMCPServersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListMCPServersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListMCPServersResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ListMCPServersResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ListMCPServersResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMCPServersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMCPServersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMCPServersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMCPServersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateMCPServerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *MCPServer
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateMCPServerResponse) GetJSON201() *MCPServer {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateMCPServerResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateMCPServerResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateMCPServerResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateMCPServerResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateMCPServerResponse) GetJSON409() *Conflict {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CreateMCPServerResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r CreateMCPServerResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateMCPServerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateMCPServerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateMCPServerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateMCPServerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMCPServerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MCPServer
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMCPServerResponse) GetJSON200() *MCPServer {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetMCPServerResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetMCPServerResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetMCPServerResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetMCPServerResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetMCPServerResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMCPServerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMCPServerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMCPServerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMCPServerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateMCPServerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MCPServer
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *InternalError
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Unavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON200() *MCPServer {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON409() *Conflict {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON500() *InternalError {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r UpdateMCPServerResponse) GetJSON503() *Unavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateMCPServerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateMCPServerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateMCPServerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateMCPServerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9675,8 +10930,8 @@ func (c *ClientWithResponses) ListAgentsWithResponse(ctx context.Context, reqEdi
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /agents/{agent_id}/profiles (the `ListAgentProfiles` operationId).
-func (c *ClientWithResponses) ListAgentProfilesWithResponse(ctx context.Context, agentId AgentId, reqEditors ...RequestEditorFn) (*ListAgentProfilesResponse, error) {
-	rsp, err := c.ListAgentProfiles(ctx, agentId, reqEditors...)
+func (c *ClientWithResponses) ListAgentProfilesWithResponse(ctx context.Context, agentId AgentId, params *ListAgentProfilesParams, reqEditors ...RequestEditorFn) (*ListAgentProfilesResponse, error) {
+	rsp, err := c.ListAgentProfiles(ctx, agentId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -9878,6 +11133,45 @@ func (c *ClientWithResponses) UpdateWorkspaceWithResponse(ctx context.Context, w
 	return ParseUpdateWorkspaceResponse(rsp)
 }
 
+// GetAgentProfileMCPSelectionsWithResponse Read direct MCP definition membership for a global profile in a workspace
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `GetAgentProfileMCPSelections` operationId).
+func (c *ClientWithResponses) GetAgentProfileMCPSelectionsWithResponse(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, reqEditors ...RequestEditorFn) (*GetAgentProfileMCPSelectionsResponse, error) {
+	rsp, err := c.GetAgentProfileMCPSelections(ctx, workspaceId, profileId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentProfileMCPSelectionsResponse(rsp)
+}
+
+// ReplaceAgentProfileMCPSelectionsWithBodyWithResponse Replace direct MCP definition membership under a membership snapshot
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+func (c *ClientWithResponses) ReplaceAgentProfileMCPSelectionsWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceAgentProfileMCPSelectionsResponse, error) {
+	rsp, err := c.ReplaceAgentProfileMCPSelectionsWithBody(ctx, workspaceId, profileId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceAgentProfileMCPSelectionsResponse(rsp)
+}
+
+// ReplaceAgentProfileMCPSelectionsWithResponse Replace direct MCP definition membership under a membership snapshot
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections (the `ReplaceAgentProfileMCPSelections` operationId).
+func (c *ClientWithResponses) ReplaceAgentProfileMCPSelectionsWithResponse(ctx context.Context, workspaceId WorkspaceId, profileId ProfileId, body ReplaceAgentProfileMCPSelectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceAgentProfileMCPSelectionsResponse, error) {
+	rsp, err := c.ReplaceAgentProfileMCPSelections(ctx, workspaceId, profileId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceAgentProfileMCPSelectionsResponse(rsp)
+}
+
 // ListOfficeAgentProfilesWithResponse List Office profiles in a managed workspace
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9954,6 +11248,84 @@ func (c *ClientWithResponses) UpdateOfficeAgentProfileWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseUpdateOfficeAgentProfileResponse(rsp)
+}
+
+// ListMCPServersWithResponse List workspace MCP definitions with safe connection fields
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspace_id}/mcp-servers (the `ListMCPServers` operationId).
+func (c *ClientWithResponses) ListMCPServersWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*ListMCPServersResponse, error) {
+	rsp, err := c.ListMCPServers(ctx, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMCPServersResponse(rsp)
+}
+
+// CreateMCPServerWithBodyWithResponse Create a workspace MCP definition through native catalog validation
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+func (c *ClientWithResponses) CreateMCPServerWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMCPServerResponse, error) {
+	rsp, err := c.CreateMCPServerWithBody(ctx, workspaceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMCPServerResponse(rsp)
+}
+
+// CreateMCPServerWithResponse Create a workspace MCP definition through native catalog validation
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /workspaces/{workspace_id}/mcp-servers (the `CreateMCPServer` operationId).
+func (c *ClientWithResponses) CreateMCPServerWithResponse(ctx context.Context, workspaceId WorkspaceId, body CreateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMCPServerResponse, error) {
+	rsp, err := c.CreateMCPServer(ctx, workspaceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMCPServerResponse(rsp)
+}
+
+// GetMCPServerWithResponse Read one workspace MCP definition
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /workspaces/{workspace_id}/mcp-servers/{server_id} (the `GetMCPServer` operationId).
+func (c *ClientWithResponses) GetMCPServerWithResponse(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, reqEditors ...RequestEditorFn) (*GetMCPServerResponse, error) {
+	rsp, err := c.GetMCPServer(ctx, workspaceId, serverId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMCPServerResponse(rsp)
+}
+
+// UpdateMCPServerWithBodyWithResponse Update one workspace MCP definition under the native revision fence
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+func (c *ClientWithResponses) UpdateMCPServerWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMCPServerResponse, error) {
+	rsp, err := c.UpdateMCPServerWithBody(ctx, workspaceId, serverId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMCPServerResponse(rsp)
+}
+
+// UpdateMCPServerWithResponse Update one workspace MCP definition under the native revision fence
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /workspaces/{workspace_id}/mcp-servers/{server_id} (the `UpdateMCPServer` operationId).
+func (c *ClientWithResponses) UpdateMCPServerWithResponse(ctx context.Context, workspaceId WorkspaceId, serverId ServerId, body UpdateMCPServerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMCPServerResponse, error) {
+	rsp, err := c.UpdateMCPServer(ctx, workspaceId, serverId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMCPServerResponse(rsp)
 }
 
 // RespondQuestionWithBodyWithResponse Resolve an ordinary clarification through the shared claim and delivery path
@@ -11302,6 +12674,142 @@ func ParseUpdateWorkspaceResponse(rsp *http.Response) (*UpdateWorkspaceResponse,
 	return response, nil
 }
 
+// ParseGetAgentProfileMCPSelectionsResponse parses an HTTP response from a GetAgentProfileMCPSelectionsWithResponse call
+func ParseGetAgentProfileMCPSelectionsResponse(rsp *http.Response) (*GetAgentProfileMCPSelectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentProfileMCPSelectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MCPProfileSelections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReplaceAgentProfileMCPSelectionsResponse parses an HTTP response from a ReplaceAgentProfileMCPSelectionsWithResponse call
+func ParseReplaceAgentProfileMCPSelectionsResponse(rsp *http.Response) (*ReplaceAgentProfileMCPSelectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceAgentProfileMCPSelectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MCPProfileSelections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOfficeAgentProfilesResponse parses an HTTP response from a ListOfficeAgentProfilesWithResponse call
 func ParseListOfficeAgentProfilesResponse(rsp *http.Response) (*ListOfficeAgentProfilesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -11515,6 +13023,278 @@ func ParseUpdateOfficeAgentProfileResponse(rsp *http.Response) (*UpdateOfficeAge
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentProfileResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMCPServersResponse parses an HTTP response from a ListMCPServersWithResponse call
+func ParseListMCPServersResponse(rsp *http.Response) (*ListMCPServersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMCPServersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MCPServersResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateMCPServerResponse parses an HTTP response from a CreateMCPServerWithResponse call
+func ParseCreateMCPServerResponse(rsp *http.Response) (*CreateMCPServerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateMCPServerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest MCPServer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMCPServerResponse parses an HTTP response from a GetMCPServerWithResponse call
+func ParseGetMCPServerResponse(rsp *http.Response) (*GetMCPServerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMCPServerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MCPServer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Unavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateMCPServerResponse parses an HTTP response from a UpdateMCPServerWithResponse call
+func ParseUpdateMCPServerResponse(rsp *http.Response) (*UpdateMCPServerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateMCPServerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MCPServer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -13637,7 +15417,7 @@ type ServerInterface interface {
 	ListAgents(c *gin.Context)
 	// ListAgentProfiles List global profiles for an installed agent family
 	// (GET /agents/{agent_id}/profiles)
-	ListAgentProfiles(c *gin.Context, agentId AgentId)
+	ListAgentProfiles(c *gin.Context, agentId AgentId, params ListAgentProfilesParams)
 	// CreateAgentProfile Create a global profile for an installed agent family
 	// (POST /agents/{agent_id}/profiles)
 	CreateAgentProfile(c *gin.Context, agentId AgentId)
@@ -13668,6 +15448,12 @@ type ServerInterface interface {
 	// UpdateWorkspace Update workspace configuration
 	// (PATCH /workspaces/{workspace_id})
 	UpdateWorkspace(c *gin.Context, workspaceId WorkspaceId)
+	// GetAgentProfileMCPSelections Read direct MCP definition membership for a global profile in a workspace
+	// (GET /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections)
+	GetAgentProfileMCPSelections(c *gin.Context, workspaceId WorkspaceId, profileId ProfileId)
+	// ReplaceAgentProfileMCPSelections Replace direct MCP definition membership under a membership snapshot
+	// (PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections)
+	ReplaceAgentProfileMCPSelections(c *gin.Context, workspaceId WorkspaceId, profileId ProfileId)
 	// ListOfficeAgentProfiles List Office profiles in a managed workspace
 	// (GET /workspaces/{workspace_id}/agents)
 	ListOfficeAgentProfiles(c *gin.Context, workspaceId WorkspaceId)
@@ -13680,6 +15466,18 @@ type ServerInterface interface {
 	// UpdateOfficeAgentProfile Update an Office profile using native profile validation
 	// (PATCH /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id})
 	UpdateOfficeAgentProfile(c *gin.Context, workspaceId WorkspaceId, agentId AgentId, profileId ProfileId)
+	// ListMCPServers List workspace MCP definitions with safe connection fields
+	// (GET /workspaces/{workspace_id}/mcp-servers)
+	ListMCPServers(c *gin.Context, workspaceId WorkspaceId)
+	// CreateMCPServer Create a workspace MCP definition through native catalog validation
+	// (POST /workspaces/{workspace_id}/mcp-servers)
+	CreateMCPServer(c *gin.Context, workspaceId WorkspaceId)
+	// GetMCPServer Read one workspace MCP definition
+	// (GET /workspaces/{workspace_id}/mcp-servers/{server_id})
+	GetMCPServer(c *gin.Context, workspaceId WorkspaceId, serverId ServerId)
+	// UpdateMCPServer Update one workspace MCP definition under the native revision fence
+	// (PATCH /workspaces/{workspace_id}/mcp-servers/{server_id})
+	UpdateMCPServer(c *gin.Context, workspaceId WorkspaceId, serverId ServerId)
 	// RespondQuestion Resolve an ordinary clarification through the shared claim and delivery path
 	// (POST /workspaces/{workspace_id}/questions/{pending_id}/respond)
 	RespondQuestion(c *gin.Context, workspaceId WorkspaceId, pendingId PendingId)
@@ -13806,6 +15604,17 @@ func (siw *ServerInterfaceWrapper) ListAgentProfiles(c *gin.Context) {
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentProfilesParams
+
+	// ------------- Optional query parameter "include_execution" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_execution", c.Request.URL.Query(), &params.IncludeExecution, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter include_execution: %w", err), http.StatusBadRequest)
+		return
+	}
+
 	for _, middleware := range siw.HandlerMiddlewares {
 		middleware(c)
 		if c.IsAborted() {
@@ -13813,7 +15622,7 @@ func (siw *ServerInterfaceWrapper) ListAgentProfiles(c *gin.Context) {
 		}
 	}
 
-	siw.Handler.ListAgentProfiles(c, agentId)
+	siw.Handler.ListAgentProfiles(c, agentId, params)
 }
 
 // CreateAgentProfile operation middleware
@@ -14088,6 +15897,74 @@ func (siw *ServerInterfaceWrapper) UpdateWorkspace(c *gin.Context) {
 	siw.Handler.UpdateWorkspace(c, workspaceId)
 }
 
+// GetAgentProfileMCPSelections operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentProfileMCPSelections(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace_id" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace_id", c.Param("workspace_id"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspace_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "profile_id" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile_id", c.Param("profile_id"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter profile_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetAgentProfileMCPSelections(c, workspaceId, profileId)
+}
+
+// ReplaceAgentProfileMCPSelections operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceAgentProfileMCPSelections(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace_id" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace_id", c.Param("workspace_id"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspace_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "profile_id" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile_id", c.Param("profile_id"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter profile_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ReplaceAgentProfileMCPSelections(c, workspaceId, profileId)
+}
+
 // ListOfficeAgentProfiles operation middleware
 func (siw *ServerInterfaceWrapper) ListOfficeAgentProfiles(c *gin.Context) {
 
@@ -14222,6 +16099,124 @@ func (siw *ServerInterfaceWrapper) UpdateOfficeAgentProfile(c *gin.Context) {
 	}
 
 	siw.Handler.UpdateOfficeAgentProfile(c, workspaceId, agentId, profileId)
+}
+
+// ListMCPServers operation middleware
+func (siw *ServerInterfaceWrapper) ListMCPServers(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace_id" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace_id", c.Param("workspace_id"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspace_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListMCPServers(c, workspaceId)
+}
+
+// CreateMCPServer operation middleware
+func (siw *ServerInterfaceWrapper) CreateMCPServer(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace_id" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace_id", c.Param("workspace_id"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspace_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateMCPServer(c, workspaceId)
+}
+
+// GetMCPServer operation middleware
+func (siw *ServerInterfaceWrapper) GetMCPServer(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace_id" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace_id", c.Param("workspace_id"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspace_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", c.Param("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter server_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetMCPServer(c, workspaceId, serverId)
+}
+
+// UpdateMCPServer operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMCPServer(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace_id" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace_id", c.Param("workspace_id"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspace_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", c.Param("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter server_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateMCPServer(c, workspaceId, serverId)
 }
 
 // RespondQuestion operation middleware
@@ -15378,6 +17373,12 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/workspaces/:workspace_id/agents", wrapper.CreateOfficeAgentProfile)
 	router.DELETE(options.BaseURL+"/workspaces/:workspace_id/agents/:agent_id/profiles/:profile_id", wrapper.DeleteOfficeAgentProfile)
 	router.PATCH(options.BaseURL+"/workspaces/:workspace_id/agents/:agent_id/profiles/:profile_id", wrapper.UpdateOfficeAgentProfile)
+	router.GET(options.BaseURL+"/workspaces/:workspace_id/mcp-servers", wrapper.ListMCPServers)
+	router.POST(options.BaseURL+"/workspaces/:workspace_id/mcp-servers", wrapper.CreateMCPServer)
+	router.GET(options.BaseURL+"/workspaces/:workspace_id/mcp-servers/:server_id", wrapper.GetMCPServer)
+	router.PATCH(options.BaseURL+"/workspaces/:workspace_id/mcp-servers/:server_id", wrapper.UpdateMCPServer)
+	router.GET(options.BaseURL+"/workspaces/:workspace_id/agent-profiles/:profile_id/mcp-selections", wrapper.GetAgentProfileMCPSelections)
+	router.PUT(options.BaseURL+"/workspaces/:workspace_id/agent-profiles/:profile_id/mcp-selections", wrapper.ReplaceAgentProfileMCPSelections)
 	router.GET(options.BaseURL+"/capabilities", wrapper.GetCapabilities)
 	router.GET(options.BaseURL+"/workspaces", wrapper.ListWorkspaces)
 	router.POST(options.BaseURL+"/workspaces", wrapper.CreateWorkspace)

@@ -156,6 +156,8 @@ The main operation groups are:
 | Sessions | List sessions, request start or resume, send follow-up messages, read message receipts, and stop a turn. |
 | Questions | List pending ordinary clarification bundles and answer or reject a bundle. |
 | Agent profiles | Discover global agents, manage global profiles, and manage Office profiles in reachable workspaces. |
+| Execution settings | Read saved global profile execution settings with `include_execution=true`, and round-trip environment literals, secret references, workspace inputs, and provider key sources. Requires `configure_execution`. |
+| Workspace MCP | List, read, create, and update workspace MCP definitions. Read and replace direct profile selections for one workspace. Detailed reads and writes need `workspaces` and `configure_execution`. Selections also need `agent_profiles`. |
 
 Transfer requires `idempotency_key`, expected source placement, and a
 destination. Reuse the same key to recover an uncertain committed transfer
@@ -187,6 +189,77 @@ Workflow step reads omit queue actions for unavailable tasks. A PATCH with
 `409 workflow_step_events_unavailable` when a stored event targets a missing
 or inaccessible task. Kandev preserves the stored step.
 
+### Execution settings and MCP
+
+A global profile read without `include_execution` keeps the small summary used
+by existing clients. Add `include_execution=true` to
+`GET /agents/{agent_id}/profiles` to compare saved settings. The response adds
+an `execution` object with nonsecret fields, `env_vars`, and the provider
+source. It requires `configure_execution` with `agent_profiles`.
+
+The `execution.unavailable` list names fields that could not be projected
+safely. A saved secret reference that the account cannot currently see is
+omitted from `secret_id` or `provider_api_key_secret_id` and listed there. A
+legacy literal or provider URL that embeds credentials is omitted and listed
+instead of being returned or silently converted to an empty value.
+
+An environment entry has one source:
+
+- `value` is a literal. Kandev returns it only for an unbound entry.
+- `secret_id` is an existing permitted secret reference. The value is never
+  returned.
+- `workspace_provided` with `workspace_secret_slot_id` selects a workspace
+  input. Bind the slot to a workspace secret through the native settings
+  surface. The external API never returns the bound value.
+
+Create and PATCH accept the same fields. Omit a field to preserve it. Send an
+empty `env_vars` array to remove all literals and references. When removing a
+workspace-provided entry, also send its ID in
+`removed_workspace_secret_slot_ids`. A workspace source on an edit must repeat
+the stored `workspace_secret_slot_id`. A changed provider destination receives
+a new server-issued slot and never reuses the old binding.
+
+Provider settings use `provider_kind`, `provider_base_url`, and either
+`provider_api_key_secret_id` or `provider_api_key_workspace_provided` with
+`provider_api_key_workspace_slot_id`. `configure_execution` is required even
+for an explicit false or null execution field. Null values, unknown fields,
+mixed environment sources, and invented IDs are rejected.
+
+Workspace MCP definitions use these routes:
+
+```text
+GET, POST   /workspaces/{workspace_id}/mcp-servers
+GET, PATCH  /workspaces/{workspace_id}/mcp-servers/{server_id}
+GET, PUT    /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections
+```
+
+Definition reads require `workspaces` and `configure_execution`. A create or
+PATCH also requires current workspace management authority. A PATCH requires
+the current `expected_revision`. A selection read requires `workspaces`,
+`agent_profiles`, and `configure_execution`. A selection PUT requires the same
+grants plus current workspace management authority and
+`expected_definition_ids`, including an explicit empty array for the first
+assignment. Conflicts never write. Re-read, compare, and retry. Selections
+belong to one profile in one workspace. They never change global defaults or
+another workspace.
+
+Definition responses expose display fields, enablement, execution mode,
+transport, typed connection fields, secret binding references, revisions, and
+an `unavailable` list. A secret binding is returned only when the account can
+currently see the referenced secret. Invisible bindings are omitted and
+`secret_bindings` appears in `unavailable`. Inline headers, environment maps,
+opaque native options, secret values, credential-bearing URLs, and
+credential-bearing arguments are rejected on writes.
+
+A legacy definition can contain native headers, environment entries, or opaque
+options that the external schema cannot represent. Reads keep working and mark
+those fields in `unavailable`. A PATCH that replaces `connection` on such a
+definition returns `409 mcp_connection_unavailable`; edit metadata fields
+without `connection` first, or use the native settings surface. This prevents a
+read-edit-write cycle from erasing hidden settings. A denied or unavailable
+definition keeps its error state; an empty catalog remains an empty list. MCP
+writes create no tasks, sessions, or schedule changes.
+
 ## Use the native CLI
 
 Use the native `kandev remote` command to call this API with the same URL and
@@ -206,7 +279,15 @@ kandev remote tasks transfer --workspace "$WORKSPACE_ID" --id "$TASK_ID" \
   --body-file ./transfer.json
 kandev remote sessions message --workspace "$WORKSPACE_ID" \
   --task "$TASK_ID" --session "$SESSION_ID" --body-file ./message.json
+kandev remote profiles list --agent "$AGENT_ID" --include-execution
 kandev remote profiles office list --workspace "$WORKSPACE_ID"
+kandev remote mcp list --workspace "$WORKSPACE_ID"
+kandev remote mcp update --workspace "$WORKSPACE_ID" --id "$SERVER_ID" \
+  --body-file ./mcp-update.json
+kandev remote mcp selections get --workspace "$WORKSPACE_ID" \
+  --profile "$PROFILE_ID"
+kandev remote mcp selections replace --workspace "$WORKSPACE_ID" \
+  --profile "$PROFILE_ID" --body-file ./selections.json
 kandev remote openapi
 ```
 
@@ -262,8 +343,10 @@ Accepted external mutations are written to backend structured logs with the
 token ID, account owner, operation, resource IDs, and result. The event names
 include `external_agent.task_management`,
 `external_agent.resource_management`, `external_agent.session_management`,
-and `external_agent.profile_management`. Events omit raw credentials, request
-bodies, prompts, question answers, profile secrets, and local paths.
+and `external_agent.profile_management`. Workspace MCP changes use
+`external_agent.resource_management`. Events omit raw credentials, request
+bodies, prompts, question answers, profile secrets, MCP secret values, and
+local paths.
 Use these logs for operator attribution. Kandev exposes no complete
 user-facing audit log.
 
@@ -279,7 +362,7 @@ container runtime, or log platform. See [backend log retention](operations.md#ba
 | `401` | Token is missing, expired, revoked, or copied incorrectly. |
 | `403` | The token grant or the owner's current permission is insufficient. |
 | Empty workspace list | The owner has no currently reachable workspace in the token scope. |
-| `409` | Re-read the resource, check its version, or obtain a fresh delete preview. For transfer, follow the idempotency-key rule. |
+| `409` | Re-read the resource, check its version, or obtain a fresh delete preview. For transfer, follow the idempotency-key rule. `mcp_connection_unavailable` means the stored definition has native-only connection fields; edit metadata without `connection` or use native settings. |
 | `428` | Obtain a current task-delete preview. |
 | `429` | Honor `Retry-After` and reduce request rate. |
 | `500` or `503` | Check backend and persistence health. Retry after recovery. |

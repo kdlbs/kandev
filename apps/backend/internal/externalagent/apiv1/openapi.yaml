@@ -36,6 +36,12 @@ paths:
       summary: List global profiles for an installed agent family
       parameters:
         - $ref: '#/components/parameters/AgentId'
+        - name: include_execution
+          in: query
+          description: Include saved execution settings when the caller holds configure_execution.
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           description: Global profiles for the selected agent family
@@ -237,6 +243,167 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/mcp-servers:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      operationId: listMCPServers
+      summary: List workspace MCP definitions with safe connection fields
+      responses:
+        '200':
+          description: Workspace MCP definitions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPServersResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createMCPServer
+      summary: Create a workspace MCP definition through native catalog validation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMCPServerRequest'
+      responses:
+        '201':
+          description: Created MCP definition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPServer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/mcp-servers/{server_id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/ServerId'
+    get:
+      operationId: getMCPServer
+      summary: Read one workspace MCP definition
+      responses:
+        '200':
+          description: MCP definition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPServer'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: updateMCPServer
+      summary: Update one workspace MCP definition under the native revision fence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMCPServerRequest'
+      responses:
+        '200':
+          description: Committed MCP definition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPServer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/ProfileId'
+    get:
+      operationId: getAgentProfileMCPSelections
+      summary: Read direct MCP definition membership for a global profile in a workspace
+      responses:
+        '200':
+          description: Committed direct profile selections
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPProfileSelections'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: replaceAgentProfileMCPSelections
+      summary: Replace direct MCP definition membership under a membership snapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceMCPProfileSelectionsRequest'
+      responses:
+        '200':
+          description: Committed direct profile selections
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPProfileSelections'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1370,6 +1537,12 @@ components:
       required: true
       schema:
         type: string
+    ServerId:
+      name: server_id
+      in: path
+      required: true
+      schema:
+        type: string
     WorkspaceId:
       name: workspace_id
       in: path
@@ -2123,12 +2296,260 @@ components:
           type: boolean
         workspace_id:
           type: string
+        execution:
+          $ref: '#/components/schemas/ManagedAgentProfileExecution'
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+    ManagedAgentProfileExecution:
+      type: object
+      required: [env_vars]
+      additionalProperties: false
+      properties:
+        execution_grade:
+          type: string
+        mode:
+          type: string
+        allow_indexing:
+          type: boolean
+        auto_approve:
+          type: boolean
+        cli_passthrough:
+          type: boolean
+        cli_flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileCLIFlag'
+        command_prefix:
+          type: string
+        env_vars:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileEnvVar'
+        provider_kind:
+          type: string
+        provider_base_url:
+          type: string
+        provider_api_key_secret_id:
+          type: string
+        provider_api_key_workspace_provided:
+          type: boolean
+        provider_api_key_workspace_slot_id:
+          type: string
+        cursor_mcp_auth_enabled:
+          type: boolean
+        cursor_plugins_mcp_enabled:
+          type: boolean
+        mcp_selection_mode:
+          type: string
+        mcp_selected_servers:
+          type: array
+          items:
+            type: string
+        copilot_selected_plugins:
+          type: array
+          items:
+            type: string
+        unavailable:
+          type: array
+          items:
+            type: string
+    AgentProfileEnvVar:
+      type: object
+      required: [key]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          minLength: 1
+        value:
+          type: string
+        secret_id:
+          type: string
+        workspace_provided:
+          type: boolean
+        workspace_secret_slot_id:
+          type: string
+    MCPServerExecutionMode:
+      type: string
+      enum: [remote, managed_package, existing_executable]
+    MCPServerTransport:
+      type: string
+      enum: [stdio, http, sse, streamable_http]
+    MCPServerConnection:
+      type: object
+      additionalProperties: false
+      properties:
+        command:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+        url:
+          type: string
+        package_type:
+          type: string
+        package_name:
+          type: string
+        package_version:
+          type: string
+        package_registry:
+          type: string
+        package_executable:
+          type: string
+        package_runtime_arguments:
+          type: array
+          items:
+            type: string
+        package_arguments:
+          type: array
+          items:
+            type: string
+    MCPServerSecretBinding:
+      type: object
+      required: [input_name, secret_id]
+      additionalProperties: false
+      properties:
+        input_name:
+          type: string
+          minLength: 1
+        secret_id:
+          type: string
+          minLength: 1
+    MCPServer:
+      type: object
+      required: [id, workspace_id, runtime_name, display_name, enabled, execution_mode, transport, connection, revision]
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        team_managed:
+          type: boolean
+        can_manage:
+          type: boolean
+        runtime_name:
+          type: string
+        display_name:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        execution_mode:
+          $ref: '#/components/schemas/MCPServerExecutionMode'
+        transport:
+          $ref: '#/components/schemas/MCPServerTransport'
+        connection:
+          $ref: '#/components/schemas/MCPServerConnection'
+        secret_bindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPServerSecretBinding'
+        unavailable:
+          type: array
+          items:
+            type: string
+        revision:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    MCPServersResponse:
+      type: object
+      required: [servers]
+      properties:
+        servers:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPServer'
+    CreateMCPServerRequest:
+      type: object
+      required: [runtime_name, display_name, execution_mode, transport]
+      additionalProperties: false
+      properties:
+        runtime_name:
+          type: string
+          minLength: 1
+        display_name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        enabled:
+          type: boolean
+        execution_mode:
+          $ref: '#/components/schemas/MCPServerExecutionMode'
+        transport:
+          $ref: '#/components/schemas/MCPServerTransport'
+        connection:
+          $ref: '#/components/schemas/MCPServerConnection'
+        secret_bindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPServerSecretBinding'
+    UpdateMCPServerRequest:
+      type: object
+      required: [expected_revision]
+      additionalProperties: false
+      properties:
+        expected_revision:
+          type: integer
+          format: int64
+          minimum: 1
+        runtime_name:
+          type: string
+          minLength: 1
+        display_name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        enabled:
+          type: boolean
+        execution_mode:
+          $ref: '#/components/schemas/MCPServerExecutionMode'
+        transport:
+          $ref: '#/components/schemas/MCPServerTransport'
+        connection:
+          $ref: '#/components/schemas/MCPServerConnection'
+        secret_bindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPServerSecretBinding'
+    MCPProfileSelections:
+      type: object
+      required: [workspace_id, profile_id, definition_ids]
+      properties:
+        workspace_id:
+          type: string
+        profile_id:
+          type: string
+        definition_ids:
+          type: array
+          items:
+            type: string
+    ReplaceMCPProfileSelectionsRequest:
+      type: object
+      required: [expected_definition_ids, definition_ids]
+      additionalProperties: false
+      properties:
+        expected_definition_ids:
+          type: array
+          items:
+            type: string
+        definition_ids:
+          type: array
+          items:
+            type: string
     CreateOfficeAgentProfileRequest:
       type: object
       required: [name, role]
@@ -2186,6 +2607,14 @@ components:
           type: string
         provider_api_key_secret_id:
           type: string
+        provider_api_key_workspace_provided:
+          type: boolean
+        provider_api_key_workspace_slot_id:
+          type: string
+        env_vars:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileEnvVar'
         cursor_mcp_auth_enabled:
           type: boolean
         cursor_plugins_mcp_enabled:
@@ -2244,6 +2673,18 @@ components:
           type: string
         provider_api_key_secret_id:
           type: string
+        provider_api_key_workspace_provided:
+          type: boolean
+        provider_api_key_workspace_slot_id:
+          type: string
+        env_vars:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileEnvVar'
+        removed_workspace_secret_slot_ids:
+          type: array
+          items:
+            type: string
         cursor_mcp_auth_enabled:
           type: boolean
         cursor_plugins_mcp_enabled:

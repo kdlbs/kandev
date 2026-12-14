@@ -131,7 +131,7 @@ Question answers and prompts are omitted from mutation audit events.
 
 | Method | Path | Grant |
 | --- | --- | --- |
-| `GET`, `POST` | `/agents/{agent_id}/profiles` | `agent_profiles`. Global operations also need current organization configuration authority. |
+| `GET`, `POST` | `/agents/{agent_id}/profiles` | `agent_profiles`. Global operations also need current organization configuration authority. `include_execution=true` also needs `configure_execution`. |
 | `PATCH`, `DELETE` | `/agents/{agent_id}/profiles/{profile_id}` | `agent_profiles`. Execution changes need `configure_execution`. Deletion needs `delete`. |
 | `GET`, `POST` | `/workspaces/{workspace_id}/agents` | `agent_profiles` and Office workspace authority |
 | `PATCH`, `DELETE` | `/workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id}` | `agent_profiles` and Office workspace authority. Execution changes need `configure_execution`. Deletion needs `delete`. |
@@ -140,6 +140,67 @@ Office profile creation accepts `name` and `role`, with optional `icon` and
 `agent_profile_id`. Assigning the base profile reference requires
 `configure_execution`. Profile secrets and runtime credentials are never
 returned.
+
+A global profile read defaults to the basic summary. Add
+`include_execution=true` to return the `execution` object. It contains
+nonsecret fields and `env_vars`. Each environment entry uses one source:
+
+- `value` for a literal. It is returned only for an unbound entry.
+- `secret_id` for a permitted secret reference.
+- `workspace_provided: true` with `workspace_secret_slot_id` for a workspace
+  input. The server issues the slot on create or a changed destination.
+
+Provider settings use `provider_kind`, `provider_base_url`, and one key
+source: `provider_api_key_secret_id`, or
+`provider_api_key_workspace_provided` with
+`provider_api_key_workspace_slot_id`. Read the workspace variant before an
+edit and repeat its slot ID. Omit a field to preserve it. An empty `env_vars`
+replaces the list. Add `removed_workspace_secret_slot_ids` when removing
+workspace inputs. Nulls, unknown fields, mixed sources, and invented IDs are
+rejected. Writes require `configure_execution`, including explicit false or
+null execution intent.
+
+An unbound empty literal is returned as `value: ""`. Bound entries never carry
+a value. `execution.unavailable` names references and legacy literal, command,
+or URL fields that are concealed because the account cannot see the reference
+or the value embeds credentials. Inline credentials are rejected on writes.
+
+## Workspace MCP
+
+| Method | Path | Grant |
+| --- | --- | --- |
+| `GET` | `/workspaces/{workspace_id}/mcp-servers` | `workspaces`, `configure_execution`, and workspace read access |
+| `POST` | `/workspaces/{workspace_id}/mcp-servers` | `workspaces`, `configure_execution`, and current workspace management authority |
+| `GET` | `/workspaces/{workspace_id}/mcp-servers/{server_id}` | `workspaces`, `configure_execution`, and workspace read access |
+| `PATCH` | `/workspaces/{workspace_id}/mcp-servers/{server_id}` | `workspaces`, `configure_execution`, current workspace management authority, and `expected_revision` |
+| `GET` | `/workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections` | `workspaces`, `agent_profiles`, and `configure_execution` |
+| `PUT` | `/workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections` | `workspaces`, `agent_profiles`, `configure_execution`, current workspace management authority, and `expected_definition_ids` |
+
+Create and update accept `runtime_name`, `display_name`, `description`,
+`enabled`, `execution_mode` (`remote`, `managed_package`, or
+`existing_executable`), `transport` (`stdio`, `http`, `sse`, or
+`streamable_http`), `connection` typed fields, and `secret_bindings`. Update
+also requires `expected_revision`. Responses return the committed `id` and
+`revision`. A stale revision returns `409 mcp_revision_conflict` without the
+concurrent definition.
+
+A selection replacement is scoped to one global profile in one workspace. Send
+the observed `definition_ids` as `expected_definition_ids`, including an
+explicit empty array for a first assignment, and the desired `definition_ids`.
+A changed snapshot returns `409 mcp_selection_conflict` without writing.
+Re-read and retry from the returned snapshot.
+
+Typed connection fields are `command`, `args`, `url`, `package_type`,
+`package_name`, `package_version`, `package_registry`,
+`package_executable`, `package_runtime_arguments`, and `package_arguments`.
+Inline headers, environment maps, opaque options, and secret values are
+rejected. Credential-bearing URLs and arguments are rejected on writes. A read
+returns `unavailable` for fields that could not be projected safely, including
+invisible secret bindings and legacy native connection fields. A connection
+PATCH on a definition with hidden native fields returns
+`409 mcp_connection_unavailable`; edit metadata without `connection` to avoid
+erasing hidden settings. Definition saves and selection writes create no tasks,
+sessions, or schedules.
 
 ## Errors and response control
 
