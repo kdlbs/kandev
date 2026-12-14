@@ -170,7 +170,7 @@ function renderToolbar(onCancel: () => void | Promise<void>) {
         isSending={false}
         onCancel={onCancel}
         onSubmit={() => {}}
-        minimalToolbar
+        toolbarVariant="minimal"
       />
     </StateProvider>,
   );
@@ -191,7 +191,7 @@ function renderMinimalToolbar(overrides: Partial<ChatInputToolbarProps> = {}) {
         isSending={false}
         onCancel={() => {}}
         onSubmit={() => {}}
-        minimalToolbar
+        toolbarVariant="minimal"
         {...overrides}
       />
     </StateProvider>,
@@ -460,7 +460,7 @@ describe("ChatInputToolbar submit button", () => {
           isSending={false}
           onCancel={() => {}}
           onSubmit={() => {}}
-          minimalToolbar
+          toolbarVariant="minimal"
         />
       </StateProvider>,
     );

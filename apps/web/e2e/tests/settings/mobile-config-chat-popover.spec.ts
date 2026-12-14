@@ -1,6 +1,100 @@
+import { type Locator, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import { openConfigChatFromSettings, startConfigChat } from "../../helpers/config-chat";
+import { waitForReadyDraftAttachment } from "../chat/composer-attachment-scope-helpers";
+import { expectTouchTarget } from "../chat/quick-chat-opening-composer-helpers";
+
+const PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X3pZQAAAAASUVORK5CYII=";
+
+async function attachPng(page: Page, attach: Locator, name: string) {
+  const chooserOpen = page.waitForEvent("filechooser");
+  await attach.tap();
+  const chooser = await chooserOpen;
+  await chooser.setFiles({
+    name,
+    mimeType: "image/png",
+    buffer: Buffer.from(PNG_BASE64, "base64"),
+  });
+}
 
 test.describe("Mobile config chat popover", () => {
+  test.beforeEach(async ({ apiClient, seedData }) => {
+    const response = await apiClient.rawRequest(
+      "GET",
+      `/api/v1/quick-terminal-tabs?workspace_id=${encodeURIComponent(seedData.workspaceId)}`,
+    );
+    expect(response.ok).toBe(true);
+    const { tabs } = (await response.json()) as { tabs: { tabId: string }[] | null };
+    for (const tab of tabs ?? []) {
+      const deleted = await apiClient.rawRequest(
+        "DELETE",
+        `/api/v1/quick-terminal-tabs/${encodeURIComponent(tab.tabId)}`,
+      );
+      expect(deleted.ok).toBe(true);
+    }
+    await apiClient.updateWorkspace(seedData.workspaceId, {
+      default_config_agent_profile_id: seedData.agentProfileId,
+    });
+  });
+
+  test("attaches, previews, removes, reselects and sends from a phone configuration chat", async ({
+    testPage,
+    apiClient,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.setViewportSize({ width: 390, height: 667 });
+    const popover = await openConfigChatFromSettings(testPage);
+    const { sessionId } = await startConfigChat(popover, "/e2e:simple-message");
+    await expect(
+      popover.getByText("simple mock response for e2e testing", { exact: false }),
+    ).toBeVisible({ timeout: 30_000 });
+
+    const attach = popover.getByTestId("chat-attachments-button");
+    const submit = popover.getByTestId("submit-message-button");
+    await expect(attach).toBeVisible();
+    await expectTouchTarget(attach);
+    await expectTouchTarget(submit);
+
+    await attachPng(testPage, attach, "mobile-config-first.png");
+    await expect(popover.getByText(/Image \(/)).toBeVisible({ timeout: 10_000 });
+    await waitForReadyDraftAttachment(testPage, sessionId, "mobile-config-first.png");
+    await testPage.keyboard.press("Escape");
+    const remove = popover.getByTestId("context-chip-remove").first();
+    await expectTouchTarget(remove);
+    await remove.tap();
+    await expect(popover.getByText(/Image \(/)).toHaveCount(0);
+
+    await attachPng(testPage, attach, "mobile-config-send.png");
+    await expect(popover.getByText(/Image \(/)).toBeVisible({ timeout: 10_000 });
+    await waitForReadyDraftAttachment(testPage, sessionId, "mobile-config-send.png");
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    const marker = "mobile config image";
+    await popover.getByTestId("chat-input-editor").fill(marker);
+    await submit.tap();
+    await expect(popover.getByText(marker, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(
+        async () => {
+          const { messages } = await apiClient.listSessionMessages(sessionId);
+          const message = messages.find(
+            (candidate) => candidate.author_type === "user" && candidate.content.includes(marker),
+          );
+          const attachments = message?.metadata?.attachments;
+          if (!Array.isArray(attachments)) return [];
+          return attachments
+            .map((attachment: { name?: string } | null) => attachment?.name ?? "")
+            .filter(Boolean)
+            .sort();
+        },
+        { timeout: 20_000, message: "wait for the delivered phone attachment" },
+      )
+      .toEqual(["mobile-config-send.png"]);
+  });
+
   test("keeps the floating Save above config chat and inside a short viewport", async ({
     testPage,
     apiClient,

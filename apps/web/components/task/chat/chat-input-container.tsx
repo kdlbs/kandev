@@ -23,6 +23,7 @@ import {
   type ChatInputContextAreaProps,
   type ChatInputEditorAreaProps,
 } from "./chat-input-body";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import type { ContextItem } from "@/lib/types/context";
 import { useUtilityAgentGenerator } from "@/hooks/use-utility-agent-generator";
 import { useIsUtilityConfigured } from "@/hooks/use-is-utility-configured";
@@ -138,7 +139,7 @@ type ChatInputContainerProps = {
   onAddContextFile?: (file: ContextFile) => void;
   onImplementPlan?: (fresh: boolean) => void;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   hideAgentControls?: boolean;
   /** Hide the plan mode toggle button (for ephemeral/quick chat sessions) */
   hidePlanMode?: boolean;
@@ -252,7 +253,7 @@ function buildEditorAreaProps(
     isEnhancingPrompt: extras.isEnhancingPrompt,
     isUtilityConfigured: extras.isUtilityConfigured,
     hideSessionsDropdown: p.hideSessionsDropdown,
-    minimalToolbar: p.minimalToolbar,
+    toolbarVariant: p.toolbarVariant,
     hideAgentControls: p.hideAgentControls,
     promptSuggestion: p.promptSuggestion ?? null,
     onPromptSuggestionDismiss: p.onPromptSuggestionDismiss,
