@@ -116,6 +116,15 @@ delayed recognized occurrence only when that nonempty origin, the existing
 attempt owner, and the settled model proof all match. Missing, stale, or
 replaced origins keep ordinary visible delivery; replay guards are unchanged.
 
+Implementing review follow-up. ACP start, load, and resume capture the host
+attachment attempt and binding phase when a notice enters the adapter queue, so
+a warning queued before a restore cannot acquire that restore's origin at
+worker processing time. If the captured binding closes before processing, the
+notice keeps its captured origin and is delivered live instead of being
+orphaned in a drained staging buffer. Test cleanup now copies adapter state
+before fatal assertions so a detected regression cannot retain the read lock and
+deadlock teardown.
+
 Coverage adds the `staged resume warning delivered after ready` settlement case
 plus post-ready visible, unresolved/different-model, and replaced-operation
 cases. The replaced-operation regression also covers delivery before successor
@@ -123,8 +132,8 @@ settlement and after settlement before close, including before the successor
 accepts its own origin, with matching-origin and untagged controls. A retired
 origin is remembered per execution and can never enter a successor window.
 Adapter tests exercise the real resume binding path, live delivery without an
-origin, failure cleanup, and operation-ID survival through the durable journal
-payload.
+origin, failure cleanup, operation-ID survival through the durable journal
+payload, and notices queued before or during binding.
 
 Verification passed: targeted Go suites, full lifecycle/ACP adapter packages
 with `-race`, desktop and mobile `session-notice` E2E specs (6 tests),

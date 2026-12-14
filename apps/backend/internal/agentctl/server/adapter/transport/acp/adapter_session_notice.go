@@ -15,7 +15,7 @@ func (a *Adapter) sessionClientCapabilities() acp.ClientCapabilities {
 		a.copilotNativeSessionEvents, a.cfg.SessionNotices)
 }
 
-func (a *Adapter) handleACPNotice(n acp.SessionNotification) {
+func (a *Adapter) handleACPNotice(n acp.SessionNotification, binding noticeBindingSnapshot) {
 	if !a.cfg.SessionNotices {
 		return
 	}
@@ -25,7 +25,7 @@ func (a *Adapter) handleACPNotice(n acp.SessionNotification) {
 		Title: notice.Title, Description: derefStr(notice.Description),
 	}
 	normalized.StartupModel = a.startupModelEvidence(*notice)
-	a.routeACPNotice(n, newACPNoticeEvent(string(n.SessionId), normalized))
+	a.routeACPNotice(n, newACPNoticeEvent(string(n.SessionId), normalized), binding)
 }
 
 func (a *Adapter) startupModelEvidence(notice acp.SessionUpdateNotice) *streams.SessionNoticeStartupModel {
@@ -44,7 +44,11 @@ func newACPNoticeEvent(sessionID string, notice streams.SessionNotice) *AgentEve
 	return &AgentEvent{Type: streams.EventTypeSessionNotice, SessionID: sessionID, SessionNotice: &normalized}
 }
 
-func (a *Adapter) routeACPNotice(n acp.SessionNotification, notice *AgentEvent) {
+func (a *Adapter) routeACPNotice(
+	n acp.SessionNotification,
+	notice *AgentEvent,
+	binding noticeBindingSnapshot,
+) {
 	if notice == nil {
 		return
 	}
@@ -53,8 +57,9 @@ func (a *Adapter) routeACPNotice(n acp.SessionNotification, notice *AgentEvent) 
 		a.mu.Unlock()
 		return
 	}
-	if a.sessionCreationPending || a.bindingCopilotNative {
-		a.stampStartupNoticeOriginLocked(notice)
+	if binding.staged && (a.sessionCreationPending || a.bindingCopilotNative) &&
+		a.bindingStartupNoticeOrigin == binding.origin {
+		stampStartupNoticeOrigin(notice, binding.origin)
 		staged := a.stageNativeBindingEventLocked(decodedCopilotNativeEvent{
 			SessionID: notice.SessionID, Type: streams.EventTypeSessionNotice, notice: notice,
 		})
@@ -67,20 +72,22 @@ func (a *Adapter) routeACPNotice(n acp.SessionNotification, notice *AgentEvent) 
 	active := a.sessionID == notice.SessionID
 	a.mu.Unlock()
 	if active {
+		if binding.staged {
+			stampStartupNoticeOrigin(notice, binding.origin)
+		}
 		a.logACPNotice(n, notice)
 		a.sendUpdate(*notice)
 	}
 }
 
-// stampStartupNoticeOriginLocked binds a recognized startup model notice to
-// the host operation that opened the current binding barrier. The operation is
-// captured before asynchronous delivery, so a delayed receipt can still prove
-// which startup attempt observed it. Callers hold a.mu.
-func (a *Adapter) stampStartupNoticeOriginLocked(notice *AgentEvent) {
+// stampStartupNoticeOrigin binds a recognized startup model notice to the host
+// operation that observed it. The origin was captured when the notice entered
+// the queue, so a delayed receipt can still prove which startup attempt saw it.
+func stampStartupNoticeOrigin(notice *AgentEvent, origin string) {
 	if notice == nil || notice.SessionNotice == nil || notice.SessionNotice.StartupModel == nil {
 		return
 	}
-	notice.OperationID = a.bindingStartupNoticeOrigin
+	notice.OperationID = origin
 }
 
 // startupNoticeBindingOrigin returns the host attachment attempt that owns the

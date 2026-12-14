@@ -192,8 +192,9 @@ func TestStartupModelWarningStagedResumeCarriesOperationOrigin(t *testing.T) {
 		RecordedModel: "gpt-6.2-sol", StartingModel: "gpt-6.1-sol",
 	}, notices[0].SessionNotice.StartupModel)
 	a.mu.RLock()
-	require.Empty(t, a.bindingStartupNoticeOrigin, "successful binding clears staging identity")
+	remainingOrigin := a.bindingStartupNoticeOrigin
 	a.mu.RUnlock()
+	require.Empty(t, remainingOrigin, "successful binding clears staging identity")
 
 	// An identical live warning after binding is not startup evidence.
 	a.handleACPUpdate(acp.SessionNotification{SessionId: "codex-thread", Update: notice}, 1)
@@ -221,11 +222,79 @@ func TestStartupModelWarningStagingOriginClearedOnFailedResume(t *testing.T) {
 	}
 	require.Error(t, a.ResumeSession(ctx, "codex-thread", nil))
 	a.mu.RLock()
-	require.Empty(t, a.bindingStartupNoticeOrigin, "failed binding clears staging identity")
+	remainingOrigin := a.bindingStartupNoticeOrigin
 	a.mu.RUnlock()
+	require.Empty(t, remainingOrigin, "failed binding clears staging identity")
 	for _, event := range drainEvents(a) {
 		require.NotEqual(t, streams.EventTypeSessionNotice, event.Type,
 			"a warning staged for a failed resume must not be delivered")
+	}
+}
+
+func TestStartupModelWarningQueuedBeforeBindingStaysLive(t *testing.T) {
+	a := NewAdapter(&shared.Config{
+		AgentID: codexAgentID, WorkDir: t.TempDir(), SessionNotices: true,
+	}, logger.Default())
+	t.Cleanup(func() { _ = a.Close() })
+	a.mu.Lock()
+	a.sessionID = "codex-thread"
+	a.bindingCopilotNative = true
+	a.bindingStartupNoticeOrigin = "attachment-2"
+	a.mu.Unlock()
+
+	event := newACPNoticeEvent("codex-thread", streams.SessionNotice{
+		AgentType: codexAgentID, Severity: streams.SessionNoticeWarning,
+		Title: codexStartupWarning,
+		StartupModel: &streams.SessionNoticeStartupModel{
+			RecordedModel: "gpt-6.2-sol", StartingModel: "gpt-6.1-sol",
+		},
+	})
+	require.NotNil(t, event)
+	// The notice was queued before the restore opened its binding.
+	a.routeACPNotice(acp.SessionNotification{SessionId: "codex-thread"}, event,
+		noticeBindingSnapshot{})
+
+	select {
+	case got := <-a.Updates():
+		require.Equal(t, streams.EventTypeSessionNotice, got.Type)
+		require.Empty(t, got.OperationID,
+			"a notice queued before binding must not take the restore's origin")
+	default:
+		t.Fatal("notice queued before binding was staged into the new operation")
+	}
+	a.mu.RLock()
+	pending := len(a.pendingCopilotNative)
+	a.mu.RUnlock()
+	require.Zero(t, pending)
+}
+
+func TestStartupModelWarningQueuedDuringBindingKeepsCapturedOrigin(t *testing.T) {
+	a := NewAdapter(&shared.Config{
+		AgentID: codexAgentID, WorkDir: t.TempDir(), SessionNotices: true,
+	}, logger.Default())
+	t.Cleanup(func() { _ = a.Close() })
+	a.mu.Lock()
+	a.sessionID = "codex-thread"
+	a.mu.Unlock()
+
+	event := newACPNoticeEvent("codex-thread", streams.SessionNotice{
+		AgentType: codexAgentID, Severity: streams.SessionNoticeWarning,
+		Title: codexStartupWarning,
+		StartupModel: &streams.SessionNoticeStartupModel{
+			RecordedModel: "gpt-6.2-sol", StartingModel: "gpt-6.1-sol",
+		},
+	})
+	require.NotNil(t, event)
+	// The worker can run after the barrier closed, but the notice was queued
+	// while the captured operation still owned it.
+	a.routeACPNotice(acp.SessionNotification{SessionId: "codex-thread"}, event,
+		noticeBindingSnapshot{staged: true, origin: "attachment-1"})
+
+	select {
+	case got := <-a.Updates():
+		require.Equal(t, "attachment-1", got.OperationID)
+	default:
+		t.Fatal("staged notice queued during binding was not delivered")
 	}
 }
 

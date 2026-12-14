@@ -78,6 +78,9 @@ Force the queue ordering deterministically in Go.
   settlement, after settlement before close, and before the successor accepts
   its own origin; matching-origin and untagged controls keep pending and
   suppression behavior.
+- Review follow-up: notices capture their binding phase and origin at queue
+  admission, so a warning queued before a restore cannot borrow that restore's
+  origin; test assertions release adapter locks before failing.
 
 ## Risks
 

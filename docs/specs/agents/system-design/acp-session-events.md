@@ -186,14 +186,15 @@ A late receipt may use the completed decision only with proof of the same
 startup origin. Otherwise deliver immediately. Never block stream processing
 on a future model event.
 
-For notices staged during native start or resume, capture the operation ID
-inside the ACP binding barrier before asynchronous delivery. Use the host
-attachment attempt from the operation context and match it to the accepted
-operation returned to the lifecycle window. Keep this ID separate from the
-lifecycle attempt key. Carry it with recognized model evidence through binding,
-normalization and the durable journal. Clear staging identity on success,
-failure and replacement. Never derive it from provider fields or assign it
-when draining the queue.
+For notices staged during native start or resume, capture the operation ID and
+binding phase when the notification enters the adapter queue. A notice queued
+before a restore cannot acquire that restore's origin when the worker processes
+it later. Use the host attachment attempt from the operation context and match
+it to the accepted operation returned to the lifecycle window. Keep this ID
+separate from the lifecycle attempt key. Carry it with recognized model
+evidence through binding, normalization and the durable journal. Clear staging
+identity on success, failure and replacement. Never derive it from provider
+fields or assign it at processing or queue-drain time.
 
 After readiness, a delayed live occurrence with this matching origin can use
 the same settled decision as a timely occurrence. Preserve ordinary delivery
