@@ -115,6 +115,24 @@ function useReceiptRestore(args: {
   ]);
 }
 
+function retireRetainedReceipt(args: {
+  memoryReceipts: Map<string, TaskCreationReceipt>;
+  candidate: TaskCreationReceipt;
+  reason?: "discarded";
+  current: TaskCreationReceipt | null;
+  clearCurrent: () => void;
+}) {
+  const { memoryReceipts, candidate, reason, current, clearCurrent } = args;
+  recoveryDebug("receipt.retired", {
+    reason,
+    state: candidate.state,
+    task_id: candidate.taskId,
+  });
+  memoryReceipts.delete(receiptStorageKey(candidate));
+  removeTaskCreationReceipt(candidate);
+  if (current && sameReceipt(current, candidate)) clearCurrent();
+}
+
 export function useReceiptPersistence(args: {
   enabled: boolean;
   open: boolean;
@@ -184,18 +202,17 @@ export function useReceiptPersistence(args: {
     [publish, readRetained],
   );
 
-  const retire = useCallback((candidate: TaskCreationReceipt) => {
-    recoveryDebug("receipt.retired", {
-      state: candidate.state,
-      task_id: candidate.taskId,
+  const retire = useCallback((candidate: TaskCreationReceipt, reason?: "discarded") => {
+    retireRetainedReceipt({
+      memoryReceipts: memoryReceiptsRef.current,
+      candidate,
+      reason,
+      current: receiptRef.current,
+      clearCurrent: () => {
+        receiptRef.current = null;
+        setReceipt(null);
+      },
     });
-    memoryReceiptsRef.current.delete(receiptStorageKey(candidate));
-    removeTaskCreationReceipt(candidate);
-    const current = receiptRef.current;
-    if (current && sameReceipt(current, candidate)) {
-      receiptRef.current = null;
-      setReceipt(null);
-    }
   }, []);
 
   useReceiptRestore({

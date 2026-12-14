@@ -60,6 +60,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"symlink-file-setup":                   scenarioSymlinkFileSetup,
 	"markdown-table":                       scenarioMarkdownTable,
 	"empty-turn":                           scenarioEmptyTurn,
+	"content-filter":                       scenarioContentFilter,
 	"push-current-branch":                  scenarioPushCurrentBranch,
 	"steer-fold-setup":                     scenarioSteerFoldSetup,
 	"steer-defer-setup":                    scenarioSteerDeferSetup,
@@ -134,6 +135,51 @@ func scenarioEmptyTurn(e *emitter) {
 	// must outlast the client's initial WS subscribe (especially on mobile,
 	// where a fast auto-start turn can finish before the chat subscribes).
 	fixedDelay(3000)
+}
+
+// contentFilterScenarioName is the fixture scenario that supplies explicit
+// structured content-filter evidence on its prompt response.
+const contentFilterScenarioName = "content-filter"
+
+// scenarioContentFilter emits no content and no tool calls, like an empty turn.
+// Prompt() attaches the mock-only filter marker to the response.
+func scenarioContentFilter(e *emitter) {
+	_ = e
+	fixedDelay(3000)
+}
+
+// plainScenarioPrompt recognizes an ordinary prompt that starts with a bare
+// e2e scenario name (no leading slash), so browser tests can exercise a normal
+// message without the slash-command hint path. It returns the equivalent
+// slash command, including any scenario arguments.
+func plainScenarioPrompt(prompt string) (string, bool) {
+	trimmed := strings.TrimSpace(prompt)
+	rest, found := strings.CutPrefix(trimmed, "e2e:")
+	if !found {
+		return "", false
+	}
+	scenario, args, _ := strings.Cut(rest, " ")
+	scenario = strings.TrimSpace(scenario)
+	if _, registered := scenarioRegistry[scenario]; !registered {
+		return "", false
+	}
+	command := "/e2e:" + scenario
+	if args = strings.TrimSpace(args); args != "" {
+		command += " " + args
+	}
+	return command, true
+}
+
+// isContentFilterFixturePrompt reports whether this prompt should attach the
+// explicit mock content-filter marker to its terminal response.
+func isContentFilterFixturePrompt(prompt string) bool {
+	trimmed := strings.TrimSpace(prompt)
+	command := trimmed
+	if normalized, ok := plainScenarioPrompt(trimmed); ok {
+		command = normalized
+	}
+	fields := strings.Fields(command)
+	return len(fields) > 0 && fields[0] == "/e2e:"+contentFilterScenarioName
 }
 
 // scenarioSavedPromptDelivery emits the fixed response used by the Quick Chat

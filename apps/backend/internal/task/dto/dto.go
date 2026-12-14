@@ -198,37 +198,43 @@ type EnvironmentDTO struct {
 }
 
 type TaskDTO struct {
-	ExecutionGrade              string                         `json:"execution_grade"`
-	ID                          string                         `json:"id"`
-	WorkspaceID                 string                         `json:"workspace_id"`
-	InitialWorkspaceLayout      string                         `json:"initial_workspace_layout,omitempty"`
-	WorkflowID                  string                         `json:"workflow_id"`
-	WorkflowStepID              string                         `json:"workflow_step_id"`
-	WorkflowAgentOverrides      *models.WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
-	Title                       string                         `json:"title"`
-	Description                 string                         `json:"description"`
-	FlagNote                    string                         `json:"flag_note"`
-	State                       v1.TaskState                   `json:"state"`
-	Priority                    string                         `json:"priority"`
-	WIPAdmitted                 bool                           `json:"wip_admitted"`
-	QueuedForStepID             string                         `json:"queued_for_step_id,omitempty"`
-	QueuedAt                    *time.Time                     `json:"queued_at,omitempty"`
-	Repositories                []TaskRepositoryDTO            `json:"repositories,omitempty"`
-	WorkspaceFolders            []TaskWorkspaceFolderDTO       `json:"workspace_folders,omitempty"`
-	Position                    int                            `json:"position"`
-	PrimarySessionID            *string                        `json:"primary_session_id,omitempty"`
-	SessionCount                *int                           `json:"session_count,omitempty"`
-	ReviewStatus                models.ReviewStatus            `json:"review_status,omitempty"`
-	PrimaryExecutorID           *string                        `json:"primary_executor_id,omitempty"`
-	PrimaryExecutorProfileID    *string                        `json:"primary_executor_profile_id,omitempty"`
-	PrimaryExecutorType         *string                        `json:"primary_executor_type,omitempty"`
-	PrimaryExecutorName         *string                        `json:"primary_executor_name,omitempty"`
-	PrimaryAgentName            *string                        `json:"primary_agent_name,omitempty"`
-	PrimaryAgentProfileID       *string                        `json:"primary_agent_profile_id,omitempty"`
-	PrimaryWorkingDirectory     *string                        `json:"primary_working_directory,omitempty"`
-	PrimarySessionState         *string                        `json:"primary_session_state,omitempty"`
-	PrimarySessionPendingAction *string                        `json:"primary_session_pending_action"`
-	TaskPendingAction           *string                        `json:"task_pending_action"`
+	ExecutionGrade         string                         `json:"execution_grade"`
+	ID                     string                         `json:"id"`
+	WorkspaceID            string                         `json:"workspace_id"`
+	InitialWorkspaceLayout string                         `json:"initial_workspace_layout,omitempty"`
+	WorkflowID             string                         `json:"workflow_id"`
+	WorkflowStepID         string                         `json:"workflow_step_id"`
+	WorkflowAgentOverrides *models.WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
+	Title                  string                         `json:"title"`
+	Description            string                         `json:"description"`
+	// Projection is "summary" only on bounded list projections. It is omitted
+	// on canonical single-task records.
+	Projection string `json:"projection,omitempty"`
+	// DescriptionTruncated is true only when Projection is "summary" and the
+	// 512-rune description prefix omitted characters.
+	DescriptionTruncated        bool                     `json:"description_truncated,omitempty"`
+	FlagNote                    string                   `json:"flag_note"`
+	State                       v1.TaskState             `json:"state"`
+	Priority                    string                   `json:"priority"`
+	WIPAdmitted                 bool                     `json:"wip_admitted"`
+	QueuedForStepID             string                   `json:"queued_for_step_id,omitempty"`
+	QueuedAt                    *time.Time               `json:"queued_at,omitempty"`
+	Repositories                []TaskRepositoryDTO      `json:"repositories,omitempty"`
+	WorkspaceFolders            []TaskWorkspaceFolderDTO `json:"workspace_folders,omitempty"`
+	Position                    int                      `json:"position"`
+	PrimarySessionID            *string                  `json:"primary_session_id,omitempty"`
+	SessionCount                *int                     `json:"session_count,omitempty"`
+	ReviewStatus                models.ReviewStatus      `json:"review_status,omitempty"`
+	PrimaryExecutorID           *string                  `json:"primary_executor_id,omitempty"`
+	PrimaryExecutorProfileID    *string                  `json:"primary_executor_profile_id,omitempty"`
+	PrimaryExecutorType         *string                  `json:"primary_executor_type,omitempty"`
+	PrimaryExecutorName         *string                  `json:"primary_executor_name,omitempty"`
+	PrimaryAgentName            *string                  `json:"primary_agent_name,omitempty"`
+	PrimaryAgentProfileID       *string                  `json:"primary_agent_profile_id,omitempty"`
+	PrimaryWorkingDirectory     *string                  `json:"primary_working_directory,omitempty"`
+	PrimarySessionState         *string                  `json:"primary_session_state,omitempty"`
+	PrimarySessionPendingAction *string                  `json:"primary_session_pending_action"`
+	TaskPendingAction           *string                  `json:"task_pending_action"`
 	// ForegroundActivity is the task-level MOST-ACTIVE-WINS activity aggregate
 	// across the task's sessions: "generating" when
 	// any session is generating, "background" when none is generating but at
@@ -416,6 +422,7 @@ type SessionRecoveryBlockDTO struct {
 }
 
 type TaskSessionDTO struct {
+	DefaultSessionID            string `json:"default_session_id,omitempty"`
 	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
 	ID                          string `json:"id"`
@@ -510,7 +517,8 @@ type TaskSessionDTO struct {
 	// CopilotManagedPluginsWarningAt is the first committed non-blocking
 	// Copilot managed-plugin refresh warning. Omitted when never observed so a
 	// partial session merge never clears a live value.
-	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+	CopilotManagedPluginsWarningAt *time.Time             `json:"copilot_managed_plugins_warning_at,omitempty"`
+	SessionNotices                 []models.SessionNotice `json:"session_notices,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.
@@ -633,6 +641,7 @@ func WorkspaceRecoveryFromOperation(
 // TaskSessionSummaryDTO is a lightweight version of TaskSessionDTO without snapshot fields.
 // Used for list endpoints where snapshots are not needed, reducing response size by ~40-60%.
 type TaskSessionSummaryDTO struct {
+	DefaultSessionID            string `json:"default_session_id"`
 	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
 	ID                          string `json:"id"`
@@ -1280,6 +1289,7 @@ func observedExecutionRuntimePtr(runtime string) *string {
 // FromTaskSessionSummary converts a session model to a summary DTO (no snapshot fields).
 func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 	result := TaskSessionSummaryDTO{
+		DefaultSessionID:            session.DefaultSessionID,
 		ID:                          session.ID,
 		TaskID:                      session.TaskID,
 		QueueIncarnationID:          session.QueueIncarnationID,

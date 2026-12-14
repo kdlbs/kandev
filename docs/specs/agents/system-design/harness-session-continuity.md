@@ -29,7 +29,7 @@ The continuity behavior ships without a feature flag after the complete continui
 
 | Requirement | Design section |
 | --- | --- |
-| REQ-AGENTS-HARNESS-SESSION-CONTINUITY-001 | Restore policy |
+| REQ-AGENTS-HARNESS-SESSION-CONTINUITY-001 | Restore policy, In-place context reset |
 | REQ-AGENTS-HARNESS-SESSION-CONTINUITY-002 | Continuation snapshot |
 | REQ-AGENTS-HARNESS-SESSION-CONTINUITY-003 | Restore coordinator |
 | REQ-AGENTS-HARNESS-SESSION-CONTINUITY-004 | Workspace identity |
@@ -80,6 +80,32 @@ the new native ID, the execution, and the time. If the rebind is refused, the re
 the previous token and generation stay authoritative. Explicit context continuation and Start
 fresh still create a new generation.
 Delivery: [Context reset native rebind](../../../plans/context-reset-native-rebind/plan.md).
+
+For AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.3, the generation and the executor
+can have different prior identifiers after resume. Under the session lifecycle
+lock and cancellation guard, capture the committed generation and its native ID
+before calling the provider. The expected token defaults to that committed ID.
+Use a different token only when it equals the nonempty live pre-reset ID and
+belongs to the same task, session and execution. If neither identity accounts
+for the token, fail before replacing the conversation. Preserve any existing
+admission block. A missing prior live ID alone cannot authorize a different token.
+
+After replacement, verify the live result and use the same snapshot for success
+and partial provider failure. Within the locked rebind transaction, compare
+the current incarnation and generation against the snapshot. Compare the
+generation's native ID against its committed predecessor and the executor token
+against its own expected value. Each comparison also accepts the new ID for
+idempotence. A token read after replacement cannot establish prior ownership.
+Record one history row from the committed ID to the new ID only when the
+generation changes its native ID. A failed commit after the provider moves
+keeps prompt admission blocked until reconciliation. The next explicit reset
+retries that verified commit before replacing the provider conversation again;
+a moved execution, generation, live identifier or competing token discards the
+evidence and returns to the normal guarded preflight. The
+[workflow reset owner](../../tasks/system-design/workflow-step-agent-start-ownership.md#reset-failure-containment)
+reports failure and skips automatic dispatch.
+
+Delivery: [Workflow reset after resume](../../../plans/workflow-reset-after-resume/plan.md).
 
 Outcomes are `native_resumed`, `reattached`, `context_continued`, and `blocked`.
 Context delivery status remains separate from the restore outcome.
@@ -148,6 +174,42 @@ It does not blindly create another candidate or send its first prompt.
 Before durable transport activation, an interrupted first submission remains uncertain and requires user recovery.
 No in-memory boolean can prove that context reached the harness.
 Durable transport later supplies the accepted and terminal checkpoints.
+
+### Recovery with a retained delivery block
+
+The generation commit carries each open recovery block into the successor.
+A carried block still refers to its original delivery submission. Only the
+explicit history prompt may cross that fence. The admission check binds the
+exception to the authorized attempt, snapshot submission, committed generation,
+and current replacement execution. An independent recovery block still applies.
+The saved snapshot records the exact block set the operator authorized, which
+can be empty. The generation commit binds that snapshot and stores the native
+resume token in the same transaction. An unfinished attempt for the same
+target generation cannot take ownership of the committed replacement.
+
+Check the current attempt under session recovery ownership before allocating a
+replacement. Concurrent requests for the same attempt share that ownership
+boundary. A request after successful delivery returns the existing outcome or
+finishes its pending settlement. A new incident requires a distinct recovery
+block or explicit native-restore failure.
+
+A committed replacement with a prepared or uncertain snapshot is a partial
+continuation. Validate its task, incarnation, workspace, generation, and native
+identity. Reuse its saved snapshot and submission ID only when the delivery
+records prove that the provider request was never sent. An empty or missing
+record proves non-delivery only when the verified transport requires durable
+admission before every send. A failed read cannot establish absence.
+A dispatching record without authenticated acceptance or terminal evidence
+remains uncertain. If ownership or evidence is incomplete, retain the attempt
+and its block.
+
+Finish the attempt and resolve the exact carried block only after the
+replacement's durable delivery proves acceptance or a terminal effect. The
+previous submission retains its historical outcome. Do not treat native
+initialization, WAITING_FOR_INPUT, or an SQL dispatching reservation as
+acceptance. Keep any unrelated recovery block open.
+If the replacement lacks durable delivery, keep the block open. Settlement
+retries preserve the time when the snapshot first recorded delivery.
 
 ## Continuation snapshot
 

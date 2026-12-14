@@ -278,6 +278,7 @@ export interface MarketplaceEntry {
   package_url: string;
   package_sha256: string;
   previews?: MarketplacePreview[];
+  changelog?: unknown;
   permissions?: MarketplacePermissions;
   /** Null when the registry couldn't read the repo's star count. */
   stars: number | null;

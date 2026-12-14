@@ -8,6 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
+	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
+	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/orchestrator"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/dto"
@@ -55,6 +58,12 @@ type TaskHandlers struct {
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
 	backgroundWorkEnabled         bool
+	externalAgents                ExternalAgentAgentLister
+	externalProjects              ExternalAgentProjectLister
+	externalSessions              *externalsessions.Service
+	externalManagement            *ExternalManagementResources
+	externalProfiles              *externalprofiles.Service
+	externalMCP                   *externalmcp.Service
 	logger                        *logger.Logger
 }
 

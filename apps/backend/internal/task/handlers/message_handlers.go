@@ -805,7 +805,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 	// a mismatched request compose one task's brief for another task's session.
 	if err := h.service.AuthorizeTaskSessionPromptAccess(admissionCtx, req.TaskID, req.TaskSessionID); err != nil {
 		if service.IsForbidden(err) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "Cannot send messages to this session", nil)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "Cannot send messages to this session", map[string]interface{}{"code": "message_not_accepted"})
 		}
 		if errors.Is(err, repoerrors.ErrTaskNotFound) || errors.Is(err, sql.ErrNoRows) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
@@ -1590,7 +1590,8 @@ func validateAddMessageRequest(req wsAddMessageRequest) string {
 	if len(req.ClientMessageID) > 128 {
 		return "client_message_id is too long"
 	}
-	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) {
+	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) ||
+		strings.HasPrefix(req.ClientMessageID, models.WorkflowReplacementAttachFailedMessageIDPrefix) {
 		return "client_message_id uses a reserved prefix"
 	}
 	if (len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0) && req.ClientMessageID == "" {

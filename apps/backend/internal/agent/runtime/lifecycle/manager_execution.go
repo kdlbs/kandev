@@ -1103,6 +1103,7 @@ func (m *Manager) createExecutionWithMode(
 			}
 		}()
 	}
+	operationCtx = m.launchSecretContext(operationCtx, &LaunchRequest{WorkspaceID: info.WorkspaceID, TaskID: taskID, SessionID: info.SessionID, Metadata: info.Metadata})
 	if err := validateWorkspaceInfoWithAdoption(ctx, info, false, m.worktreeMgr); err != nil {
 		return nil, fmt.Errorf("%w: repository workspace failed post-recovery validation", models.ErrWorkspaceReuseUnsafe)
 	}
@@ -1117,6 +1118,7 @@ func (m *Manager) createExecutionWithMode(
 	inputs.preparation.request.CopilotNativeSessionEvents = m.copilotNativeLaunchAllowed(
 		inputs.runtime, copilotAgentType, inputs.preparation.request.DeliveryStreamID,
 	)
+	inputs.preparation.request.SessionNotices = m.sessionNoticeLaunchAllowed(inputs.preparation.request.DeliveryStreamID)
 	activityLease, err := m.acquireActivity(operationCtx, activity.KindExecutionStarting)
 	if err != nil {
 		return nil, err
@@ -1255,6 +1257,8 @@ type executionCreatePreparation struct {
 }
 
 type executionEnvironmentPreparation struct {
+	hasWorkspaceSlots                bool
+	workspaceSlotKeys                string
 	env                              map[string]string
 	approvedSecretEnvKeys            []string
 	managedGoCachePath               string
@@ -1333,6 +1337,13 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if workspace.Metadata == nil {
 		workspace.Metadata = make(map[string]interface{})
 	}
+	if envPreparation.workspaceSlotKeys != "" {
+		workspace.Metadata[metadataWorkspaceSlotKeys] = envPreparation.workspaceSlotKeys
+	}
+	delete(workspace.Metadata, metadataPreparedWorkspaceHasSlots)
+	if envPreparation.hasWorkspaceSlots {
+		workspace.Metadata[metadataPreparedWorkspaceHasSlots] = true
+	}
 	delete(workspace.Metadata, MetadataKeyAgentAuthMode)
 	delete(workspace.Metadata, MetadataKeyAgentAuthModeExplicit)
 	if envPreparation.agentAuthMode != "" {
@@ -1397,6 +1408,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			ManagedRuntimeFamily:             managedRuntimeOptions.ManagedRuntimeFamily,
 			ManagedRuntimeSource:             managedRuntimeOptions.ManagedRuntimeSource,
 			NativeRuntimeVersion:             managedRuntimeOptions.NativeRuntimeVersion,
+			NativeRuntimeVersionEvidence:     managedRuntimeOptions.NativeRuntimeVersionEvidence,
 			OpenCodePluginRuntime:            openCodePluginRuntime,
 			ComparisonTargets:                workspace.ComparisonTargets,
 			RetainedBuiltinBinding:           workspace.RetainedBuiltinBinding,
@@ -1406,6 +1418,15 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	}
 	if err := resolveLLMProxyExecutionIntent(preparation.request, executionID); err != nil {
 		return nil, err
+	}
+	if agentLaunch {
+		if err := validateLLMProxyAdapterRuntime(
+			preparation.request.LLMProxy,
+			agentConfig,
+			proxyRuntimeEvidence(agentConfig, managedRuntimeOptions, models.ExecutorType(info.ExecutorType).Runtime()),
+		); err != nil {
+			return nil, err
+		}
 	}
 	m.wireKubernetesInventoryPersistence(preparation.request, info.ExecutorType)
 	m.wirePluginExecutorInventoryPersistence(preparation.request, info.ExecutorType)
@@ -1451,8 +1472,11 @@ func (m *Manager) prepareExecutionEnvironment(
 	profileInfo *AgentProfileInfo,
 ) (*executionEnvironmentPreparation, error) {
 	officeAgentProfileID := workspaceOfficeAgentProfileID(info)
+	launchActor, launchSynthetic := launchActorIdentity(ctx)
 	managedReq := &LaunchRequest{
 		TaskID:                    taskID,
+		LaunchActorUserID:         launchActor,
+		LaunchActorSynthetic:      launchSynthetic,
 		WorkspaceID:               info.WorkspaceID,
 		ManagedRuntimeOwnerUserID: m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
 		SessionID:                 info.SessionID,
@@ -1505,6 +1529,8 @@ func (m *Manager) prepareExecutionEnvironment(
 		env = nil
 	}
 	return &executionEnvironmentPreparation{
+		hasWorkspaceSlots:                managedReq.resolvedWorkspaceSlots,
+		workspaceSlotKeys:                getMetadataString(managedReq.Metadata, metadataWorkspaceSlotKeys),
 		env:                              env,
 		approvedSecretEnvKeys:            managedReq.ApprovedSecretEnvKeys,
 		managedGoCachePath:               managedReq.managedGoCachePath,

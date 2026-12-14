@@ -57,6 +57,9 @@ vi.mock("@/app/coordinator/copilot/workspace-copilot-host", () => ({
   WorkspaceCopilotHost: mocks.passthrough,
 }));
 vi.mock("@/components/ws-connector", () => ({ WebSocketConnector: () => null }));
+vi.mock("@/components/workspace-running-counts-bridge", () => ({
+  WorkspaceRunningCountsBridge: () => null,
+}));
 vi.mock("@/hooks/use-task-color-migration", () => ({
   useTaskColorMigration: () => undefined,
 }));

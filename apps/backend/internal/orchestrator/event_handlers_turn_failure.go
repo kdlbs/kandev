@@ -23,6 +23,9 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 		return
 	}
 	data = s.withPromptAttemptEvidence(data)
+	if s.prepareCopilotGrantRecovery(ctx, data) {
+		defer s.retireCopilotGrantProcess(data.AgentExecutionID)
+	}
 	if data.DynamicRouteAttempt ||
 		(s.activeContinuationFailureOwns(data.SessionID) && !retainedCapacityFailureOwns(data)) {
 		// Non-capacity continuation failures belong to the existing recovery

@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/i18n"
 )
 
@@ -17,7 +18,7 @@ func init() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
-type PayloadBuilder func(*http.Request, RouteClassification) BootPayload
+type PayloadBuilder func(*http.Request, RouteClassification, BootPayloadOptions) BootPayload
 
 type Handler struct {
 	assets       fs.FS
@@ -44,7 +45,7 @@ func newHandlerDefaults(assets fs.FS) *Handler {
 		indexPath:    IndexHTML,
 		cacheControl: "public, max-age=31536000, immutable",
 	}
-	h.payloadFor = func(_ *http.Request, route RouteClassification) BootPayload {
+	h.payloadFor = func(_ *http.Request, route RouteClassification, _ BootPayloadOptions) BootPayload {
 		return NewBootPayload(route, h.runtime, nil)
 	}
 	return h
@@ -80,17 +81,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payload := h.payloadFor(r, route)
+	indexHTML, err := fs.ReadFile(h.assets, h.indexPath)
+	if err != nil {
+		http.Error(w, i18n.T(DefaultLocale, "webapp.shellUnavailable"), http.StatusServiceUnavailable)
+		return
+	}
+	options := BootPayloadOptions{TaskSummary: HTMLSupportsTaskSummary(indexHTML)}
+	payload := h.payloadFor(r, route, options)
 	locale := NormalizeLocale(payload.Runtime.Locale)
-	html, err := RenderShell(h.assets, h.indexPath, payload)
+	rendered, err := RenderShellHTML(indexHTML, payload)
 	if err != nil {
 		http.Error(w, i18n.T(locale, "webapp.shellUnavailable"), http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(html)
+	_, _ = w.Write(rendered)
 }
 
 func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request) bool {
@@ -116,17 +123,19 @@ func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Content-Type", contentType)
 	}
 	h.setAssetHeaders(w, name)
-	seeker, ok := file.(io.ReadSeeker)
-	if !ok {
-		data, readErr := io.ReadAll(file)
-		if readErr != nil {
-			http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.assetReadFailed"), http.StatusInternalServerError)
-			return true
+	httpmw.ServeHTTPWithGzip(w, r, func(w http.ResponseWriter, r *http.Request) {
+		seeker, ok := file.(io.ReadSeeker)
+		if !ok {
+			data, readErr := io.ReadAll(file)
+			if readErr != nil {
+				http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.assetReadFailed"), http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write(data)
+			return
 		}
-		_, _ = w.Write(data)
-		return true
-	}
-	http.ServeContent(w, r, stat.Name(), stat.ModTime(), seeker)
+		http.ServeContent(w, r, stat.Name(), stat.ModTime(), seeker)
+	})
 	return true
 }
 

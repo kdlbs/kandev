@@ -654,7 +654,7 @@ func (c *Client) PromptSteerWithSubmissionID(
 	return c.prompt(ctx, text, attachments, promptGeneration, true, submissionID)
 }
 
-func (c *Client) prompt(
+func (c *Client) promptOnce(
 	ctx context.Context,
 	text string,
 	attachments []v1.MessageAttachment,
@@ -686,6 +686,9 @@ func (c *Client) prompt(
 		}
 		if storageErr := promptStorageError(errPayload); storageErr != nil {
 			return storageErr
+		}
+		if isDeliveryRecoveringRefusal(errPayload) {
+			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message, ErrDeliveryRecovering)
 		}
 		return fmt.Errorf("prompt failed: %s", errPayload.Message)
 	}
@@ -1204,6 +1207,7 @@ type CancelResponse struct {
 
 // Cancel interrupts the current agent turn via the agent WebSocket stream.
 func (c *Client) Cancel(ctx context.Context) error {
+	c.notifyPromptCancel()
 	resp, err := c.sendStreamRequest(ctx, "agent.cancel", nil)
 	if err != nil {
 		return fmt.Errorf("cancel request failed: %w", err)

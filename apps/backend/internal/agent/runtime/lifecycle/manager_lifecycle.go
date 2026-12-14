@@ -9,6 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/containerd/errdefs"
+
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
@@ -21,6 +23,7 @@ import (
 
 var errRecoveredTaskEnvironmentAbsent = errors.New("task environment identity: durable store answered with no value")
 var errRecoveredAgentIdentityAbsent = errors.New("recovered agent identity is authoritatively absent")
+var errSharedLocalDockerContainer = errors.New("local Docker container is shared by another tracked execution")
 
 const (
 	containerStateCreated = "created"
@@ -41,6 +44,7 @@ type recoveryOutcomeSummary struct {
 	notRetrackedAgent              int
 	notRetrackedTurnStatus         int
 	notRetrackedDuplicate          int
+	notRetrackedAgentStopped       int
 }
 
 func (s recoveryOutcomeSummary) notRetrackedCount() int {
@@ -55,7 +59,7 @@ func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
 	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
-		s.notRetrackedDuplicate
+		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
 }
 
 func (s recoveryOutcomeSummary) unknownNotRetrackedCount() int {
@@ -81,6 +85,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("not_retracked_agent_identity", s.notRetrackedAgent),
 		zap.Int("not_retracked_turn_status", s.notRetrackedTurnStatus),
 		zap.Int("not_retracked_duplicate_execution", s.notRetrackedDuplicate),
+		zap.Int("not_retracked_agent_stopped", s.notRetrackedAgentStopped),
 		zap.Int("not_retracked_unknown", s.unknownNotRetrackedCount()),
 	}
 }
@@ -486,6 +491,7 @@ func (m *Manager) Start(ctx context.Context) error {
 						zap.String("instance_id", execution.ID),
 						zap.String("session_id", execution.SessionID),
 						zap.Error(err))
+					m.releaseStartupModelNotices(execution)
 					m.executionStore.Remove(execution.ID)
 					m.setRuntimeInterest(execution.SessionID, false)
 					m.dispatchUnreconstructableStop(&stopWG, ri)
@@ -604,8 +610,12 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.logger.Info("recovered executions", zap.Int("count", len(recovered)))
 	}
 	for _, record := range records {
-		if record == nil || !remoteRecoveryOutcomeProvesAbsence(record.Runtime, detailedOutcomes[record.SessionID]) ||
-			!remoteRecoveryNoMatchProvesStopped(record.Runtime) {
+		if record == nil {
+			continue
+		}
+		outcome := detailedOutcomes[record.SessionID]
+		if !remoteRecoveryOutcomeProvesAbsence(record.Runtime, outcome) ||
+			!remoteRecoveryOutcomeProvesStopped(record.Runtime, outcome) {
 			continue
 		}
 		if _, returned := recoveredSessions[record.SessionID]; returned || ctx.Err() != nil {
@@ -616,7 +626,7 @@ func (m *Manager) Start(ctx context.Context) error {
 			continue
 		}
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
-		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, detailedOutcomes[record.SessionID])
+		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
 			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
 				zap.String("session_id", record.SessionID), zap.Error(err))
@@ -680,6 +690,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.notRetrackedTurnStatus++
 		case "duplicate":
 			recoveryOutcome.notRetrackedDuplicate++
+		case string(RecoveryOutcomeAgentStopped):
+			recoveryOutcome.notRetrackedAgentStopped++
 		}
 	}
 
@@ -942,6 +954,17 @@ func (m *Manager) IsShuttingDown() bool {
 	return m.shuttingDown.Load()
 }
 
+// managerStopped reports whether this manager's stop channel is closed. A
+// direct Stop closes it without setting the graceful-shutdown flag.
+func (m *Manager) managerStopped() bool {
+	select {
+	case <-m.stopCh:
+		return true
+	default:
+		return false
+	}
+}
+
 // closeStopCh closes the manager shutdown channel at most once.
 func (m *Manager) closeStopCh() {
 	m.turnChangeRetryMu.Lock()
@@ -1023,6 +1046,7 @@ func (m *Manager) StopAllAgents(ctx context.Context) error {
 
 const stopReasonStaleExecutionCleanup = "stale execution cleanup"
 const stopReasonTerminalRuntimeReclaim = "terminal runtime reclaim"
+const dockerContainerAbsenceProbeTimeout = 5 * time.Second
 
 // CleanupStaleExecutionBySessionID cleans up a stale execution: stops the runtime
 // instance, closes the client connection, and removes it from tracking.
@@ -1313,15 +1337,25 @@ func (m *Manager) cleanupTrackedExecution(
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	cleanupErr := m.cleanupProjectMCPFiles(ctx, execution, client)
 	releaseClient()
+	containerAbsent := false
 	if cleanupErr != nil {
-		return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		// A disconnected helper alone does not establish container loss. Only a
+		// stale Local Docker execution whose exact container the configured
+		// daemon reports absent may continue without the provider stop.
+		if reason != stopReasonStaleExecutionCleanup || !m.dockerContainerConfirmedAbsent(ctx, execution) {
+			return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		}
+		containerAbsent = true
 	}
 
 	// Stop the runtime instance (workspace tracker, shell, etc.) to prevent leaked
 	// goroutines. Without this, the old agentctl instance keeps running when a new
 	// execution is created for the same session, causing git polling on deleted worktrees.
 	// This is idempotent — returns success if the instance is already gone.
-	if !retired {
+	if !retired && !containerAbsent {
+		if reason == stopReasonStaleExecutionCleanup && m.dockerContainerSharedByOtherExecution(execution) {
+			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, errSharedLocalDockerContainer)
+		}
 		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
 		}
@@ -1349,6 +1383,66 @@ func (m *Manager) cleanupTrackedExecution(
 	}
 
 	return nil
+}
+
+// dockerContainerConfirmedAbsent reports whether the configured Local Docker
+// daemon confirms that this exact execution's container no longer exists. A
+// client, transport, or daemon failure is uncertainty, never absence.
+func (m *Manager) dockerContainerConfirmedAbsent(ctx context.Context, execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker ||
+		!isCanonicalDockerContainerID(execution.ContainerID) || m.executorRegistry == nil {
+		return false
+	}
+	backend, err := m.executorRegistry.GetBackend(executor.NameDocker)
+	if err != nil {
+		return false
+	}
+	docker, ok := backend.(*DockerExecutor)
+	if !ok {
+		return false
+	}
+	client, _, err := docker.ensureClient()
+	if err != nil {
+		return false
+	}
+	inspectCtx, cancel := context.WithTimeout(ctx, dockerContainerAbsenceProbeTimeout)
+	defer cancel()
+	_, err = client.GetContainerInfo(inspectCtx, execution.ContainerID)
+	return err != nil && errdefs.IsNotFound(err)
+}
+
+// dockerContainerSharedByOtherExecution reports whether another tracked Local
+// Docker execution still owns the same container. Stopping it would terminate
+// that execution's agentctl process and any active turn.
+func (m *Manager) dockerContainerSharedByOtherExecution(execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker || execution.ContainerID == "" {
+		return false
+	}
+	for _, other := range m.executionStore.List() {
+		if other == nil || other.ID == execution.ID {
+			continue
+		}
+		if other.RuntimeName == executor.NameDocker && other.ContainerID == execution.ContainerID {
+			return true
+		}
+	}
+	return false
+}
+
+// isCanonicalDockerContainerID accepts only a full 64-character lowercase hex
+// Docker ID. Names and abbreviated IDs can resolve ambiguously and cannot prove
+// that the exact tracked container is absent.
+func isCanonicalDockerContainerID(id string) bool {
+	if len(id) != 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		character := id[i]
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *Manager) closeStaleAgentctlClient(execution *AgentExecution) {
@@ -1389,6 +1483,7 @@ func (m *Manager) RemoveExecution(executionID string) {
 		m.closeStreamCoalescer(execution)
 		m.cleanupPassthroughMCPConfig(execution)
 		m.setRuntimeInterest(execution.SessionID, false)
+		m.releaseStartupModelNotices(execution)
 	}
 	m.executionStore.Remove(executionID)
 	m.logger.Debug("removed execution from tracking",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,9 +13,16 @@ import (
 )
 
 type fakeConnectionSecrets struct {
+	mu              sync.Mutex
 	values          map[string]string
 	setErr          error
 	setErrKey       string
+	setErrOnce      bool
+	revealErr       error
+	revealErrKey    string
+	revealErrOnce   bool
+	revealCalls     int
+	existsErr       error
 	deleteErr       error
 	deleteErrKey    string
 	deleteThenError bool
@@ -25,6 +33,16 @@ func newFakeConnectionSecrets() *fakeConnectionSecrets {
 }
 
 func (f *fakeConnectionSecrets) Reveal(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.revealCalls++
+	if f.revealErr != nil && (f.revealErrKey == "" || f.revealErrKey == id) {
+		err := f.revealErr
+		if f.revealErrOnce {
+			f.revealErr = nil
+		}
+		return "", err
+	}
 	value, ok := f.values[id]
 	if !ok {
 		return "", errors.New("secret not found")
@@ -33,14 +51,22 @@ func (f *fakeConnectionSecrets) Reveal(_ context.Context, id string) (string, er
 }
 
 func (f *fakeConnectionSecrets) Set(_ context.Context, id, _ string, value string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.setErr != nil && (f.setErrKey == "" || f.setErrKey == id) {
-		return f.setErr
+		err := f.setErr
+		if f.setErrOnce {
+			f.setErr = nil
+		}
+		return err
 	}
 	f.values[id] = value
 	return nil
 }
 
 func (f *fakeConnectionSecrets) Delete(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.deleteErr != nil && (f.deleteErrKey == "" || f.deleteErrKey == id) {
 		if f.deleteThenError {
 			delete(f.values, id)
@@ -52,11 +78,18 @@ func (f *fakeConnectionSecrets) Delete(_ context.Context, id string) error {
 }
 
 func (f *fakeConnectionSecrets) Exists(_ context.Context, id string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.existsErr != nil {
+		return false, f.existsErr
+	}
 	_, ok := f.values[id]
 	return ok, nil
 }
 
 func (f *fakeConnectionSecrets) ListIDs(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	ids := make([]string, 0, len(f.values))
 	for id := range f.values {
 		ids = append(ids, id)

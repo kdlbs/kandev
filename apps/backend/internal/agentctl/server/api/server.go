@@ -110,7 +110,16 @@ func NewServer(cfg *config.InstanceConfig, procMgr *process.Manager, mcpServer *
 		procMgr.SetUserInputRequestHandler(newCodexUserInputRequestHandler(cfg, mcpBackendClient, s.logger))
 	}
 
-	s.router.Use(httpmw.RequestLogger(s.logger, "agentctl-instance"))
+	s.router.Use(httpmw.RequestLoggerWithQuietPaths(
+		s.logger,
+		"agentctl-instance",
+		httpmw.DefaultQuietPathSlowThreshold,
+		"/health",
+		"/api/v1/status",
+		"/api/v1/system/metrics",
+		"/api/v1/agent/delivery",
+		"/api/v1/agent/delivery/stream/ack",
+	))
 	s.router.Use(s.rejectUnboundBuiltinMCPRoutes())
 	// Exempt paths from auth:
 	// - /health: liveness probe
@@ -519,7 +528,8 @@ func (s *Server) handleInfo(c *gin.Context) {
 
 // Start request/response
 type StartRequest struct {
-	Preparation *agentctltypes.ManagedRuntimePreparationDirective `json:"preparation,omitempty"`
+	Preparation     *agentctltypes.ManagedRuntimePreparationDirective `json:"preparation,omitempty"`
+	CopilotAppToken string                                            `json:"copilot_app_token,omitempty"`
 }
 
 type StartResponse struct {
@@ -540,14 +550,23 @@ func (s *Server) handleStart(c *gin.Context) {
 	}
 	var processGeneration uint64
 	var err error
+	options := agentctltypes.StartOptions{CopilotAppToken: req.CopilotAppToken}
+	if options.CopilotAppToken != "" {
+		if !c.GetBool(authenticatedControlContextKey) || !exactInstanceRequest(c, s.cfg.InstanceID) {
+			c.AbortWithStatusJSON(http.StatusForbidden, StartResponse{Success: false, Error: "exact-instance authenticated control is required for Copilot App credential delivery"})
+			return
+		}
+	}
 	if req.Preparation != nil {
 		if !c.GetBool(authenticatedControlContextKey) {
 			c.AbortWithStatusJSON(http.StatusForbidden, StartResponse{Success: false, Error: "authenticated control is required for managed runtime preparation"})
 			return
 		}
-		processGeneration, err = s.procMgr.StartWithManagedRuntimePreparation(c.Request.Context(), *req.Preparation)
+		processGeneration, err = s.procMgr.StartWithManagedRuntimePreparationAndOptions(
+			c.Request.Context(), *req.Preparation, options,
+		)
 	} else {
-		processGeneration, err = s.procMgr.StartWithGeneration(c.Request.Context())
+		processGeneration, err = s.procMgr.StartWithOptions(c.Request.Context(), options)
 	}
 	if err != nil {
 		s.logger.Error("failed to start agent", zap.Error(err))

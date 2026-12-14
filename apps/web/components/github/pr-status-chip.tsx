@@ -31,11 +31,17 @@ import {
   isPRWaitingOnBranchProtection,
   pickDefaultPR,
   hasAnyPRMergeConflict,
+  hasPRMergeConflict,
+  getPRStatusColor,
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
-import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
+import { PRCIMixedMark, PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
-import { aggregatePRCIState, getDisplayChecksState } from "@/components/github/pr-ci-state";
+import {
+  aggregatePRCIState,
+  getDisplayChecksState,
+  getTaskPRCornerProgress,
+} from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -86,19 +92,32 @@ type MultiChipProps = {
   triggerRef?: TriggerRef;
 };
 
+function isPRFailureForChip(pr: TaskPR): boolean {
+  return pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure";
+}
+
+function chipDraftStatus(pr: TaskPR): ChipStatus | null {
+  if (!isPRDraft(pr)) return null;
+  return isPRFailureForChip(pr) ? "failed" : "draft";
+}
+
+function chipConflictOrFailureStatus(pr: TaskPR): ChipStatus | null {
+  if (hasPRMergeConflict(pr)) return "conflict";
+  return isPRFailureForChip(pr) ? "failed" : null;
+}
+
 function chipStatus(pr: TaskPR): ChipStatus {
   // Terminal PRs are filtered before this helper. For active PRs, queue
   // membership is the authoritative non-terminal state, so stale failure,
   // draft, or mergeability fields cannot override the queue indicator.
   if (isPRQueued(pr)) return "queued";
-  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
-    return "failed";
-  }
-  if (isPRDraft(pr)) return "draft";
-  // Merge conflicts / behind-base block the merge even when CI is green — the
-  // chip must never read as a passed check in that case. Mirrors
-  // getPRStatusColor + PRStatusIcon (dirty = red, behind = amber).
-  if (pr.mergeable_state === "dirty") return "conflict";
+  const draft = chipDraftStatus(pr);
+  if (draft) return draft;
+  // A conflict owns the corner ahead of failure so a dirty PR with failed and
+  // running checks keeps the triangle and its combined progress. The
+  // independent flag counts even when mergeability still says clean.
+  const blocking = chipConflictOrFailureStatus(pr);
+  if (blocking) return blocking;
   if (pr.mergeable_state === "behind") return "behind";
   if (getTaskPRWorkflowAttention(pr)) return "attention";
   // Pending checks / pending review must beat checks_state === "success" so a
@@ -252,6 +271,21 @@ type ChipButtonAttrs = {
   "aria-label": string;
 };
 
+function appendMixedCIStatus(label: string, prs: TaskPR[], t: TFunction): string {
+  const ciState = aggregatePRCIState(prs).state;
+  const progress = getTaskPRCornerProgress(prs);
+  const labels: string[] = [];
+  if (hasAnyPRMergeConflict(prs)) labels.push(t("github:conflicts"));
+  if (ciState === "failed_in_progress") {
+    labels.push(t("github:checksFailedWhileRunning"));
+  } else if (progress) {
+    if (ciState === "approval_required") labels.push(t("github:workflowAwaitingApproval"));
+    if (ciState === "attention") labels.push(t("github:workflowNeedsAttention"));
+    labels.push(t("github:checksRunning"));
+  }
+  return labels.length > 0 ? `${label}, ${labels.join(", ")}` : label;
+}
+
 function chipButtonAttrs(
   pr: TaskPR,
   status: ChipStatus,
@@ -264,10 +298,14 @@ function chipButtonAttrs(
     "data-pr-state": pr.state,
     "data-status": status,
     "data-pr-ready-to-merge": isPRReadyToMerge(pr) ? "true" : "false",
-    "aria-label": t("github:pullRequestCiStatusAria", {
-      number: pr.pr_number,
-      automation: automationAriaSuffix(automation, t),
-    }),
+    "aria-label": appendMixedCIStatus(
+      t("github:pullRequestCiStatusAria", {
+        number: pr.pr_number,
+        automation: automationAriaSuffix(automation, t),
+      }),
+      [pr],
+      t,
+    ),
   };
 }
 
@@ -337,10 +375,14 @@ function multiChipButtonAttrs(
     "data-testid": "pr-status-chip",
     "data-pr-count": prs.length,
     "data-status": status,
-    "aria-label": t("github:pullRequestCountCiStatusAria", {
-      count: prs.length,
-      automation: automationAriaSuffix(automation, t),
-    }),
+    "aria-label": appendMixedCIStatus(
+      t("github:pullRequestCountCiStatusAria", {
+        count: prs.length,
+        automation: automationAriaSuffix(automation, t),
+      }),
+      prs,
+      t,
+    ),
   };
 }
 
@@ -484,20 +526,68 @@ function PRStatusChipDrawer({ pr, automation, refreshTaskPR, triggerRef }: Singl
   );
 }
 
-function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] }) {
+function CombinedChipGlyph({
+  status,
+  prs,
+  ciState,
+  cornerHasProgress,
+}: {
+  status: ChipStatus;
+  prs: TaskPR[];
+  ciState: ReturnType<typeof aggregatePRCIState>["state"];
+  cornerHasProgress: boolean;
+}) {
   if (status === "draft") {
     return (
       <PRStatusGlyph
         colorClassName="text-muted-foreground"
-        ciState={aggregatePRCIState(prs).state}
+        ciState={ciState}
+        cornerHasProgress={cornerHasProgress}
+        className={cornerHasProgress ? "mr-[11px]" : undefined}
         hasMergeConflicts={hasAnyPRMergeConflict(prs)}
       />
     );
   }
+  const hasConflict = hasAnyPRMergeConflict(prs);
+  if (!hasConflict) {
+    if (!cornerHasProgress || status !== "attention") return null;
+    const colorPR = pickDefaultPR(prs);
+    return (
+      <PRStatusGlyph
+        colorClassName={colorPR ? getPRStatusColor(colorPR) : undefined}
+        ciState={ciState}
+        cornerHasProgress
+        className="mr-[11px]"
+      />
+    );
+  }
+  if (status === "queued") return null;
+  const colorPR = pickDefaultPR(prs);
+  return (
+    <PRStatusGlyph
+      colorClassName={colorPR ? getPRStatusColor(colorPR) : "text-muted-foreground"}
+      ciState={ciState}
+      cornerHasProgress={cornerHasProgress}
+      className={cornerHasProgress ? "mr-[11px]" : undefined}
+      hasMergeConflicts
+    />
+  );
+}
+
+function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] }) {
+  const ciState = aggregatePRCIState(prs).state;
+  const combined = CombinedChipGlyph({
+    status,
+    prs,
+    ciState,
+    cornerHasProgress: getTaskPRCornerProgress(prs),
+  });
+  if (combined) return combined;
   switch (status) {
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
     case "failed":
+      if (ciState === "failed_in_progress") return <PRCIMixedMark composer />;
       return <IconCircleXFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
     case "conflict":
       return <IconAlertTriangleFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
@@ -526,7 +616,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
       // animate-spin (1s) feels frantic for a long-running task.
       return (
         <IconLoader2
-          className="h-3.5 w-3.5 text-yellow-500 animate-spin [animation-duration:3s]"
+          className="h-3.5 w-3.5 text-yellow-500 motion-safe:animate-spin [animation-duration:3s]"
           aria-hidden="true"
         />
       );

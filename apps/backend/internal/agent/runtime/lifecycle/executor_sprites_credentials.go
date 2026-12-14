@@ -164,7 +164,7 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 		if req.Env[method.EnvVar] != "" {
 			continue
 		}
-		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID)
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
 		if err != nil {
 			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
 		}

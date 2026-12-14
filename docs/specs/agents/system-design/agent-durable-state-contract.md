@@ -71,6 +71,9 @@ type AgentStateSpec struct {
     // Managed package identity, when applicable, and inclusive runtime version floor.
     RuntimePackage    string
     MinRuntimeVersion string
+    // Independent runtime families under one declaration. OpenCode uses this
+    // for its separate V1 and V2 package floors.
+    RuntimeVariants []AgentStateRuntimeSpec
     // Adapter environment variable that selects an external CLI binary.
     BinaryOverrideEnvVar string
     // Optional proxy adapter binding (ACP gateway, base URL env, or ephemeral config file).
@@ -107,13 +110,13 @@ production.
 
 | Agent | Durable State Env / Dir | Safe Durable Deliveries | Proxy Adapter (Phase 3) | `executor` Mode Invariant |
 | --- | --- | --- | --- | --- |
-| `codex-acp` | `CODEX_HOME=/var/lib/kandev/sessions/<hash>/codex` + `cli_auth_credentials_store = "ephemeral"` | API key, ACP gateway, Mechanism A proxy (**[Qualify]** `@agentclientprotocol/codex-acp` at `>= 2.12.1` with bundled `@openai/codex@0.172.0`; later bundled CLI floors qualify after the same audit. Audit `auth.json` and gateway material in `config.toml`. A `CODEX_PATH` override disqualifies this route.) | Existing ACP `authenticate(gateway)` (`internal/common/acpprovider`) | Leave `CODEX_HOME`, `OPENAI_API_KEY`, `config.toml`, `auth.json` untouched |
-| `codex-app-server` | `CODEX_HOME` + `cli_auth_credentials_store = "ephemeral"` | `OPENAI_API_KEY`, Mechanism A (**[Qualify]** the native `@openai/codex app-server` launch and resume path independently of ACP) | `OPENAI_BASE_URL` + `OPENAI_API_KEY=<nonce>` | Leave `CODEX_HOME` and auth untouched |
-| `claude-acp` | `CLAUDE_CONFIG_DIR=/var/lib/kandev/sessions/<hash>/claude` | `ANTHROPIC_API_KEY`, Mechanism A (**[Qualify]** `.claude.json` inside `$CLAUDE_CONFIG_DIR` writes no secrets) | `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>/anthropic` (origin-only) + `ANTHROPIC_AUTH_TOKEN=<nonce>` | Do not set `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*`; skip `SetupScript` |
-| `opencode-acp` (v1 & v2) | `XDG_DATA_HOME=/var/lib/kandev/sessions/<hash>/xdg-data` | Mechanism A proxy (v2 personal OAuth stays on ephemeral `opencode-credential-bootstrap.v1`) | Ephemeral `/run/kandev` `OPENCODE_CONFIG` with `{env:KANDEV_LLM_PROXY_NONCE}` | Leave `$XDG_DATA_HOME` / `$XDG_CONFIG_HOME` untouched; skip export |
+| `codex-acp` | `CODEX_HOME=/var/lib/kandev/sessions/<hash>/codex` + `cli_auth_credentials_store = "ephemeral"` | API key, ACP gateway, Mechanism A proxy (**[Qualified]** `@agentclientprotocol/codex-acp@2.12.1` with bundled `codex-cli 0.172.0`; audit `auth.json`; the proxy delivery also audits shell snapshots. A `CODEX_PATH` override disqualifies this route.) | Existing ACP `authenticate(gateway)` (`internal/common/acpprovider`), with the nonce kept in ACP metadata rather than the process environment | Leave `CODEX_HOME`, `OPENAI_API_KEY`, `config.toml`, `auth.json` untouched |
+| `codex-app-server` | `CODEX_HOME` + `cli_auth_credentials_store = "ephemeral"` | Gated (**[Qualify]** the native `@openai/codex app-server` launch and resume path independently of ACP) | `OPENAI_BASE_URL` + `OPENAI_API_KEY=<nonce>` | Leave `CODEX_HOME` and auth untouched |
+| `claude-acp` | `CLAUDE_CONFIG_DIR=/var/lib/kandev/sessions/<hash>/claude` | Mechanism A proxy (**[Qualified]** `@agentclientprotocol/claude-agent-acp@0.109.0`; `.claude.json` inside `$CLAUDE_CONFIG_DIR` wrote no secret. Direct `ANTHROPIC_API_KEY` and OAuth copy deliveries remain unqualified.) | `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>/anthropic` (origin-only) + `ANTHROPIC_AUTH_TOKEN=<nonce>` | Do not set `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*`; skip `SetupScript` |
+| `opencode-acp` (v1 & v2) | `XDG_DATA_HOME=/var/lib/kandev/sessions/<hash>/xdg-data` | Gated: the proxy adapter is qualified, but durable state is not. OpenCode keeps its MCP OAuth store under `XDG_DATA_HOME`, and no qualification run has exercised an MCP OAuth login or an exclusion control. | Ephemeral `/run/kandev` `OPENCODE_CONFIG` with `{env:KANDEV_LLM_PROXY_NONCE}` | Leave `$XDG_DATA_HOME` / `$XDG_CONFIG_HOME` untouched; skip export |
 | `copilot-acp` | `COPILOT_HOME` (**[Qualify]** with the `.copilot` store audit) | `COPILOT_GITHUB_TOKEN` (**[Qualify]** no env token writes in the relocated or default store) | Mechanism B (`COPILOT_GITHUB_TOKEN`) + backend serialized refresh coordinator (**[Qualify]** org App and user-to-server tokens) | Omit `COPILOT_GITHUB_TOKEN`; isolate managed Git `GH_TOKEN` from subprocess |
 | `cursor-acp` | `CURSOR_CONFIG_DIR` (**[Qualify]** on the remote platform) | `CURSOR_API_KEY` (**[Qualify]** no key cache in the relocated or default `.cursor` store; audit MCP OAuth separately) | Mechanism B (`CURSOR_API_KEY`; HTTP/2 proprietary protocol has no LLM base URL) | Leave `~/.cursor` untouched; omit `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
-| `omp-acp` | `PI_CODING_AGENT_DIR` (**[Qualify]** with the selected OMP profile and config) | API-key env delivery without `/login` OAuth (**[Qualify]**), Mechanism A proxy | Ephemeral `models.yml` with `baseUrl` + `apiKey: KANDEV_LLM_PROXY_NONCE` (no literal secret) | Leave `~/.omp/agent/` untouched; `omp update --check` stays credential-free |
+| `omp-acp` | `PI_CODING_AGENT_DIR` (**[Qualify]** a worker-side native `omp` runtime; standalone controller evidence does not prove the durable-state worker) | Gated: direct env-key and proxy deliveries are not qualified for remote durable-state executors | Ephemeral `models.yml` with `baseUrl` + `apiKey: KANDEV_LLM_PROXY_NONCE` (no literal secret) | Leave `~/.omp/agent/` untouched; `omp update --check` stays credential-free |
 | `antigravity-acp` | Ephemeral by default (API/Vertex **[Qualify]**) | Sanctioned API/Vertex only (**[Qualify]** CLI vs standalone proxy support) | Mechanism A for Gemini/Vertex; vendor OAuth stays Mechanism C ephemeral | Disable local-personal env stripping (`GEMINI_API_KEY`, `GOOGLE_CLOUD_*`, `GOOGLE_APPLICATION_CREDENTIALS`) |
 | All other ~23 agents (`pi`, `gemini`, `goose`, `custom-acp`, etc.) | `ephemeral_home_only` | Existing `RemoteAuth()` / `PortableConfig()` preserved | None until explicitly qualified | No credential upload or env injection in `executor` mode |
 
@@ -158,10 +161,15 @@ production.
   be written to `/var/lib/kandev`.
 - Agent qualification must verify that CLI-managed MCP OAuth stores are either
   excluded from durable state or kept in ephemeral `/run/kandev` storage before
-  the agent may opt into `durable_state_root`. Phase 1A qualifies only
-  `codex-acp` `config.toml` under API-key or ACP gateway delivery; copied Codex
-  `auth.json`, MCP OAuth stores, and all other consumer OAuth flows remain
-  ephemeral.
+  the agent may opt into `durable_state_root`. Current proxy evidence covers
+  `codex-acp` `CODEX_HOME` and `claude-acp` `CLAUDE_CONFIG_DIR`. OpenCode and
+  OMP durable state remain gated until their native credential/MCP stores and
+  worker runtimes supply evidence.
+  Copied Codex `auth.json`, MCP OAuth stores, direct API-key deliveries that
+  were not separately audited, and all other consumer OAuth flows remain
+  ephemeral. The qualified `codex-acp` direct API-key and gateway deliveries
+  are the audited exceptions recorded in the matrix above; their qualification
+  proves `cli_auth_credentials_store = "ephemeral"` leaves no `auth.json`.
 - Operator-selected `PortableConfig` files (`codex.config`, `claude.settings`,
   `pi.config`, MCP configs) are non-auth user configuration. Operators must not
   embed raw secrets in them. Qualified bundles remain Tier 2 sensitive durable

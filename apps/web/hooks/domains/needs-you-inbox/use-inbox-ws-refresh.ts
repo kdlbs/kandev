@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { FOREGROUND_EVENT_COALESCE_MS } from "@/hooks/use-foreground-refresh";
-import type { BackendMessageType } from "@/lib/types/backend";
+import type { BackendMessageMap, BackendMessageType } from "@/lib/types/backend";
 import { getWebSocketClient } from "@/lib/ws/connection";
 
 export const INBOX_PERIODIC_REFRESH_MS = 60_000;
@@ -14,6 +14,10 @@ type UseInboxWsRefreshOptions = {
   onEvent: () => void;
   onReconnect: (workspaceId: string) => void;
   triggerOnInitialConnect?: boolean;
+  shouldRefresh?: (
+    event: BackendMessageType,
+    message: BackendMessageMap[BackendMessageType],
+  ) => boolean;
 };
 
 /**
@@ -29,6 +33,7 @@ export function useInboxWsRefresh({
   onEvent,
   onReconnect,
   triggerOnInitialConnect = false,
+  shouldRefresh,
 }: UseInboxWsRefreshOptions) {
   const wasConnectedRef = useRef(
     triggerOnInitialConnect ? false : connectionStatus === "connected",
@@ -37,11 +42,13 @@ export function useInboxWsRefresh({
   const trailingBumpTimeoutRef = useRef<number | undefined>(undefined);
   const onEventRef = useRef(onEvent);
   const onReconnectRef = useRef(onReconnect);
+  const shouldRefreshRef = useRef(shouldRefresh);
 
   useEffect(() => {
     onEventRef.current = onEvent;
     onReconnectRef.current = onReconnect;
-  }, [onEvent, onReconnect]);
+    shouldRefreshRef.current = shouldRefresh;
+  }, [onEvent, onReconnect, shouldRefresh]);
 
   useEffect(() => {
     const isConnected = connectionStatus === "connected";
@@ -76,7 +83,13 @@ export function useInboxWsRefresh({
         doBump();
       }, FOREGROUND_EVENT_COALESCE_MS - elapsed);
     };
-    const unsubs = events.map((event) => client.on(event, bump));
+    const unsubs = events.map((event) =>
+      client.on(event, (message) => {
+        const predicate = shouldRefreshRef.current;
+        if (predicate && !predicate(event, message)) return;
+        bump();
+      }),
+    );
     return () => {
       for (const unsub of unsubs) unsub();
     };

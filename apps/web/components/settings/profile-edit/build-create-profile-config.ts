@@ -9,6 +9,12 @@ import {
   AUTH_MODE_CONFIG_KEY,
   type AgentAuthMode,
 } from "@/components/settings/profile-edit/executor-profile-baselines";
+import {
+  LLM_PROXY_BINDINGS_CONFIG_KEY,
+  hasLLMProxyBindings,
+  serializeLLMProxyBindings,
+  type LLMProxyBindingsDraft,
+} from "@/components/settings/profile-edit/llm-proxy-binding-draft";
 
 export type BuildProfileConfigInput = {
   isRemote: boolean;
@@ -20,6 +26,8 @@ export type BuildProfileConfigInput = {
   remoteCredentials: string[];
   configBundleIds: string[];
   agentEnvVars: Record<string, string | null>;
+  /** Applied proxy bindings; absent or empty omits the profile key. */
+  llmProxyBindings?: LLMProxyBindingsDraft;
   gitIdentityMode: GitIdentityMode;
   localGitIdentity: GitIdentityState;
   gitUserName: string;
@@ -39,6 +47,7 @@ export type BuildRemoteProfileConfigInput = Pick<
   | "remoteCredentials"
   | "configBundleIds"
   | "agentEnvVars"
+  | "llmProxyBindings"
   | "gitIdentityMode"
   | "localGitIdentity"
   | "gitUserName"
@@ -76,6 +85,10 @@ export function buildRemoteProfileConfig(
   );
   if (Object.keys(nonNullEnvVars).length > 0) {
     config.remote_auth_secrets = JSON.stringify(nonNullEnvVars);
+  }
+  if (input.llmProxyBindings && hasLLMProxyBindings(input.llmProxyBindings)) {
+    config[LLM_PROXY_BINDINGS_CONFIG_KEY] = serializeLLMProxyBindings(input.llmProxyBindings);
+    config[AUTH_MODE_CONFIG_KEY] = "managed";
   }
   const effectiveName =
     input.gitIdentityMode === "local"

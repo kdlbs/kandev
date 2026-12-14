@@ -17,7 +17,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
-const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture";
+const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
 
 async function createOpenCodeProfile(apiClient: ApiClient): Promise<string> {
@@ -71,6 +71,18 @@ test.describe("OpenCode background inspection", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const settledSessionId = await firstSessionId(apiClient, task.id);
+    // Observation barrier: the foreground response settles before the mock
+    // agent starts its automatic launches, so these records are not
+    // prompt-owned work.
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          return sessions.find((candidate) => candidate.id === settledSessionId)?.state ?? "";
+        },
+        { message: "the foreground response should settle first", timeout: 30_000 },
+      )
+      .toBe("WAITING_FOR_INPUT");
     await expect
       .poll(
         async () => {
@@ -80,9 +92,30 @@ test.describe("OpenCode background inspection", () => {
             running: workloads.filter((workload) => workload.state === "running").length,
           };
         },
-        { message: "the three legacy launches should settle to unknown", timeout: 30_000 },
+        { message: "the three automatic launches should settle to unknown", timeout: 30_000 },
       )
       .toEqual({ count: SHELL_IDS.length, running: 0 });
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          return sessions.find((candidate) => candidate.id === settledSessionId)?.state ?? "";
+        },
+        { message: "the automatic turn should return to input", timeout: 30_000 },
+      )
+      .toBe("WAITING_FOR_INPUT");
+
+    // Reload replays the same durable projection: the launches stay Unknown
+    // and the composer never claims a running count.
+    await testPage.reload();
+    await session.waitForLoad();
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const { workloads } = await apiClient.listBackgroundWorkloads(settledSessionId);
+        return workloads.filter((workload) => workload.state === "running").length;
+      })
+      .toBe(0);
 
     // AC-007.1: each confirmed launch keeps one shared workload identity, even
     // after the launch tool finished and the foreground prompt settled. Legacy
@@ -122,6 +155,29 @@ test.describe("OpenCode background inspection", () => {
     // a job focused its own central tab.
     await session.clickSessionChatTab();
     await session.waitForDirectInput(30_000);
+
+    // A verified live sibling alone contributes the running count; the three
+    // unsupported launches stay in History.
+    await apiClient.recordBackgroundWorkload(settledSessionId, {
+      work_id: "ses_e2e_shell_live",
+      run_id: "ses_e2e_shell_live",
+      kind: "shell",
+      title: "Verified watcher",
+      state: "running",
+      revision: 1,
+    });
+    await expect(testPage.getByTestId("background-work-chip")).toContainText("1 Background Job");
+    await apiClient.recordBackgroundWorkload(settledSessionId, {
+      work_id: "ses_e2e_shell_live",
+      run_id: "ses_e2e_shell_live",
+      kind: "shell",
+      title: "Verified watcher",
+      state: "completed",
+      exit_code: 0,
+      revision: 2,
+    });
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+
     await session.sendMessage("Report the job status when you have it.");
     await expect(session.activeChat()).toContainText("Report the job status when you have it.");
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);

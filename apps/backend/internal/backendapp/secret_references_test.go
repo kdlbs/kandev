@@ -26,6 +26,14 @@ type secretReferenceFixture struct {
 
 var errReferenceRead = errors.New("reference storage unavailable")
 
+func (f *secretReferenceFixture) ListExecutors(context.Context) ([]*models.Executor, error) {
+	parents := make([]*models.Executor, 0, len(f.executors))
+	for _, profile := range f.executors {
+		parents = append(parents, &models.Executor{ID: profile.ExecutorID})
+	}
+	return parents, nil
+}
+
 func (f *secretReferenceFixture) ListAgents(context.Context) ([]*settingsmodels.Agent, error) {
 	if f.fail == "agents" {
 		return nil, errReferenceRead

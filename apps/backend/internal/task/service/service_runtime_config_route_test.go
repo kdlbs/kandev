@@ -22,6 +22,57 @@ func runtimeConfigOwnerForTest(t testing.TB, repo *sqliterepo.Repository, sessio
 	}
 }
 
+type runtimeConfigActivityRepo struct {
+	*sqliterepo.Repository
+}
+
+func (r *runtimeConfigActivityRepo) GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error) {
+	session, err := r.Repository.GetTaskSession(ctx, id)
+	if err != nil || session == nil {
+		return session, err
+	}
+	return session, r.SetSessionMetadataKey(ctx, id, "other_session_metadata", "keep")
+}
+
+func TestRuntimeConfigWritePreservesConcurrentSessionMetadata(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	now := time.Now().UTC()
+	session := &models.TaskSession{
+		ID: "session-runtime-config-activity", TaskID: "task-123",
+		State: models.TaskSessionStateWaitingForInput, ExecutionProfileID: "candidate-a", RouteGeneration: 1,
+		StartedAt: now, UpdatedAt: now,
+		Metadata: map[string]interface{}{
+			"other_session_metadata":         "keep",
+			models.SessionMetaKeySessionMode: "plan",
+			models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
+				Mode: "plan", Model: "model-a", ConfigOptions: map[string]string{"effort": "high"},
+			},
+		},
+	}
+	if err := repo.CreateTaskSession(ctx, session); err != nil {
+		t.Fatalf("CreateTaskSession: %v", err)
+	}
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
+	svc.sessions = &runtimeConfigActivityRepo{Repository: repo}
+	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, runtimeModelConfigID, "model-b", owner); err != nil {
+		t.Fatalf("PersistSessionRuntimeConfigOption: %v", err)
+	}
+	stored, err := repo.GetTaskSession(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("GetTaskSession: %v", err)
+	}
+	overrides, _ := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
+	if overrides.Model != "model-b" || overrides.ConfigOptions[runtimeModelConfigID] != "model-b" ||
+		overrides.Mode != "plan" || overrides.ConfigOptions["effort"] != "high" {
+		t.Fatalf("runtime overrides = %+v, want the new model with mode and effort retained", overrides)
+	}
+	if stored.Metadata["other_session_metadata"] != "keep" || stored.Metadata[models.SessionMetaKeySessionMode] != "plan" {
+		t.Fatalf("unrelated metadata or mode was replaced: %#v", stored.Metadata)
+	}
+}
+
 func TestRuntimeConfigWritesRejectPreviousRouteAfterSwitch(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()
@@ -49,13 +100,6 @@ func TestRuntimeConfigWritesRejectPreviousRouteAfterSwitch(t *testing.T) {
 		ExecutionProfileID: oldSession.ExecutionProfileID,
 		RouteGeneration:    oldSession.RouteGeneration,
 	}
-	staleMetadata := map[string]interface{}{
-		models.SessionMetaKeySessionMode: "build",
-		models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
-			Mode: "build", Model: "model-a", ConfigOptions: map[string]string{"effort": "high"},
-		},
-	}
-
 	oldSession.ExecutionProfileID = "candidate-b"
 	oldSession.RouteGeneration = 2
 	delete(oldSession.Metadata, models.SessionMetaKeySessionMode)
@@ -91,7 +135,9 @@ func TestRuntimeConfigWritesRejectPreviousRouteAfterSwitch(t *testing.T) {
 	}
 
 	updated, err := repo.UpdateTaskSessionRuntimeConfigIfCurrentRoute(
-		ctx, session.ID, oldOwner, oldSession.UpdatedAt, staleMetadata,
+		ctx, session.ID, oldOwner, func(map[string]interface{}) {
+			t.Error("stale route must never receive the metadata update")
+		},
 	)
 	if err != nil || updated {
 		t.Fatalf("stale atomic update = (%v, %v), want (false, nil)", updated, err)

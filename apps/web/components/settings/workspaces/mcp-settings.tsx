@@ -1,4 +1,5 @@
 "use client";
+import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 import { MCPAssignmentChooser } from "./mcp-assignment-chooser";
 import type { MCPRegistrationReceipt } from "@/hooks/domains/workspace/use-mcp-registration-completion";
 
@@ -21,15 +22,12 @@ import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useToast } from "@/components/toast-provider";
 import { useMCPWorkspaceSettings } from "@/hooks/domains/workspace/use-mcp-workspace-settings";
-import type {
-  MCPDefinitionInput,
-  MCPServerDefinition,
-  MCPSelectionImpact,
-} from "@/lib/types/http-mcp";
+import type { MCPServerDefinition, MCPSelectionImpact } from "@/lib/types/http-mcp";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { mcpCatalogUsageHref, readMCPContextHint } from "@/lib/mcp/management-links";
 import { MCPUsage } from "./mcp-usage";
-import { SettingsSaveCancelledError } from "@/components/settings/settings-save-provider";
+import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
+import { useMCPDefinitionEditor } from "@/hooks/domains/workspace/use-mcp-definition-editor";
 import { MCPRegistrationCompletion, MCPRegistrationUncertain } from "./mcp-registration-completion";
 import type { MCPRegistrationResult } from "@/hooks/domains/workspace/use-mcp-registration-completion";
 import { MCPDefinitionForm } from "./mcp-definition-form";
@@ -126,7 +124,9 @@ function ServerCard({
   onDelete,
   onUsage,
   onUse,
+  canManage,
 }: {
+  canManage: boolean;
   server: MCPServerDefinition;
   onEdit: () => void;
   onToggle: () => void;
@@ -135,6 +135,8 @@ function ServerCard({
   onUse: () => void;
 }) {
   const { t } = useTranslation();
+  const access = useWorkspaceResourceManagement(server.workspace_id);
+  const canEdit = canManage && access.canManage(server);
   return (
     <Card data-testid={`mcp-server-card-${server.id}`} className="min-w-0">
       <CardHeader className="space-y-2">
@@ -151,6 +153,8 @@ function ServerCard({
           {server.description || t("settings:mcpNoDescription")}
         </p>
         <DefinitionBadges server={server} />
+        <ConfigurationManagementNotice teamManaged={server.team_managed} />
+        {!canEdit && <p className="text-xs text-muted-foreground">{t("settings:mcpReadOnly")}</p>}
         <SelectionImpact impact={server.selection_impact} />
         {!server.enabled && (
           <p className="text-xs text-muted-foreground">{t("settings:mcpAssignmentDisabled")}</p>
@@ -182,27 +186,31 @@ function ServerCard({
             className={STANDARD_ACTION_CLASS}
             onClick={onEdit}
           >
-            {t("common:edit")}
+            {canEdit ? t("common:edit") : t("settings:mcpViewDefinition")}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className={STANDARD_ACTION_CLASS}
-            onClick={onToggle}
-          >
-            {server.enabled ? t("settings:mcpDisable") : t("settings:mcpEnable")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className={controlSizingClassName("icon", "cursor-pointer text-destructive")}
-            onClick={onDelete}
-            aria-label={t("settings:deleteMcpServer")}
-          >
-            <IconTrash className="size-4" />
-          </Button>
+          {canEdit && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={STANDARD_ACTION_CLASS}
+                onClick={onToggle}
+              >
+                {server.enabled ? t("settings:mcpDisable") : t("settings:mcpEnable")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className={controlSizingClassName("icon", "cursor-pointer text-destructive")}
+                onClick={onDelete}
+                aria-label={t("settings:deleteMcpServer")}
+              >
+                <IconTrash className="size-4" />
+              </Button>
+            </>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -232,6 +240,7 @@ function EmptyCatalog({ onAdd, addDisabled }: { onAdd: () => void; addDisabled: 
 
 function ConfiguredMCPServers({
   servers,
+  canManage,
   loading,
   isMobile,
   onAdd,
@@ -243,6 +252,7 @@ function ConfiguredMCPServers({
   onUse,
 }: {
   servers: MCPServerDefinition[];
+  canManage: boolean;
   loading: boolean;
   isMobile: boolean;
   onAdd: () => void;
@@ -262,6 +272,7 @@ function ConfiguredMCPServers({
         <ServerCard
           key={server.id}
           server={server}
+          canManage={canManage}
           onEdit={() => onEdit(server)}
           onToggle={() => onToggle(server)}
           onDelete={() => onDelete(server)}
@@ -432,12 +443,13 @@ export function MCPSettings({ workspaceId }: MCPSettingsProps) {
   return <MCPSettingsContent key={workspaceId} workspaceId={workspaceId} />;
 }
 
-function useMCPServerActions(data: ReturnType<typeof useMCPWorkspaceSettings>) {
+function useMCPServerActions(data: ReturnType<typeof useMCPWorkspaceSettings>, canManage: boolean) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [deleteTarget, setDeleteTarget] = useState<MCPServerDefinition | null>(null);
   const [deleting, setDeleting] = useState(false);
   const toggleServer = async (server: MCPServerDefinition) => {
+    if (!canManage) return;
     try {
       await data.update(server.id, {
         enabled: !server.enabled,
@@ -449,7 +461,7 @@ function useMCPServerActions(data: ReturnType<typeof useMCPWorkspaceSettings>) {
   };
 
   const deleteServer = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !canManage) return;
     setDeleting(true);
     try {
       await data.remove(deleteTarget, true);
@@ -476,6 +488,7 @@ function MCPSettingsHeader({ onAdd, disabled }: { onAdd: () => void; disabled: b
         <Button
           type="button"
           className={controlSizingClassName("standard", "w-full cursor-pointer md:w-auto")}
+          data-testid="mcp-add-server"
           onClick={onAdd}
           disabled={disabled}
         >
@@ -524,53 +537,49 @@ function MCPSettingsContent({ workspaceId }: MCPSettingsProps) {
   const router = useRouter();
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const { toast } = useToast();
   const data = useMCPWorkspaceSettings(workspaceId);
   const builtinPages = useBuiltinWorkspacePages(workspaceId);
   const [assignment, setAssignment] = useState<MCPRegistrationReceipt | null>(null);
   const [view, setView] = useState<"configured" | "marketplace">("configured");
-  const [editor, setEditor] = useState<MCPServerDefinition | null | undefined>(undefined);
+  const {
+    canManage,
+    canManageDefinition,
+    addDisabled,
+    editor,
+    openEditor,
+    closeEditor,
+    finishRegistration,
+    saveDefinition,
+  } = useMCPDefinitionEditor(workspaceId, data, setView);
   const { deleteTarget, setDeleteTarget, deleting, toggleServer, deleteServer } =
-    useMCPServerActions(data);
-  const openEditor = (server: MCPServerDefinition | null) => {
-    data.registration.dismiss();
-    setEditor(server);
-  };
-
-  const finishRegistration = (result: MCPRegistrationResult) => {
-    if (result.status === "ignored") return;
-    setEditor(undefined);
-    setView("configured");
-  };
-  const addDisabled = data.registration.uncertain || data.registration.pending;
-
-  const saveDefinition = async (payload: MCPDefinitionInput, server?: MCPServerDefinition) => {
-    if (server) {
-      await data.update(server.id, { ...payload, expected_revision: server.revision });
-      setEditor(undefined);
-      toast({ title: t("settings:mcpSaved"), variant: "success" });
-      return;
-    }
-    const result = await data.create(payload);
-    finishRegistration(result);
-    if (result.status !== "saved") throw new SettingsSaveCancelledError();
-  };
+    useMCPServerActions(data, canManage);
+  const configured = view === "configured" || !canManage;
 
   if (builtinPages.detail) return builtinPages.detail;
   if (editor !== undefined)
     return (
       <MCPDefinitionForm
         workspaceId={workspaceId}
+        readOnly={editor ? !canManageDefinition(editor) : !canManage}
         server={editor}
         onSave={saveDefinition}
-        onClose={() => setEditor(undefined)}
+        onClose={closeEditor}
       />
     );
 
   return (
     <div className="space-y-6 overflow-x-hidden" data-testid="workspace-mcp-settings">
       <MCPSettingsHeader onAdd={() => openEditor(null)} disabled={addDisabled} />
-      <MCPViewTabs view={view} onChange={setView} marketplaceDisabled={addDisabled} />
+      {!canManage && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t("settings:mcpReadOnlyDescription")}
+        </p>
+      )}
+      <MCPViewTabs
+        view={configured ? "configured" : "marketplace"}
+        onChange={setView}
+        marketplaceDisabled={addDisabled}
+      />
       {data.registration.uncertain && (
         <MCPRegistrationUncertain onReview={data.reviewRegistration} />
       )}
@@ -582,9 +591,10 @@ function MCPSettingsContent({ workspaceId }: MCPSettingsProps) {
         />
       )}
       <CatalogLoadError error={data.error} />
-      {view === "configured" && builtinPages.list}
-      {view === "configured" ? (
+      {configured && builtinPages.list}
+      {configured ? (
         <ConfiguredMCPServers
+          canManage={canManage}
           servers={data.servers}
           loading={data.loading}
           isMobile={isMobile}
@@ -613,7 +623,7 @@ function MCPSettingsContent({ workspaceId }: MCPSettingsProps) {
       )}
       <MCPUsageEntry workspaceId={workspaceId} data={data} />
       <DeleteMCPServerDialog
-        target={deleteTarget}
+        target={canManage ? deleteTarget : null}
         deleting={deleting}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void deleteServer()}

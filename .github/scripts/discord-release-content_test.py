@@ -92,6 +92,19 @@ class ContentTest(unittest.TestCase):
         self.assertIn('0 changes in this release', empty['content'])
         self.assertEqual(empty['embeds'], [])
 
+    def test_composed_file_notes_keep_the_pr_credit_on_the_parent_entry(self):
+        groups = self.parse(
+            '<!-- kandev-stable-notes:v1 -->\n### Bug Fixes\n'
+            '- Reconnects ([#12](https://github.com/kdlbs/kandev/pull/12)) by @someone\n'
+            r'  - auth\.ts: Retries by \@someone-else\.' '\n'
+        )
+        self.assertEqual(len(groups['Fixes']), 1)
+        entry = groups['Fixes'][0]
+        self.assertEqual(entry.prs, (12,))
+        self.assertEqual(entry.logins, ('someone',))
+        self.assertIn('auth.ts: Retries by @someone-else.', entry.text)
+        self.assertIn('1 change in this release', self.render(groups)['content'])
+
     def test_multiple_prs_do_not_multiply_entry_counts(self):
         groups = self.parse('### Features\n- joint ([#1](https://github.com/kdlbs/kandev/pull/1)) ([#2](https://github.com/kdlbs/kandev/pull/2))\n')
         self.assertEqual(groups['Features'][0].prs, (1, 2))

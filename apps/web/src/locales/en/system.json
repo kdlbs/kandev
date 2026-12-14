@@ -952,5 +952,17 @@
   "executorPolicySaveFailed": "Could not save executor policy.",
   "executorPolicyRetry": "Retry cleanup",
   "executorPolicySave": "Save changes",
-  "executorPolicyUnavailable": "This executor type is disabled on this instance."
+  "executorPolicyUnavailable": "This executor type is disabled on this instance.",
+  "changelogProduct": "Product",
+  "changelogAllProducts": "All products",
+  "changelogInstalledPlugins": "Installed plugin changes",
+  "changelogInstalledVersion": "Installed v{{version}}",
+  "changelogAvailableVersion": "Available v{{version}}",
+  "changelogNoUpdateNotes": "No changelog entry is available for this update.",
+  "changelogWarning": "Warning",
+  "changelogBreaking": "Breaking change",
+  "changelogViewCommits": "View commits",
+  "changelogViewEntries": "View entries",
+  "changelogHostRelease": "Kandev release",
+  "changelogRecentHostReleases": "Recent Kandev releases"
 }

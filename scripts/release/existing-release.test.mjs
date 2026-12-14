@@ -212,6 +212,18 @@ test("reuse verifies original published bytes rather than nondeterministic rebui
     false,
   );
 });
+test("external agent assets are not treated as runtime bundles", async (t) => {
+  const f = await fixture(t);
+  await f.add("kandev-external-skill.zip", "skill archive");
+  await f.add("kandev-external-openapi.yaml", "openapi: 3.0.3\n");
+  const result = await verifyPublishedAssets(f);
+  assert.equal(result.release_id, 1);
+  assert.equal(
+    await readFile(join(f.outputDir, "kandev-external-skill.zip"), "utf8"),
+    "skill archive",
+  );
+});
+
 test("required missing, duplicate, unsafe, empty, and corrupt assets stop reuse", async (t) => {
   for (const mutation of [
     (f) => {

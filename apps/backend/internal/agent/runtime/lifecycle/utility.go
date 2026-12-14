@@ -149,6 +149,7 @@ func (m *Manager) ExecuteInferenceProfilePrompt(ctx context.Context, sessionID, 
 	if err != nil {
 		return nil, fmt.Errorf("no execution available for session %s: %w", sessionID, err)
 	}
+	ctx = m.executionSecretContext(ctx, execution)
 	gatewayAuth, providerKeyEnvVar, providerKey, err := m.resolveProviderGatewayAuth(
 		ctx, profile, agentConfig, execution.RuntimeName)
 	if err != nil {

@@ -93,9 +93,7 @@ test.describe("Improve Kandev on mobile", () => {
       createDialog.getByTestId("task-create-form-body").getByText("Temporary bootstrap failure"),
     ).toBeVisible();
     await expect(
-      createDialog
-        .getByTestId("toast-message")
-        .filter({ hasText: "Could not prepare Improve Kandev" }),
+      testPage.getByTestId("toast-message").filter({ hasText: "Could not prepare Improve Kandev" }),
     ).toBeVisible();
     await prCapture.screenshot("phone-bootstrap-retry", {
       caption: "Phone Improve Kandev form with its draft preserved and touch-sized inline Retry",

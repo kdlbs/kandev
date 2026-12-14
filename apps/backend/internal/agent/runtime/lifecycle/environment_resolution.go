@@ -33,8 +33,44 @@ func (m *Manager) resolveStrictEnvironment(
 	agentConfig agents.Agent,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	ctx = m.launchSecretContext(ctx, req)
+	definitions, err := m.strictEnvironmentDefinitions(ctx, executionID, req, agentConfig, profileInfo)
+	if err != nil {
+		return nil, err
+	}
+
+	use := secrets.WorkspaceSecretUse{
+		TaskID:          req.TaskID,
+		SessionID:       req.SessionID,
+		AutomationRunID: automationRunIDForLaunch(req),
+		ActorUserID:     launchActorUserID(ctx),
+	}
+	if err := m.preflightWorkspaceSlots(ctx, definitions); err != nil {
+		return nil, err
+	}
+	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
+	})
+	if err != nil {
+		var secretErr *runtimeenv.SecretError
+		if errors.As(err, &secretErr) && secretErr.Origin == runtimeenv.OriginAgentProfile && profileInfo != nil && profileInfo.ProfileName != "" {
+			err = fmt.Errorf("agent profile %q: %w", profileInfo.ProfileName, err)
+		}
+		return nil, fmt.Errorf("resolve task environment: %w", err)
+	}
+	recordWorkspaceSlotKeys(req, definitions)
+	req.resolvedWorkspaceSlots = hasWorkspaceSlotDefinitions(definitions)
+	m.logEnvironmentOverrides(req, records)
+	stripCopilotAppGrantSelector(resolved)
+	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
+	return resolved, nil
+}
+
+// strictEnvironmentDefinitions retains source identity through native selection
+// so admission and delivery validate the same effective inputs.
+func (m *Manager) strictEnvironmentDefinitions(ctx context.Context, executionID string, req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) ([]runtimeenv.Definition, error) {
 	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
-	requestEnv := req.Env
+	requestEnv := envWithoutCopilotSelector(req.Env)
 	if req.managedGoCachePath != "" {
 		requestEnv = cloneStringMap(requestEnv)
 		delete(requestEnv, "GOCACHE")
@@ -67,6 +103,7 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
 	}
 	definitions = credentialDefinitions
+	definitions = filterCopilotSelectorDefinitions(definitions)
 	if req.LLMProxy != nil {
 		// Automation overlays are added after the first filter and must not
 		// reintroduce a provider credential into a proxy launch.
@@ -78,25 +115,7 @@ func (m *Manager) resolveStrictEnvironment(
 		})
 	}
 
-	use := secrets.WorkspaceSecretUse{
-		TaskID:          req.TaskID,
-		SessionID:       req.SessionID,
-		AutomationRunID: automationRunIDForLaunch(req),
-		ActorUserID:     launchActorUserID(ctx),
-	}
-	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
-		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
-	})
-	if err != nil {
-		var secretErr *runtimeenv.SecretError
-		if errors.As(err, &secretErr) && secretErr.Origin == runtimeenv.OriginAgentProfile && profileInfo != nil && profileInfo.ProfileName != "" {
-			err = fmt.Errorf("agent profile %q: %w", profileInfo.ProfileName, err)
-		}
-		return nil, fmt.Errorf("resolve task environment: %w", err)
-	}
-	m.logEnvironmentOverrides(req, records)
-	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
-	return resolved, nil
+	return definitions, nil
 }
 
 // managedRuntimeInstallerEnvironmentDigest fingerprints only the authorized
@@ -232,8 +251,8 @@ func appendProfileDefinitions(definitions *[]runtimeenv.Definition, values []mod
 		if strings.TrimSpace(value.Key) == "" {
 			continue
 		}
-		definition := runtimeenv.Definition{Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: origin}
-		if definition.SecretID == "" && definition.Literal == "" {
+		definition := runtimeenv.Definition{Key: value.Key, Literal: value.Value, SecretID: value.SecretID, WorkspaceSecretSlotID: value.WorkspaceSecretSlotID, Origin: origin}
+		if !definition.IsSecret() && definition.Literal == "" {
 			continue
 		}
 		*definitions = append(*definitions, definition)
@@ -289,6 +308,9 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 	definition runtimeenv.Definition,
 	use secrets.WorkspaceSecretUse,
 ) (string, error) {
+	if definition.WorkspaceSecretSlotID != "" {
+		return m.resolveWorkspaceSlotDefinition(ctx, definition, use)
+	}
 	if definition.SecretID == "" {
 		return definition.Literal, nil
 	}
@@ -297,6 +319,16 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 		err   error
 	)
 	switch {
+	case secrets.IsOrgSecretID(definition.SecretID):
+		operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+		if definition.WorkspaceID != "" {
+			operation.workspaceID = definition.WorkspaceID
+		}
+		if use.AutomationRunID == "" {
+			use.AutomationRunID = operation.use.AutomationRunID
+		}
+		ctx = m.secretContext(ctx, operation.workspaceID, use)
+		value, err = m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, use.ValidateOnly)
 	case definition.WorkspaceID != "" && m.secretRuntimeResolver != nil:
 		use.EnvKey = definition.Key
 		value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)
@@ -336,6 +368,17 @@ func launchActorUserID(ctx context.Context) string {
 		return ""
 	}
 	return identity.UserID
+}
+
+// launchActorIdentity captures the exact authenticated actor admitted for a
+// launch. Synthetic identity is the auth-disabled single-user fallback; a
+// background caller without identity stays empty and cannot consume a grant.
+func launchActorIdentity(ctx context.Context) (string, bool) {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.UserID == "" {
+		return "", false
+	}
+	return identity.UserID, identity.Synthetic
 }
 
 // automationRunIDForLaunch returns the automation run that caused this launch,
@@ -413,16 +456,6 @@ func executorProfileEnvironmentDefinitionsFromProfile(profile *models.ExecutorPr
 		return nil
 	}
 	definitions := make([]runtimeenv.Definition, 0, len(profile.EnvVars))
-	for _, value := range profile.EnvVars {
-		if strings.TrimSpace(value.Key) == "" {
-			continue
-		}
-		if value.SecretID == "" && value.Value == "" {
-			continue
-		}
-		definitions = append(definitions, runtimeenv.Definition{
-			Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: runtimeenv.OriginExecutorProfile,
-		})
-	}
+	appendProfileDefinitions(&definitions, profile.EnvVars, runtimeenv.OriginExecutorProfile)
 	return definitions
 }

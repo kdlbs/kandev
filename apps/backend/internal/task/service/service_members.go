@@ -18,7 +18,7 @@ var (
 	ErrMemberUserNotFound           = errors.New("user not found")
 	ErrMemberUserDisabled           = errors.New("user account is disabled")
 	ErrMemberIsOwner                = errors.New("the workspace owner cannot be removed; transfer ownership first")
-	ErrMemberRoleInvalid            = errors.New("role must be collaborator or viewer")
+	ErrMemberRoleInvalid            = errors.New("role must be maintainer, collaborator, or viewer")
 	ErrMemberSelf                   = errors.New("you already own this workspace")
 	ErrTransferTargetNotMember      = errors.New("add the user as a member before transferring ownership")
 	ErrAssigneeCannotReachWorkspace = errors.New("that person cannot see this workspace")

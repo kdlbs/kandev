@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	workflowConclusionActionRequired = "action_required"
-	workflowEventPullRequest         = "pull_request"
-	workflowEventPullRequestReview   = "pull_request_review_comment"
-	workflowStatusCompleted          = "completed"
+	workflowConclusionActionRequired      = "action_required"
+	workflowEventPullRequest              = "pull_request"
+	workflowEventPullRequestReview        = "pull_request_review"
+	workflowEventPullRequestReviewComment = "pull_request_review_comment"
+	workflowStatusCompleted               = "completed"
 )
 
 type workflowRunKey struct {
@@ -279,12 +280,10 @@ func classifyWorkflowAttentionWithJobs(
 			jobAttempt = 1
 		}
 		reason := workflowAttentionActionRequiredReason
-		// Only a completed fork pull_request suite can be the jobless approval
+		// Only a completed fork approval-gate suite can be the jobless approval
 		// gate. Every other action_required suite keeps the generic reason
 		// without needing job evidence.
-		if isForkWorkflowRun(run, owner, repo) &&
-			strings.EqualFold(run.Event, workflowEventPullRequest) &&
-			strings.EqualFold(run.Status, workflowStatusCompleted) {
+		if isForkWorkflowRun(run, owner, repo) && isForkApprovalGate(run) {
 			jobs, jobsErr := readJobs(ctx, run.ID, jobAttempt)
 			if jobsErr != nil {
 				// Missing job evidence cannot distinguish the jobless approval
@@ -372,7 +371,7 @@ func currentAmbiguousUnassociatedAttentionRuns(
 func isAmbiguousUnassociatedAttentionRun(run WorkflowRun, pr *PR, owner, repo string) bool {
 	return len(run.PullRequests) == 0 &&
 		strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
-		strings.EqualFold(run.Event, workflowEventPullRequestReview) &&
+		isWorkflowRunReviewEvent(run.Event) &&
 		workflowRunSourceMatchesPRRepository(run, owner, repo, pr)
 }
 
@@ -640,6 +639,26 @@ func isForkWorkflowRun(run WorkflowRun, owner, repo string) bool {
 		run.HeadRepoOwner != "" && run.HeadRepoName != ""
 }
 
+// isForkApprovalGate reports the event, status, and conclusion shared by the
+// jobless fork approval gate. Callers supply fork-source evidence because it
+// differs between check-suite conversions and by-ID run reads.
+func isForkApprovalGate(run WorkflowRun) bool {
+	return strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
+		isForkApprovalGateEvent(run.Event) &&
+		strings.EqualFold(run.Status, workflowStatusCompleted)
+}
+
+// isForkApprovalGateEvent covers pull request runs and the review activity
+// runs that GitHub holds behind the same maintainer approval gate.
+func isForkApprovalGateEvent(event string) bool {
+	return strings.EqualFold(event, workflowEventPullRequest) || isWorkflowRunReviewEvent(event)
+}
+
+func isWorkflowRunReviewEvent(event string) bool {
+	return strings.EqualFold(event, workflowEventPullRequestReview) ||
+		strings.EqualFold(event, workflowEventPullRequestReviewComment)
+}
+
 func workflowRunGroupKey(run WorkflowRun) string {
 	workflow := fmt.Sprintf("id:%d", run.WorkflowID)
 	if run.WorkflowID == 0 {
@@ -789,14 +808,16 @@ func mergeAmbiguousWorkflowAttention(
 		return incoming
 	}
 	previousByRun := make(map[int64]WorkflowAttentionRun, len(previousRuns(previous)))
-	for _, run := range previousRuns(previous) {
-		previousByRun[run.RunID] = run
+	if previous != nil && previous.HeadSHA != "" && previous.HeadSHA == incoming.HeadSHA {
+		for _, run := range previous.Runs {
+			previousByRun[run.RunID] = run
+		}
 	}
 	for index, run := range incoming.Runs {
 		if !workflowAttentionRunAmbiguous(incoming, run.RunID) {
 			continue
 		}
-		if prior, ok := previousByRun[run.RunID]; ok && prior.RunAttempt == run.RunAttempt {
+		if prior, ok := previousByRun[run.RunID]; ok && workflowAttentionRunAttemptMatches(prior, run) {
 			incoming.Runs[index].Reason = prior.Reason
 		}
 	}
@@ -806,6 +827,20 @@ func mergeAmbiguousWorkflowAttention(
 		return workflowAttentionRunLess(incoming.Runs[i], incoming.Runs[j])
 	})
 	return incoming
+}
+
+// workflowAttentionRunAttemptMatches reports whether an incoming ambiguous run
+// may inherit the reason verified for the same run. GraphQL omits the attempt,
+// so attempt 0 describes the execution REST reports as attempt 1. A later REST
+// attempt is a rerun and keeps its own evidence.
+func workflowAttentionRunAttemptMatches(previous, incoming WorkflowAttentionRun) bool {
+	if previous.RunID <= 0 || previous.RunID != incoming.RunID {
+		return false
+	}
+	if previous.RunAttempt == incoming.RunAttempt {
+		return true
+	}
+	return previous.RunAttempt == 0 && incoming.RunAttempt == 1
 }
 
 func previousRuns(attention *WorkflowAttention) []WorkflowAttentionRun {

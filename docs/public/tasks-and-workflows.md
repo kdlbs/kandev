@@ -283,7 +283,8 @@ leaves your new draft open, and failures still appear as notifications.
 A new workspace created from **Settings → Workspaces** automatically receives a **Kanban** workflow
 with the built-in Kanban steps, so it can accept tasks immediately.
 
-1. Open **Settings → Workspaces** and select **Add Workspace**.
+1. Open **Settings → Workspaces** and select **Add Workspace**. When Office is enabled,
+   **New kanban workspace** in the workspace picker opens the same form directly.
 2. Enter the required workspace name.
 3. Open the workspace's **Repositories** page and add its local repositories.
    - Create an empty local repository from **New Task** when needed.
@@ -356,7 +357,7 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
 For a Worktree task with one initial repository, **Advanced settings** includes **Start in a parent workspace folder**. It is off by default. Enable it when later repositories should be siblings and the agent should start in the task folder above the first repository. A task with multiple initial repositories uses that parent layout automatically. The setting is available only when the selected executor and source set support the layout.
 
-4. **Choose an executor and agent profile.** Both profiles must be compatible. A workflow default agent profile locks the task-level selector.
+4. **Choose an executor and agent profile.** Both profiles must be compatible. A plugin executor also needs an executor profile. A workflow default agent profile locks the task-level selector. For a repository-free Quick Chat, Kandev selects the only executor profile you can use for the plugin and asks you to add one or use **New Task** when that choice is missing or ambiguous.
 5. **Add a description when needed.** Use the eye button beside **Enhance prompt with AI** to preview a step's prompt template. The preview does not resolve task IDs or saved-prompt references until the task exists.
 6. **Choose how to start:**
    | Action | Result |
@@ -387,6 +388,8 @@ When the dialog reports that creation is unconfirmed:
 2. If the task exists, select **Open task**. Review the task and its conversation.
 3. If no task exists and **Retry submission** is available, select it. Kandev sends the earlier values and keeps newer edits in the draft.
 4. Select **Close** to keep the unconfirmed submission for later. Closing does not cancel the agent or delete a task.
+
+If the earlier submission is no longer needed, select **Discard submission** and confirm the warning. Discard forgets only the saved browser receipt. It does not delete a task that may already exist. The draft stays editable, and the next submission uses the visible draft with a new identity. Attachments stay with the earlier task and are uploaded again for the new submission.
 
 An unconfirmed submission keeps its earlier values and start mode. A later error or an empty status check does not create a second task. After you open a recovered task, a new submission creates a new task.
 
@@ -846,7 +849,10 @@ three situations:
 - **Opening or refocusing a session paused by the workspace ACP idle policy.**
   When this preference is on, the session stays suspended and the composer
   shows the start hint. Sending a message resumes the same conversation once.
-  With the preference off, opening or refocusing the task resumes the session.
+  With the preference off, opening or refocusing the task resumes the session,
+  except for [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox),
+  which stay parked on focus. Send a message to continue a waiting conversation;
+  an actionable workflow event can also wake it. **Resume** remains available for eligible stopped or failed sessions.
   A completed session keeps its terminal recovery actions instead of the
   composer hint.
 
@@ -1139,22 +1145,25 @@ Press **Cmd/Ctrl+K** and choose **Go to archived tasks** to open the current
 workspace archive. The shortcut starts with an empty search, all workflows,
 and all repositories. It keeps your saved board filters.
 
-In **List**, choose **Active**, **Archived**, or **All** above the task rows.
-Active includes completed tasks that you did not archive. Search combines with
-the workflow and repository filters. The result count and pages use that same scope.
+In desktop **List**, use the archive, workflow, and repository controls above
+the task rows. Search and filters use the same scope as the result count and
+pages. Choose **Clear filters** to remove them. This keeps the sort, grouping,
+and task-row settings.
 
-On desktop, the workflow and repository selectors sit beside **Clear filters**.
-On a phone, search stays visible. Tap **Filters** to select a workflow or
-repository in a bottom drawer. Selections apply immediately. **Done** closes
-the drawer. Sort and grouping remain in **View options**.
+On a phone, the tabs below the header show the saved views for the current
+workspace. They use the same filters and sort rules as **Tasks** in the desktop
+sidebar. Tap the **List** control to change the layout or edit the selected
+saved view. The editor includes filters, ordered sort rules, grouping, task-row
+settings, and automatic colors. Save or discard view changes in the editor.
 
-Remove a selected filter with its clear button, or choose **Clear filters** to
-clear search, workflow, and repository together. Clearing keeps the archive
-mode, sort, grouping, and row details. Opening an explicit list link keeps its
-scope through reload and browser history without changing your saved filters.
-Links to another workspace select that workspace before loading tasks. If the
-workspace lookup fails, select **Retry**. If the workspace no longer exists or
-is unavailable, select **Home** to return to your task overview.
+Tap the search icon to show the search field and **Filters** button. These
+controls temporarily narrow the selected saved view. They do not change its
+saved filters. Choose **Clear filters** to remove the temporary search and
+result filters. Opening an explicit list link keeps its scope through reload
+and browser history without changing your saved view. Links to another
+workspace select that workspace before loading tasks. If the workspace lookup
+fails, select **Retry**. If the workspace no longer exists or is unavailable,
+select **Home** to return to your task overview.
 
 On desktop and tablet, the header switches between **Kanban**, **Pipeline**,
 **Graph**, **Threads**, and **List**. Kanban and Pipeline show the same workflow
@@ -1163,16 +1172,17 @@ see [See the dependency graph](#see-the-dependency-graph). Threads shows agent c
 remembers the last selected view in that browser on the current device. Phones
 offer **Kanban**, **Threads**, and **List** under **View options**, with a native
 Threads deck showing one conversation at a time. A saved desktop Pipeline or
-Graph preference is kept but shown as Kanban on the phone.
+Graph preference is kept but shown as Kanban on the phone. The standalone desktop **List** keeps its
+own sort and grouping preferences.
 
 Kanban and List share a compact phone header showing the workspace and current
-mode. Tap the **Kanban**, **Threads**, or **List** title dropdown to open view options and change display settings, or tap the
-Kanban/List context to open the same controls. The hamburger opens app
-navigation, including the workspace picker and **Home**. In Threads, tap the
-view name to choose a saved Threads view. In Kanban, phone **Search tasks** lives
-under **View options**. Selecting it reveals and focuses the search field below
-the header. Selecting it again hides the field and clears the query. In List,
-the search field stays visible.
+mode. Tap the **Kanban**, **Threads**, or **List** control to open view options.
+The hamburger opens app navigation, including the workspace picker and
+**Home**. In Threads, tap the view name to choose a saved Threads view. In
+Kanban, **Search tasks** lives under **View options**. Selecting it reveals and
+focuses the search field below the header. Selecting it again hides the field
+and clears the query. In List, the search icon reveals the hidden search and
+temporary-filter row.
 
 Under **Settings → Preferences → Appearance → Startup Page**, choose a destination, then select **Save changes**:
 
@@ -1482,7 +1492,7 @@ to review an action and return to your list.
 **Archive**
 
 - Kandev removes archived tasks from active views. Saved views that include archived tasks still show them.
-- While the request is pending, the task shows a spinner and **Archiving in progress** appears in the page corner. A dialog can cover that corner while the archive continues. If the archive fails, the task returns to its normal state.
+- While the request is pending, the task shows a spinner and **Archiving in progress** appears at the bottom left of the page. Archive success uses the same corner. An open dialog can cover it. If the archive fails, the task returns to its normal state.
 - Several archives can be pending at once. Each row keeps its own spinner and ignores repeated archive requests until its own request settles, and Kandev does not switch you to a task that is also being archived.
 - Runtime stop and cleanup run in the background with a 60-second timeout. Cleanup failure does not undo the archive. Kandev preserves a runtime or environment when it cannot stop a nonterminal session, or while another active task uses a shared environment or worktree.
 

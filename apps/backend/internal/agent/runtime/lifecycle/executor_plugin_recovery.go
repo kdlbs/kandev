@@ -258,6 +258,9 @@ func (r *PluginRemoteExecutor) inspectPluginExecutorBeforeAttach(
 	if currentState != pluginExecutorStateRunning && currentState != pluginExecutorStateSuspended {
 		return nil, nil, false, nil
 	}
+	if pluginExecutorInspectionProvesAgentStopped(inspection) {
+		return nil, nil, false, errPluginExecutorAgentStopped
+	}
 	return resource, inspection, true, nil
 }
 

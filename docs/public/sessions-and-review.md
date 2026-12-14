@@ -118,7 +118,10 @@ Handoff uses the same controls.
 If simultaneous starts are still preparing the shared workspace, the later
 start waits for that preparation and tries to attach once. Failed or unfinished
 preparation leaves the start retryable without creating another workspace.
-Later sessions preserve the existing primary session and its initial settings.
+Later sessions preserve a healthy primary session and its settings. If the primary
+has stopped or needs recovery, a newer session can become primary when it starts
+running or can accept input. Opening the task then takes you to the live
+conversation. A link to a specific session still opens that session.
 
 The profile picker shows only profiles compatible with the task executor. If none are available, use the link in the dialog to configure an executor or agent profile. See [Agents and profiles](agents-and-profiles.md).
 
@@ -152,21 +155,32 @@ Right-click an agent tab on desktop to manage it. On phones, open **Sessions**, 
 | **Handoff**         | Opens the launch dialog with Blank context. Select a summary when you want to include this conversation                                                                    |
 | **Close Others**    | Closes other visible agent panels without deleting their sessions                                                                                                          |
 
+Deleting a conversation preserves its accepted token and cost accounting.
+Workspace or organization deletion has separate [accounting erasure rules](usage-history.md#retained-accounting).
+
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
 
-Copilot can fail to refresh plugins that your organization requires. When that
-non-blocking refresh fails, the session shows one muted status row that says
-Copilot continues with its current plugin setup. Copilot can retry the refresh,
-but the row appears only once and stays in the same place after reconnect or
-reload. The warning does not create a turn, an unread marker, or a notification.
-Normal replies and later prompts continue in the same conversation.
+Supported agents can show session notices in the chat transcript. Examples
+include Copilot warnings, Claude model fallback notices, and Codex session
+warnings. Each saved notice stays in the same place after a reconnect or page
+reload. Turns and unread markers follow the conversation.
+
+Copilot shows one row when it cannot refresh plugins that your organization
+requires. The row says that Copilot continues with its current plugin setup.
+When Copilot reports that skills exceeded its skill prompt budget, the row
+shows the reported counts. Later skill budget reports update that row at its
+original position. Independent warnings have their own rows.
 
 If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.
 Select **Continue from saved history** to start a new native conversation
 from Kandev history. The interrupted prompt's outcome remains unknown, and
-Restart never starts this continuation automatically. A failed continuation
-keeps the action available for the same recovery incident.
+Restart never starts this continuation automatically. If recovery stops
+after creating the replacement, select the same action to check its saved
+attempt. Kandev sends the saved history only when it can confirm that the
+replacement never received it. If Kandev confirms delivery, it finishes
+recovery without sending it again. If the evidence is incomplete, the
+session remains blocked.
 
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
@@ -748,6 +762,14 @@ the desktop/tablet bottom bar or phone Status drawer. Configure the plugin under
 Provider Usage**. Kandev hides the context ring rather than presenting
 impossible data when reported use exceeds the reported window.
 
+For workspace token and cost totals, open **Stats > Token Usage**.
+Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.
+Task archive, task or session deletion, and transcript or payload cleanup preserve that accounting.
+
+Usage details distinguish model provider, agent client, token and cost sources, and captured user attribution.
+Unknown and mixed users remain explicit after a conversation disappears.
+The guide explains source coverage, reported or estimated costs, calendar limits, and saved values during a rebuild.
+
 ## Render math in Markdown
 
 Shared Markdown reading surfaces render common LaTeX formulas with KaTeX. Use
@@ -814,6 +836,12 @@ Changes are grouped by repository and then by state:
 Focus a Changes row control. Press Arrow Up or Arrow Down to move between rows.
 Press Home to move to the first row. Press End to move to the last row.
 On an inline commit file row, press Enter or Space to open its diff.
+
+Select the search icon in the Changes header to filter Unstaged, Staged, PR
+Changes, and loaded commit files by path. Section counts keep their complete
+totals, and closing the search restores the full tree. Section-level actions
+still use the complete collection: **Stage all** stages hidden files too, and
+committing with stage-all enabled includes them.
 
 From this panel you can stage or unstage files, discard working-tree changes, commit, amend, reset or revert commits, pull, rebase, merge, push, force-push, rename the task branch, choose a base branch, and create or open a pull request or merge request. Operations apply to the selected repository. Discarding a file is permanent, and history-changing operations can lose work or invalidate review; read [Git operations](git-operations.md) before using them.
 
@@ -953,12 +981,41 @@ The creation dialog requires a title, defaults it from the task title, accepts a
 
 GitHub has the complete in-app PR review path. A linked PR detail panel shows checks, reviews, comments, conflicts, and merge readiness. It can add PR feedback to agent context, submit an approval when allowed, ask an agent to address conflicts, and merge using a method allowed by the repository. On an open PR, use the reviews list to re-request a reviewer whose review was dismissed. On a phone, open **Review** from the task bottom navigation to reach the same PR detail. GitHub permissions and repository policy remain authoritative; merge is enabled only when required checks, review state, and mergeability are ready.
 
-GitLab has a provider-specific linked-MR panel. It shows overview and branch state, approvals and pipeline rollup, files, commits, reviewers, assignees, labels, and threaded discussions. It can add selected feedback to agent context, reply or resolve discussions, approve or unapprove, update people and labels, toggle MR notifications, merge, refresh, and unlink. GitLab permissions and project policy remain authoritative. See [Integrations](integrations.md#gitlab) for linking and watch limits.
+### Add an optional changelog entry
 
-<details>
-<summary>GitHub pull-request automation</summary>
+Open **Changelog** in the selected GitHub PR. On a phone, open **Review** first.
+Explain what users can now do or should know. Keep the entry to one line of up
+to 280 characters. Use **Warning** for an advisory, such as a possible slowdown.
+Use **Breaking change** when an update breaks compatibility.
+
+You can add a public GitHub-hosted screenshot or GIF with alternative text.
+Use a commit-pinned raw image URL or a GitHub attachment URL. **Save to PR**
+commits the entry to the PR branch with your personal GitHub connection.
+If the branch changes or GitHub cannot confirm the save, refresh and check
+your draft before you try again.
+
+You can also commit a file named `.changelog/pr-<number>.json` with Git.
+Use the PR number in the base repository, including when you work in a fork.
+
+```json
+{
+  "schemaVersion": 2,
+  "summary": "Large previews may take longer to open.",
+  "category": "warning"
+}
+```
+
+Omit `category` for an ordinary entry. Omit the file when the PR has no
+user-facing entry. Repository maintainers can enable the pane by committing
+`.github/pr-changelog` with the value `1` to the default branch. In Kandev's
+repository, the trusted PR check validates entries when the marker is present
+in the PR's base commit. Other repositories must configure their own PR check.
+
 
 ### GitHub PR automation
+
+<details>
+<summary>GitHub PR automation controls</summary>
 
 The PR panel has two action controls:
 

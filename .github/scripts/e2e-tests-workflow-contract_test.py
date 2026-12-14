@@ -416,11 +416,11 @@ cat "${FAKE_DOCKER_MANIFEST}"
         workflow = E2E_WORKFLOW.read_text(encoding="utf-8")
         normal_job = job_block(workflow, "e2e", "playwright_image")
 
-        self.assertIn(
-            "# 45 min covers the serial count-fallback tail and setup overhead",
-            normal_job,
+        self.assertIn("hosted-runner variance", normal_job)
+        timeout_line = next(
+            line.strip() for line in normal_job.splitlines() if "timeout-minutes:" in line
         )
-        self.assertIn("timeout-minutes: 45", normal_job)
+        self.assertGreaterEqual(int(timeout_line.split(":", maxsplit=1)[1]), 60)
         self.assertNotIn("timeout-minutes: 25", normal_job)
 
     def test_normal_resource_observation_preserves_native_execution_and_artifacts(self) -> None:
@@ -549,6 +549,18 @@ cat "${FAKE_DOCKER_MANIFEST}"
             workflow.count("uses: ./.github/actions/download-artifact-retry"),
             12,
         )
+
+        # Retry cleanup deletes its destination, so it must never own apps/web.
+        for job, next_job in (
+            ("e2e", "playwright_image"),
+            ("e2e-containers", "e2e-kubernetes-compatibility"),
+            ("e2e-kubernetes-compatibility", "desktop-e2e"),
+        ):
+            with self.subTest(job=job):
+                block = job_block(workflow, job, next_job)
+                download = block.partition("      - name: Download web build\n")[2].partition("      - name:")[0]
+                self.assertIn("          path: e2e-web-build/\n", download)
+                self.assertIn("tar -xf e2e-web-build/web-dist.tar -C apps/web", block)
 
         action = DOWNLOAD_ARTIFACT_RETRY_ACTION.read_text(encoding="utf-8")
         self.assertEqual(action.count("uses: actions/download-artifact@"), 3)

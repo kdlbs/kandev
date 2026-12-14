@@ -2,12 +2,14 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/office/service"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 // A launch refused because the inherited workspace cannot be safely reused
@@ -51,8 +53,8 @@ func TestHandleRunFailure_InconclusiveWorkspaceReadRetries(t *testing.T) {
 	insertSyntheticTask(t, svc, taskID, "ws-1", "agent-reuse-read-error")
 	run := queueAndReadRun(t, svc, "agent-reuse-read-error", taskID)
 
-	launchErr := fmt.Errorf("load parent task environment: temporary database read error: %w",
-		taskmodels.ErrWorkspaceReuseUnsafe)
+	launchErr := fmt.Errorf("%w: load parent task environment: temporary database read error: %w",
+		worktree.ErrReuseWorktreeUnavailable, errors.New("database read failed"))
 	if err := svc.HandleRunFailure(ctx, run, launchErr); err != nil {
 		t.Fatalf("handle failure: %v", err)
 	}

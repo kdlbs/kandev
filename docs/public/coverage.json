@@ -2,6 +2,27 @@
   "version": 1,
   "areas": [
     {
+      "id": "retained-usage-reporting",
+      "audiences": ["user", "operator"],
+      "stability": "stable",
+      "docs": ["usage-history"],
+      "sources": [
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_source_adoption.go",
+        "apps/backend/internal/analytics/models/usage_report.go",
+        "apps/web/app/stats/token-usage-page-client.tsx"
+      ],
+      "tests": [
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_queries_test.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_reporting_postgres_test.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_source_adoption_test.go",
+        "apps/web/app/stats/token-usage-history.test.tsx",
+        "apps/web/e2e/tests/layout/stats-usage-history.spec.ts",
+        "apps/web/e2e/tests/layout/mobile-stats-usage-history.spec.ts"
+      ]
+    },
+    {
       "id": "install-and-launch",
       "audiences": [
         "user",
@@ -779,7 +800,66 @@
       ],
       "settingsRoutes": [
         "/settings/system/users",
-        "/settings/account/security",
+        "/settings/account/security"
+      ]
+    },
+    {
+      "id": "external-agent-access",
+      "audiences": [
+        "user",
+        "operator"
+      ],
+      "stability": "experimental",
+      "docs": [
+        "external-agent-access",
+        "cli"
+      ],
+      "sources": [
+        "apps/backend/internal/auth/service_external_tokens.go",
+        "apps/backend/internal/auth/store/schema.go",
+        "apps/backend/internal/auth/httpmw/middleware.go",
+        "apps/backend/internal/backendapp/external_agent_api.go",
+        "apps/backend/internal/externalagent/apiv1/openapi.yaml",
+        "apps/backend/internal/externalagent/profiles/service.go",
+        "apps/backend/internal/externalagent/sessions/service.go",
+        "apps/backend/internal/launcher/remote/remote.go",
+        "apps/backend/internal/launcher/remote/management.go",
+        "apps/backend/internal/launcher/remote/workspaces.go",
+        "apps/backend/internal/launcher/remote/workflows.go",
+        "apps/backend/internal/launcher/remote/profiles.go",
+        "apps/backend/internal/task/handlers/external_agent_create.go",
+        "apps/backend/internal/task/handlers/external_agent_reads.go",
+        "apps/backend/internal/task/handlers/external_management_tasks.go",
+        "apps/backend/internal/task/handlers/external_management_sessions.go",
+        "apps/backend/internal/task/handlers/external_management_http.go",
+        "apps/backend/internal/task/handlers/external_management_resources.go",
+        "apps/backend/internal/task/handlers/external_management_profiles.go",
+        "apps/web/components/settings/account/api-tokens.tsx",
+        "apps/web/lib/api/domains/auth-api.ts",
+        "skills/kandev-external/SKILL.md",
+        "scripts/release/external-agent-assets.sh"
+      ],
+      "tests": [
+        "apps/backend/internal/auth/service_external_tokens_test.go",
+        "apps/backend/internal/auth/store/external_grants_test.go",
+        "apps/backend/internal/backendapp/external_agent_api_test.go",
+        "apps/backend/internal/backendapp/external_agent_openapi_test.go",
+        "apps/backend/internal/launcher/remote/remote_test.go",
+        "apps/backend/internal/launcher/remote/management_test.go",
+        "apps/backend/internal/externalagent/profiles/service_test.go",
+        "apps/backend/internal/externalagent/sessions/service_test.go",
+        "apps/backend/internal/backendapp/external_management_discovery_test.go",
+        "apps/backend/internal/backendapp/external_management_sessions_test.go",
+        "apps/backend/internal/backendapp/external_management_tasks_test.go",
+        "apps/backend/internal/backendapp/external_management_workspaces_test.go",
+        "apps/web/components/settings/account/api-tokens-external.test.tsx",
+        "apps/web/e2e/tests/auth/external-agent-access.spec.ts",
+        "apps/web/e2e/tests/auth/mobile-external-agent-access.spec.ts",
+        "apps/web/e2e/tests/auth/external-management.spec.ts",
+        "apps/web/e2e/tests/auth/mobile-external-management.spec.ts",
+        "scripts/release/external-agent-assets.test.sh"
+      ],
+      "settingsRoutes": [
         "/settings/account/tokens"
       ]
     },

@@ -4,6 +4,7 @@ export type ReleaseNotes = {
   version: string;
   date: string;
   notes: string;
+  commits?: string;
 };
 
 export function getReleaseNotes(): ReleaseNotes {
@@ -11,7 +12,9 @@ export function getReleaseNotes(): ReleaseNotes {
 }
 
 export function hasReleaseNotes(): boolean {
-  return !!releaseNotesData.notes && releaseNotesData.version !== "dev";
+  return (
+    !!(getReleaseNotes().notes || getReleaseNotes().commits) && releaseNotesData.version !== "dev"
+  );
 }
 
 export function getReleaseUrl(version: string): string {

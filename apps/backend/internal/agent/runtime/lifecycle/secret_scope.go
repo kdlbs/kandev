@@ -39,7 +39,14 @@ func revealGlobalSecret(ctx context.Context, store secrets.SecretStore, id strin
 func revealSelectedAuthSecret(
 	ctx context.Context,
 	store secrets.SecretStore,
-	id, workspaceID string,
+	id, workspaceID, envKey string,
 ) (string, error) {
+	if secrets.IsOrgSecretID(id) {
+		operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+		if operation.resolve == nil {
+			return "", secrets.ErrOrgSecretNotPermitted
+		}
+		return operation.resolve(ctx, id, envKey, false)
+	}
 	return secrets.RevealSelected(ctx, store, id, workspaceID)
 }

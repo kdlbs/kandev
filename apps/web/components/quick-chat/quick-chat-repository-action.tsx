@@ -25,6 +25,18 @@ function returnFocus(trigger: HTMLButtonElement | null) {
   } else trigger?.focus();
 }
 
+function RepositoryContextHelp() {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="border-b px-3 pb-2 text-xs text-muted-foreground"
+      data-testid="quick-chat-repository-context-help"
+    >
+      {t("chat:repositoryContextHelp")}
+    </p>
+  );
+}
+
 export function QuickChatRepositoryAction({
   repositories,
   selectedIds,
@@ -64,6 +76,7 @@ export function QuickChatRepositoryAction({
   const picker = (
     <Command>
       <CommandInput placeholder={t("task:searchRepositories")} />
+      <RepositoryContextHelp />
       <CommandList>
         <CommandEmpty>{t("chat:noRepositoriesAvailableInWorkspace")}</CommandEmpty>
         <CommandGroup>

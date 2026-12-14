@@ -64,11 +64,20 @@ func (s *Service) reconcileComparisonTargetMode(ctx context.Context, taskID stri
 		return
 	}
 	if s.logger != nil && result != nil {
-		s.logger.Info("comparison target reconciliation completed",
+		fields := []zap.Field{
 			zap.String("task_id", taskID),
 			zap.Int("pr_number", candidate.Number),
 			zap.String("outcome", string(result.Status)),
-			zap.String("target", displayComparisonTarget(candidate)))
+			zap.String("target", displayComparisonTarget(candidate)),
+		}
+		// Unchanged or deliberate non-matches are retried by background sync;
+		// only a state-changing reconciliation stays visible at info level.
+		if result.Status == taskmodels.ComparisonTargetMatched ||
+			result.Status == taskmodels.ComparisonTargetAmbiguous {
+			s.logger.Info("comparison target reconciliation completed", fields...)
+		} else {
+			s.logger.Debug("comparison target reconciliation completed", fields...)
+		}
 	}
 }
 

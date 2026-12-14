@@ -2,6 +2,13 @@ import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { PLUGIN_ID, installFixturePlugin } from "../../helpers/plugin-fixture";
 
+test.afterEach(async ({ apiClient }) => {
+  const cleanup = await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`);
+  expect(cleanup.ok || cleanup.status === 404, `Fixture deletion returned ${cleanup.status}`).toBe(
+    true,
+  );
+});
+
 /**
  * The fixture declares a required enum default (`numbers_format`) that is not
  * stored on install. Prompt History hit the same generic form state: setup

@@ -306,6 +306,15 @@ type promptCompletionClaim struct {
 	locked         bool
 }
 
+// validReplyDisposition keeps only recognized transport evidence; an absent or
+// malformed value cannot establish an outcome for the prompt.
+func validReplyDisposition(disposition streams.ReplyDisposition) streams.ReplyDisposition {
+	if disposition.Valid() {
+		return disposition
+	}
+	return ""
+}
+
 func (m *Manager) claimPromptCompletion(
 	execution *AgentExecution,
 	event *agentctl.AgentEvent,
@@ -407,6 +416,7 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 	claim.readyPayload.PromptGeneration = 0
 	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
 	claim.readyPayload.NativeAsyncCompletion = isNativeAsyncIdleCompletion(event)
+	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
 	return claim
 }
 
@@ -503,6 +513,7 @@ func claimNumberedPromptCompletionState(
 		result := *event.ConfigurationCommandResult
 		claim.readyPayload.ConfigurationCommandResult = &result
 	}
+	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
 	// The Office cause belongs to the launch's first turn. Preserve it on
 	// that completion event, then clear it so later user turns on this
 	// session cannot inherit stale run causation.
@@ -636,7 +647,7 @@ func (m *Manager) finishPromptCompletion(
 	// A session MCP selection may have arrived while this turn was active. The
 	// completion path transitions to Ready directly instead of going through
 	// MarkReady, so explicitly retry any deferred idle-session reconfiguration.
-	m.RequestSessionMCPReconfiguration(context.Background(), claim.execution.SessionID)
+	m.requestBackgroundSessionMCPReconfiguration(context.Background(), claim.execution.SessionID)
 }
 
 func completeEventStopReason(event *agentctl.AgentEvent) string {
@@ -1996,6 +2007,12 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 				event.Data = make(map[string]any)
 			}
 			event.Data["config_options_settled"] = true
+			if execution.startupModelNoticeAttemptCurrent(
+				event.AttemptID, event.SessionSettingsSourceGeneration,
+			) {
+				m.settleStartupModelNotices(execution,
+					startupModelProofFromState(execution.GetModelState(), 0))
+			}
 		}
 	case streams.EventTypeForegroundIdle:
 		m.handlePromptHandoffEvent(execution, event)

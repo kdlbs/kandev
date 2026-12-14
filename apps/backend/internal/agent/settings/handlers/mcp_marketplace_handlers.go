@@ -13,6 +13,7 @@ import (
 )
 
 type marketplaceInstallRequest struct {
+	TeamManaged      bool                         `json:"team_managed"`
 	Identity         string                       `json:"identity"`
 	ExpectedRevision int64                        `json:"expected_revision"`
 	ChoiceID         string                       `json:"choice_id"`
@@ -77,7 +78,7 @@ func (h *Handlers) httpInstallMCPMarketplace(c *gin.Context) {
 		bindings = append(bindings, registry.SecretBindingInput{InputName: binding.InputName, SecretID: binding.SecretID})
 	}
 	definition, err := h.marketplace.Install(c.Request.Context(), registry.InstallRequest{
-		WorkspaceID: c.Param("id"), Identity: body.Identity,
+		WorkspaceID: c.Param("id"), Identity: body.Identity, TeamManaged: body.TeamManaged,
 		ExpectedRevision: body.ExpectedRevision, ChoiceID: body.ChoiceID,
 		RuntimeName: body.RuntimeName, DisplayName: body.DisplayName,
 		SecretBindings: bindings, InputValues: body.InputValues,
@@ -99,6 +100,8 @@ func (h *Handlers) requireMarketplace(c *gin.Context) bool {
 
 func (h *Handlers) writeMarketplaceError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, mcpconfig.ErrMCPManagementAccess):
+		c.JSON(http.StatusForbidden, gin.H{"error": "MCP definition management is not permitted", "error_code": "forbidden"})
 	case errors.Is(err, registry.ErrRegistryEntryNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "marketplace entry not found"})
 	case errors.Is(err, mcpconfig.ErrMCPWorkspaceAccess), errors.Is(err, mcpconfig.ErrMCPServerDefinitionNotFound):

@@ -81,6 +81,20 @@ func TestLLMProxyModeA2TunnelOverKubernetesExecTransport(t *testing.T) {
 	}
 	t.Cleanup(func() { broker.StopTunnel(owner) })
 
+	probeCtx, cancelProbe := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelProbe()
+	probe, err := http.NewRequestWithContext(probeCtx, http.MethodGet, helper.Endpoint()+"/openai/ready", nil)
+	require.NoError(t, err)
+	probe.Header.Set("Authorization", "Bearer "+nonce)
+	require.Eventually(t, func() bool {
+		resp, err := http.DefaultClient.Do(probe.Clone(probeCtx))
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == http.StatusOK
+	}, 2*time.Second, 10*time.Millisecond, "proxy tunnel did not become ready")
+
 	req, err := http.NewRequest(http.MethodGet, helper.Endpoint()+"/openai/models", nil)
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Bearer "+nonce)

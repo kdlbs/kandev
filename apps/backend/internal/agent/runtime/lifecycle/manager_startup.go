@@ -96,6 +96,11 @@ func (m *Manager) routePassthrough(ctx context.Context, execution *AgentExecutio
 	return true, profileInfo
 }
 
+// ErrAgentStartupInterruptedByShutdown marks an agent start result that this
+// manager's shutdown cancelled. Executors treat it as teardown evidence, not a
+// genuine startup fault, and leave the session eligible for recovery.
+var ErrAgentStartupInterruptedByShutdown = errors.New("agent startup interrupted by manager shutdown")
+
 // StartAgentProcess configures and starts the agent subprocess for an execution.
 // This must be called after Launch() to actually start the agent (e.g., auggie, codex).
 // The command is built internally based on the execution's agent profile.
@@ -127,7 +132,14 @@ func (m *Manager) StartAgentProcess(ctx context.Context, executionID string) err
 	_, err := m.doCoalescedExecution(ctx, "agent-start:"+executionID, func(sharedCtx context.Context) (interface{}, error) {
 		startupCtx, release := agentStartupContext(ctx, sharedCtx)
 		defer release()
-		return nil, m.startAgentProcess(startupCtx, executionID)
+		err := m.startAgentProcess(startupCtx, executionID)
+		// Identify manager cancellation inside the shared operation so every
+		// waiter receives the same evidence and a waiter leaving early cannot
+		// manufacture it. A live manager keeps ordinary cancellation handling.
+		if err != nil && errors.Is(err, context.Canceled) && m.managerStopped() {
+			return nil, errors.Join(ErrAgentStartupInterruptedByShutdown, err)
+		}
+		return nil, err
 	})
 	return err
 }
@@ -337,6 +349,13 @@ func (m *Manager) preflightRemoteContributionPushes(ctx context.Context, executi
 	sort.Strings(keys)
 	for _, key := range keys {
 		result, err := client.GitPushPreflight(preflightCtx, key, agentctl.PushOptions{})
+		// The HTTP client can return a successful response at the same time the
+		// shared budget expires. Check the budget after the request as well as
+		// relying on request cancellation so a late response cannot extend the
+		// operation beyond its single deadline.
+		if err == nil {
+			err = preflightCtx.Err()
+		}
 		if err != nil {
 			return &BootstrapFailure{
 				Operation: bootstrapOperation(execution),
@@ -541,8 +560,9 @@ func (m *Manager) finalizeBootMessage(execution *AgentExecution, msg *models.Mes
 // buildEnvForExecution builds environment variables for any runtime.
 // This is the unified method used by the runtime interface.
 func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) (map[string]string, error) {
+	ctx = m.launchSecretContext(ctx, req)
 	if req.EnvironmentFinalized {
-		env := cloneStringMap(req.Env)
+		env := envWithoutCopilotSelector(req.Env)
 		if req.LLMProxy != nil {
 			filterProviderEnvByKeys(env, proxyLaunchStripKeys(req, agentConfig), nil)
 		}
@@ -562,11 +582,9 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		return env, nil
 	}
 
-	env := make(map[string]string)
-
-	// Copy request environment
-	for k, v := range req.Env {
-		env[k] = v
+	env := envWithoutCopilotSelector(req.Env)
+	if env == nil {
+		env = make(map[string]string)
 	}
 
 	// partial=true: a broken secret reference on one profile env var drops that
@@ -579,6 +597,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	} else if req.AgentAuthMode == authmode.Executor {
 		mergeProfileInfo = executorModeProfileInfo(profileInfo, agentConfig)
 	}
+	mergeProfileInfo = profileWithoutCopilotSelector(mergeProfileInfo)
 	if mergeProfileInfo != nil {
 		if err := m.mergeAgentProfileEnvFromInfoWithPartial(ctx, mergeProfileInfo, env, true); err != nil {
 			return nil, fmt.Errorf("resolve agent profile environment: %w", err)
@@ -653,6 +672,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath
 	}
+	stripCopilotAppGrantSelector(env)
 
 	if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 		return nil, err

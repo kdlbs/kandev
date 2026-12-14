@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Release selection and real HTTP-boundary tests for Discord delivery."""
 import copy
+import base64
 import importlib
 from http.client import IncompleteRead
 import io
@@ -28,9 +29,11 @@ RELEASE = {'id': 73, 'tag_name': TAG, 'draft': False, 'prerelease': False,
 
 
 class FakeGit:
+    changelog = ''
     def resolve_tag(self, tag): return 'a' * 40
     def is_ancestor(self, sha, tag): return sha == 'a' * 40
     def find_commit(self, text, tag): return None
+    def read_changelog(self, commit): return self.changelog
 
 
 class GitHubRunner:
@@ -105,6 +108,44 @@ class AnnouncementTest(unittest.TestCase):
         self.assertIn('https://github.com/jcfs', payload['embeds'][0]['description'])
         self.assertEqual(self.http.calls, [])
         self.assertEqual(len([c for c in self.runner.calls if '/releases/tags/' in c[-1]]), 1)
+
+    def test_composed_release_shows_published_notes_and_tagged_commits(self):
+        marker = '<!-- kandev-stable-notes:v1 -->'
+        body = (marker + '\n\n### Warnings\n- **Warning** · Check your settings [Release](' + URL + ')'
+                ' ([#1](https://github.com/kdlbs/kandev/pull/1))\n'
+                '  ![Settings](https://raw.githubusercontent.com/kdlbs/kandev/main/settings.png)\n')
+        commits = base64.b64encode(RELEASE['body'].encode()).decode()
+        self.runner.release['body'] = body
+        self.git.changelog = (
+            '## 1.2.3 - 2026-10-25\n\n' + body.replace(marker, marker + f'\n<!-- kandev-commits:{commits} -->')
+            + '\n## 1.2.2\n\n### Features\n- old change\n'
+        )
+        self.execute()
+        preview = Path(self.temp.name, 'preview.md').read_text()
+        self.assertIn('User-facing notes (1)', preview)
+        self.assertIn('Warning · Check your settings', preview)
+        self.assertIn('Commits · ✨ Features (1)', preview)
+        self.assertIn('new mode', preview)
+        self.assertNotIn('old change', preview)
+        self.assertNotIn(r'\[Release\]', preview)
+        self.assertNotIn('settings.png', preview)
+        self.assertEqual(self.http.calls, [])
+
+        self.runner.release['body'] = marker + '\n\n' + RELEASE['body']
+        self.git.changelog = f'## 1.2.3\n\n{marker}\n<!-- kandev-commits:{commits} -->\n'
+        self.execute()
+        preview = Path(self.temp.name, 'preview.md').read_text()
+        self.assertIn('No user-facing notes were included.', preview)
+        self.assertIn('new mode', preview)
+        self.assertNotIn('User-facing notes (1)', preview)
+
+    def test_composed_release_refuses_commit_notes_from_another_tag(self):
+        self.enable_create()
+        self.runner.release['body'] = '<!-- kandev-stable-notes:v1 -->\n'
+        self.git.changelog = '## 1.2.2\n\n<!-- kandev-stable-notes:v1 -->\n<!-- kandev-commits:Zm9v -->\n'
+        with self.assertRaisesRegex(announce.AnnouncementError, 'selected release tag'):
+            self.execute()
+        self.assertEqual(self.http.calls, [])
 
     # @covers AC-RELEASE-DISCORD-001.2
     def test_release_selection_rejects_invalid_or_unpublished_metadata(self):

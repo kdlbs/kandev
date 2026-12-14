@@ -21,12 +21,15 @@ const LLMProxyBindingsConfigKey = "llm_proxy_bindings"
 // Its text is bounded and safe to show to the operator.
 var ErrLLMProxyBindingConfig = errors.New("invalid llm proxy binding configuration")
 
+// Proxy binding parser limits are exposed so Settings discovery can present
+// the same bounds the profile API enforces.
 const (
-	maxProxyBindingsBytes       = 8192
-	maxProxyBindingAgents       = 16
-	maxProxyBindingCredentials  = 16
-	maxProxyBindingAgentIDBytes = 64
+	MaxProxyBindingsBytes      = 8192
+	MaxProxyBindingAgents      = 16
+	MaxProxyBindingCredentials = 16
 )
+
+const maxProxyBindingAgentIDBytes = 64
 
 // ProxyBinding is one agent's selected proxy credential delivery.
 type ProxyBinding struct {
@@ -76,7 +79,7 @@ func ProxyBindingsFromConfig(config map[string]string) (map[string]ProxyBinding,
 	if raw == "" || raw == "{}" {
 		return nil, nil
 	}
-	if len(raw) > maxProxyBindingsBytes {
+	if len(raw) > MaxProxyBindingsBytes {
 		return nil, fmt.Errorf("%w: %s is too large", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
 	}
 	if err := validateProxyBindingsDocument(raw); err != nil {
@@ -88,7 +91,7 @@ func ProxyBindingsFromConfig(config map[string]string) (map[string]ProxyBinding,
 	if err := decoder.Decode(&document); err != nil {
 		return nil, fmt.Errorf("%w: %s is not a valid JSON object", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
 	}
-	if len(document) > maxProxyBindingAgents {
+	if len(document) > MaxProxyBindingAgents {
 		return nil, fmt.Errorf("%w: %s declares too many agents", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
 	}
 	return bindProxyBindings(document)
@@ -189,7 +192,7 @@ func parseProxyBinding(agentID string, entry proxyBindingDocument) (ProxyBinding
 	if len(entry.Credentials) == 0 {
 		return ProxyBinding{}, fmt.Errorf("%w: agent %q declares no credentials", ErrLLMProxyBindingConfig, agentID)
 	}
-	if len(entry.Credentials) > maxProxyBindingCredentials {
+	if len(entry.Credentials) > MaxProxyBindingCredentials {
 		return ProxyBinding{}, fmt.Errorf("%w: agent %q declares too many credentials", ErrLLMProxyBindingConfig, agentID)
 	}
 	mode := llmproxy.Mode(strings.TrimSpace(entry.Mode))

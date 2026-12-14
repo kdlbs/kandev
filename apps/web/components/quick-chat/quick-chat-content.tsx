@@ -18,6 +18,7 @@ import {
   useSubmitHandler,
   useChatPanelHandlers,
 } from "@/components/task/chat/chat-input-area";
+import type { ChatInputToolbarVariant } from "@/components/task/chat/chat-input-toolbar";
 import { ClarificationPanelSection } from "@/components/task/chat/clarification-panel-section";
 import { getSessionWorkspacePath } from "@/lib/session-workspace-path";
 import {
@@ -34,7 +35,7 @@ import type { QuickChatInitialPrompt } from "@/lib/state/slices/ui/types";
 type QuickChatContentProps = {
   sessionId: string;
   loadSettings?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   placeholderOverride?: string;
   initialPrompt?: QuickChatInitialPrompt;
   onInitialPromptAttempted?: () => void;
@@ -104,6 +105,7 @@ function useQuickChatState(
   useSettingsData(loadSettings);
   const panelState = useChatPanelState({
     sessionId,
+    isEphemeralSurface: true,
     onOpenFile: undefined,
     onOpenFileAtLine: undefined,
   });
@@ -125,13 +127,13 @@ function QuickChatInputArea({
   state,
   clarificationKey,
   onClarificationResolved,
-  minimalToolbar,
+  toolbarVariant,
   placeholderOverride,
 }: {
   state: ReturnType<typeof useQuickChatState>;
   clarificationKey: number;
   onClarificationResolved: () => void;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   placeholderOverride?: string;
 }) {
   return (
@@ -146,7 +148,7 @@ function QuickChatInputArea({
       panelState={state.panelState}
       isSending={state.isSending}
       hideSessionsDropdown={true}
-      minimalToolbar={minimalToolbar}
+      toolbarVariant={toolbarVariant}
       hidePlanMode={true}
       placeholderOverride={placeholderOverride}
       surfaceClassName="bg-popover"
@@ -223,7 +225,7 @@ function isQuickChatComposerBlocked(
 
 export const QuickChatContent = memo(function QuickChatContent({
   sessionId,
-  minimalToolbar,
+  toolbarVariant,
   placeholderOverride,
   initialPrompt,
   onInitialPromptAttempted,
@@ -305,7 +307,7 @@ export const QuickChatContent = memo(function QuickChatContent({
             state={state}
             clarificationKey={clarificationKey}
             onClarificationResolved={handleClarificationResolved}
-            minimalToolbar={minimalToolbar}
+            toolbarVariant={toolbarVariant}
             placeholderOverride={placeholderOverride}
           />
         </div>

@@ -65,6 +65,7 @@ export const defaultState = {
   workflowSessionFocus: defaultKanbanState.workflowSessionFocus,
   taskRemoval: defaultKanbanState.taskRemoval,
   workspaces: defaultWorkspaceState.workspaces,
+  workspaceRunningTaskCounts: defaultWorkspaceState.workspaceRunningTaskCounts,
   repositories: defaultWorkspaceState.repositories,
   repositorySets: defaultWorkspaceState.repositorySets,
   repositoryBranchPolicies: defaultWorkspaceState.repositoryBranchPolicies,
@@ -481,6 +482,10 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     workspaceContextGeneration: mergeWorkspaceContextGeneration(initialState),
     tasks: { ...defaultState.tasks, ...initialState.tasks },
     workspaces: { ...defaultState.workspaces, ...initialState.workspaces },
+    workspaceRunningTaskCounts: {
+      ...defaultState.workspaceRunningTaskCounts,
+      ...initialState.workspaceRunningTaskCounts,
+    },
     repositories: { ...defaultState.repositories, ...initialState.repositories },
     repositorySets: { ...defaultState.repositorySets, ...initialState.repositorySets },
     repositoryBranchPolicies: {

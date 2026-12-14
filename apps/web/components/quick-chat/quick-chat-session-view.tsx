@@ -17,6 +17,7 @@ import type { TaskSession } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { QuickChatSession } from "@/lib/state/slices/ui/types";
 import { QuickChatContent } from "./quick-chat-content";
+import type { ChatInputToolbarVariant } from "@/components/task/chat/chat-input-toolbar";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
 import { useTranslation } from "react-i18next";
 import { ConfigChatRestartStatus } from "@/components/config-chat/config-chat-restart-status";
@@ -43,9 +44,9 @@ type QuickChatSessionViewProps = {
    *  `skipAutomaticRecovery`, so the check-and-resume and remote-status
    *  retry effects do nothing; resume/retry/restore stay manual actions. */
   automaticRecovery?: boolean;
-  /** Renders `QuickChatContent` with `minimalToolbar` (Submit and Stop, no
-   *  mode or model selector) in addition to kind `config`'s own minimal
-   *  toolbar. */
+  /** Renders `QuickChatContent` with the `minimal` toolbar (Submit and Stop,
+   *  no mode, model, or attach control) instead of the standard or kind
+   *  `config` `attachments` toolbar. */
   hideSessionSelectors?: boolean;
   /** Any value other than `undefined`, `null` included, overrides
    *  `resolveTaskArchiveState`. */
@@ -76,14 +77,15 @@ function resolveTaskArchiveState(
   return quickChatTaskId === taskId ? false : null;
 }
 
-/** `hideSessionSelectors` widens kind `config`'s own minimal toolbar to every
- *  kind, rather than replacing it. */
-function resolveMinimalToolbar(
+/** `hideSessionSelectors` reduces every kind to submit/stop; kind `config`
+ *  keeps the attach control beside submit. */
+function resolveToolbarVariant(
   hideSessionSelectors: boolean | undefined,
   kind: QuickChatSession["kind"],
-): boolean {
-  if (hideSessionSelectors) return true;
-  return kind === "config";
+): ChatInputToolbarVariant {
+  if (hideSessionSelectors) return "minimal";
+  if (kind === "config") return "attachments";
+  return "standard";
 }
 
 /** Any value other than `undefined`, `null` included, overrides
@@ -197,7 +199,7 @@ function ActiveQuickChatSessionView({
         <QuickChatContent
           loadSettings={loadSettings}
           sessionId={session.sessionId}
-          minimalToolbar={resolveMinimalToolbar(hideSessionSelectors, session.kind)}
+          toolbarVariant={resolveToolbarVariant(hideSessionSelectors, session.kind)}
           placeholderOverride={
             session.kind === "config" ? t("chat:configChatPlaceholder") : undefined
           }

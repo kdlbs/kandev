@@ -1,7 +1,10 @@
 package acp
 
 import (
+	"context"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	"github.com/stretchr/testify/require"
@@ -378,4 +381,246 @@ func TestACPInspectionOnlyProducersDeclareCapabilities(t *testing.T) {
 	require.NotNil(t, subagent.BackgroundWork().Capabilities)
 	require.Equal(t, "none", subagent.BackgroundWork().Capabilities.Output)
 	require.Empty(t, subagent.BackgroundWork().Capabilities.Actions)
+}
+
+// TestOpenCodeAsyncTurnRetiresUnverifiedLaunches pins the automatic-turn
+// closure: the idle finalizer retires its completed unverified launch before
+// the synthetic completion, prompt takeover retires a superseded launch, and a
+// queued generation-zero completion after takeover cannot keep fencing the
+// successor. Plugin claims and verified siblings survive.
+func TestOpenCodeAsyncTurnRetiresUnverifiedLaunches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+		a := openCodeBackgroundAdapter(t, true)
+		defer func() { _ = a.Close() }()
+		a.mu.Lock()
+		a.sessionID = "ses-oc"
+		a.nativeGeneration = 1
+		a.mu.Unlock()
+
+		require.NotNil(t, a.convertToolCallUpdate("ses-oc", &acp.SessionUpdateToolCall{
+			ToolCallId: "call-ci", Kind: acp.ToolKindExecute, Status: acp.ToolCallStatusInProgress,
+			SessionUpdate: "tool_call", RawInput: map[string]any{
+				"command": "gh pr checks --watch", "background": true,
+			},
+		}))
+		a.maybeScheduleAsyncTurnComplete(AgentEvent{
+			Type: streams.EventTypeToolCall, SessionID: "ses-oc",
+			ToolCallID: "call-ci", ToolStatus: toolStatusInProgress,
+		})
+		_, update := openCodeLaunchFrames("call-ci", "shell-ci", "gh pr checks --watch")
+		launch := a.convertToolCallResultUpdate("ses-oc", update)
+		require.NotNil(t, launch)
+		verifiedSibling := streams.NewShellExec("go test ./...", "", "", 0, true)
+		verifiedSibling.SetBackgroundWorkIdentity(
+			streams.BackgroundWorkKindShell, "shell-verified", true, false,
+		)
+		a.mu.Lock()
+		a.activeToolCalls["call-verified"] = verifiedSibling
+		a.mu.Unlock()
+		a.sendUpdate(*launch)
+		a.maybeScheduleAsyncTurnComplete(*launch)
+		require.Len(t, a.OpenCodePluginClaims(), 1, "retirement must preserve the plugin claim")
+
+		time.Sleep(50 * time.Millisecond)
+		synctest.Wait()
+		events := drainEvents(a)
+		require.NotEmpty(t, events)
+		unknownAt, completeAt := -1, -1
+		for index, event := range events {
+			if event.Type == streams.EventTypeBackgroundWorkUpdated &&
+				event.BackgroundWork != nil && event.BackgroundWork.State == streams.RunStateUnknown {
+				unknownAt = index
+				require.Equal(t, "call-ci", event.BackgroundWork.SourceCallID)
+			}
+			if event.Type == streams.EventTypeComplete {
+				completeAt = index
+			}
+		}
+		require.NotEqual(t, -1, unknownAt, "the automatic finalizer must retire the launch")
+		require.NotEqual(t, -1, completeAt)
+		require.Less(t, unknownAt, completeAt, "cleanup must precede the synthetic completion")
+		require.Len(t, a.OpenCodePluginClaims(), 1)
+
+		a.mu.RLock()
+		_, tracked := a.activeToolCalls["call-ci"]
+		_, verifiedTracked := a.activeToolCalls["call-verified"]
+		a.mu.RUnlock()
+		require.False(t, tracked, "a retired launch must leave active tool tracking")
+		require.True(t, verifiedTracked, "a verified sibling keeps its own tracking")
+
+		// A superseded finalizer retires its launch at prompt takeover.
+		require.NotNil(t, a.convertToolCallUpdate("ses-oc", &acp.SessionUpdateToolCall{
+			ToolCallId: "call-takeover", Kind: acp.ToolKindExecute, Status: acp.ToolCallStatusInProgress,
+			SessionUpdate: "tool_call", RawInput: map[string]any{
+				"command": "make test", "background": true,
+			},
+		}))
+		a.maybeScheduleAsyncTurnComplete(AgentEvent{
+			Type: streams.EventTypeToolCall, SessionID: "ses-oc",
+			ToolCallID: "call-takeover", ToolStatus: toolStatusInProgress,
+		})
+		_, takeoverUpdate := openCodeLaunchFrames("call-takeover", "shell-takeover", "make test")
+		takeoverLaunch := a.convertToolCallResultUpdate("ses-oc", takeoverUpdate)
+		require.NotNil(t, takeoverLaunch)
+		a.sendUpdate(*takeoverLaunch)
+		a.maybeScheduleAsyncTurnComplete(*takeoverLaunch)
+		drainEvents(a)
+
+		a.beginPromptTurn("ses-oc")
+		takeoverEvents := drainEvents(a)
+		require.Contains(t, takeoverEvents, AgentEvent{
+			Type: streams.EventTypeTurnStarted, SessionID: "ses-oc",
+		})
+		require.True(t, hasUnknownRetirement(takeoverEvents, "call-takeover"))
+		a.mu.RLock()
+		_, tracked = a.activeToolCalls["call-takeover"]
+		a.mu.RUnlock()
+		require.False(t, tracked)
+		time.Sleep(50 * time.Millisecond)
+		synctest.Wait()
+		for _, event := range drainEvents(a) {
+			require.NotEqual(t, streams.EventTypeComplete, event.Type,
+				"a superseded finalizer must not complete the successor turn")
+		}
+	})
+
+	t.Run("queued launch after takeover", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			a := openCodeBackgroundAdapter(t, true)
+			defer func() { _ = a.Close() }()
+			_, turn := a.registerPromptTurn(context.Background(), 7)
+			defer a.clearPromptTurn(turn)
+
+			call, update := openCodeLaunchFrames("call-queued", "shell-queued", "go test ./...")
+			require.NotNil(t, a.convertToolCallUpdate("ses-oc", call))
+			launch := a.convertToolCallResultUpdate("ses-oc", update)
+			require.NotNil(t, launch)
+			launch.PromptGeneration = 0
+			a.sendUpdate(*launch)
+			a.maybeScheduleAsyncTurnComplete(*launch)
+
+			events := drainEvents(a)
+			require.True(t, hasUnknownRetirement(events, "call-queued"))
+			a.mu.RLock()
+			_, tracked := a.activeToolCalls["call-queued"]
+			a.mu.RUnlock()
+			require.False(t, tracked)
+		})
+	})
+}
+
+func hasUnknownRetirement(events []AgentEvent, sourceCallID string) bool {
+	for _, event := range events {
+		if event.Type == streams.EventTypeBackgroundWorkUpdated &&
+			event.BackgroundWork != nil &&
+			event.BackgroundWork.State == streams.RunStateUnknown &&
+			event.BackgroundWork.SourceCallID == sourceCallID {
+			return true
+		}
+	}
+	return false
+}
+
+// TestOpenCodeAutomaticCleanupDoesNotSweepSuccessorLaunches pins the bounded
+// selection: an empty finalizer publishes no cleanup, and captured ownership
+// cannot delete a successor call after its native generation or workload
+// identity changes.
+func TestOpenCodeAutomaticCleanupDoesNotSweepSuccessorLaunches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+		a := openCodeBackgroundAdapter(t, true)
+		defer func() { _ = a.Close() }()
+		a.mu.Lock()
+		a.sessionID = "ses-oc"
+		a.nativeGeneration = 1
+		a.mu.Unlock()
+
+		a.maybeScheduleAsyncTurnComplete(AgentEvent{
+			Type: streams.EventTypeMessageChunk, SessionID: "ses-oc", Text: "idle follow-up",
+		})
+		successor := streams.NewShellExec("go test ./...", "", "", 0, true)
+		successor.SetUnverifiedBackgroundWorkIdentity(
+			streams.BackgroundWorkKindShell, "shell-successor", true, false,
+		)
+		successor.SetBackgroundWorkRunID("shell-successor")
+		a.mu.Lock()
+		a.activeToolCalls["call-successor"] = successor
+		a.mu.Unlock()
+
+		time.Sleep(50 * time.Millisecond)
+		synctest.Wait()
+		events := drainEvents(a)
+		require.True(t, hasEventType(events, streams.EventTypeComplete))
+		require.False(t, hasUnknownRetirement(events, "call-successor"),
+			"an empty finalizer must not sweep a successor's unverified call")
+		a.mu.RLock()
+		_, tracked := a.activeToolCalls["call-successor"]
+		a.mu.RUnlock()
+		require.True(t, tracked)
+	})
+
+	t.Run("native generation changes", func(t *testing.T) {
+		a := openCodeBackgroundAdapter(t, true)
+		defer func() { _ = a.Close() }()
+		payload := streams.NewShellExec("make test", "", "", 0, true)
+		payload.SetUnverifiedBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "shell-next", true, false)
+		payload.SetBackgroundWorkRunID("shell-next")
+		a.mu.Lock()
+		a.sessionID = "ses-oc"
+		a.nativeGeneration = 2
+		a.activeToolCalls["call-next"] = payload
+		capturedSession, capturedGeneration := a.sessionID, a.nativeGeneration
+		a.nativeGeneration++
+		a.mu.Unlock()
+
+		a.retireUnverifiedOpenCodeBackgroundLaunches([]asyncLaunchRetirement{{
+			SessionID:        "ses-oc",
+			NativeSessionID:  capturedSession,
+			NativeGeneration: capturedGeneration,
+			ToolCallID:       "call-next",
+			WorkID:           "shell-next",
+		}})
+		require.Empty(t, drainEvents(a))
+		a.mu.RLock()
+		_, tracked := a.activeToolCalls["call-next"]
+		a.mu.RUnlock()
+		require.True(t, tracked, "a successor generation keeps its own call")
+	})
+
+	t.Run("workload identity changes", func(t *testing.T) {
+		a := openCodeBackgroundAdapter(t, true)
+		defer func() { _ = a.Close() }()
+		payload := streams.NewShellExec("make test", "", "", 0, true)
+		payload.SetUnverifiedBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "shell-next", true, false)
+		payload.SetBackgroundWorkRunID("shell-next")
+		a.mu.Lock()
+		a.sessionID = "ses-oc"
+		a.nativeGeneration = 3
+		a.activeToolCalls["call-next"] = payload
+		nativeSession, nativeGeneration := a.sessionID, a.nativeGeneration
+		a.mu.Unlock()
+
+		a.retireUnverifiedOpenCodeBackgroundLaunches([]asyncLaunchRetirement{{
+			SessionID:        "ses-oc",
+			NativeSessionID:  nativeSession,
+			NativeGeneration: nativeGeneration,
+			ToolCallID:       "call-next",
+			WorkID:           "shell-old",
+		}})
+		require.Empty(t, drainEvents(a))
+		a.mu.RLock()
+		_, tracked := a.activeToolCalls["call-next"]
+		a.mu.RUnlock()
+		require.True(t, tracked, "a reused call with a different workload is not the captured launch")
+	})
+}
+
+func hasEventType(events []AgentEvent, eventType string) bool {
+	for _, event := range events {
+		if event.Type == eventType {
+			return true
+		}
+	}
+	return false
 }

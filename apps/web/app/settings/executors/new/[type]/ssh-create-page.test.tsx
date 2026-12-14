@@ -27,18 +27,37 @@ vi.mock("@/lib/api/domains/settings-api", () => ({
 vi.mock("@/lib/api/domains/agent-config-api", () => ({
   listAgentConfigBundles: vi.fn(),
 }));
+const proxyValidation = vi.hoisted(() => ({ forced: false, saveError: "" }));
+vi.mock("@/components/settings/profile-edit/llm-proxy-binding-draft", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/components/settings/profile-edit/llm-proxy-binding-draft")
+    >();
+  return {
+    ...actual,
+    validateLLMProxyProfileBindings: (
+      ...args: Parameters<typeof actual.validateLLMProxyProfileBindings>
+    ) =>
+      proxyValidation.forced
+        ? "auth_mode_required"
+        : actual.validateLLMProxyProfileBindings(...args),
+  };
+});
 vi.mock("@/components/settings/ssh-connections/executor-editor", () => ({
   SSHConnectionEditor: ({ onSave }: { onSave: (config: unknown) => Promise<void> }) => (
     <button
       type="button"
       data-testid="ssh-save-button"
       onClick={() => {
+        proxyValidation.saveError = "";
         void onSave({
           name: "prod-box",
           connection_id: "conn-1",
           connection_stamp: "1",
           identity_source: "agent",
-        }).catch(() => undefined);
+        }).catch((failure: unknown) => {
+          proxyValidation.saveError = failure instanceof Error ? failure.message : "";
+        });
       }}
     >
       Save
@@ -88,6 +107,8 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  proxyValidation.forced = false;
+  proxyValidation.saveError = "";
   vi.mocked(fetchLocalGitIdentity).mockResolvedValue({
     user_name: "",
     user_email: "",
@@ -105,6 +126,20 @@ afterEach(() => {
 });
 
 describe("SSHCreatePage profile rollback", () => {
+  it("rejects the save with the localized proxy validation error", async () => {
+    proxyValidation.forced = true;
+    renderPage();
+    clickSave();
+
+    await waitFor(() =>
+      expect(proxyValidation.saveError).toBe(
+        "LLM proxy bindings require Kandev managed authentication mode.",
+      ),
+    );
+    expect(vi.mocked(createExecutor)).not.toHaveBeenCalled();
+    expect(vi.mocked(createExecutorProfile)).not.toHaveBeenCalled();
+  });
+
   it("reuses a retained parent when rollback is rejected, then saves once", async () => {
     vi.mocked(createExecutor).mockResolvedValue(EXECUTOR);
     vi.mocked(createExecutorProfile)

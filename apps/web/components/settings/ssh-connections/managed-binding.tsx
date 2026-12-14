@@ -102,6 +102,24 @@ export function ManagedBinding(props: ManagedBindingProps) {
   );
 }
 
+function bindingErrorMessage(
+  error: BindingSaveError | null,
+  managerError: string | null,
+  t: (key: string) => string,
+): string | null {
+  if (error?.kind === "message") return error.message;
+  if (error || managerError) return t("settings:sshManager.binding.failed");
+  return null;
+}
+
+function bindingReviewRequired(ready: boolean, canTest: boolean, testFailed: boolean) {
+  return (!ready && !canTest) || testFailed;
+}
+
+function bindingControlsDisabled(busy: boolean, managerBusy: boolean, conflict: boolean) {
+  return busy || managerBusy || conflict;
+}
+
 function BindingFeedback({
   binding,
   manager,
@@ -113,19 +131,20 @@ function BindingFeedback({
   const { route, ready, canTest, check, busy, conflict, error, manage } = binding;
   const testFailed =
     check?.status === "requestFailed" || (check?.status === "finished" && !check.result.success);
+  const errorMessage = bindingErrorMessage(error, manager.error, t);
   return (
     <>
       {route && (
         <BindingEndpoint
           route={route}
-          review={(!ready && !canTest) || testFailed}
-          disabled={busy || manager.busy || conflict}
+          review={bindingReviewRequired(ready, canTest, testFailed)}
+          disabled={bindingControlsDisabled(busy, manager.busy, conflict)}
           onReview={() => manage(route.destination.id)}
         />
       )}
-      {(error || manager.error) && (
+      {errorMessage && (
         <p role="alert" className="text-sm text-destructive">
-          {t("settings:sshManager.binding.failed")}
+          {errorMessage}
         </p>
       )}
       {(!route || canTest) && (
@@ -186,7 +205,7 @@ function useManagedBinding(
   const { name, selected, conflict, initial, flow } = draft;
   const [attempt, setAttempt] = useState<BindingCheck | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<BindingSaveError | null>(null);
   const route = manager.routes.find((item) => item.destination.id === selected);
   const ready = Boolean(route && route.destination.verified_route === route.stamp);
   const canTest = ready || canTestSavedImport(route, initial);
@@ -198,7 +217,7 @@ function useManagedBinding(
     if (!route || !canTest || busy || conflict) return;
     const target = { connection: selected, stamp: route.stamp };
     setBusy(true);
-    setError(false);
+    setError(null);
     setAttempt({ ...target, status: "pending" });
     try {
       const result = await testSSHConnection({
@@ -216,7 +235,7 @@ function useManagedBinding(
   const save = async () => {
     if (!route || !canSave) return;
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
       await props.onSave({
         name,
@@ -225,9 +244,13 @@ function useManagedBinding(
         connection_stamp: route.stamp,
       });
       flow.clear();
-    } catch (error) {
-      setError(true);
-      throw error;
+    } catch (failure) {
+      setError(
+        failure instanceof Error && failure.message
+          ? { kind: "message", message: failure.message }
+          : { kind: "failed" },
+      );
+      throw failure;
     } finally {
       setBusy(false);
     }
@@ -260,6 +283,8 @@ function useManagedBinding(
     },
   };
 }
+
+type BindingSaveError = { kind: "failed" } | { kind: "message"; message: string };
 
 type BindingCheck = { connection: string; stamp: string } & (
   | { status: "pending" }
@@ -391,7 +416,7 @@ function useManageConnections(
   busy: boolean,
   draft: SSHSetupDraft,
   setSuspended: (value: boolean) => void,
-  setError: (value: boolean) => void,
+  setError: (value: BindingSaveError) => void,
 ) {
   const flow = useSSHSetupContinuation();
   const router = useRouter();
@@ -403,7 +428,7 @@ function useManageConnections(
         (item) => item.isDirty && item.id !== props.coordinatedSaveId,
       )
     ) {
-      setError(true);
+      setError({ kind: "failed" });
       return;
     }
     flushSync(() => {
@@ -423,7 +448,7 @@ function useManageConnections(
       coordinator.cancelPendingNavigation();
       flow.clear();
       setSuspended(false);
-      setError(true);
+      setError({ kind: "failed" });
     }
   };
 }

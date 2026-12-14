@@ -464,15 +464,20 @@ describe("native creation outcome evidence", () => {
         creation_rejected: true,
       }),
     );
-    const { result } = renderHook(() => useWired());
+    const onSubmitError = vi.fn();
+    const { result } = renderHook(() => useWired({ onSubmitError }));
 
     await act(async () => {
       await result.current.handlers.handleSubmit(SUBMIT_EVENT);
     });
     await act(async () => {
-      await result.current.handlers.handleSubmit(SUBMIT_EVENT);
+      await result.current.handlers.recovery.retry();
     });
 
+    expect(onSubmitError).toHaveBeenCalledWith(
+      expect.objectContaining({ description: REJECTION_MESSAGE }),
+    );
+    expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.createTask).toHaveBeenCalledTimes(2);
     const first = mocks.createTask.mock.calls[0]![0] as { external_id: string };
     const second = mocks.createTask.mock.calls[1]![0] as { external_id: string };

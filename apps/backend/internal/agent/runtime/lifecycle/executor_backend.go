@@ -188,6 +188,9 @@ const (
 	RecoveryOutcomeRecordedResourceAbsent RecoveryCandidateOutcome = "recorded_resource_absent"
 	RecoveryOutcomeEnumerationFailed      RecoveryCandidateOutcome = "enumeration_failed"
 	RecoveryOutcomeUnknown                RecoveryCandidateOutcome = "unknown"
+	// RecoveryOutcomeAgentStopped means the recorded resource still exists but the
+	// provider reports it parked or stopped, so no agent process can be running in it.
+	RecoveryOutcomeAgentStopped RecoveryCandidateOutcome = "agent_stopped"
 )
 
 // DetailedRecoveryBackend is an optional extension for ExecutorBackend implementations
@@ -474,6 +477,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+	metadataWorkspaceSlotKeys:                   true,
+	metadataPreparedWorkspaceHasSlots:           true,
 
 	MetadataKeyKubernetesSandboxRootKind:           true,
 	MetadataKeyKubernetesSandboxRootName:           true,
@@ -734,7 +739,8 @@ type RemoteInstanceRefresher interface {
 
 // ExecutorCreateRequest contains parameters for creating an agentctl instance.
 type ExecutorCreateRequest struct {
-	PreferACPV2 bool
+	workspaceSlotInventoryVersion time.Time
+	PreferACPV2                   bool
 
 	InstanceID    string
 	CausingRunID  string
@@ -795,6 +801,7 @@ type ExecutorCreateRequest struct {
 	// the provider, durable delivery, canonical projector, and authenticated
 	// peer capability. Executors only forward it; they never re-derive it.
 	CopilotNativeSessionEvents bool
+	SessionNotices             bool
 	WorkspaceSourceRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string
@@ -857,9 +864,13 @@ type ExecutorCreateRequest struct {
 	// environment for reusable managed npm repairs. Empty disables reuse.
 	ManagedRuntimeInstallerEnvDigest string
 	ManagedRuntimeOwnerUserID        string
+	LaunchActorUserID                string
+	LaunchActorSynthetic             bool
+	CopilotAppGrantID                string
 	ManagedRuntimeFamily             managedruntime.OpenCodeFamily
 	ManagedRuntimeSource             managedruntime.OpenCodeSource
 	NativeRuntimeVersion             string
+	NativeRuntimeVersionEvidence     string
 	// OpenCodePluginRuntime is the typed resolved runtime evidence for the
 	// Kandev integration plugin. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
@@ -1003,6 +1014,15 @@ type ExecutorInstance struct {
 	// Empty for standalone, where the shared local runtime owner supplies the
 	// credential to each bound instance client, and Sprites (no agentctl auth).
 	AuthToken string
+
+	// ControlAuthToken is the current agentctl control credential for this
+	// attempt. It is process-local cleanup evidence; it is never persisted.
+	ControlAuthToken string
+
+	// CreatedAgentctlInstanceID records the exact helper this attempt created
+	// inside retained compute. Empty means an adopted or pre-existing helper or
+	// a fresh container allocation. It is never inferred from process reuse.
+	CreatedAgentctlInstanceID string
 
 	// BootstrapNonce is the one-time nonce injected into the remote agentctl environment.
 	// It is persisted so a restarted container can complete a fresh handshake
@@ -1151,8 +1171,13 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		ReplacesNativeConversation:       req.ReplacesNativeConversation,
 		ManagedRuntimeInstallerEnvDigest: req.ManagedRuntimeInstallerEnvDigest,
 		ManagedRuntimeOwnerUserID:        req.ManagedRuntimeOwnerUserID,
+		LaunchActorUserID:                req.LaunchActorUserID,
+		LaunchActorSynthetic:             req.LaunchActorSynthetic,
+		CopilotAppGrantID:                req.CopilotAppGrantID,
 		RuntimeName:                      ri.RuntimeName,
 		attachedExistingCompute:          ri.ReusedWorkspace,
+		attemptCreatedAgentctlInstanceID: ri.CreatedAgentctlInstanceID,
+		agentctlControlToken:             ri.ControlAuthToken,
 		Status:                           v1.AgentStatusRunning,
 		StartedAt:                        time.Now(),
 		metadata:                         metadata,

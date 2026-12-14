@@ -144,6 +144,10 @@ type Adapter struct {
 	// Initialize while SDK notifications may already arrive, so it is atomic.
 	copilotNativeActive atomic.Bool
 
+	// pendingCopilotWarningEcho is the one paired assistant chunk expected
+	// after an eligible native Copilot warning. Guarded by mu.
+	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
+
 	// pendingCopilotNative buffers bounded vendor events that arrive while the
 	// native conversation is being created, loaded, or replaced. It is drained
 	// in FIFO order after the binding barrier and never re-pointed to another
@@ -159,6 +163,11 @@ type Adapter struct {
 	// bindingCopilotNative holds vendor events while a session/new response is
 	// establishing the native conversation identity.
 	bindingCopilotNative bool
+	// bindingStartupNoticeOrigin is the host attachment attempt that owns
+	// recognized startup model notices staged during the current native
+	// session start, load, or resume. It is never derived from provider
+	// fields and is cleared when the binding barrier settles.
+	bindingStartupNoticeOrigin string
 	// onNativeBindingInstalled is a test hook that runs on the update worker
 	// after the binding is published and before buffered events drain.
 	onNativeBindingInstalled func()
@@ -628,9 +637,20 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 type asyncTurnFinalizer struct {
 	messageID   string
 	activeTools map[string]struct{}
+	launches    map[string]asyncLaunchRetirement
 	timer       *time.Timer
 	seq         uint64
 	promptEpoch uint64
+}
+
+// asyncLaunchRetirement captures the exact native ownership of an unverified
+// launch before the finalizer releases its epoch lock.
+type asyncLaunchRetirement struct {
+	SessionID        string
+	NativeSessionID  string
+	NativeGeneration uint64
+	ToolCallID       string
+	WorkID           string
 }
 
 // promptCancelJoinTimeout is the production default and preserves existing direct-test behavior.
@@ -771,7 +791,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 
 	resp, err := a.acpConn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
-		ClientCapabilities: clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil, a.copilotNativeSessionEvents),
+		ClientCapabilities: a.sessionClientCapabilities(),
 		ClientInfo:         clientInfoForAgent(a.agentID, a.cfg.AuthPolicy),
 	})
 	if err != nil {
@@ -1120,6 +1140,7 @@ func (a *Adapter) Close() error {
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
 	a.clearCopilotInterruptionLocked()
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {
 		close(a.closedCh)
 	}

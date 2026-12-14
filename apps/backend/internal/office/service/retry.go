@@ -30,7 +30,8 @@ var retryDelays = []time.Duration{
 // HandleRunFailure handles a failed run by scheduling a retry or
 // marking it as permanently failed and escalating to the CEO agent.
 // A launch-validation failure and an explicitly permanent workspace refusal
-// are never retried. Other workspace errors may be inconclusive repository
+// (including a required worktree proven unavailable for reuse) are never
+// retried. Other workspace errors may be inconclusive repository
 // reads or ownership races, so they keep the bounded retry path. Inheritance
 // that is still pending on a live parent is recorded once before retry.
 func (s *Service) HandleRunFailure(

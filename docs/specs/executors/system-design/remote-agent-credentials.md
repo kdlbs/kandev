@@ -234,6 +234,21 @@ out of `delivery.bbolt`.
   user-to-server 8h tokens) so concurrent sandboxes never invalidate each
   other. Non-session consumers (`costs/subscription-usage`, utility probes)
   read from this same broker layer.
+- **Copilot App grant:** A dedicated GitHub App user-to-server grant is stored
+  as one encrypted canonical `github:copilot:grant:` record keyed by verified
+  issuer, App client, and GitHub user. `POST /api/v1/github/copilot/grants`
+  verifies the token with GitHub before storing it; a second owner or workspace
+  cannot alias the same rotating grant. `DELETE
+  /api/v1/github/copilot/grants/:id` revokes it. The selected grant reference
+  is a saved-profile input extracted before generic environment resolution.
+  Resolution uses the authenticated actor captured at launch admission, fails
+  closed for background launches without one, and revalidates the exact
+  execution and startup attempt after the flight. Rotation stages and verifies a
+  pending candidate, releases only the current committed revision, and records a
+  rejected revision so explicit Resume rotates before loading the native
+  conversation. Explicit `executor` mode performs no lookup and strips the
+  selector. Authorized saved-profile host probes use the same resolver with a
+  server-authorized workspace and a revision-scoped capability cache.
 
 ## Failure and recovery
 

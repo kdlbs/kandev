@@ -79,7 +79,8 @@ export async function checkMCPPendingChanges(
     )
     .toBe("known");
   // A busy turn preserves the accepted setup while saved choices change.
-  await session.sendMessageViaButton("/e2e:cancel-hold");
+  const acceptedMarker = "pending-mcp-busy-turn-accepted";
+  await session.sendMessageViaButton(`/e2e:cancel-hold ${acceptedMarker}`);
   await expect
     .poll(async () =>
       (await api.listTaskSessions(task.id)).sessions.some(
@@ -87,6 +88,10 @@ export async function checkMCPPendingChanges(
       ),
     )
     .toBe(true);
+  // Agent output proves prompt preparation accepted the original setup before edits.
+  await expect(
+    page.getByTestId("agent-message-highlight").getByText(acceptedMarker, { exact: true }),
+  ).toBeVisible();
   await api.replaceMCPSelections("task", task.id, seed.workspaceId, [updated.id]);
   await api.deleteMCPServer(seed.workspaceId, removed.id, removed.revision);
   definitions[2] = await api.updateMCPServer(seed.workspaceId, updated.id, {

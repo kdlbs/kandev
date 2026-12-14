@@ -145,7 +145,8 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 	event := streams.AgentEvent{
 		Type: streams.EventTypeComplete, SessionID: string(turn.session), OperationID: turn.messageID,
 		PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
-		Data: map[string]any{"stop_reason": reason},
+		Data:             map[string]any{"stop_reason": reason},
+		ReplyDisposition: replyDispositionForStopReason(reason),
 	}
 	if message != "" {
 		event.Type, event.Error = streams.EventTypeError, message

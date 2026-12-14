@@ -31,7 +31,7 @@ const (
 // default and bounds mirror internal/db's factory contract.
 const (
 	sqliteReaderConnsKey     = "database.sqliteReaderConns"
-	sqliteReaderConnsDefault = 4
+	sqliteReaderConnsDefault = 8
 	sqliteReaderConnsMinimum = 1
 	sqliteReaderConnsMaximum = 64
 )

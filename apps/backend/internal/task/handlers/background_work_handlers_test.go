@@ -263,3 +263,26 @@ func TestWSBackgroundWorkHandlers(t *testing.T) {
 func (r *bgWorkMockRepo) SettleBackgroundWorkloads(context.Context, string, time.Time) ([]*models.BackgroundWorkload, error) {
 	return nil, nil
 }
+
+func (r *bgWorkMockRepo) RepairUnverifiedBackgroundLaunches(context.Context, string) ([]*models.BackgroundWorkload, error) {
+	return nil, nil
+}
+
+func (r *bgWorkMockRepo) UpsertBackgroundWorkloadAndRun(
+	_ context.Context,
+	workload *models.BackgroundWorkload,
+	_ *models.BackgroundRun,
+) error {
+	r.workloads[workload.ID] = workload
+	return nil
+}
+
+func (r *bgWorkMockRepo) CompareAndSwapBackgroundWorkloadAndRun(
+	_ context.Context,
+	workload *models.BackgroundWorkload,
+	run *models.BackgroundRun,
+	_ *int64,
+) (*models.BackgroundWorkload, *models.BackgroundRun, error) {
+	r.workloads[workload.ID] = workload
+	return workload, run, nil
+}

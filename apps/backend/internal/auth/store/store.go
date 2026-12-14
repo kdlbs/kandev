@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -189,15 +191,106 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error 
 
 // CreateAPIToken inserts a PAT record.
 func (s *Store) CreateAPIToken(ctx context.Context, token *APIToken) error {
+	return s.insertAPIToken(ctx, s.db, token)
+}
+
+func (s *Store) insertAPIToken(ctx context.Context, executor sqlx.ExecerContext, token *APIToken) error {
 	if token.ID == "" {
 		token.ID = uuid.New().String()
 	}
 	token.CreatedAt = time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO auth_api_tokens (id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at)
+	_, err := executor.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO auth_api_tokens
+			(id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`), token.ID, token.UserID, token.Name, token.Prefix, token.TokenHash, token.CreatedAt, token.LastUsedAt, token.ExpiresAt)
+	`), token.ID, token.UserID, token.Name, token.Prefix, token.TokenHash, token.CreatedAt,
+		token.LastUsedAt, token.ExpiresAt)
 	return err
+}
+
+// The storage mode preserves the original single-workspace response shape.
+const externalAgentLegacyWorkspaceMode = "legacy_single_workspace"
+
+// CreateAPITokenWithExternalGrant atomically inserts the digest row and grant.
+func (s *Store) CreateAPITokenWithExternalGrant(
+	ctx context.Context, token *APIToken, grant ExternalAgentGrant,
+) error {
+	workspaceIDs, err := json.Marshal(nonNilStrings(grant.WorkspaceScope.WorkspaceIDs))
+	if err != nil {
+		return fmt.Errorf("encode external agent workspace scope: %w", err)
+	}
+	managementGrants, err := json.Marshal(nonNilStrings(grant.ManagementGrants))
+	if err != nil {
+		return fmt.Errorf("encode external agent management grants: %w", err)
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.insertAPIToken(ctx, tx, token); err != nil {
+		return err
+	}
+	mode := grant.WorkspaceScope.Mode
+	if grant.LegacyBinding {
+		mode = externalAgentLegacyWorkspaceMode
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO auth_external_agent_grants
+			(token_id, workspace_mode, access, workspace_ids_json, management_grants_json)
+		VALUES (?, ?, ?, ?, ?)
+	`), token.ID, mode, grant.Access, string(workspaceIDs), string(managementGrants)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}
+
+// GetExternalAgentGrant reads the side-table grant for a token.
+func (s *Store) GetExternalAgentGrant(ctx context.Context, tokenID string) (*ExternalAgentGrant, error) {
+	var row struct {
+		WorkspaceMode        string `db:"workspace_mode"`
+		Access               string `db:"access"`
+		WorkspaceIDsJSON     string `db:"workspace_ids_json"`
+		ManagementGrantsJSON string `db:"management_grants_json"`
+	}
+	err := s.ro.GetContext(ctx, &row, s.ro.Rebind(`
+		SELECT workspace_mode, access, workspace_ids_json, management_grants_json
+		FROM auth_external_agent_grants WHERE token_id = ?
+	`), tokenID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	grant := &ExternalAgentGrant{
+		WorkspaceScope: ExternalAgentWorkspaceScope{Mode: row.WorkspaceMode},
+		Access:         row.Access,
+	}
+	if row.WorkspaceMode == externalAgentLegacyWorkspaceMode {
+		grant.WorkspaceScope.Mode = ExternalAgentWorkspaceModeSelected
+		grant.LegacyBinding = true
+	}
+	if err := json.Unmarshal([]byte(row.WorkspaceIDsJSON), &grant.WorkspaceScope.WorkspaceIDs); err != nil {
+		return nil, fmt.Errorf("decode external agent workspace IDs: %w", err)
+	}
+	if grant.WorkspaceScope.WorkspaceIDs == nil {
+		return nil, errors.New("external agent workspace IDs are not an array")
+	}
+	if err := json.Unmarshal([]byte(row.ManagementGrantsJSON), &grant.ManagementGrants); err != nil {
+		return nil, fmt.Errorf("decode external agent management grants: %w", err)
+	}
+	if grant.ManagementGrants == nil {
+		return nil, errors.New("external agent management grants are not an array")
+	}
+	return grant, nil
 }
 
 // GetAPITokenByHash resolves a PAT by credential digest.
@@ -231,16 +324,42 @@ func (s *Store) ListAPITokensByUser(ctx context.Context, userID string) ([]*APIT
 
 // DeleteAPIToken removes one PAT owned by userID.
 func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		DELETE FROM auth_external_agent_grants WHERE token_id IN
+			(SELECT id FROM auth_api_tokens WHERE id = ? AND user_id = ?)
+	`), id, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM auth_api_tokens WHERE id = ? AND user_id = ?
-	`), id, userID)
-	return err
+	`), id, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteAPITokensByUser removes all PATs for a user (account disable cascade).
 func (s *Store) DeleteAPITokensByUser(ctx context.Context, userID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_api_tokens WHERE user_id = ?`), userID)
-	return err
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		DELETE FROM auth_external_agent_grants WHERE token_id IN
+			(SELECT id FROM auth_api_tokens WHERE user_id = ?)
+	`), userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_api_tokens WHERE user_id = ?`), userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // --- invites ---

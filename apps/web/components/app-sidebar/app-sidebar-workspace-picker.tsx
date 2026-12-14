@@ -107,6 +107,15 @@ function useControlledMenuFocus(controlledOpen: boolean | undefined) {
   };
 }
 
+function navigateWorkspacePicker(
+  router: ReturnType<typeof useRouter>,
+  href: string,
+  onActionComplete?: () => void,
+) {
+  router.push(href);
+  onActionComplete?.();
+}
+
 export function AppSidebarWorkspacePicker({
   triggerClassName,
   contentClassName,
@@ -171,10 +180,7 @@ export function AppSidebarWorkspacePicker({
       setOpen,
     ],
   );
-  const handleNavigate = (href: string) => {
-    router.push(href);
-    onActionComplete?.();
-  };
+  const handleNavigate = (href: string) => navigateWorkspacePicker(router, href, onActionComplete);
 
   return (
     <DropdownMenu modal={modal} open={open} onOpenChange={setOpen}>
@@ -207,6 +213,7 @@ export function AppSidebarWorkspacePicker({
           officeEnabled={officeEnabled}
           onWorkspaceSelect={handleSelect}
           onNavigate={handleNavigate}
+          onRequestClose={() => setOpen(false)}
         />
       </DropdownMenuContent>
     </DropdownMenu>

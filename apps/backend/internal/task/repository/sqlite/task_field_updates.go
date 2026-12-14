@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/completion"
 	"github.com/kandev/kandev/internal/task/repository/hierarchy"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type taskFieldMetadataOmittedKey struct{}
@@ -104,7 +105,17 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 	if err := r.lockTaskUpdateSteps(ctx, tx, destination); err != nil {
 		return nil, err
 	}
-	return r.readLockedTaskForUpdate(ctx, tx, id)
+	task, err := r.readLockedTaskForUpdate(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if update.ExpectedWorkspaceID != "" && task.WorkspaceID != update.ExpectedWorkspaceID {
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
+	if update.ExpectedUpdatedAt != nil && !task.UpdatedAt.Equal(*update.ExpectedUpdatedAt) {
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
+	return task, nil
 }
 
 func (r *Repository) readLockedTaskForUpdate(ctx context.Context, tx *sql.Tx, id string) (*models.Task, error) {

@@ -68,6 +68,9 @@ type Manager struct {
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
+	// copilotAppGrants resolves a saved protected Copilot App grant only at
+	// the authenticated start boundary.
+	copilotAppGrants CopilotAppGrantResolver
 	// passthroughRunnerOverride is a test seam for the interactive process
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
@@ -303,7 +306,8 @@ type Manager struct {
 	secretStore secrets.SecretStore
 	// secretRuntimeResolver resolves workspace secret values with role and use
 	// policy enforcement. Nil preserves the store-level reveal behavior.
-	secretRuntimeResolver secrets.RuntimeResolver
+	secretRuntimeResolver        secrets.RuntimeResolver
+	workspaceProfileSlotResolver func(context.Context, string, string) (string, error)
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -591,6 +595,7 @@ func NewManager(
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,
 		OnAgentEventWithGeneration:       mgr.handleAgentEventWithStartupGeneration,
 		OnStreamDisconnectWithGeneration: mgr.handleStreamDisconnectWithStartupGeneration,
@@ -617,6 +622,7 @@ func NewManager(
 	// Set session manager dependencies for full orchestration
 	sessionManager.SetDependencies(eventPublisher, mgr.streamManager, executionStore, historyManager)
 	sessionManager.SetPromptStarter(mgr.BeginPrompt)
+	sessionManager.preparePromptMCP = mgr.preparePromptMCP
 	sessionManager.persistPromptTurnBinding = mgr.persistExecutorRunningResult
 	sessionManager.SetInitialPromptFailureHandler(mgr.handleInitialPromptFailure)
 	sessionManager.SetTurnChangeCaptureCallbacks(mgr.admitTurnChangeCapture, mgr.failTurnChangeDispatch)

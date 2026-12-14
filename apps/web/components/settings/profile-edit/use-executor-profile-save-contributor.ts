@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useKubernetesSessionImpact } from "@/hooks/domains/settings/use-kubernetes-settings";
+import { executorProfileRevision } from "./executor-profile-revision";
 import type { ProfileEnvVar } from "@/lib/types/http";
 import { saveWithKubernetesSessionConfirmation } from "../kubernetes-save-confirmation";
 import { useSettingsSaveContributor } from "../settings-save-provider";
 import { serializeSettingsRevision } from "../settings-save-revision";
 import {
   payloadAuthMode,
-  stripAuthModeFromPayload,
   useAuthModeSaveContribution,
   type AuthModeDraft,
 } from "./use-auth-mode-save-contribution";
@@ -21,6 +21,20 @@ export type ExecutorProfileSavePayload = {
   cleanup_script: string;
   env_vars: ProfileEnvVar[];
 };
+
+// A binding can force an explicit managed mode on the wire without the
+// operator changing the mode control. That implicit value must not dirty the
+// mode contribution after the request succeeds.
+function acknowledgedAuthMode(
+  payload: ExecutorProfileSavePayload,
+  authMode?: AuthModeDraft,
+): AuthModeDraft["draft"] {
+  const payloadMode = payloadAuthMode(payload);
+  const binding = payload.config?.llm_proxy_bindings;
+  const bindingForcesManaged = Boolean(binding) && binding !== "{}" && payloadMode === "managed";
+  if (bindingForcesManaged && (authMode?.draft ?? null) === null) return null;
+  return payloadMode ?? authMode?.draft ?? authMode?.baseline ?? null;
+}
 
 type ExecutorProfileSaveContributorOptions = {
   enabled?: boolean;
@@ -53,7 +67,7 @@ export function useExecutorProfileSaveContributor({
 }: ExecutorProfileSaveContributorOptions): boolean {
   const sessionImpact = useKubernetesSessionImpact(executorId, enabled && isKubernetes);
   const auth = useAuthModeSaveContribution(authMode);
-  const payloadRevision = serializeSettingsRevision(stripAuthModeFromPayload(payload));
+  const payloadRevision = executorProfileRevision(payload);
   const revision = serializeSettingsRevision({
     payloadRevision,
     authMode: auth.pending ? authMode?.draft : null,
@@ -78,7 +92,7 @@ export function useExecutorProfileSaveContributor({
       });
     }
     setSavedRevision(payloadRevision);
-    auth.markSaved(payloadAuthMode(payload) ?? authMode?.baseline ?? null);
+    auth.markSaved(acknowledgedAuthMode(payload, authMode));
   };
   const allowed = !isKubernetes || canManageKubernetes;
   const isDirty = payloadRevision !== savedRevision || auth.pending;

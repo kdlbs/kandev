@@ -283,11 +283,26 @@ func (s *Service) parentCompletionContext(ctx context.Context, parentID string) 
 		return nil, nil, false
 	}
 
-	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, parentID)
+	sessions, err := s.repo.ListActiveTaskSessionsByTaskID(ctx, parentID)
 	if err != nil {
-		s.logger.Debug("on_children_completed: parent has no active session",
+		s.logger.Warn("on_children_completed: failed to list active parent sessions",
 			zap.String("parent_task_id", parentID),
 			zap.Error(err))
+		return nil, nil, false
+	}
+	// Sessions arrive newest first. The active primary keeps control even when
+	// a newer helper session is waiting; otherwise the newest active session
+	// wins. Selection never writes a primary flag.
+	var session *models.TaskSession
+	for _, candidate := range sessions {
+		if candidate == nil {
+			continue
+		}
+		session = preferPrimarySession(session, candidate)
+	}
+	if session == nil {
+		s.logger.Debug("on_children_completed: parent has no active session",
+			zap.String("parent_task_id", parentID))
 		return nil, nil, false
 	}
 	return parent, session, true

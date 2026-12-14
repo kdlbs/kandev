@@ -77,6 +77,7 @@ type AgentEventData struct {
 	SessionAuthMethods        []streams.AuthMethodInfo         `json:"-"`
 	ProviderError             *streams.ProviderError           `json:"provider_error,omitempty"`
 	PromptFailureDisposition  streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ReplyDisposition          streams.ReplyDisposition         `json:"reply_disposition,omitempty"`
 	SessionSettingsPolicy     streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
 	PromptGeneration          uint64                           `json:"prompt_generation,omitempty"`
 	RecoveredAvailabilityOnly bool                             `json:"recovered_availability_only,omitempty"`

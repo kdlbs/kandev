@@ -1,14 +1,30 @@
 import { expect, type Page } from "@playwright/test";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
 const CLAUDE_PACKAGE = "@agentclientprotocol/claude-agent-acp";
 const CODEX_PACKAGE = "@openai/codex";
 const NOW = "2026-07-26T12:00:00.000Z";
 
+function interactWith(page: Page, mobile: boolean) {
+  return async (testId: string) => {
+    const control = page.getByTestId(testId);
+    if (mobile) await control.tap();
+    else await control.click();
+  };
+}
+
+function previewWaits(page: Page) {
+  return Promise.all([
+    waitForHttp(page, "GET", /\/api\/v1\/agent-update\/claude-acp\/preview$/),
+    waitForHttp(page, "GET", /\/api\/v1\/agent-update\/codex-app-server\/preview$/),
+  ]);
+}
+
 export async function installBulkRuntimeFixture(
   page: Page,
-  options: { failCodexPreviewOnce?: boolean } = {},
+  options: { failCodexPreviewOnce?: boolean; failClaudePreviewOnce?: boolean } = {},
 ) {
   const runtime = await installRuntimeUpdateFixture(page, {
     statusResponse: [
@@ -164,8 +180,16 @@ export async function installBulkRuntimeFixture(
       },
     }),
   );
-  await page.route("**/api/v1/agent-update/claude-acp/preview**", (route) =>
-    route.fulfill({
+  let claudePreviewRequests = 0;
+  await page.route("**/api/v1/agent-update/claude-acp/preview**", (route) => {
+    claudePreviewRequests += 1;
+    if (options.failClaudePreviewOnce && claudePreviewRequests === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { error: "Version registry is temporarily unavailable." },
+      });
+    }
+    return route.fulfill({
       json: {
         update_mode: "pinned",
         agent_name: "claude-acp",
@@ -191,8 +215,8 @@ export async function installBulkRuntimeFixture(
           source: "managed",
         },
       },
-    }),
-  );
+    });
+  });
   let codexPreviewRequests = 0;
   await page.route("**/api/v1/agent-update/codex-app-server/preview**", (route) => {
     codexPreviewRequests += 1;
@@ -298,11 +322,11 @@ export async function installBulkRuntimeFixture(
   };
 }
 
-export async function expectBulkManager(page: Page, mobile: boolean) {
+export async function expectBulkManager(page: Page, mobile: boolean, approvalEnabled = true) {
   const surface = page.getByTestId(mobile ? "runtime-manager-drawer" : "runtime-manager-dialog");
   await expect(surface).toBeVisible();
   await expect(page.getByTestId("runtime-updates-count")).toHaveText("2");
-  await expect(page.getByTestId("runtime-bulk-approve")).toBeEnabled();
+  if (approvalEnabled) await expect(page.getByTestId("runtime-bulk-approve")).toBeEnabled();
   return surface;
 }
 
@@ -313,22 +337,73 @@ export async function checkBulkPreviewRecovery(
 ) {
   const runtime = await installBulkRuntimeFixture(page, { failCodexPreviewOnce: true });
   await page.goto("/settings/agents");
-  const interact = async (testId: string) => {
-    const control = page.getByTestId(testId);
-    if (mobile) await control.tap();
-    else await control.click();
-  };
+  const interact = interactWith(page, mobile);
+  const initialPreviews = previewWaits(page);
   await interact("runtime-updates-button");
+  await initialPreviews;
   const surface = await expectBulkManager(page, mobile);
-  await expect(surface.getByRole("alert")).toContainText(
-    "Couldn't prepare 1 update for bulk updating.",
-  );
-  await expect(surface.getByRole("alert")).toContainText("Checking does not install updates.");
-  const codex = surface.getByTestId("runtime-manager-row-codex-app-server");
-  await expect(codex).toContainText("Version registry is temporarily unavailable.");
+  await expect(surface.getByTestId("runtime-bulk-preview-warning")).toHaveCount(0);
+  const warning = surface.getByTestId("runtime-preview-failure-codex-app-server");
+  await expect(warning).toContainText("Couldn't check this update:");
+  await expect(warning).toContainText("Version registry is temporarily unavailable.");
+  await expect(warning.getByTestId("runtime-manage-versions-codex-app-server")).toBeVisible();
+  await expect(page.getByTestId("runtime-update-codex-app-server")).toHaveCount(0);
   await expect(page.getByTestId("runtime-bulk-select-codex-app-server")).toBeDisabled();
   await expect(page.getByTestId("runtime-bulk-approve")).toHaveText("Update selected (1)");
-  const retry = page.getByTestId("runtime-bulk-retry-preview");
+  const retry = warning.getByTestId("runtime-preview-retry-codex-app-server");
+  await expect(retry).toHaveText("Retry check");
+  if (mobile) {
+    await waitForFiniteAnimations(surface);
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  if (captureOverview) {
+    await waitForFiniteAnimations(surface);
+    await captureOverview();
+  }
+
+  const retriedPreviews = previewWaits(page);
+  await interact("runtime-preview-retry-codex-app-server");
+  await retriedPreviews;
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByTestId("runtime-bulk-select-codex-app-server")).toBeEnabled();
+  await expect(page.getByTestId("runtime-bulk-approve")).toHaveText("Update all (2)");
+  expect(runtime.claudePosts()).toBe(0);
+  expect(runtime.codexPosts()).toBe(0);
+  await interact("runtime-bulk-approve");
+  await expect.poll(() => runtime.claudePosts()).toBe(1);
+  await expect.poll(() => runtime.codexPosts()).toBe(1);
+}
+
+export async function checkBulkPreviewGroupRecovery(
+  page: Page,
+  mobile: boolean,
+  captureOverview?: () => Promise<void>,
+) {
+  const runtime = await installBulkRuntimeFixture(page, {
+    failClaudePreviewOnce: true,
+    failCodexPreviewOnce: true,
+  });
+  await page.goto("/settings/agents");
+  const interact = interactWith(page, mobile);
+  const initialPreviews = previewWaits(page);
+  await interact("runtime-updates-button");
+  await initialPreviews;
+  const surface = await expectBulkManager(page, mobile, false);
+  const warning = surface.getByTestId("runtime-bulk-preview-warning");
+  await expect(warning).toContainText("Couldn't prepare 2 updates for bulk updating.");
+  await expect(warning).toContainText("Checking does not install updates.");
+  await expect(page.getByTestId("runtime-preview-failure-codex-app-server")).toHaveCount(0);
+  await expect(page.getByTestId("runtime-preview-failure-claude-acp")).toHaveCount(0);
+  await expect(page.getByTestId("runtime-preview-retry-codex-app-server")).toHaveCount(0);
+  await expect(page.getByTestId("runtime-preview-retry-claude-acp")).toHaveCount(0);
+  await expect(surface.getByTestId("runtime-manager-row-codex-app-server")).toContainText(
+    "Version registry is temporarily unavailable.",
+  );
+  await expect(page.getByTestId("runtime-bulk-select-codex-app-server")).toBeDisabled();
+  await expect(page.getByTestId("runtime-bulk-select-claude-acp")).toBeDisabled();
+  await expect(page.getByTestId("runtime-bulk-approve")).toBeDisabled();
+  const retry = warning.getByTestId("runtime-bulk-retry-preview");
   await expect(retry).toHaveText("Retry checks");
   if (mobile) {
     await waitForFiniteAnimations(surface);
@@ -340,13 +415,13 @@ export async function checkBulkPreviewRecovery(
     await captureOverview();
   }
 
+  const retriedPreviews = previewWaits(page);
   await interact("runtime-bulk-retry-preview");
-  await expect(retry).toHaveCount(0);
+  await retriedPreviews;
+  await expect(warning).toHaveCount(0);
   await expect(page.getByTestId("runtime-bulk-select-codex-app-server")).toBeEnabled();
+  await expect(page.getByTestId("runtime-bulk-select-claude-acp")).toBeEnabled();
   await expect(page.getByTestId("runtime-bulk-approve")).toHaveText("Update all (2)");
   expect(runtime.claudePosts()).toBe(0);
   expect(runtime.codexPosts()).toBe(0);
-  await interact("runtime-bulk-approve");
-  await expect.poll(() => runtime.claudePosts()).toBe(1);
-  await expect.poll(() => runtime.codexPosts()).toBe(1);
 }

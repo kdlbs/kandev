@@ -1,12 +1,16 @@
 package process
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
@@ -74,25 +78,39 @@ func (m *Manager) prepareTypedLLMProxyAdapter(endpoint, nonce string) error {
 	m.llmProxyEnv = removeEnvKeys(m.llmProxyEnv, []string{
 		llmproxyserver.EnvBaseURL, llmproxyserver.EnvToken,
 	})
-	m.llmProxyEnv = upsertEnvValue(m.llmProxyEnv, llmProxyNonceEnv, nonce)
 	m.llmProxyEnv = upsertEnvValue(m.llmProxyEnv, "NO_PROXY", mergeNoProxy(m.cfg.AgentEnv))
 	m.llmProxyEnv = upsertEnvValue(m.llmProxyEnv, "no_proxy", mergeNoProxy(m.cfg.AgentEnv))
 	m.llmProxyMu.Unlock()
 
 	switch adapterID {
 	case llmproxy.AdapterCodexACP:
+		// The ACP gateway metadata carries the nonce. Do not expose it as an
+		// environment variable: the bundled Codex shell snapshot copies the
+		// environment into CODEX_HOME and would persist the credential there.
 		return m.prepareCodexACPProxy(endpoint, nonce)
 	case llmproxy.AdapterCodexAppServe:
 		return m.prepareCodexAppServerProxy(endpoint, nonce)
 	case llmproxy.AdapterClaude:
 		return m.prepareClaudeProxy(endpoint, nonce)
 	case llmproxy.AdapterOpenCode:
+		m.exposeLLMProxyNonceEnvironment(nonce)
 		return m.prepareOpenCodeProxy(endpoint, nonce)
 	case llmproxy.AdapterOMP:
+		m.exposeLLMProxyNonceEnvironment(nonce)
 		return m.prepareOMPProxy(endpoint, nonce, ompStateDir)
 	default:
 		return fmt.Errorf("unsupported llm proxy adapter %q", adapterID)
 	}
+}
+
+// exposeLLMProxyNonceEnvironment adds the nonce env reference for adapters
+// whose provider configuration expands it at runtime. Adapters that receive
+// the nonce over ACP metadata or another single-purpose env var must not
+// expose it broadly enough for native diagnostics to persist it.
+func (m *Manager) exposeLLMProxyNonceEnvironment(nonce string) {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	m.llmProxyEnv = upsertEnvValue(m.llmProxyEnv, llmProxyNonceEnv, nonce)
 }
 
 func (m *Manager) validateProxyAdapterConfiguration(adapterID llmproxy.AdapterID) error {
@@ -143,6 +161,9 @@ func (m *Manager) llmProxyAdapterID() (llmproxy.AdapterID, error) {
 }
 
 func (m *Manager) prepareCodexACPProxy(endpoint, nonce string) error {
+	if err := m.prepareCodexProxyDiagnosticsConfig(); err != nil {
+		return err
+	}
 	base, err := m.llmProxyEndpointFor(endpoint, llmProxyGatewayRoute(m.cfg.LLMProxy, "/openai"))
 	if err != nil {
 		return err
@@ -154,6 +175,68 @@ func (m *Manager) prepareCodexACPProxy(endpoint, nonce string) error {
 			"providerName": codexGatewayName,
 			"headers":      map[string]any{"Authorization": "Bearer " + nonce},
 		}},
+	}
+	return nil
+}
+
+func codexProxyShellExcludes(current any) []string {
+	exclude := make([]string, 0, 12)
+	switch values := current.(type) {
+	case []interface{}:
+		for _, item := range values {
+			if text, ok := item.(string); ok {
+				exclude = append(exclude, text)
+			}
+		}
+	case []string:
+		exclude = append(exclude, values...)
+	}
+	exclude = append(exclude, agents.CodexProxyShellEnvironmentExcludes()...)
+	return uniqueStrings(exclude)
+}
+
+// prepareCodexProxyDiagnosticsConfig keeps the gateway header variables that
+// the ACP bridge injects out of Codex shell snapshots. The bridge exports the
+// Authorization value as CODEX_ACP_PROVIDER_HEADER_*, and Codex snapshots the
+// environment into CODEX_HOME unless its shell policy excludes them.
+func (m *Manager) prepareCodexProxyDiagnosticsConfig() error {
+	home := strings.TrimSpace(processEnvValue(m.cfg.AgentEnv, "CODEX_HOME"))
+	if home == "" {
+		root := strings.TrimSpace(processEnvValue(m.cfg.AgentEnv, "HOME"))
+		if root == "" {
+			root = strings.TrimSpace(m.cfg.HomeDir)
+		}
+		if root == "" {
+			return nil
+		}
+		home = filepath.Join(root, ".codex")
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return fmt.Errorf("create codex home for proxy diagnostics policy: %w", err)
+	}
+	target := filepath.Join(home, "config.toml")
+	values := map[string]interface{}{}
+	if data, err := os.ReadFile(target); err == nil {
+		if len(strings.TrimSpace(string(data))) > 0 {
+			if err := toml.Unmarshal(data, &values); err != nil {
+				return fmt.Errorf("parse Codex config.toml for proxy diagnostics policy: %w", err)
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("read Codex config.toml for proxy diagnostics policy: %w", err)
+	}
+	policy, _ := values["shell_environment_policy"].(map[string]interface{})
+	if policy == nil {
+		policy = map[string]interface{}{}
+	}
+	policy["exclude"] = codexProxyShellExcludes(policy["exclude"])
+	values["shell_environment_policy"] = policy
+	encoded, err := toml.Marshal(values)
+	if err != nil {
+		return fmt.Errorf("encode Codex proxy diagnostics policy: %w", err)
+	}
+	if err := writeLLMProxyFile(target, encoded); err != nil {
+		return err
 	}
 	return nil
 }
@@ -249,7 +332,11 @@ func (m *Manager) prepareOMPProxy(endpoint, nonce, stateDir string) error {
 	}
 	// OMP treats PI_CONFIG_DIR as a home-relative config-root name and loads
 	// models from getAgentDir()/models.yml, one level below that root.
-	configName := ".kandev-llm-proxy-" + nonceSuffix(nonce)
+	suffix, err := randomLLMProxySuffix()
+	if err != nil {
+		return fmt.Errorf("generate omp proxy config name: %w", err)
+	}
+	configName := ".kandev-llm-proxy-" + suffix
 	configRoot := filepath.Join(home, configName)
 	agentDir := filepath.Join(configRoot, "agent")
 	if err := os.MkdirAll(agentDir, 0o700); err != nil {
@@ -314,6 +401,9 @@ func (m *Manager) stripLLMProxyInheritedEnv(agentType string) {
 	if spec != nil {
 		keys = append(keys, spec.CredentialEnvKeys...)
 		keys = append(keys, spec.BaseURLEnvKeys...)
+		if spec.BinaryOverrideEnvVar != "" {
+			keys = append(keys, spec.BinaryOverrideEnvVar)
+		}
 	}
 	detached := append([]string(nil), m.cfg.AgentEnv...)
 	m.cfg.AgentEnv = removeEnvKeys(detached, keys)
@@ -397,7 +487,11 @@ func (m *Manager) newLLMProxyDir(name string) (string, error) {
 	m.llmProxyMu.Lock()
 	nonce := m.llmProxyPendingNonce
 	m.llmProxyMu.Unlock()
-	dir := filepath.Join(root, llmProxyDirName, name+"-"+nonceSuffix(nonce))
+	suffix, err := randomLLMProxySuffix()
+	if err != nil {
+		return "", fmt.Errorf("generate llm proxy adapter directory name: %w", err)
+	}
+	dir := filepath.Join(root, llmProxyDirName, name+"-"+suffix)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create llm proxy adapter directory: %w", err)
 	}
@@ -542,9 +636,26 @@ func mergeNoProxy(agentEnv []string) string {
 	return strings.Join(values, ",")
 }
 
-func nonceSuffix(nonce string) string {
-	if len(nonce) <= 12 {
-		return nonce
+// randomLLMProxySuffix gives each proxy overlay an independently random name.
+// Native diagnostics must not learn any prefix of the process nonce from a
+// persisted path.
+func randomLLMProxySuffix() (string, error) {
+	value := make([]byte, 8)
+	if _, err := rand.Read(value); err != nil {
+		return "", err
 	}
-	return nonce[:12]
+	return hex.EncodeToString(value), nil
+}
+
+func uniqueStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
 }

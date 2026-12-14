@@ -952,5 +952,17 @@
   "executorPolicySaveFailed": "无法保存执行器策略。",
   "executorPolicyRetry": "重试清理",
   "executorPolicySave": "保存更改",
-  "executorPolicyUnavailable": "此实例已禁用这种执行器类型。"
+  "executorPolicyUnavailable": "此实例已禁用这种执行器类型。",
+  "changelogProduct": "产品",
+  "changelogAllProducts": "所有产品",
+  "changelogInstalledPlugins": "已安装插件的变更",
+  "changelogInstalledVersion": "已安装 v{{version}}",
+  "changelogAvailableVersion": "可用 v{{version}}",
+  "changelogNoUpdateNotes": "此更新没有变更日志条目。",
+  "changelogWarning": "警告",
+  "changelogBreaking": "不兼容变更",
+  "changelogViewCommits": "查看提交",
+  "changelogViewEntries": "查看条目",
+  "changelogHostRelease": "Kandev 版本",
+  "changelogRecentHostReleases": "最近的 Kandev 版本"
 }

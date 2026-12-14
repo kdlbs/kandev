@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -548,18 +549,9 @@ func configureMCPResolver(
 	}
 	mcpResolver.SetLegacyProvider(mcpService, importStates)
 	if secretStore != nil {
-		mcpResolver.SetSecretResolver(mcpSecretResolver(secretStore))
+		mcpResolver.SetSecretResolver(lifecycleMgr.ResolveMCPSecret)
 	}
 	lifecycleMgr.SetMCPResolver(mcpResolver)
-}
-
-func mcpSecretResolver(store secrets.SecretStore) mcpconfig.MCPSecretResolver {
-	return func(ctx context.Context, secretID, workspaceID string) (string, error) {
-		if scoped, ok := store.(secrets.ScopedSecretStore); ok {
-			return scoped.RevealForWorkspace(ctx, secretID, workspaceID)
-		}
-		return store.Reveal(ctx, secretID)
-	}
 }
 
 func credentialFilePath(cfg *config.Config) string {
@@ -567,4 +559,46 @@ func credentialFilePath(cfg *config.Config) string {
 		return strings.TrimSpace(cfg.Credentials.File)
 	}
 	return strings.TrimSpace(os.Getenv("KANDEV_CREDENTIALS_FILE"))
+}
+
+// copilotAppGrantResolverAdapter exposes the GitHub service resolver to the
+// lifecycle launch boundary.
+type copilotAppGrantResolverAdapter struct {
+	github *github.Service
+}
+
+func (a copilotAppGrantResolverAdapter) ResolveCopilotAppGrant(
+	ctx context.Context,
+	req lifecycle.CopilotAppGrantRequest,
+) (lifecycle.CopilotAppGrantToken, error) {
+	access, err := a.github.ResolveCopilotAppGrant(ctx, github.CopilotAppGrantResolveRequest{
+		ActorUserID:      req.ActorUserID,
+		WorkspaceID:      req.WorkspaceID,
+		GrantID:          req.GrantID,
+		Purpose:          "copilot",
+		TaskID:           req.TaskID,
+		SessionID:        req.SessionID,
+		ExecutionID:      req.ExecutionID,
+		RejectedRevision: req.RejectedRevision,
+	})
+	if err != nil {
+		return lifecycle.CopilotAppGrantToken{}, err
+	}
+	return lifecycle.CopilotAppGrantToken{AccessToken: access.AccessToken, Revision: access.Revision}, nil
+}
+
+func (a copilotAppGrantResolverAdapter) RejectCopilotAppGrant(
+	ctx context.Context,
+	req lifecycle.CopilotAppGrantRequest,
+) error {
+	return a.github.RejectCopilotAppGrant(ctx, github.CopilotAppGrantResolveRequest{
+		ActorUserID:      req.ActorUserID,
+		WorkspaceID:      req.WorkspaceID,
+		GrantID:          req.GrantID,
+		Purpose:          "copilot",
+		TaskID:           req.TaskID,
+		SessionID:        req.SessionID,
+		ExecutionID:      req.ExecutionID,
+		RejectedRevision: req.RejectedRevision,
+	})
 }

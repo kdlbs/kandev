@@ -17,9 +17,14 @@ func AddAutomationMCPOrigins(rc ResolutionContext, origins map[string][]Selectio
 	if a == nil {
 		return nil
 	}
-	if a.AutomationID == "" || a.WorkspaceID != rc.WorkspaceID || a.TaskID != rc.TaskID || a.TaskID == "" || a.Revision < 1 {
+	invalidOwner := a.WorkspaceID != rc.WorkspaceID || a.TaskID != rc.TaskID || a.Revision < 0
+	if !rc.ValidateOnly {
+		invalidOwner = invalidOwner || a.AutomationID == "" || a.TaskID == "" || a.Revision < 1
+	}
+	if invalidOwner {
 		return errors.New("automation MCP contribution owner mismatch")
 	}
+
 	addOrigins(origins, a.DefinitionIDs, SelectionOrigin{Scope: SelectionScope("automation"), WorkspaceID: rc.WorkspaceID, OwnerID: a.AutomationID})
 	return nil
 }

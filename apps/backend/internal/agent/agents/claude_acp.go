@@ -203,19 +203,20 @@ chmod 600 "${HOME}/.claude.json"`,
 	}
 }
 
-// StateSpec qualifies CLAUDE_CONFIG_DIR for durable storage only for direct
-// ANTHROPIC_API_KEY delivery. The OAuth setup script writes provider
-// credentials into the same directory, so that route stays ephemeral.
+// StateSpec qualifies CLAUDE_CONFIG_DIR for durable storage only for the
+// observed loopback-proxy delivery. The OAuth setup script writes provider
+// credentials into the same directory, so subscription copy routes stay
+// ephemeral. Direct API-key delivery remains unqualified.
 func (a *ClaudeACP) StateSpec() *AgentStateSpec {
 	return &AgentStateSpec{
 		StateSubdir:           "claude",
 		StateEnvVar:           "CLAUDE_CONFIG_DIR",
 		CredentialEnvVars:     []string{"ANTHROPIC_API_KEY"},
 		ConflictingEnvVars:    []string{"CLAUDE_CODE_OAUTH_TOKEN"},
-		DurableSafeDeliveries: []string{StateDeliveryAPIKey},
+		DurableSafeDeliveries: []string{StateDeliveryLLMProxy},
 		RuntimePackage:        claudeACPPackage,
 		MinRuntimeVersion:     claudeACPMinRuntimeVersion,
-		Qualified:             false,
+		Qualified:             true,
 	}
 }
 

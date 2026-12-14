@@ -212,7 +212,7 @@ otherwise the default is Connections. Context changes close/reset the overlay.
 
 Keep `McpIndicator` accessible in compact desktop toolbars rather than hiding it
 among collapsible actions. The neutral plug gets a small clock marker for
-`pending_idle`, a next-start marker for `deferred_restart`, and a failure marker
+`pending_idle`, a deferred marker for `deferred_restart`, and a failure marker
 for `failed`; `applied` removes the selection marker. Hover/focus summary includes
 the translated selection state alongside current server evidence. The marker
 represents saved selection application, not connection health, and never turns
@@ -327,8 +327,8 @@ Resolution follows this order:
 3. Load task and task-session selections.
 4. Union rows by definition ID, retain origins, then subtract session exclusions.
 5. Load enabled definitions and sort them by normalized runtime name.
-6. Resolve secret references on the server at the last responsible moment.
-7. Apply executor and provider transport policy.
+6. Apply executor and provider transport policy and reject runtime-name collisions.
+7. Resolve secret references only for the surviving servers at the last responsible moment.
 8. Add Kandev's internal task-aware MCP endpoint through its existing reserved
    path.
 
@@ -415,9 +415,9 @@ The idle apply flow is:
 6. A successful response records the new applied revision and attachment
    attempt before publishing the applied state.
 
-For passthrough agents and ACP agents without either capability, the desired
-revision becomes `deferred_restart`. Kandev does not silently restart the
-process or create a replacement conversation.
+Passthrough and ACP agents without reconnect defer until the next start.
+Background credential updates can defer to an admitted prompt. Both use
+`deferred_restart` and keep the running process and conversation.
 
 Capability advertisement permits an attempt but does not prove that a provider
 can reconnect with changed servers. Provider request success and the normal MCP
@@ -464,10 +464,7 @@ supersede the prior successful attachment attempt. The desired selection stays
 saved. A user can retry after the session is idle or rely on the next normal
 agent start. The existing session transcript and profile remain unchanged.
 
-A secret-resolution error filters only the affected server from delivery and
-records a typed failed-resolution event. The lifecycle follows the existing
-MCP policy for whether other servers can proceed. It never substitutes an empty
-secret value.
+The [Shared MCP extension](../../workspaces/system-design/shared-secrets.md#mcp-delivery-extension) makes selected-binding failures stop the operation before runtime/provider effects, with safe evidence and no partial set or substituted value.
 
 ## Persistence
 

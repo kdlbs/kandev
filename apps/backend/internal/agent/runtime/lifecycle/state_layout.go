@@ -12,7 +12,6 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 	pkgagent "github.com/kandev/kandev/pkg/agent"
@@ -168,18 +167,28 @@ func durableStateEligible(req *ExecutorCreateRequest) bool {
 // may use durable state, and the raw credential env vars are already stripped.
 func stateCredentialDelivery(req *ExecutorCreateRequest, spec *agents.AgentStateSpec) (string, bool) {
 	if req != nil && req.LLMProxy != nil {
-		adapter := req.LLMProxy.Adapter
-		if adapter == "" && req.AgentConfig != nil {
-			if spec := agents.ProxyAdapterFor(req.AgentConfig); spec != nil {
-				adapter = spec.ID
-			}
-		}
-		if adapter != llmproxy.AdapterCodexACP {
-			return "", false
-		}
-		return agents.StateDeliveryLLMProxy, true
+		return proxyStateCredentialDelivery(req)
 	}
 	return spec.CredentialDelivery(req.Env, req.ProviderGatewayAuth != nil)
+}
+
+// proxyStateCredentialDelivery accepts only a typed intent that names the
+// qualified adapter for the selected agent. Missing identity, a mismatched
+// adapter, or an unqualified declaration fails closed.
+func proxyStateCredentialDelivery(req *ExecutorCreateRequest) (string, bool) {
+	if req == nil || req.LLMProxy == nil || req.AgentConfig == nil {
+		return "", false
+	}
+	if req.LLMProxy.Adapter == "" {
+		// A generic Core intent keeps its existing ephemeral state layout. The
+		// typed adapter contract is required for new durable eligibility.
+		return "", false
+	}
+	adapter := agents.ProxyAdapterFor(req.AgentConfig)
+	if adapter == nil || adapter.ID != req.LLMProxy.Adapter || !adapter.AnyQualified() {
+		return "", false
+	}
+	return agents.StateDeliveryLLMProxy, true
 }
 
 func hasCredentialConflict(env map[string]string, spec *agents.AgentStateSpec) bool {
@@ -210,8 +219,9 @@ func durableStateStorageEligible(req *ExecutorCreateRequest) bool {
 }
 
 func durableStateSpecEligible(req *ExecutorCreateRequest, spec *agents.AgentStateSpec) bool {
-	if !spec.Qualified || spec.StateSubdir == "" || spec.StateEnvVar == "" ||
-		spec.MinRuntimeVersion == "" || !agentRunsDurableStateProtocol(req) {
+	variant, ok := spec.RuntimeVariantFor(string(req.ManagedRuntimeFamily))
+	if !spec.AnyRuntimeQualified() || !ok || !variant.Qualified || variant.MinRuntimeVersion == "" ||
+		spec.StateSubdir == "" || spec.StateEnvVar == "" || !agentRunsDurableStateProtocol(req) {
 		return false
 	}
 	if hasCredentialConflict(req.Env, spec) {

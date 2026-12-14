@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- board dialogs and responsive layout stay in one composition boundary. */
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
@@ -558,6 +559,8 @@ function KanbanBoardDialogs({
                 id: editingTask.id,
                 title: editingTask.title,
                 description: editingTask.description,
+                projection: editingTask.projection,
+                descriptionTruncated: editingTask.descriptionTruncated,
                 workflowStepId: editingTask.workflowStepId,
                 state: editingTask.state as BackendTask["state"],
                 repositoryId: editingTask.repositoryId,

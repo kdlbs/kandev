@@ -670,7 +670,7 @@ func startAgentInfrastructure(
 	runCleanups func(),
 	cancelWorkers context.CancelFunc,
 ) bool {
-	restoreCleanups := make([]func() error, 0)
+	restoreCleanups := []func() error{repos.UsageHistoryStop}
 	var databaseQuiesce func() error
 	addRuntimeCleanup := func(fn func() error) func() error {
 		if fn == nil {
@@ -685,6 +685,15 @@ func startAgentInfrastructure(
 		addCleanup(stop)
 		restoreCleanups = append(restoreCleanups, stop)
 		return stop
+	}
+	if services.CredentialRefresh != nil {
+		// Registered before the pollers so restore quiesce drains admitted
+		// exchanges last, after every refresh producer has stopped.
+		addRuntimeCleanup(func() error {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return services.CredentialRefresh.Close(closeCtx)
+		})
 	}
 	userSecretStore := secrets.NewUserVisibleStore(repos.Secrets)
 	mcpScopeResolver := mcpscope.NewResolver(
@@ -731,7 +740,11 @@ func startAgentInfrastructure(
 	}
 	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
+	if services.GitHub != nil {
+		lifecycleMgr.SetCopilotAppGrantResolver(copilotAppGrantResolverAdapter{github: services.GitHub})
+	}
 	if services.DynamicProfileResolver != nil {
+		services.DynamicProfileResolver.SetModelProviderResolver(providerModelResolver(agentRegistry))
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
 	}
 
@@ -782,6 +795,7 @@ func startAgentInfrastructure(
 	// the handler, and the SSR terminal-list routes call CheckTaskAccess /
 	// CheckEnvironmentAccess / CheckTaskEnvironmentAccess in a route guard.
 	wireLifecycleAccessCheckers(lifecycleMgr, services.Task)
+	wireExternalAgentTokenAccess(services.Auth, services.Task)
 	wireExecutorAdmission(services.Auth, services.Task, lifecycleMgr)
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
@@ -790,6 +804,9 @@ func startAgentInfrastructure(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
 	)
+	if services.CredentialRefresh != nil && services.LLMProxyBroker != nil {
+		services.CredentialRefresh.SetRecorder(services.LLMProxyBroker.Metrics())
+	}
 	if services.GitHub != nil {
 		services.GitHub.SetExecutorContext(services.Task.PrepareAutonomousExecutor)
 	}
@@ -3292,6 +3309,7 @@ func buildHTTPServer(
 	router.Use(gin.Recovery())
 	router.Use(originPolicyMiddleware(originPolicy))
 	router.Use(corsMiddleware())
+	router.Use(httpmw.Gzip(httpmw.WithPathPredicate(isCompressibleAPIPath)))
 	// Generate the interim-settings interlock token before touching any
 	// service deps, so a failure here aborts early (the test path passes nil
 	// services to exercise exactly this).
@@ -3330,7 +3348,19 @@ func buildHTTPServer(
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
 	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
+	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
+	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
+	services.Task.SetOrgSecretAuthority(secretsSvc)
+	services.Task.SetWorkspaceProfileSecretAuthority(secretsSvc)
+	agentSettingsController.SetOrgSecretAuthority(secretsSvc)
 	secretsSvc.SetSharedSecretAuthority(sharedSecretAuthorityFor(services.Task, services.Auth))
+	secretsSvc.SetOrgSecretTaskMetadataResolver(func(ctx context.Context, id string) (string, string, error) {
+		task, err := repos.Task.GetTask(ctx, id)
+		if err != nil || task == nil {
+			return "", "", err
+		}
+		return task.WorkspaceID, task.Title, nil
+	})
 	secretsSvc.SetSharedSecretUsageEnrichers(
 		func(ctx context.Context, userID string) (string, error) {
 			user, err := repos.UserAccounts.GetUser(ctx, userID)
@@ -3352,8 +3382,9 @@ func buildHTTPServer(
 	)
 	if lifecycleMgr != nil {
 		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
+		lifecycleMgr.SetWorkspaceProfileSlotResolver(services.Task.ResolveWorkspaceProfileSecret)
 	}
-	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
+	services.Task.SetTaskSecretUseChecker(secretsSvc.AuthorizeTaskSecretUse)
 	if services.Automation != nil && services.Automation.Service != nil {
 		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
 		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordGrantedSharedSecretUse)
@@ -3362,8 +3393,10 @@ func buildHTTPServer(
 	if services.Automation != nil && services.Automation.Service != nil {
 		automationSecretReferences = services.Automation.Service.Store()
 	}
+	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
+		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
 	}.list)
 	// Workspace classification happens here, at the wiring boundary, where both
@@ -3387,7 +3420,7 @@ func buildHTTPServer(
 		}
 		return err
 	})
-	wireLLMProxyCredentialAuthorization(services.LLMProxyBroker, secretsSvc)
+	wireLLMProxyCredentialAuthorization(services.LLMProxyBroker, secretsSvc, userSecretStore)
 	if services.LLMProxyBroker != nil {
 		services.Task.SetLLMProxyRouteValidator(func(_ context.Context, routeID, authKind string) error {
 			_, _, err := services.LLMProxyBroker.Routes().Lookup(routeID, llmproxytypes.AuthKind(authKind))
@@ -3417,6 +3450,7 @@ func buildHTTPServer(
 		taskRepo:                      repos.Task,
 		officeRepo:                    repos.Office,
 		analyticsRepo:                 repos.Analytics,
+		usageHistoryControl:           repos.usageHistoryControl,
 		orchestratorSvc:               orchestratorSvc,
 		lifecycleMgr:                  lifecycleMgr,
 		llmProxyBroker:                services.LLMProxyBroker,

@@ -77,6 +77,10 @@ export type Task = {
   position: number;
   title: string;
   description: string;
+  /** Bounded list projection marker. Absent on canonical single-task reads. */
+  projection?: "summary" | "full";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  description_truncated?: boolean;
   state: TaskState;
   priority: number;
   agent_type?: string | null;

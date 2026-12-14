@@ -952,5 +952,17 @@
   "executorPolicySaveFailed": "Não foi possível guardar a política de executores.",
   "executorPolicyRetry": "Repetir a limpeza",
   "executorPolicySave": "Guardar alterações",
-  "executorPolicyUnavailable": "Este tipo de executor está desativado nesta instância."
+  "executorPolicyUnavailable": "Este tipo de executor está desativado nesta instância.",
+  "changelogProduct": "Produto",
+  "changelogAllProducts": "Todos os produtos",
+  "changelogInstalledPlugins": "Alterações dos plugins instalados",
+  "changelogInstalledVersion": "Instalada v{{version}}",
+  "changelogAvailableVersion": "Disponível v{{version}}",
+  "changelogNoUpdateNotes": "Esta atualização não tem uma entrada no registo de alterações.",
+  "changelogWarning": "Aviso",
+  "changelogBreaking": "Alteração incompatível",
+  "changelogViewCommits": "Ver commits",
+  "changelogViewEntries": "Ver entradas",
+  "changelogHostRelease": "Versão do Kandev",
+  "changelogRecentHostReleases": "Versões recentes do Kandev"
 }

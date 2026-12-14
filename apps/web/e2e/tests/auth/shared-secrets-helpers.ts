@@ -1,8 +1,15 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { devices, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { backendFixture as test } from "../../fixtures/backend";
+import {
+  devices,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { backendFixture as test, type BackendContext } from "../../fixtures/backend";
 import { acceptInvite, createInviteToken, login, setupAdmin } from "../../helpers/auth";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { loadInterimSettingsInterlockToken } from "../../helpers/interim-settings-interlock";
@@ -23,7 +30,7 @@ const VIEWER = {
   password: "viewerpass123",
   displayName: "Shared Viewer",
 };
-const SHARED_NAME = "TEAM_ANTHROPIC_KEY";
+export const SHARED_NAME = "TEAM_ANTHROPIC_KEY";
 const SHARED_ENV_KEY = "TEAM_ANTHROPIC_KEY";
 const SHARED_VALUE = "team-secret-value";
 const WORKSPACE_NAME = "Shared secret workspace";
@@ -36,7 +43,7 @@ type SharedSecret = {
   can_manage?: boolean;
 };
 
-type SharedSetup = {
+export type SharedSetup = {
   owner: BrowserContext;
   collaborator: BrowserContext;
   viewer: BrowserContext;
@@ -53,7 +60,10 @@ async function userID(context: BrowserContext, baseUrl: string): Promise<string>
   return ((await response.json()) as { user: { id: string } }).user.id;
 }
 
-async function listShared(context: BrowserContext, setup: SharedSetup): Promise<SharedSecret[]> {
+export async function listShared(
+  context: BrowserContext,
+  setup: SharedSetup,
+): Promise<SharedSecret[]> {
   const response = await context.request.get(
     `${setup.baseUrl}/api/v1/secrets?scope=workspace&workspace_id=${setup.workspaceId}`,
   );
@@ -63,12 +73,12 @@ async function listShared(context: BrowserContext, setup: SharedSetup): Promise<
   );
 }
 
-async function clickOrTap(control: Locator, mobile: boolean) {
+export async function clickOrTap(control: Locator, mobile: boolean) {
   if (mobile) await control.tap();
   else await control.click();
 }
 
-async function sharedAction(page: Page, name: string, mobile: boolean) {
+export async function sharedAction(page: Page, name: string, mobile: boolean) {
   await clickOrTap(page.getByRole("button", { name: `Actions for ${SHARED_NAME}` }), mobile);
   await clickOrTap(page.getByRole("menuitem", { name, exact: true }), mobile);
 }
@@ -109,7 +119,11 @@ async function confirmCollaboratorPolicy(page: Page, mobile: boolean) {
   await expect(collaborators).toBeChecked();
 }
 
-async function createSharedViaUI(page: Page, setup: SharedSetup, mobile: boolean): Promise<void> {
+export async function createSharedViaUI(
+  page: Page,
+  setup: SharedSetup,
+  mobile: boolean,
+): Promise<void> {
   watchWs(page);
   await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
   await clickOrTap(page.getByRole("button", { name: "Add secret" }), mobile);
@@ -132,73 +146,74 @@ async function createSharedViaUI(page: Page, setup: SharedSetup, mobile: boolean
   await assertNoDocumentHorizontalOverflow(page, "workspace shared secrets");
 }
 
+export async function setupSharedSecretUsers(
+  backend: BackendContext,
+  browser: Browser,
+  mobile: boolean,
+  namespace = "shared-secrets-auth",
+): Promise<SharedSetup> {
+  await backend.restart({
+    KANDEV_FEATURES_AUTH: "true",
+    KANDEV_DATABASE_PATH: `${backend.tmpDir}/${namespace}.db`,
+  });
+  const baseUrl = backend.baseUrl;
+  const interlock = await loadInterimSettingsInterlockToken(baseUrl);
+  const device = mobile ? devices["Pixel 5"] : { viewport: { width: 1440, height: 960 } };
+  const owner = await browser.newContext({ ...device, baseURL: backend.frontendUrl });
+  const collaborator = await browser.newContext({ ...device, baseURL: backend.frontendUrl });
+  const viewer = await browser.newContext({ ...device, baseURL: backend.frontendUrl });
+  await setupAdmin(owner, baseUrl, OWNER);
+  await login(owner, baseUrl, OWNER);
+  const ownerID = await userID(owner, baseUrl);
+  await acceptInvite(collaborator, baseUrl, await createInviteToken(owner, baseUrl), COLLABORATOR);
+  await login(collaborator, baseUrl, COLLABORATOR);
+  const collaboratorID = await userID(collaborator, baseUrl);
+  await acceptInvite(viewer, baseUrl, await createInviteToken(owner, baseUrl), VIEWER);
+  await login(viewer, baseUrl, VIEWER);
+  const viewerID = await userID(viewer, baseUrl);
+  expect(new Set([ownerID, collaboratorID, viewerID]).size).toBe(3);
+
+  const workspaceResponse = await owner.request.post(`${baseUrl}/api/v1/workspaces`, {
+    headers: { "X-Kandev-Interim-Settings-Interlock": interlock },
+    data: { name: WORKSPACE_NAME },
+  });
+  expect(workspaceResponse.ok(), await workspaceResponse.text()).toBe(true);
+  const workspaceId = ((await workspaceResponse.json()) as { id: string }).id;
+  await owner.request.put(`${baseUrl}/api/v1/workspaces/${workspaceId}/members/${collaboratorID}`, {
+    headers: { "X-Kandev-Interim-Settings-Interlock": interlock },
+    data: { role: "collaborator" },
+  });
+  await owner.request.put(`${baseUrl}/api/v1/workspaces/${workspaceId}/members/${viewerID}`, {
+    headers: { "X-Kandev-Interim-Settings-Interlock": interlock },
+    data: { role: "viewer" },
+  });
+  const repositoryPath = path.join(backend.tmpDir, `${namespace}-repo`);
+  await fs.promises.mkdir(repositoryPath, { recursive: true });
+  execFileSync("git", ["init", "--initial-branch=main"], { cwd: repositoryPath });
+  execFileSync("git", ["config", "user.email", "shared-e2e@example.dev"], {
+    cwd: repositoryPath,
+  });
+  execFileSync("git", ["config", "user.name", "Shared E2E"], { cwd: repositoryPath });
+  await fs.promises.writeFile(path.join(repositoryPath, "README.md"), "shared secret\n");
+  execFileSync("git", ["add", "README.md"], { cwd: repositoryPath });
+  execFileSync("git", ["commit", "-m", "Add shared secret fixture"], { cwd: repositoryPath });
+  return {
+    owner,
+    collaborator,
+    viewer,
+    workspaceId,
+    collaboratorId: collaboratorID,
+    repositoryPath,
+    baseUrl,
+    interlock,
+  };
+}
+
 function registerSharedSecretTests(mobile: boolean) {
   let setup: SharedSetup;
   test.describe.serial(`shared secrets ${mobile ? "phone" : "desktop"}`, () => {
     test.beforeAll(async ({ backend, browser }) => {
-      await backend.restart({
-        KANDEV_FEATURES_AUTH: "true",
-        KANDEV_DATABASE_PATH: `${backend.tmpDir}/shared-secrets-auth.db`,
-      });
-      const baseUrl = backend.baseUrl;
-      const interlock = await loadInterimSettingsInterlockToken(baseUrl);
-      const device = mobile ? devices["Pixel 5"] : { viewport: { width: 1440, height: 960 } };
-      const owner = await browser.newContext({ ...device, baseURL: backend.frontendUrl });
-      const collaborator = await browser.newContext({ ...device, baseURL: backend.frontendUrl });
-      const viewer = await browser.newContext({ ...device, baseURL: backend.frontendUrl });
-      await setupAdmin(owner, baseUrl, OWNER);
-      await login(owner, baseUrl, OWNER);
-      const ownerID = await userID(owner, baseUrl);
-      await acceptInvite(
-        collaborator,
-        baseUrl,
-        await createInviteToken(owner, baseUrl),
-        COLLABORATOR,
-      );
-      await login(collaborator, baseUrl, COLLABORATOR);
-      const collaboratorID = await userID(collaborator, baseUrl);
-      await acceptInvite(viewer, baseUrl, await createInviteToken(owner, baseUrl), VIEWER);
-      await login(viewer, baseUrl, VIEWER);
-      const viewerID = await userID(viewer, baseUrl);
-      expect(new Set([ownerID, collaboratorID, viewerID]).size).toBe(3);
-
-      const workspaceResponse = await owner.request.post(`${baseUrl}/api/v1/workspaces`, {
-        headers: { "X-Kandev-Interim-Settings-Interlock": interlock },
-        data: { name: WORKSPACE_NAME },
-      });
-      expect(workspaceResponse.ok(), await workspaceResponse.text()).toBe(true);
-      const workspaceId = ((await workspaceResponse.json()) as { id: string }).id;
-      await owner.request.put(
-        `${baseUrl}/api/v1/workspaces/${workspaceId}/members/${collaboratorID}`,
-        {
-          headers: { "X-Kandev-Interim-Settings-Interlock": interlock },
-          data: { role: "collaborator" },
-        },
-      );
-      await owner.request.put(`${baseUrl}/api/v1/workspaces/${workspaceId}/members/${viewerID}`, {
-        headers: { "X-Kandev-Interim-Settings-Interlock": interlock },
-        data: { role: "viewer" },
-      });
-      const repositoryPath = path.join(backend.tmpDir, "shared-secret-repo");
-      await fs.promises.mkdir(repositoryPath, { recursive: true });
-      execFileSync("git", ["init", "--initial-branch=main"], { cwd: repositoryPath });
-      execFileSync("git", ["config", "user.email", "shared-e2e@example.dev"], {
-        cwd: repositoryPath,
-      });
-      execFileSync("git", ["config", "user.name", "Shared E2E"], { cwd: repositoryPath });
-      await fs.promises.writeFile(path.join(repositoryPath, "README.md"), "shared secret\n");
-      execFileSync("git", ["add", "README.md"], { cwd: repositoryPath });
-      execFileSync("git", ["commit", "-m", "Add shared secret fixture"], { cwd: repositoryPath });
-      setup = {
-        owner,
-        collaborator,
-        viewer,
-        workspaceId,
-        collaboratorId: collaboratorID,
-        repositoryPath,
-        baseUrl,
-        interlock,
-      };
+      setup = await setupSharedSecretUsers(backend, browser, mobile);
     });
 
     test.afterAll(async ({ backend }) => {

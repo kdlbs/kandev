@@ -4,7 +4,12 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { installNewerNegativePRProjectionFixture } from "../../helpers/pr-negative-projection-fixture";
-import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import {
+  expectConflictCornerGeometry,
+  expectPRAutomationDotGeometry,
+  expectPRCornerGeometry,
+} from "../../helpers/pr-badge-geometry";
+import { publishSelectedPRChecks } from "../../helpers/pr-checks";
 
 const OWNER = "testorg";
 const REPO = "testrepo";
@@ -13,6 +18,7 @@ const PR_NUMBER = 190;
 async function seedSidebarAutomation(
   apiClient: ApiClient,
   seedData: SeedData,
+  options: { withApprovalDetails?: boolean } = {},
 ): Promise<{ navigationTaskId: string; targetTaskId: string }> {
   await apiClient.mockGitHubReset();
   await apiClient.mockGitHubSetUser("test-user");
@@ -44,7 +50,9 @@ async function seedSidebarAutomation(
     base_branch: "main",
     author_login: "test-user",
     state: "open",
-    review_state: "approved",
+    review_state: options.withApprovalDetails ? "pending" : "approved",
+    pending_review_count: options.withApprovalDetails ? 1 : 0,
+    required_reviews: options.withApprovalDetails ? 1 : 0,
     checks_state: "success",
     // Keep auto-merge enabled for the indicator while showing approval alone.
     mergeable_state: "clean",
@@ -53,10 +61,24 @@ async function seedSidebarAutomation(
     head_repo_owner: "contributor",
     head_repo_name: "demo-fork",
   });
-  await apiClient.mockGitHubSeedPRFeedback({
+  await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
     owner: OWNER,
     repo: REPO,
     pr_number: PR_NUMBER,
+    ...(options.withApprovalDetails
+      ? {
+          checks: [
+            {
+              name: "Passing mobile checks",
+              source: "check_run",
+              status: "completed",
+              conclusion: "success",
+              html_url: "",
+              output: "",
+            },
+          ],
+        }
+      : {}),
     workflow_runs: [
       {
         id: 3919001,
@@ -243,6 +265,42 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await expect(testPage).toHaveURL(navigationURL);
   });
 
+  test("explains approval beside passing checks in the phone PR drawer", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const { navigationTaskId, targetTaskId } = await seedSidebarAutomation(apiClient, seedData, {
+      withApprovalDetails: true,
+    });
+
+    await testPage.goto(`/t/${navigationTaskId}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const sheet = testPage.getByRole("dialog", { name: "Tasks" });
+    await waitForFiniteAnimations(sheet);
+    const targetRow = sheet.locator(`[data-task-row-id="${targetTaskId}"]`);
+    const icon = targetRow.getByTestId(`pr-task-icon-${targetTaskId}`);
+    await expect(icon).toBeVisible();
+    await expectPRCornerGeometry(icon, "pr-ci-bubble-approval-required", 14);
+    await expect(icon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
+    await icon.tap();
+    const drawer = testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`);
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId("pr-workflow-approval-explanation")).toContainText(
+      "Approval lets this workflow run.",
+    );
+    await expect(drawer.getByTestId("pr-task-status-ci-workflow-attention")).toContainText(
+      "Awaiting maintainer approval",
+    );
+    await expect(drawer.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/)).toContainText("Passed");
+    await testPage.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(icon).toBeFocused();
+    await assertNoDocumentHorizontalOverflow(testPage);
+  });
+
   test("shows touch indicators, details, and terminal-state cleanup", async ({
     testPage,
     apiClient,
@@ -336,12 +394,10 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await expect(targetRow).toBeVisible();
     const icon = targetRow.getByTestId(`pr-task-icon-${targetTaskId}`);
     await expect(icon).toBeVisible();
-    await expect(icon.getByTestId("pr-task-automation-auto-fix")).toBeVisible();
-    await expect(icon.getByTestId("pr-task-automation-auto-merge")).toBeVisible();
+    await expectPRAutomationDotGeometry(icon);
     await expect(icon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
     await expect(icon).not.toHaveAttribute("aria-label", /Conflicts/);
-    const approvalWarning = icon.getByTestId("pr-ci-bubble-approval-required");
-    await expect(approvalWarning).toBeVisible();
+    await expectPRCornerGeometry(icon, "pr-ci-bubble-approval-required", 14);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
     const approvalContainment = await targetRow.evaluate((row) => {
       const warning = row.querySelector<HTMLElement>(

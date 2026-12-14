@@ -14,6 +14,8 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
+import { credentialFreeProxyEnvironment } from "./qualify-environment.mjs";
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const versionsFile = path.join(
   repoRoot,
@@ -28,6 +30,10 @@ if (!version) {
 
 const apiKeyMarker = "sk-qualification-api-key-not-real";
 const gatewayMarker = "sk-qualification-gateway-secret-not-real";
+// Inclusive Phase 1A bundled-Codex floor observed through the production
+// gateway path. The app-server default is a separate runtime and must not be
+// compared by exact equality here.
+const bundledCodexFloor = "0.172.0";
 
 // Keep the qualification runtime isolated from the caller's Codex/OpenAI
 // configuration. Provider credentials and CODEX_PATH must never influence the
@@ -39,11 +45,7 @@ function isolatedEnvironment(codexHome, extra = {}) {
     "TMPDIR",
     "TEMP",
     "TMP",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
     "NO_PROXY",
-    "http_proxy",
-    "https_proxy",
     "no_proxy",
     "SystemRoot",
     "ComSpec",
@@ -57,16 +59,37 @@ function isolatedEnvironment(codexHome, extra = {}) {
   for (const key of passThrough) {
     if (process.env[key]) env[key] = process.env[key];
   }
+  Object.assign(env, credentialFreeProxyEnvironment());
   return { ...env, ...extra };
+}
+
+function compareStableVersions(left, right) {
+  const parse = (value) => {
+    const match = /^([0-9]+)\.([0-9]+)\.([0-9]+)$/.exec(String(value));
+    if (!match) throw new Error(`not a stable semver: ${value}`);
+    return match.slice(1).map(Number);
+  };
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < 3; index += 1) {
+    if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
+  }
+  return 0;
 }
 
 function installRuntime(root) {
   const installDir = path.join(root, "install");
+  const installHome = path.join(root, "install-home");
   fs.mkdirSync(installDir, { recursive: true });
+  fs.mkdirSync(installHome, { recursive: true });
+  const installEnv = isolatedEnvironment(installHome, {
+    npm_config_cache: path.join(root, "npm-cache"),
+    CI: "1",
+  });
   const install = spawnSync(
     "npm",
     ["install", "--prefix", installDir, "--no-audit", "--no-fund", `${packageName}@${version}`],
-    { stdio: "inherit", env: process.env },
+    { cwd: installDir, stdio: "inherit", env: installEnv },
   );
   if (install.status !== 0) {
     throw new Error(`npm install ${packageName}@${version} failed (${install.status})`);
@@ -95,13 +118,26 @@ function installRuntime(root) {
     throw new Error(`bundled Codex version probe failed: ${probed.stderr || probed.status}`);
   }
   const codexVersion = (probed.stdout || "").trim() || `@openai/codex@${codexPackage.version}`;
-  const expectedCLI = versions["@openai/codex"];
-  if (expectedCLI && codexVersion !== `codex-cli ${expectedCLI}`) {
+  const bundledVersion = /^codex-cli ([0-9]+\.[0-9]+\.[0-9]+)/.exec(codexVersion)?.[1];
+  if (!bundledVersion) {
+    throw new Error(`bundled Codex CLI identity is not a stable version: ${codexVersion}`);
+  }
+  if (compareStableVersions(bundledVersion, bundledCodexFloor) < 0) {
     throw new Error(
-      `bundled Codex CLI ${codexVersion} does not match reviewed @openai/codex@${expectedCLI}`,
+      `bundled Codex CLI ${bundledVersion} is below the qualified floor ${bundledCodexFloor}`,
     );
   }
-  return { adapterBin, codexVersion };
+  // The app-server catalogue entry is an independent runtime and is not a
+  // required equality target for this bridge bundle.
+  const appServerDefault = versions["@openai/codex"];
+  if (appServerDefault && compareStableVersions(appServerDefault, bundledVersion) < 0) {
+    // Record the relationship without failing: both runtimes advance on
+    // independent schedules.
+    process.stderr.write(
+      `note: app-server default ${appServerDefault} is above the bridge's bundled ${bundledVersion}\n`,
+    );
+  }
+  return { adapterBin, codexVersion, bundledVersion };
 }
 
 class ACPClient {

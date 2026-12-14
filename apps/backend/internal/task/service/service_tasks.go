@@ -171,7 +171,7 @@ type workflowStepAdmissionTaskCreator interface {
 
 // isOfficeRequest returns true if the request should create an office task.
 func isOfficeRequest(req *CreateTaskRequest) bool {
-	return req.ProjectID != "" ||
+	return req.OfficeDestination || req.ProjectID != "" ||
 		req.Origin == models.TaskOriginAgentCreated ||
 		req.Origin == models.TaskOriginRoutine ||
 		req.Origin == models.TaskOriginOnboarding
@@ -2258,7 +2258,7 @@ func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequ
 	if err != nil {
 		return nil, err
 	}
-	if isPriorityOnlyTaskUpdate(req) {
+	if isPriorityOnlyTaskUpdate(req) && req.ExpectedWorkspaceID == "" && req.ExpectedUpdatedAt == nil {
 		updated, handled, err := s.tryUpdateTaskPriorityOnly(ctx, id, task, *req.Priority)
 		if handled {
 			return updated, err
@@ -2337,8 +2337,10 @@ func (s *Service) writeTaskUpdateFields(
 	admission *completion.Admission,
 ) (*models.TaskFieldUpdateResult, error) {
 	update := models.TaskFieldUpdate{
-		OfficeEditScope: req.OfficeEditScope,
-		Title:           req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
+		OfficeEditScope:     req.OfficeEditScope,
+		ExpectedWorkspaceID: req.ExpectedWorkspaceID,
+		ExpectedUpdatedAt:   req.ExpectedUpdatedAt,
+		Title:               req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
 		State: req.State, WorkflowStepID: req.WorkflowStepID, Position: req.Position,
 		ParentID: req.ParentID, Metadata: req.Metadata, FlagNote: req.FlagNote,
 	}

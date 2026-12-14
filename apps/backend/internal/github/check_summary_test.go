@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func selectedCheckFixtures() []CheckRun {
@@ -216,6 +217,143 @@ func TestSyncTaskPRCheckSummaryLifecycle(t *testing.T) {
 	got = mustGetTaskPR(t, store, ctx, taskPR.ID)
 	if got.CheckSummary == nil || got.CheckSummary.HeadSHA != "head-b" || got.CheckSummary.Skipped != 0 {
 		t.Fatalf("new-head summary = %#v, want head-b skipped=0", got.CheckSummary)
+	}
+}
+
+func TestChooseCheckDisplayObservationCoverage(t *testing.T) {
+	base := time.Date(2026, 12, 8, 18, 10, 0, 0, time.UTC)
+	selected := func(state string, failures int) *CheckDisplayObservation {
+		return &CheckDisplayObservation{
+			State: state, ObservedAt: base, Source: checkDisplaySourceSelected, FailureRecords: failures,
+		}
+	}
+	rollup := func(failures int, at time.Time) *CheckDisplayObservation {
+		return &CheckDisplayObservation{
+			State: checkConclusionFail, ObservedAt: at, Source: checkDisplaySourceRollup, FailureRecords: failures,
+		}
+	}
+	legacy := &CheckDisplayObservation{State: checkStatusSuccess, ObservedAt: base}
+	tests := []struct {
+		name         string
+		previous     *CheckDisplayObservation
+		incoming     *CheckDisplayObservation
+		wantState    string
+		wantSource   string
+		wantFailures int
+	}{
+		{
+			name:     "covered rollup failure keeps selected success",
+			previous: selected(checkStatusSuccess, 2), incoming: rollup(2, base.Add(time.Minute)),
+			wantState: checkStatusSuccess, wantSource: checkDisplaySourceSelected, wantFailures: 2,
+		},
+		{
+			name:     "new failure record replaces selected success",
+			previous: selected(checkStatusSuccess, 2), incoming: rollup(3, base.Add(time.Minute)),
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceRollup, wantFailures: 3,
+		},
+		{
+			name:     "pending selection cannot cover a rollup failure",
+			previous: selected(checkStatusPending, 2), incoming: rollup(2, base.Add(time.Minute)),
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceRollup, wantFailures: 2,
+		},
+		{
+			name:     "legacy observation cannot cover a rollup failure",
+			previous: legacy, incoming: rollup(2, base.Add(time.Minute)),
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceRollup, wantFailures: 2,
+		},
+		{
+			name:     "selected failure keeps its higher record count",
+			previous: selected(checkConclusionFail, 3), incoming: rollup(2, base.Add(time.Minute)),
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceSelected, wantFailures: 3,
+		},
+		{
+			name:     "unknown rollup failure count is not covered",
+			previous: selected(checkStatusSuccess, 0), incoming: rollup(0, base.Add(time.Minute)),
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceRollup, wantFailures: 0,
+		},
+		{
+			name:     "unknown count cannot cover a settled failure either",
+			previous: selected(checkConclusionFail, 2), incoming: rollup(0, base.Add(time.Minute)),
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceRollup, wantFailures: 0,
+		},
+		{
+			name:     "detailed failure replaces selected success with the same count",
+			previous: selected(checkStatusSuccess, 2), incoming: &CheckDisplayObservation{
+				State: checkConclusionFail, ObservedAt: base.Add(time.Minute),
+				Source: checkDisplaySourceSelected, FailureRecords: 2,
+			},
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceSelected, wantFailures: 2,
+		},
+		{
+			name:     "non-failure rollup keeps normal freshness",
+			previous: selected(checkStatusSuccess, 2), incoming: &CheckDisplayObservation{
+				State: checkStatusSuccess, ObservedAt: base.Add(time.Minute),
+				Source: checkDisplaySourceRollup,
+			},
+			wantState: checkStatusSuccess, wantSource: checkDisplaySourceRollup, wantFailures: 0,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := chooseCheckDisplayObservation(test.previous, test.incoming)
+			if got.State != test.wantState || got.Source != test.wantSource ||
+				got.FailureRecords != test.wantFailures {
+				t.Fatalf("chooseCheckDisplayObservation = %#v, want state=%q source=%q failures=%d",
+					got, test.wantState, test.wantSource, test.wantFailures)
+			}
+		})
+	}
+}
+
+func TestCheckDisplaySemanticEqualIgnoresObservedAtOnly(t *testing.T) {
+	base := time.Date(2026, 12, 8, 18, 10, 0, 0, time.UTC)
+	left := &CheckDisplayObservation{
+		State: checkStatusSuccess, ObservedAt: base, Source: checkDisplaySourceSelected, FailureRecords: 2,
+	}
+	sameFacts := *left
+	sameFacts.ObservedAt = base.Add(time.Hour)
+	if !checkDisplaySemanticEqual(left, &sameFacts) {
+		t.Fatal("observation timestamp change reported a semantic difference")
+	}
+	moreFailures := sameFacts
+	moreFailures.FailureRecords = 3
+	if checkDisplaySemanticEqual(left, &moreFailures) {
+		t.Fatal("failure record change reported no semantic difference")
+	}
+	rollup := sameFacts
+	rollup.Source = checkDisplaySourceRollup
+	if checkDisplaySemanticEqual(left, &rollup) {
+		t.Fatal("source change reported no semantic difference")
+	}
+}
+
+func TestValidCheckSummaryAcceptsLegacyDisplayEvidence(t *testing.T) {
+	legacy := &CheckSummary{
+		HeadSHA: "head-a", Observed: 2,
+		Display: &CheckDisplayObservation{State: checkStatusSuccess, ObservedAt: time.Now().UTC()},
+	}
+	if got := validCheckSummary(legacy, "head-a"); got == nil || got.Display == nil ||
+		got.Display.Source != "" {
+		t.Fatalf("legacy display = %#v, want accepted without a source", got)
+	}
+	invalidSource := &CheckSummary{
+		HeadSHA: "head-a", Observed: 2,
+		Display: &CheckDisplayObservation{
+			State: checkStatusSuccess, ObservedAt: time.Now().UTC(), Source: "provider",
+		},
+	}
+	if got := validCheckSummary(invalidSource, "head-a"); got == nil || got.Display != nil {
+		t.Fatalf("unknown source summary = %#v, want the observation dropped", got)
+	}
+	negativeRecords := &CheckSummary{
+		HeadSHA: "head-a", Observed: 2,
+		Display: &CheckDisplayObservation{
+			State: checkStatusSuccess, ObservedAt: time.Now().UTC(),
+			Source: checkDisplaySourceSelected, FailureRecords: -1,
+		},
+	}
+	if got := validCheckSummary(negativeRecords, "head-a"); got == nil || got.Display != nil {
+		t.Fatalf("negative failure records summary = %#v, want the observation dropped", got)
 	}
 }
 

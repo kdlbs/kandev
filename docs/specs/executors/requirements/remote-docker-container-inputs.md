@@ -47,8 +47,8 @@ exactly when a user expects those credentials to be gone.
 
 - **Container input:** a file or directory a task container needs that is not
   content of its image. For this runtime they are the `agentctl` helper, the
-  E2E mock-agent helper, the per-instance agent session directory, and the
-  credential and portable-configuration files seeded into that directory.
+  E2E mock-agent helper, the per-instance agent session directory, credential
+  files, and selected portable configuration files.
 - **Remote host filesystem:** any path on the machine running the remote Docker
   daemon that is reached other than through the Docker Engine API. Paths inside
   Docker-managed storage (a container's own filesystem, a Docker volume) are
@@ -95,17 +95,21 @@ credentials at rest on that machine, so that the host stays as I configured it.
   session-directory target, with no bind mount and no path on the remote host
   filesystem corresponding to it. An agent that declares no session-directory
   target shall get no such directory, matching the local Docker path.
-- **AC-EXECUTORS-REMOTE-DOCKER-002.5:** The agent's credential files and
-  selected portable configuration bundles shall be delivered into that
-  in-container directory with the same relative layout and the same restrictive
-  file mode the local Docker path uses, and shall be readable by the account the
-  container's agent runs as.
-- **AC-EXECUTORS-REMOTE-DOCKER-002.6:** Container inputs shall be delivered
-  after the container is created and before it is started, on a fresh launch and
-  on a resume that restarts a preserved container. A resume shall re-deliver the
-  `agentctl` helper, so a container preserved across a backend upgrade does not
-  resume on a stale helper. A resume shall not re-seed credentials into a
-  container that already holds a seeded session directory.
+- **AC-EXECUTORS-REMOTE-DOCKER-002.5:** When Kandev copies credential files,
+  it shall keep the local Docker layout in the agent's session directory.
+  Selected portable configuration files shall reach their declared paths
+  under the container agent's home in either authentication mode, including
+  for an empty session-directory target. Both types of file shall use mode
+  `0600`. The supported default task image runs the agent as root, so the
+  delivered entries are owned by uid/gid `0` and readable by that account;
+  non-root image ownership is outside this criterion. Kandev shall read
+  the portable configuration selection from the authorized executor profile,
+  not from task metadata, and shall copy only bundles the launched agent
+  declares.
+- **AC-EXECUTORS-REMOTE-DOCKER-002.6:** On a fresh launch, Kandev shall deliver
+  container inputs after creation and before startup. When Kandev restarts a
+  preserved container, it shall refresh the helpers before startup and
+  preserve the existing credentials and portable configuration files.
 - **AC-EXECUTORS-REMOTE-DOCKER-002.7:** A failure to deliver `agentctl` shall
   fail the launch, naming that cause, and shall leave no container behind. A
   failure to seed credentials or configuration bundles shall be reported as a
@@ -141,3 +145,6 @@ This capability tightens
 container input to be materialized "on the remote host or inside the container".
 That remains true of the backend's filesystem, which is still never a mount
 source. The remote host is no longer an acceptable destination.
+
+The [Pi configuration bundle](../../agents/requirements/pi-remote-auth.md)
+defines the files Pi expects at its home-relative paths.

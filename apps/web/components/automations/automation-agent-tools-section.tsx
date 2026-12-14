@@ -16,11 +16,16 @@ import {
   type MCPOptionsState,
 } from "./automation-mcp-access";
 import { AutomationPluginTools, staleSelectionNames } from "./automation-plugin-tools";
+import {
+  AutomationCredentialErrorMessage,
+  type AutomationCredentialError,
+} from "./automation-credential-error";
 import { summarizeAgentTools } from "./agent-tools-summary";
 
 type UpdateField = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
 
 export type AgentToolsDisclosureProps = {
+  credentialError?: AutomationCredentialError | null;
   form: FormState;
   savedForm: FormState;
   workspaceId: string;
@@ -59,12 +64,17 @@ export function isPluginToolsDirty(form: FormState, savedForm: FormState): boole
 }
 
 /** Opens once each time a problem appears, then follows the person's toggles. */
-function useAttentionDisclosure(needsAttention: boolean) {
+function useAttentionDisclosure(
+  needsAttention: boolean,
+  problem: AutomationCredentialError | null,
+) {
   const [open, setOpen] = useState(needsAttention);
   const [attention, setAttention] = useState(needsAttention);
-  if (attention !== needsAttention) {
+  const [seenProblem, setSeenProblem] = useState(problem);
+  if (attention !== needsAttention || seenProblem !== problem) {
     setAttention(needsAttention);
-    if (needsAttention) setOpen(true);
+    setSeenProblem(problem);
+    if ((needsAttention && !attention) || (problem && problem !== seenProblem)) setOpen(true);
   }
   return [open, setOpen] as const;
 }
@@ -115,6 +125,7 @@ export function AgentToolsDisclosure({
   updateField,
   mcp,
   pluginTools,
+  credentialError,
 }: AgentToolsDisclosureProps) {
   const { t, i18n } = useTranslation();
   const optionsState = useAutomationMCPOptions(
@@ -123,10 +134,13 @@ export function AgentToolsDisclosure({
     selectedRepositoryIds(form, supportsMultiRepo),
   );
   const showPluginTools = form.taskMode === "automation_run";
+  const mcpError = credentialError?.target === "mcpSelection" ? credentialError : null;
   const [open, setOpen] = useAttentionDisclosure(
-    optionsState.error ||
+    Boolean(mcpError) ||
+      optionsState.error ||
       mcp.saveFailed ||
       (showPluginTools && pluginToolsNeedReview(savedForm, pluginTools)),
+    mcpError,
   );
   const summary = toolsSummary({ form, optionsState, showPluginTools, t, language: i18n.language });
   return (
@@ -135,6 +149,7 @@ export function AgentToolsDisclosure({
       onOpenChange={setOpen}
       className="space-y-4"
       data-testid="automation-agent-tools"
+      data-credential-field="mcpSelection"
     >
       <CollapsibleTrigger
         className="group flex w-full cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
@@ -154,6 +169,7 @@ export function AgentToolsDisclosure({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-4">
+        {mcpError && <AutomationCredentialErrorMessage error={mcpError} />}
         <AutomationMCPAccess
           saveFailed={mcp.saveFailed}
           onReloadSaved={mcp.reload}

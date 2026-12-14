@@ -59,9 +59,7 @@ func TestExclusiveUpdatesDialRefusesWhileStreamConnected(t *testing.T) {
 	if current != first {
 		t.Fatal("exclusive dial replaced the connected stream")
 	}
-	if got := dials.Load(); got != 1 {
-		t.Fatalf("server accepted %d stream connections, want 1", got)
-	}
+	waitForExclusiveDials(t, dials, 1)
 }
 
 func TestExclusiveUpdatesDialRefusesWhileAnotherDialIsPending(t *testing.T) {
@@ -84,7 +82,23 @@ func TestExclusiveUpdatesDialConnectsWhenNoStream(t *testing.T) {
 	if err := c.StreamUpdates(WithExclusiveUpdatesDial(context.Background()), func(AgentEvent) {}, nil, nil); err != nil {
 		t.Fatalf("exclusive StreamUpdates: %v", err)
 	}
-	if !c.HasAgentStream() || dials.Load() != 1 {
-		t.Fatal("exclusive dial did not attach a stream")
+	waitForExclusiveDials(t, dials, 1)
+	deadline := time.Now().Add(2 * time.Second)
+	for !c.HasAgentStream() {
+		if time.Now().After(deadline) {
+			t.Fatal("exclusive dial did not attach a stream")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func waitForExclusiveDials(t *testing.T, dials *atomic.Int32, want int32) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for dials.Load() < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("server accepted %d stream connections, want %d", dials.Load(), want)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

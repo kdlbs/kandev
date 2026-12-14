@@ -20,6 +20,7 @@ func TestMapLLMProxyCredentialError(t *testing.T) {
 		secrets.ErrForbidden,
 		secrets.ErrNotFound,
 		secrets.ErrWorkspaceAccessDenied,
+		secrets.ErrOrgSecretNotPermitted,
 	} {
 		require.ErrorIs(t, mapLLMProxyCredentialError(err), brokerllm.ErrAuthRequired)
 	}

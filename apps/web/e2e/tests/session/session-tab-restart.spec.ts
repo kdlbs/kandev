@@ -217,7 +217,6 @@ for (const restartSelected of [false, true]) {
     await fixture.session.openNewSessionDialog();
     await fixture.session.newSessionPromptInput().fill("/e2e:simple-message");
     await fixture.session.newSessionStartButton().click();
-    await expect(fixture.session.newSessionDialog()).not.toBeVisible();
     await expect
       .poll(
         async () =>
@@ -227,6 +226,7 @@ for (const restartSelected of [false, true]) {
         { message: "Waiting for both sessions to become idle", timeout: 30_000 },
       )
       .toBe(2);
+    await expect(fixture.session.newSessionDialog()).not.toBeVisible();
     const sessions = (await apiClient.listTaskSessions(fixture.task.id)).sessions;
     const sibling = sessions.find((s) => s.id !== fixture.sessionId)!;
     await fixture.session.sessionTabBySessionId(sibling.id).click();

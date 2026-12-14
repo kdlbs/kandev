@@ -55,15 +55,13 @@ func (r *KubernetesExecutor) recoverKubernetesRecord(
 	}
 	attemptCtx, cancel := context.WithTimeout(parent, remoteRecoveryAttemptTimeout)
 	defer cancel()
-	if err := r.restoreKubernetesRecoveryEnvironment(attemptCtx, req); err != nil {
-		return nil, RecoveryOutcomeUnknown
-	}
 
 	target, outcome := r.prepareKubernetesRecoveryTarget(attemptCtx, req)
 	if outcome != "" {
 		return nil, outcome
 	}
 	controlForward, control, outcome := r.openKubernetesRecoveryControl(attemptCtx, req, target)
+	applyRecoveredWorkspaceSlotInventory(req, record)
 	if outcome != "" {
 		return nil, outcome
 	}
@@ -327,7 +325,8 @@ func kubernetesRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreateR
 		providerKeys = remoteauth.DefaultProviderEnvKeys()
 	}
 	return &ExecutorCreateRequest{
-		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
+		workspaceSlotInventoryVersion: record.UpdatedAt,
+		InstanceID:                    record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
 		TaskEnvironmentID: getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID),
 		AuthToken:         record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
 		AgentAuthMode: mode, AgentAuthModeExplicit: explicit,
@@ -341,21 +340,50 @@ func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
 	ctx context.Context,
 	req *ExecutorCreateRequest,
 ) error {
-	if r.secretStore == nil {
+	// Shared task controllers receive only control credentials. Session inputs
+	// belong to per-instance creation and must not be resolved for this file.
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		return nil
 	}
+	var slotKeys map[string]bool
+	if r.restoreWorkspaceSlots != nil {
+		var err error
+		slotKeys, err = r.restoreWorkspaceSlots(ctx, req)
+		if err != nil {
+			return err
+		}
+	}
+	preparedAgent := false
 	for metadataKey, rawID := range req.Metadata {
 		if !strings.HasPrefix(metadataKey, "env_secret_id_") || IsRuntimeSecretMetadataKey(metadataKey) {
 			continue
 		}
 		envKey := strings.TrimPrefix(metadataKey, "env_secret_id_")
+		if slotKeys[envKey] {
+			continue
+		}
 		secretID, ok := rawID.(string)
 		if !ok || strings.TrimSpace(secretID) == "" || secrets.IsInternalID(secretID) || !kubernetesEnvironmentKey.MatchString(envKey) ||
 			isKubernetesOwnedControlEnvironmentKey(envKey) {
 			continue
 		}
-		value, err := r.secretStore.Reveal(ctx, secretID)
-		if errors.Is(err, secrets.ErrNotFound) {
+		if secrets.IsOrgSecretID(secretID) && suppressDirectProviderCredentials(req) {
+			if !preparedAgent && r.recoveryAgent != nil {
+				var err error
+				req.AgentConfig, err = r.recoveryAgent(ctx, req.SessionID)
+				if err != nil {
+					return err
+				}
+				req.AgentProviderEnvKeys = mergeEnvironmentKeys(req.AgentProviderEnvKeys, remoteauth.ProviderEnvKeys(req.AgentConfig))
+				preparedAgent = true
+			}
+			providerKeys := providerKeySet(agentProviderEnvKeysForChild(req))
+			if _, provider := providerKeys[envKey]; provider || matchesPrefix(envKey, agentProviderEnvKeyPrefixesForChild(req)) {
+				continue
+			}
+		}
+		value, err := r.revealKubernetesRecoverySecret(ctx, req, envKey, secretID)
+		if errors.Is(err, secrets.ErrNotFound) && !secrets.IsOrgSecretID(secretID) {
 			continue
 		}
 		if err != nil {

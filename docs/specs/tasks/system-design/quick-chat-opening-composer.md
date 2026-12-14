@@ -2,9 +2,10 @@
 status: current
 system: tasks
 created: 2026-10-02
-updated: 2026-10-26
+updated: 2026-12-08
 requirements:
   - REQ-TASKS-QUICK-CHAT-COMPOSER-001
+  - REQ-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002
 owners:
   - kandev
 ---
@@ -29,6 +30,7 @@ dispatch.
 | Requirement                       | Sections                                                                                                   |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | REQ-TASKS-QUICK-CHAT-COMPOSER-001 | Composer and draft ownership; Launch and payload delivery; Startup acceptance amendment; Recovery; Responsive composition; Compatibility |
+| REQ-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002 | Executor selection for ordinary Quick Chat |
 
 ## Composer and draft ownership
 
@@ -106,6 +108,53 @@ A backend-accepted terminal launch keeps its task/session identity if subsequent
 startup fails. Use its existing explicit start/retry path and retained payload;
 do not create another chat or automatically replay on reconnect. Leave terminal
 runtime policy and provider-native attachment limits to the established adapter.
+
+## Executor selection for ordinary Quick Chat
+
+On `POST /api/v1/workspaces/:id/quick-chat`, resolve the effective executor
+before looking up profiles. Repository context selects Worktree per
+[ADR 0038](../../../decisions/0038-quick-chat-repository-isolation.md).
+Otherwise, use the explicit `executor_id` or the workspace default. Identify
+plugin executors by the host-owned `models.ExecutorProviderIDPrefix`.
+Other executors use the existing preparation path.
+
+For a new chat, call `ListExecutorProfiles` in the task service before
+`CreateTask`. Check task-write scope before the lookup for requests without
+a creation ID. Use the authenticated request context. The service filters
+by both executor and profile ownership. A single result supplies its ID to
+task metadata (`models.MetaKeyExecutorProfileID`) and to
+`LaunchSessionRequest.ExecutorProfileID` on `IntentPrepare`. The deferred
+start uses the resulting session. The existing launch path checks current
+eligibility and loads provider configuration and credentials.
+
+When repository context selects Worktree for an existing incomplete chat,
+persist the Worktree executor and an empty executor profile before the first
+preparation. Preparation and start must not reload a recorded plugin profile
+that belongs to another executor. If the binding cannot be persisted, keep the
+incomplete receipt instead of preparing an in-memory selection.
+
+Zero or multiple results for a new chat return HTTP 400 with
+`error_code: quick_chat_creation_rejected`. Use a separate `code` of
+`quick_chat_executor_profile_missing` or `quick_chat_executor_profile_ambiguous`
+for localized setup copy. Keep lookup failures distinct from empty results.
+The existing definitive rejection path clears the pending creation receipt
+and keeps the editor draft and staged attachments.
+
+Resolve existing identities before validating a new submission. Reuse an
+allocated session and its binding. For an incomplete task with a saved
+profile ID, `quickChatParamsForExisting` supplies that ID for preparation.
+An older task with neither a session nor a saved profile can resolve the sole
+usable profile for its stored executor on first preparation. If it cannot
+resolve one, return the existing incomplete receipt so the user retains
+access to its recovery controls. Status reads only describe stored identity.
+
+Use the existing inline setup error below the composer. For the repository
+note, reuse `chat:repositoryContextHelp` inside the shared repository picker.
+The desktop popover and the phone sheet both show it before the list of
+repositories. Use their existing scroll, keyboard, and focus behavior.
+Translate the error variants and note in the `chat` catalogs.
+
+Delivery is tracked in the [Quick Chat plugin executor fix plan](../../../plans/quick-chat-plugin-executor-profile/plan.md).
 
 ## Startup acceptance amendment
 

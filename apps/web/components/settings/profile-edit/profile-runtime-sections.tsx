@@ -19,6 +19,7 @@ import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-net
 import { DockerStorageLimitsCard } from "@/components/settings/profile-edit/docker-storage-limits-card";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { NetworkPoliciesCard } from "@/components/settings/profile-edit/sprites-sections";
+import type { LLMProxyCredentialsConfig } from "@/components/settings/profile-edit/llm-proxy-credentials-context";
 import { SpritesInstancesCard } from "@/components/settings/sprites-settings";
 
 type DockerSectionsProps = {
@@ -146,6 +147,7 @@ type SpritesSectionsProps = {
   onGitUserEmailChange: (value: string) => void;
   localGitIdentity: GitIdentityState;
   secrets: SecretListItem[];
+  llmProxy?: LLMProxyCredentialsConfig;
 };
 
 export function SpritesSections({
@@ -181,6 +183,7 @@ export function SpritesSections({
   onGitUserEmailChange,
   localGitIdentity,
   secrets,
+  llmProxy,
 }: SpritesSectionsProps) {
   return (
     <>
@@ -213,6 +216,7 @@ export function SpritesSections({
         onGitUserNameChange={onGitUserNameChange}
         onGitUserEmailChange={onGitUserEmailChange}
         localGitIdentity={localGitIdentity}
+        llmProxy={llmProxy}
       />
       {isSprites && (
         <NetworkPoliciesCard

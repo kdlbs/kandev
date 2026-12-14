@@ -65,10 +65,11 @@ func wireLLMProxyBroker(
 // wireLLMProxyCredentialAuthorization connects the broker to the live secret
 // authority. Workspace-scoped secrets and protected handles are rechecked on
 // every install, reconnect, and Mode A2 stream.
-func wireLLMProxyCredentialAuthorization(broker *brokerllm.Broker, secretsSvc *secrets.Service) {
+func wireLLMProxyCredentialAuthorization(broker *brokerllm.Broker, secretsSvc *secrets.Service, store secrets.SecretStore) {
 	if broker == nil || secretsSvc == nil {
 		return
 	}
+	broker.SetCredentialResolver(orgAwareProxyCredentialResolver(secretsSvc, store))
 	broker.SetCredentialAuthorizer(func(ctx context.Context, req brokerllm.ResolveRequest) error {
 		if req.Task == nil {
 			return brokerllm.ErrAuthRequired
@@ -89,6 +90,9 @@ func wireLLMProxyCredentialAuthorization(broker *brokerllm.Broker, secretsSvc *s
 		}
 		if req.Ref.SecretID == "" {
 			return brokerllm.ErrAuthRequired
+		}
+		if secrets.IsOrgSecretID(req.Ref.SecretID) {
+			return authorizeOrgProxyCredential(ctx, secretsSvc, req)
 		}
 		err := secretsSvc.AuthorizeLLMProxySecretReference(
 			ctx, req.Ref.SecretID, req.Task.WorkspaceID, req.ActorUserID, req.ActorSynthetic)
@@ -122,6 +126,7 @@ func mapLLMProxyCredentialError(err error) error {
 	case errors.Is(err, secrets.ErrLLMProxyHandlesRequireAuth),
 		errors.Is(err, secrets.ErrLLMProxyCredentialAuthRequired),
 		errors.Is(err, secrets.ErrForbidden),
+		errors.Is(err, secrets.ErrOrgSecretNotPermitted),
 		errors.Is(err, secrets.ErrNotFound),
 		errors.Is(err, secrets.ErrWorkspaceAccessDenied):
 		return brokerllm.ErrAuthRequired
@@ -156,4 +161,13 @@ func registerLLMProxyGateways(registry *brokerllm.Registry, cfg config.LLMProxyC
 			log.Warn("llm proxy gateway route rejected", zap.String("route", gateway.ID), zap.Error(err))
 		}
 	}
+}
+
+func authorizeOrgProxyCredential(ctx context.Context, service *secrets.Service, req brokerllm.ResolveRequest) error {
+	if req.ActorSynthetic || req.ActorUserID == "" {
+		return brokerllm.ErrAuthRequired
+	}
+	ctx = authn.WithIdentity(ctx, authn.Identity{UserID: req.ActorUserID, Role: authn.Role(req.ActorRole)})
+	_, err := service.ResolveOrgValue(ctx, secrets.WorkspaceSecretUse{ActorUserID: req.ActorUserID, ValidateOnly: true}, req.Ref.SecretID, req.Task.WorkspaceID)
+	return mapLLMProxyCredentialError(err)
 }

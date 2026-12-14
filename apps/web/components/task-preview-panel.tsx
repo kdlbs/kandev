@@ -22,6 +22,7 @@ import { TaskActionsMenuDialogs } from "./task/task-actions-menu-dialogs";
 import { CopyTaskUrlButton } from "./task/copy-task-url-button";
 import { useTaskActionsMenu, type TaskActionsMenuBoardRow } from "@/hooks/use-task-actions-menu";
 import { useTaskCRUD } from "@/hooks/use-task-crud";
+import { useTaskPreviewHydration } from "@/hooks/domains/task/use-task-preview-hydration";
 import { useTranslation } from "react-i18next";
 
 interface TaskPreviewPanelProps {
@@ -45,12 +46,17 @@ interface TaskPreviewPanelProps {
   onActionsMenuOpenChange?: (open: boolean) => void;
 }
 
-function buildBoardRow(task: Task | null): TaskActionsMenuBoardRow | null {
+function buildBoardRow(
+  task: Task | null,
+  canonicalTask: import("@/lib/types/http").Task | null,
+): TaskActionsMenuBoardRow | null {
   if (!task) return null;
   return {
     id: task.id,
-    title: task.title,
-    description: task.description,
+    title: canonicalTask?.title ?? task.title,
+    description: canonicalTask?.description ?? task.description,
+    projection: canonicalTask ? "full" : task.projection,
+    descriptionTruncated: canonicalTask ? false : task.descriptionTruncated,
     workflowStepId: task.workflowStepId,
     state: task.state,
     priority: task.priority,
@@ -91,15 +97,17 @@ function useActionsMenuOpenState(
   return { open, setOpen };
 }
 
+// eslint-disable-next-line max-params -- canonical hydration joins the existing panel action wiring.
 function usePreviewActionsMenu(
   task: Task | null,
+  canonicalTask: import("@/lib/types/http").Task | null,
   taskId: string | null,
   taskTitle: string,
   workspaceId: string | null,
   onClose: () => void,
 ) {
   const taskCRUD = useTaskCRUD();
-  const boardRow = buildBoardRow(task);
+  const boardRow = buildBoardRow(task, canonicalTask);
   const isArchiving = task ? taskCRUD.archivingTaskId === task.id : false;
   const isDeleting = task ? taskCRUD.deletingTaskId === task.id : false;
 
@@ -247,10 +255,12 @@ function PreviewForkReviewStart({
   ensureSession,
   menu,
   boardRow,
+  canonicalReady,
 }: {
   ensureSession?: UseEnsureTaskSessionResult;
   menu: ReturnType<typeof useTaskActionsMenu>;
   boardRow: TaskActionsMenuBoardRow | null;
+  canonicalReady: boolean;
 }) {
   if (ensureSession?.status !== "manual_start_required") return null;
   return (
@@ -260,12 +270,13 @@ function PreviewForkReviewStart({
     >
       <ForkReviewStartWarning
         inChat
-        onStart={boardRow ? () => menu.setShowEditDialog(true) : undefined}
+        onStart={boardRow && canonicalReady ? () => menu.setShowEditDialog(true) : undefined}
       />
     </div>
   );
 }
 
+// eslint-disable-next-line complexity, max-lines-per-function -- the panel composes its header, hydration feedback, tabs, dialogs, and actions menu.
 export function TaskPreviewPanel({
   task,
   sessionId = null,
@@ -294,8 +305,10 @@ export function TaskPreviewPanel({
     taskId,
     onActionsMenuOpenChange,
   );
+  const hydration = useTaskPreviewHydration(task);
   const { menu, boardRow, isArchiving, isDeleting } = usePreviewActionsMenu(
     task,
+    hydration.task,
     taskId,
     taskTitle,
     workspaceId,
@@ -327,6 +340,24 @@ export function TaskPreviewPanel({
       />
 
       {moveError !== null && <TaskMoveErrorBanner error={moveError} />}
+      {hydration.status === "error" && (
+        <div
+          className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm text-muted-foreground"
+          role="alert"
+          data-testid="task-preview-hydration-error"
+        >
+          <span className="flex-1">{t("task:failedToLoadFullTaskDetails")}</span>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 cursor-pointer"
+            onClick={hydration.retry}
+            data-testid="task-preview-hydration-retry"
+          >
+            {t("task:retry")}
+          </Button>
+        </div>
+      )}
 
       {/* Content */}
       <div className="flex-1 min-h-0 flex flex-col">
@@ -341,6 +372,7 @@ export function TaskPreviewPanel({
                 ensureSession={ensureSession}
                 menu={menu}
                 boardRow={boardRow}
+                canonicalReady={hydration.canonicalReady}
               />
             }
             workspaceId={workspaceId}

@@ -292,6 +292,46 @@ describe("useTaskCreationRecovery read-only operations", () => {
   });
 });
 
+describe("useTaskCreationRecovery explicit discard", () => {
+  it("forgets an unresolved receipt and starts a new identity after reopen", async () => {
+    const { result, rerender } = renderHook((args: typeof ARGS) => useTaskCreationRecovery(args), {
+      initialProps: ARGS,
+    });
+    let started: ReturnType<typeof result.current.beginSubmission>;
+    act(() => {
+      started = result.current.beginSubmission(payload());
+    });
+    lookupMock.mockRejectedValue(new ApiError("not found", 404, { error: "not found" }));
+    await act(async () => {
+      const observation = await result.current.lookup(started!.receipt);
+      result.current.applyLookupResult(started!.receipt, observation);
+    });
+    expect(isRecoverySubmitBlocked(result.current.receipt)).toBe(true);
+
+    act(() => {
+      result.current.retire(result.current.receipt!, "discarded");
+    });
+    expect(result.current.receipt).toBeNull();
+    expect(
+      loadTaskCreationReceipt({ userId: "user-1", workspaceId: "ws-1", draftId: "task" }),
+    ).toBeNull();
+
+    rerender({ ...ARGS, open: false });
+    rerender({ ...ARGS, open: true });
+    expect(result.current.receipt).toBeNull();
+
+    let again: ReturnType<typeof result.current.beginSubmission>;
+    act(() => {
+      again = result.current.beginSubmission({
+        ...payload(),
+        description: "A new draft after discard",
+      } as never);
+    });
+    expect(again!.retrying).toBe(false);
+    expect(again!.receipt.externalId).not.toBe(started!.receipt.externalId);
+  });
+});
+
 describe("isRecoverySubmitBlocked", () => {
   it("blocks ordinary submission only after a receipt leaves submitting", () => {
     const base = createTaskCreationReceipt({

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"os"
 	"path"
 	"strconv"
@@ -49,14 +50,17 @@ var errKubernetesLifecycleRequestIncomplete = errors.New("kubernetes lifecycle r
 // KubernetesExecutor owns Kubernetes Pod/PVC lifecycle and process-local
 // forwards. Cluster clients are initialized lazily from the selected executor.
 type KubernetesExecutor struct {
-	environmentStore  KubernetesEnvironmentStore
-	secretStore       secrets.SecretStore
-	agentctlResolver  *AgentctlResolver
-	logger            *logger.Logger
-	clientFactory     kubernetesRuntimeClientFactory
-	resolveBinary     kubernetesAgentctlBinaryResolver
-	healthRetryDelay  time.Duration
-	launchTimingClock func() time.Time
+	environmentStore      KubernetesEnvironmentStore
+	secretStore           secrets.SecretStore
+	restoreWorkspaceSlots func(context.Context, *ExecutorCreateRequest) (map[string]bool, error)
+	resolveRecoverySecret func(context.Context, *ExecutorCreateRequest, string, string) (string, error)
+	recoveryAgent         func(context.Context, string) (agents.Agent, error)
+	agentctlResolver      *AgentctlResolver
+	logger                *logger.Logger
+	clientFactory         kubernetesRuntimeClientFactory
+	resolveBinary         kubernetesAgentctlBinaryResolver
+	healthRetryDelay      time.Duration
+	launchTimingClock     func() time.Time
 
 	mu                   sync.Mutex
 	sessions             map[string]*kubernetesSession
@@ -359,6 +363,7 @@ func (l *kubernetesFreshLaunch) complete(
 		l.executorConfig, l.profile, l.identity, runningPod, l.workspace.claim,
 		l.workspace.createdClaim != nil, remotePort, KubernetesInventoryStateReady,
 	)
+	copyWorkspaceSlotInventory(l.req, metadata)
 	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
 	metadata[MetadataKeyKubernetesAgentctlInstanceID] = l.req.InstanceID
@@ -859,7 +864,11 @@ func checkpointKubernetesRuntimeInventory(
 	req *ExecutorCreateRequest,
 	metadata map[string]interface{},
 ) error {
-	if req == nil || req.CheckpointRuntimeInventory == nil {
+	if req == nil {
+		return nil
+	}
+	copyWorkspaceSlotInventory(req, metadata)
+	if req.CheckpointRuntimeInventory == nil {
 		return nil
 	}
 	if err := req.CheckpointRuntimeInventory(ctx, metadata); err != nil {

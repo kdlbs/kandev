@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	ErrInvalidProfileDiscovery = errors.New("invalid profile discovery context")
-	ErrProfileDiscoveryMissing = errors.New("profile discovery target not found")
+	errWorkspaceProfileDiscovery = errors.New("workspace credentials require execution context")
+	ErrInvalidProfileDiscovery   = errors.New("invalid profile discovery context")
+	ErrProfileDiscoveryMissing   = errors.New("profile discovery target not found")
 )
 
 const agentAuthenticationRequiredMessage = "agent authentication is required"
@@ -35,13 +36,16 @@ func (c *Controller) FetchProfileDynamicModels(
 		return nil, ErrAgentNotFound
 	}
 	profileContext, err := c.resolveProfileProbeContext(ctx, agentName, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, nil)
-	if err != nil {
+	if err != nil && !errors.Is(err, errWorkspaceProfileDiscovery) {
 		return nil, err
 	}
 	resp := &dto.DynamicModelsResponse{
 		AgentName: agentName, RuntimeVariant: c.localRuntimeVariant(ctx, agentName),
 		Status: string(hostutility.StatusNotConfigured),
 		Models: []dto.ModelEntryDTO{}, Modes: []dto.ModeEntryDTO{},
+	}
+	if errors.Is(err, errWorkspaceProfileDiscovery) {
+		return resp, nil
 	}
 	if c.hostUtility == nil {
 		return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
@@ -144,14 +148,23 @@ func (c *Controller) resolveProfileProbeContext(
 	if len(launch.copilotPlugins) > 0 && registered.ID() != agents.CopilotACPAgentID {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
 	}
+	if profileProbeHasWorkspaceSlots(profile, launchSettings, launch.envVars) {
+		return hostutility.ProfileProbeContext{}, errWorkspaceProfileDiscovery
+	}
 	definitions := profileProbeEnvironmentDefinitions(inference, launch.envVars)
 	resolvedEnv, _, err := runtimeenv.Resolve(ctx, definitions, c.revealProfileDiscoverySecret)
 	if err != nil {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
 	}
+	credentialIdentity, credentialRevision, err := c.applyCopilotProbeGrant(ctx, registered.ID(), profile, launch.envVars, resolvedEnv)
+	if err != nil {
+		return hostutility.ProfileProbeContext{}, err
+	}
 	scope := profileProbeScope(authorizationScope, agentID, profile)
 	profileContext := hostutility.ProfileProbeContext{
 		Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
+		CredentialIdentity: credentialIdentity,
+		CredentialRevision: credentialRevision,
 	}
 	if len(launch.copilotPlugins) > 0 {
 		profileContext.CopilotSelectedPlugins = launch.copilotPlugins
@@ -233,8 +246,16 @@ func (c *Controller) resolveProfileDiscoveryProfile(
 	if err != nil {
 		return nil, err
 	}
-	if profile.AgentID != agentID || profile.WorkspaceID != "" || profile.Role != "" || profileKind(profile) != "concrete" {
+	if profile.AgentID != agentID || profile.Role != "" || profileKind(profile) != "concrete" {
 		return nil, ErrProfileDiscoveryMissing
+	}
+	if profile.WorkspaceID != "" {
+		if c.workspaceAuthorizer == nil {
+			return nil, ErrProfileDiscoveryMissing
+		}
+		if err := c.workspaceAuthorizer(ctx, profile.WorkspaceID); err != nil {
+			return nil, ErrProfileDiscoveryMissing
+		}
 	}
 	return profile, nil
 }
@@ -359,7 +380,7 @@ func (c *Controller) validateProfileDiscoverySecrets(ctx context.Context, envVar
 		if c.secretStore == nil {
 			return errors.New("secret store unavailable")
 		}
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, envVar.SecretID); err != nil {
+		if err := c.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return errors.New("secret reference unavailable")
 		}
 	}
@@ -367,16 +388,16 @@ func (c *Controller) validateProfileDiscoverySecrets(ctx context.Context, envVar
 }
 
 func (c *Controller) revealProfileDiscoverySecret(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	if secrets.IsOrgSecretID(definition.SecretID) {
+		if c.orgSecrets == nil {
+			return "", secrets.ErrOrgSecretNotPermitted
+		}
+		return c.orgSecrets.ResolveOrgValue(ctx, secrets.WorkspaceSecretUse{EnvKey: definition.Key}, definition.SecretID, "")
+	}
 	if c.secretStore == nil || definition.SecretID == "" {
 		return "", errors.New("secret resolver unavailable")
 	}
-	if scoped, ok := c.secretStore.(secrets.ScopedSecretStore); ok {
-		return scoped.RevealGlobal(ctx, definition.SecretID)
-	}
-	if err := secrets.ValidateGlobalReference(ctx, c.secretStore, definition.SecretID); err != nil {
-		return "", err
-	}
-	return c.secretStore.Reveal(ctx, definition.SecretID)
+	return secrets.RevealSelected(ctx, c.secretStore, definition.SecretID, "")
 }
 
 func profileFailureMessage(status hostutility.Status) string {
@@ -388,4 +409,14 @@ func profileFailureMessage(status hostutility.Status) string {
 	default:
 		return "profile discovery failed"
 	}
+}
+
+func profileProbeHasWorkspaceSlots(profile *models.AgentProfile, launch *dto.ProfileLaunchSettingsRequest, entries []dto.ProfileEnvVarDTO) bool {
+	if launch != nil && (launch.ProviderAPIKeyWorkspaceSlotID != "" || (launch.ProviderAPIKeyWorkspaceProvided != nil && *launch.ProviderAPIKeyWorkspaceProvided)) {
+		return true
+	}
+	if profile != nil && profile.ProviderAPIKeyWorkspaceSlotID != "" && (launch == nil || launch.ProviderAPIKeyWorkspaceProvided == nil || *launch.ProviderAPIKeyWorkspaceProvided) {
+		return true
+	}
+	return profileEnvHasWorkspaceSlots(entries)
 }

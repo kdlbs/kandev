@@ -1,5 +1,6 @@
 const returnLabel = "settings:sshManager.binding.returnToExecutor";
 const manageLabel = "settings:sshManager.binding.manage";
+const saveLabel = "common:save";
 const unsavedName = "Unsaved name";
 const testLabel = "settings:sshManager.binding.test";
 const nameLabel = "settings:sshManager.label";
@@ -112,7 +113,7 @@ it("requires a new executor check after an explicit connection selection", async
   expect(
     (screen.getByLabelText("settings:sshManager.binding.connection") as HTMLSelectElement).value,
   ).toBe("second");
-  expect(screen.getByRole("button", { name: "common:save" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: saveLabel }).hasAttribute("disabled")).toBe(true);
   expect(fixture.save).not.toHaveBeenCalled();
 });
 it("blocks a returned draft when the server baseline changed", () => {
@@ -189,7 +190,7 @@ it("clears the returned continuation after a successful explicit save", async ()
   expect(screen.getByTestId("setup-draft").textContent).not.toBe("null");
   click(testLabel);
   await screen.findByText(readyLabel);
-  click("common:save");
+  click(saveLabel);
   await waitFor(() => expect(screen.getByTestId("setup-draft").textContent).toBe("null"));
   expect(fixture.save).toHaveBeenCalledTimes(1);
 });
@@ -207,7 +208,7 @@ it("reports the failed platform check, then shows a successful retry with unconf
   const failure = await screen.findByRole("alert");
   expect(failure.textContent).toContain("settings:sshManager.binding.testPlatformFailed");
   expect(failure.textContent).not.toContain("raw server output");
-  const save = screen.getByRole("button", { name: "common:save" });
+  const save = screen.getByRole("button", { name: saveLabel });
   expect(save.hasAttribute("disabled")).toBe(true);
 
   click(testLabel);
@@ -268,6 +269,21 @@ it.each([false, true])(
     }
   },
 );
+
+it("surfaces the rejected save message instead of the generic failure", async () => {
+  setup();
+  fixture.save.mockRejectedValueOnce(new Error("executors:llmProxyError_auth_mode_required"));
+  click(testLabel);
+  await screen.findByText(readyLabel);
+  click(saveLabel);
+
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain(
+      "executors:llmProxyError_auth_mode_required",
+    ),
+  );
+  expect(screen.getByRole("alert").textContent).not.toContain("settings:sshManager.binding.failed");
+});
 
 it("shows the original alias when the imported destination is unresolved", () => {
   const original = routes[0].destination;

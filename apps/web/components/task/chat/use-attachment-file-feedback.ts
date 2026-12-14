@@ -4,64 +4,74 @@ import { formatBytes } from "@/lib/utils/format-bytes";
 import { MAX_FILES, MAX_FILE_SIZE, MAX_TOTAL_SIZE } from "./file-attachment";
 import { useTranslation } from "react-i18next";
 
-export function useAttachmentCountFeedback() {
-  const { t } = useTranslation();
+type AttachmentError = { title: string; description: string };
+type ReportAttachmentError = (error: AttachmentError) => void;
+
+function useReportAttachmentError(report?: ReportAttachmentError): ReportAttachmentError {
   const toast = useOptionalToast()?.toast;
+  return useCallback(
+    (error: AttachmentError) => {
+      if (report) report(error);
+      else toast?.({ ...error, variant: "error" });
+    },
+    [report, toast],
+  );
+}
+
+export function useAttachmentCountFeedback(report?: ReportAttachmentError) {
+  const { t } = useTranslation();
+  const reportError = useReportAttachmentError(report);
 
   return useCallback(() => {
-    toast?.({
+    reportError({
       title: t("task:attachmentLimitReached"),
       description: t("task:youCanAttachUpToFiles", { maxFiles: MAX_FILES }),
-      variant: "error",
     });
-  }, [toast]);
+  }, [reportError, t]);
 }
 
-export function useAttachmentTotalSizeFeedback() {
+export function useAttachmentTotalSizeFeedback(report?: ReportAttachmentError) {
   const { t } = useTranslation();
-  const toast = useOptionalToast()?.toast;
+  const reportError = useReportAttachmentError(report);
 
   return useCallback(() => {
-    toast?.({
+    reportError({
       title: t("task:attachmentLimitReached"),
       description: t("task:attachmentsCanTotalUpTo", { bytes: formatBytes(MAX_TOTAL_SIZE) }),
-      variant: "error",
     });
-  }, [toast]);
+  }, [reportError, t]);
 }
 
-export function useAttachmentFileFeedback() {
+export function useAttachmentFileFeedback(report?: ReportAttachmentError) {
   const { t } = useTranslation();
-  const toast = useOptionalToast()?.toast;
+  const reportError = useReportAttachmentError(report);
 
   return useCallback(
     (file: File): boolean => {
       if (file.size <= MAX_FILE_SIZE) return false;
 
-      toast?.({
+      reportError({
         title: t("task:attachmentIsTooLarge"),
         description: t("task:isTheMaximumFileSizeIs", {
           name: file.name,
           size: formatBytes(file.size),
           maxSize: formatBytes(MAX_FILE_SIZE),
         }),
-        variant: "error",
       });
       return true;
     },
-    [toast],
+    [reportError, t],
   );
 }
 
-export function useUnreadablePastedImageFeedback() {
+export function useUnreadablePastedImageFeedback(report?: ReportAttachmentError) {
   const { t } = useTranslation();
-  const toast = useOptionalToast()?.toast;
+  const reportError = useReportAttachmentError(report);
 
   return useCallback(() => {
-    toast?.({
+    reportError({
       title: t("task:pastedImageCouldnTBeAttached"),
       description: t("task:theBrowserDidnTProvideImage"),
-      variant: "error",
     });
-  }, [toast]);
+  }, [reportError, t]);
 }

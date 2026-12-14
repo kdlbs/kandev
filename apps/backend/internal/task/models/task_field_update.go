@@ -1,13 +1,19 @@
 package models
 
-import v1 "github.com/kandev/kandev/pkg/api/v1"
+import (
+	"time"
+
+	v1 "github.com/kandev/kandev/pkg/api/v1"
+)
 
 // OfficeTaskEditScope binds a board edit to the membership authorized by the run.
 type OfficeTaskEditScope struct{ WorkspaceID, ProjectID string }
 
 // TaskFieldUpdate retains request presence until the current task row is locked.
 type TaskFieldUpdate struct {
-	OfficeEditScope *OfficeTaskEditScope
+	OfficeEditScope     *OfficeTaskEditScope
+	ExpectedWorkspaceID string
+	ExpectedUpdatedAt   *time.Time
 
 	ExecutionGrade *string
 	Title          *string

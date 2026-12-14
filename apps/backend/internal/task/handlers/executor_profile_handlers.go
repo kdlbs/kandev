@@ -269,13 +269,14 @@ func (h *ExecutorProfileHandlers) httpGetProfile(c *gin.Context) {
 }
 
 type httpUpdateProfileRequest struct {
-	OwnerUserID   models.OptionalOwner   `json:"owner_user_id,omitzero"`
-	Name          *string                `json:"name,omitempty"`
-	McpPolicy     *string                `json:"mcp_policy,omitempty"`
-	Config        map[string]string      `json:"config,omitempty"`
-	PrepareScript *string                `json:"prepare_script,omitempty"`
-	CleanupScript *string                `json:"cleanup_script,omitempty"`
-	EnvVars       []models.ProfileEnvVar `json:"env_vars,omitempty"`
+	OwnerUserID                   models.OptionalOwner   `json:"owner_user_id,omitzero"`
+	Name                          *string                `json:"name,omitempty"`
+	McpPolicy                     *string                `json:"mcp_policy,omitempty"`
+	Config                        map[string]string      `json:"config,omitempty"`
+	PrepareScript                 *string                `json:"prepare_script,omitempty"`
+	CleanupScript                 *string                `json:"cleanup_script,omitempty"`
+	EnvVars                       []models.ProfileEnvVar `json:"env_vars,omitempty"`
+	RemovedWorkspaceSecretSlotIDs []string               `json:"removed_workspace_secret_slot_ids,omitempty"`
 }
 
 func (h *ExecutorProfileHandlers) httpUpdateProfile(c *gin.Context) {
@@ -285,13 +286,14 @@ func (h *ExecutorProfileHandlers) httpUpdateProfile(c *gin.Context) {
 		return
 	}
 	profile, err := h.service.UpdateExecutorProfile(c.Request.Context(), c.Param("profileId"), &service.UpdateExecutorProfileRequest{
-		OwnerUserID:   body.OwnerUserID,
-		Name:          body.Name,
-		McpPolicy:     body.McpPolicy,
-		Config:        body.Config,
-		PrepareScript: body.PrepareScript,
-		CleanupScript: body.CleanupScript,
-		EnvVars:       body.EnvVars,
+		OwnerUserID:                   body.OwnerUserID,
+		Name:                          body.Name,
+		McpPolicy:                     body.McpPolicy,
+		Config:                        body.Config,
+		PrepareScript:                 body.PrepareScript,
+		CleanupScript:                 body.CleanupScript,
+		EnvVars:                       body.EnvVars,
+		RemovedWorkspaceSecretSlotIDs: body.RemovedWorkspaceSecretSlotIDs,
 	})
 	if err != nil {
 		if writeExecutorResourceError(c, err) {
@@ -467,14 +469,15 @@ func (h *ExecutorProfileHandlers) wsGetProfile(ctx context.Context, msg *ws.Mess
 }
 
 type wsUpdateProfileRequest struct {
-	OwnerUserID   models.OptionalOwner   `json:"owner_user_id,omitzero"`
-	ID            string                 `json:"id"`
-	Name          *string                `json:"name,omitempty"`
-	McpPolicy     *string                `json:"mcp_policy,omitempty"`
-	Config        map[string]string      `json:"config,omitempty"`
-	PrepareScript *string                `json:"prepare_script,omitempty"`
-	CleanupScript *string                `json:"cleanup_script,omitempty"`
-	EnvVars       []models.ProfileEnvVar `json:"env_vars,omitempty"`
+	OwnerUserID                   models.OptionalOwner   `json:"owner_user_id,omitzero"`
+	ID                            string                 `json:"id"`
+	Name                          *string                `json:"name,omitempty"`
+	McpPolicy                     *string                `json:"mcp_policy,omitempty"`
+	Config                        map[string]string      `json:"config,omitempty"`
+	PrepareScript                 *string                `json:"prepare_script,omitempty"`
+	CleanupScript                 *string                `json:"cleanup_script,omitempty"`
+	EnvVars                       []models.ProfileEnvVar `json:"env_vars,omitempty"`
+	RemovedWorkspaceSecretSlotIDs []string               `json:"removed_workspace_secret_slot_ids,omitempty"`
 }
 
 func (h *ExecutorProfileHandlers) wsUpdateProfile(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -486,13 +489,14 @@ func (h *ExecutorProfileHandlers) wsUpdateProfile(ctx context.Context, msg *ws.M
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "id is required", nil)
 	}
 	profile, err := h.service.UpdateExecutorProfile(ctx, req.ID, &service.UpdateExecutorProfileRequest{
-		OwnerUserID:   req.OwnerUserID,
-		Name:          req.Name,
-		McpPolicy:     req.McpPolicy,
-		Config:        req.Config,
-		PrepareScript: req.PrepareScript,
-		CleanupScript: req.CleanupScript,
-		EnvVars:       req.EnvVars,
+		OwnerUserID:                   req.OwnerUserID,
+		Name:                          req.Name,
+		McpPolicy:                     req.McpPolicy,
+		Config:                        req.Config,
+		PrepareScript:                 req.PrepareScript,
+		CleanupScript:                 req.CleanupScript,
+		EnvVars:                       req.EnvVars,
+		RemovedWorkspaceSecretSlotIDs: req.RemovedWorkspaceSecretSlotIDs,
 	})
 	if err != nil {
 		if status, code, message := executorResourceError(err); status != 0 {

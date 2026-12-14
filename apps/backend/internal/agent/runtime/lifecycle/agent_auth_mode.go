@@ -75,6 +75,11 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 		return nil
 	}
 	if !models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		selector, err := selectCopilotAppGrant(req, agentConfig, profileInfo, req.ExecutorProfileConfig)
+		if err != nil {
+			return err
+		}
+		req.CopilotAppGrantID = selector
 		req.AgentAuthMode = ""
 		req.AgentAuthModeExplicit = false
 		if req.Metadata != nil {
@@ -107,9 +112,15 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 			recovered = true
 		}
 	}
-	mode, explicit, err := authmode.ResolveDetails(input)
+	selector, err := selectCopilotAppGrant(req, agentConfig, profileInfo, input.Config)
 	if err != nil {
-		return fmt.Errorf("resolve agent authentication mode: %w", err)
+		return err
+	}
+	req.CopilotAppGrantID = selector
+	input.AgentProfileManagedIntent = selector != ""
+	mode, explicit, resolveErr := authmode.ResolveDetails(input)
+	if resolveErr != nil {
+		return fmt.Errorf("resolve agent authentication mode: %w", resolveErr)
 	}
 	if recovered {
 		// Recorded evidence cannot distinguish an explicit profile selection

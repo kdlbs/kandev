@@ -144,7 +144,7 @@ func TestResolverKeepsSecretValuesOutOfDecisionsAndUsesDeliveryOnly(t *testing.T
 	selectionRepo := newSelectionRepositoryFake()
 	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
 	resolver := NewResolver(catalogRepo, selectionRepo)
-	resolver.SetSecretResolver(func(context.Context, string, string) (string, error) {
+	resolver.SetSecretResolver(func(context.Context, MCPSecretRequest) (string, error) {
 		return "Bearer top-secret", nil
 	})
 	result, err := resolver.Resolve(context.Background(), ResolutionContext{
@@ -189,5 +189,36 @@ func TestResolverDoesNotDuplicateTypedSelectionDuringLegacyFallback(t *testing.T
 	}
 	if len(result.Servers) != 1 || result.Servers[0].DefinitionID != definition.ID {
 		t.Fatalf("resolved servers = %#v", result.Servers)
+	}
+}
+
+func TestResolverRejectsInternalCopilotGrantSecretReferences(t *testing.T) {
+	catalogRepo := newCatalogRepositoryFake()
+	catalog := NewCatalogService(catalogRepo)
+	definition, err := catalog.Create(context.Background(), CreateDefinitionInput{
+		WorkspaceID: "workspace-1", RuntimeName: "private", DisplayName: "Private",
+		ExecutionMode: ExecutionModeRemote, Transport: ServerTypeHTTP,
+		Configuration:  MCPServerConfiguration{URL: "https://private.example.test"},
+		SecretBindings: []MCPSecretBinding{{InputName: "Authorization", SecretID: "github:copilot:grant:" + "abc"}},
+	})
+	if err != nil {
+		t.Fatalf("create definition: %v", err)
+	}
+	selectionRepo := newSelectionRepositoryFake()
+	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
+	resolver := NewResolver(catalogRepo, selectionRepo)
+	called := false
+	resolver.SetSecretResolver(func(context.Context, MCPSecretRequest) (string, error) {
+		called = true
+		return "leaked", nil
+	})
+	_, err = resolver.Resolve(context.Background(), ResolutionContext{
+		WorkspaceID: "workspace-1", ProfileID: "profile-1",
+	}, Policy{AllowHTTP: true})
+	if !errors.Is(err, ErrMCPSecretResolution) {
+		t.Fatalf("Resolve error = %v, want secret resolution rejection", err)
+	}
+	if called {
+		t.Fatal("internal Copilot grant reference reached the MCP secret resolver")
 	}
 }

@@ -37,7 +37,9 @@ owns informational sidebar and card tooltips.
   updating indicator. Updates shall remain live without closing the disclosure.
 - **AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.4:** Long content shall use one
   vertical scroll region below the PR identity and action. All status details
-  and existing automation and merge controls shall remain reachable. The frame
+  and existing automation controls shall remain reachable. An available merge
+  action shall stay fully visible in a fixed area below the details region,
+  including when it becomes available during an opening. The frame
   shall fit the available viewport without horizontal page or details-body
   overflow. Phone PR tabs shall fit or wrap without horizontal scrolling.
   An overflowing PR selector shall stay bounded on short phones so that PR

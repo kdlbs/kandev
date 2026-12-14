@@ -13,6 +13,23 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
+func TestPreparePromptMCPSkipsTasklessRun(t *testing.T) {
+	db, err := sqlx.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	repo, _, err := store.Provide(db, db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := &Manager{mcpStateRepo: repo}
+	execution := &AgentExecution{Owner: ExecutionOwner{Kind: ExecutionOwnerRun, RunSessionID: "run-session-1"}}
+	if err := manager.preparePromptMCP(t.Context(), execution); err != nil {
+		t.Fatalf("prepare taskless prompt: %v", err)
+	}
+}
+
 // @covers AC-AGENTS-SESSION-MCP-EXCLUSIONS-002.1, AC-AGENTS-SESSION-MCP-EXCLUSIONS-002.3, AC-AGENTS-SESSION-MCP-EXCLUSIONS-002.4
 func TestMCPSessionExclusionIdleAcceptanceAndFailure(t *testing.T) {
 	for _, fail := range []bool{false, true} {

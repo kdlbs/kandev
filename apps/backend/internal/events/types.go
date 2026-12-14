@@ -369,6 +369,7 @@ const (
 	// SessionCopilotManagedPluginsWarning announces the first committed Copilot
 	// managed-plugin refresh warning. It never creates a turn or unread activity.
 	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
+	SessionNoticeChanged                = "session.notice_changed"
 	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
 	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
 )
@@ -591,6 +592,14 @@ func BuildSessionCopilotManagedPluginsWarningSubject(sessionID string) string {
 // Copilot managed-plugin refresh warning publications.
 func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
 	return SessionCopilotManagedPluginsWarning + ".*"
+}
+
+func BuildSessionNoticeSubject(sessionID string) string {
+	return SessionNoticeChanged + "." + sessionID
+}
+
+func BuildSessionNoticeWildcardSubject() string {
+	return SessionNoticeChanged + ".*"
 }
 
 // BuildAgentCapabilitiesWildcardSubject creates a wildcard subscription for all agent capabilities events

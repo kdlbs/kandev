@@ -287,10 +287,11 @@ func (w Webhook) EffectiveMaxBodyBytes() int64 {
 // actions always pass through Kandev's normal request authentication and
 // resource authorization before reaching the plugin.
 type Action struct {
-	Key           string `yaml:"key" json:"key"`
-	ResourceScope string `yaml:"scope" json:"scope"`
-	Access        string `yaml:"access,omitempty" json:"access,omitempty"`
-	MaxBodyBytes  int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	Key             string `yaml:"key" json:"key"`
+	ResourceScope   string `yaml:"scope" json:"scope"`
+	Access          string `yaml:"access,omitempty" json:"access,omitempty"`
+	MaxBodyBytes    int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	LiveUsageSource bool   `yaml:"live_usage_source,omitempty" json:"live_usage_source,omitempty"`
 }
 
 const (
@@ -321,6 +322,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 		LegacyResourceScope string `yaml:"resource_scope"`
 		Access              string `yaml:"access"`
 		MaxBodyBytes        int    `yaml:"max_body_bytes"`
+		LiveUsageSource     bool   `yaml:"live_usage_source"`
 	}
 	if err := value.Decode(&raw); err != nil {
 		return err
@@ -335,6 +337,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 	}
 	a.Access = raw.Access
 	a.MaxBodyBytes = raw.MaxBodyBytes
+	a.LiveUsageSource = raw.LiveUsageSource
 	return nil
 }
 

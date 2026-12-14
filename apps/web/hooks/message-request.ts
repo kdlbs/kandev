@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import type { MessageAttachment } from "@/components/task/chat/chat-input-container";
 import { MessageSendError } from "@/lib/chat/message-send-error";
 import { listTaskSessions } from "@/lib/api/domains/session-api";
@@ -140,6 +142,17 @@ function buildMessageRequestPayload(payload: SendMessagePayload, stableMessageId
   };
 }
 
+function normalizeMessageRejection(error: unknown): unknown {
+  if (
+    error instanceof WebSocketRequestError &&
+    error.code === "FORBIDDEN" &&
+    error.details?.code === "message_not_accepted"
+  ) {
+    return new MessageSendError("session-unavailable", t("task:sessionNotAvailableForInput"));
+  }
+  return error;
+}
+
 export async function sendMessageRequest(
   payload: SendMessagePayload,
 ): Promise<Message | undefined> {
@@ -153,12 +166,17 @@ export async function sendMessageRequest(
 
   const stableMessageId = payload.clientMessageId ?? generateUUID();
   const requestPayload = buildMessageRequestPayload(payload, stableMessageId);
-  const request = () =>
-    client.request<Message | undefined>(
-      "message.add",
-      requestPayload,
-      payload.attachments?.length ? 30000 : 10000,
-    );
+  const request = async () => {
+    try {
+      return await client.request<Message | undefined>(
+        "message.add",
+        requestPayload,
+        payload.attachments?.length ? 30000 : 10000,
+      );
+    } catch (error) {
+      throw normalizeMessageRejection(error);
+    }
+  };
 
   try {
     return await request();

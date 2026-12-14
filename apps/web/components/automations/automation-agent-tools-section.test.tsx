@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AutomationCredentialError } from "./automation-credential-error";
 import type { FormState } from "./automation-payload";
 import { AgentToolsDisclosure } from "./automation-agent-tools-section";
 
@@ -82,10 +83,16 @@ const GROUP = {
   tools: [],
 };
 
-function disclosure(current: FormState, saveFailed = false, groups = [GROUP]) {
+function disclosure(
+  current: FormState,
+  saveFailed = false,
+  groups = [GROUP],
+  credentialError?: AutomationCredentialError,
+) {
   return (
     <AgentToolsDisclosure
       form={current}
+      credentialError={credentialError}
       savedForm={current}
       workspaceId="ws-1"
       supportsMultiRepo
@@ -155,12 +162,30 @@ describe("AgentToolsDisclosure", () => {
     expect(isExpanded()).toBe("false");
   });
 
-  it("opens by itself when a problem appears after the editor loaded", () => {
-    const { rerender } = renderDisclosure(form());
-    expect(isExpanded()).toBe("false");
-    rerender(disclosure(form(), true));
-    expect(isExpanded()).toBe("true");
-  });
+  it.each(["save", "credential", "credential with another problem"])(
+    "opens for a %s problem after the editor loaded",
+    (kind) => {
+      const priorProblem = kind === "credential with another problem";
+      const { rerender } = renderDisclosure(form(), priorProblem);
+      if (priorProblem) fireEvent.click(toolsToggle());
+      expect(isExpanded()).toBe("false");
+      const error =
+        kind !== "save"
+          ? { field: "Authorization", source: "MCP portal-shared", target: "mcpSelection" as const }
+          : undefined;
+      rerender(disclosure(form(), kind === "save" || priorProblem, [GROUP], error));
+      expect(isExpanded()).toBe("true");
+      if (error)
+        expect(screen.getByRole("alert").textContent).toContain(
+          "Authorization from MCP server portal-shared is unavailable.",
+        );
+      fireEvent.click(toolsToggle());
+      rerender(
+        disclosure(form({ name: "Edited" }), kind === "save" || priorProblem, [GROUP], error),
+      );
+      expect(isExpanded()).toBe("false");
+    },
+  );
 
   it("says the tools could not load and opens to offer a retry", () => {
     mcpOptions.state.options = undefined;

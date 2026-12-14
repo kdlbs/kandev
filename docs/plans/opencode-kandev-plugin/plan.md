@@ -293,6 +293,11 @@ The full-continuity package still owns automatic turns and live activity. Its
 Tasks 02, 03, and 04 remain blocked. This package adds outcome-only coverage and
 does not change historical completed statuses or recorded test counts.
 
+The [running-state repair](../background-work-running-evidence/plan.md) uses
+the same shell claim when a launch starts in History as Unknown. Prompted
+and automatic cleanup retire launch tracking and preserve the outcome claim.
+Its verification includes outcome delivery after a successor prompt.
+
 Public docs change during Task 06, after behavior exists. The current owning
 pages are `docs/public/agents-and-profiles.md`,
 `docs/public/tasks-and-workflows.md`, and `docs/public/configuration.md`.

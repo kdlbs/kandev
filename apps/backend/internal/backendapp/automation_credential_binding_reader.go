@@ -15,27 +15,28 @@ func (r lifecycleAutomationCredentialBindingReader) ResolveAutomationCredentialB
 	ctx context.Context,
 	taskID, automationID, runID string,
 ) ([]agentruntime.AutomationCredentialBinding, error) {
-	if r.service == nil {
-		return nil, automation.ErrCredentialChoiceUnavailable
-	}
-	a, run, choices, err := r.service.CredentialChoicesForRun(ctx, runID)
+	return r.resolveAutomationCredentialBindings(ctx, taskID, automationID, runID, false)
+}
+
+// ResolveAutomationPersonalCredentialBindings reads the protected run snapshot
+// without resolving repository grants that recovery will not consume.
+func (r lifecycleAutomationCredentialBindingReader) ResolveAutomationPersonalCredentialBindings(ctx context.Context, taskID, automationID, runID string) ([]agentruntime.AutomationCredentialBinding, error) {
+	return r.resolveAutomationCredentialBindings(ctx, taskID, automationID, runID, true)
+}
+
+func (r lifecycleAutomationCredentialBindingReader) resolveAutomationCredentialBindings(ctx context.Context, taskID, automationID, runID string, personalOnly bool) ([]agentruntime.AutomationCredentialBinding, error) {
+	choices, err := r.credentialChoicesForRun(ctx, taskID, automationID, runID)
 	if err != nil {
 		return nil, err
 	}
-	if a == nil || run == nil || a.ID != automationID || run.TaskID != taskID {
-		return nil, automation.ErrCredentialChoiceUnavailable
-	}
-	if run.ProtectedCreatorUserID == "" {
+	if choices == nil {
 		return nil, nil
-	}
-	if run.ProtectedCreatorUserID != a.CreatedByUserID || len(choices) == 0 {
-		return nil, automation.ErrCredentialChoiceUnavailable
-	}
-	if err := automation.ValidateCredentialChoiceSettingsForRuntime(a, run.TriggerType); err != nil {
-		return nil, err
 	}
 	bindings := make([]agentruntime.AutomationCredentialBinding, 0, len(choices))
 	for _, choice := range choices {
+		if personalOnly && choice.Kind != automation.CredentialChoicePersonal {
+			continue
+		}
 		binding := agentruntime.AutomationCredentialBinding{
 			Kind: string(choice.Kind), ProfileID: choice.ProfileID, RepositoryID: choice.RepositoryID,
 			Key: choice.Key, SecretID: choice.SecretID, SourceSecretID: choice.SourceSecretID,
@@ -61,4 +62,27 @@ func (r lifecycleAutomationCredentialBindingReader) ResolveAutomationCredentialB
 		bindings = append(bindings, binding)
 	}
 	return bindings, nil
+}
+
+func (r lifecycleAutomationCredentialBindingReader) credentialChoicesForRun(ctx context.Context, taskID, automationID, runID string) ([]automation.AutomationCredentialChoice, error) {
+	if r.service == nil {
+		return nil, automation.ErrCredentialChoiceUnavailable
+	}
+	a, run, choices, err := r.service.CredentialChoicesForRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil || run == nil || a.ID != automationID || run.TaskID != taskID {
+		return nil, automation.ErrCredentialChoiceUnavailable
+	}
+	if run.ProtectedCreatorUserID == "" {
+		return nil, nil
+	}
+	if run.ProtectedCreatorUserID != a.CreatedByUserID || len(choices) == 0 {
+		return nil, automation.ErrCredentialChoiceUnavailable
+	}
+	if err := automation.ValidateCredentialChoiceSettingsForRuntime(a, run.TriggerType); err != nil {
+		return nil, err
+	}
+	return choices, nil
 }

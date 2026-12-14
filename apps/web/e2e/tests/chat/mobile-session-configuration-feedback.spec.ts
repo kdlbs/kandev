@@ -208,7 +208,9 @@ test.describe("Picker feedback on phone", () => {
     await expect(receipt).toHaveCount(1);
     await expect(receipt).toHaveClass(/text-muted-foreground/);
     await expect(receipt).toContainText("The agent applied Mock Smart.");
-    await expect(session.chat).not.toContainText(/finished without producing any output/i);
+    const unexpectedNotice =
+      /finished without a reply|content filter blocked the response|without the leading slash/i;
+    await expect(session.chat).not.toContainText(unexpectedNotice);
     const followsCommand = await receipt.evaluate((status, commandText) => {
       const commandMessage = Array.from(
         document.querySelectorAll('[data-testid="user-message-bubble"]'),
@@ -224,5 +226,6 @@ test.describe("Picker feedback on phone", () => {
     expect(await transcript.evaluate((element) => element.scrollTop)).toBe(scrollTopBeforeReceipt);
     await testPage.clock.runFor(5_000);
     await expect(receipt).toHaveCount(0);
+    await expect(session.chat).not.toContainText(unexpectedNotice);
   });
 });
