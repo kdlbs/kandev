@@ -5,6 +5,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useTask } from "@/hooks/use-task";
 import { useSessionWorktrees } from "@/hooks/domains/session/use-session-worktrees";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
+import { useChatVscodeFileOpener } from "@/hooks/use-chat-vscode-file-opener";
 import { getSessionWorkspacePath } from "@/lib/session-workspace-path";
 import {
   buildMarkdownFileRootAliases,
@@ -140,6 +141,11 @@ export function TaskMarkdownFileLinkProvider({
       }),
     [effectiveWorkspacePath, sourceWorktrees],
   );
+  const vscodeFileOpener = useChatVscodeFileOpener({
+    sessionId: sessionId ?? inheritedContext.sessionId,
+    workspacePath: effectiveWorkspacePath,
+    worktrees: sessionWorktrees,
+  });
   const contextValue = useMemo<MarkdownFileLinkContextValue>(
     () => ({
       sessionId: sessionId ?? inheritedContext.sessionId,
@@ -148,8 +154,11 @@ export function TaskMarkdownFileLinkProvider({
       sourcePrefixes,
       onOpenFile: onOpenFile ?? inheritedContext.onOpenFile,
       fileRootAliases,
+      vscodeFileOpener: vscodeFileOpener ?? inheritedContext.vscodeFileOpener,
     }),
     [
+      vscodeFileOpener,
+      inheritedContext.vscodeFileOpener,
       effectiveRelativeBasePath,
       effectiveWorkspacePath,
       sessionId,

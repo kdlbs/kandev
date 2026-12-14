@@ -67,6 +67,15 @@ vi.mock("@/hooks/domains/workspace/use-repositories", () => ({
   }),
 }));
 
+const vscodeOpener = vi.hoisted(() => ({ canOpen: () => true, open: () => undefined }));
+const openerInputs = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/hooks/use-chat-vscode-file-opener", () => ({
+  useChatVscodeFileOpener: (input: unknown) => {
+    openerInputs.push(input);
+    return vscodeOpener;
+  },
+}));
+
 import { TaskMarkdownFileLinkProvider } from "./task-markdown-file-link-provider";
 
 function ContextProbe() {
@@ -76,6 +85,7 @@ function ContextProbe() {
       data-testid="context"
       data-has-action={context.onOpenFile ? "true" : "false"}
       data-relative-base={context.relativeBasePath ?? ""}
+      data-has-vscode={context.vscodeFileOpener === vscodeOpener ? "true" : "false"}
     >
       {JSON.stringify(context.fileRootAliases)}
     </output>
@@ -102,7 +112,23 @@ describe("TaskMarkdownFileLinkProvider", () => {
       { repositoryId: "repo-1", path: "/root/.kandev/tasks/example/kandev" },
       { repositoryId: "repo-2", path: "/root/.kandev/tasks/example/plugin" },
     ];
+    openerInputs.length = 0;
     vi.clearAllMocks();
+  });
+
+  it("exposes the session's VS Code opener mapped to the session workspace", () => {
+    render(
+      <Wrapper>
+        <ContextProbe />
+      </Wrapper>,
+    );
+
+    expect(screen.getByTestId("context").getAttribute("data-has-vscode")).toBe("true");
+    expect(openerInputs.at(-1)).toEqual({
+      sessionId: "session-1",
+      workspacePath: "/root/.kandev/tasks/example",
+      worktrees: sessionWorktreeState.items,
+    });
   });
 
   it("exposes the session's confirmed native workspace as the relative base", () => {

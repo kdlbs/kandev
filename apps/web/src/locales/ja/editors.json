@@ -90,6 +90,7 @@
   "toggleWordWrap": "折り返しの切り替え",
   "underlineCmdU": "下線 (Cmd+U)",
   "failedToOpenEditor": "エディタを開けませんでした",
+  "openFileInVscode": "{{file}} を VS Code で開く",
   "downloadFile": "ファイルをダウンロード",
   "symlink": "シンボリックリンク",
   "failedToOpenFolder": "フォルダを開けませんでした",

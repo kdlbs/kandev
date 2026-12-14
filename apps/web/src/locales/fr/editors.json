@@ -92,6 +92,7 @@
   "toggleWordWrap": "Activer/désactiver le retour à la ligne",
   "underlineCmdU": "Souligné (Cmd+U)",
   "failedToOpenEditor": "Échec de l'ouverture de l'éditeur",
+  "openFileInVscode": "Ouvrir {{file}} dans VS Code",
   "downloadFile": "Télécharger le fichier",
   "symlink": "Lien symbolique",
   "failedToOpenFolder": "Échec de l'ouverture du dossier",
