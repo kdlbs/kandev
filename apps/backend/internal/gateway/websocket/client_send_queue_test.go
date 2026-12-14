@@ -11,7 +11,7 @@ import (
 
 func TestClient_ControlResponseIsNotBlockedByStreamBacklog(t *testing.T) {
 	c := newTestClient("control-priority")
-	c.controlSend = make(chan []byte, controlSendBufferSize)
+	c.controlSend = make(chan outboundNotification, controlSendBufferSize)
 
 	for index := 0; index < cap(c.send); index++ {
 		if !c.sendBytes([]byte("stream")) {
@@ -26,9 +26,9 @@ func TestClient_ControlResponseIsNotBlockedByStreamBacklog(t *testing.T) {
 	c.sendMessage(response)
 
 	select {
-	case data := <-c.controlSend:
+	case frame := <-c.controlSend:
 		var got ws.Message
-		if err := json.Unmarshal(data, &got); err != nil {
+		if err := json.Unmarshal(frame.data, &got); err != nil {
 			t.Fatalf("decode control frame: %v", err)
 		}
 		if got.ID != "request-1" || got.Type != ws.MessageTypeResponse {
@@ -41,7 +41,7 @@ func TestClient_ControlResponseIsNotBlockedByStreamBacklog(t *testing.T) {
 
 func TestClient_ControlOverflowClosesConnection(t *testing.T) {
 	c := newTestClient("control-overflow")
-	c.controlSend = make(chan []byte, 1)
+	c.controlSend = make(chan outboundNotification, 1)
 
 	first, err := ws.NewResponse("request-1", "message.add", map[string]any{"accepted": true})
 	if err != nil {
@@ -382,9 +382,9 @@ func TestClient_SemanticBarrierPartitionsReplacementUpdates(t *testing.T) {
 
 func TestClient_SemanticDropsAreCounted(t *testing.T) {
 	c := newTestClient("semantic-drop-count")
-	c.send = make(chan []byte, 1)
-	c.controlSend = make(chan []byte, 1)
-	c.send <- []byte("occupied")
+	c.send = make(chan outboundNotification, 1)
+	c.controlSend = make(chan outboundNotification, 1)
+	c.send <- outboundNotification{data: []byte("occupied")}
 
 	if c.sendNotification([]byte(`{"type":"notification","action":"session.state_updated"}`), "session.state_updated") {
 		t.Fatal("semantic frame should be rejected when the queue is full")
@@ -395,8 +395,8 @@ func TestClient_SemanticDropsAreCounted(t *testing.T) {
 	if !c.closed {
 		t.Fatal("semantic drop should close the connection")
 	}
-	if got := <-c.send; string(got) != "occupied" {
-		t.Fatalf("buffered send frame = %q, want occupied", got)
+	if got := <-c.send; string(got.data) != "occupied" {
+		t.Fatalf("buffered send frame = %q, want occupied", got.data)
 	}
 	if _, ok := <-c.send; ok {
 		t.Fatal("send queue remained open after semantic drop")
@@ -408,8 +408,8 @@ func TestClient_SemanticDropsAreCounted(t *testing.T) {
 
 func TestClient_SemanticBarrierOverflowClosesConnection(t *testing.T) {
 	c := newTestClient("semantic-barrier-overflow")
-	c.send = make(chan []byte, 1)
-	c.controlSend = make(chan []byte, 1)
+	c.send = make(chan outboundNotification, 1)
+	c.controlSend = make(chan outboundNotification, 1)
 
 	replaceable, err := ws.NewNotification(ws.ActionSessionMessageUpdated, map[string]any{
 		"session_id": "session-1", "message_id": "message-1",

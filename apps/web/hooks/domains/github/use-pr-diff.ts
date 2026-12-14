@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { getWebSocketClient } from "@/lib/ws/connection";
+import { prFilesFlightScope, requestPRFilesFlight } from "@/lib/ws/pr-files-flight";
 import { createDebugLogger } from "@/lib/debug/log";
 import type { PRDiffFile } from "@/lib/types/github";
 import { t } from "@/lib/i18n";
@@ -34,6 +35,8 @@ type PRDiffRequest = {
   repo: string;
   prNumber: number;
   identityKey: string;
+  revision: string | null;
+  flightGeneration?: string;
 };
 
 const INITIAL_STATE: KeyedPRDiffState = {
@@ -52,9 +55,12 @@ export function resolvePRDiffView(state: KeyedPRDiffState, requestedIdentity: st
 }
 
 async function fetchPRFiles(
-  { workspaceId, owner, repo, prNumber, identityKey, host }: PRDiffRequest,
+  request: PRDiffRequest,
   setState: Dispatch<SetStateAction<KeyedPRDiffState>>,
+  scope: string,
 ) {
+  const { workspaceId, owner, repo, prNumber, identityKey, host, revision, flightGeneration } =
+    request;
   const client = getWebSocketClient();
   setState((previous) => {
     const retainResolved = previous.identityKey === identityKey && previous.hasResolved;
@@ -72,12 +78,14 @@ async function fetchPRFiles(
   }
   debug("fetch.start", { owner, repo, prNumber });
   try {
-    const response = await client.request<{ files?: PRDiffFile[] }>("github.pr_files.get", {
-      workspace_id: workspaceId,
+    const response = await requestPRFilesFlight(client, scope, {
+      workspaceId,
+      expectedHost: host,
       owner,
       repo,
-      number: prNumber,
-      expected_host: host,
+      prNumber,
+      revision,
+      generation: flightGeneration,
     });
     const files = response?.files ?? [];
     setState({
@@ -118,20 +126,42 @@ export function usePRDiff(
   host = "github.com",
 ) {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const flightScope = useAppStore((s) => prFilesFlightScope(s));
   const [state, setState] = useState<KeyedPRDiffState>(INITIAL_STATE);
   const hasParams = !!workspaceId && !!owner && !!repo && !!prNumber;
-  const identityKey = hasParams ? `${workspaceId}/${host}/${owner}/${repo}/${prNumber}` : "";
+  const identityKey = hasParams
+    ? `${flightScope}/${workspaceId}/${host}/${owner}/${repo}/${prNumber}`
+    : "";
   const requestKey = hasParams ? `${identityKey}/${refreshKey ?? ""}` : "";
   const requestKeyRef = useRef<string>("");
   const requestIdRef = useRef(0);
+  const manualRefreshRef = useRef(0);
+  const latestRevisionRef = useRef<string | null>(refreshKey ?? null);
+  const latestScopeRef = useRef(flightScope);
+  latestRevisionRef.current = refreshKey ?? null;
+  latestScopeRef.current = flightScope;
 
   const refresh = useCallback(() => {
     if (!workspaceId || !owner || !repo || !prNumber) return;
     const requestId = ++requestIdRef.current;
-    void fetchPRFiles({ workspaceId, owner, repo, prNumber, identityKey, host }, (next) => {
-      if (requestId !== requestIdRef.current) return;
-      setState(next);
-    });
+    manualRefreshRef.current += 1;
+    void fetchPRFiles(
+      {
+        workspaceId,
+        owner,
+        repo,
+        prNumber,
+        identityKey,
+        host,
+        revision: latestRevisionRef.current,
+        flightGeneration: `manual:${manualRefreshRef.current}`,
+      },
+      (next) => {
+        if (requestId !== requestIdRef.current) return;
+        setState(next);
+      },
+      latestScopeRef.current,
+    );
   }, [host, workspaceId, owner, repo, prNumber, identityKey]);
 
   useEffect(() => {
@@ -142,11 +172,23 @@ export function usePRDiff(
       return;
     }
     const requestId = ++requestIdRef.current;
-    void fetchPRFiles({ workspaceId, owner, repo, prNumber, identityKey, host }, (next) => {
-      if (requestId !== requestIdRef.current) return;
-      setState(next);
-    });
-  }, [workspaceId, owner, repo, prNumber, identityKey, requestKey]);
+    void fetchPRFiles(
+      {
+        workspaceId,
+        owner,
+        repo,
+        prNumber,
+        identityKey,
+        host,
+        revision: refreshKey ?? null,
+      },
+      (next) => {
+        if (requestId !== requestIdRef.current) return;
+        setState(next);
+      },
+      flightScope,
+    );
+  }, [workspaceId, owner, repo, prNumber, identityKey, requestKey, refreshKey, host, flightScope]);
 
   return { ...resolvePRDiffView(state, identityKey), refresh };
 }

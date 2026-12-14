@@ -2968,6 +2968,16 @@ func registerMCPAndDebugRoutes(
 	debughandlers.RegisterRoutes(p.router, p.log)
 	p.log.Debug("Registered Debug handlers (HTTP)")
 
+	if gateways.DeliveryTimingEnabled() {
+		p.router.GET("/debug/ws-delivery", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{"samples": gateways.DeliveryTimingSnapshot()})
+		})
+		p.router.POST("/debug/ws-delivery/reset", func(c *gin.Context) {
+			gateways.ResetDeliveryTiming()
+			c.Status(http.StatusNoContent)
+		})
+	}
+
 	if p.devMode {
 		if p.llmProxyBroker != nil {
 			p.router.GET("/debug/llm-proxy/metrics", p.handleLLMProxyMetrics)
