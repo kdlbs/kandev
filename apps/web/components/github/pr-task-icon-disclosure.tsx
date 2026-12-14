@@ -73,6 +73,7 @@ export function createPRTaskIconDisclosureProps({
   hasMergeConflicts,
   ciState,
   cornerHasProgress,
+  cornerHasFailure,
   hasWorkflowApprovalRequired,
   summaries,
   staleWorkflowPRs,
@@ -82,6 +83,7 @@ export function createPRTaskIconDisclosureProps({
   hasMergeConflicts: boolean;
   ciState: PRCIState;
   cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
   summaries: PRTaskStatusSummaryData[];
   staleWorkflowPRs: StaleWorkflowAttentionPR[];
@@ -108,6 +110,7 @@ export function createPRTaskIconDisclosureProps({
         hasMergeConflicts={hasMergeConflicts}
         ciState={ciState}
         cornerHasProgress={cornerHasProgress}
+        cornerHasFailure={cornerHasFailure}
       />
     ),
     content: getTaskPRIconDisclosureContent({
@@ -176,18 +179,20 @@ export function PRTaskIconGlyph({
   hasMergeConflicts,
   ciState,
   cornerHasProgress,
+  cornerHasFailure,
 }: {
   automation: TaskPRAutomationSummary;
   hasMergeConflicts: boolean;
   ciState: PRCIState;
   cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
 }) {
   return (
     <PRStatusGlyph
       hasMergeConflicts={hasMergeConflicts}
       ciState={ciState}
       cornerHasProgress={cornerHasProgress}
-      className={cornerHasProgress ? "mr-[13px]" : undefined}
+      cornerHasFailure={cornerHasFailure}
       autoFixEnabled={automation.autoFixEnabled}
       autoMergeEnabled={automation.autoMergeEnabled}
     />

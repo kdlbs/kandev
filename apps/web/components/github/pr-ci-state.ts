@@ -114,8 +114,13 @@ export function selectConflictPR(prs: TaskPR[]): TaskPR | null {
   return selected;
 }
 
+export function conflictHasFailure(prs: TaskPR[]): boolean {
+  const conflict = selectConflictPR(prs);
+  return conflict !== null && getPRCIState(conflict) === "failed_in_progress";
+}
+
 /**
- * Progress shown around the selected corner symbol. A conflict owns the corner,
+ * Progress shown above the selected corner symbol. A conflict owns the corner,
  * so only its own activity counts; otherwise the chosen CI observation owns it.
  * Activity is never borrowed from a sibling PR.
  */
