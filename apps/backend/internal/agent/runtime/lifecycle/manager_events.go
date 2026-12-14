@@ -306,6 +306,15 @@ type promptCompletionClaim struct {
 	locked         bool
 }
 
+// validReplyDisposition keeps only recognized transport evidence; an absent or
+// malformed value cannot establish an outcome for the prompt.
+func validReplyDisposition(disposition streams.ReplyDisposition) streams.ReplyDisposition {
+	if disposition.Valid() {
+		return disposition
+	}
+	return ""
+}
+
 func (m *Manager) claimPromptCompletion(
 	execution *AgentExecution,
 	event *agentctl.AgentEvent,
@@ -407,6 +416,7 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 	claim.readyPayload.PromptGeneration = 0
 	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
 	claim.readyPayload.NativeAsyncCompletion = isNativeAsyncIdleCompletion(event)
+	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
 	return claim
 }
 
@@ -503,6 +513,7 @@ func claimNumberedPromptCompletionState(
 		result := *event.ConfigurationCommandResult
 		claim.readyPayload.ConfigurationCommandResult = &result
 	}
+	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
 	// The Office cause belongs to the launch's first turn. Preserve it on
 	// that completion event, then clear it so later user turns on this
 	// session cannot inherit stale run causation.

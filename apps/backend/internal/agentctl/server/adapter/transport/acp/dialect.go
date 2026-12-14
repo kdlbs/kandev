@@ -46,6 +46,7 @@ type acpDialect struct {
 	subagentResult       func(any) (SubagentTaskResult, bool)
 	configurationCommand func(string, []modelInfo, []streams.ConfigOption, []streams.AvailableCommand) *configurationCommandSpec
 	noticeStartupModel   func(acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool)
+	replyDisposition     func(string, map[string]any) streams.ReplyDisposition
 }
 
 type mcpToolCallFrame struct {
@@ -220,4 +221,28 @@ func (d acpDialect) noticeStartupModelEvidence(notice acp.SessionUpdateNotice) (
 		return streams.SessionNoticeStartupModel{}, false
 	}
 	return d.noticeStartupModel(notice)
+}
+
+// replyDispositionFor normalizes a prompt response's terminal status. Only a
+// clean end_turn establishes an ordinary successful reply; cancellation,
+// refusal, limits and unknown reasons are excluded. A dialect may add verified
+// structured filter evidence, and invalid evidence fails closed.
+func (d acpDialect) replyDispositionFor(
+	stopReason string,
+	meta map[string]any,
+) streams.ReplyDisposition {
+	if d.replyDisposition != nil {
+		disposition := d.replyDisposition(stopReason, meta)
+		if disposition.Valid() {
+			if disposition != "" {
+				return disposition
+			}
+		} else {
+			return streams.ReplyDispositionExcluded
+		}
+	}
+	if stopReason == string(acp.StopReasonEndTurn) {
+		return streams.ReplyDispositionCompleted
+	}
+	return streams.ReplyDispositionExcluded
 }

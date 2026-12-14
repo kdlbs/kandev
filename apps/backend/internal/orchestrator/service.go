@@ -3140,16 +3140,9 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 	if turn.ID != expectedTurnID {
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, turn.ID)
 	}
-	var completeErr error
-	if result := configurationCommandResultFromContext(ctx); result != nil {
-		completer, ok := s.turnService.(configurationCommandTurnCompleter)
-		if !ok {
-			return fmt.Errorf("turn service cannot publish configuration command result")
-		}
-		completeErr = completer.CompleteTurnWithConfigurationResult(ctx, expectedTurnID, result)
-	} else {
-		completeErr = s.turnService.CompleteTurn(ctx, expectedTurnID)
-	}
+	result := configurationCommandResultFromContext(ctx)
+	disposition := replyDispositionFromContext(ctx)
+	completeErr := s.completeExpectedTurnOutcome(ctx, expectedTurnID, result, disposition)
 	if err := completeErr; err != nil {
 		return fmt.Errorf("complete captured turn %s: %w", expectedTurnID, err)
 	}
@@ -3170,6 +3163,36 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, active.ID)
 	}
 	return fmt.Errorf("captured cancelled turn %s remains open", expectedTurnID)
+}
+
+func (s *Service) completeExpectedTurnOutcome(
+	ctx context.Context,
+	turnID string,
+	result *streams.ConfigurationCommandResult,
+	disposition streams.ReplyDisposition,
+) error {
+	switch {
+	case disposition != "":
+		if completer, ok := s.turnService.(turnOutcomeCompleter); ok {
+			return completer.CompleteTurnWithOutcome(ctx, turnID, result, disposition)
+		}
+		if result == nil {
+			return s.turnService.CompleteTurn(ctx, turnID)
+		}
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		return completer.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+	case result != nil:
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		return completer.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+	default:
+		return s.turnService.CompleteTurn(ctx, turnID)
+	}
 }
 
 func (s *Service) completeTurnsExcept(ctx context.Context, sessionID, keepTurnID string) error {

@@ -27,6 +27,11 @@ import {
   isSetupScriptMessage,
   isFooterActionMessage,
 } from "./processed-message-filtering";
+import { useProjectedMessages, type TurnReplyOutcome } from "./processed-turn-reply-outcomes";
+import type { AvailableCommand } from "@/lib/state/slices/session-runtime/types";
+
+export type { TurnReplyOutcome } from "./processed-turn-reply-outcomes";
+export { projectTurnReplyOutcomes } from "./processed-turn-reply-outcomes";
 
 export {
   collapseTodoSnapshotsPerTurn,
@@ -159,6 +164,11 @@ export type ProcessedMessagesOptions = {
   currentTurnId?: string | null;
   currentTurnCompleted?: boolean;
   pendingAction?: TaskPendingAction | null;
+  /** Committed turn outcomes used to restore status rows after reload. */
+  turnReplyOutcomes?: TurnReplyOutcome[];
+  availableCommands?: AvailableCommand[];
+  /** Quick-chat, config-chat and run surfaces never project durable notices. */
+  isEphemeralSurface?: boolean;
 };
 
 /** True when both maps hold the same keys pointing at the same Message refs. */
@@ -556,13 +566,14 @@ export function useProcessedMessages(
   taskDescription: string | null,
   options: ProcessedMessagesOptions = {},
 ) {
-  const toolCallIds = useMemo(() => buildToolCallIds(messages), [messages]);
+  const projectedMessages = useProjectedMessages(messages, taskId, resolvedSessionId, options);
+  const toolCallIds = useMemo(() => buildToolCallIds(projectedMessages), [projectedMessages]);
   const permissionsByToolCallId = useStableValue(
-    useMemo(() => buildPermissionsByToolCallId(messages), [messages]),
+    useMemo(() => buildPermissionsByToolCallId(projectedMessages), [projectedMessages]),
     messageMapsEqualByIdentity,
   );
   const childrenByParentToolCallId = useStableValue(
-    useMemo(() => buildChildrenByParentToolCallId(messages), [messages]),
+    useMemo(() => buildChildrenByParentToolCallId(projectedMessages), [projectedMessages]),
     messageListMapsEqual,
   );
   const subagentChildIds = useMemo(
@@ -570,12 +581,12 @@ export function useProcessedMessages(
     [childrenByParentToolCallId],
   );
   const { scope, pendingClarification, pendingClarificationGroup } = usePendingClarificationState(
-    messages,
+    projectedMessages,
     options,
   );
 
   const visibleMessages = useVisibleMessages(
-    messages,
+    projectedMessages,
     toolCallIds,
     subagentChildIds,
     scope,

@@ -977,6 +977,11 @@ const TurnMetaKeyTurnChangeSyntheticActor = "turn_change_synthetic_actor"
 // turn.
 const TurnMetaKeyErrorTerminated = "error_terminated"
 
+// TurnMetaKeyReplyOutcome records a completed turn's durable reply
+// classification: empty, content_filtered, or none. Historical turns without
+// it must not gain an inferred notice.
+const TurnMetaKeyReplyOutcome = "reply_outcome"
+
 // TurnMetaKeyPromptDispatchPending marks a successor created before agentctl
 // acknowledges its prompt. Empty marked turns are not current-turn authority
 // unless dispatch ambiguity was recorded; publication clears the marker, while
@@ -1028,6 +1033,7 @@ var publicTurnMetadataKeys = [...]string{
 	TurnMetaKeyRuntimeConfigSnapshot,
 	TurnMetaKeyWorkflowStepIDAtStart,
 	TurnMetaKeyLifecycleOnly,
+	TurnMetaKeyReplyOutcome,
 	"prompt_usage",
 	"model",
 	"agent_id",
