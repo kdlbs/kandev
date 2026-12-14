@@ -301,6 +301,7 @@ type MobilePanelAreaProps = {
   handleOpenFileFromChat: (path: string, repo?: string, preview?: boolean) => void;
   handleClearSelectedDiff: () => void;
   handleOpenFile: (file: OpenFileTab) => void;
+  handleCloseFileViewer?: () => void;
   handlePanelChangeAndClearSheet: (panel: MobileSessionPanel) => void;
   onNavigateToPrompt: (messageId: string) => PluginOpenMessageResult;
   onScrollTargetConsumed?: (messageId: string) => void;
@@ -371,6 +372,7 @@ export function MobilePanelArea({
   handleOpenFileFromChat,
   handleClearSelectedDiff,
   handleOpenFile,
+  handleCloseFileViewer,
   handlePanelChangeAndClearSheet,
   onNavigateToPrompt,
   onScrollTargetConsumed = () => {},
@@ -426,7 +428,7 @@ export function MobilePanelArea({
           selectedFilePreview={selectedFilePreview}
           effectiveSessionId={effectiveSessionId}
           onOpenFile={handleOpenFile}
-          onClose={() => handlePanelChangeAndClearSheet("files")}
+          onClose={handleCloseFileViewer ?? (() => handlePanelChangeAndClearSheet("files"))}
         />
       )}
       {currentMobilePanel === "terminal" && (
@@ -649,6 +651,7 @@ export function useMobilePanelHandlers({
   const { toast } = useToast();
   const [selectedFile, setSelectedFile] = useState<OpenFileTab | null>(null);
   const [selectedFilePreview, setSelectedFilePreview] = useState(false);
+  const fileViewerReturnPanelRef = useRef<MobileSessionPanel>(activePanel);
   const [trackedSessionId, setTrackedSessionId] = useState<string | null>(effectiveSessionId);
   const latestRequestIdRef = useRef(0);
   const openFileAbortRef = useRef<AbortController | null>(null);
@@ -678,6 +681,7 @@ export function useMobilePanelHandlers({
   const handleOpenFileFromChat = useCallback(
     (path: string, repo?: string, preview = false) => {
       if (!effectiveSessionId) return;
+      fileViewerReturnPanelRef.current = activePanel;
       const requestId = (latestRequestIdRef.current += 1);
       openFileAbortRef.current?.abort();
       const controller = new AbortController();
@@ -701,7 +705,7 @@ export function useMobilePanelHandlers({
         }
       });
     },
-    [effectiveSessionId, handlePanelChange, toast],
+    [activePanel, effectiveSessionId, handlePanelChange, toast],
   );
 
   const handleOpenFile = useCallback(
@@ -709,11 +713,12 @@ export function useMobilePanelHandlers({
       latestRequestIdRef.current += 1;
       openFileAbortRef.current?.abort();
       openFileAbortRef.current = null;
+      fileViewerReturnPanelRef.current = activePanel;
       setSelectedFile(file);
       setSelectedFilePreview(false);
       handlePanelChange("files");
     },
-    [handlePanelChange],
+    [activePanel, handlePanelChange],
   );
 
   useEffect(() => {
@@ -741,6 +746,7 @@ export function useMobilePanelHandlers({
     selectedFilePreview,
     handleOpenFileFromChat,
     handleOpenFile,
+    handleCloseFileViewer: () => handlePanelChangeAndClearSheet(fileViewerReturnPanelRef.current),
     handlePanelChangeAndClearSheet,
   };
 }
@@ -848,6 +854,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     selectedFilePreview,
     handleOpenFileFromChat,
     handleOpenFile,
+    handleCloseFileViewer,
     handlePanelChangeAndClearSheet,
   } = useMobilePanelHandlers({
     effectiveSessionId,
@@ -991,6 +998,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
         handleOpenFileFromChat={handleOpenFileFromChat}
         handleClearSelectedDiff={handleClearSelectedDiff}
         handleOpenFile={handleOpenFile}
+        handleCloseFileViewer={handleCloseFileViewer}
         handlePanelChangeAndClearSheet={handlePanelChangeAndClearTarget}
         onNavigateToPrompt={handleNavigateToPrompt}
         onScrollTargetConsumed={handleMobileScrollTargetConsumed}
