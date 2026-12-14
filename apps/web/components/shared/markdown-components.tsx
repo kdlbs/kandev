@@ -262,8 +262,20 @@ function MarkdownFallbackLink(
   );
 }
 
+function isBlankMarkdownHref(href?: string): boolean {
+  if (!href?.trim()) return true;
+  try {
+    return !decodeURIComponent(href).trim();
+  } catch {
+    return false;
+  }
+}
+
 function MarkdownLink(props: MarkdownLinkProps) {
   const linkContext = useContext(MarkdownFileLinkContext);
+  if (isBlankMarkdownHref(props.href)) {
+    return <>{props.children}</>;
+  }
   if (linkContext.onOpenFile) {
     return (
       <MarkdownFileAnchor
