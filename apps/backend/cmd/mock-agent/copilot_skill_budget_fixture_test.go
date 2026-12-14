@@ -25,7 +25,8 @@ func TestCopilotSkillBudgetFixtureEmitsNativePair(t *testing.T) {
 		copilotSkillBudgetSubscribed: true,
 	}
 
-	if err := agent.emitCopilotSkillBudgetPair(sessionID, copilotSkillBudgetFirstMessage); err != nil {
+	if err := agent.emitCopilotNativeWarningPair(sessionID, copilotSkillBudgetWarningType,
+		copilotSkillBudgetFirstMessage); err != nil {
 		t.Fatalf("emit pair: %v", err)
 	}
 
@@ -59,7 +60,7 @@ func TestCopilotSkillBudgetFixtureEmitsNativePair(t *testing.T) {
 	if envelope.Method != copilotNativeFixtureMethod ||
 		envelope.Params.SessionID != string(sessionID) ||
 		envelope.Params.Type != copilotNativeTypeWarning ||
-		envelope.Params.Data.WarningType != "skill_budget" ||
+		envelope.Params.Data.WarningType != copilotSkillBudgetWarningType ||
 		envelope.Params.Data.Message != copilotSkillBudgetFirstMessage {
 		t.Fatalf("native frame = %+v", envelope)
 	}

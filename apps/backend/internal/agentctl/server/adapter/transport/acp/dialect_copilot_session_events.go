@@ -20,7 +20,8 @@ const (
 	copilotNativeTypeUsage              = "session.usage_info"
 	copilotNativeTypeWarning            = "session.warning"
 
-	copilotWarningTypeSkillBudget = streams.SessionNoticeSkillBudget
+	copilotWarningTypeSkillBudget       = streams.SessionNoticeSkillBudget
+	copilotWarningTypeManagedConnectors = "managed_connectors_unavailable"
 
 	// copilotNativeMaxPayloadBytes bounds one decoded vendor notification before
 	// normalization. Copilot itself caps event data at 32 KiB; the extra room

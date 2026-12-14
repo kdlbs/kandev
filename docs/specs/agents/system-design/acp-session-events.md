@@ -108,6 +108,13 @@ Provider metadata cannot supply a Kandev row key.
   `session.warning` with a nonblank `warningType` and bounded message. The two
   recognized conditions below use stable keys. Other advisory categories use
   occurrence keys and the shared warning label.
+- For an eligible root `managed_connectors_unavailable` warning, keep the
+  original message as the notice title and retain its per-receipt identity.
+  Pass the same unmodified message to the [startup binding and echo
+  matcher](#startup-binding-and-echo-consumption) used for `skill_budget`.
+  Only these two exact categories can arm the matcher, after the active
+  session or pending binding buffer accepts the notice. All other categories
+  leave subsequent assistant text untouched.
 
 Use the ordered ACP worker and its binding barrier for notices received before
 the native session is bound. Stage bounded data and release it only for the

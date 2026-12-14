@@ -132,6 +132,10 @@ supported agents.
   shall neither duplicate a decision nor use another attempt's model as proof.
   Recovery shall preserve committed outcomes and expose unresolved accepted
   warnings for the surviving session without altering prompt admission.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.13:** When Copilot reports a Connected
+  Connectors load warning together with its paired text, chat shall show one
+  warning per occurrence and zero assistant messages for the pair. Text received
+  without a matching advisory shall follow ordinary message handling.
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-004: Scoped capability advertisement
 

@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  copilotConnectorWarning,
   expectCopilotSkillBudgetWarningBeforeSetupReply,
   expectNoCopilotSkillBudgetEchoes,
   markCopilotSkillBudgetSessionRead,
@@ -33,6 +34,7 @@ test.describe("Copilot skill budget warning on mobile", () => {
       await expect(warning).toBeVisible();
       await expect(warning).toContainText("100-character");
       await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+      await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
       await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
 
       signalCopilotSkillBudgetIdle(fixture);
@@ -53,6 +55,19 @@ test.describe("Copilot skill budget warning on mobile", () => {
         (element) => element.scrollWidth - element.clientWidth,
       );
       expect(overflow).toBeLessThanOrEqual(1);
+
+      const connector = copilotConnectorWarning(session.activeChat());
+      const connectorBox = await connector.boundingBox();
+      expect(connectorBox).toBeTruthy();
+      expect(connectorBox!.x).toBeGreaterThanOrEqual(chatBox!.x - 1);
+      expect(connectorBox!.x + connectorBox!.width).toBeLessThanOrEqual(
+        chatBox!.x + chatBox!.width + 1,
+      );
+      const connectorOverflow = await connector
+        .locator("p")
+        .last()
+        .evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(connectorOverflow).toBeLessThanOrEqual(1);
 
       const root = testPage.locator("html");
       const originalClasses = await root.getAttribute("class");
