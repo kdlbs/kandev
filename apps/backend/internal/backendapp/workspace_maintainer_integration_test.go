@@ -37,7 +37,9 @@ func TestMaintainersAuthorAndDeliverProvisionedCredentials(t *testing.T) {
 		require.NotEmpty(t, run.TaskID)
 		require.NotEmpty(t, run.SessionID)
 		require.Empty(t, run.ProtectedCreatorUserID)
-		require.Eventually(t, func() bool { return f.backend.CreateCount() == i+1 }, 5*time.Second, 20*time.Millisecond)
+		// Executor creation precedes agentctl startup and its session writes.
+		waitForWorkspaceSlotRunning(t, f, run.SessionID)
+		require.Equal(t, i+1, f.backend.CreateCount())
 		assertMaintainerCredentialDelivery(t, f, run, user)
 	}
 	var personal int
