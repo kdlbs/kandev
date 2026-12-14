@@ -200,8 +200,10 @@ source. It requires `configure_execution` with `agent_profiles`.
 The `execution.unavailable` list names fields that could not be projected
 safely. A saved secret reference that the account cannot currently see is
 omitted from `secret_id` or `provider_api_key_secret_id` and listed there. A
-legacy literal or provider URL that embeds credentials is omitted and listed
-instead of being returned or silently converted to an empty value.
+legacy literal, environment key, CLI flag, command prefix, or provider URL that
+embeds credentials is omitted and listed instead of being returned or silently
+converted to an empty value. An unbound empty literal is returned as `value:""`
+for legacy reads; writes require a nonempty literal or a reference.
 
 An environment entry has one source:
 
@@ -251,14 +253,16 @@ currently see the referenced secret. Invisible bindings are omitted and
 opaque native options, secret values, credential-bearing URLs, and
 credential-bearing arguments are rejected on writes.
 
-A legacy definition can contain native headers, environment entries, or opaque
-options that the external schema cannot represent. Reads keep working and mark
-those fields in `unavailable`. A PATCH that replaces `connection` on such a
-definition returns `409 mcp_connection_unavailable`; edit metadata fields
-without `connection` first, or use the native settings surface. This prevents a
-read-edit-write cycle from erasing hidden settings. A denied or unavailable
-definition keeps its error state; an empty catalog remains an empty list. MCP
-writes create no tasks, sessions, or schedule changes.
+A legacy definition can contain native headers, environment entries, opaque
+options, or credential-bearing typed fields that the external read cannot
+return. Reads keep working and mark those fields in `unavailable`. A PATCH that
+replaces `connection` on such a definition returns
+`409 mcp_connection_unavailable`; edit metadata fields without `connection`
+first, or use the native settings surface. A binding replacement while any
+current binding is invisible returns `409 mcp_secret_bindings_unavailable`.
+Both guards prevent a read-edit-write cycle from erasing hidden settings. A
+denied or unavailable definition keeps its error state; an empty catalog remains
+an empty list. MCP writes create no tasks, sessions, or schedule changes.
 
 ## Use the native CLI
 

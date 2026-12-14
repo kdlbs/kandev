@@ -163,6 +163,10 @@ func (h *TaskHandlers) ReplaceAgentProfileMCPSelections(
 		writeExternalError(c, http.StatusBadRequest, "definition_ids is required")
 		return
 	}
+	if !validateExternalSelectionIDs(c, expectedRaw) ||
+		!validateExternalSelectionIDs(c, definitionRaw) {
+		return
+	}
 	expected := body.ExpectedDefinitionIds
 	if expected == nil {
 		expected = []string{}
@@ -221,6 +225,10 @@ func (h *TaskHandlers) writeExternalMCPError(c *gin.Context, err error) {
 		writeExternalErrorWithCode(c, http.StatusConflict,
 			"MCP connection has hidden settings that cannot be replaced externally",
 			"mcp_connection_unavailable")
+	case errors.Is(err, externalmcp.ErrBindingsUnavailable):
+		writeExternalErrorWithCode(c, http.StatusConflict,
+			"MCP secret bindings contain hidden references that cannot be replaced externally",
+			"mcp_secret_bindings_unavailable")
 	case errors.As(err, &revisionConflict), errors.Is(err, mcpconfig.ErrMCPRevisionConflict):
 		writeExternalErrorWithCode(c, http.StatusConflict,
 			"MCP definition changed since it was read", "mcp_revision_conflict")
@@ -360,4 +368,22 @@ func externalStringSlice(values *[]string) []string {
 
 func isJSONNull(raw json.RawMessage) bool {
 	return len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+// validateExternalSelectionIDs rejects null, non-string, and blank members
+// before decoded []string blanks can turn an intended replacement into a clear.
+func validateExternalSelectionIDs(c *gin.Context, raw json.RawMessage) bool {
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil {
+		writeExternalError(c, http.StatusBadRequest, "selection IDs must be an array")
+		return false
+	}
+	for _, entry := range entries {
+		var id string
+		if isJSONNull(entry) || json.Unmarshal(entry, &id) != nil || id == "" {
+			writeExternalError(c, http.StatusBadRequest, "selection IDs must be non-empty strings")
+			return false
+		}
+	}
+	return true
 }

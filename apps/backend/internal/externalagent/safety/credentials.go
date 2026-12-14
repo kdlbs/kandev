@@ -14,7 +14,7 @@ var credentialTextPattern = regexp.MustCompile(`(?i)(` +
 	`bearer\s+[a-z0-9._~+/=-]{8,}|` +
 	`(?:api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|client[-_ ]?secret|` +
 	`secret[-_ ]?key|password|passwd|private[-_ ]?key|token)\s*[:=]\s*["']?[^\s"']{4,}|` +
-	`(?:sk|ghp|gho|ghs|github_pat|xox[baprs]|AKIA)[-_a-z0-9]{8,}` +
+	`(?:^|[^a-z0-9])(?:(?:sk|ghp|gho|ghs|github_pat|xox[baprs])[-_][a-z0-9_-]{8,}|AKIA[A-Z0-9]{8,})` +
 	`)`)
 
 var sensitiveQueryKeys = map[string]struct{}{
@@ -114,10 +114,29 @@ func credentialArgument(arg string) bool {
 	if strings.Contains(arg, "://") && URLHasInlineCredentials(arg) {
 		return true
 	}
-	trimmed := strings.TrimLeft(arg, "-")
-	name, _, _ := strings.Cut(trimmed, "=")
+	hasOptionPrefix := strings.HasPrefix(arg, "-")
+	name, _, hasAssignment := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+	if !hasOptionPrefix && !hasAssignment {
+		return false
+	}
 	_, ok := credentialArgumentNames[normalizeName(name)]
 	return ok
+}
+
+// EnvInputHasCredentials reports a credential-shaped name or literal value.
+func EnvInputHasCredentials(key, value string) bool {
+	return envKeySensitive(key) || TextHasInlineCredentials(value)
+}
+
+func envKeySensitive(key string) bool {
+	for _, segment := range strings.FieldsFunc(strings.ToLower(key), func(r rune) bool {
+		return r == '_' || r == '-' || r == '.'
+	}) {
+		if _, ok := credentialArgumentNames[normalizeName(segment)]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeName(value string) string {

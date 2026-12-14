@@ -87,8 +87,16 @@ func (s *Service) executionProjection(ctx context.Context, profile *dto.AgentPro
 	} else {
 		execution.Unavailable = append(execution.Unavailable, "provider_base_url")
 	}
+	unsafeFlags := false
 	for _, flag := range profile.CLIFlags {
+		if safety.TextHasInlineCredentials(flag.Flag) {
+			unsafeFlags = true
+			continue
+		}
 		execution.CLIFlags = append(execution.CLIFlags, CLIFlag{Flag: flag.Flag, Enabled: flag.Enabled})
+	}
+	if unsafeFlags {
+		execution.Unavailable = append(execution.Unavailable, "cli_flags")
 	}
 	for _, entry := range profile.EnvVars {
 		projected, unavailable := s.envVarProjection(ctx, entry)
@@ -142,7 +150,7 @@ func (s *Service) envVarProjection(
 		projected.WorkspaceSecretSlotID = entry.WorkspaceSecretSlotID
 		return projected, ""
 	}
-	if safety.TextHasInlineCredentials(entry.Value) {
+	if safety.EnvInputHasCredentials(entry.Key, entry.Value) {
 		return projected, "env_vars." + entry.Key + ".value"
 	}
 	value := entry.Value
@@ -151,11 +159,18 @@ func (s *Service) envVarProjection(
 }
 
 func validateProfileExecutionInput(
-	envVars []dto.ProfileEnvVarDTO, commandPrefix, providerBaseURL string,
+	envVars []dto.ProfileEnvVarDTO,
+	cliFlags []dto.CLIFlagDTO,
+	commandPrefix, providerBaseURL string,
 ) error {
 	if safety.TextHasInlineCredentials(commandPrefix) ||
 		safety.URLHasInlineCredentials(providerBaseURL) {
 		return ErrInvalidInput
+	}
+	for _, flag := range cliFlags {
+		if safety.TextHasInlineCredentials(flag.Flag) {
+			return ErrInvalidInput
+		}
 	}
 	for _, entry := range envVars {
 		workspace := entry.WorkspaceSecretSlotID != "" ||
@@ -163,7 +178,7 @@ func validateProfileExecutionInput(
 		if entry.SecretID != "" || workspace {
 			continue
 		}
-		if safety.TextHasInlineCredentials(entry.Value) {
+		if entry.Value == "" || safety.EnvInputHasCredentials(entry.Key, entry.Value) {
 			return ErrInvalidInput
 		}
 	}

@@ -88,5 +88,7 @@ edits preserve them. PATCH requires `expected_revision`; stale writes return
 and `kandev remote mcp` commands were updated.
 
 Verified with `TestExternalMCPCatalogRoundTrip` in backendapp, including
-revoked access, a mixed visible/restricted definition, inline credential
-rejection, and a legacy hidden-settings definition.
+revoked access, a mixed visible/restricted definition, hidden-binding
+replacement refusal, inline credential rejection, and legacy definitions with
+hidden headers/options or credential-bearing arguments. The external OpenAPI
+declares the 413 response for each MCP write.

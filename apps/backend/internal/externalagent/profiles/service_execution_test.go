@@ -123,7 +123,7 @@ func TestListProfilesExecutionProjectionRequiresGrantAndOmitsBoundValues(t *test
 	if strings.Contains(string(encoded), "user:password") || strings.Contains(string(encoded), "provider.invalid") {
 		t.Fatalf("execution projection leaked URL credentials: %s", encoded)
 	}
-	if !strings.Contains(string(encoded), `"provider_base_url"`) {
+	if !hasUnavailable(profiles[0].Execution, "provider_base_url") {
 		t.Fatalf("unsafe provider URL was not marked unavailable: %s", encoded)
 	}
 
@@ -137,7 +137,7 @@ func TestListProfilesExecutionProjectionRequiresGrantAndOmitsBoundValues(t *test
 		t.Fatalf("marshal unsafe command projection: %v", err)
 	}
 	if strings.Contains(string(encoded), "--api-key") ||
-		!strings.Contains(string(encoded), `"command_prefix"`) {
+		!hasUnavailable(profiles[0].Execution, "command_prefix") {
 		t.Fatalf("unsafe command prefix was not concealed explicitly: %s", encoded)
 	}
 
@@ -156,9 +156,9 @@ func TestListProfilesExecutionProjectionRequiresGrantAndOmitsBoundValues(t *test
 		}
 	}
 	for _, expected := range []string{
-		`"env_vars.BOUND.secret_id"`, `"provider_api_key_secret_id"`,
+		"env_vars.BOUND.secret_id", "provider_api_key_secret_id",
 	} {
-		if !strings.Contains(string(encoded), expected) {
+		if !hasUnavailable(profiles[0].Execution, expected) {
 			t.Fatalf("denied reference did not mark %s unavailable: %s", expected, encoded)
 		}
 	}
@@ -264,4 +264,85 @@ func TestUpdateProfileMapsRemovalIntentAndReturnsExecutionProjection(t *testing.
 	if got.Execution == nil {
 		t.Fatal("explicit execution update did not return the execution projection")
 	}
+}
+
+func TestProfileExecutionProjectionScreensFlagsAndCredentialEnvKeys(t *testing.T) {
+	identity := authn.Identity{UserID: "user-a", TokenID: "token-a"}
+	settings, _, _, service := executionProfileFixture()
+	settings.agent.Profiles[0].CLIFlags = []dto.CLIFlagDTO{
+		{Flag: "--safe", Enabled: true},
+		{Flag: "--api-key=sk-abcdefghijklmnop", Enabled: true},
+	}
+	settings.agent.Profiles[0].EnvVars = append(settings.agent.Profiles[0].EnvVars,
+		dto.ProfileEnvVarDTO{Key: "AWS_SECRET_ACCESS_KEY", Value: "bare-secret-value"})
+	caller := profileCaller(identity, nil, "agent_profiles", "configure_execution")
+
+	profiles, err := service.ListProfiles(profileContext(identity), caller, "agent-a", true)
+	if err != nil {
+		t.Fatalf("ListProfiles: %v", err)
+	}
+	if !hasUnavailable(profiles[0].Execution, "cli_flags") ||
+		!hasUnavailable(profiles[0].Execution, "env_vars.AWS_SECRET_ACCESS_KEY.value") {
+		t.Fatalf("unsafe flag or env key was not marked unavailable: %+v", profiles[0].Execution.Unavailable)
+	}
+	encoded, err := json.Marshal(profiles)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, leaked := range []string{"sk-abcdefghijklmnop", "bare-secret-value"} {
+		if strings.Contains(string(encoded), leaked) {
+			t.Fatalf("execution projection leaked %q: %s", leaked, encoded)
+		}
+	}
+	if !strings.Contains(string(encoded), `"flag":"--safe"`) {
+		t.Fatalf("ordinary CLI flag was removed: %s", encoded)
+	}
+
+	createCases := []controller.CreateProfileRequest{
+		{Name: "Flag", CLIFlags: []dto.CLIFlagDTO{{Flag: "--api-key=sk-abcdefghijklmnop"}}},
+		{Name: "Env key", EnvVars: []dto.ProfileEnvVarDTO{{Key: "API_TOKEN", Value: "bare-value"}}},
+		{Name: "Empty literal", EnvVars: []dto.ProfileEnvVarDTO{{Key: "EMPTY", Value: ""}}},
+	}
+	for _, request := range createCases {
+		_, err := service.CreateProfile(profileContext(identity), caller, "agent-a", CreateRequest{
+			Native: request,
+			SuppliedFields: NewFieldSet(
+				"name", "cli_flags", "env_vars",
+			),
+		})
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("CreateProfile %q = %v, want invalid input", request.Name, err)
+		}
+	}
+}
+
+func TestUpdateProfileRejectsRemovalIDsWithoutEnvironmentReplacement(t *testing.T) {
+	identity := authn.Identity{UserID: "user-a", TokenID: "token-a"}
+	settings, _, _, service := executionProfileFixture()
+	caller := profileCaller(identity, nil, "agent_profiles", "configure_execution")
+
+	_, err := service.UpdateProfile(profileContext(identity), caller, "agent-a", "profile-a", "", UpdateRequest{
+		Native: controller.UpdateProfileRequest{
+			RemovedWorkspaceSecretSlotIDs: []string{"slot-a"},
+		},
+		SuppliedFields: NewFieldSet("removed_workspace_secret_slot_ids"),
+	})
+	if !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("UpdateProfile removal-only = %v, want invalid input", err)
+	}
+	if settings.updateCalls != 0 {
+		t.Fatalf("controller update calls = %d, want no dispatch", settings.updateCalls)
+	}
+}
+
+func hasUnavailable(execution *Execution, field string) bool {
+	if execution == nil {
+		return false
+	}
+	for _, value := range execution.Unavailable {
+		if value == field {
+			return true
+		}
+	}
+	return false
 }

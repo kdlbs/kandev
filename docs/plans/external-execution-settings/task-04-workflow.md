@@ -1,7 +1,7 @@
 ---
 id: external-execution-settings-04
 title: Prove the two-workspace workflow
-status: done
+status: pending
 wave: 4
 depends_on: [external-execution-settings-01, external-execution-settings-02, external-execution-settings-03]
 plan: plan.md
@@ -69,19 +69,32 @@ A successful settings read alone does not establish runtime isolation.
 
 ## Results
 
-Added `TestExternalSharedExecutionWorkflow`. The profile is created through
-bearer HTTP; its committed provider workspace slot is the slot bound to
-different workspace secrets. Two workspaces then select separate MCP
-definitions that reference one permitted Org secret. Repository-free member
-launches run through a shared Kubernetes executor test double that uses the
-real workspace binding and native MCP resolver. Each launch receives only its
-own provider key and workspace-specific server with the permitted credential.
-Reapplying the same selection snapshot issues no catalog writes. Revoking one
-binding fails closed without falling back to the other workspace. Setup creates
-no tasks or sessions. This is simulated executor evidence; no live cluster run
-was performed.
+The external profile create and selected MCP settings are verified. The profile
+is created through bearer HTTP and its committed provider workspace slot is
+bound to different workspace secrets. Two workspaces select separate MCP
+definitions that reference one permitted Org secret. A test double resolves
+each member's provider and MCP configuration and confirms isolated delivery plus
+revocation without fallback.
+
+Production-launch acceptance remains pending. The current test calls the
+workspace slot and MCP resolvers through a test double with synthetic task and
+session IDs; it does not exercise the production launcher or a real
+repository-free task launch. A real-controller/profile and production launch
+proof remains required before this work order can be marked done. No live
+Kubernetes cluster run was performed.
+
+Verification results:
+
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/backendapp -run
+  '^TestExternalSharedExecutionWorkflow$' -count=1 -v)` passes for the current
+  resolver-level proof.
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/handlers
+  ./internal/backendapp ./internal/launcher/remote -run
+  'External|Management|Profile|MCP|WorkspaceSlot|Remote' -count=1)` passes.
+- `make -C apps/backend check-external-openapi` reports no diff.
 
 Updated `docs/public/external-agent-access.md`,
 `skills/kandev-external/SKILL.md`, and
 `skills/kandev-external/references/api.md` with grants, reconciliation,
-conflict recovery, unavailable fields, and CLI usage.
+conflict recovery, unavailable fields, CLI usage, and the detailed-read and
+hidden-settings boundaries.

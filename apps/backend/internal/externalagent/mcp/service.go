@@ -25,6 +25,7 @@ var (
 	ErrInvalidInput          = errors.New("external MCP input is invalid")
 	ErrUnavailable           = errors.New("external MCP management is unavailable")
 	ErrConnectionUnavailable = errors.New("MCP connection cannot be replaced safely")
+	ErrBindingsUnavailable   = errors.New("MCP secret bindings cannot be replaced safely")
 )
 
 var (
@@ -225,6 +226,13 @@ func (s *Service) UpdateServer(
 			return nil, err
 		}
 		if err := validateConnectionWrite(*request.Connection); err != nil {
+			return nil, err
+		}
+	}
+	if request.SecretBindings != nil {
+		if err := s.requireVisibleBindingReplacement(
+			ctx, workspaceID, serverID, request.ExpectedRevision,
+		); err != nil {
 			return nil, err
 		}
 	}
@@ -460,11 +468,42 @@ func (s *Service) requireReplaceableConnection(
 	if current.Revision != expectedRevision {
 		return &mcpconfig.MCPRevisionConflictError{Current: current}
 	}
-	if len(current.Configuration.Env) > 0 || len(current.Configuration.Headers) > 0 ||
-		len(current.Configuration.Options) > 0 {
+	if len(connectionUnavailableFields(current.Configuration)) > 0 {
 		return ErrConnectionUnavailable
 	}
 	return nil
+}
+
+// requireVisibleBindingReplacement refuses to replace a binding list when the
+// caller cannot see every current binding. A filtered read cannot express the
+// hidden entries, so accepting it would silently delete them.
+func (s *Service) requireVisibleBindingReplacement(
+	ctx context.Context,
+	workspaceID, serverID string,
+	expectedRevision int64,
+) error {
+	current, err := s.catalog.Get(ctx, workspaceID, serverID)
+	if err != nil {
+		return mapCatalogError(err)
+	}
+	if current == nil || current.ID != serverID || current.WorkspaceID != workspaceID {
+		return ErrNotFound
+	}
+	if current.Revision != expectedRevision {
+		return &mcpconfig.MCPRevisionConflictError{Current: current}
+	}
+	for _, binding := range current.SecretBindings {
+		if !s.referenceVisible(ctx, workspaceID, binding.SecretID) {
+			return ErrBindingsUnavailable
+		}
+	}
+	return nil
+}
+
+func connectionUnavailableFields(configuration mcpconfig.MCPServerConfiguration) []string {
+	var unavailable []string
+	redactConnection(configuration, &unavailable)
+	return unavailable
 }
 
 // projectDefinition builds the allowlisted read model. It copies the native

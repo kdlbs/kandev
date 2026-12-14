@@ -160,10 +160,13 @@ workspace inputs. Nulls, unknown fields, mixed sources, and invented IDs are
 rejected. Writes require `configure_execution`, including explicit false or
 null execution intent.
 
-An unbound empty literal is returned as `value: ""`. Bound entries never carry
-a value. `execution.unavailable` names references and legacy literal, command,
-or URL fields that are concealed because the account cannot see the reference
-or the value embeds credentials. Inline credentials are rejected on writes.
+An unbound empty literal is returned as `value: ""` for legacy reads; writes
+require a nonempty literal or a reference. Bound entries never carry a value.
+`execution.unavailable` names references and legacy literal, environment-key,
+CLI-flag, command, or URL fields that are concealed because the account cannot
+see the reference or the value embeds credentials. Inline credentials are
+rejected on writes. A removal-only update without an `env_vars` replacement is
+rejected.
 
 ## Workspace MCP
 
@@ -197,9 +200,10 @@ Inline headers, environment maps, opaque options, and secret values are
 rejected. Credential-bearing URLs and arguments are rejected on writes. A read
 returns `unavailable` for fields that could not be projected safely, including
 invisible secret bindings and legacy native connection fields. A connection
-PATCH on a definition with hidden native fields returns
-`409 mcp_connection_unavailable`; edit metadata without `connection` to avoid
-erasing hidden settings. Definition saves and selection writes create no tasks,
+PATCH on a definition with hidden native or credential-bearing typed fields
+returns `409 mcp_connection_unavailable`. Replacing `secret_bindings` while any
+current binding is invisible returns `409 mcp_secret_bindings_unavailable`.
+Edit metadata without those fields to avoid erasing hidden settings. Definition saves and selection writes create no tasks,
 sessions, or schedules.
 
 ## Errors and response control

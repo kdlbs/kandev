@@ -34,10 +34,19 @@ func TestTextAndArgumentsDetectInlineCredentials(t *testing.T) {
 			t.Fatalf("TextHasInlineCredentials(%q) = false, want true", value)
 		}
 	}
-	for _, value := range []string{"literal-value", "sandbox --", "https://example.test/v1"} {
+	for _, value := range []string{
+		"literal-value", "sandbox --", "https://example.test/v1",
+		"auth", "risk-management",
+	} {
 		if TextHasInlineCredentials(value) {
 			t.Fatalf("TextHasInlineCredentials(%q) = true, want false", value)
 		}
+	}
+	if !EnvInputHasCredentials("AWS_SECRET_ACCESS_KEY", "bare-value") {
+		t.Fatal("credential-shaped environment key was not detected")
+	}
+	if EnvInputHasCredentials("PROJECT_NAME", "risk-management") {
+		t.Fatal("ordinary environment key/value was flagged")
 	}
 	if !ArgumentsHaveInlineCredentials([]string{"tool", "--token", "raw"}) {
 		t.Fatal("credential argument flag was not detected")

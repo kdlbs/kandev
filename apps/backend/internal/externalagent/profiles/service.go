@@ -352,7 +352,8 @@ func (s *Service) createGlobalProfile(
 		return nil, ErrForbidden
 	}
 	if err := validateProfileExecutionInput(
-		request.Native.EnvVars, request.Native.CommandPrefix, request.Native.ProviderBaseURL,
+		request.Native.EnvVars, request.Native.CLIFlags,
+		request.Native.CommandPrefix, request.Native.ProviderBaseURL,
 	); err != nil {
 		return nil, err
 	}
@@ -471,12 +472,19 @@ func (s *Service) UpdateProfile(
 	if !configureExecution && (containsExecutionField(request.SuppliedFields) || updateTouchesExecution(request.Native)) {
 		return nil, ErrForbidden
 	}
+	if len(request.Native.RemovedWorkspaceSecretSlotIDs) > 0 && request.Native.EnvVars == nil {
+		return nil, ErrInvalidInput
+	}
 	envVars := request.Native.EnvVars
 	if envVars == nil {
 		envVars = &[]dto.ProfileEnvVarDTO{}
 	}
+	cliFlags := []dto.CLIFlagDTO{}
+	if request.Native.CLIFlags != nil {
+		cliFlags = *request.Native.CLIFlags
+	}
 	if err := validateProfileExecutionInput(
-		*envVars, externalStringPointer(request.Native.CommandPrefix),
+		*envVars, cliFlags, externalStringPointer(request.Native.CommandPrefix),
 		externalStringPointer(request.Native.ProviderBaseURL),
 	); err != nil {
 		return nil, err

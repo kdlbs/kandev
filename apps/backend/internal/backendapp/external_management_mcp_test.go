@@ -419,6 +419,12 @@ func TestExternalMCPCatalogRoundTrip(t *testing.T) {
 	require.Contains(t, mixedRead.Body.String(), `"secret_id":"allowed-secret"`)
 	require.NotContains(t, mixedRead.Body.String(), "restricted-secret")
 	require.Contains(t, mixedRead.Body.String(), `"unavailable":["secret_bindings"]`)
+	hiddenBindingReplace := f.do(http.MethodPatch, path+"/"+mixedServer.ID, token, `{
+		"expected_revision":1,
+		"secret_bindings":[{"input_name":"Authorization","secret_id":"allowed-secret"}]
+	}`)
+	require.Equal(t, http.StatusConflict, hiddenBindingReplace.Code, hiddenBindingReplace.Body.String())
+	require.Contains(t, hiddenBindingReplace.Body.String(), "mcp_secret_bindings_unavailable")
 	mcpService.SetReferenceVisibility(allowExternalMCPReferences{})
 
 	inlineHeaders := f.do(http.MethodPost, path, token, `{
@@ -488,6 +494,24 @@ func TestExternalMCPCatalogRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "private-header", storedLegacy.Configuration.Headers["X-Legacy"])
 	require.Equal(t, "private-option", storedLegacy.Configuration.Options["opaque"])
+
+	legacyArgs, err := catalog.Create(f.userContext(t), mcpconfig.CreateDefinitionInput{
+		WorkspaceID: f.workspace, RuntimeName: "legacy-args", DisplayName: "Legacy args",
+		ExecutionMode: mcpconfig.ExecutionModeExistingExecutable, Transport: mcpconfig.ServerTypeStdio,
+		Configuration: mcpconfig.MCPServerConfiguration{
+			Command: "tool", Args: []string{"--api-key=raw-value"},
+		},
+	})
+	require.NoError(t, err)
+	argsRead := f.do(http.MethodGet, path+"/"+legacyArgs.ID, token, "")
+	require.Equal(t, http.StatusOK, argsRead.Code, argsRead.Body.String())
+	require.NotContains(t, argsRead.Body.String(), "raw-value")
+	require.Contains(t, argsRead.Body.String(), `"connection.args"`)
+	argsReplace := f.do(http.MethodPatch, path+"/"+legacyArgs.ID, token, `{
+		"expected_revision":1,"connection":{"command":"tool"}
+	}`)
+	require.Equal(t, http.StatusConflict, argsReplace.Code, argsReplace.Body.String())
+	require.Contains(t, argsReplace.Body.String(), "mcp_connection_unavailable")
 
 	foreign := f.do(http.MethodGet,
 		"/api/v1/external/workspaces/"+f.other+"/mcp-servers/"+server.ID, token, "")
@@ -630,6 +654,14 @@ func TestExternalMCPProfileSelections(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, missingExpected.Code, missingExpected.Body.String())
 	missingDefinitions := f.do(http.MethodPut, selectionsPath, token, `{"expected_definition_ids":[]}`)
 	require.Equal(t, http.StatusBadRequest, missingDefinitions.Code, missingDefinitions.Body.String())
+	nullID := f.do(http.MethodPut, selectionsPath, token, `{
+		"expected_definition_ids":["`+firstServer.ID+`","`+secondServer.ID+`"],
+		"definition_ids":[null]
+	}`)
+	require.Equal(t, http.StatusBadRequest, nullID.Code, nullID.Body.String())
+	stillSelected := f.do(http.MethodGet, selectionsPath, token, "")
+	require.Contains(t, stillSelected.Body.String(), firstServer.ID)
+	require.Contains(t, stillSelected.Body.String(), secondServer.ID)
 
 	foreign := f.do(http.MethodPut, selectionsPath, token, `{
 		"expected_definition_ids":["`+firstServer.ID+`","`+secondServer.ID+`"],

@@ -82,8 +82,10 @@ sources, unknown fields, inline credentials, and execution writes without
 `configure_execution` fail before native dispatch.
 
 Detailed reads check current secret-reference visibility. Invisible references
-and credential-bearing legacy literals, command prefixes, or provider URLs are
-omitted and named in `execution.unavailable`.
+and credential-bearing legacy literals, environment keys, CLI flags, command
+prefixes, or provider URLs are omitted and named in `execution.unavailable`.
+External writes reject the same inline credentials before native dispatch and
+reject removal-only updates without an environment replacement.
 
 Verified with `TestExternalProfileExecutionRoundTrip` in backendapp plus the
 profile service execution tests, and `make -C apps/backend

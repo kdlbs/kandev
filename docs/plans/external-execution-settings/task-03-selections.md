@@ -79,4 +79,7 @@ Competing snapshots return `409 mcp_selection_conflict` without mutation.
 Selections remain limited to one profile in one workspace, and picking a
 definition from another workspace or an Office profile returns an error.
 
-Verified with `TestExternalMCPProfileSelections` in backendapp.
+Verified with `(cd apps/backend && go test -trimpath -tags fts5
+./internal/backendapp -run '^TestExternalMCPProfileSelections$' -count=1 -v)`
+and the broader external/task-handler/remote suite. `make -C apps/backend
+check-external-openapi` reports no diff.

@@ -213,11 +213,27 @@ func TestExternalProfileExecutionRoundTrip(t *testing.T) {
 	require.NotNil(t, createdResponse.Profile.Execution)
 	require.Len(t, createdResponse.Profile.Execution.EnvVars, 1)
 
-	for _, entry := range f.logs.FilterMessage("external_agent.profile_management").All() {
-		for key, value := range entry.ContextMap() {
+	entries := f.logs.FilterMessage("external_agent.profile_management").All()
+	require.Len(t, entries, 2)
+	operations := map[string]bool{}
+	for _, entry := range entries {
+		fields := entry.ContextMap()
+		operation, _ := fields["operation"].(string)
+		operations[operation] = true
+		require.Equal(t, "default-user", fields["user_id"])
+		require.NotEmpty(t, fields["token_id"])
+		switch operation {
+		case "createAgentProfile":
+			require.Equal(t, "created", fields["result"])
+		case "updateAgentProfile":
+			require.Equal(t, "updated", fields["result"])
+		}
+		for key, value := range fields {
 			require.NotContains(t, key, "secret")
 			require.NotContains(t, fmt.Sprint(value), "private")
 			require.NotContains(t, fmt.Sprint(value), "literal-value")
 		}
 	}
+	require.True(t, operations["createAgentProfile"], operations)
+	require.True(t, operations["updateAgentProfile"], operations)
 }

@@ -14,7 +14,6 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/profileenv"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	settingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	settingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
@@ -175,9 +174,18 @@ func TestExternalSharedExecutionWorkflow(t *testing.T) {
 	require.Zero(t, sessionRows)
 
 	resolver := mcpconfig.NewResolver(catalogRepo, catalogRepo)
-	manager := &lifecycle.Manager{}
-	manager.SetSecretRuntimeResolver(secretAPI)
-	resolver.SetSecretResolver(manager.ResolveMCPSecret)
+	resolver.SetSecretResolver(func(ctx context.Context, request mcpconfig.MCPSecretRequest) (string, error) {
+		actor := ""
+		if identity, ok := authn.IdentityFromContext(ctx); ok {
+			actor = identity.UserID
+		}
+		return secretAPI.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
+			TaskID: request.TaskID, SessionID: request.SessionID,
+			AutomationRunID: request.AutomationRunID,
+			EnvKey:          "mcp." + request.DefinitionID + "." + request.InputName,
+			ActorUserID:     actor, ValidateOnly: request.ValidateOnly,
+		}, request.SecretID, request.WorkspaceID)
+	})
 	executor := &sharedKubernetesExecutor{
 		tasks: f.harness.taskSvc, secrets: secretAPI, resolver: resolver,
 		providerSlot: providerSlot, profileID: sharedExecutionProfileID,
