@@ -6994,12 +6994,11 @@ type archiveGitObservationPinner interface {
 // captureArchiveDiff fetches and saves the cumulative diff from baseCommit to the working tree
 // (including uncommitted/unstaged changes).
 func (s *Service) captureArchiveDiff(ctx context.Context, sessionID, baseCommit string) {
-	taskEnvironmentID, ok := s.resolveGitSnapshotEnvironmentID(ctx, sessionID)
-	if !ok {
+	if baseCommit == "" {
 		return
 	}
-	if baseCommit == "" {
-		s.captureArchiveDiffOnly(ctx, taskEnvironmentID, sessionID, baseCommit)
+	taskEnvironmentID, ok := s.resolveGitSnapshotEnvironmentID(ctx, sessionID)
+	if !ok {
 		return
 	}
 	pinner, ok := s.agentManager.(archiveGitObservationPinner)
@@ -7012,7 +7011,7 @@ func (s *Service) captureArchiveDiff(ctx context.Context, sessionID, baseCommit 
 		if release != nil {
 			release()
 		}
-		s.captureArchiveDiffOnly(ctx, taskEnvironmentID, sessionID, baseCommit)
+		// A new session lookup could read a replacement checkout under the old environment ID.
 		return
 	}
 	if release != nil {
@@ -7021,9 +7020,8 @@ func (s *Service) captureArchiveDiff(ctx context.Context, sessionID, baseCommit 
 	s.captureArchiveDiffPinned(ctx, taskEnvironmentID, sessionID, baseCommit, observation)
 }
 
-// captureArchiveDiffOnly persists the diff without status metadata when no
-// pinned checkout identity is available. Attaching a status captured through a
-// separate execution lookup could mix two checkouts.
+// captureArchiveDiffOnly preserves diff capture for legacy managers without
+// pinning support. A second lookup for status could mix two checkouts.
 func (s *Service) captureArchiveDiffOnly(ctx context.Context, taskEnvironmentID, sessionID, baseCommit string) {
 	diffResult, err := s.agentManager.GetCumulativeDiff(ctx, sessionID, baseCommit)
 	if err != nil {

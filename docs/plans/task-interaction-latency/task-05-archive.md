@@ -90,10 +90,10 @@ agent manager for an observation pinned to one execution and one acquired
 agentctl client. The pin verifies the execution's task-environment identity
 against the environment resolved for the session. Both reads use that one
 client; a replacement after the pin cannot change the checkout observed by the
-second read. When the manager cannot pin a verified identity, the code persists
-the diff only and does not attach status metadata from a separately resolved
-execution. Equal base/head SHAs are no longer treated as proof of the same dirty
-worktree.
+second read. If verification fails, capture skips the snapshot. A fresh lookup
+by session ID could return a replacement checkout. Only legacy managers without
+the pinning capability retain the diff-only fallback. Equal commit SHAs cannot
+establish that two checkouts have the same uncommitted changes.
 
 The diff remains required: a failed or unsuccessful diff cancels and joins the
 status read without writing a snapshot. On success, status metadata is attached
@@ -101,9 +101,8 @@ only when it is successful, ready, and compatible with the pinned diff's head
 and repository evidence. A live merge-base can differ from the stored archive
 base after a rebase or base-branch merge; that is not a checkout change and no
 longer discards valid status. Tests cover overlap, diff failure, status
-failure, incompatible evidence, cancellation, a gated replacement with identical
-commits but distinct dirty files, shared-environment session separation, and
-the no-pin diff-only fallback.
+failure, incompatible evidence, cancellation, replacement before and after the
+pin, shared-environment session separation, and the legacy diff-only fallback.
 
 `BenchmarkTaskArchiveCapture` uses equal 2 ms delays for diff and status and a
 serial observer for the baseline:
@@ -132,3 +131,12 @@ exercises `captureArchiveDiff` directly rather than the full card/sidebar
 archive request, so commit-log and persistence time are not in the table.
 Dirty files, request disconnect, membership transfer and cleanup restart are
 covered by existing archive/handoff suites rather than new cases.
+
+On 2026-12-14, `TestCaptureArchiveDiffRejectsReplacementBeforePin` reproduced
+an unverified read and snapshot write after a rejected pin. After the fix,
+the archive tests passed under the race detector, including rejection before
+the pin, replacement after the pin and the legacy fallback (AC-TASKS-INTERACTION-LATENCY-004.2).
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -race -p 1 ./internal/orchestrator ./internal/task/service ./internal/backendapp -run 'Archive|CaptureArchive' -count=1)
+```

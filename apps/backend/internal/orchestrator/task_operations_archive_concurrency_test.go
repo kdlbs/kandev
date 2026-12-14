@@ -8,6 +8,7 @@ import (
 	"time"
 
 	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/stretchr/testify/require"
 )
 
@@ -183,7 +184,7 @@ func TestCaptureArchiveDiffRejectsIncompatibleStatusEvidence(t *testing.T) {
 }
 
 // @covers AC-TASKS-INTERACTION-LATENCY-004.1 AC-TASKS-INTERACTION-LATENCY-004.2
-func TestCaptureArchiveDiffSkipsStatusWithoutPinnedIdentity(t *testing.T) {
+func TestCaptureArchiveDiffSkipsStatusForLegacyManager(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSharedGitSnapshotEnvironment(t, repo, "task-archive-serial", "env-archive-serial", "session-archive-serial")
@@ -200,7 +201,8 @@ func TestCaptureArchiveDiffSkipsStatusWithoutPinnedIdentity(t *testing.T) {
 			return readyArchiveStatus("base", "head", "feature"), nil
 		},
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agent)
+	legacy := struct{ executor.AgentManagerClient }{agent}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), legacy)
 	svc.captureArchiveDiff(ctx, "session-archive-serial", "base")
 	select {
 	case <-statusStarted:
@@ -213,6 +215,32 @@ func TestCaptureArchiveDiffSkipsStatusWithoutPinnedIdentity(t *testing.T) {
 	require.Equal(t, "head", rows[0].HeadCommit)
 	require.Empty(t, rows[0].Branch)
 	require.Empty(t, rows[0].Metadata)
+}
+
+// @covers AC-TASKS-INTERACTION-LATENCY-004.2
+func TestCaptureArchiveDiffRejectsReplacementBeforePin(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const sessionID = "session-archive-replaced"
+	const originalEnv = "env-archive-original"
+	seedSharedGitSnapshotEnvironment(t, repo, "task-archive-replaced", originalEnv, sessionID)
+	agent := &mockAgentManager{
+		pinArchiveGitObservationFunc: func(session, environment string) (ArchiveGitObservation, func(), bool) {
+			require.Equal(t, sessionID, session)
+			require.Equal(t, originalEnv, environment)
+			return nil, nil, false
+		},
+		getCumulativeDiffFunc: func(context.Context, string, string) (*client.CumulativeDiffResult, error) {
+			t.Error("session lookup reached the replacement checkout after the pin failed")
+			return &client.CumulativeDiffResult{Success: true, HeadCommit: "replacement-head"}, nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agent)
+	svc.captureArchiveDiff(ctx, sessionID, "base")
+
+	rows, err := repo.GetGitSnapshotsBySession(ctx, sessionID, 0)
+	require.NoError(t, err)
+	require.Empty(t, rows)
 }
 
 // @covers AC-TASKS-INTERACTION-LATENCY-004.1 AC-TASKS-INTERACTION-LATENCY-004.2
