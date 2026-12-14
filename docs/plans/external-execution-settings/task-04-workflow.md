@@ -1,7 +1,7 @@
 ---
 id: external-execution-settings-04
 title: Prove the two-workspace workflow
-status: pending
+status: done
 wave: 4
 depends_on: [external-execution-settings-01, external-execution-settings-02, external-execution-settings-03]
 plan: plan.md
@@ -69,25 +69,25 @@ A successful settings read alone does not establish runtime isolation.
 
 ## Results
 
-The external profile create and selected MCP settings are verified. The profile
-is created through bearer HTTP and its committed provider workspace slot is
-bound to different workspace secrets. Two workspaces select separate MCP
-definitions that reference one permitted Org secret. A test double resolves
-each member's provider and MCP configuration and confirms isolated delivery plus
-revocation without fallback.
+The bearer HTTP flow uses the native Codex ACP controller and SQLite
+catalog. Two collaborators launch prepared sessions for repository-free
+tasks through the orchestrator and lifecycle manager. The capturing
+Kubernetes backend stops at instance creation. Its requests contain the
+expected provider environment and gateway authorization, exactly one
+workspace-selected server and the shared Org credential. Revocation in
+the first workspace blocks instance creation there. The second still
+reaches the backend. No live pod or provider request was made.
 
-Production-launch acceptance remains pending. The current test calls the
-workspace slot and MCP resolvers through a test double with synthetic task and
-session IDs; it does not exercise the production launcher or a real
-repository-free task launch. A real-controller/profile and production launch
-proof remains required before this work order can be marked done. No live
-Kubernetes cluster run was performed.
+The first run with the default Kubernetes MCP policy delivered no servers.
+Allowing Streamable HTTP on the executor profile enabled the selected
+servers. The public guide and portable API reference now explain this
+prerequisite. Verbose test output contained none of the fixture credentials.
 
 Verification results:
 
 - `(cd apps/backend && go test -trimpath -tags fts5 ./internal/backendapp -run
-  '^TestExternalSharedExecutionWorkflow$' -count=1 -v)` passes for the current
-  resolver-level proof.
+  '^TestExternalSharedExecutionWorkflow$' -count=1 -v)` passes through Kubernetes
+  request capture.
 - `(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/handlers
   ./internal/backendapp ./internal/launcher/remote -run
   'External|Management|Profile|MCP|WorkspaceSlot|Remote' -count=1)` passes.

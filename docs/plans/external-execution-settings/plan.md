@@ -1,6 +1,6 @@
 ---
 created: 2026-12-14
-status: in_progress
+status: implemented
 requirements:
   - REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-005
   - REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-006
@@ -43,7 +43,7 @@ secret creation and rotation, and runtime scheduling unchanged.
 | [01](task-01-profiles.md) | Profile configuration round trip | None | done |
 | [02](task-02-catalog.md) | Workspace catalog edits | 01 | done |
 | [03](task-03-selections.md) | Conditional profile assignment | 02 | done |
-| [04](task-04-workflow.md) | Two-workspace proof and client guidance | 01–03 | pending |
+| [04](task-04-workflow.md) | Two-workspace proof and client guidance | 01–03 | done |
 
 Implement sequentially. The first three orders share the generated interface
 and discovery tests. Each ships its own routes, client mapping and tests.
@@ -88,8 +88,8 @@ updated.
   guards, nested environment source validation, empty-legacy projection, and
   null selection-ID rejection. The external OpenAPI declares the 400 and 413
   responses those write and detail paths can return.
-- The two-workspace proof creates the profile through bearer HTTP and binds its
-  returned provider workspace slot, then verifies per-workspace provider and
-  MCP resolution with a test double. Production-launch evidence for a
-  repository-free member task remains pending; the double does not call the
-  production launch path, and no live cluster run was performed.
+- The two-workspace test creates the profile through bearer HTTP and
+  launches repository-free sessions with separate workspace keys. The
+  production launcher reaches a capturing Kubernetes backend with the
+  expected provider and MCP credentials. Revocation blocks only the affected
+  workspace. No live Kubernetes cluster was used.

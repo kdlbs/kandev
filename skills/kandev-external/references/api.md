@@ -193,6 +193,11 @@ explicit empty array for a first assignment, and the desired `definition_ids`.
 A changed snapshot returns `409 mcp_selection_conflict` without writing.
 Re-read and retry from the returned snapshot.
 
+Kubernetes blocks MCP transports by default. For a selected `streamable_http`
+server, set `"allow_streamable_http": true` in the executor profile's MCP
+policy JSON. Preserve any existing restrictions and check that the policy
+allows the server name. A saved selection alone does not enable the transport.
+
 Typed connection fields are `command`, `args`, `url`, `package_type`,
 `package_name`, `package_version`, `package_registry`,
 `package_executable`, `package_runtime_arguments`, and `package_arguments`.

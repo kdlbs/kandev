@@ -245,6 +245,11 @@ assignment. Conflicts never write. Re-read, compare, and retry. Selections
 belong to one profile in one workspace. They never change global defaults or
 another workspace.
 
+Kubernetes blocks MCP transports by default. For a selected `streamable_http`
+server, set `"allow_streamable_http": true` in the executor profile's MCP
+policy JSON. Preserve any existing restrictions and check that the policy
+allows the server name. A saved selection alone does not enable the transport.
+
 Definition responses expose display fields, enablement, execution mode,
 transport, typed connection fields, secret binding references, revisions, and
 an `unavailable` list. A secret binding is returned only when the account can

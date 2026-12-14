@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 created: 2026-12-06
 requirements:
