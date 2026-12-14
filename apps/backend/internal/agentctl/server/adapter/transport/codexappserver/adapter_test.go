@@ -111,6 +111,9 @@ func TestConversationLifecycleAndMCPOverlay(t *testing.T) {
 				if event.PromptGeneration != 42 {
 					t.Errorf("completion generation = %d, want 42", event.PromptGeneration)
 				}
+				if event.ReplyDisposition != streams.ReplyDispositionCompleted {
+					t.Errorf("completion reply disposition = %q, want completed", event.ReplyDisposition)
+				}
 			}
 		case <-deadline:
 			t.Fatal("timed out waiting for turn completion")

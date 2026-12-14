@@ -105,6 +105,7 @@ function useQuickChatState(
   useSettingsData(loadSettings);
   const panelState = useChatPanelState({
     sessionId,
+    isEphemeralSurface: true,
     onOpenFile: undefined,
     onOpenFileAtLine: undefined,
   });

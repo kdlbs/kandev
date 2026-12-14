@@ -521,6 +521,27 @@ type ConversationTurnStampWriter interface {
 	CreateTurnWithStepStampConversationReceipt(context.Context, *models.Turn) (bool, *models.ConversationMutationReceipt, error)
 }
 
+// ConversationTurnOutcomeWriter atomically completes a turn with its
+// normalized reply outcome in the same transaction as the conversation
+// receipt. It is optional so existing fakes keep their message-only path.
+type ConversationTurnOutcomeWriter interface {
+	CompleteTurnWithConversationReceiptAndOutcome(
+		context.Context,
+		string,
+		models.TurnCompletionRequest,
+	) (*models.ConversationMutationReceipt, error)
+}
+
+// TurnOutcomeWriter applies the same completion semantics without a
+// conversation receipt.
+type TurnOutcomeWriter interface {
+	CompleteTurnWithOutcome(
+		context.Context,
+		string,
+		models.TurnCompletionRequest,
+	) (models.TurnCompletionResult, error)
+}
+
 // TaskCreationAttachmentRepository reads a task's explicit ordered creation
 // attachment set. It is a narrow optional capability so unrelated repository
 // fakes do not need to implement it.

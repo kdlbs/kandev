@@ -48,8 +48,12 @@ type AgentEventPayload struct {
 	StartupFailureNPMCode      string                              `json:"startup_npm_code,omitempty"`
 	ProviderError              *streams.ProviderError              `json:"provider_error,omitempty"`
 	PromptFailureDisposition   streams.PromptFailureDisposition    `json:"prompt_failure_disposition,omitempty"`
-	CausingRunID               string                              `json:"causing_run_id,omitempty"`
-	TerminalCausingRunID       string                              `json:"terminal_causing_run_id,omitempty"`
+	// ReplyDisposition is transport-normalized terminal evidence for the
+	// completed prompt. It is set only on a successful ready event and is
+	// bound to the same prompt generation as the turn identity.
+	ReplyDisposition     streams.ReplyDisposition `json:"reply_disposition,omitempty"`
+	CausingRunID         string                   `json:"causing_run_id,omitempty"`
+	TerminalCausingRunID string                   `json:"terminal_causing_run_id,omitempty"`
 	// SessionSettingsPolicy is a host-owned snapshot of the policy used by this
 	// execution's startup. It lets delayed lifecycle callbacks retain their
 	// startup provenance after the orchestrator releases the admission attempt.
@@ -253,6 +257,7 @@ type AgentStreamEventData struct {
 	ToolStatus                  string                           `json:"tool_status,omitempty"`
 	Error                       string                           `json:"error,omitempty"`
 	PromptFailureDisposition    streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ReplyDisposition            streams.ReplyDisposition         `json:"reply_disposition,omitempty"`
 	ProviderError               *streams.ProviderError           `json:"provider_error,omitempty"`
 	SessionStatus               string                           `json:"session_status,omitempty"` // "resumed" or "new" for session_status events
 	SessionSettingsPolicy       streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
