@@ -36,12 +36,14 @@ describe("taskPRInfoFromSummary workflow approval", () => {
 describe("taskPRInfoFromSummary CI state", () => {
   it("maps activity on the same compact failure and clears it on a replacement", () => {
     const mixed = JSON.parse(
-      '{"pull_request":{"number":42,"ci_state":"failed","ci_has_active_checks":true}}',
+      '{"pull_request":{"number":42,"ci_state":"failed","ci_has_active_checks":true,"corner_has_progress":true,"corner_has_failure":true}}',
     ) as TaskStatusSummary;
+    expect(taskPRInfoFromSummary(mixed)?.cornerHasFailure).toBe(true);
     expect(taskPRInfoFromSummary(mixed)?.ciState).toBe("failed_in_progress");
     const cleared = JSON.parse(
       '{"pull_request":{"number":42,"ci_state":"failed"}}',
     ) as TaskStatusSummary;
+    expect(taskPRInfoFromSummary(cleared)?.cornerHasFailure).toBeUndefined();
     expect(taskPRInfoFromSummary(cleared)?.ciState).toBe("failed");
   });
 

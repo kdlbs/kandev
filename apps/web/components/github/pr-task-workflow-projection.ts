@@ -13,7 +13,7 @@ export {
   getCompactPRStatusAccessibleLabels,
   getCompactStaleWorkflowPRs,
   getProjectedPRRepository,
-  getTaskPRIconCornerHasProgress,
+  getTaskPRIconCorner,
 } from "./pr-task-pr-compact";
 
 export type PRTaskStatusSummaryData = ReturnType<typeof derivePRTaskStatusSummary>;

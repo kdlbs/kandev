@@ -5,6 +5,7 @@ import { StateProvider } from "@/components/state-provider";
 import { PRTaskIcon } from "./pr-task-icon";
 import type { TaskPRInfo } from "./pr-task-automation";
 
+const REPOSITORY = "acme/widget";
 const listTaskPRsMock = vi.hoisted(() => vi.fn());
 const getTaskCIAutomationOptionsMock = vi.hoisted(() => vi.fn());
 const responsiveMock = vi.hoisted(() => ({ isFinePointer: true }));
@@ -34,7 +35,7 @@ const compactCIInfo = {
   state: "open",
   ciState: "in_progress",
   ciPRNumber: 42,
-  ciRepository: "acme/widget",
+  ciRepository: REPOSITORY,
 } as TaskPRInfo;
 
 function renderCompactCI(info: TaskPRInfo = compactCIInfo) {
@@ -98,15 +99,35 @@ describe("PRTaskIcon compact CI disclosure without full records", () => {
 });
 
 describe("PRTaskIcon compact combined corner", () => {
+  it.each([
+    [REPOSITORY, undefined, "text-red-500"],
+    ["acme/other", undefined, "text-[#D97706]"],
+    ["acme/other", true, "text-red-500"],
+  ] as const)(
+    "colors the active conflict on %s using its own evidence (%s)",
+    (repository, failure, color) => {
+      renderCompactCI({
+        ...compactCIInfo,
+        ciState: "failed_in_progress",
+        hasMergeConflicts: true,
+        mergeConflictPRNumber: 42,
+        mergeConflictRepository: repository,
+        cornerHasProgress: true,
+        cornerHasFailure: failure,
+      });
+      expect(screen.getByTestId("pr-ci-progress-ring").className).toContain(color);
+    },
+  );
+
   const compactApproval = {
     number: 42,
     state: "open",
     ciState: "approval_required",
     ciPRNumber: 42,
-    ciRepository: "acme/widget",
+    ciRepository: REPOSITORY,
     workflowApprovalRequired: true,
     workflowApprovalPRNumber: 42,
-    workflowApprovalRepository: "acme/widget",
+    workflowApprovalRepository: REPOSITORY,
     cornerHasProgress: true,
   } as TaskPRInfo;
 
