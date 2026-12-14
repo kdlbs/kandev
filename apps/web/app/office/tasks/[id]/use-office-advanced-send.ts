@@ -25,13 +25,17 @@ type Args = {
   t: ReturnType<typeof useTranslation>["t"];
 };
 
-function hasUnsupportedPayload(payload: SubmitPayload): boolean {
+function hasUnsupportedCommentRefs(payload: SubmitPayload): boolean {
+  return (
+    (payload.planCommentRefs?.length ?? 0) > 0 || (payload.previewFeedbackRefs?.length ?? 0) > 0
+  );
+}
+
+function needsGenericDelivery(payload: SubmitPayload): boolean {
   return (
     (payload.attachments?.length ?? 0) > 0 ||
     (payload.inlineMentions?.length ?? 0) > 0 ||
-    (payload.entityReferences?.length ?? 0) > 0 ||
-    (payload.planCommentRefs?.length ?? 0) > 0 ||
-    (payload.previewFeedbackRefs?.length ?? 0) > 0
+    (payload.entityReferences?.length ?? 0) > 0
   );
 }
 
@@ -90,9 +94,14 @@ export function useOfficeAdvancedSend({
     async (payload: SubmitPayload) => {
       const body = payload.message.trim();
       if (!body) return false;
-      if (hasUnsupportedPayload(payload)) {
+      if (hasUnsupportedCommentRefs(payload)) {
         toast.error(t("office:advancedUnsupportedPayload"));
         return false;
+      }
+      if (needsGenericDelivery(payload)) {
+        // The comment pipeline cannot carry attachments or inline references.
+        // Let the generic session composer deliver them unchanged.
+        return "fallback";
       }
       if (!assigneeAgentProfileId) {
         toast.error(t("office:advancedNoEligibleAssignee"));

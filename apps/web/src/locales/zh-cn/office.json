@@ -1065,6 +1065,6 @@
   "viewRun": "查看运行",
   "toRecipient": "发送给 {{name}}",
   "addInstructionFile": "添加指令文件",
-  "advancedUnsupportedPayload": "高级模式暂时无法发送附件和文件引用。已保留你的草稿。",
+  "advancedUnsupportedPayload": "计划和预览评论暂时无法从高级模式发送。已保留你的草稿。",
   "taskActivityEmpty": "代理处理任务后会显示任务活动。"
 }

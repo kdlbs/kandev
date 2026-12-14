@@ -10,7 +10,7 @@ import {
 } from "./composer-attachment-scope-helpers";
 
 test.describe("task chat attachment workspace scope", () => {
-  test("uploads a pasted image to an Office task workspace from a cold task route", async ({
+  test("uploads a pasted image to an Office task workspace from a cold advanced route", async ({
     testPage,
     prCapture,
     apiClient,

@@ -1065,6 +1065,6 @@
   "viewRun": "실행 보기",
   "toRecipient": "{{name}}에게",
   "addInstructionFile": "지침 파일 추가",
-  "advancedUnsupportedPayload": "아직 고급 모드에서 첨부 파일과 파일 참조를 보낼 수 없습니다. 초안이 유지되었습니다.",
+  "advancedUnsupportedPayload": "계획 및 미리보기 댓글은 아직 고급 모드에서 보낼 수 없습니다. 초안은 유지되었습니다.",
   "taskActivityEmpty": "에이전트가 작업을 수행하면 작업 활동이 표시됩니다."
 }

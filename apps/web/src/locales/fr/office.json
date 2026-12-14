@@ -1086,6 +1086,6 @@
   "viewRun": "Voir l’exécution",
   "toRecipient": "À {{name}}",
   "addInstructionFile": "Ajouter un fichier d’instructions",
-  "advancedUnsupportedPayload": "Les pièces jointes et références de fichiers ne peuvent pas encore être envoyées depuis le mode avancé. Votre brouillon a été conservé.",
+  "advancedUnsupportedPayload": "Les commentaires de plan et d’aperçu ne peuvent pas encore être envoyés depuis le mode avancé. Votre brouillon a été conservé.",
   "taskActivityEmpty": "L'activité des tâches apparaît lorsque l'agent travaille sur une tâche."
 }

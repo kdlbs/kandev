@@ -53,6 +53,18 @@ describe("useOfficeAdvancedSend", () => {
     expect(createCommentMock.mock.calls[1][1].client_submission_id).toBe(firstID);
   });
 
+  it("falls back to generic delivery for attachments", async () => {
+    const hook = renderSend();
+    await act(async () => {
+      const submitted = await hook.result.current({
+        message: "hello",
+        attachments: [{ name: "office-pasted.png" }],
+      });
+      expect(submitted).toBe("fallback");
+    });
+    expect(createCommentMock).not.toHaveBeenCalled();
+  });
+
   it("rejects plan and preview references before sending", async () => {
     const hook = renderSend();
     await act(async () => {

@@ -1065,6 +1065,6 @@
   "viewRun": "查看執行",
   "toRecipient": "傳送給 {{name}}",
   "addInstructionFile": "新增指令檔案",
-  "advancedUnsupportedPayload": "進階模式暫時無法傳送附件和檔案參照。已保留你的草稿。",
+  "advancedUnsupportedPayload": "計劃和預覽評論暫時無法從進階模式傳送。已保留你的草稿。",
   "taskActivityEmpty": "代理處理任務後會顯示任務活動。"
 }

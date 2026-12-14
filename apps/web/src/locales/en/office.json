@@ -1065,6 +1065,6 @@
   "viewRun": "View run",
   "toRecipient": "To {{name}}",
   "addInstructionFile": "Add instruction file",
-  "advancedUnsupportedPayload": "Attachments and file references cannot be sent from Advanced yet. Your draft was kept.",
+  "advancedUnsupportedPayload": "Plan and preview comments cannot be sent from Advanced yet. Your draft was kept.",
   "taskActivityEmpty": "Task activity appears after the agent works on a task."
 }

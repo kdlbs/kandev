@@ -1065,6 +1065,6 @@
   "viewRun": "Vĩēŵ ŕũń",
   "toRecipient": "Ţō {{name}}",
   "addInstructionFile": "Àďď ĩńśţŕũćţĩōń ƒĩĺē",
-  "advancedUnsupportedPayload": "Àţţàćĥḿēńţś àńď ƒĩĺē ŕēƒēŕēńćēś ćàńńōţ ƀē śēńţ ƒŕōḿ Àďvàńćēď ŷēţ. Ŷōũŕ ďŕàƒţ ŵàś ķēƥţ.",
+  "advancedUnsupportedPayload": "Plãn and preview comments cannot be sent from Advanced yet. Your draft was kept.",
   "taskActivityEmpty": "Ţàśķ àćţĩvĩţŷ àƥƥēàŕś àƒţēŕ ţĥē àĝēńţ ŵōŕķś ōń à ţàśķ."
 }

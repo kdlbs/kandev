@@ -53,10 +53,7 @@ export async function openOfficeTaskChat(page: Page, taskId: string) {
       return originalFetch(input, init);
     };
   });
-  // Advanced comments intentionally reject attachments until the Office
-  // comment pipeline carries them. Attachment behavior belongs to the
-  // generic session composer, so exercise the simple route here.
-  await page.goto(`/office/tasks/${taskId}?mode=simple`);
+  await page.goto(`/office/tasks/${taskId}?mode=advanced`);
   const chat = page.getByTestId("session-chat");
   await expect(chat).toBeVisible({ timeout: 30_000 });
   const editor = chat.getByTestId("chat-input-editor-shell").locator(".tiptap.ProseMirror");

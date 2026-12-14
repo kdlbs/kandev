@@ -1065,6 +1065,6 @@
   "viewRun": "Ver execução",
   "toRecipient": "Para {{name}}",
   "addInstructionFile": "Adicionar ficheiro de instruções",
-  "advancedUnsupportedPayload": "Anexos e referências de ficheiros ainda não podem ser enviados a partir do modo avançado. O seu rascunho foi mantido.",
+  "advancedUnsupportedPayload": "Comentários de plano e pré-visualização ainda não podem ser enviados do modo avançado. O seu rascunho foi mantido.",
   "taskActivityEmpty": "A atividade de tarefas aparece quando o agente trabalha numa tarefa."
 }
