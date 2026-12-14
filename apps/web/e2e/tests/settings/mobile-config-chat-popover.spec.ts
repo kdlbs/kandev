@@ -18,6 +18,8 @@ async function attachPng(page: Page, attach: Locator, name: string) {
   });
 }
 
+let initialConfigAgentProfileId: string | null | undefined;
+
 test.describe("Mobile config chat popover", () => {
   test.beforeEach(async ({ apiClient, seedData }) => {
     const response = await apiClient.rawRequest(
@@ -33,9 +35,23 @@ test.describe("Mobile config chat popover", () => {
       );
       expect(deleted.ok).toBe(true);
     }
+    const { workspaces } = await apiClient.listWorkspaces();
+    initialConfigAgentProfileId = workspaces.find(
+      (workspace) => workspace.id === seedData.workspaceId,
+    )?.default_config_agent_profile_id;
     await apiClient.updateWorkspace(seedData.workspaceId, {
       default_config_agent_profile_id: seedData.agentProfileId,
     });
+  });
+
+  test.afterEach(async ({ apiClient, seedData }) => {
+    if (initialConfigAgentProfileId === undefined) return;
+    const response = await apiClient.rawRequest(
+      "PATCH",
+      `/api/v1/workspaces/${seedData.workspaceId}`,
+      { default_config_agent_profile_id: initialConfigAgentProfileId },
+    );
+    expect(response.ok).toBe(true);
   });
 
   test("attaches, previews, removes, reselects and sends from a phone configuration chat", async ({
@@ -43,7 +59,6 @@ test.describe("Mobile config chat popover", () => {
     apiClient,
   }) => {
     test.setTimeout(120_000);
-    await testPage.setViewportSize({ width: 390, height: 667 });
     const popover = await openConfigChatFromSettings(testPage);
     const { sessionId } = await startConfigChat(popover, "/e2e:simple-message");
     await expect(
@@ -60,7 +75,8 @@ test.describe("Mobile config chat popover", () => {
     await expect(popover.getByText(/Image \(/)).toBeVisible({ timeout: 10_000 });
     await waitForReadyDraftAttachment(testPage, sessionId, "mobile-config-first.png");
     await testPage.keyboard.press("Escape");
-    const remove = popover.getByTestId("context-chip-remove").first();
+    const remove = popover.getByTestId("context-chip-remove");
+    await expect(remove).toHaveCount(1);
     await expectTouchTarget(remove);
     await remove.tap();
     await expect(popover.getByText(/Image \(/)).toHaveCount(0);

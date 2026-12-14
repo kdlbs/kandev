@@ -30,6 +30,7 @@ export async function startConfigChat(dialog: Locator, prompt: string): Promise<
         response.request().method() === "POST" &&
         /\/api\/v1\/workspaces\/[^/]+\/config-chat$/.test(new URL(response.url()).pathname) &&
         response.ok(),
+      { timeout: 15_000 },
     );
   const setup = dialog.getByTestId("config-chat-setup");
   await expect(setup).toBeVisible({ timeout: 10_000 });
@@ -37,9 +38,10 @@ export async function startConfigChat(dialog: Locator, prompt: string): Promise<
   const input = setup.getByPlaceholder("Ask anything about your configuration...");
   await input.fill(prompt);
   await setup.getByRole("button", { name: "Start configuration chat" }).click();
+  const response = await started;
   await expect(setup).not.toBeVisible({ timeout: 15_000 });
   await expect(dialog.getByTestId("chat-input-editor")).toBeVisible({ timeout: 15_000 });
-  const body = (await (await started).json()) as { session_id?: string; task_id?: string };
+  const body = (await response.json()) as { session_id?: string; task_id?: string };
   if (!body.session_id || !body.task_id) {
     throw new Error("config chat start response omitted the session identity");
   }

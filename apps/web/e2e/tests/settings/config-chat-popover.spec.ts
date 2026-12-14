@@ -60,7 +60,18 @@ async function sendMessage(dialog: Locator, text: string) {
   await editor.press(`${modifier}+Enter`);
 }
 
+let initialConfigAgentProfileId: string | null | undefined;
+
 test.describe("Configuration Chat", () => {
+  test.afterEach(async ({ apiClient, seedData }) => {
+    if (initialConfigAgentProfileId === undefined) return;
+    const response = await apiClient.rawRequest(
+      "PATCH",
+      `/api/v1/workspaces/${seedData.workspaceId}`,
+      { default_config_agent_profile_id: initialConfigAgentProfileId },
+    );
+    expect(response.ok).toBe(true);
+  });
   test.afterEach(async ({ backend }, testInfo) => {
     if (testInfo.status === testInfo.expectedStatus) return;
     await testInfo.attach("config-chat-backend.log", {
@@ -84,6 +95,10 @@ test.describe("Configuration Chat", () => {
       );
       expect(deleted.ok).toBe(true);
     }
+    const { workspaces } = await apiClient.listWorkspaces();
+    initialConfigAgentProfileId = workspaces.find(
+      (workspace) => workspace.id === seedData.workspaceId,
+    )?.default_config_agent_profile_id;
     await apiClient.updateWorkspace(seedData.workspaceId, {
       default_config_agent_profile_id: seedData.agentProfileId,
     });

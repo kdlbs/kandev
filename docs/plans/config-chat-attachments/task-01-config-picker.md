@@ -78,6 +78,7 @@ at least 44px. Icon labels and spacing are illustrative.
 Run from the repository root. Run the Chromium case first to establish failure.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 cd apps/web
 pnpm e2e:run --host --shards 1 --project chromium tests/settings/config-chat-popover.spec.ts
 pnpm e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-config-chat-popover.spec.ts
