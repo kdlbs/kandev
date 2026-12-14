@@ -30,10 +30,18 @@ Verify all 43 original identities plus subsequent merges against the refreshed s
 
 ## Verification
 
+Simulate the squash locally because fragment ownership depends on the final
+PR suffix. Use git-cliff 2.13.1 on PATH. The offline check used a wrapper
+that passes `--offline` to git-cliff and skips live contributor lookups.
+
 ```bash
 node --test scripts/release/pr-changelog.test.mjs
 python3 .github/scripts/release-workflow-contract_test.py
-node scripts/release/pr-changelog.mjs compose v0.109.0 v0.108.0 HEAD > /tmp/kandev-stable-preview.md
+source_sha=$(git commit-tree "$(git rev-parse 645158bf13cb^{tree})" -p 0e1d832901d5 -m 'feat(release): pair curated highlights with a complete categorized PR list (#5887)')
+node scripts/release/pr-changelog.mjs compose v0.109.0 v0.108.0 "$source_sha" > /tmp/kandev-stable-preview.md
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched
@@ -58,4 +66,8 @@ Sequential delivery.
 
 ## Results
 
-The offline git-cliff 2.13.1 preview recovered 11 selected notes. Fixture tests verified source binding, conflicts, duplicates, reverts and later releases.
+- `node --test scripts/release/pr-changelog.test.mjs` passed all 7 cases, including source binding, conflicts, duplicates, reverts and later releases.
+- `python3 .github/scripts/release-workflow-contract_test.py` passed all 94 cases.
+- The `git commit-tree` and `node scripts/release/pr-changelog.mjs compose` commands above passed for the simulated squash. The preview contained 11 recovered highlights plus the new note for PR 5887 and indexed all 44 PRs. No tag was created.
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed without whitespace errors.

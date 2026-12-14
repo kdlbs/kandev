@@ -31,6 +31,9 @@ Verify optional notes, PR ownership and immutable entries in the validator. Revi
 
 ```bash
 node --test scripts/release/pr-changelog-validation.test.mjs
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched
@@ -55,4 +58,8 @@ Sequential delivery.
 
 ## Results
 
-The agent guidance distinguishes routine and standout changes. The validation fixture covers optional notes, wrong PR ownership and immutable entries. Read-only behavior is guidance and was not exercised on a live fork.
+- `node --test scripts/release/pr-changelog-validation.test.mjs` passed all 12 cases.
+- The [highlight recipe](../../../.agents/skills/pr/references/release-highlights.md) passed on PR 5887 with both input variables initially unset. It fetched the exact base and validated the committed note.
+- Live fork write restrictions were not exercised. The read-only path remains documented guidance.
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed without whitespace errors.

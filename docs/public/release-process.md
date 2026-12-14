@@ -211,7 +211,11 @@ GitHub can add platform signing warnings above that section.
 For the first Stable release after v0.108.0, review the additional curated
 entries in `scripts/release/notes/v0.108.0.json`. Each entry must match its
 original merge SHA and PR number. Update the selection through a reviewed
-PR if needed. Run a normal Stable bump. The **backfill_tag** option reuses an
+PR if needed. Before the first normal Stable bump, verify that the production
+deployment of [kandev.ai](https://kandev.ai/changelog) includes
+[the reader for highlights and expandable PR categories](https://github.com/kdlbs/landing/pull/199).
+Check the deployed revision against the merge commit or a descendant. The
+older reader truncates the lists. The **backfill_tag** option reuses an
 existing tag and skips changelog generation.
 
 A malformed fragment stops generation and identifies the commit and PR.

@@ -62,6 +62,10 @@ All categories start closed. Every entry links to its PR. Omit Highlights when e
 ```bash
 node --test scripts/release/pr-changelog.test.mjs scripts/release/pr-changelog-consumers.test.mjs
 python3 .github/scripts/notify-release-contributors_test.py
+node --test plugin-registry/plugin-changelog.test.mjs
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched
@@ -86,4 +90,8 @@ Sequential delivery.
 
 ## Results
 
-Signed fixture, app generator, notification, and plugin checks passed. The preview grouped 43 distinct PRs across five categories including the maintenance change.
+- `node --test scripts/release/pr-changelog.test.mjs scripts/release/pr-changelog-consumers.test.mjs` passed all 8 cases including the signed fixture and app generators.
+- `python3 .github/scripts/notify-release-contributors_test.py` passed all 24 cases.
+- `node --test plugin-registry/plugin-changelog.test.mjs` passed the plugin compatibility case.
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed without whitespace errors.

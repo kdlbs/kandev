@@ -19,9 +19,19 @@ Every merged PR is indexed automatically. No skip file is needed.
    `media` needs a supported URL and descriptive alt text. Follow
    `scripts/release/pr-changelog.schema.json`. Preserve existing author edits
    and media. Never guess a number or add entries for other PRs.
-3. Commit with the normal hooks, then run
-   `node scripts/release/pr-changelog.mjs validate "$PR_NUMBER" "$BASE_SHA" HEAD`
-   against the fetched PR base. Correct failures and validate again. Push
-   normally and verify the remote PR head before handoff or enabling merge.
-   If the head moved, reconcile first. Report missing write access and the
-   proposed text instead of silently omitting a wanted highlight.
+3. Commit with the normal hooks. From the PR branch, fetch the exact base
+   commit and validate the entry before pushing. If GitHub CLI cannot infer
+   the PR from a fork, pass its verified URL to `gh pr view`.
+
+   ```bash
+   set -e
+   PR_NUMBER=$(gh pr view --json number,url --jq 'select(.url | startswith("https://github.com/kdlbs/kandev/pull/")) | .number')
+   test -n "$PR_NUMBER"
+   BASE_SHA=$(gh api "repos/kdlbs/kandev/pulls/$PR_NUMBER" --jq .base.sha)
+   git fetch --no-tags https://github.com/kdlbs/kandev.git "$BASE_SHA"
+   node scripts/release/pr-changelog.mjs validate "$PR_NUMBER" "$BASE_SHA" HEAD
+   ```
+
+   Correct failures and validate again. Push normally and verify the remote
+   PR head before handoff or enabling merge. If the head moved, reconcile
+   first. Report missing write access and the proposed text if blocked.
