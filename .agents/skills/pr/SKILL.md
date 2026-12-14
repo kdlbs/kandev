@@ -133,6 +133,8 @@ explicitly requests task tracking.
    Verify it is open and its head/base match the intended branch and target
    before reporting the URL.
 
+   For every new or existing Kandev PR, [evaluate release highlights](references/release-highlights.md) and commit a note for standout changes before handoff.
+
 6. **If ready (not draft):** For GitHub, do not begin `/pr-fixup` until any
 required screenshot embedding in step 7 is complete.
 

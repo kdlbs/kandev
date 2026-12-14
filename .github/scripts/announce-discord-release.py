@@ -116,7 +116,16 @@ def tagged_notes(changelog: str, tag: str) -> tuple[str, str] | None:
         markers = re.findall(r'^<!-- kandev-commits:([A-Za-z0-9+/=]*) -->$', section, re.M)
         if len(markers) != 1:
             raise AnnouncementError('The selected release tag has no valid commit notes.')
-        return section, base64.b64decode(markers[0], validate=True).decode('utf-8')
+        commits = base64.b64decode(markers[0], validate=True).decode('utf-8')
+        if '<!-- kandev-prs:' in section:
+            indexes = re.findall(r'^<!-- kandev-prs:v1:([A-Za-z0-9+/=]+) -->$', section, re.M)
+            if len(indexes) != 1:
+                raise AnnouncementError('The selected release tag has no valid PR index.')
+            commits = base64.b64decode(indexes[0], validate=True).decode('utf-8')
+            if not commits.startswith('### '):
+                raise AnnouncementError('Invalid PR index.')
+            commits = content.COMPOSED_MARKER + "\n" + commits
+        return section, commits
     return None
 
 
