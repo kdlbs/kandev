@@ -40,6 +40,7 @@ beforeEach(() => {
 function wrapper({ children }: { children: ReactNode }) {
   const initialState = {
     workspaces: { activeId: WORKSPACE_ID },
+    connection: { status: "connected" },
   } as unknown as Partial<AppState>;
   return createElement(StateProvider, { initialState, children });
 }
@@ -415,8 +416,8 @@ describe("PR files hook sharing", () => {
     const state = {
       workspaces: { activeId: WORKSPACE_ID },
       tasks: { activeTaskId: "task-1" },
-      taskPRs: { byTaskId: { "task-1": [taskPR] } },
       connection: { status: "connected" },
+      taskPRs: { byTaskId: { "task-1": [taskPR] } },
     } as unknown as Partial<AppState>;
     const integrationWrapper = ({ children }: { children: ReactNode }) =>
       createElement(StateProvider, { initialState: state, children });

@@ -97,8 +97,10 @@ worktree.
 
 The diff remains required: a failed or unsuccessful diff cancels and joins the
 status read without writing a snapshot. On success, status metadata is attached
-only when it is successful, ready, and compatible with the pinned diff's base,
-head and repository evidence. Tests cover overlap, diff failure, status
+only when it is successful, ready, and compatible with the pinned diff's head
+and repository evidence. A live merge-base can differ from the stored archive
+base after a rebase or base-branch merge; that is not a checkout change and no
+longer discards valid status. Tests cover overlap, diff failure, status
 failure, incompatible evidence, cancellation, a gated replacement with identical
 commits but distinct dirty files, shared-environment session separation, and
 the no-pin diff-only fallback.

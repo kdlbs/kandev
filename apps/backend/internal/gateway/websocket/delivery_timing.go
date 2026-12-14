@@ -172,8 +172,8 @@ func (r *deliveryTimingRecorder) record(sample deliveryTimingSample) {
 	if !r.enabled.Load() {
 		return
 	}
-	sample.At = time.Since(r.epoch)
 	r.mu.Lock()
+	sample.At = time.Since(r.epoch)
 	r.samples[r.next] = sample
 	r.next = (r.next + 1) % len(r.samples)
 	if r.count < len(r.samples) {

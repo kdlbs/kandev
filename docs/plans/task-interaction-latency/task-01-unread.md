@@ -94,7 +94,8 @@ Correctness: `TestListSessionUnreadStateProbeMatchesFullScan` compares the new
 rank map with an independent full-row scan over qualifying heads, 65 consecutive
 metadata exclusions (actions), hidden types, a deleted cursor, a caught-up
 session, a hidden-only session, an own-prompt session, an empty session, a
-missing session and same-microsecond ID ties. The existing contract, chunked
+missing session and same-microsecond ID ties, including a rejected newest
+candidate that forces the paged fallback to resume by ID. The existing contract, chunked
 tail, live ordering and `MarkReadRejects` tests still pass. No ordering,
 membership or badge changes were observed.
 

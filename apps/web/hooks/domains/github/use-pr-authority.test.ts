@@ -131,12 +131,11 @@ describe("PR file authority in the active-task hook", () => {
     });
     await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(1));
 
-    act(() => {
-      store.getState().setConnectionStatus("disconnected");
-      store.getState().setConnectionStatus("connected");
-    });
+    act(() => store.getState().setConnectionStatus("connecting"));
+    expect(requestMock.mock.calls.length).toBe(1);
 
-    await waitFor(() => expect(requestMock.mock.calls.length).toBeGreaterThanOrEqual(2));
+    act(() => store.getState().setConnectionStatus("connected"));
+    await waitFor(() => expect(requestMock.mock.calls.length).toBe(2));
     await waitFor(() =>
       expect(Object.values(result.current.filesByPRKey)[0]?.[0]?.filename).toBe("first.ts"),
     );
@@ -184,12 +183,11 @@ describe("PR file authority in usePRDiff", () => {
     });
     await waitFor(() => expect(result.current.files[0]?.filename).toBe("recovered.ts"));
 
-    act(() => {
-      store.getState().setConnectionStatus("disconnected");
-      store.getState().setConnectionStatus("connected");
-    });
+    act(() => store.getState().setConnectionStatus("connecting"));
+    expect(requestMock.mock.calls.length).toBe(1);
 
-    await waitFor(() => expect(requestMock.mock.calls.length).toBeGreaterThanOrEqual(2));
+    act(() => store.getState().setConnectionStatus("connected"));
+    await waitFor(() => expect(requestMock.mock.calls.length).toBe(2));
     await waitFor(() => expect(result.current.files[0]?.filename).toBe("recovered.ts"));
   });
 });

@@ -103,7 +103,8 @@ publication checks, completion and invalidation:
   connection generation incremented on every transport transition. Account or
   workspace changes clear the previous account's files before the new request
   settles, including when it is denied. An unchanged revision refetches after a
-  disconnect/reconnect.
+  disconnect/reconnect, but replacement reads wait until the socket is
+  connected instead of queueing copies while reconnecting.
 - `usePRDiff` includes that scope in its view identity, so old patches are not
   rendered while a new authority is loading. The active-task hook stores the
   scope with its cache and clears it on authority change.

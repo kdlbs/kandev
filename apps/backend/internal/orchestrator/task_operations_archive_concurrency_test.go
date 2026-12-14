@@ -134,11 +134,6 @@ func TestCaptureArchiveDiffRejectsIncompatibleStatusEvidence(t *testing.T) {
 		status *client.GitStatusResult
 	}{
 		{
-			name:   "base commit",
-			diff:   &client.CumulativeDiffResult{Success: true, BaseCommit: "base", HeadCommit: "head"},
-			status: readyArchiveStatus("other-base", "head", "feature"),
-		},
-		{
 			name:   "head commit",
 			diff:   &client.CumulativeDiffResult{Success: true, BaseCommit: "base", HeadCommit: "head"},
 			status: readyArchiveStatus("base", "other-head", "feature"),
@@ -218,6 +213,39 @@ func TestCaptureArchiveDiffSkipsStatusWithoutPinnedIdentity(t *testing.T) {
 	require.Equal(t, "head", rows[0].HeadCommit)
 	require.Empty(t, rows[0].Branch)
 	require.Empty(t, rows[0].Metadata)
+}
+
+// @covers AC-TASKS-INTERACTION-LATENCY-004.1 AC-TASKS-INTERACTION-LATENCY-004.2
+func TestCaptureArchiveDiffAcceptsLiveMergeBaseMismatch(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSharedGitSnapshotEnvironment(
+		t, repo, "task-archive-merge-base", "env-archive-merge-base", "session-archive-merge-base",
+	)
+	agent := &mockAgentManager{
+		pinArchiveGitObservation: true,
+		getCumulativeDiffFunc: func(context.Context, string, string) (*client.CumulativeDiffResult, error) {
+			return &client.CumulativeDiffResult{
+				Success: true, BaseCommit: "stored-base", HeadCommit: "same-head",
+				Files: map[string]interface{}{"main.go": map[string]interface{}{"status": "modified"}},
+			}, nil
+		},
+		getGitStatusFreshFunc: func(context.Context, string) (*client.GitStatusResult, error) {
+			status := readyArchiveStatus("live-merge-base", "same-head", "feature")
+			status.RepositoryName = "repo"
+			status.Modified = []string{"main.go"}
+			return status, nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agent)
+	svc.captureArchiveDiff(ctx, "session-archive-merge-base", "stored-base")
+
+	rows, err := repo.GetGitSnapshotsBySession(ctx, "session-archive-merge-base", 0)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "stored-base", rows[0].BaseCommit)
+	require.Equal(t, "feature", rows[0].Branch)
+	require.Equal(t, []interface{}{"main.go"}, rows[0].Metadata["modified"])
 }
 
 // @covers AC-TASKS-INTERACTION-LATENCY-004.1 AC-TASKS-INTERACTION-LATENCY-004.2

@@ -532,3 +532,26 @@ func TestTaskDeliveryTimingWithheldPongTimesOut(t *testing.T) {
 		t.Fatalf("withheld pong close = %+v, want timeout", deliverySamples(deliveryStageClose, ""))
 	}
 }
+
+func TestTaskDeliveryTimingResetDuringRecording(t *testing.T) {
+	setDeliveryTimingEnabledForTest(true)
+	t.Cleanup(func() { setDeliveryTimingEnabledForTest(false) })
+
+	var wg sync.WaitGroup
+	for worker := 0; worker < 4; worker++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for iteration := 0; iteration < 200; iteration++ {
+				deliveryTiming.record(deliveryTimingSample{Stage: deliveryStageWrite, Lane: deliveryLaneControl})
+			}
+		}()
+	}
+	for iteration := 0; iteration < 50; iteration++ {
+		deliveryTiming.reset()
+	}
+	wg.Wait()
+	if samples := snapshotDeliveryTimingForTest(); len(samples) > deliveryTimingCapacity {
+		t.Fatalf("ring retained %d samples", len(samples))
+	}
+}

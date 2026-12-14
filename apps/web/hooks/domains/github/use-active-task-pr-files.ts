@@ -111,6 +111,7 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
   const flightScope = useAppStore((s) => prFilesFlightScope(s));
+  const connected = useAppStore((s) => s.connection.status === "connected");
   const client = useWebSocketClient();
   const taskPRs = useAppStore((s) => {
     const taskId = s.tasks.activeTaskId;
@@ -165,6 +166,7 @@ export function useActiveTaskPRsWithFiles(scopedPRs?: TaskPR[]): {
     fetchedRef,
     scopeRef,
     setFileCache,
+    connected,
   });
 
   const filesByPRKey = useProjectedPRFiles(
@@ -205,6 +207,7 @@ type PRFileFetchOptions = {
   fetchedRef: { current: Set<string> };
   scopeRef: { current: RequestScope };
   setFileCache: (updater: (previous: ScopedPRFiles) => ScopedPRFiles) => void;
+  connected: boolean;
 };
 
 function usePRFileFetch({
@@ -217,9 +220,10 @@ function usePRFileFetch({
   fetchedRef,
   scopeRef,
   setFileCache,
+  connected,
 }: PRFileFetchOptions) {
   useEffect(() => {
-    if (!client || !workspaceId) return;
+    if (!client || !workspaceId || !connected) return;
     for (const pr of prs) {
       const key = fetchKey(pr);
       const trackingKey = prTrackingKey(flightScope, workspaceId, taskId, key);
@@ -253,6 +257,7 @@ function usePRFileFetch({
     // effect re-runs.
   }, [
     client,
+    connected,
     fetchedRef,
     flightScope,
     inFlightRef,

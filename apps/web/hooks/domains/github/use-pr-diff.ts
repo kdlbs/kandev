@@ -127,6 +127,7 @@ export function usePRDiff(
 ) {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const flightScope = useAppStore((s) => prFilesFlightScope(s));
+  const connected = useAppStore((s) => s.connection.status === "connected");
   const [state, setState] = useState<KeyedPRDiffState>(INITIAL_STATE);
   const hasParams = !!workspaceId && !!owner && !!repo && !!prNumber;
   const identityKey = hasParams
@@ -142,7 +143,7 @@ export function usePRDiff(
   latestScopeRef.current = flightScope;
 
   const refresh = useCallback(() => {
-    if (!workspaceId || !owner || !repo || !prNumber) return;
+    if (!connected || !workspaceId || !owner || !repo || !prNumber) return;
     const requestId = ++requestIdRef.current;
     manualRefreshRef.current += 1;
     void fetchPRFiles(
@@ -162,13 +163,17 @@ export function usePRDiff(
       },
       latestScopeRef.current,
     );
-  }, [host, workspaceId, owner, repo, prNumber, identityKey]);
+  }, [connected, host, workspaceId, owner, repo, prNumber, identityKey]);
 
   useEffect(() => {
     if (requestKey === requestKeyRef.current) return;
     requestKeyRef.current = requestKey;
     if (!workspaceId || !owner || !repo || !prNumber) {
       requestIdRef.current++; // invalidate in-flight responses
+      return;
+    }
+    if (!connected) {
+      requestIdRef.current++; // clear publication rights before reconnecting
       return;
     }
     const requestId = ++requestIdRef.current;
@@ -188,7 +193,18 @@ export function usePRDiff(
       },
       flightScope,
     );
-  }, [workspaceId, owner, repo, prNumber, identityKey, requestKey, refreshKey, host, flightScope]);
+  }, [
+    workspaceId,
+    owner,
+    repo,
+    prNumber,
+    identityKey,
+    requestKey,
+    refreshKey,
+    host,
+    flightScope,
+    connected,
+  ]);
 
   return { ...resolvePRDiffView(state, identityKey), refresh };
 }

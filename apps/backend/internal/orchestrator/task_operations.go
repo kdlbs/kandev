@@ -7123,8 +7123,11 @@ func archiveStatusCompatibleWithDiff(
 	if diff == nil || status == nil {
 		return false
 	}
-	if !archiveCommitEvidenceCompatible(diff.BaseCommit, status.BaseCommit) ||
-		!archiveCommitEvidenceCompatible(diff.HeadCommit, status.HeadCommit) {
+	// The pinned observation guarantees one checkout, but the diff anchors to
+	// the stored BaseCommitSHA while status reports a live merge base. A rebase
+	// or base-branch merge can legitimately change the latter without changing
+	// the checkout, so only head and repository evidence identify the snapshot.
+	if !archiveCommitEvidenceCompatible(diff.HeadCommit, status.HeadCommit) {
 		return false
 	}
 	names := archiveDiffRepositoryNames(diff.Files)

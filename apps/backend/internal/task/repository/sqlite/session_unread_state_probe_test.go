@@ -139,21 +139,24 @@ func seedUnreadProbeShapes(t *testing.T, repo *Repository, db *sqlx.DB) []string
 
 	// Same microsecond: ids decide the order, not raw nanoseconds.
 	base := time.Date(2026, 10, 3, 10, 0, 0, 123456100, time.UTC)
-	insertMicro := func(id string, at time.Time, authorType, messageType string) {
+	insertMicro := func(id string, authorType, messageType, metadata string, at time.Time) {
 		if _, err := db.Exec(db.Rebind(`
 			INSERT INTO task_session_messages
 				(id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at)
-			VALUES (?, 's-probe-micro-tie', 'task-unread-probe', 'turn-s-probe-micro-tie', ?, '', 'tie', 0, ?, '{}', ?)
-		`), id, authorType, messageType, at); err != nil {
+			VALUES (?, 's-probe-micro-tie', 'task-unread-probe', 'turn-s-probe-micro-tie', ?, '', 'tie', 0, ?, ?, ?)
+		`), id, authorType, messageType, metadata, at); err != nil {
 			t.Fatalf("insert micro row %s: %v", id, err)
 		}
 	}
-	insertMicro("tie-read", base, "agent", "message")
-	if err := repo.UpdateTaskSessionLastReadMessageID(context.Background(), "s-probe-micro-tie", "tie-read"); err != nil {
+	insertMicro("tie-0", "agent", "message", "{}", base)
+	if err := repo.UpdateTaskSessionLastReadMessageID(context.Background(), "s-probe-micro-tie", "tie-0"); err != nil {
 		t.Fatalf("mark micro cursor: %v", err)
 	}
-	insertMicro("tie-a", base.Add(300*time.Nanosecond), "agent", "message")
-	insertMicro("tie-z", base.Add(300*time.Nanosecond), "agent", "message")
+	// The newest id at this microsecond is rejected, so resolving tie-a
+	// requires the paged fallback strictly below tie-z.
+	insertMicro("tie-a", "agent", "message", "{}", base.Add(300*time.Nanosecond))
+	insertMicro("tie-z", "agent", "message",
+		`{"actions":[{"type":"ws_request"}]}`, base.Add(300*time.Nanosecond))
 	return sessionIDs
 }
 
@@ -274,14 +277,17 @@ func TestListSessionUnreadStateProbeExcludedHeadsResumeBelowTheCandidate(t *test
 func TestListSessionUnreadStateProbeSameMicrosecondResumesByID(t *testing.T) {
 	repo, db := newTaskStatusSummaryTestRepo(t)
 	seedUnreadProbeShapes(t, repo, db)
-	states, _, err := repo.listSessionUnreadState(context.Background(), []string{"s-probe-micro-tie"})
+	states, trace, err := repo.listSessionUnreadState(context.Background(), []string{"s-probe-micro-tie"})
 	if err != nil {
 		t.Fatalf("list unread: %v", err)
 	}
-	// tie-a and tie-z share a microsecond; tie-z has the larger id, so it is
-	// newest. The walk must not skip it when resuming below a rejected row.
-	if got := states["s-probe-micro-tie"].Newest.ID; got != "tie-z" {
-		t.Fatalf("same-microsecond newest = %q, want tie-z", got)
+	// tie-a and tie-z share a microsecond. tie-z has the larger id and is
+	// rejected, so the fallback must resume by id and return tie-a.
+	if got := states["s-probe-micro-tie"].Newest.ID; got != "tie-a" {
+		t.Fatalf("same-microsecond newest = %q, want tie-a", got)
+	}
+	if trace.WalkQueries == 0 {
+		t.Fatal("same-microsecond rejection did not resume the paged walk")
 	}
 }
 
