@@ -400,6 +400,13 @@ func automationRunIDForLaunch(req *LaunchRequest) string {
 }
 
 func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, workspaceID string) ([]runtimeenv.Definition, error) {
+	return m.repositoryEnvironmentDefinitionsWithDraft(ctx, taskID, workspaceID, nil)
+}
+
+// repositoryEnvironmentDefinitionsWithDraft collects repository binding
+// definitions, replacing the drafted repository's stored bindings when draft
+// is non-nil. A draft for a repository the task does not attach is an error.
+func (m *Manager) repositoryEnvironmentDefinitionsWithDraft(ctx context.Context, taskID, workspaceID string, draft *RepositoryBindingDraft) ([]runtimeenv.Definition, error) {
 	reader, ok := m.executorProfileReader.(TaskEnvironmentRepositoryReader)
 	if !ok || taskID == "" {
 		return nil, nil
@@ -412,30 +419,57 @@ func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, 
 		return nil, fmt.Errorf("list task repositories: %w", err)
 	}
 	definitions := make([]runtimeenv.Definition, 0)
+	draftApplied := false
 	for _, taskRepository := range taskRepositories {
 		if taskRepository == nil || taskRepository.RepositoryID == "" {
 			continue
 		}
-		repository, err := reader.GetRepository(ctx, taskRepository.RepositoryID)
+		repository, err := loadTaskEnvironmentRepository(ctx, reader, taskRepository.RepositoryID, workspaceID)
 		if err != nil {
-			return nil, fmt.Errorf("load repository %s: %w", taskRepository.RepositoryID, err)
+			return nil, err
 		}
-		if repository == nil {
-			return nil, fmt.Errorf("repository %s is unavailable", taskRepository.RepositoryID)
+		bindings := repository.SecretBindings
+		if draft != nil && draft.RepositoryID == repository.ID {
+			bindings = draft.Bindings
+			draftApplied = true
 		}
-		if repository.WorkspaceID != workspaceID {
-			return nil, errors.New("repository environment belongs to a different workspace")
+		repositoryDefinitions, err := repositoryBindingDefinitions(repository, bindings, workspaceID)
+		if err != nil {
+			return nil, err
 		}
-		origin := runtimeenv.RepositoryOrigin(repository.Name)
-		for _, binding := range repository.SecretBindings {
-			if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
-				return nil, fmt.Errorf("repository %s has an invalid secret binding", repository.ID)
-			}
-			definitions = append(definitions, runtimeenv.Definition{
-				Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
-				RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
-			})
+		definitions = append(definitions, repositoryDefinitions...)
+	}
+	if draft != nil && !draftApplied {
+		return nil, errors.New("draft repository is not attached to the task")
+	}
+	return definitions, nil
+}
+
+func loadTaskEnvironmentRepository(ctx context.Context, reader TaskEnvironmentRepositoryReader, repositoryID, workspaceID string) (*models.Repository, error) {
+	repository, err := reader.GetRepository(ctx, repositoryID)
+	if err != nil {
+		return nil, fmt.Errorf("load repository %s: %w", repositoryID, err)
+	}
+	if repository == nil {
+		return nil, fmt.Errorf("repository %s is unavailable", repositoryID)
+	}
+	if repository.WorkspaceID != workspaceID {
+		return nil, errors.New("repository environment belongs to a different workspace")
+	}
+	return repository, nil
+}
+
+func repositoryBindingDefinitions(repository *models.Repository, bindings []models.RepositorySecretBinding, workspaceID string) ([]runtimeenv.Definition, error) {
+	origin := runtimeenv.RepositoryOrigin(repository.Name)
+	definitions := make([]runtimeenv.Definition, 0, len(bindings))
+	for _, binding := range bindings {
+		if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
+			return nil, fmt.Errorf("repository %s has an invalid secret binding", repository.ID)
 		}
+		definitions = append(definitions, runtimeenv.Definition{
+			Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
+			RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
+		})
 	}
 	return definitions, nil
 }

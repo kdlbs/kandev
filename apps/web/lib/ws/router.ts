@@ -44,6 +44,7 @@ import { registerPromptsHandlers } from "@/lib/ws/handlers/prompts";
 import { registerUsersHandlers } from "@/lib/ws/handlers/users";
 import { registerSessionHostnamesHandlers } from "@/lib/ws/handlers/session-hostnames";
 import { registerWorkspacesHandlers } from "@/lib/ws/handlers/workspaces";
+import { registerRepositoriesHandlers } from "@/lib/ws/handlers/repositories";
 import { registerRepositorySetsHandlers } from "@/lib/ws/handlers/repository-sets";
 import { registerRepositoryBranchPoliciesHandlers } from "@/lib/ws/handlers/repository-branch-policies";
 import { registerGitHubHandlers } from "@/lib/ws/handlers/github";
@@ -67,6 +68,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerWorkflowsHandlers(store),
 
     ...registerWorkspacesHandlers(store),
+    ...registerRepositoriesHandlers(store),
     ...registerRepositorySetsHandlers(store),
     ...registerRepositoryBranchPoliciesHandlers(store),
     ...registerExecutorsHandlers(store),

@@ -246,5 +246,8 @@
   "workflows:cycle": "French uses the same word or technical term for this UI label.",
   "workflows:templatePlan": "French uses the same word or technical term for this UI label.",
   "workflows:transitions": "French uses the same word or technical term for this UI label.",
-  "workflows:workflowDescription": "French uses the same word or technical term for this UI label."
+  "workflows:workflowDescription": "French uses the same word or technical term for this UI label.",
+  "task:envPanelScopeGlobal": "French uses the same word or technical term for this UI label.",
+  "task:envPanelBoundTo": "French uses the same word or technical term for this UI label.",
+  "task:envPanelBindingSecret": "French uses the same word or technical term for this UI label."
 }

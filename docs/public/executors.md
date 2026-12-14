@@ -219,6 +219,21 @@ Kandev fails closed before provisioning when a repository binding is missing, de
 
 SSH has an additional forwarding boundary. Remote agent and terminal instances receive the managed credential allowlist plus the repository keys explicitly approved by these bindings. Arbitrary host, request, or unrelated executor-profile variables are not forwarded to the remote process.
 
+#### Manage the environment from a task
+
+Open a task, choose **Add panel**, then **Environment**. On a phone, open **Panels**, then **Environment**. The panel lists every source that can set a variable for this task, each labeled with its scope and the effect of an edit:
+
+- **Repository bindings**: add, change, or remove bindings for each repository attached to the task. A change applies to every task using that repository, for every user, at its next launch or environment reset. The panel shows how many active sessions use the repository.
+- **Workspace secrets**: create, edit, or delete secrets in the task's workspace. A secret reaches a task only through a binding. Saving or deleting a Shared secret asks for a second confirmation, and a secret that is still referenced cannot be deleted until its references are removed.
+- **Env files**: edit entries in `.env`-style files found in the task workspace. A worktree copy changes only this task, and **Reset Environment** discards the edit. A file linked from the main checkout changes that checkout and every task linked to it. A tracked file shows the edit in **Changes**. Values stay masked in the list; the entry editor can show the value you are editing.
+- **Executor profile**, **Agent profile**, and **Global secrets**: shown read-only, with an **Edit in Settings** link.
+
+Keys that would collide at launch are marked as conflicts. The panel warns before you save a binding that creates one, because the next launch or reset fails until the conflict is removed.
+
+The running session keeps its existing environment. After you save a binding or secret, the panel shows a notice with a **Reset environment** action. Reset tears down the task's container, sandbox, or worktree, so uncommitted and unpushed work is lost, along with worktree env-file edits.
+
+To move a value out of an env file, choose **Promote to secret** on its entry. Kandev creates a Workspace secret, binds the key on the file's repository, and by default removes the line from the file. If the binding fails, the new secret is deleted. After the next reset, the key comes from the process environment, so tools that read only the file no longer find it there.
+
 ### Portable agent configuration
 
 Local Docker, Kubernetes, SSH, and Sprites profiles can copy selected agent configuration

@@ -21,6 +21,7 @@ import { MobileTerminalKeybar, KEYBAR_HEIGHT_PX } from "./mobile-terminal-keybar
 import { MobileTerminalPane } from "./mobile-terminal-pane";
 import { MobileSessionsPicker } from "./mobile-sessions-section";
 import { BackgroundWorkMobilePanel } from "../chat/background-work/background-work-mobile-surface";
+import { EnvironmentMobileArea } from "../environment/environment-panel";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { useSessionLayoutState } from "@/hooks/use-session-layout-state";
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
@@ -435,6 +436,7 @@ export function MobilePanelArea({
           paddingBottom={terminalPaddingBottom(keyboardOpen, bottomOffset, bottomNavHeight)}
         />
       )}
+      {currentMobilePanel === "environment" && <EnvironmentMobileArea />}
       {currentMobilePanel === "background-work" && (
         <MobileBackgroundWorkArea
           sessionId={effectiveSessionId}

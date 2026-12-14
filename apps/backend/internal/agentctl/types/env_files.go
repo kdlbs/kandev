@@ -1,0 +1,59 @@
+package types
+
+import "github.com/kandev/kandev/internal/agentctl/envfile"
+
+// Env file kinds describe where an edit lands.
+const (
+	// EnvFileKindWorktree is a regular file inside the task workspace.
+	EnvFileKindWorktree = "worktree"
+	// EnvFileKindShared is a symlink into a workspace source root outside
+	// the repository worktree, such as the repository's main checkout.
+	EnvFileKindShared = "shared"
+	// EnvFileKindExternal is a broken symlink or one that leaves every
+	// permitted root. Its contents are never read.
+	EnvFileKindExternal = "external"
+)
+
+// EnvFile is one discovered dotenv file. Path is repository-relative and uses
+// forward slashes.
+type EnvFile struct {
+	RepositoryName string          `json:"repository_name,omitempty"`
+	Path           string          `json:"path"`
+	Kind           string          `json:"kind"`
+	LinkTarget     string          `json:"link_target,omitempty"`
+	Tracked        bool            `json:"tracked"`
+	TooLarge       bool            `json:"too_large,omitempty"`
+	SHA256         string          `json:"sha256,omitempty"`
+	Entries        []envfile.Entry `json:"entries"`
+}
+
+// EnvFileListing is the discovery result for a task workspace.
+type EnvFileListing struct {
+	Truncated bool      `json:"truncated"`
+	Files     []EnvFile `json:"files"`
+}
+
+// EnvFileEditRequest edits one env file when its content still matches
+// ExpectedSHA256.
+type EnvFileEditRequest struct {
+	RepositoryName string       `json:"repository_name,omitempty"`
+	Path           string       `json:"path"`
+	ExpectedSHA256 string       `json:"expected_sha256"`
+	Ops            []envfile.Op `json:"ops"`
+}
+
+// EnvFileEditResponse returns the edited file, or a stable error code.
+type EnvFileEditResponse struct {
+	File  *EnvFile `json:"file,omitempty"`
+	Code  string   `json:"code,omitempty"`
+	Error string   `json:"error,omitempty"`
+}
+
+// Stable env file error codes shared by agentctl, the backend, and the web client.
+const (
+	EnvFileCodeConflict    = "conflict"
+	EnvFileCodeNotEditable = "not_editable"
+	EnvFileCodeInvalidKey  = "invalid_key"
+	EnvFileCodeInvalid     = "invalid_request"
+	EnvFileCodeUnavailable = "unavailable"
+)

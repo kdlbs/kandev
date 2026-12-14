@@ -206,6 +206,9 @@ func provideGateway(
 		workspaceFileHandlers := agenthandlers.NewWorkspaceFileHandlers(lifecycleMgr, log, taskRepo)
 		workspaceFileHandlers.RegisterHandlers(gateway.Dispatcher)
 
+		taskEnvironmentHandlers := agenthandlers.NewTaskEnvironmentHandlers(lifecycleMgr, lifecycleMgr, taskRepo, log)
+		taskEnvironmentHandlers.RegisterHandlers(gateway.Dispatcher)
+
 		shellHandlers := agenthandlers.NewShellHandlers(lifecycleMgr, scriptSvc, log)
 		if terminalSvc != nil {
 			shellHandlers.SetTerminalService(terminalSvc)

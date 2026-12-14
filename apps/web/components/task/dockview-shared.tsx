@@ -46,6 +46,7 @@ import { MRDetailPanelComponent } from "@/components/gitlab/mr-detail-panel";
 import { PluginTaskPanel } from "./plugin-task-panel";
 import { PluginPanelTab } from "./plugin-panel-tab";
 import { TodosContent } from "./todos-panel-content";
+import { EnvironmentPanel } from "./environment/environment-panel";
 import { BackgroundWorkPanel } from "./chat/background-work/background-work-panel";
 
 import { setPanelTitle } from "@/lib/layout/panel-portal-manager";
@@ -126,6 +127,7 @@ export const dockviewComponents: Record<string, React.FunctionComponent<IDockvie
   vscode: PortalSlot,
   plan: PortalSlot,
   todos: PortalSlot,
+  environment: PortalSlot,
   "pr-detail": PortalSlot,
   "mr-detail": PortalSlot,
   "review-detail": PortalSlot,
@@ -407,6 +409,7 @@ const PANEL_RENDERERS: Record<string, PanelRenderer> = {
   vscode: (panelId) => <VscodePanel panelId={panelId} />,
   plan: () => <PlanContent />,
   todos: () => <TodosContent />,
+  environment: () => <EnvironmentPanel />,
   "pr-detail": (panelId, params) => (
     <ReviewDetailPanelComponent panelId={panelId} params={params} />
   ),

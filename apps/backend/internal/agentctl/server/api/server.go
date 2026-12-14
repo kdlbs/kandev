@@ -224,6 +224,8 @@ func (s *Server) setupRoutes() {
 		// Workspace file operations (simple HTTP)
 		api.GET("/workspace/tree", s.handleFileTree)
 		api.GET("/workspace/root-files", s.handleWorkspaceRootFiles)
+		api.GET("/workspace/env-files", s.handleListEnvFiles)
+		api.POST("/workspace/env-files/edit", s.handleEditEnvFile)
 		api.GET("/workspace/image-preview", s.handleQuestionImage)
 		api.POST("/workspace/file-preview/prepare", s.handlePrepareFilePreview)
 		api.POST("/workspace/file-preview/read", s.handleReadFilePreview)

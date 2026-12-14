@@ -19,6 +19,7 @@ import type {
   ThreadView,
 } from "./thread-view-types";
 import type { RuntimeUpdateSummaryMember } from "@/lib/types/backend";
+import type { EnvironmentApplyActions, EnvironmentApplyState } from "./environment-apply-actions";
 
 export type PreviewStage = "closed" | "logs" | "preview";
 export type PreviewViewMode = "preview" | "output";
@@ -73,7 +74,8 @@ export type MobileSessionCorePanel =
   | "files"
   | "terminal"
   | "review"
-  | "background-work";
+  | "background-work"
+  | "environment";
 
 /** A plugin task panel id on mobile, `plugin:<pluginId>:<panelKey>` — see
  *  lib/state/layout-manager/plugin-panels.ts's pluginPanelId. */
@@ -391,7 +393,7 @@ export type UISliceState = {
    * stale, without hiding the chat banner.
    */
   acknowledgedAgentErrors: Record<string, string>;
-};
+} & EnvironmentApplyState;
 
 export type UISliceActions = {
   commitImagePreviewsExpandedByDefault: (enabled: boolean) => void;
@@ -598,7 +600,7 @@ export type UISliceActions = {
   acknowledgeAgentErrors: (stamps: Record<string, string>) => void;
   /** Record that `stamp` has been dismissed for `sessionId`. */
   dismissAgentError: (sessionId: string, stamp: string) => void;
-};
+} & EnvironmentApplyActions;
 
 export type { SidebarView, SidebarViewDraft };
 

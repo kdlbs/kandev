@@ -1,10 +1,12 @@
 import type {
   RepositoryDeletedPayload,
+  RepositoryUpdatedPayload,
   RepositorySetPayload,
   RepositoryBranchPolicyPayload,
 } from "./repository-events";
 export type {
   RepositoryDeletedPayload,
+  RepositoryUpdatedPayload,
   RepositorySetPayload,
   RepositoryBranchPolicyPayload,
 } from "./repository-events";
@@ -527,6 +529,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "repository_set.created": BackendMessage<"repository_set.created", RepositorySetPayload>;
     "repository_set.updated": BackendMessage<"repository_set.updated", RepositorySetPayload>;
     "repository_set.deleted": BackendMessage<"repository_set.deleted", RepositorySetPayload>;
+    "repository.updated": BackendMessage<"repository.updated", RepositoryUpdatedPayload>;
     "repository.deleted": BackendMessage<"repository.deleted", RepositoryDeletedPayload>;
     "repository_branch_policy.created": BackendMessage<
       "repository_branch_policy.created",

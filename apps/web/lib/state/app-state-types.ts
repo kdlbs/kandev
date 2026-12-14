@@ -288,6 +288,7 @@ export type AppState = KanbanSlice & {
   chatMotion: (typeof defaultUIState)["chatMotion"];
   acknowledgedAgentErrors: (typeof defaultUIState)["acknowledgedAgentErrors"];
   dismissedAgentErrors: (typeof defaultUIState)["dismissedAgentErrors"];
+  environmentApplyPending: (typeof defaultUIState)["environmentApplyPending"];
 
   // Actions from all slices
   hydrate: (state: HydrationState, options?: HydrationOptions) => void;
@@ -787,6 +788,8 @@ export type AppState = KanbanSlice & {
   restoreChatAnimations: UIA["restoreChatAnimations"];
   acknowledgeAgentErrors: UIA["acknowledgeAgentErrors"];
   dismissAgentError: UIA["dismissAgentError"];
+  markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
+  dismissEnvironmentApplyPending: UIA["dismissEnvironmentApplyPending"];
 } & TaskOverviewSlice &
   AppStateExtraActions &
   ConfigurationFeedbackState &

@@ -61,6 +61,29 @@ function hasMobilePluginPanels(context: PluginTaskPanelContext | null): boolean 
     );
 }
 
+/** Panels shown through the picker rather than their own navigation item. */
+function isPickerPanel(panel: MobileSessionPanel): boolean {
+  return (
+    parsePluginPanelId(panel) !== undefined ||
+    panel === "background-work" ||
+    panel === "environment"
+  );
+}
+
+function panelsNavItem(
+  activePanel: MobileSessionPanel,
+  onOpenPluginPicker: () => void,
+  t: (key: string) => string,
+): NavItem {
+  return {
+    label: t("common:panels"),
+    testId: "mobile-session-nav-panels",
+    icon: <IconLayoutGrid className="h-5 w-5" />,
+    active: isPickerPanel(activePanel),
+    onClick: onOpenPluginPicker,
+  };
+}
+
 function buildMobileNavItems({
   activePanel,
   planBadge,
@@ -72,6 +95,7 @@ function buildMobileNavItems({
   hasTaskCanvases,
   hasPortForwarding,
   hasBackgroundWork,
+  hasEnvironment,
   mobilePluginPanelsAvailable,
   connectionIssueSeverity,
   t,
@@ -86,6 +110,7 @@ function buildMobileNavItems({
   hasTaskCanvases: boolean;
   hasPortForwarding: boolean;
   hasBackgroundWork: boolean;
+  hasEnvironment: boolean;
   connectionIssueSeverity: ConnectionIssueSeverity;
   t: (key: string) => string;
   mobilePluginPanelsAvailable: boolean;
@@ -137,17 +162,12 @@ function buildMobileNavItems({
       label: t("task:terminal"),
       icon: <IconTerminal2 className="h-5 w-5" />,
     },
-    ...(hasTaskCanvases || mobilePluginPanelsAvailable || hasPortForwarding || hasBackgroundWork
-      ? [
-          {
-            label: t("common:panels"),
-            testId: "mobile-session-nav-panels",
-            icon: <IconLayoutGrid className="h-5 w-5" />,
-            active:
-              parsePluginPanelId(activePanel) !== undefined || activePanel === "background-work",
-            onClick: onOpenPluginPicker,
-          },
-        ]
+    ...(hasTaskCanvases ||
+    mobilePluginPanelsAvailable ||
+    hasPortForwarding ||
+    hasBackgroundWork ||
+    hasEnvironment
+      ? [panelsNavItem(activePanel, onOpenPluginPicker, t)]
       : []),
     ...(showStatus
       ? [
@@ -184,6 +204,7 @@ export function SessionMobileBottomNav({
   const hasBackgroundWork = Boolean(
     taskId && sessionId && sessionKind === "managed" && backgroundWorkEnabled,
   );
+  const hasEnvironment = Boolean(taskId && sessionId);
   usePluginRegistry();
   const registryVersion = pluginRegistry.getVersion();
   const [pluginPickerOpen, setPluginPickerOpen] = useState(false);
@@ -202,6 +223,7 @@ export function SessionMobileBottomNav({
         hasTaskCanvases: taskCanvases.length > 0,
         hasPortForwarding,
         hasBackgroundWork,
+        hasEnvironment,
         mobilePluginPanelsAvailable,
         connectionIssueSeverity,
         t,
@@ -219,6 +241,7 @@ export function SessionMobileBottomNav({
       mobilePluginPanelsAvailable,
       hasPortForwarding,
       hasBackgroundWork,
+      hasEnvironment,
       t,
     ],
   );
@@ -246,6 +269,7 @@ export function SessionMobileBottomNav({
         taskId={taskId}
         pluginContext={pluginContext}
         backgroundWorkAvailable={hasBackgroundWork}
+        environmentAvailable={hasEnvironment}
       />
     </nav>
   );

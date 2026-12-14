@@ -368,6 +368,10 @@ export async function registerRemoteRepositoryAction(
   }
 }
 
+export async function getRepositoryAction(id: string) {
+  return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`);
+}
+
 export async function updateRepositoryAction(id: string, payload: Partial<Repository>) {
   return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`, {
     method: "PATCH",

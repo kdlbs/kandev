@@ -1,0 +1,238 @@
+---
+status: active
+system: workspaces
+created: 2026-12-14
+owners:
+  - kandev
+---
+
+# Task Environment Manager Requirements
+
+## Overview
+
+Users configure a task's environment in several places: Workspace secrets,
+repository environment bindings, executor and agent profile environment, and
+env files inside the repository. Today these live on separate Settings pages or
+only on disk, so a user working in a task cannot see which values apply, where
+each value comes from, or what a change will affect.
+
+The task environment manager is a task panel, opened from the task chat
+window, that lists every environment source for the current task, labels its
+origin, edits Workspace secrets, repository bindings, and repository env files,
+and states the reach of each change before it is saved.
+
+The workspaces system owns this contract because it owns secret scope,
+repository bindings, and repository configuration. It reuses, and does not
+redefine, the [repository secrets](repository-secrets.md) and
+[shared secrets](shared-secrets.md) contracts for scope, authorization,
+deletion references, and environment resolution.
+
+## Terminology
+
+- **Environment manager:** The task panel defined by this document.
+- **Source group:** One origin of environment values: Workspace secrets,
+  Repository bindings, Env files, Global secrets, Executor profile, or Agent
+  profile.
+- **Editable source:** Workspace secrets, repository bindings, and env files.
+- **Context source:** Global secrets, executor profile environment, and agent
+  profile environment. The manager shows them read-only.
+- **Env file:** A file in an attached repository named `.env` or `.env.<suffix>`.
+- **Worktree env file:** An env file that is a regular file inside the task
+  workspace.
+- **Shared env file:** An env file that is a symbolic link whose target is in
+  the repository's main checkout, such as a file created by a `:symlink`
+  Copy files entry.
+- **External env file:** An env file that is a symbolic link whose target is
+  missing or is outside both the task workspace and the repository's main
+  checkout.
+- **Tracked env file:** An env file that Git tracks, such as `.env.example`.
+- **Environment snapshot:** The environment a running execution received when
+  it was provisioned. See
+  [repository secrets runtime lifecycle](repository-secrets.md#runtime-lifecycle).
+- **Promotion:** Moving one env file entry into a new Workspace secret and a
+  repository binding of the same key.
+
+## Requirements
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-001: Environment inventory in the task
+
+**Intent:** Show every environment source that applies to the task in one
+place, with its origin.
+
+**User story:** As a developer in a task chat, I want to see the task's
+secrets and environment variables grouped by origin, so that I know where a
+value comes from without opening Settings or the file tree.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.1:** When a user opens a task with an
+  active session, Kandev shall offer an **Environment** panel from the desktop
+  add-panel menu and from the phone **Panels** navigation. The panel shall stay
+  in the task page and shall not navigate to Settings.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.2:** The panel shall show these source
+  groups in this order: Repository bindings (one subgroup per attached
+  repository), Workspace secrets, Env files (one subgroup per file), Executor
+  profile, Agent profile, and Global secrets. Each group shall show a text
+  scope label, and each row shall show its key or secret name.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.3:** Secret values, env file values, and
+  profile literal values shall be masked by default. A user shall reveal a
+  secret value only through the existing secret reveal authorization. Profile
+  literal values shall not be revealed in the panel.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.4:** A repository binding whose secret
+  is missing or not visible to the user shall appear as a missing reference
+  that names its key, not as a removed row.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.5:** When the same key is defined by
+  more than one source in a way that the
+  [environment resolution rules](repository-secrets.md#environment-resolution)
+  reject, the panel shall mark each conflicting row and state that the next
+  launch or reset will fail until the conflict is removed.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.6:** Context sources shall be
+  read-only and shall link to their Settings page. A source the user is not
+  authorized to read shall show a not-visible state instead of an error.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.7:** The panel shall state that Kandev
+  does not load env files into the process environment, and that tools in the
+  workspace read env files themselves.
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-002: Change impact disclosure
+
+**Intent:** Make the reach of each change clear before the user saves it.
+
+**User story:** As a developer, I want to know who and what a change affects,
+so that a fix for my task does not break other tasks or colleagues.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-002.1:** Each editable group shall show a
+  persistent impact statement:
+  - Workspace secret: stored for this workspace; it reaches a task only through
+    a repository binding; shared profiles cannot use it.
+  - Repository binding: applies to every task that attaches this repository
+    when its environment is next provisioned, for every user who launches it.
+    The statement shall include the repository's current active session
+    count.
+  - Worktree env file: changes only this task's workspace copy and is removed
+    by Reset Environment.
+  - Shared env file: changes the main checkout and every task workspace that
+    links to the same file.
+  - Tracked env file: the change appears in Changes and can be committed and
+    pushed.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-002.2:** Before saving a changed value or
+  name, or deleting a Workspace secret, the panel shall show the number and
+  names of visible repository bindings that reference it, using the existing
+  secret references contract.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-002.3:** Before saving a change to a shared
+  env file or a Shared Workspace secret, the panel shall require an explicit
+  confirmation that names the wider reach.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-002.4:** Before saving a repository binding
+  whose key conflicts with another source, the panel shall warn that launch and
+  reset will fail with that conflict. The user may still save.
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-003: Edit Workspace secrets and repository bindings
+
+**Intent:** Let a user fix the task's secrets without leaving the task.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-003.1:** The panel shall create, rename,
+  change the value of, and delete Workspace secrets of the task's workspace
+  through the existing secret API and its authorization. Shared ownership and
+  use policy shall follow the shared secrets contract.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-003.2:** Deleting a Workspace secret shall
+  reuse the existing reference check and conflict dialog. The panel shall not
+  offer forced deletion.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-003.3:** For each attached repository, the
+  panel shall add, replace, and remove environment bindings to a Global or
+  same-workspace secret, with the validation rules of repository secrets. A save
+  shall preserve every other binding of that repository.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-003.4:** When the user cannot edit a secret
+  or repository, the panel shall show the affected rows read-only with a text
+  reason.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-003.5:** A repository binding change made
+  elsewhere shall appear in the panel without a page reload. Secret metadata
+  and env files shall reload when the panel becomes visible and from a refresh
+  action.
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-004: Applying changes to the running session
+
+**Intent:** State when a change reaches the running agent and offer the way to
+apply it now.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.1:** After a saved secret or binding
+  change that can affect this task's next environment, the panel shall show a
+  notice that the running session keeps its environment snapshot until the
+  environment is reset.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.2:** The notice shall offer **Reset
+  environment**, which opens the existing reset confirmation. The notice shall
+  state that reset tears down the task's container, sandbox, or worktree, that
+  uncommitted and unpushed changes are lost, and that worktree env file edits
+  are lost.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.3:** The notice shall clear after the
+  environment is reset or the session ends. Dismissing it shall hide it until
+  the next saved change.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.4:** After an env file change, the panel
+  shall state that running processes that already read the file keep their old
+  values until they restart. It shall not offer reset for an env file change.
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-005: Detect, edit, and promote env files
+
+**Intent:** Manage repository env files next to Kandev secrets and move a
+plain-text value into a secret.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.1:** The panel shall list env files in
+  each attached repository of the task workspace, including files that Git
+  ignores. Discovery shall skip `.git`, dependency, and build directories, and
+  shall stop at documented depth, count, and size limits. The panel shall state
+  when a limit truncated the list.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.2:** Each env file shall show its
+  repository-relative path and one kind label: worktree, shared, or external.
+  It shall also show a tracked label when Git tracks the file.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.3:** For worktree and shared env files,
+  the panel shall add a key, change a value, and remove a key. A save shall
+  change only the edited lines and preserve comments, order, blank lines, and
+  other entries.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.4:** An external env file shall be
+  listed read-only without its contents. An entry with a multiline value shall
+  be shown read-only with a note to edit it in the file editor.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.5:** When the file changed after the
+  panel read it, a save shall fail without writing and the panel shall offer to
+  reload the file.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.6:** **Promote to secret** on an env
+  file entry shall create a Workspace secret with that value and bind the key
+  on the file's repository. An option, on by default, shall also remove the
+  entry from the file. Before saving, the panel shall state that the value will
+  reach the process environment after the next environment reset, and that
+  tools that read only the file will no longer find it there.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.7:** When the repository already binds
+  the key, promotion shall be refused before any secret is created. When the
+  binding save fails, the panel shall delete the secret it just created. When
+  only the file update fails, the panel shall report that the secret and the
+  binding exist and that the file still contains the key.
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-006: Phone and accessibility
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-006.1:** On a phone, the panel shall have
+  the same capabilities as desktop. Groups stack in one column, row actions use
+  touch-sized controls, editing opens a sheet with save and cancel reachable
+  without horizontal scrolling, and the panel is the single scroll owner.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-006.2:** Scope, kind, conflict, and missing
+  states shall be conveyed in text as well as color. Icon-only actions shall
+  have localized accessible labels.
+
+## Out of scope
+
+- Applying a change to a running process or open terminal without a reset.
+  Tracked in [kdlbs/kandev#5890](https://github.com/kdlbs/kandev/issues/5890).
+- Editing Global secrets, executor profile environment, or agent profile
+  environment in the panel.
+- Per-task or per-session secret overrides.
+- Env files outside attached repositories, and editing an external env file's
+  target.
+- Loading env files into the process environment.
+- Variable interpolation, multiline value editing, or a full dotenv editor.
+- Forced secret deletion from the panel.

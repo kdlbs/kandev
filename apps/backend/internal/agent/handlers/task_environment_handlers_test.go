@@ -1,0 +1,94 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/task/models"
+	ws "github.com/kandev/kandev/pkg/websocket"
+)
+
+type fakeConflictChecker struct {
+	taskID, workspaceID, executorProfileID string
+	draft                                  *agentruntime.RepositoryBindingDraft
+	conflicts                              []*runtimeenv.ConflictError
+	err                                    error
+}
+
+func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, taskID, workspaceID, executorProfileID string, draft *agentruntime.RepositoryBindingDraft) ([]*runtimeenv.ConflictError, error) {
+	f.taskID, f.workspaceID, f.executorProfileID, f.draft = taskID, workspaceID, executorProfileID, draft
+	return f.conflicts, f.err
+}
+
+type fakeTaskEnvironmentReader struct{}
+
+func (fakeTaskEnvironmentReader) GetTaskSession(_ context.Context, id string) (*models.TaskSession, error) {
+	if id != "session-1" {
+		return nil, errors.New("not found")
+	}
+	return &models.TaskSession{ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1"}, nil
+}
+
+func (fakeTaskEnvironmentReader) GetTask(_ context.Context, id string) (*models.Task, error) {
+	return &models.Task{ID: id, WorkspaceID: "ws-1"}, nil
+}
+
+func TestTaskEnvironmentConflictsReturnsKeysAndOrigins(t *testing.T) {
+	checker := &fakeConflictChecker{conflicts: []*runtimeenv.ConflictError{{Key: "NPM_TOKEN", Origins: []string{"repository api", runtimeenv.OriginExecutorProfile}}}}
+	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentConflicts, map[string]any{
+		"session_id": "session-1",
+		"draft":      map[string]any{"repository_id": "repo-web", "secret_bindings": []map[string]string{{"key": "NPM_TOKEN", "secret_id": "s9"}}},
+	})
+	response, err := h.wsTaskEnvironmentConflicts(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	var body taskEnvironmentConflictsResponse
+	if err := json.Unmarshal(response.Payload, &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Conflicts) != 1 || body.Conflicts[0].Key != "NPM_TOKEN" {
+		t.Fatalf("body = %+v", body)
+	}
+	wantOrigins := []taskEnvironmentConflictOrigin{{Kind: "repository", Name: "api"}, {Kind: "executor_profile"}}
+	if !reflect.DeepEqual(body.Conflicts[0].Origins, wantOrigins) {
+		t.Fatalf("origins = %+v, want %+v", body.Conflicts[0].Origins, wantOrigins)
+	}
+	if checker.taskID != "task-1" || checker.workspaceID != "ws-1" || checker.executorProfileID != "exec-1" {
+		t.Fatalf("checker inputs = %+v", checker)
+	}
+	if checker.draft == nil || checker.draft.RepositoryID != "repo-web" || checker.draft.Bindings[0].SecretID != "s9" {
+		t.Fatalf("draft = %+v", checker.draft)
+	}
+}
+
+func TestTaskEnvironmentConflictsValidatesAndHidesErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload map[string]any
+		checker *fakeConflictChecker
+		code    string
+	}{
+		{"missing session", map[string]any{}, &fakeConflictChecker{}, ws.ErrorCodeValidation},
+		{"unknown session", map[string]any{"session_id": "nope"}, &fakeConflictChecker{}, ws.ErrorCodeNotFound},
+		{"checker failure", map[string]any{"session_id": "session-1"}, &fakeConflictChecker{err: errors.New("secret s1 leaked")}, ws.ErrorCodeInternalError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewTaskEnvironmentHandlers(nil, tc.checker, fakeTaskEnvironmentReader{}, newTestLogger())
+			msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentConflicts, tc.payload)
+			response, _ := h.wsTaskEnvironmentConflicts(context.Background(), msg)
+			assertWorkspaceContentSearchErrorCode(t, response, tc.code)
+			if strings.Contains(string(response.Payload), "s1 leaked") {
+				t.Fatalf("internal error leaked: %s", response.Payload)
+			}
+		})
+	}
+}

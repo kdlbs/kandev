@@ -7,6 +7,7 @@ import {
   IconFolder,
   IconGitBranch,
   IconGitPullRequest,
+  IconKey,
   IconLayoutGrid,
   IconListCheck,
   IconNetwork,
@@ -344,6 +345,7 @@ export function AddPanelMenuItems({
   const addVscodePanel = useDockviewStore((s) => s.addVscodePanel);
   const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
   const addTodosPanel = useDockviewStore((s) => s.addTodosPanel);
+  const addEnvironmentPanel = useDockviewStore((s) => s.addEnvironmentPanel);
   const addFilesPanel = useDockviewStore((s) => s.addFilesPanel);
   const addChangesPanel = useDockviewStore((s) => s.addChangesPanel);
   const api = useDockviewStore((s) => s.api);
@@ -395,6 +397,16 @@ export function AddPanelMenuItems({
         <DropdownMenuItem onClick={() => addTodosPanel({ groupId })} className={MENU_ITEM_CLASS}>
           <IconListCheck className={MENU_ICON_CLASS} />
           {t("common:todos")}
+        </DropdownMenuItem>
+      )}
+      {state.taskId && (
+        <DropdownMenuItem
+          onClick={() => addEnvironmentPanel({ groupId })}
+          className={MENU_ITEM_CLASS}
+          data-testid="add-environment-panel"
+        >
+          <IconKey className={MENU_ICON_CLASS} />
+          {t("task:environmentPanel")}
         </DropdownMenuItem>
       )}
       {!state.hasChanges && (
