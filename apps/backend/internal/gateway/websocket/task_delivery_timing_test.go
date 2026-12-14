@@ -369,14 +369,20 @@ func TestTaskDeliveryTimingRecordsReplaceableLane(t *testing.T) {
 
 func waitForDeliverySample(t *testing.T, stage deliveryStage, action string) {
 	t.Helper()
+	waitForDeliverySampleCount(t, stage, action, 1)
+}
+
+func waitForDeliverySampleCount(t *testing.T, stage deliveryStage, action string, want int) {
+	t.Helper()
 	deadline := time.Now().Add(wsTestTimeout)
 	for time.Now().Before(deadline) {
-		if len(deliverySamples(stage, action)) > 0 {
+		if len(deliverySamples(stage, action)) >= want {
 			return
 		}
 		time.Sleep(time.Millisecond)
 	}
-	t.Fatalf("no %s sample for action %q", stage, action)
+	t.Fatalf("got %d %s samples for action %q, want %d",
+		len(deliverySamples(stage, action)), stage, action, want)
 }
 
 func hasDeliveryOutcome(stage deliveryStage, outcome string) bool {
@@ -458,8 +464,7 @@ func TestTaskDeliveryTimingJoinsResponseToRequest(t *testing.T) {
 	cc.readMessage(t) // B completes first.
 	close(releaseA)
 	cc.readMessage(t) // A completes second.
-	waitForDeliverySample(t, deliveryStageWrite, "test.same")
-	waitForDeliverySample(t, deliveryStageWrite, "test.same")
+	waitForDeliverySampleCount(t, deliveryStageWrite, "test.same", 2)
 
 	requests := deliverySamples(deliveryStageRequest, "test.same")
 	responses := deliverySamples(deliveryStageEnqueue, "test.same")
