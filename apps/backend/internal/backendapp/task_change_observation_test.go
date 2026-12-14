@@ -92,6 +92,27 @@ func TestTaskChangeCoordinatorObservationURLRegistersOutsideTaskCheckout(t *test
 	require.Len(t, replayed.Links, 1)
 }
 
+func TestTaskChangeCoordinatorObservationFailurePreservesExistingLinks(t *testing.T) {
+	taskSvc, repos := newTaskChangeCoordinatorHarness(t)
+	seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-1", "https://github.com", "acme", "api")
+	provider := &fakeGitHubObservationLinks{
+		fakeGitHubChangeLinks: &fakeGitHubChangeLinks{
+			prs: []*github.TaskPR{{ID: "existing", TaskID: "task-1", RepositoryID: "repo-1", PRNumber: 42}},
+		},
+	}
+	coordinator := taskChangeLinkCoordinator{tasks: taskSvc, github: provider}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "user-1"})
+
+	result, err := coordinator.ManageTaskChangeRequest(ctx, mcphandlers.TaskChangeLinkRequest{
+		Operation: "link", TaskID: "task-1", AssociationMode: "observation",
+		URL: "https://github.com/acme/unknown/pull/42",
+	})
+	require.NoError(t, err)
+	require.Equal(t, mcphandlers.TaskChangeLinkOutcomeUnavailable, result.Outcome)
+	require.True(t, result.StateKnown)
+	require.Equal(t, []mcphandlers.TaskChangeLink{{Provider: "github", RepositoryID: "repo-1", Number: 42}}, result.Links)
+}
+
 func TestTaskChangeCoordinatorObservationURLFailsClosed(t *testing.T) {
 	t.Run("ambiguous repository", func(t *testing.T) {
 		taskSvc, repos := newTaskChangeCoordinatorHarness(t)

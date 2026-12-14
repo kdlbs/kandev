@@ -104,6 +104,10 @@ Implemented Work Order 01.
   lookups, accessibility, streaming, and tool-record skipping. Added desktop
   and mobile browser specs covering live and replayed cards, duplicates, code,
   long labels, failed metadata, keyboard/touch activation, and wrapping.
-- Verified targeted Vitest (29 tests), `pnpm run typecheck`, i18n checks,
-  changed-file Oxlint, docs validation, and the chromium/mobile-chrome
-  `chat-pr-cards` Playwright specs.
+- Hardened follow-up: task metadata requires public `github.com` host identity
+  with safe legacy `pr_url` fallback, draft state is carried through cards,
+  provider lookups skip already-loaded targets while streaming, and access
+  changes clear stale metadata with retry after transient failure.
+- Verified targeted Vitest, `pnpm run typecheck`, i18n checks, changed-file
+  Oxlint, docs validation, and the chromium/mobile-chrome `chat-pr-cards`
+  Playwright specs.

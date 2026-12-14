@@ -50,8 +50,12 @@ Update that contract alongside implementation to describe the alternative input.
 Resolve the URL server-side to the existing provider, repository_id and number.
 Check caller access to task and repository in the same workspace before lookup,
 verify the returned base repository and number, then recheck before commit.
-No fallback to a similarly named checkout. Return a generic unavailable result
-on denied or unresolved identity without disclosing private metadata.
+Require the selected provider host to match the URL host before lookup, and
+carry the resolved credential fence through the commit lock so a connection
+change cannot save an older client's result. No fallback to a similarly named
+checkout. Return a generic unavailable result on denied or unresolved identity
+without disclosing private metadata. Resolution failures still return the
+task's active link set when it can be read.
 
 In sysprompt.go, when both tools are available, instruct agents to register
 confirmed work URLs individually and reconcile get_task_change_requests_kandev

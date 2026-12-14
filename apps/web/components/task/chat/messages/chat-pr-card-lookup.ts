@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchPRInfo } from "@/lib/api/domains/github-api";
 import { normalizeGitHubHost, PUBLIC_GITHUB_HOST } from "@/lib/github/host";
 import { stateReadScopeIdentity } from "@/lib/state/shared-resource-reads";
@@ -145,9 +145,13 @@ export function useChatPRProviderMetadata(args: {
     scopeKey: string;
     metadataByIdentity: Record<string, ChatPRProviderMetadata>;
   }>({ scopeKey: "", metadataByIdentity: EMPTY_METADATA });
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     const currentTargets = new Set(targets.map((target) => target.identity));
+    const loadedMetadata =
+      stateRef.current.scopeKey === scopeKey ? stateRef.current.metadataByIdentity : EMPTY_METADATA;
     setState((previous) => {
       if (previous.scopeKey !== scopeKey) {
         return { scopeKey, metadataByIdentity: EMPTY_METADATA };
@@ -161,6 +165,8 @@ export function useChatPRProviderMetadata(args: {
       return stale ? { scopeKey, metadataByIdentity: next } : previous;
     });
     if (!workspaceId || !taskId || targets.length === 0) return;
+    const pendingTargets = targets.filter((target) => !(target.identity in loadedMetadata));
+    if (pendingTargets.length === 0) return;
     const scope: ChatPRLookupScope = {
       workspaceId,
       taskId,
@@ -168,7 +174,7 @@ export function useChatPRProviderMetadata(args: {
       requireActiveWorkspace,
     };
     let cancelled = false;
-    for (const target of targets) {
+    for (const target of pendingTargets) {
       void ensureChatPRProviderMetadata({ workspaceId, scopeIdentity, accessKey, target }).then(
         (metadata) => {
           if (cancelled || !metadata) return;

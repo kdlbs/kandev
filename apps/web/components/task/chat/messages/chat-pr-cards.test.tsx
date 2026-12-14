@@ -507,6 +507,34 @@ describe("task PR draft state", () => {
 });
 
 describe("provider metadata fallback", () => {
+  it("does not repeat provider lookups while message text streams", async () => {
+    fetchPRInfoMock.mockResolvedValue({
+      number: 42,
+      title: "Core PR",
+      state: "open",
+      draft: false,
+    });
+    const state = repositoryState();
+    const view = render(
+      <Providers initialState={state}>
+        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+      </Providers>,
+    );
+    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Core PR");
+    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <Providers initialState={state}>
+        <ChatPrCards taskId={TASK_ID} source={`Streaming ${CORE_URL} with more text`} />
+      </Providers>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId(CARD_TITLE).textContent).toBe("Core PR");
+    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
+  });
+
   it("fills missing metadata through deduplicated workspace provider lookups", async () => {
     fetchPRInfoMock.mockResolvedValue({
       number: 42,

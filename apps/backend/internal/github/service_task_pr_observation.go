@@ -174,11 +174,13 @@ func (s *Service) RegisterObservationPRByURLForWorkspace(
 		}
 		return existing, false, nil
 	}
-	pr, err := s.resolveObservationForCommit(ctx, workspaceID, userID, taskID, repositoryID, identity, verify)
+	pr, operationCtx, err := s.resolveObservationForCommit(
+		ctx, workspaceID, userID, taskID, repositoryID, identity, verify,
+	)
 	if err != nil {
 		return nil, false, err
 	}
-	return s.commitObservation(ctx, workspaceID, taskID, repositoryID, identity, pr)
+	return s.commitObservation(operationCtx, workspaceID, taskID, repositoryID, identity, pr)
 }
 
 func (s *Service) prepareObservationRegistration(
@@ -217,26 +219,26 @@ func (s *Service) existingObservationRow(
 func (s *Service) resolveObservationForCommit(
 	ctx context.Context, workspaceID, userID, taskID, repositoryID string,
 	identity GitHubPullRequestURLIdentity, verify ObservationTargetVerifier,
-) (*PR, error) {
-	pr, resolved, err := s.fetchObservationPR(ctx, workspaceID, userID, identity)
+) (*PR, context.Context, error) {
+	pr, resolved, operationCtx, err := s.fetchObservationPR(ctx, workspaceID, userID, identity)
 	if err != nil {
-		return nil, ErrTaskPRObservationUnavailable
+		return nil, nil, ErrTaskPRObservationUnavailable
 	}
 	if err := validateObservationPRIdentity(pr, identity); err != nil {
-		return nil, ErrTaskPRObservationUnavailable
+		return nil, nil, ErrTaskPRObservationUnavailable
 	}
 	// Recheck every authority boundary after the provider read and before the
 	// durable commit.
-	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
-		return nil, ErrTaskPRObservationUnavailable
+	if err := s.authorizeWorkspaceAccess(operationCtx, workspaceID); err != nil {
+		return nil, nil, ErrTaskPRObservationUnavailable
 	}
-	if err := s.requireCurrentHost(ctx, workspaceID, resolved); err != nil {
-		return nil, ErrTaskPRObservationUnavailable
+	if err := s.requireCurrentHost(operationCtx, workspaceID, resolved); err != nil {
+		return nil, nil, ErrTaskPRObservationUnavailable
 	}
-	if _, err := s.checkObservationTarget(ctx, workspaceID, taskID, repositoryID, identity, verify); err != nil {
-		return nil, err
+	if _, err := s.checkObservationTarget(operationCtx, workspaceID, taskID, repositoryID, identity, verify); err != nil {
+		return nil, nil, err
 	}
-	return pr, nil
+	return pr, operationCtx, nil
 }
 
 func (s *Service) commitObservation(
@@ -302,23 +304,27 @@ func (s *Service) checkObservationTarget(
 
 func (s *Service) fetchObservationPR(
 	ctx context.Context, workspaceID, userID string, identity GitHubPullRequestURLIdentity,
-) (*PR, *resolvedServiceClient, error) {
+) (*PR, *resolvedServiceClient, context.Context, error) {
 	if strings.TrimSpace(userID) == "" {
-		return nil, nil, ErrTaskPRObservationUnavailable
+		return nil, nil, nil, ErrTaskPRObservationUnavailable
 	}
-	resolved, err := s.resolvePersonalReadClient(ctx, workspaceID, userID, identity.Owner, identity.Repo)
+	expectedCtx := withExpectedGitHubHost(ctx, identity.Host)
+	resolved, err := s.resolvePersonalReadClient(expectedCtx, workspaceID, userID, identity.Owner, identity.Repo)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	fetchCtx := withExpectedGitHubHost(withGitHubOperationFence(ctx, s, workspaceID, resolved), resolved.host().String())
+	if resolved.host().String() != identity.Host {
+		return nil, nil, nil, ErrGitHubHostMismatch
+	}
+	fetchCtx := withGitHubOperationFence(expectedCtx, s, workspaceID, resolved)
 	pr, err := resolved.Client.GetPR(fetchCtx, identity.Owner, identity.Repo, identity.Number)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := requireGitHubOperationCurrent(fetchCtx); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return pr, resolved, nil
+	return pr, resolved, fetchCtx, nil
 }
 
 func validateObservationPRIdentity(pr *PR, identity GitHubPullRequestURLIdentity) error {

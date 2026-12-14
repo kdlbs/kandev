@@ -148,7 +148,7 @@ func (c taskChangeLinkCoordinator) observeTaskChangeRequest(
 	resolved, ok := c.resolveObservationRequest(ctx, req)
 	if !ok {
 		result.Outcome = outcome
-		result.StateKnown = true
+		result.StateKnown = c.fillObservationLinks(ctx, req.TaskID, &result)
 		return result, nil
 	}
 	row, created, err := c.registerObservation(

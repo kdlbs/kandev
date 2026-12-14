@@ -113,6 +113,10 @@ Implemented Work Order 02.
   and public documentation, and added backend service, coordinator, MCP,
   sysprompt, and desktop/mobile browser coverage for registration, reload,
   link-set verification, skipping a background PR, and unlinking one entry.
+- Hardened follow-up: observation fetches resolve the selected client under the
+  URL host, carry the credential fence through the commit lock, preserve active
+  links when resolution fails, and atomically adopt active observations from
+  legitimate watches while keeping detached tombstones suppressed.
 - Verified backend Go packages, web typecheck, targeted Vitest including
   `pr-topbar-button` (6 tests), changed-file Oxlint, i18n checks, docs
   validation, and the chromium/mobile-chrome `task-pr-observations` Playwright

@@ -331,6 +331,96 @@ func TestPRObservationExcludedFromAutomationAndComparison(t *testing.T) {
 	}
 }
 
+func TestPRObservationRejectsSelectedHostMismatchBeforeFetch(t *testing.T) {
+	f := newObservationServiceFixture(t, false)
+	ctx := context.Background()
+	connection := &WorkspaceConnection{
+		WorkspaceID: "ws-observation", Source: ConnectionSourcePAT, GitHubHost: "git.example.com",
+		Login: "test-user", Status: ConnectionStatusActive, CredentialGeneration: 1,
+	}
+	f.svc.resolver = NewCredentialResolver(testConnectionReader{
+		workspaces: map[string]*WorkspaceConnection{"ws-observation": connection},
+	}, nil)
+	f.svc.resolver.SetAutomationProvider(testAutomationCredentialProvider{client: f.client})
+
+	row, created, err := f.svc.RegisterObservationPRByURLForWorkspace(
+		ctx, "ws-observation", "user-1", "task-observation", "repo-observation",
+		"https://github.com/acme/demo/pull/42", nil,
+	)
+	if !errors.Is(err, ErrTaskPRObservationUnavailable) || created || row != nil {
+		t.Fatalf("cross-host registration row=%+v created=%v err=%v, want unavailable", row, created, err)
+	}
+	if f.client.getPRCalls != 0 {
+		t.Fatalf("cross-host provider reads = %d, want 0", f.client.getPRCalls)
+	}
+	rows, err := f.store.ListTaskPRsByTask(ctx, "task-observation")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("cross-host registration persisted rows = %+v, err=%v", rows, err)
+	}
+}
+
+func TestPRObservationRejectsStaleCredentialsAfterCommitLockWait(t *testing.T) {
+	f := newObservationServiceFixture(t, false)
+	ctx := context.Background()
+	connection := &WorkspaceConnection{
+		WorkspaceID: "ws-observation", Source: ConnectionSourcePAT, GitHubHost: defaultGitHubHost,
+		Login: "test-user", Status: ConnectionStatusActive, CredentialGeneration: 1,
+	}
+	f.svc.resolver = NewCredentialResolver(testConnectionReader{
+		workspaces: map[string]*WorkspaceConnection{"ws-observation": connection},
+	}, nil)
+	f.svc.resolver.SetAutomationProvider(testAutomationCredentialProvider{client: f.client})
+
+	lock := f.svc.workspaceConnectionMutationLock("ws-observation")
+	lock.Lock()
+	unlocked := false
+	unlock := func() {
+		if !unlocked {
+			unlocked = true
+			lock.Unlock()
+		}
+	}
+	defer unlock()
+	verified := make(chan struct{})
+	verifierCalls := 0
+	verify := func(context.Context, string, string, string, GitHubPullRequestURLIdentity) error {
+		verifierCalls++
+		if verifierCalls == 2 {
+			connection.CredentialGeneration++
+			close(verified)
+		}
+		return nil
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, _, err := f.svc.RegisterObservationPRByURLForWorkspace(
+			ctx, "ws-observation", "user-1", "task-observation", "repo-observation",
+			"https://github.com/acme/demo/pull/42", verify,
+		)
+		result <- err
+	}()
+	select {
+	case <-verified:
+	case <-time.After(5 * time.Second):
+		t.Fatal("registration did not reach the pre-commit verifier")
+	}
+	unlock()
+	err := <-result
+	if !errors.Is(err, ErrTaskPRObservationUnavailable) {
+		t.Fatalf("stale credential registration error = %v, want unavailable", err)
+	}
+	if f.client.getPRCalls != 1 {
+		t.Fatalf("provider reads = %d, want 1", f.client.getPRCalls)
+	}
+	rows, err := f.store.ListTaskPRsByTask(ctx, "task-observation")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("stale credential registration persisted rows = %+v, err=%v", rows, err)
+	}
+	if f.eventBus.publishedCount() != 0 {
+		t.Fatalf("stale credential registration published %d events, want 0", f.eventBus.publishedCount())
+	}
+}
+
 func TestPRObservationPopulatesObservedDraftAndReadyTransition(t *testing.T) {
 	f := newObservationServiceFixture(t, false)
 	ctx := context.Background()
