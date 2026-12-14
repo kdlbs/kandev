@@ -18,7 +18,7 @@ import { waitForSessionState } from "./session";
 import { SessionPage } from "../pages/session-page";
 import { readSessionRuntimeIdentity } from "./session-resume-prompt-queue";
 
-const EMPTY_TURN_NO_OUTPUT_NOTICE = "The agent finished without producing any output.";
+const UNEXPECTED_REPLY_NOTICE = /finished without a reply|content filter blocked the response/i;
 const EMPTY_TURN_COMMAND_HINT = /without the leading slash/i;
 
 type ACPTraceEvent = {
@@ -515,14 +515,14 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     await expect(
       startupRecoveryCard.getByTestId("session-recovery-fresh-start-warning"),
     ).toContainText("uses your saved selections");
-    await expect(session.activeChat()).not.toContainText(EMPTY_TURN_NO_OUTPUT_NOTICE);
+    await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     const reloadFrameOffset = wireFrames.length;
     await page.reload();
     await session.waitForLoad();
     await expect(
       session.activeChat().getByRole("heading", { name: "Saved model unavailable" }),
     ).toBeVisible();
-    await expect(session.activeChat()).not.toContainText(EMPTY_TURN_NO_OUTPUT_NOTICE);
+    await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     await expect(session.recoveryResumeButton()).toBeVisible({ timeout: 30_000 });
     await waitForPageOpenRecoveryToSettle(wireFrames, sessionId, reloadFrameOffset);
     const disclosure = startupRecoveryCard.getByTestId("provider-restored-resume-disclosure");
@@ -874,7 +874,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
 
     await sendRecoveryPrompt(session, mobile, "/e2e:empty-turn");
     await expect(session.activeChat()).toContainText(EMPTY_TURN_COMMAND_HINT, { timeout: 30_000 });
-    await expect(session.activeChat()).not.toContainText(EMPTY_TURN_NO_OUTPUT_NOTICE);
+    await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     await assertNoDocumentHorizontalOverflow(page, "reloaded provider-restored recovery notice");
   } catch (error) {
     await attachRecoveryDiagnostics({
