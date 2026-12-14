@@ -168,46 +168,44 @@ function ChatPrCard({
       rel="noopener noreferrer"
       data-testid="chat-pr-card"
       data-pr-identity={reference.identity}
-      className="group flex min-h-11 w-full min-w-0 max-w-full cursor-pointer flex-col gap-1 rounded-md border border-border bg-background/60 px-3 py-2 text-left text-xs no-underline transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+      className="group grid min-h-11 w-full min-w-0 max-w-full cursor-pointer grid-cols-[1.875rem_minmax(0,1fr)] content-center items-start gap-y-1 rounded-md border border-border bg-background/60 px-3 py-2 text-left text-xs no-underline transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
     >
-      <span className="flex min-w-0 items-start gap-2">
-        <PRStatusGlyph
-          ciState={metadata?.ciState ?? "none"}
-          size="task"
-          className="mt-0.5 shrink-0"
-        />
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span
-            data-testid="chat-pr-card-repository"
-            className="min-w-0 break-words font-medium text-foreground [overflow-wrap:anywhere]"
-          >
-            {reference.owner}/{reference.repo}
-          </span>
-          <span
-            data-testid="chat-pr-card-number"
-            className="shrink-0 font-semibold tabular-nums text-foreground"
-          >
-            #{reference.number}
-          </span>
-          {stateLabel ? (
-            <span
-              data-testid="chat-pr-card-state"
-              className="inline-flex shrink-0 items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-            >
-              {stateLabel}
-            </span>
-          ) : null}
-          {checksLabel ? (
-            <span data-testid="chat-pr-card-checks" className="text-[10px] text-muted-foreground">
-              {checksLabel}
-            </span>
-          ) : null}
+      <PRStatusGlyph
+        ciState={metadata?.ciState ?? "none"}
+        size="task"
+        className="mt-0.5 shrink-0"
+      />
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span
+          data-testid="chat-pr-card-repository"
+          className="min-w-0 break-words font-medium text-foreground [overflow-wrap:anywhere]"
+        >
+          {reference.owner}/{reference.repo}
         </span>
+        <span
+          data-testid="chat-pr-card-number"
+          className="shrink-0 font-semibold tabular-nums text-foreground"
+        >
+          #{reference.number}
+        </span>
+        {stateLabel ? (
+          <span
+            data-testid="chat-pr-card-state"
+            className="inline-flex shrink-0 items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+          >
+            {stateLabel}
+          </span>
+        ) : null}
+        {checksLabel ? (
+          <span data-testid="chat-pr-card-checks" className="text-[10px] text-muted-foreground">
+            {checksLabel}
+          </span>
+        ) : null}
       </span>
       {title ? (
         <span
           data-testid="chat-pr-card-title"
-          className="min-w-0 break-words pl-[22px] text-[11px] leading-snug text-muted-foreground [overflow-wrap:anywhere]"
+          className="col-start-2 min-w-0 break-words text-[11px] leading-snug text-muted-foreground [overflow-wrap:anywhere]"
         >
           {title}
         </span>

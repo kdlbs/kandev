@@ -69,8 +69,8 @@ async function seedProviderFixtures(apiClient: ApiClient, seedData: SeedData) {
     },
   ]);
   await apiClient.mockGitHubAddCheckRuns(OWNER, REPO, CORE_HEAD_SHA, [
-    { name: "lint", status: "completed", conclusion: "success" },
-    { name: "tests", status: "completed", conclusion: "success" },
+    { name: "lint", status: "in_progress", conclusion: "" },
+    { name: "tests", status: "in_progress", conclusion: "" },
   ]);
 }
 
@@ -131,9 +131,9 @@ async function createCardTask(
     base_branch: "main",
     author_login: "test-user",
     state: "open",
-    checks_state: "success",
+    checks_state: "pending",
     checks_total: 2,
-    checks_passing: 2,
+    checks_passing: 0,
   });
   return { taskId: task.id, sessionId };
 }
@@ -164,7 +164,7 @@ async function expectLiveCards(session: SessionPage) {
     timeout: 30_000,
   });
   await expect(userCore.getByTestId("chat-pr-card-state")).toHaveText("Open");
-  await expect(userCore.getByTestId("chat-pr-card-checks")).toHaveText("Checks passed");
+  await expect(userCore.getByTestId("chat-pr-card-checks")).toHaveText("Checks running");
 
   const agentMessage = chat
     .getByTestId("agent-message-highlight")
@@ -183,7 +183,7 @@ async function expectLiveCards(session: SessionPage) {
     timeout: 30_000,
   });
   await expect(agentCore.getByTestId("chat-pr-card-state")).toHaveText("Open");
-  await expect(agentCore.getByTestId("chat-pr-card-checks")).toHaveText("Checks passed");
+  await expect(agentCore.getByTestId("chat-pr-card-checks")).toHaveText("Checks running");
 
   const releaseCard = cardByIdentity(agentMessage, RELEASE_IDENTITY);
   await expect(releaseCard).toHaveAttribute("href", RELEASE_URL);
@@ -364,6 +364,19 @@ export async function verifyChatPrCards({
   await failedInfo;
 
   const live = await expectLiveCards(session);
+  const offsets = await live.agentMessage.getByTestId("chat-pr-card").evaluateAll((cards) =>
+    cards.flatMap((card) => {
+      const repository = card.querySelector('[data-testid="chat-pr-card-repository"]');
+      const title = card.querySelector('[data-testid="chat-pr-card-title"]');
+      if (!repository || !title) return [];
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      return [
+        Math.abs(range.getBoundingClientRect().left - repository.getBoundingClientRect().left),
+      ];
+    }),
+  );
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
   if (mobile) {
     await expectMobileWrapping(page, live.agentMessage, live.agentCore);
   }
