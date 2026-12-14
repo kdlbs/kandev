@@ -76,7 +76,13 @@ Verified on 2026-12-14 from base `db1f69dc0648`.
   coverage preflight passed.
 
 Environment: Go 1.26.0 toolchain, local Linux only; no hosted CI evidence was
-collected.
+collected during implementation.
+
+PR fixup:
+
+- Architecture baseline growth comparison normalizes the one-time module-path
+  rewrite while still rejecting new allowances. The 101-test architecture suite
+  and the base-ref growth check passed.
 
 ## Risks
 

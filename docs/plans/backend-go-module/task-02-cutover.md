@@ -174,6 +174,9 @@ Implemented on 2026-12-14 from base `db1f69dc0648`, with Task 01 applied.
   check.
 - Added coverage for exact license boundaries and for rejecting both backend
   module names in standalone SDK consumer graphs.
+- Architecture baseline growth comparison normalizes the one-time module-path
+  rewrite, so reviewed exemptions stay grandfathered while new allowances remain
+  rejected. Tests cover the rewrite and a look-alike module path.
 - The relative package inventory matched all 467 pre-change entries.
   `go mod tidy -diff` was clean, `go mod verify` passed, and the offline test
   graph contained 1,319 backend package/test nodes, all in the local main
