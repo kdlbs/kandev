@@ -2300,21 +2300,21 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 }
 
 /* Tasks heading running count: only the decorative halo moves. The 6px core
- * dot stays stationary, and the halo expands inside the old activity-icon slot. */
+ * dot stays stationary, and the halo stays inside its 14px slot. */
 @keyframes workspace-running-task-count-halo {
-  0% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  70%,
+  0%,
   100% {
-    opacity: 0;
-    transform: scale(2.2);
+    opacity: 0.2;
+    transform: scale(1.5);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(2.25);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .workspace-running-task-count-halo {
-    animation: workspace-running-task-count-halo 2s ease-out infinite;
+    animation: workspace-running-task-count-halo 1.6s ease-in-out infinite;
   }
 }
 
