@@ -126,9 +126,10 @@ func (r *recordingSettingsRuntimeFlags) ListStates(context.Context) ([]runtimefl
 	return []runtimeflags.RuntimeFlagState{{Key: "features.auth"}}, nil
 }
 
-func (r *recordingSettingsRuntimeFlags) SetOverride(context.Context, string, *bool) ([]runtimeflags.RuntimeFlagState, error) {
+func (r *recordingSettingsRuntimeFlags) SetOverride(context.Context, string, *bool) ([]runtimeflags.RuntimeFlagState, runtimeflags.CoordinatorLevelState, error) {
 	r.setOverrideCalls++
-	return r.ListStates(context.Background())
+	states, err := r.ListStates(context.Background())
+	return states, runtimeflags.CoordinatorLevelState{}, err
 }
 
 func TestRuntimeFlagSettingsCannotMutateAuthenticationEnablement(t *testing.T) {
@@ -142,6 +143,30 @@ func TestRuntimeFlagSettingsCannotMutateAuthenticationEnablement(t *testing.T) {
 			})
 			if err == nil {
 				t.Fatal("authentication runtime flag mutation was accepted")
+			}
+			if flags.setOverrideCalls != 0 {
+				t.Fatalf("SetOverride calls = %d, want 0", flags.setOverrideCalls)
+			}
+		})
+	}
+}
+
+func TestRuntimeFlagSettingsCannotMutateCoordinatorLevelKeys(t *testing.T) {
+	for _, key := range []string{
+		"features.coordinator",
+		"features.coordinatorPhase2",
+		"features.coordinatorPhase3",
+		"features.coordinatorPhase31",
+	} {
+		t.Run(key, func(t *testing.T) {
+			flags := &recordingSettingsRuntimeFlags{}
+			operations := &settingsOperations{deps: settingsDomainDependencies{runtimeFlags: flags}}
+
+			_, err := operations.updateRuntimeFlag(context.Background(), key, map[string]json.RawMessage{
+				"override": json.RawMessage(`true`),
+			})
+			if err == nil {
+				t.Fatalf("coordinator runtime flag mutation %q was accepted", key)
 			}
 			if flags.setOverrideCalls != 0 {
 				t.Fatalf("SetOverride calls = %d, want 0", flags.setOverrideCalls)

@@ -52,7 +52,7 @@ func TestServiceRejectsInvalidOrganizationOverrideWithoutWriting(t *testing.T) {
 	store := &memoryStore{values: map[string]bool{}}
 	svc := newDependencyService(store, nil)
 
-	if _, err := svc.SetOverride(context.Background(), orgsFlagKey, boolPtr(true)); !errors.Is(err, org.ErrTenancyRequiresAuth) {
+	if _, _, err := svc.SetOverride(context.Background(), orgsFlagKey, boolPtr(true)); !errors.Is(err, org.ErrTenancyRequiresAuth) {
 		t.Fatalf("enable organizations without auth: %v, want ErrTenancyRequiresAuth", err)
 	}
 	if _, ok := store.values[orgsFlagKey]; ok {
@@ -71,7 +71,7 @@ func TestServiceRejectsResettingAuthWhileOrganizationsStayOn(t *testing.T) {
 	store := &memoryStore{values: map[string]bool{authFlagKey: true, orgsFlagKey: true}}
 	svc := newDependencyService(store, nil)
 
-	if _, err := svc.SetOverride(context.Background(), authFlagKey, nil); !errors.Is(err, org.ErrTenancyRequiresAuth) {
+	if _, _, err := svc.SetOverride(context.Background(), authFlagKey, nil); !errors.Is(err, org.ErrTenancyRequiresAuth) {
 		t.Fatalf("reset auth with organizations on: %v, want ErrTenancyRequiresAuth", err)
 	}
 	if !store.values[authFlagKey] || !store.values[orgsFlagKey] {
@@ -83,7 +83,7 @@ func TestServiceUsesResolvedEnvironmentPrecedence(t *testing.T) {
 	t.Run("environment auth satisfies an organizations override", func(t *testing.T) {
 		store := &memoryStore{values: map[string]bool{}}
 		svc := newDependencyService(store, map[string]bool{"KANDEV_FEATURES_AUTH": true})
-		if _, err := svc.SetOverride(context.Background(), orgsFlagKey, boolPtr(true)); err != nil {
+		if _, _, err := svc.SetOverride(context.Background(), orgsFlagKey, boolPtr(true)); err != nil {
 			t.Fatalf("enable organizations with environment auth: %v", err)
 		}
 	})
@@ -93,7 +93,7 @@ func TestServiceUsesResolvedEnvironmentPrecedence(t *testing.T) {
 		svc := newDependencyService(store, map[string]bool{
 			"KANDEV_FEATURES_MULTI_TENANCY": true,
 		})
-		if _, err := svc.SetOverride(context.Background(), authFlagKey, boolPtr(false)); !errors.Is(err, org.ErrTenancyRequiresAuth) {
+		if _, _, err := svc.SetOverride(context.Background(), authFlagKey, boolPtr(false)); !errors.Is(err, org.ErrTenancyRequiresAuth) {
 			t.Fatalf("disable auth under environment organizations: %v, want ErrTenancyRequiresAuth", err)
 		}
 	})
@@ -101,7 +101,7 @@ func TestServiceUsesResolvedEnvironmentPrecedence(t *testing.T) {
 	t.Run("environment auth rejection blocks a persisted organizations enable", func(t *testing.T) {
 		store := &memoryStore{values: map[string]bool{}}
 		svc := newDependencyService(store, map[string]bool{"KANDEV_FEATURES_AUTH": false})
-		if _, err := svc.SetOverride(context.Background(), orgsFlagKey, boolPtr(true)); !errors.Is(err, org.ErrTenancyRequiresAuth) {
+		if _, _, err := svc.SetOverride(context.Background(), orgsFlagKey, boolPtr(true)); !errors.Is(err, org.ErrTenancyRequiresAuth) {
 			t.Fatalf("enable organizations under environment auth=false: %v, want ErrTenancyRequiresAuth", err)
 		}
 	})
@@ -111,10 +111,10 @@ func TestServiceResetAllowsDisablingDependentFeaturesInSafeOrder(t *testing.T) {
 	store := &memoryStore{values: map[string]bool{authFlagKey: true, orgsFlagKey: true}}
 	svc := newDependencyService(store, nil)
 
-	if _, err := svc.SetOverride(context.Background(), orgsFlagKey, nil); err != nil {
+	if _, _, err := svc.SetOverride(context.Background(), orgsFlagKey, nil); err != nil {
 		t.Fatalf("reset organizations first: %v", err)
 	}
-	if _, err := svc.SetOverride(context.Background(), authFlagKey, nil); err != nil {
+	if _, _, err := svc.SetOverride(context.Background(), authFlagKey, nil); err != nil {
 		t.Fatalf("reset auth after organizations: %v", err)
 	}
 	states, err := svc.ListStates(context.Background())
@@ -142,13 +142,13 @@ func TestConcurrentOppositeWritesCannotCreateInvalidPair(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := svc.SetOverride(ctx, orgsFlagKey, boolPtr(true))
+			_, _, err := svc.SetOverride(ctx, orgsFlagKey, boolPtr(true))
 			results <- err
 		}()
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := svc.SetOverride(ctx, authFlagKey, boolPtr(false))
+			_, _, err := svc.SetOverride(ctx, authFlagKey, boolPtr(false))
 			results <- err
 		}()
 		close(start)

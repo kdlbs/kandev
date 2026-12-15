@@ -395,16 +395,19 @@ func startTaskBackgroundWorkers(ctx context.Context, taskSvc *taskservice.Servic
 // applies them to the config, returning false if resolution fails. It is a
 // no-op when no runtime-flag repository is configured.
 func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Repositories, log *logger.Logger) bool {
-	if repos.RuntimeFlags == nil {
-		return true
+	if repos.RuntimeFlags != nil {
+		svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
+		states, err := svc.ListStates(ctx)
+		if err != nil {
+			log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			return false
+		}
+		runtimeflags.ApplyStatesToConfig(cfg, states)
 	}
-	svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
-	states, err := svc.ListStates(ctx)
-	if err != nil {
-		log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
-		return false
-	}
-	runtimeflags.ApplyStatesToConfig(cfg, states)
+	// Resolve the four coordinator compatibility bits into one cumulative
+	// level before any service, route, tool, job, or feature boot data reads
+	// them. Mixed persisted bits never grant a higher level than their prefix.
+	runtimeflags.NormalizeCoordinatorFeatures(&cfg.Features)
 	return true
 }
 
@@ -1578,7 +1581,7 @@ func startGatewayAndServe(
 	var tierUsage *tierUsageSnapshot
 	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
 	// start reading DynamicProfileResolver concurrently.
-	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+	if cfg.Features.DynamicAgentRouting && services.DynamicProfileResolver != nil {
 		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
 		tierUsage = newTierUsageSnapshot(usageAdapter)
 		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
@@ -1657,11 +1660,16 @@ func startGatewayAndServe(
 		closeBoundListeners(server, listeners, log)
 		return false
 	}
-	scheduling := startSchedulingRuntime(
+	scheduling, err := startSchedulingRuntime(
 		ctx, repos, services, eventBus, orchestratorSvc, runProcessorSvc, log,
 		runsscheduler.TickIntervalFromConfig(cfg.Office.SchedulerTickMs),
 		launchSafetyLimitsFromConfig(cfg),
 	)
+	if err != nil {
+		log.Error("Failed to start scheduling runtime", zap.Error(err))
+		closeBoundListeners(server, listeners, log)
+		return false
+	}
 	addCleanup(scheduling.Stop)
 	var restoreQuiesceOnce sync.Once
 	var restoreQuiesceErr error
@@ -1957,7 +1965,6 @@ func constructOfficeServices(
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
-	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -2364,7 +2371,8 @@ func launchSafetyLimitsFromConfig(cfg *config.Config) launchSafetyLimits {
 
 // startSchedulingRuntime wires the backend-wide runs service, workflow engine
 // dispatcher, runs scheduler, and shared cron loop. Office recovery is attached
-// only when Office feature services were initialized.
+// only when Office feature services were initialized and runs after dispatcher
+// wiring but before scheduling workers start.
 func startSchedulingRuntime(
 	ctx context.Context,
 	repos *Repositories,
@@ -2375,7 +2383,7 @@ func startSchedulingRuntime(
 	log *logger.Logger,
 	tickInterval time.Duration,
 	safetyLimits launchSafetyLimits,
-) *schedulingRuntime {
+) (*schedulingRuntime, error) {
 	log.Info("Global run processor wired to orchestrator StartTask")
 	orchScheduler := officeservice.NewSchedulerIntegration(
 		runProcessorSvc, tickInterval,
@@ -2442,6 +2450,14 @@ func startSchedulingRuntime(
 			services.OfficeSvcs.Onboarding.SetWorkflowStepGetter(services.Workflow)
 		}
 	}
+	if services.Office != nil {
+		// Settle deferred agent failures only after the workflow engine
+		// dispatcher is wired, so a restored permanent failure can dispatch its
+		// configured on_agent_error workflow before scheduling workers start.
+		if err := services.Office.ReconcileAgentErrorSessionVerdicts(ctx); err != nil {
+			return nil, fmt.Errorf("reconcile Office agent-error session verdicts: %w", err)
+		}
+	}
 	// Start the runs scheduler (tick + signal listener). It drives
 	// orchScheduler.Tick on both periodic ticks and event-driven signals.
 	runScheduler := runsscheduler.New(
@@ -2467,7 +2483,7 @@ func startSchedulingRuntime(
 	cronLoop := startCronScheduler(
 		ctx, repos, engineDispatcher, officeRoutines, officeRecovery, parentWakeReconciler, log,
 	)
-	return &schedulingRuntime{runs: runScheduler, cron: cronLoop}
+	return &schedulingRuntime{runs: runScheduler, cron: cronLoop}, nil
 }
 
 // wireWorkflowEngineForOffice composes the Phase 2 (ADR-0004)

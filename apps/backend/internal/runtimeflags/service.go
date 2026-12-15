@@ -10,10 +10,13 @@ import (
 )
 
 var (
-	ErrEnvLocked       = errors.New("runtime flag is controlled by environment")
-	ErrStoreUnset      = errors.New("runtime flag store is not configured")
-	ErrUnknownFlag     = errors.New("unknown runtime flag")
-	ErrFlagUnavailable = errors.New("runtime flag is unavailable on this host")
+	ErrEnvLocked               = errors.New("runtime flag is controlled by environment")
+	ErrStoreUnset              = errors.New("runtime flag store is not configured")
+	ErrUnknownFlag             = errors.New("unknown runtime flag")
+	ErrFlagUnavailable         = errors.New("runtime flag is unavailable on this host")
+	ErrCoordinatorLevelKey     = errors.New("coordinator flags are managed as one level; use PUT /api/v1/runtime-flags/coordinator-level")
+	ErrInvalidCoordinatorLevel = errors.New("invalid coordinator level")
+	ErrBatchStoreUnsupported   = errors.New("runtime flag store does not support atomic override batches")
 )
 
 type Options struct {
@@ -36,12 +39,21 @@ func NewService(store Store, opts Options) *Service {
 }
 
 func (s *Service) ListStates(ctx context.Context) ([]RuntimeFlagState, error) {
+	states, _, err := s.Snapshot(ctx)
+	return states, err
+}
+
+// Snapshot returns the compatibility flag states together with the derived
+// single coordinator level. Running and Requested are resolved from separate
+// snapshots: the startup values applied to this process and the requested
+// persisted/environment values respectively.
+func (s *Service) Snapshot(ctx context.Context) ([]RuntimeFlagState, CoordinatorLevelState, error) {
 	if s.store == nil {
-		return nil, ErrStoreUnset
+		return nil, CoordinatorLevelState{}, ErrStoreUnset
 	}
 	overrides, err := s.store.ListOverrides(ctx)
 	if err != nil {
-		return nil, err
+		return nil, CoordinatorLevelState{}, err
 	}
 	defs := Definitions()
 	sort.Slice(defs, func(i, j int) bool { return defs[i].Key < defs[j].Key })
@@ -49,27 +61,112 @@ func (s *Service) ListStates(ctx context.Context) ([]RuntimeFlagState, error) {
 	for _, def := range defs {
 		states = append(states, s.stateFor(def, overrides))
 	}
-	return states, nil
+	return states, s.coordinatorLevelState(states, overrides), nil
 }
 
-func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]RuntimeFlagState, error) {
+func (s *Service) coordinatorLevelState(states []RuntimeFlagState, overrides map[string]bool) CoordinatorLevelState {
+	requestedBits, _, locked, locking := coordinatorBitsFromStates(states)
+	var runningBits [4]bool
+	for i, key := range coordinatorFlagKeys {
+		if value, ok := s.opts.RuntimeValues[key]; ok {
+			runningBits[i] = value
+			continue
+		}
+		if reg, ok := registrationByKey(key); ok {
+			state := s.stateFor(reg.definition, overrides)
+			// Runtime values are absent in small test services; derive the
+			// startup bit from the compatibility restart delta when possible.
+			if state.RestartRequired && state.RequiresRestartToApply {
+				runningBits[i] = !state.EffectiveValue
+			} else {
+				runningBits[i] = state.EffectiveValue
+			}
+		}
+	}
+	state := CoordinatorLevelState{
+		Running:        CoordinatorLevelOf(runningBits[0], runningBits[1], runningBits[2], runningBits[3]),
+		Requested:      CoordinatorLevelOf(requestedBits[0], requestedBits[1], requestedBits[2], requestedBits[3]),
+		EnvLocked:      locked,
+		LockingEnvVars: locking,
+	}
+	state.RequiresRestartToApply = state.Running != state.Requested
+	return state
+}
+
+func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]RuntimeFlagState, CoordinatorLevelState, error) {
 	if s.store == nil {
-		return nil, ErrStoreUnset
+		return nil, CoordinatorLevelState{}, ErrStoreUnset
 	}
 	def, ok := DefinitionByKey(key)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnknownFlag, key)
+		return nil, CoordinatorLevelState{}, fmt.Errorf("%w: %s", ErrUnknownFlag, key)
+	}
+	if isCoordinatorFlagKey(key) {
+		return nil, CoordinatorLevelState{}, ErrCoordinatorLevelKey
 	}
 	if s.isEnvLocked(def) {
-		return nil, ErrEnvLocked
+		return nil, CoordinatorLevelState{}, ErrEnvLocked
 	}
 	if value != nil && *value && !s.isAvailable(def) {
-		return nil, ErrFlagUnavailable
+		return nil, CoordinatorLevelState{}, ErrFlagUnavailable
 	}
 	if err := s.store.SetOverrideValidated(ctx, key, value, s.validateFeatureDependencies); err != nil {
-		return nil, err
+		return nil, CoordinatorLevelState{}, err
 	}
-	return s.ListStates(ctx)
+	return s.Snapshot(ctx)
+}
+
+// SetCoordinatorLevel writes the canonical compatibility prefix for one
+// level (or clears all four rows for explicit nil reset) in one atomic store
+// transaction. Stores without OverrideBatchStore fail closed so a level change
+// can never leave a partially written compatibility encoding. A constituent
+// environment override locks both saving and resetting.
+func (s *Service) SetCoordinatorLevel(ctx context.Context, level *CoordinatorLevel) ([]RuntimeFlagState, CoordinatorLevelState, error) {
+	if s.store == nil {
+		return nil, CoordinatorLevelState{}, ErrStoreUnset
+	}
+	for _, key := range coordinatorFlagKeys {
+		reg, ok := registrationByKey(key)
+		if !ok {
+			continue
+		}
+		if s.isEnvLocked(reg.definition) {
+			return nil, CoordinatorLevelState{}, ErrEnvLocked
+		}
+	}
+	set := map[string]bool(nil)
+	var remove []string
+	if level == nil {
+		remove = CoordinatorFlagKeys()
+	} else {
+		parsed, ok := ParseCoordinatorLevel(string(*level))
+		if !ok {
+			return nil, CoordinatorLevelState{}, fmt.Errorf("%w: %s", ErrInvalidCoordinatorLevel, *level)
+		}
+		capabilities := CapabilitiesForLevel(parsed)
+		bits := [4]bool{capabilities.Coordinator, capabilities.Phase2, capabilities.Phase3, capabilities.Phase31}
+		set = make(map[string]bool, len(coordinatorFlagKeys))
+		for i, key := range coordinatorFlagKeys {
+			set[key] = bits[i]
+		}
+	}
+	batch, ok := s.store.(OverrideBatchStore)
+	if !ok {
+		return nil, CoordinatorLevelState{}, ErrBatchStoreUnsupported
+	}
+	if err := batch.ApplyOverrides(ctx, set, remove); err != nil {
+		return nil, CoordinatorLevelState{}, err
+	}
+	return s.Snapshot(ctx)
+}
+
+func isCoordinatorFlagKey(key string) bool {
+	for _, coordinatorKey := range coordinatorFlagKeys {
+		if coordinatorKey == key {
+			return true
+		}
+	}
+	return false
 }
 
 // validateFeatureDependencies resolves the proposed override set through the

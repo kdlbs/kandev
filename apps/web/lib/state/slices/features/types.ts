@@ -16,7 +16,6 @@ export const defaultFeatureFlags = {
   canvases: false,
   multiTenancy: false,
   dynamicAgentRouting: false,
-  dynamicProfileTiers: false,
   claudeBackgroundPromptHandoff: false,
   claudeMidTurnSteering: false,
   needsYouInbox: false,
@@ -30,7 +29,6 @@ export const defaultFeatureFlags = {
   agentBackgroundWork: false,
   opencodePlugin: false,
   usageHistory: false,
-  officeAgentErrorSessionVerdict: false,
 } as const;
 
 export type FeatureName = keyof typeof defaultFeatureFlags;
