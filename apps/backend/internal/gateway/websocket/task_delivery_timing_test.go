@@ -465,6 +465,8 @@ func TestTaskDeliveryTimingJoinsResponseToRequest(t *testing.T) {
 	close(releaseA)
 	cc.readMessage(t) // A completes second.
 	waitForDeliverySampleCount(t, deliveryStageWrite, "test.same", 2)
+	// The writer can finish before the sender records the enqueue after the channel send.
+	waitForDeliverySampleCount(t, deliveryStageEnqueue, "test.same", 2)
 
 	requests := deliverySamples(deliveryStageRequest, "test.same")
 	responses := deliverySamples(deliveryStageEnqueue, "test.same")
