@@ -2481,3 +2481,39 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     border: 2px dashed var(--primary);
   }
 }
+
+/* Transparent insets belong to the button so edge taps hit the same action. */
+@media (width < 48rem) {
+  .phone-action {
+    min-height: max(44px, 2.75rem);
+    min-width: 44px;
+    height: auto;
+    border-block: 0.25rem solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--radius) + 0.25rem);
+  }
+  .phone-action[data-size^="icon"] {
+    width: max(44px, 2.75rem);
+    border-inline: 0.25rem solid transparent;
+  }
+  .phone-action.rounded-full {
+    border-radius: 50%;
+  }
+  .phone-action[data-variant="outline"] {
+    border-inline-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .phone-action:focus-visible {
+    outline: 2px solid var(--ring);
+  }
+}
+
+/* When large text or extra actions wrap, reserve a line for typing above
+   the actual toolbar height. Long drafts still scroll within the editor. */
+.composer-editor-shell:has(.phone-composer-toolbar) {
+  min-height: min-content;
+}
+.composer-editor-field:has(~ .phone-composer-toolbar) {
+  contain: size;
+  min-height: 3rem;
+}

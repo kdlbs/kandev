@@ -1,5 +1,6 @@
 "use client";
 
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -25,7 +26,6 @@ type AutomationsListPageProps = {
 
 export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
   const { t } = useTranslation();
-  const router = useRouter();
   const { items, loading, enable, disable, trigger, remove, create } = useAutomations(workspaceId);
   const enabledDrafts = useAutomationEnabledDrafts({ automations: items, enable, disable });
   const [automationToDelete, setAutomationToDelete] = useState<Automation | null>(null);
@@ -73,27 +73,11 @@ export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
   };
 
   return (
-    <div className="space-y-6" data-testid="automations-list-page">
+    <div className="space-y-3 md:space-y-6" data-testid="automations-list-page">
       <WorkspaceSectionHeader
         tab="automations"
         description={t("automations:listDescription")}
-        action={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <AutomationsExportButton workspaceId={workspaceId} />
-            <ManagedAutomationImportDialog workspaceId={workspaceId} create={create} />
-            <Button
-              type="button"
-              data-testid="new-automation-button"
-              className={controlSizingClassName("standard", "cursor-pointer")}
-              onClick={() =>
-                router.push(`${workspaceSettingsHref(workspaceId, "automations")}/new`)
-              }
-            >
-              <IconPlus className="h-4 w-4 mr-2" />
-              {t("automations:newAutomation")}
-            </Button>
-          </div>
-        }
+        action={<AutomationListActions workspaceId={workspaceId} create={create} />}
       />
       <Separator />
       {/* Above the table on purpose: it explains why the table's automations
@@ -125,6 +109,33 @@ export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
         }}
         onConfirm={handleConfirmDelete}
       />
+    </div>
+  );
+}
+
+function AutomationListActions({
+  workspaceId,
+  create,
+}: React.ComponentProps<typeof ManagedAutomationImportDialog>) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { isMobile } = useResponsiveBreakpoint();
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {!isMobile && <AutomationsExportButton workspaceId={workspaceId} />}
+      <ManagedAutomationImportDialog workspaceId={workspaceId} create={create} />
+      <Button
+        type="button"
+        data-testid="new-automation-button"
+        className={controlSizingClassName(
+          "standard",
+          "phone-action max-md:order-first max-md:max-w-full max-md:whitespace-normal cursor-pointer",
+        )}
+        onClick={() => router.push(`${workspaceSettingsHref(workspaceId, "automations")}/new`)}
+      >
+        <IconPlus className="h-4 w-4 md:mr-2" />
+        {t("automations:newAutomation")}
+      </Button>
     </div>
   );
 }
