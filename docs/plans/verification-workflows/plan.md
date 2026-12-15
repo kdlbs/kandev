@@ -72,3 +72,7 @@ The implementation extends the merged pilot at 7ff5c09b487c. Linux setup, contro
 ## Risks
 
 Host support, evidence privacy, false positives from noisy browser timing and conflicting launches require negative tests. Refresh readiness after each change and stop on repeated failures. Scheduling requires explicit configuration.
+
+## PR verification follow-up
+
+`python3 scripts/plan.test.py` passed 13 tests, including legacy scenario prose and status-only edits. `node --test scripts/kdev-control.test.mjs` passed 15 tests, including pending browser actions, parameterized routes, staged-only changes and failed sweep history. The Linux desktop smoke passed locally with Rust 1.90 after CI timed out on packaged readiness. Native Windows coverage for the new cancellation case awaits CI.

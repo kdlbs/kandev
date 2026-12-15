@@ -65,3 +65,5 @@ Sequential by default.
 ## Results
 
 The Linux controls smoke created a task with the mock profile, sent a follow-up, waited for its reply and collected a private screenshot, event timeline, video and paint timings. The browser and services were closed. An initial run exposed Office and real-provider defaults. The fixture now sets regular task creation and selects the mock profile before submission.
+
+After the concurrency fixes, `node scripts/kdev-control.mjs smoke --journeys controls --json --instance fixup` passed on Linux. An exclusive client lease serializes requests, and an outstanding request remains visible through action completion if its caller exits.

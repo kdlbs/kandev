@@ -219,6 +219,9 @@ test("capabilities and invalid instance names require no running app", () => {
 test("selection requires review for unknown impact and includes adjacent recovery", async () => {
   const { select, decision, compare, reconcile } =
     await import("./kdev-verification.mjs");
+  assert.deepEqual(select([".agents/skills/plan/SKILL.md"]).review, [
+    ".agents/skills/plan/SKILL.md",
+  ]);
   const result = select(["apps/web/components/chat/input.tsx", "unknown"]);
   assert.deepEqual(result.review, ["unknown"]);
   assert.ok(result.selected.includes("recovery"));
@@ -295,4 +298,88 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   );
   assert.ok(run.gaps.includes("fixture unavailable"));
   assert.equal(readFileSync(join(dir, "cursor"), "utf8"), "previous");
+});
+
+test("an abandoned browser request stays fenced while its service is live", async (t) => {
+  const { request } = await import("./kdev-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "browser-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, "browser.ready"),
+    JSON.stringify({ session: "running", pid: process.pid }),
+  );
+  writeFileSync(
+    join(dir, "request"),
+    JSON.stringify({ session: "running", id: "original" }),
+  );
+  await assert.rejects(request(dir, ["new-task"], "test"), /in progress/);
+  assert.equal(JSON.parse(readFileSync(join(dir, "request"))).id, "original");
+});
+test("maintenance retains a sanitized failure when smoke throws", async (t) => {
+  const { maintain } = await import("./kdev-verification.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "maintain-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const result = maintain(
+    dir,
+    true,
+    () => {
+      throw Error("secret");
+    },
+    () => true,
+  );
+  assert.equal(result.ok, false);
+  const record = readFileSync(
+    join(
+      dir,
+      readdirSync(dir).find((f) => f.endsWith(".json")),
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(record, /secret/);
+  assert.deepEqual(JSON.parse(record).gaps, ["journey sweep threw"]);
+});
+test("inventory includes parameterized routes", async () => {
+  const { inventory } = await import("./kdev-verification.mjs");
+  assert.ok(inventory().includes("route:/canvases/:id"));
+});
+
+test("selection includes a staged path absent from the working tree", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "selection-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    GIT_DIR: join(temp, ".git"),
+    GIT_WORK_TREE: temp,
+    GIT_INDEX_FILE: join(temp, ".git/index"),
+  };
+  const git = (...args) => {
+    const run = spawnSync("git", args, { cwd: temp, env, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+  };
+  git("init", "-q");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.invalid",
+    "-c",
+    "commit.gpgSign=false",
+    "-c",
+    "core.hooksPath=" + join(temp, "no-hooks"),
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "fixture",
+  );
+  const file = "staged-only-fixture";
+  writeFileSync(join(temp, file), "fixture");
+  git("add", file);
+  rmSync(join(temp, file));
+  const run = spawnSync(
+    process.execPath,
+    ["scripts/kdev-control.mjs", "select"],
+    { env, encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(JSON.parse(run.stdout).review.includes(file));
 });

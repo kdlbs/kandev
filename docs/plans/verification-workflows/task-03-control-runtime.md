@@ -66,3 +66,5 @@ Sequential by default.
 ## Results
 
 The Linux setup smoke started Chromium, checked a live socket, seeded an additional workspace and previewed reset. Two named instances started on separate ports. Applying reset to the first replaced its workspace while the second kept its ID. Both stopped. The launcher interruption and unrelated process tests passed. Windows guard fixtures cover owner, paths, ports and creation times. Windows and macOS execution remain unverified on this Linux host.
+
+Review follow-up uses the backend browser origin on Windows. The controller now requests cancellation through the private directory so the launcher can unwind both supervisors. The Windows suite includes cancellation during listener discovery. The original Windows launcher checks passed before this new case was added.

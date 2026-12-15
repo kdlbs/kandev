@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -41,7 +42,9 @@ async function wait(path, ms) {
   const deadline = Date.now() + ms;
   while (!existsSync(path)) {
     if (Date.now() > deadline)
-      throw Error("Browser timeout. Check doctor before repeating any action.");
+      throw Error(
+        "Browser timeout. The action may still complete. Check the app for its result before retrying.",
+      );
     await sleep(75);
   }
   return JSON.parse(readFileSync(path, "utf8"));
@@ -62,19 +65,27 @@ function alive(pid) {
 // A private mailbox keeps browser state across CLI calls without a debug port.
 export async function request(dir, args, name) {
   const ready = join(dir, "browser.ready");
-  const lock = join(dir, "browser.lock");
-  if (existsSync(lock)) {
-    if (alive(Number(readFileSync(lock, "utf8"))))
-      throw Error("Browser operation in progress");
-    rmSync(lock);
-  }
-  writeFileSync(lock, String(process.pid), { flag: "wx" });
+  const input = join(dir, "request");
+  const lock = new DatabaseSync(join(dir, "browser.sqlite"));
   try {
+    try {
+      lock.exec("BEGIN EXCLUSIVE");
+    } catch (error) {
+      if (error.errcode === 5) throw Error("Browser operation in progress");
+      throw error;
+    }
     if (
       existsSync(ready) &&
       !alive(JSON.parse(readFileSync(ready, "utf8")).pid)
     )
       rmSync(ready);
+    if (existsSync(input)) {
+      if (existsSync(ready))
+        throw Error(
+          "Browser operation in progress. Inspect its outcome before retrying.",
+        );
+      rmSync(input);
+    }
     if (!existsSync(ready)) {
       if (args[0] === "close") return { closed: true };
       if (args[0] !== "open") throw Error("Run open first");
@@ -88,13 +99,13 @@ export async function request(dir, args, name) {
     const { session } = await wait(ready, 30000);
     const id = randomUUID();
     const reply = join(dir, id);
-    publish(join(dir, "request"), { args, id, session });
+    publish(input, { args, id, session });
     const response = await wait(reply, 65000);
     rmSync(reply);
     if (response.error) throw Error(response.error);
     return response;
   } finally {
-    rmSync(lock, { force: true });
+    lock.close();
   }
 }
 
@@ -276,16 +287,24 @@ export async function serve({ dir, root, instance, verifyOwner, output }) {
         id,
         session: owner,
       } = JSON.parse(readFileSync(input, "utf8"));
-      rmSync(input);
-      if (session !== owner || !/^[a-f0-9-]{36}$/.test(id)) continue;
+      if (session !== owner || !/^[a-f0-9-]{36}$/.test(id)) {
+        rmSync(input);
+        continue;
+      }
+      // Keep the request visible until the action settles, even if its client exits.
+      function finish(response) {
+        rmSync(input);
+        publish(reply, response);
+      }
       operation = id;
       deadline = Date.now() + 600000;
       const reply = join(dir, id);
       try {
         if (args[0] === "close" || args[0] === "record") {
           await context.close();
+          const video = await page.video().path();
           rmSync(ready, { force: true });
-          publish(reply, { closed: true, video: await page.video().path() });
+          finish({ closed: true, video });
           break;
         }
         verifyOwner();
@@ -294,9 +313,9 @@ export async function serve({ dir, root, instance, verifyOwner, output }) {
           args,
           id,
         );
-        publish(reply, { operation, session, ...result });
+        finish({ operation, session, ...result });
       } catch (error) {
-        publish(reply, {
+        finish({
           error:
             args[0] +
             " " +

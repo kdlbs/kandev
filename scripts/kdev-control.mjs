@@ -83,11 +83,11 @@ function instance() {
     pidfile,
     logs,
     backend: (windows ? "http://127.0.0.1:" : "http://localhost:") + backend,
-    web: (windows ? "http://127.0.0.1:" : "http://localhost:") + web,
+    web: windows ? "http://127.0.0.1:" + backend : "http://localhost:" + web,
   };
 }
 
-function verifyOwner() {
+function verifyOwner(stopping = false) {
   const { home, pidfile } = instance();
   if (
     readFileSync(join(home, ".control-owner"), "utf8").trim() !== read("owner")
@@ -106,10 +106,18 @@ function verifyOwner() {
     foreach ($suffix in @('backend','web')) {
       $file=if ($suffix -eq 'backend') {$env:CONTROL_PID} else {"$base.web.pid"}
       $process=Get-CimInstance Win32_Process -Filter "ProcessId = $(Get-Content -LiteralPath $file)"
+      if (!$process -and $env:CONTROL_STOPPING -eq 'true') {continue}
       if (!$process -or $process.CreationDate.ToUniversalTime().Ticks.ToString() -ne (Get-Content -LiteralPath "$base.$suffix.started")) {exit 1}
     }`,
       ],
-      { env: { ...process.env, CONTROL_PID: pidfile }, timeout: 10000 },
+      {
+        env: {
+          ...process.env,
+          CONTROL_PID: pidfile,
+          CONTROL_STOPPING: String(stopping),
+        },
+        timeout: 10000,
+      },
     );
     return;
   }
@@ -122,7 +130,7 @@ async function stop() {
   if (!existsSync(dir)) return { stopped: false };
   if (existsSync(join(dir, "browser.ready"))) await browserCommand(["close"]);
   if (windows && existsSync(join(dir, "instance"))) {
-    verifyOwner();
+    verifyOwner(true);
     execFileSync(
       "powershell.exe",
       [
@@ -345,8 +353,10 @@ async function start(flag) {
   const interrupt = (signal) => {
     process.exitCode = signal === "SIGINT" ? 130 : 143;
     abort.abort(Error("Isolated startup interrupted by " + signal));
-    launcher?.kill("SIGTERM");
+    if (windows && launcher) writeFileSync(join(dir, "cancel"), "stop");
+    else launcher?.kill("SIGTERM");
   };
+  const timeout = setTimeout(() => interrupt("SIGTERM"), 300000);
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
   try {
@@ -358,7 +368,6 @@ async function start(flag) {
       {
         cwd: root,
         detached: true,
-        timeout: 300000,
         env: {
           ...process.env,
           PATH: join(root, "apps/backend/bin") + delimiter + process.env.PATH,
@@ -370,6 +379,7 @@ async function start(flag) {
       },
     );
     const [status] = await once(launcher, "exit");
+    clearTimeout(timeout);
     launcher = undefined;
     abort.signal.throwIfAborted();
     if (status !== 0) throw Error("Isolated startup failed");
@@ -393,6 +403,7 @@ async function start(flag) {
     }
     throw cause;
   } finally {
+    clearTimeout(timeout);
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", interrupt);
   }

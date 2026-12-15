@@ -106,7 +106,19 @@ def proof_gap(name, hashes):
         return f"unreadable proof {name}"
 
 
-def fingerprint(config):
+def input_digest(path, order):
+    if path.absolute() not in (order, order.with_name("plan.md")):
+        return file_digest(path)
+    metadata, body = read(path, order.parent)
+    for field in ("status", "pause_reason"):
+        metadata.pop(field, None)
+    body = re.sub(r"^## (Results|Resume)\n.*?(?=^## |\Z)", "", body, flags=re.M | re.S)
+    if path.name == "plan.md":
+        body = re.sub(r"^- \[[xX ]\] (?=\[.*?\]\(task-)", "- ", body, flags=re.M)
+    return hashlib.sha256((yaml.safe_dump(metadata) + body.strip()).encode()).digest()
+
+
+def fingerprint(config, order):
     digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
     missing = []
     for name in sorted(strings(config, "inputs", True)):
@@ -118,21 +130,21 @@ def fingerprint(config):
             continue
         if not path.is_file():
             raise ValueError(f"invalid input {name}")
-        digest.update(file_digest(path))
+        digest.update(input_digest(path, order))
     return digest.hexdigest(), missing
 
 
-def evidence(task, content):
+def evidence(task, content, order):
     if "specification_version" in task and (type(task["specification_version"]) is not int or task["specification_version"] != 1):
         raise ValueError("unsupported work order version")
-    if not section(content, "Scenarios"):
-        if task.get("specification_version") == 1:
-            raise ValueError("Missing Scenarios")
+    if "specification_version" not in task:
         return None, ["legacy: unknown evidence"]
+    if not section(content, "Scenarios"):
+        raise ValueError("Missing Scenarios")
     config = records(content, "Scenarios")
     if type(config["version"]) is not int or config["version"] != 1 or set(config) != {"version", "inputs", "scenarios"}:
         raise ValueError("invalid scenario contract")
-    digest, gaps = fingerprint(config)
+    digest, gaps = fingerprint(config, order)
     scenarios, covered = {}, set()
     for scenario in config["scenarios"]:
         require_text(scenario, "id owner setup action expected check")
@@ -239,7 +251,7 @@ def inspect(folder):
         start, finish = (file, "start"), (file, "finish")
         graph.add(finish, start)
         order = dict(id=name, state=status, start_blockers=[], finish_blockers=[])
-        digest, gaps = evidence(task, content)
+        digest, gaps = evidence(task, content, file)
         order.update(reasons={},digest=digest, evidence_gaps=gaps, path=file.relative_to(plans).as_posix())
         if digest and gaps and status == "done":
             errors.append(f"{name}: {gaps}")

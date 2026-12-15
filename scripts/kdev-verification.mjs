@@ -47,6 +47,15 @@ export function inventory() {
     if (/^apps\/web\/src\/.*routes.*\.tsx?$/.test(file))
       for (const [, route] of read(file).matchAll(/"(\/[\w/-]*)"/g))
         add("route", route);
+    if (file.endsWith("/spa-routes.tsx")) {
+      for (const [, pattern] of read(file).matchAll(
+        /\.match\(\/\^(.+?)\$\/\)/g,
+      ))
+        add(
+          "route",
+          pattern.replaceAll("\\/", "/").replaceAll("([^/]+)", ":id"),
+        );
+    }
     if (
       !/\.(tsx|ts)$/.test(file) ||
       !/^apps\/web\/(components|hooks)/.test(file)
@@ -119,7 +128,7 @@ const risks = [
     "focus, delivery order and reconnect",
   ],
   [
-    /session|lifecycle|agent|socket|gateway|queue|runtime/i,
+    /session|lifecycle|(?:^|[\/._-])agent(?:ctl|s)?(?:$|[\/._-])|socket|gateway|queue|runtime/i,
     ["recovery", "conversation"],
     "pause, restart and stale delivery",
   ],
@@ -144,7 +153,9 @@ export function select(files) {
     review = [],
     reasons = [];
   for (const file of files) {
-    const matches = risks.filter(([pattern]) => pattern.test(file));
+    const matches = file.startsWith(".agents/")
+      ? []
+      : risks.filter(([pattern]) => pattern.test(file));
     if (!matches.length) review.push(file);
     for (const [, ids, reason] of matches) {
       ids.forEach((id) => selected.add(id));
@@ -169,6 +180,15 @@ export function changed(base) {
   return select(
     unique([
       ...list("diff", "--no-renames", "--name-only", "-z", ref, "--"),
+      ...list(
+        "diff",
+        "--cached",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        ref,
+        "--",
+      ),
       ...list("ls-files", "--others", "--exclude-standard", "-z"),
     ]),
   );
@@ -221,35 +241,46 @@ export function maintain(folder, full, smoke, isClean = cleanCheckout) {
         return { ok: false, blocked: "maintenance already running" };
       throw error;
     }
-    const revision = git("rev-parse", "HEAD").trim();
-    if (!isClean()) return { ok: false, revision, gaps: ["dirty checkout"] };
-    const check = audit();
-    const selection =
-      !full && existsSync(cursor)
-        ? changed(readFileSync(cursor, "utf8"))
-        : null;
-    const run =
-      check.ok && (!selection || selection.selected.length) ? smoke() : null;
-    const gaps = [];
-    if (!check.ok) gaps.push("inventory drift");
-    if (selection?.review.length) gaps.push("unmapped impact");
-    if (run && !run.ok)
-      gaps.push(
-        run.projects.some((p) => p.blocked)
-          ? "fixture unavailable"
-          : "journey failed, classify before repair",
-      );
-    if (!isClean()) gaps.push("dirty checkout");
-    if (revision !== git("rev-parse", "HEAD").trim())
-      gaps.push("revision changed during sweep");
-    const result = {
-      revision,
-      check,
-      selection,
-      report: run?.output,
-      gaps,
-      ok: !gaps.length,
-    };
+    let revision,
+      result,
+      stage = "checkout check";
+    try {
+      revision = git("rev-parse", "HEAD").trim();
+      if (!isClean()) return { ok: false, revision, gaps: ["dirty checkout"] };
+      stage = "inventory audit";
+      const check = audit();
+      stage = "impact selection";
+      const selection =
+        !full && existsSync(cursor)
+          ? changed(readFileSync(cursor, "utf8"))
+          : null;
+      stage = "journey sweep";
+      const run =
+        check.ok && (!selection || selection.selected.length) ? smoke() : null;
+      stage = "final checks";
+      const gaps = [];
+      if (!check.ok) gaps.push("inventory drift");
+      if (selection?.review.length) gaps.push("unmapped impact");
+      if (run && !run.ok)
+        gaps.push(
+          run.projects.some((p) => p.blocked)
+            ? "fixture unavailable"
+            : "journey failed, classify before repair",
+        );
+      if (!isClean()) gaps.push("dirty checkout");
+      if (revision !== git("rev-parse", "HEAD").trim())
+        gaps.push("revision changed during sweep");
+      result = {
+        revision,
+        check,
+        selection,
+        report: run?.output,
+        gaps,
+        ok: !gaps.length,
+      };
+    } catch {
+      result = { revision, ok: false, gaps: [stage + " threw"] };
+    }
     writeFileSync(join(folder, Date.now() + ".json"), JSON.stringify(result), {
       mode: 0o600,
     });
@@ -258,7 +289,7 @@ export function maintain(folder, full, smoke, isClean = cleanCheckout) {
       .sort();
     for (const entry of history.slice(0, -30)) rmSync(join(folder, entry));
     if (result.ok) {
-      writeFileSync(cursor + ".tmp", revision);
+      writeFileSync(cursor + ".tmp", result.revision);
       renameSync(cursor + ".tmp", cursor);
     }
     return result;

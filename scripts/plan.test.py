@@ -57,11 +57,16 @@ class PlanTest(unittest.TestCase):
         path.write_bytes(b"fixture")
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    def test_legacy_prose_scenarios(self):
+        self.edit(self.first, "## Results", "## Scenarios\nManual check.\n## Results")
+        self.assertIsNone(self.query()["orders"][0]["digest"])
+
     def test_scenario_evidence(self):
+        self.edit(self.first, "status: pending", "status: pending\nspecification_version: 1")
         scenario = dict(id="reload", ac=["AC-TEST-001.1"], owner="qa", setup="seed",
                         action="reload", expected="one card", check="browser", surfaces=["phone"])
         self.edit(self.first, "## Results", "## Scenarios\n```json\n" +
-                  json.dumps(dict(version=1, inputs=["ui"], scenarios=[scenario])) + "\n```\n## Results")
+                  json.dumps(dict(version=1, inputs=["ui", str(PACKAGE / "plan.md"), str(self.first.relative_to(self.root))], scenarios=[scenario])) + "\n```\n## Results")
         source = self.root / "ui"
         source.write_text("before")
         order = self.query()["orders"][0]

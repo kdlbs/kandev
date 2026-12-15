@@ -117,6 +117,7 @@ provider:apps/web/components/task/sidebar-filter/sidebar-filter-bar.tsx
 provider:apps/web/components/task/task-page-inner.tsx
 provider:apps/web/hooks/use-register-commands.ts
 route:/
+route:/canvases/:id
 route:/github
 route:/gitlab
 route:/invite
@@ -206,6 +207,7 @@ route:/settings/utility-agents
 route:/settings/workspace
 route:/settings/workspace/
 route:/settings/workspaces
+route:/settings/workspaces/:id/canvases
 route:/setup
 route:/stats
 route:/stats/token-usage
@@ -213,3 +215,6 @@ route:/t/
 route:/tasks
 route:/tasks/
 route:/threads
+route:/workspaces/:id/coordinator
+route:/workspaces/:id/coordinator/:id
+route:/workspaces/:id/coordinator/:id/queue

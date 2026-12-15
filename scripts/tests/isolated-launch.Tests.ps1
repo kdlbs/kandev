@@ -206,6 +206,19 @@ try {
     Assert-FixtureGone
   }
 
+  Invoke-LaunchCase 'control cancellation cleans up during listener discovery' {
+    $cancel = Join-Path $script:testRoot 'cancel'
+    Set-Content -LiteralPath (Join-Path $script:binDir 'backend.mode') -Value 'delay healthy' -Encoding ASCII
+    $run = Start-TestLauncher -Extra '-Web' -Control
+    try {
+      Wait-Until { Test-Path -LiteralPath (Join-Path $script:homeDir 'backend.pid') } 'Backend never reached launch barrier.'
+      Set-Content -LiteralPath $cancel -Value 'stop'
+      $exitCode = @(Complete-TestLauncher $run)[-1]
+      Assert-Launch ($exitCode -ne 0 -and $script:lastOutput.Contains('control startup cancelled')) 'Cancellation did not interrupt launch.'
+      Assert-FixtureGone
+    } finally { Remove-Item -LiteralPath $cancel -Force -ErrorAction SilentlyContinue }
+  }
+
   foreach ($competitorHealth in @('healthy', 'unhealthy')) {
   Invoke-LaunchCase "a concurrent unrelated backend ($competitorHealth) is never adopted or stopped" {
     Set-Content -LiteralPath (Join-Path $script:binDir 'backend.mode') -Value ('delay ' + $competitorHealth) -Encoding ASCII
