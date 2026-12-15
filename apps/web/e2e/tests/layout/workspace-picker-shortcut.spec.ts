@@ -2,6 +2,10 @@ import { test, expect } from "../../fixtures/test-base";
 import type { WebSocketRoute } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
+import {
+  expectRunningCountPulse,
+  expectStillRunningCountUnderReducedMotion,
+} from "../../helpers/workspace-running-count-pulse";
 import type { Workspace } from "../../../lib/types/http";
 
 // WORKSPACE_PICKER (Cmd/Ctrl+E by default) opens the sidebar-header
@@ -204,23 +208,16 @@ test.describe("Workspace picker shortcut (global)", () => {
         timeout: 10_000,
       });
       await expect(tasksBadge).toHaveText("1");
-      const dot = tasksBadge.getByTestId("tasks-running-task-count-dot");
-      const dotBox = await dot.boundingBox();
-      expect(dotBox?.width).toBeCloseTo(6, 0);
-      expect(dotBox?.height).toBeCloseTo(6, 0);
-      const halo = tasksBadge.getByTestId("tasks-running-task-count-halo");
-      await expect(halo).toBeAttached();
-      expect(await halo.evaluate((element) => getComputedStyle(element).animationName)).toBe(
-        "workspace-running-task-count-halo",
-      );
-      expect(await halo.evaluate((element) => getComputedStyle(element).animationDuration)).toBe(
-        "2s",
-      );
-      await testPage.emulateMedia({ reducedMotion: "reduce" });
-      await expect
-        .poll(() => halo.evaluate((element) => getComputedStyle(element).animationName))
-        .toBe("none");
-      await testPage.emulateMedia({ reducedMotion: "no-preference" });
+      await expect(tasksBadge.getByTestId("tasks-running-task-count-dot")).toBeVisible();
+      await expect(tasksBadge.getByTestId("tasks-running-task-count-halo")).toBeAttached();
+      await testPage.emulateMedia({ colorScheme: "light" });
+      await expect(testPage.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
+      await expectRunningCountPulse(tasksBadge);
+      await testPage.emulateMedia({ colorScheme: "dark" });
+      await expect(testPage.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+      await expectRunningCountPulse(tasksBadge);
+      await expectStillRunningCountUnderReducedMotion(testPage, tasksBadge);
+      await testPage.emulateMedia({ reducedMotion: "no-preference", colorScheme: "light" });
       await testPage.getByRole("button", { name: "Tasks", exact: true }).hover();
       await expect(testPage.getByRole("tooltip")).toContainText(
         "1 running task in Running Counts Second",
