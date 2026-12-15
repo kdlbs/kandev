@@ -34,6 +34,7 @@ import { FileTreeEditorProvider } from "./file-tree-editor-menu";
 import { getVisiblePaths } from "./file-tree-utils";
 import { executeMoveFiles } from "./file-browser-move";
 import { useFileTreeReveal } from "./file-tree-reveal";
+import { EnvironmentResetNotice } from "./environment-reset-notice";
 import { useTaskRepositoryRootsForSession } from "@/hooks/domains/session/use-task-repository-roots";
 import { useFileTreeRootReveal } from "./file-tree-root-reveal";
 import { useFileBrowserRootFocus } from "./use-file-browser-root-focus";
@@ -395,6 +396,7 @@ function FileBrowserTreeContent({
   const { search, isSessionFailed, sessionError, treeState, fileStatuses, workspaceRestoration } =
     data;
   const scrollViewportRef = useRef<HTMLDivElement>(null);
+  if (data.environmentReset) return <EnvironmentResetNotice />;
   return (
     <ScrollArea
       className="flex-1 min-h-0 min-w-0"
@@ -470,8 +472,11 @@ function canShowCreateMenu(
   return !workspaceBlocked && Boolean(onCreateFile || onAddSources);
 }
 
-function isWorkspaceBlocked(status: string | null): boolean {
-  return status !== null && status !== "ready";
+function isWorkspaceBlocked({
+  workspaceRestoration: { status },
+  environmentReset,
+}: Pick<ReturnType<typeof useFileBrowserData>, "workspaceRestoration" | "environmentReset">) {
+  return environmentReset || (status !== null && status !== "ready");
 }
 
 export function FileBrowser({
@@ -503,7 +508,7 @@ export function FileBrowser({
       containerRef,
     });
   const { folderAction, copied, copyPath, search, treeState, fullPath, displayPath } = data;
-  const workspaceBlocked = isWorkspaceBlocked(data.workspaceRestoration.status);
+  const workspaceBlocked = isWorkspaceBlocked(data);
   const canUseTree = !workspaceBlocked && !data.isSessionFailed;
   const { openPicker, uploads, elements } = useFileUploadEntryPoints(sessionId);
   const handleToolbarUpload = useCallback(

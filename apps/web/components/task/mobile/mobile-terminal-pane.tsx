@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useState } from "react";
 import { PassthroughTerminal } from "../passthrough-terminal";
+import { EnvironmentResetNotice, useSessionEnvironmentReset } from "../environment-reset-notice";
 import { setActiveTerminalSender } from "@/lib/terminal/mobile-active-terminal";
 import { sendShellInput } from "@/lib/terminal/send-shell-input";
 import { MobileTerminalsPicker } from "./mobile-terminals-section";
@@ -128,6 +129,8 @@ export const MobileTerminalPane = memo(function MobileTerminalPane({
 }: {
   sessionId: string | null;
 }) {
+  const environmentReset = useSessionEnvironmentReset(sessionId);
+  if (environmentReset) return <EnvironmentResetNotice />;
   return (
     <MobileTerminalsProvider sessionId={sessionId}>
       <MobileTerminalPaneInner sessionId={sessionId} />

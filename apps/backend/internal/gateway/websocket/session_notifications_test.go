@@ -366,7 +366,18 @@ func TestSessionStreamBroadcaster_BroadcastsLaunchWarningNotification(t *testing
 	}
 }
 
-func TestSessionStreamBroadcaster_BroadcastsWorkspaceRecoveryToAllSessions(t *testing.T) {
+func TestSessionStreamBroadcaster_BroadcastsMultiSessionEventsToAllSessions(t *testing.T) {
+	for _, subject := range []string{events.SessionWorkspaceRecoveryChanged, events.SessionEnvironmentReset} {
+		t.Run(subject, func(t *testing.T) {
+			assertMultiSessionEventBroadcast(t, subject)
+		})
+	}
+}
+
+// assertMultiSessionEventBroadcast checks that an event naming several
+// sessions reaches the subscribers of each one; the action equals the subject.
+func assertMultiSessionEventBroadcast(t *testing.T, subject string) {
+	t.Helper()
 	tests := []struct {
 		name    string
 		payload any
@@ -412,7 +423,7 @@ func TestSessionStreamBroadcaster_BroadcastsWorkspaceRecoveryToAllSessions(t *te
 				})
 			}
 
-			event := bus.NewEvent(events.SessionWorkspaceRecoveryChanged, "task-service", tt.payload)
+			event := bus.NewEvent(subject, "task-service", tt.payload)
 			if tt.marshal {
 				raw, err := json.Marshal(event)
 				if err != nil {
@@ -426,12 +437,12 @@ func TestSessionStreamBroadcaster_BroadcastsWorkspaceRecoveryToAllSessions(t *te
 					t.Fatalf("JSON event session_ids has type %T, want []any", payload["session_ids"])
 				}
 			}
-			if err := eventBus.Publish(ctx, events.SessionWorkspaceRecoveryChanged, event); err != nil {
-				t.Fatalf("publish recovery event: %v", err)
+			if err := eventBus.Publish(ctx, subject, event); err != nil {
+				t.Fatalf("publish %s event: %v", subject, err)
 			}
 
 			for _, client := range clients {
-				assertClientReceivesAction(t, client, ws.ActionSessionWorkspaceRecoveryChanged)
+				assertClientReceivesAction(t, client, subject)
 			}
 		})
 	}

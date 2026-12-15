@@ -35,7 +35,10 @@ import {
   observeLivePrompt,
   updatePromptMessage,
 } from "./prompt-message-actions";
-import { purgeSessionRuntimeState } from "@/lib/state/slices/session-runtime/session-runtime-slice";
+import {
+  applySessionEnvironmentReset,
+  purgeSessionRuntimeState,
+} from "@/lib/state/slices/session-runtime/session-runtime-slice";
 import { mergeTaskSession, mergeWorkspaceRecoveryProjection } from "./session-merge";
 import { syncEnvironmentMapping, syncPrepareProgress } from "./session-environment-sync";
 import type { SessionRuntimeSliceState } from "@/lib/state/slices/session-runtime/types";
@@ -1230,6 +1233,14 @@ function buildTaskSessionActions(set: ImmerSet) {
       }),
     /** Removes a session and all its per-session state. */
     removeTaskSession: buildRemoveTaskSessionAction(set),
+    markSessionEnvironmentReset: (sessionId: string, environmentId: string) =>
+      set((draft) => {
+        applySessionEnvironmentReset(
+          draft as unknown as SessionRuntimeSliceState,
+          sessionId,
+          environmentId,
+        );
+      }),
     setTaskSessionsLoading: (taskId: string, loading: boolean) =>
       set((draft) => {
         draft.taskSessionsByTask.loadingByTaskId[taskId] = loading;

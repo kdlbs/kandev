@@ -163,6 +163,7 @@ export type AppState = KanbanSlice & {
   gitStatus: (typeof defaultSessionRuntimeState)["gitStatus"];
   gitStatusDisplay: (typeof defaultSessionRuntimeState)["gitStatusDisplay"];
   environmentIdBySessionId: (typeof defaultSessionRuntimeState)["environmentIdBySessionId"];
+  environmentResetBySessionId: (typeof defaultSessionRuntimeState)["environmentResetBySessionId"];
   sessionCommits: (typeof defaultSessionRuntimeState)["sessionCommits"];
   gitCheckoutGeneration: (typeof defaultSessionRuntimeState)["gitCheckoutGeneration"];
   contextWindow: (typeof defaultSessionRuntimeState)["contextWindow"];
@@ -566,6 +567,8 @@ export type AppState = KanbanSlice & {
     projection: WorkspaceRecoveryProjection,
   ) => void;
   removeTaskSession: (taskId: string, sessionId: string, options?: { confirmed?: boolean }) => void;
+  /** Records that a reset deleted the session's environment and drops its buffers. */
+  markSessionEnvironmentReset: (sessionId: string, environmentId: string) => void;
   setTaskSessionsForTask: (
     taskId: string,
     sessions: TaskSession[],

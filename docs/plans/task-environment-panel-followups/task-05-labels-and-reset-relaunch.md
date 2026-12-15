@@ -45,6 +45,9 @@ Preview: [UI-03](plan.md#ui-03-kind-labels-and-notice-action).
   launch, so the terminal binds to it. Reopening the task page also resumes the
   session, so the post-reset line says the session restarts in a new
   environment rather than naming the next message.
+- Reset publishes `session.environment.reset` for the detached sessions; open
+  Terminal and Files panes show **Environment reset** until the session maps
+  to its new environment.
 
 ## Out of scope
 
@@ -54,14 +57,18 @@ Changing which session states block a reset; resetting while a turn runs.
 
 1. After a reset, the next chat message in the same session gets a response
    and the panel leaves the no-environment state.
-2. Agent profile variables appear in their group and are marked when added
+2. Between the reset and that launch, the Terminal and Files panes show
+   **Environment reset**; afterwards the terminal connects.
+3. Agent profile variables appear in their group and are marked when added
    after launch.
-3. Group headers show Repository, Executor profile, and Agent profile labels.
+4. Group headers show Repository, Executor profile, and Agent profile labels.
 
 ## Verification
 
 ```bash
 cd apps/backend && go test -trimpath ./internal/task/service -run 'TestPromptAccessAfterEnvironmentReset|TestResetEnvironment' -count=1
+cd apps/backend && go test -trimpath ./internal/gateway/websocket -run TestSessionStreamBroadcaster_BroadcastsMultiSessionEventsToAllSessions -count=1
+cd apps/web && pnpm exec vitest run lib/state/slices/session-runtime/environment-reset.test.ts lib/ws/handlers/session-environment-reset.test.ts
 cd apps/backend && go test -trimpath ./internal/orchestrator/executor -run 'TestResumeSession_DetachedSession|TestResumeSessionPersistsMaterializedWorkspaceBinding' -count=1
 cd apps/web && pnpm exec vitest run components/task/environment
 cd apps/web && pnpm e2e:run tests/task/task-environment-panel.spec.ts
@@ -74,6 +81,11 @@ cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile
 - `apps/backend/internal/task/service/executor_ownership.go`
 - `apps/backend/internal/orchestrator/executor/executor_resume.go`
 - `apps/backend/internal/task/repository/sqlite/session_environment_detach.go`
+- `apps/backend/internal/task/service/session_environment_reset_event.go`
+- `apps/backend/internal/gateway/websocket/session_notifications.go`
+- `apps/web/lib/state/slices/session-runtime/environment-reset.ts`
+- `apps/web/lib/ws/handlers/session-environment-reset.ts`
+- `apps/web/components/task/{environment-reset-notice,terminal-panel,file-browser}.tsx`
 - `apps/web/components/task/environment/environment-{group,profile-group,binding-group,apply-notice}.tsx`
 - `apps/web/components/task/environment/environment-profiles.ts`
 - `apps/web/src/locales/*/task.json`

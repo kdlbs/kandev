@@ -105,7 +105,7 @@ type taskLaunchEnvironmentClearer interface {
 // taskSessionEnvironmentDetacher clears the environment binding of the
 // sessions that reference a deleted environment.
 type taskSessionEnvironmentDetacher interface {
-	DetachTaskSessionsFromEnvironment(ctx context.Context, environmentID string) error
+	DetachTaskSessionsFromEnvironment(ctx context.Context, environmentID string) ([]string, error)
 }
 
 const (
@@ -447,8 +447,9 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		return fmt.Errorf("delete task environment row: %w", err)
 	}
 	releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
-	s.detachSessionsFromEnvironment(ctx, env.ID)
+	detached := s.detachSessionsFromEnvironment(ctx, env.ID)
 	s.clearTaskLaunchEnvironments(ctx, taskID)
+	s.publishSessionEnvironmentReset(ctx, taskID, env.ID, detached)
 	s.logger.Info("task environment reset complete",
 		zap.String("task_id", taskID),
 		zap.String("env_id", env.ID))
@@ -473,16 +474,18 @@ func (s *Service) stopTaskExecutionsForReset(ctx context.Context, taskID string)
 }
 
 // detachSessionsFromEnvironment unbinds the task's sessions from the deleted
-// environment so their next launch creates a new one.
-func (s *Service) detachSessionsFromEnvironment(ctx context.Context, environmentID string) {
+// environment so their next launch creates a new one, and returns their IDs.
+func (s *Service) detachSessionsFromEnvironment(ctx context.Context, environmentID string) []string {
 	detacher, ok := s.taskEnvironments.(taskSessionEnvironmentDetacher)
 	if !ok {
-		return
+		return nil
 	}
-	if err := detacher.DetachTaskSessionsFromEnvironment(context.WithoutCancel(ctx), environmentID); err != nil {
+	sessionIDs, err := detacher.DetachTaskSessionsFromEnvironment(context.WithoutCancel(ctx), environmentID)
+	if err != nil {
 		s.logger.Warn("failed to detach sessions from reset environment",
 			zap.String("env_id", environmentID), zap.Error(err))
 	}
+	return sessionIDs
 }
 
 // clearTaskLaunchEnvironments drops the launch records of a reset task: no

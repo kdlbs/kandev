@@ -105,6 +105,17 @@ test.describe("Task Environment panel", () => {
       await expect(testPage.getByTestId("env-chip-pending")).toHaveCount(0);
       await expect(testPage.getByTestId("env-fresh-environment")).toBeVisible();
 
+      // The Terminal and Files panes stop showing the deleted environment.
+      await session.clickTab("Terminal");
+      await expect(
+        testPage
+          .locator('[data-testid="terminal-panel"]:visible')
+          .getByTestId("environment-reset-notice"),
+      ).toBeVisible();
+      await session.clickTab("Files");
+      await expect(session.files.getByTestId("environment-reset-notice")).toBeVisible();
+      await session.clickTab("Environment");
+
       // A save in that state still shows no notice and no Reset action.
       await panel.getByTestId(`env-binding-edit-${seedData.repositoryId}-PROMOTE_ME`).click();
       await chooseBindingSecret(testPage, fixture.secretName);
@@ -121,7 +132,10 @@ test.describe("Task Environment panel", () => {
       await session.expectChatResponseVisible("simple mock response", 1, { timeout: 60_000 });
       await expect(testPage.getByTestId("env-fresh-environment")).toHaveCount(0);
       await session.clickTab("Terminal");
+      await expect(testPage.getByTestId("environment-reset-notice")).toHaveCount(0);
       await session.expectTerminalConnected();
+      await session.clickTab("Files");
+      await expect(session.files.getByTestId("file-tree-scroll")).toBeVisible();
     } finally {
       await cleanupEnvironmentTask(apiClient, seedData, fixture, [promotedName]);
     }

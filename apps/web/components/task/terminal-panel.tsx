@@ -11,6 +11,7 @@ import { useEnvironmentId } from "@/hooks/use-environment-session-id";
 import { DEV_SERVER_PANEL_ID } from "@/lib/state/layout-manager/constants";
 import { makeUserShellScope, userShellScopeKey } from "@/lib/state/user-shell-scope";
 import { useTranslation } from "react-i18next";
+import { EnvironmentResetNotice, useSessionEnvironmentReset } from "./environment-reset-notice";
 
 type TerminalPanelProps = {
   panelId: string;
@@ -133,9 +134,18 @@ export const TerminalPanel = memo(function TerminalPanel({ params }: TerminalPan
   );
   const isStopping = devProcess?.status === "stopping";
   const isArchived = useIsTaskArchived();
+  const environmentReset = useSessionEnvironmentReset(activeSessionId);
 
   if (isArchived)
     return <ArchivedPanelPlaceholder message={t("task:terminalNotAvailableThisTaskIs")} />;
+
+  if (environmentReset && !isDevServer) {
+    return (
+      <PanelRoot data-testid="terminal-panel">
+        <EnvironmentResetNotice />
+      </PanelRoot>
+    );
+  }
 
   if (shouldBlockOrdinaryPanel(isOrdinaryTerminal, isDevServer, ownsTerminal)) {
     // An owned panel becomes attachable as soon as its scope lists the row.

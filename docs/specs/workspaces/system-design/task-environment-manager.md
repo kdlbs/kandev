@@ -299,6 +299,16 @@ does, so the execution, terminals, and the session agree on the binding.
 Prompt authorization treats a session whose environment row is gone as
 unbound.
 
+Reset then publishes `session.environment.reset` with the task, the deleted
+environment ID, and the detached session IDs; the gateway forwards it to each
+session's subscribers. The web store records the reset per session, removes
+the session's environment mapping, and drops that environment's shell, Git,
+and root-file buffers. It refuses a later mapping back to the deleted ID, and
+the first mapping to another environment ends the reset. While a session is
+reset, its Terminal pane (desktop and phone) and Files pane show **Environment
+reset** with the restart line instead of the deleted environment
+(AC-004.9).
+
 `recorded: false` means the session has no record. The handler reads the
 session and task through the caller-scoped task service, as the conflict
 check does. Only key names, which the panel already shows, cross this

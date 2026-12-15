@@ -130,6 +130,13 @@ export type SessionWorkspaceRecoveryChangedPayload = {
   workspace_recovery: WorkspaceRecoveryProjection;
 };
 
+/** Sessions an environment reset detached from the deleted environment. */
+export type SessionEnvironmentResetPayload = {
+  task_id: string;
+  environment_id: string;
+  session_ids: string[];
+};
+
 export type TaskSessionNotificationPayload = {
   task_id: string;
   session_id: string;
@@ -319,6 +326,10 @@ export type SessionBackendMessageMap = {
   "session.workspace_recovery.changed": BackendMessage<
     "session.workspace_recovery.changed",
     SessionWorkspaceRecoveryChangedPayload
+  >;
+  "session.environment.reset": BackendMessage<
+    "session.environment.reset",
+    SessionEnvironmentResetPayload
   >;
   "task_session.runtime_storage_changed": BackendMessage<
     "task_session.runtime_storage_changed",

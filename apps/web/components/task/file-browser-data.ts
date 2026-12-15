@@ -10,6 +10,7 @@ import { useTaskFolderAction } from "@/hooks/use-task-folder-action";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { useFileBrowserSearch, useFileBrowserTree } from "./file-browser-hooks";
 import { useFileTreeCacheBinding } from "./file-browser-tree-state";
+import { useSessionEnvironmentReset } from "./environment-reset-notice";
 import { getFileBrowserSessionWorkspacePath, resolveFileBrowserPaths } from "./file-browser-path";
 import {
   buildFileBrowserRepositoryLabels,
@@ -55,6 +56,7 @@ function useFileBrowserResetKey(
 export function useFileBrowserData(sessionId: string, environmentId: string | null | undefined) {
   const { session, isFailed: isSessionFailed, errorMessage: sessionError } = useSession(sessionId);
   const workspaceRestoration = useWorkspaceRestoration(session?.task_id, sessionId, environmentId);
+  const environmentReset = useSessionEnvironmentReset(sessionId);
   const repository = useRepository(session?.repository_id ?? null);
   const repositoriesByWorkspaceId = useAppStore((state) => state.repositories.itemsByWorkspaceId);
   const repositories = useMemo(
@@ -100,6 +102,8 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
     inventoryRevision,
     isTreeLoaded,
     fileStatuses,
-    ...paths,
+    environmentReset,
+    // A reset deleted the workspace, so its path is no longer shown.
+    ...(environmentReset ? { ...paths, displayPath: "", fullPath: "" } : paths),
   };
 }

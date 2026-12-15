@@ -636,6 +636,8 @@ export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedba
   gitStatusDisplay: GitStatusDisplayState;
   /** Maps sessionId → environmentId for workspace state sharing. */
   environmentIdBySessionId: Record<string, string>;
+  /** Maps sessionId → the environment a reset deleted, until the session maps to a new one. */
+  environmentResetBySessionId: Record<string, string>;
   sessionCommits: SessionCommitsState;
   gitCheckoutGeneration: GitCheckoutGenerationState;
   contextWindow: ContextWindowState;

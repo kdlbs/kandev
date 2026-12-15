@@ -2,6 +2,7 @@ import type { TaskSession } from "@/lib/types/http";
 import { migrateEnvKeyedData } from "@/lib/state/slices/session-runtime/session-runtime-slice";
 import { prepareResultToSessionState } from "@/lib/state/slices/session-runtime/prepare-result";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
+import { acceptSessionEnvironment } from "@/lib/state/slices/session-runtime/environment-reset";
 
 const debugEnv = createDebugLogger("session:env-mapping");
 
@@ -15,6 +16,7 @@ export function syncEnvironmentMapping(
   environmentId: string | undefined,
 ) {
   if (!environmentId) return;
+  if (!acceptSessionEnvironment(draft, sessionId, environmentId)) return;
   const previous = draft.environmentIdBySessionId[sessionId];
   if (isDebug()) {
     debugEnv("syncEnvironmentMapping", {

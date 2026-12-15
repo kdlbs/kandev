@@ -194,8 +194,7 @@ will apply.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.1:** While any key is reset-needed, the
   panel shall show a notice that the running session keeps its environment
   snapshot until the environment is reset. The notice shall show the count
-  and the key names. When the session has no launch record, such as a session
-  launched before launch records existed, the panel shall show the notice
+  and the key names. A session without a launch record shall show the notice
   without a key list after a saved secret or binding change in the panel.
   When the task has no environment, such as after a reset and before the next
   launch, nothing is reset-needed: the panel shall show no notice, no row
@@ -221,8 +220,8 @@ will apply.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.6:** The panel shall mark each row whose
   key is reset-needed with a shaded background and a reset-needed icon, and
   each group header shall show its reset-needed count. Only the notice is
-  outlined. A key is reset-needed when it was
-  added, removed, or changed since the launch record. Changes include a
+  outlined. A key is reset-needed when it was added, removed, or changed since
+  the launch record. Changes include a
   binding target, a profile literal, the value of a Workspace or Global secret
   behind a binding or profile reference, and the winning source. They count
   whether made in the panel, in Settings, or by another user. A secret rename
@@ -236,7 +235,8 @@ will apply.
   source group. The notice shall list it with the other reset-needed keys.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.9:** Reset shall stop the task's idle
   agent first, and fail without teardown if it cannot. The session shall then
-  restart in a new environment with the current values.
+  restart in a new environment with the current values. Until then, open
+  Terminal and Files panes shall show that the environment was reset.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-005: Detect, edit, and promote env files
 

@@ -110,6 +110,7 @@ export const defaultState = {
   gitStatus: defaultSessionRuntimeState.gitStatus,
   gitStatusDisplay: defaultSessionRuntimeState.gitStatusDisplay,
   environmentIdBySessionId: defaultSessionRuntimeState.environmentIdBySessionId,
+  environmentResetBySessionId: defaultSessionRuntimeState.environmentResetBySessionId,
   sessionCommits: defaultSessionRuntimeState.sessionCommits,
   gitCheckoutGeneration: defaultSessionRuntimeState.gitCheckoutGeneration,
   contextWindow: defaultSessionRuntimeState.contextWindow,
