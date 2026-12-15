@@ -40,9 +40,9 @@ background-liveness requirements remain authoritative in their own scope.
 
 - **AC-AGENTS-BACKGROUND-WORK-001.1:** When supported workloads are reported by different adapters, the system shall show the same kinds, lifecycle meanings, and action semantics without requiring users to select a protocol-specific viewer.
 - **AC-AGENTS-BACKGROUND-WORK-001.2:** When a provider cannot supply an operation, output stream, hierarchy, reasoning summary, or usage attribution, the system shall indicate its unavailability and shall not fabricate data or attempt an alternative process-control mechanism.
-- **AC-AGENTS-BACKGROUND-WORK-001.3:** When the shared feature is disabled or an older peer omits the new contract, existing chat, inline subagent history, background accounting, and admission behavior shall continue; new controls shall not execute.
+- **AC-AGENTS-BACKGROUND-WORK-001.3:** When a peer omits or disables the launch contract, existing chat, inline subagent history, background accounting, and admission behavior shall continue; new controls shall not execute.
 - **AC-AGENTS-BACKGROUND-WORK-001.4:** When Codex native support is enabled, its supported capabilities shall be established against the selected protocol version; enabling this feature shall not enable unrelated provider experiments or override an explicit operator restriction.
-- **AC-AGENTS-BACKGROUND-WORK-001.5:** When shipped profiles use their defaults, shared background-work inspection shall be enabled. Explicit operator overrides shall remain effective.
+- **AC-AGENTS-BACKGROUND-WORK-001.5:** All shipped profiles shall provide background inspection in managed sessions. The [Platform retirement contract](../../platform/requirements/background-work-graduation.md) governs legacy settings.
 
 ### REQ-AGENTS-BACKGROUND-WORK-002: Identity and reliable lifecycle
 

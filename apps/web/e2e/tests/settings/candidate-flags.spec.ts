@@ -3,12 +3,6 @@ import type { ApiClient } from "../../helpers/api-client";
 
 const CANDIDATES = [
   {
-    key: "features.agentBackgroundWork",
-    name: "agentBackgroundWork",
-    label: "Agent background work",
-    testId: "feature-toggle-features.agentBackgroundWork",
-  },
-  {
     key: "features.canvases",
     name: "canvases",
     label: "Agent-authored canvases",
@@ -23,6 +17,7 @@ const CANDIDATES = [
 ] as const;
 
 const RETIRED_KEYS = [
+  "features.agentBackgroundWork",
   "features.dynamicProfileTiers",
   "features.officeAgentErrorSessionVerdict",
 ] as const;
@@ -91,10 +86,11 @@ test("candidate flags disable and re-enable through API, UI and restart", async 
   testPage,
   backend,
   apiClient,
+  prCapture,
 }) => {
   test.setTimeout(240_000);
   try {
-    // Start from the shipped e2e profile defaults (all three on), with no
+    // Start from the shipped e2e profile defaults (both on), with no
     // stale overrides for the candidates or retired child controls.
     for (const candidate of CANDIDATES) {
       await patchOverride(apiClient, candidate.key, null);
@@ -102,21 +98,22 @@ test("candidate flags disable and re-enable through API, UI and restart", async 
     await backend.restart();
 
     let flags = await runtimeFlags(apiClient);
+    const response = await apiClient.rawRequest("GET", "/api/v1/features");
+    expect(response.ok).toBe(true);
+    const features = await response.json();
     for (const key of RETIRED_KEYS) {
+      expect(features).not.toHaveProperty(key.slice("features.".length));
       expect(flags.flags.some((flag) => flag.key === key)).toBe(false);
     }
     for (const key of COORDINATOR_KEYS) {
       expect(flags.flags.some((flag) => flag.key === key)).toBe(true);
     }
     const settings = await openToggles(testPage);
-    for (const key of [
-      "features.dynamicProfileTiers",
-      "features.officeAgentErrorSessionVerdict",
-      "features.coordinator",
-      "features.coordinatorPhase2",
-      "features.coordinatorPhase3",
-      "features.coordinatorPhase31",
-    ]) {
+    await settings.getByTestId("feature-toggle-features.opencodePlugin").scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-provider-toggles", {
+      caption: "Desktop settings retain the independent OpenCode plugin control",
+    });
+    for (const key of [...RETIRED_KEYS, ...COORDINATOR_KEYS]) {
       await expect(settings.getByTestId(`feature-toggle-${key}`)).toHaveCount(0);
     }
 

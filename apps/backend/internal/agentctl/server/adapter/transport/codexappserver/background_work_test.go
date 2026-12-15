@@ -227,6 +227,16 @@ func TestCodexChildInterruptExactTurn(t *testing.T) {
 	}
 	adapter.mu.Unlock()
 
+	for _, req := range []streams.BackgroundWorkActionRequest{
+		{WorkID: "term-1", RunID: "stale", Action: streams.WorkloadActionStop},
+		{WorkID: "other", RunID: "proc-999", Action: streams.WorkloadActionStop},
+	} {
+		rejected, err := adapter.ExecuteBackgroundAction(ctx, req, "thread-root")
+		require.NoError(t, err)
+		require.False(t, rejected.Success)
+		require.Empty(t, terminatedProcessID)
+	}
+
 	// Execute stop action on background terminal
 	respTerm, err := adapter.ExecuteBackgroundAction(ctx, streams.BackgroundWorkActionRequest{
 		WorkID: "term-1",

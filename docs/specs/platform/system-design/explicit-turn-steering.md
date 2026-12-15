@@ -54,8 +54,7 @@ Do not implement a provider-name whitelist or infer support from a background jo
 Add `features.sameTurnSteering` / `KANDEV_FEATURES_SAME_TURN_STEERING`,
 restart-required, default false in prod/dev/e2e. Use current runtimeflags registry
 read/apply wiring, config tags, profile/embedded-profile contract and frontend
-defaults. Native Codex requires this flag AND features.codexAppServer, but does
-not require features.agentBackgroundWork. Existing features.claudeMidTurnSteering
+defaults. Native Codex requires this flag AND features.codexAppServer. Existing features.claudeMidTurnSteering
 and Claude background prompt handoff retain their meanings and defaults.
 
 Backend gates cover capability serialization, explicit admission, receipt writes,
