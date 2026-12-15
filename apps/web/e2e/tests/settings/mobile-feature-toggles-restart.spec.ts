@@ -14,11 +14,11 @@ test.describe("Mobile Feature Toggles restart action", () => {
     const settings = await gotoFeatureToggles(testPage);
     const card = settings.getByTestId("feature-toggle-features.opencodePlugin");
 
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeVisible();
     await expect(settings.getByTestId("feature-toggle-features.agentBackgroundWork")).toHaveCount(
       0,
     );
-    await card.scrollIntoViewIfNeeded();
-    await expect(card).toBeVisible();
     await expect(
       card.getByText(/observes native shell terminal facts through a private loopback callback/),
     ).toBeVisible();

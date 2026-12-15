@@ -76,10 +76,10 @@ See the [combined preview](plan.md#ascii-ui-preview).
 
 ```sh
 (cd apps/backend && go test -trimpath -count=1 ./internal/runtimeflags ./internal/common/config ./internal/profiles ./internal/agentctl/server/config ./internal/task/handlers)
-(cd apps/backend && go test -trimpath -count=1 ./internal/backendapp ./internal/orchestrator ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/... -run 'Background|Workload|OpenCodePlugin|ManagedAgentctl')
-(cd apps/web && pnpm exec vitest run features-contract background-work feature-toggles-settings && pnpm run typecheck && pnpm run lint)
-(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/settings/candidate-flags.spec.ts tests/task/background-work-viewer.spec.ts tests/task/background-work-process-end.spec.ts tests/task/opencode-background-work.spec.ts)
-(cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/task/mobile-background-work-viewer.spec.ts tests/task/mobile-background-work-process-end.spec.ts tests/task/mobile-opencode-background-work.spec.ts)
+(cd apps/backend && go test -trimpath -count=1 ./internal/task/service ./internal/backendapp ./internal/orchestrator ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/... -run 'Background|Workload|OpenCodePlugin|ManagedAgentctl|ChildInterrupt')
+(cd apps/web && pnpm exec vitest run features-contract background-work feature-toggles-settings dockview-add-panel-items mobile-task-view-switcher plugin-panel-picker chat-status-bar use-implement-fresh-draft use-plan-implementation-draft && pnpm run typecheck && pnpm run lint)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/settings/candidate-flags.spec.ts tests/task/background-work-viewer.spec.ts tests/task/background-work-process-end.spec.ts tests/task/opencode-background-work.spec.ts tests/task/claude-background-terminal-exit.spec.ts)
+(cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/task/mobile-background-work-viewer.spec.ts tests/task/mobile-background-work-process-end.spec.ts tests/task/mobile-opencode-background-work.spec.ts tests/task/mobile-claude-background-terminal-exit.spec.ts tests/settings/mobile-feature-toggles-restart.spec.ts)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -126,3 +126,11 @@ commands, touch targets, focus return and independent SSH and canvas
 restarts passed. Inspected desktop and phone captures in
 `apps/web/.pr-assets/manifest.json`. The real provider checks and browser
 checks ran separately. External installation usage remains unknown.
+
+Review follow-up moved the phone retirement assertion after the OpenCode
+card loads. All three mobile settings scenarios passed again. The full CI
+frontend run exposed 21 draft tests whose fixture rejected the newly
+unconditional list reads. The fixture now handles only GET requests for
+known sessions. The expanded local run passed all 217 tests across 19 files.
+Platform owns retired overrides and the Agents requirement links to that
+contract. No rendered UI changed in this follow-up.
