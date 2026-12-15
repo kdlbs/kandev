@@ -67,7 +67,11 @@ vi.mock("@/hooks/domains/workspace/use-repositories", () => ({
   }),
 }));
 
-const vscodeOpener = vi.hoisted(() => ({ canOpen: () => true, open: () => undefined }));
+const vscodeOpener = vi.hoisted(() => ({
+  canOpen: () => true,
+  exists: async () => true,
+  open: () => undefined,
+}));
 const openerInputs = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/hooks/use-chat-vscode-file-opener", () => ({
   useChatVscodeFileOpener: (input: unknown) => {

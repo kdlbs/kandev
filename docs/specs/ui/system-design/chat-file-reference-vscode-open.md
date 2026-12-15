@@ -31,12 +31,14 @@ Suffixes refer to `AC-UI-CHAT-FILE-VSCODE-001`.
 
 A new pure module `apps/web/lib/markdown/file-path-references.ts` provides:
 
-- `splitAbsolutePathTokens(text)`: splits a plain-text string into text and
-  candidate segments. A candidate starts with `/` at the string start or after
-  whitespace, `(`, `[`, `"` or `'`, contains at least two `/`-separated
-  segments, and stops at whitespace or a backtick. Trailing `,.;:!?)]'"` are
-  returned as text. URLs never match because the leading `/` must follow a
-  boundary, not `:`.
+- `splitPathTokens(text)`: splits a plain-text string into text and
+  candidate segments. A candidate starts at the string start or after
+  whitespace, `(`, `[`, `"` or `'`, has at least two non-empty `/`-separated
+  segments, and stops at whitespace or a backtick. An absolute candidate
+  starts with `/`; a relative candidate must end in a file extension (after
+  any location suffix), which keeps prose such as `and/or` out. Trailing
+  `,.;:!?)]'"` are returned as text. URLs never match because `//` makes an
+  empty segment.
 - `parseLocationSuffix(path)`: splits `path:line[:column]` into the path and
   positive coordinates; anything else yields zero coordinates.
 
@@ -68,6 +70,7 @@ target `MarkdownFileAnchor` already resolves.
 ```ts
 vscodeFileOpener?: {
   canOpen: (filesRootPath: string) => boolean;
+  exists: (filesRootPath: string) => Promise<boolean>;
   open: (filesRootPath: string, line: number, column: number) => void;
 };
 ```
@@ -86,6 +89,16 @@ vscodeFileOpener?: {
   worktreeId, line, column})` through a ref, keeping the opener stable. That
   hook reveals the VS Code panel and dispatches `vscode.openFile`; its existing
   error toast applies.
+
+- `exists` asks `workspaceFileExists` in
+  `apps/web/lib/ws/workspace-file-existence.ts`, which lists the parent folder
+  once through `workspace.tree.get` (depth 1) and caches its file names per
+  session and folder for 30 seconds, so many references in one folder cost one
+  request. A failed request or a missing connection counts as missing.
+
+`ChatFileVscodeButton` renders only after `exists` confirms the resolved
+path, because agents often mention files that do not exist yet; relative
+plain-text paths would otherwise open empty editors.
 
 Inherited context passes the opener through `MemoizedMarkdown` like the other
 fields.
@@ -129,7 +142,7 @@ breakpoint changes.
   location suffixes, plugin skipping links and code.
 - Vitest component test: render `MemoizedMarkdown` inside a context with a fake
   opener; assert buttons for plain/inline/link workspace references, none for
-  outside/relative-plain/directory/no-opener, click forwards
+  outside/missing/directory/no-opener, click forwards
   `(path, line, column)`, and inline code still copies.
 - Vitest for `useChatVscodeFileOpener`: availability gating and worktree
   mapping to the `open` options.

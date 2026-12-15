@@ -27,7 +27,7 @@ section.
 ## Scope
 
 - New `apps/web/lib/markdown/file-path-references.ts`:
-  `splitAbsolutePathTokens`, `parseLocationSuffix`, `remarkFilePathReferences`.
+  `splitPathTokens`, `parseLocationSuffix`, `remarkFilePathReferences`.
 - Register the plugin in `remarkPlugins` in
   `apps/web/components/shared/markdown-components.tsx`, and render the
   `kandev-file-path` element as its plain children for now (no visual change).

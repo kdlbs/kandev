@@ -6,21 +6,19 @@ import {
   FILE_PATH_ELEMENT,
   parseLocationSuffix,
   remarkFilePathReferences,
-  splitAbsolutePathTokens,
+  splitPathTokens,
 } from "./file-path-references";
 
 const ADR_PATH =
   "/var/lib/kandev/tasks/8ed7efd9/20b7f7f4/catalog/docs/adr/0067-autocomplete-texts.md";
 
 function candidates(text: string): string[] {
-  return splitAbsolutePathTokens(text).flatMap((part) =>
-    part.kind === "path" ? [part.value] : [],
-  );
+  return splitPathTokens(text).flatMap((part) => (part.kind === "path" ? [part.value] : []));
 }
 
-describe("splitAbsolutePathTokens", () => {
+describe("splitPathTokens", () => {
   it("keeps trailing sentence punctuation outside the path", () => {
-    const parts = splitAbsolutePathTokens(`ADR draft: ${ADR_PATH}, status Proposed.`);
+    const parts = splitPathTokens(`ADR draft: ${ADR_PATH}, status Proposed.`);
     expect(parts).toEqual([
       { kind: "text", value: "ADR draft: " },
       { kind: "path", value: ADR_PATH },
@@ -33,6 +31,9 @@ describe("splitAbsolutePathTokens", () => {
     [`"${ADR_PATH}"`, ADR_PATH],
     [`${ADR_PATH}.`, ADR_PATH],
     [`/repo/src/app.ts:42:7;`, "/repo/src/app.ts:42:7"],
+    ["a relative docs/adr/README.md path", "docs/adr/README.md"],
+    ["see ./src/app.ts:12.", "./src/app.ts:12"],
+    ["(data/playlist-themes/HANDOFF.md)", "data/playlist-themes/HANDOFF.md"],
   ])("detects the path in %s", (text, expected) => {
     expect(candidates(text)).toEqual([expected]);
   });
@@ -40,19 +41,18 @@ describe("splitAbsolutePathTokens", () => {
   it.each([
     "see https://example.com/a/b.md for details",
     "and/or the other",
-    "a relative docs/adr/README.md path",
+    "a relative docs/adr/ directory",
+    "km/h and TCP/IP",
+    "see http://localhost:3000/app/main.js",
     "the root / only",
     "/single",
-    "x/var/lib/file.md",
     "the /var/lib/docs/ directory",
   ])("ignores %s", (text) => {
     expect(candidates(text)).toEqual([]);
   });
 
   it("returns the whole string as text when nothing matches", () => {
-    expect(splitAbsolutePathTokens("plain words")).toEqual([
-      { kind: "text", value: "plain words" },
-    ]);
+    expect(splitPathTokens("plain words")).toEqual([{ kind: "text", value: "plain words" }]);
   });
 });
 

@@ -7,7 +7,10 @@ const fixtures = vi.hoisted(() => ({
   supported: true as boolean | undefined,
   isMobile: false,
   open: vi.fn(),
+  client: { request: vi.fn() } as { request: ReturnType<typeof vi.fn> } | null,
 }));
+
+vi.mock("@/lib/ws/connection", () => ({ getWebSocketClient: () => fixtures.client }));
 
 vi.mock("@/hooks/domains/settings/use-editors", () => ({
   useEditors: () => ({ editors: fixtures.editors, loaded: true, loading: false }),
@@ -26,7 +29,10 @@ vi.mock("@/components/state-provider", () => ({
     selector({ embeddedVscodeSupport: { bySessionId: { "session-1": fixtures.supported } } }),
 }));
 
+import { clearWorkspaceFileExistenceCache } from "@/lib/ws/workspace-file-existence";
 import { useChatVscodeFileOpener } from "./use-chat-vscode-file-opener";
+
+const ADR_PATH = "catalog/docs/adr/0067.md";
 
 const EMBEDDED: EditorOption = {
   id: "embedded",
@@ -102,8 +108,8 @@ describe("useChatVscodeFileOpener target mapping", () => {
   it("opens a workspace-root path in its worktree with the cursor target", () => {
     const opener = renderOpener()!;
 
-    expect(opener.canOpen("catalog/docs/adr/0067.md")).toBe(true);
-    opener.open("catalog/docs/adr/0067.md", 12, 3);
+    expect(opener.canOpen(ADR_PATH)).toBe(true);
+    opener.open(ADR_PATH, 12, 3);
 
     expect(fixtures.open).toHaveBeenCalledWith({
       editorId: "embedded",
@@ -134,5 +140,37 @@ describe("useChatVscodeFileOpener target mapping", () => {
     expect(opener.canOpen("notes/todo.md")).toBe(false);
     opener.open("notes/todo.md", 0, 0);
     expect(fixtures.open).not.toHaveBeenCalled();
+  });
+});
+
+describe("useChatVscodeFileOpener existence", () => {
+  beforeEach(() => clearWorkspaceFileExistenceCache());
+
+  it("checks the session's workspace listing for the file", async () => {
+    fixtures.client = {
+      request: vi.fn(async () => ({
+        root: {
+          name: "adr",
+          path: "catalog/docs/adr",
+          is_dir: true,
+          children: [{ name: "0067.md", path: ADR_PATH, is_dir: false }],
+        },
+      })),
+    };
+    const opener = renderOpener()!;
+
+    await expect(opener.exists(ADR_PATH)).resolves.toBe(true);
+    await expect(opener.exists("catalog/docs/adr/0068.md")).resolves.toBe(false);
+    expect(fixtures.client.request).toHaveBeenCalledTimes(1);
+    expect(fixtures.client.request.mock.calls[0][1]).toMatchObject({
+      session_id: "session-1",
+      path: "catalog/docs/adr",
+    });
+  });
+
+  it("reports missing without a connection", async () => {
+    fixtures.client = null;
+
+    await expect(renderOpener()!.exists(ADR_PATH)).resolves.toBe(false);
   });
 });

@@ -1,20 +1,27 @@
-/** Custom element name for a plain-text absolute path detected in Markdown. */
+/** Custom element name for a plain-text file path detected in Markdown. */
 export const FILE_PATH_ELEMENT = "kandev-file-path";
 
 export type PathTextPart = { kind: "text" | "path"; value: string };
 
-// A candidate starts at a boundary, so URLs (`https://a/b`) and words (`and/or`) never match.
-const ABSOLUTE_PATH_PATTERN = /(^|[\s(["'])(\/[^\s`/]+(?:\/[^\s`/]+)+)/g;
+// A candidate starts at a boundary and has no empty segment, so URLs (`https://a/b`) never match.
+const PATH_PATTERN = /(^|[\s(["'])(\/?[^\s`/(["'][^\s`/]*(?:\/[^\s`/]+)+)/g;
+// Relative candidates need a file extension, which keeps prose like `and/or` out.
+const FILE_EXTENSION = /\.[A-Za-z0-9]{1,8}$/;
 const TRAILING_PUNCTUATION = /[,.;:!?)\]'"]+$/;
 const LOCATION_SUFFIX = /^(.+?):(\d+)(?::(\d+))?$/;
 
-/** Splits text into plain text and absolute-path candidates. */
-export function splitAbsolutePathTokens(text: string): PathTextPart[] {
+function isPathCandidate(path: string): boolean {
+  if (path.startsWith("/")) return path.includes("/", 1);
+  return FILE_EXTENSION.test(parseLocationSuffix(path).path);
+}
+
+/** Splits text into plain text and file-path candidates. */
+export function splitPathTokens(text: string): PathTextPart[] {
   const parts: PathTextPart[] = [];
   let cursor = 0;
-  for (const match of text.matchAll(ABSOLUTE_PATH_PATTERN)) {
+  for (const match of text.matchAll(PATH_PATTERN)) {
     const path = match[2].replace(TRAILING_PUNCTUATION, "");
-    if (!path.includes("/", 1)) continue;
+    if (!isPathCandidate(path)) continue;
     const start = (match.index ?? 0) + match[1].length;
     // A trailing slash marks a directory.
     if (text[start + path.length] === "/") continue;
@@ -58,7 +65,7 @@ const OPAQUE_NODE_TYPES = new Set([
 ]);
 
 function wrapPathText(node: MdastNode): MdastNode[] {
-  const parts = splitAbsolutePathTokens(node.value ?? "");
+  const parts = splitPathTokens(node.value ?? "");
   if (!parts.some((part) => part.kind === "path")) return [node];
   return parts.map((part) =>
     part.kind === "text"
@@ -80,7 +87,7 @@ function visitChildren(node: MdastNode): void {
   });
 }
 
-/** Remark plugin wrapping plain-text absolute paths in a `kandev-file-path` element. */
+/** Remark plugin wrapping plain-text file paths in a `kandev-file-path` element. */
 export function remarkFilePathReferences() {
   return (tree: MdastNode) => visitChildren(tree);
 }

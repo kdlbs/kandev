@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { IconBrandVscode } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { VscodeFileOpener } from "@/hooks/use-chat-vscode-file-opener";
@@ -28,6 +28,22 @@ function resolveVscodeTarget(
   return { path: target.path, line, column };
 }
 
+// Agents mention files that do not exist (yet), so the icon waits for the workspace to confirm one.
+function useConfirmedFile(opener: VscodeFileOpener | undefined, path: string | undefined) {
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!opener || !path) return;
+    let active = true;
+    void opener.exists(path).then((exists) => {
+      if (active) setConfirmed(exists ? path : null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [opener, path]);
+  return confirmed;
+}
+
 /** Small icon that opens a chat file reference in the embedded VS Code panel. */
 export function ChatFileVscodeButton({
   reference,
@@ -35,9 +51,9 @@ export function ChatFileVscodeButton({
   resolveOptions,
 }: ChatFileVscodeButtonProps) {
   const { t } = useTranslation("editors");
-  if (!opener) return null;
-  const target = resolveVscodeTarget(reference, opener, resolveOptions);
-  if (!target) return null;
+  const target = opener ? resolveVscodeTarget(reference, opener, resolveOptions) : null;
+  const confirmed = useConfirmedFile(opener, target?.path);
+  if (!opener || !target || confirmed !== target.path) return null;
   const label = t("openFileInVscode", { file: target.path.split("/").pop() });
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();

@@ -25,7 +25,7 @@ remains as implemented; this contract only adds an affordance beside it.
 ## Terms
 
 - **File reference:** A path in rendered task-chat Markdown that is (a) an
-  absolute path in plain text, (b) the entire content of an inline code span,
+  absolute or relative file path in plain text, (b) the entire content of an inline code span,
   or (c) the target of a Markdown link.
 - **Workspace file reference:** A file reference that resolves, through the
   existing Markdown file-link resolution, to a file inside one of the rendering
@@ -44,8 +44,10 @@ session's embedded VS Code.
 
 - **AC-UI-CHAT-FILE-VSCODE-001.1:** When embedded VS Code is available for the
   rendering session, each workspace file reference in task chat shall show a VS
-  Code affordance after the reference. Plain-text absolute paths, whole-content
-  inline code paths and Markdown file links are eligible.
+  Code affordance after the reference. Plain-text absolute and relative file
+  paths, whole-content inline code paths and Markdown file links are eligible.
+  The affordance appears only once the file is confirmed to exist in the
+  session's workspace.
 - **AC-UI-CHAT-FILE-VSCODE-001.2:** Activating the affordance shall reveal the
   embedded VS Code panel and request that file through the existing open-editor
   flow, with the reference's worktree and worktree-relative path. A positive
@@ -53,8 +55,9 @@ session's embedded VS Code.
   cursor target.
 - **AC-UI-CHAT-FILE-VSCODE-001.3:** Trailing sentence punctuation (such as `,`
   `.` `;` `:` `)`) shall not become part of a detected plain-text path. Paths
-  outside the session's workspace roots, relative paths in plain text, URLs,
-  directories, and paths the resolver blocks shall show no affordance.
+  outside the session's workspace roots, files that do not exist, URLs,
+  directories, prose such as `and/or` or `km/h`, and paths the resolver blocks
+  shall show no affordance.
 - **AC-UI-CHAT-FILE-VSCODE-001.4:** When embedded VS Code is unavailable for
   the session, or the task is shown in the phone layout, no affordance shall be
   rendered, and the chat text shall render exactly as before.
@@ -68,8 +71,7 @@ session's embedded VS Code.
 ## Exclusions
 
 Opening references in external editors, any phone affordance (including a
-phone VS Code view, deferred), relative
-plain-text path detection, existence probing, tool-card file references,
+phone VS Code view, deferred), tool-card file references,
 non-task-chat Markdown surfaces (plans, comments, PR views), changes to the
 embedded-editor handoff, backend or API changes, and new settings are outside
 this contract.

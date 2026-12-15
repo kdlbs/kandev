@@ -6,12 +6,15 @@ import { resolveFileTreeEditorTarget } from "@/components/task/file-tree-editor-
 import { useEditors } from "@/hooks/domains/settings/use-editors";
 import { useOpenSessionInEditor } from "@/hooks/use-open-session-in-editor";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { getWebSocketClient } from "@/lib/ws/connection";
+import { workspaceFileExists } from "@/lib/ws/workspace-file-existence";
 
 const EMBEDDED_VSCODE_KIND = "internal_vscode";
 
 /** Opens Files-root-relative paths in the session's embedded VS Code. */
 export type VscodeFileOpener = {
   canOpen: (filesRootPath: string) => boolean;
+  exists: (filesRootPath: string) => Promise<boolean>;
   open: (filesRootPath: string, line: number, column: number) => void;
 };
 
@@ -54,6 +57,10 @@ export function useChatVscodeFileOpener({
       resolveFileTreeEditorTarget(path, [...worktrees], treeRootName);
     return {
       canOpen: (path) => resolve(path) !== null,
+      exists: async (path) => {
+        const client = getWebSocketClient();
+        return client ? workspaceFileExists(client, sessionId, path) : false;
+      },
       open: (path, line, column) => {
         const target = resolve(path);
         if (!target) return;
