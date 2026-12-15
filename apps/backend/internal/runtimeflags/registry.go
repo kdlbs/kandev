@@ -63,6 +63,7 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: "features.lspBrowserContinuity", envVar: "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"},
 	{key: "features.dynamicProfileTiers", envVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS"},
 	{key: "features.officeAgentErrorSessionVerdict", envVar: "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT"},
+	{key: "features.agentBackgroundWork", envVar: "KANDEV_FEATURES_AGENT_BACKGROUND_WORK"},
 }
 
 var registrations = []runtimeFlagRegistration{
@@ -280,22 +281,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:             "features.agentBackgroundWork",
-			EnvVar:          "KANDEV_FEATURES_AGENT_BACKGROUND_WORK",
-			Kind:            KindFeature,
-			Label:           "Agent background work",
-			Description:     "Enables normalized background work tracking, interactive controls, and subagent observation.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "Background work lifecycle management and UI inspection are experimental.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.AgentBackgroundWork },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.AgentBackgroundWork = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

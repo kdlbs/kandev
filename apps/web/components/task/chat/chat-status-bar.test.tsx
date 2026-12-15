@@ -12,7 +12,6 @@ const PROCEED_TEST_ID = "proceed-next-step";
 
 const statusStore = vi.hoisted(() => {
   const state = {
-    features: { agentBackgroundWork: false },
     connection: { status: "disconnected" as const },
     userSettings: { showTranscriptAutoScrollControl: false },
     taskSessions: {
@@ -95,6 +94,7 @@ vi.mock("@/components/task/workflow-move-proceed-button", () => ({
 vi.mock("@/components/github/pr-status-chip", () => ({ PRStatusChip: () => null }));
 vi.mock("@/components/gitlab/mr-status-chip", () => ({ MRStatusChip: () => null }));
 vi.mock("@/components/task/task-dependency-chip", () => ({ TaskDependencyChip: () => null }));
+vi.mock("./background-work/background-work-chip", () => ({ BackgroundWorkChip: () => null }));
 vi.mock("@/components/task-graph/task-graph-button", () => ({
   TaskGraphButton: ({ taskId }: { taskId: string | null }) =>
     graphAvailable.value && taskId ? (

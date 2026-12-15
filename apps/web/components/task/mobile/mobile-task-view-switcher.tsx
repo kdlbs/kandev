@@ -15,7 +15,6 @@ import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useAppStatusDrawer } from "@/components/app-status-bar/app-status-surface-provider";
 import { useConnectionIssueCopy } from "@/components/app-status-bar/connection-status-item";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import { cn } from "@/lib/utils";
@@ -169,7 +168,6 @@ export function MobileTaskViewSwitcher(props: MobileTaskViewSwitcherProps) {
     props.sessionKind ?? null,
     "mobile",
   );
-  const backgroundWorkEnabled = useFeature("agentBackgroundWork");
   const planUpdate = props.planBadge ? t("task:planUpdated") : undefined;
   const selectPanel = (panel: MobileSessionPanel) => {
     props.onPanelChange(panel);
@@ -199,10 +197,7 @@ export function MobileTaskViewSwitcher(props: MobileTaskViewSwitcherProps) {
         taskId={props.taskId}
         pluginContext={pluginContext}
         backgroundWorkAvailable={Boolean(
-          props.taskId &&
-          props.sessionId &&
-          props.sessionKind === "managed" &&
-          backgroundWorkEnabled,
+          props.taskId && props.sessionId && props.sessionKind === "managed",
         )}
         onOpenPorts={props.onOpenPorts}
         onCloseAutoFocus={(event) => {

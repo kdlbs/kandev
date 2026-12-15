@@ -128,7 +128,7 @@ Use the linked design sections on launch admission, negotiation and recovery.
     "attempt": 1,
     "observed": "Local ACP task launches with the preview enabled offer v2 regardless of agent name, distribution, or release while preserving the chosen executable and excluded paths. TestLocalACPSelection and TestLocalACPV2KeepsChosenNativeExecutable passed, together with targeted lifecycle/process/acpv2/scheduled suites, public docs, and spec validation.",
     "revision": "b7a5e61ec051b0b4b4bc2904c37664f34b70644b+uncommitted-working-tree",
-    "digest": "700a2a8c3803da3f5a895cb9e81c3404a5d3806f293555bd041168619cf86a6c",
+    "digest": "a1a74940be38f2f8ef2c59e64bb6332eb826c98404a588534d0887d8b1b27347",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/task01-verification.log",
@@ -148,7 +148,7 @@ Use the linked design sections on launch admission, negotiation and recovery.
     "attempt": 1,
     "observed": "Legacy, v1, invalid, auth and disconnected peer coverage passed. TestLegacyRestart and TestLegacyRestartReplacesLaunchScopedPluginLease prove one fresh v1 fallback, retirement of the first launch-scoped plugin lease and preserved conversation identity. The real OpenCode 2.5.1 packaged scheduled-turn test passed through the fresh v1 fallback process.",
     "revision": "b7a5e61ec051b0b4b4bc2904c37664f34b70644b+uncommitted-working-tree",
-    "digest": "700a2a8c3803da3f5a895cb9e81c3404a5d3806f293555bd041168619cf86a6c",
+    "digest": "a1a74940be38f2f8ef2c59e64bb6332eb826c98404a588534d0887d8b1b27347",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/task01-verification.log",

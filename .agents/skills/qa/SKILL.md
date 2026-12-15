@@ -14,7 +14,9 @@ instructions or documentation, exercise examples and failure cases instead
 of launching an unrelated app. Otherwise run only on a user QA request or
 an actionable PR/CI finding.
 
-For independent feature QA, derive at least one adversarial probe from the
+For assigned independent feature QA, run all feasible checks now. Keep
+separate proof for the [review report](../feature-workflow/references/review-report.md).
+Derive at least one adversarial probe from the
 acceptance criteria that goes beyond rerunning the supplied tests. Vary an
 input, state or action sequence the tests miss. If the suite already covers
 the risk, use a different way to observe the outcome. Record the scenario,

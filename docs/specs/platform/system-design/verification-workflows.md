@@ -12,6 +12,8 @@ requirements:
   - REQ-PLATFORM-VERIFICATION-WORKFLOWS-008
   - REQ-PLATFORM-VERIFICATION-WORKFLOWS-009
   - REQ-PLATFORM-VERIFICATION-WORKFLOWS-010
+  - REQ-PLATFORM-VERIFICATION-WORKFLOWS-011
+  - REQ-PLATFORM-VERIFICATION-WORKFLOWS-012
 ---
 
 # Verification workflows system design
@@ -32,6 +34,9 @@ Extend the [existing platform verification design](agent-verification.md). Local
 - REQ-PLATFORM-VERIFICATION-WORKFLOWS-008 maps to [Publish local evidence per criterion](#publish-local-evidence-per-criterion).
 - REQ-PLATFORM-VERIFICATION-WORKFLOWS-009 maps to [Maintain coverage as the application changes](#maintain-coverage-as-the-application-changes).
 - REQ-PLATFORM-VERIFICATION-WORKFLOWS-010 maps to [Continue authorized work](#continue-authorized-work).
+
+- REQ-PLATFORM-VERIFICATION-WORKFLOWS-011 maps to [Check repository handoffs](#check-repository-handoffs).
+- REQ-PLATFORM-VERIFICATION-WORKFLOWS-012 maps to [Verify independent review](#verify-independent-review).
 
 ## Record evidence and resume safely
 
@@ -80,6 +85,18 @@ Use the same maintenance command for manual, changed-scope and full runs. Reuse 
 ## Continue authorized work
 
 After the design handoff and explicit implementation request, have the SDD skill read next --json and intersect eligible IDs with authorized scope. Work sequentially in plan order. Check actual files against the checkpoint, run required checks, record evidence, then validate before selecting again. Recheck stale observations. Keep unresolved orders open and continue independent authorized work where safe. Stop at review boundaries or when no progress is possible. Summarize completed work, remaining blockers and the next safe action. Never infer permission from a ready status.
+
+## Check repository handoffs
+
+Add opt-in planning and implementation checks to `scripts/plan.py`. Preserve existing validate and next behavior. Reuse package inspection, scenario parsing and fingerprinting. Return a nonzero exit with structured reasons for invalid or blocked handoffs. Never execute commands in Markdown. Skills run the check before reporting readiness or signaling completion. Agents must compare actual user goals with linked criteria because syntactically valid links can be irrelevant.
+
+Compare the union of declared inputs against the merge-base diff, index, working tree and untracked files. Use Git's NUL-delimited paths, include deletions and both sides of renames, and explicitly account for deleted inputs without treating absent new files as deletions. Separate plan records and referenced proof from executable inputs. Report unclassified paths for reconciliation. Missing comparison data blocks verification. Bind review to the base, reviewed tree contents, selected orders and latest evidence hashes. Keep private proof outside the diff.
+
+## Verify independent review
+
+Use a read-only reviewer check that consumes the implementation check and a separate local JSON report. Reuse bounded parsing and safe evidence paths. Match exact scenario IDs and required states. Require command or interaction, expected and actual effects, artifact hashes and explicit verdicts. A reviewer probe must include a distinct input, action or observation. Validate reported facts and consistency. Authorship, actual inspection and aesthetic quality remain reviewer responsibilities.
+
+Track viewport, keyboard mode and recovery state separately. Explicitly record obstruction, clipping and reachability. Reject contradictory passes, missing captures and unresolved failures. Carry findings forward until a correction and independent recheck supersede them. Continue other feasible checks and return a concrete blocker for the rest. No repository check can intercept a direct workflow tool call.
 
 ## Observability and recovery
 

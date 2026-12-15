@@ -61,10 +61,6 @@ func toWorkloadObservation(w *models.BackgroundWorkload) streams.WorkloadRunObse
 }
 
 func (h *TaskHandlers) httpListBackgroundWorkloads(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
-		return
-	}
 	sessionID := c.Param("id")
 	if strings.TrimSpace(sessionID) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "session id is required"})
@@ -88,10 +84,6 @@ func (h *TaskHandlers) httpListBackgroundWorkloads(c *gin.Context) {
 }
 
 func (h *TaskHandlers) httpGetBackgroundWorkload(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "background work feature is disabled"})
-		return
-	}
 	sessionID := c.Param("id")
 	workID := c.Param("workId")
 	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(workID) == "" {
@@ -116,9 +108,6 @@ func (h *TaskHandlers) httpGetBackgroundWorkload(c *gin.Context) {
 }
 
 func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	if !h.isBackgroundWorkEnabled() {
-		return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
-	}
 	var req struct {
 		SessionID string `json:"session_id"`
 	}
@@ -140,9 +129,6 @@ func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Me
 }
 
 func (h *TaskHandlers) wsGetBackgroundWorkload(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	if !h.isBackgroundWorkEnabled() {
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "background work feature is disabled", nil)
-	}
 	var req struct {
 		SessionID string `json:"session_id"`
 		WorkID    string `json:"work_id"`
@@ -164,10 +150,6 @@ func (h *TaskHandlers) wsGetBackgroundWorkload(ctx context.Context, msg *ws.Mess
 }
 
 func (h *TaskHandlers) httpExecuteBackgroundAction(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "background work feature is disabled"})
-		return
-	}
 	sessionID := c.Param("id")
 	workID := c.Param("workId")
 	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(workID) == "" {
@@ -195,10 +177,6 @@ func (h *TaskHandlers) httpExecuteBackgroundAction(c *gin.Context) {
 }
 
 func (h *TaskHandlers) httpGetBackgroundWorkloadUsage(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "background work feature is disabled"})
-		return
-	}
 	sessionID := c.Param("id")
 	workID := c.Param("workId")
 	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(workID) == "" {
@@ -219,9 +197,6 @@ func (h *TaskHandlers) httpGetBackgroundWorkloadUsage(c *gin.Context) {
 }
 
 func (h *TaskHandlers) wsExecuteBackgroundAction(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	if !h.isBackgroundWorkEnabled() {
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "background work feature is disabled", nil)
-	}
 	var payload struct {
 		SessionID   string                     `json:"session_id"`
 		WorkID      string                     `json:"work_id"`

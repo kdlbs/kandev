@@ -116,14 +116,6 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  # Normalized background work and subagent lifecycle management. Enabled by
-  # default so inspection is standard behavior; the runtime flag remains an
-  # operator off switch that gates the read/action endpoints as well.
-  KANDEV_FEATURES_AGENT_BACKGROUND_WORK:
-    prod: "true"
-    dev:  "true"
-    e2e:  "true"
-
   # Kandev integration plugin for supported OpenCode v2 task launches. Off in
   # every shipped profile until packaged conformance and operator docs exist.
   KANDEV_FEATURES_OPENCODE_PLUGIN:

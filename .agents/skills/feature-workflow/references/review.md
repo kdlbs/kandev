@@ -15,6 +15,9 @@ as one review. Reuse valid evidence for unchanged behavior. Independently
 exercise the main outcome and the most consequential plausible failure.
 Include a reviewer-designed adversarial probe as specified in QA. Rerunning
 the implementer's suite alone leaves independent QA blocked.
+Continue every feasible authorized check before returning. If a physical
+device is unavailable, exercise the available browsers and report the
+device gap separately. Do not pause merely because a check remains to run.
 Use [selection and rechecks](../../qa/references/ui-review.md#select-and-recheck)
 to classify changed paths. Combine applicable rows.
 
@@ -61,7 +64,9 @@ hold up. Explain inapplicable layouts. Separate optional polish from defects.
 3. Check returned proof against the changed inputs. Independently repeat
    failed and adjacent scenarios and preserve the original finding. Pause
    on recurring failure or scope changes.
-4. Only the assigned reviewer may pass Review. Require every applicable
+4. Only the assigned reviewer may pass Review. Validate the private
+   [review report](review-report.md) for a versioned package before
+   approval or a completion signal. Require every applicable
    judgment to pass. Send the verdict, tested inputs, evidence pointers
    and nonblocking limitations to delivery.
 
