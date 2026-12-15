@@ -1529,7 +1529,6 @@
   "sshManager.experience.changedServer": "A identidade do servidor mudou",
   "sshManager.experience.account": "Conta remota",
   "sshManager.experience.serverFingerprint": "Impressão digital do servidor",
-  "sshManager.experience.copyValue": "Copiar {{label}}",
   "sshManager.experience.checkAccess": "Verificar o acesso SSH",
   "sshManager.experience.verifiedHelp": "Esta ligação passou a autenticação SSH com a identidade selecionada.",
   "sshManager.experience.pending.observe": "A ler a impressão digital do servidor…",

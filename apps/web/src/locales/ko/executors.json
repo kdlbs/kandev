@@ -705,7 +705,6 @@
   "remoteMachinesSecretTitle": "공유 비밀 (한 번만 표시됩니다. 머신에서 요청하면 입력하세요)",
   "remoteMachinesCopyCommand": "명령 복사",
   "remoteMachinesCopySecret": "비밀 복사",
-  "remoteMachinesCopied": "복사됨",
   "remoteMachinesTrustWarning": "도우미는 실행한 계정의 권한으로 실행됩니다. 머신에 표시된 지문과 일치하는 머신만 승인하세요.",
   "remoteMachinesDownloads_one": "대신 도우미 다운로드 (플랫폼 {{count}}개, SHA-256)",
   "remoteMachinesDownloads_other": "대신 도우미 다운로드 (플랫폼 {{count}}개, SHA-256)",

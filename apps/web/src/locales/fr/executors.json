@@ -718,7 +718,6 @@
   "remoteMachinesSecretTitle": "Secret partagé (affiché une seule fois ; saisissez-le quand la machine le demande)",
   "remoteMachinesCopyCommand": "Copier la commande",
   "remoteMachinesCopySecret": "Copier le secret",
-  "remoteMachinesCopied": "Copié",
   "remoteMachinesTrustWarning": "L'assistant s'exécute avec les privilèges du compte qui le lance. N'approuvez que les machines dont l'empreinte correspond à celle affichée par la machine.",
   "remoteMachinesDownloads_one": "Télécharger plutôt l'assistant ({{count}} plateforme, SHA-256)",
   "remoteMachinesDownloads_other": "Télécharger plutôt l'assistant ({{count}} plateformes, SHA-256)",

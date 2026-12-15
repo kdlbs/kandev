@@ -41,11 +41,13 @@ describe("modern path — navigator.clipboard.writeText available", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 
     const { result } = renderHook(() => useCopyToClipboard());
+    let success = false;
     await act(async () => {
-      await result.current.copy(SAMPLE_TEXT);
+      success = await result.current.copy(SAMPLE_TEXT);
     });
 
     expect(writeText).toHaveBeenCalledWith(SAMPLE_TEXT);
+    expect(success).toBe(true);
     expect(result.current.copied).toBe(true);
   });
 
@@ -127,10 +129,12 @@ describe("fallback path — navigator.clipboard unavailable", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { result } = renderHook(() => useCopyToClipboard());
+    let success = true;
     await act(async () => {
-      await result.current.copy(SAMPLE_TEXT);
+      success = await result.current.copy(SAMPLE_TEXT);
     });
 
+    expect(success).toBe(false);
     expect(result.current.copied).toBe(false);
     expect(errorSpy).toHaveBeenCalledWith("Failed to copy to clipboard");
   });

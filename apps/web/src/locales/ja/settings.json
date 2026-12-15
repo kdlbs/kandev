@@ -1529,7 +1529,6 @@
   "sshManager.experience.changedServer": "サーバーの識別情報が変更されました",
   "sshManager.experience.account": "リモートアカウント",
   "sshManager.experience.serverFingerprint": "サーバーのフィンガープリント",
-  "sshManager.experience.copyValue": "{{label}}をコピー",
   "sshManager.experience.checkAccess": "SSH アクセスを確認",
   "sshManager.experience.verifiedHelp": "この接続は選択した ID で SSH 認証に成功しました。",
   "sshManager.experience.pending.observe": "サーバーのフィンガープリントを読み取り中…",

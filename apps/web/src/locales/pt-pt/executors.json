@@ -705,7 +705,6 @@
   "remoteMachinesSecretTitle": "Segredo partilhado (mostrado uma vez; introduza-o quando a máquina o pedir)",
   "remoteMachinesCopyCommand": "Copiar comando",
   "remoteMachinesCopySecret": "Copiar segredo",
-  "remoteMachinesCopied": "Copiado",
   "remoteMachinesTrustWarning": "O assistente é executado com os privilégios da conta que o inicia. Aprove apenas máquinas cuja impressão digital coincida com a que a máquina mostra.",
   "remoteMachinesDownloads_one": "Transferir antes o assistente ({{count}} plataforma, SHA-256)",
   "remoteMachinesDownloads_other": "Transferir antes o assistente ({{count}} plataformas, SHA-256)",

@@ -705,7 +705,6 @@
   "remoteMachinesSecretTitle": "Śĥàŕēď śēćŕēţ (śĥōŵń ōńćē; ēńţēŕ ĩţ ŵĥēń ţĥē ḿàćĥĩńē àśķś)",
   "remoteMachinesCopyCommand": "Ćōƥŷ ćōḿḿàńď",
   "remoteMachinesCopySecret": "Ćōƥŷ śēćŕēţ",
-  "remoteMachinesCopied": "Ćōƥĩēď",
   "remoteMachinesTrustWarning": "Ţĥē ĥēĺƥēŕ ŕũńś ŵĩţĥ ţĥē ƥŕĩvĩĺēĝēś ōƒ ţĥē àććōũńţ ţĥàţ śţàŕţś ĩţ. Àƥƥŕōvē ōńĺŷ ḿàćĥĩńēś ŵĥōśē ƒĩńĝēŕƥŕĩńţ ḿàţćĥēś ţĥē ōńē ţĥē ḿàćĥĩńē śĥōŵś.",
   "remoteMachinesDownloads_one": "Ďōŵńĺōàď ţĥē ĥēĺƥēŕ ĩńśţēàď ({{count}} ƥĺàţƒōŕḿ, ŚĤÀ-256)",
   "remoteMachinesDownloads_other": "Ďōŵńĺōàď ţĥē ĥēĺƥēŕ ĩńśţēàď ({{count}} ƥĺàţƒōŕḿś, ŚĤÀ-256)",

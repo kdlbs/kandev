@@ -26,7 +26,7 @@ import type { CreatedRemoteMachineLink } from "@/lib/types/http-remote-machines"
 import { generateUUID } from "@/lib/uuid";
 import { settingsActionClassName, settingsControlClassName } from "../settings-control";
 import { SettingsErrorText, SettingsField } from "../settings-typography";
-import { CopyValue } from "./copy-value";
+import { CopyValue } from "@/components/copy-value";
 import { LinkSetupCommand, LinkSetupDownloads } from "./link-setup";
 
 type NewLinkDialogProps = {

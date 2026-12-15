@@ -705,7 +705,6 @@
   "remoteMachinesSecretTitle": "Shared secret (shown once; enter it when the machine asks)",
   "remoteMachinesCopyCommand": "Copy command",
   "remoteMachinesCopySecret": "Copy secret",
-  "remoteMachinesCopied": "Copied",
   "remoteMachinesTrustWarning": "The helper runs with the privileges of the account that starts it. Approve only machines whose fingerprint matches the one the machine shows.",
   "remoteMachinesDownloads_one": "Download the helper instead ({{count}} platform, SHA-256)",
   "remoteMachinesDownloads_other": "Download the helper instead ({{count}} platforms, SHA-256)",

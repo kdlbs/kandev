@@ -1,7 +1,7 @@
 "use client";
 import { useTranslation } from "react-i18next";
 import type { RemoteMachineLinkSetup } from "@/lib/types/http-remote-machines";
-import { CopyValue } from "./copy-value";
+import { CopyValue } from "@/components/copy-value";
 
 /** The server-rendered, shell-quoted command that enrolls a machine. */
 export function LinkSetupCommand({ setup }: { setup: RemoteMachineLinkSetup }) {

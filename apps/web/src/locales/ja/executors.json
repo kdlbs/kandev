@@ -705,7 +705,6 @@
   "remoteMachinesSecretTitle": "共有シークレット (一度だけ表示されます。マシンで求められたら入力してください)",
   "remoteMachinesCopyCommand": "コマンドをコピー",
   "remoteMachinesCopySecret": "シークレットをコピー",
-  "remoteMachinesCopied": "コピーしました",
   "remoteMachinesTrustWarning": "ヘルパーは起動したアカウントの権限で実行されます。マシンに表示されたフィンガープリントと一致するマシンのみ承認してください。",
   "remoteMachinesDownloads_one": "代わりにヘルパーをダウンロード ({{count}} プラットフォーム、SHA-256)",
   "remoteMachinesDownloads_other": "代わりにヘルパーをダウンロード ({{count}} プラットフォーム、SHA-256)",

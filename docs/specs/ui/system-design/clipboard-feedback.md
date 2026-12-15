@@ -32,8 +32,9 @@ feedback lifecycle owner.
 
 ## Timer ownership and completion
 
-Keep the public `{ copied, copy }` shape, `copy(text)` promise behavior,
-default duration of 2000 ms, and callback dependency on `duration`.
+Keep the public `{ copied, copy }` shape, default duration of 2000 ms, and
+callback dependency on `duration`. `copy(text)` resolves to the utility's final
+boolean outcome so a consumer can report a refused copy.
 Store the scheduled timeout handle in one instance-local ref, typed as
 `ReturnType<typeof setTimeout> | null`. Check against `null` explicitly.
 
@@ -81,7 +82,10 @@ both deadlines. A fallback integration can inspect the actual selected textarea
 inside the dialog while substituting only `document.execCommand`.
 
 CodeMirror, Monaco, Shiki, chat, file browser and settings already consume this
-hook; no caller migration is required. This is shared state timing within
+hook; no caller migration is required. `CopyValue` in
+`apps/web/components/copy-value.tsx` is the shared monospace value with a copy
+button. It announces success through a visually hidden status and keeps a
+visible manual-copy instruction after a refused copy until the next success. This is shared state timing within
 existing controls. Under the mobile parity state/data exception, targeted hook
 and rendered component evidence suffice; no layout, touch, scrolling,
 navigation, viewport behavior, or Playwright change is needed.

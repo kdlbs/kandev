@@ -705,7 +705,6 @@
   "remoteMachinesSecretTitle": "共享密鑰（只顯示一次；機器提示時輸入）",
   "remoteMachinesCopyCommand": "複製命令",
   "remoteMachinesCopySecret": "複製密鑰",
-  "remoteMachinesCopied": "已複製",
   "remoteMachinesTrustWarning": "助手以啓動它的帳戶權限執行。只批准指紋與機器上顯示的指紋一致的機器。",
   "remoteMachinesDownloads_one": "改為下載助手（{{count}} 個平台，SHA-256）",
   "remoteMachinesDownloads_other": "改為下載助手（{{count}} 個平台，SHA-256）",
