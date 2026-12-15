@@ -132,7 +132,7 @@ func startHelper(t *testing.T, es *enrollmentServer, input string) helperRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	run := helperRun{out: &syncBuffer{}, cancel: cancel, done: make(chan int, 1)}
 	opts := connectOptions{
-		linkURL: es.link.LinkURL, in: strings.NewReader(input), out: run.out,
+		linkURL: es.link.Link.PairingURL + wire.BootstrapPathPrefix + es.link.Link.Code, in: strings.NewReader(input), out: run.out,
 		minBackoff: 10 * time.Millisecond, maxBackoff: 50 * time.Millisecond,
 	}
 	go func() { run.done <- runConnect(ctx, opts) }()

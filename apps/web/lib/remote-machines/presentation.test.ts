@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import {
+  defaultLinkAddress,
   linkAddressProblem,
   machineActions,
   remoteMachinesErrorKey,
-  shortFingerprint,
 } from "./presentation";
 
 describe("machineActions", () => {
@@ -45,16 +45,22 @@ describe("linkAddressProblem", () => {
   });
 });
 
-describe("shortFingerprint", () => {
-  it("keeps the prefix and both ends", () => {
-    expect(shortFingerprint("SHA256:Qm4fAbCdEfGh9a")).toBe("SHA256:Qm4f…9a");
-  });
-});
-
 describe("remoteMachinesErrorKey", () => {
   it("translates known server codes and falls back for others", () => {
     const conflict = new ApiError("conflict", 409, { error: "remote_machines_state_conflict" });
     expect(remoteMachinesErrorKey(conflict)).toBe("executors:remoteMachinesErrorConflict");
     expect(remoteMachinesErrorKey(new Error("boom"))).toBe("executors:remoteMachinesErrorGeneric");
+  });
+});
+
+describe("defaultLinkAddress", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("points machines at the backend origin, not a separate dev frontend", () => {
+    vi.stubGlobal("window", {
+      location: { protocol: "http:", hostname: "10.0.0.5", origin: "http://10.0.0.5:5173" },
+      __KANDEV_API_PORT: "38429",
+    });
+    expect(defaultLinkAddress()).toBe("http://10.0.0.5:38429");
   });
 });

@@ -7,13 +7,8 @@ import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import Link from "@/components/routing/app-link";
 import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
-import {
-  IconPlus,
-  IconTrash,
-  IconChevronRight,
-  IconKey,
-  IconShieldLock,
-} from "@tabler/icons-react";
+import { SettingsPageEntry } from "@/components/settings/settings-page-entry";
+import { IconPlus, IconTrash, IconKey, IconShieldLock } from "@tabler/icons-react";
 import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { EXECUTOR_POLICY_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
 import { Badge } from "@kandev/ui/badge";
@@ -379,25 +374,12 @@ function SSHConnectionsEntry() {
   const admin = useIsAdmin();
   if (!enabled || !admin) return null;
   return (
-    <Link
+    <SettingsPageEntry
       href={SSH_CONNECTIONS_SETTINGS_HREF}
-      aria-label={t("settings:sshManager.title")}
-      aria-describedby="ssh-connections-entry-description"
-      className="group flex w-full min-w-0 items-center gap-4 rounded-lg border border-border bg-card p-4 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
-    >
-      <span className="shrink-0 rounded-md bg-muted p-2 text-muted-foreground">
-        <IconKey className="size-5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{t("settings:sshManager.title")}</span>
-        <span
-          id="ssh-connections-entry-description"
-          className="mt-1 block text-sm text-muted-foreground"
-        >
-          {t("settings:sshManager.description")}
-        </span>
-      </span>
-      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-    </Link>
+      icon={IconKey}
+      title={t("settings:sshManager.title")}
+      description={t("settings:sshManager.description")}
+      descriptionId="ssh-connections-entry-description"
+    />
   );
 }

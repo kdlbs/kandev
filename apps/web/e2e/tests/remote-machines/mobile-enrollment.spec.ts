@@ -3,6 +3,7 @@ import {
   createLinkThroughUI,
   machineRow,
   RemoteHelperPool,
+  revokeMachine,
 } from "../../helpers/remote-machine-helper";
 
 test.describe("remote machine enrollment on a phone", () => {
@@ -32,7 +33,7 @@ test.describe("remote machine enrollment on a phone", () => {
 
     await approve.tap();
     await expect(row).toHaveAttribute("data-state", "online");
-    await row.getByTestId("remote-machine-revoke").tap();
+    await revokeMachine(page, row, true);
     await expect(row).toHaveAttribute("data-state", "revoked");
     expect(await helper.exitCode()).toBe(2);
   });

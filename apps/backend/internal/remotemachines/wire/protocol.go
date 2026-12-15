@@ -28,8 +28,12 @@ const (
 )
 
 const (
-	// HeartbeatInterval is how often a connected helper reports presence.
+	// HeartbeatInterval is how often a connected helper reports presence. The
+	// server answers each heartbeat with the current state.
 	HeartbeatInterval = 15 * time.Second
+	// LivenessTimeout is how long a helper waits for any frame before it
+	// treats the connection as lost and reconnects.
+	LivenessTimeout = 3 * HeartbeatInterval
 	// CloseRejected tells the helper its machine may not connect, so it must
 	// not retry. Other closes are transient.
 	CloseRejected = 4403

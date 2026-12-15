@@ -37,3 +37,12 @@ func TestRemoteMachinesDisabledRoutes404(t *testing.T) {
 		}
 	}
 }
+
+// @covers AC-EXECUTORS-MACHINE-ENROLL-007.4
+func TestDevWebProxyNeverServesRemoteMachineLinks(t *testing.T) {
+	for path, want := range map[string]bool{"/m/k7dm2x": true, "/api/v1/x": true, "/settings": false, "/t/1": false} {
+		if got := serverOnlyPath(path); got != want {
+			t.Errorf("serverOnlyPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

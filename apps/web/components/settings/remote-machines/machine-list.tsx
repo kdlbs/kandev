@@ -3,13 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { settingsActionClassName } from "../settings-control";
+import { SettingsActionConfirmation } from "../settings-action-confirmation";
 import { SettingsGroup } from "../settings-group";
 import type { RemoteMachine } from "@/lib/types/http-remote-machines";
-import {
-  machineActions,
-  shortFingerprint,
-  type RemoteMachineAction,
-} from "@/lib/remote-machines/presentation";
+import { machineActions, type RemoteMachineAction } from "@/lib/remote-machines/presentation";
 
 type MachineListProps = {
   machines: readonly RemoteMachine[];
@@ -17,6 +14,8 @@ type MachineListProps = {
   busyId: string | null;
   onAction: (machine: RemoteMachine, action: RemoteMachineAction) => void;
 };
+
+const ACTION_CLASS = "cursor-pointer max-md:w-full";
 
 const STATE_BADGE: Record<RemoteMachine["state"], "default" | "secondary" | "outline"> = {
   pending: "default",
@@ -74,10 +73,10 @@ function MachineRow({
       data-state={machine.state}
     >
       <div className="min-w-0 flex-1 space-y-1 text-sm">
-        <div className="flex items-center justify-between gap-2 md:justify-start">
-          <span className="truncate font-mono" title={machine.fingerprint}>
-            {shortFingerprint(machine.fingerprint)}
-          </span>
+        <div className="flex items-start justify-between gap-2 md:justify-start">
+          <code data-testid="remote-machine-fingerprint" className="min-w-0 break-all font-mono">
+            {machine.fingerprint}
+          </code>
           <Badge variant={STATE_BADGE[machine.state]} data-testid="remote-machine-state">
             {t(`executors:remoteMachinesState_${machine.state}`)}
           </Badge>
@@ -93,18 +92,36 @@ function MachineRow({
         </p>
       </div>
       <div className="flex flex-col gap-2 md:flex-row">
-        {machineActions(machine.state).map((action) => (
-          <Button
-            key={action}
-            variant={action === "approve" ? "default" : "outline"}
-            disabled={busy}
-            data-testid={`remote-machine-${action}`}
-            className={settingsActionClassName("cursor-pointer max-md:w-full")}
-            onClick={() => onAction(action)}
-          >
-            {t(`executors:remoteMachinesAction_${action}`)}
-          </Button>
-        ))}
+        {machineActions(machine.state).map((action) =>
+          action === "revoke" ? (
+            <SettingsActionConfirmation
+              key={action}
+              label={t("executors:remoteMachinesAction_revoke")}
+              title={t("executors:remoteMachinesRevokeTitle")}
+              description={t("executors:remoteMachinesRevokeDescription", {
+                hostname: machine.hostname,
+              })}
+              target={machine.fingerprint}
+              busy={busy}
+              destructive
+              className={ACTION_CLASS}
+              testId="remote-machine-revoke"
+              confirmTestId="remote-machine-revoke-confirm"
+              onConfirm={async () => onAction(action)}
+            />
+          ) : (
+            <Button
+              key={action}
+              variant={action === "approve" ? "default" : "outline"}
+              disabled={busy}
+              data-testid={`remote-machine-${action}`}
+              className={settingsActionClassName(ACTION_CLASS)}
+              onClick={() => onAction(action)}
+            >
+              {t(`executors:remoteMachinesAction_${action}`)}
+            </Button>
+          ),
+        )}
       </div>
     </div>
   );

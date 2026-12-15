@@ -38,7 +38,6 @@ const (
 )
 
 func validateClaim(req *wire.ClaimRequest) error {
-	req.Code = strings.ToLower(strings.TrimSpace(req.Code))
 	if _, err := uuid.Parse(req.ClaimID); err != nil {
 		return ErrInvalid
 	}
@@ -62,9 +61,10 @@ func validateClaim(req *wire.ClaimRequest) error {
 
 // Claim records one machine's enrollment request. Every refused claim returns
 // ErrClaimRejected, writes nothing, publishes nothing, and counts toward the
-// rate limit. A retry with the same claim ID and key returns the same machine.
+// rate limit. A retry with the same claim ID and key returns the same receipt.
 func (s *Service) Claim(ctx context.Context, source string, req wire.ClaimRequest) (wire.ClaimResponse, error) {
-	if s.limiter.blocked(source, strings.ToLower(req.Code)) {
+	req.Code = strings.ToLower(strings.TrimSpace(req.Code))
+	if s.limiter.blocked(source, req.Code) {
 		s.logClaim(claimRateLimited, source, "", "")
 		return wire.ClaimResponse{}, ErrRateLimited
 	}
@@ -99,7 +99,6 @@ func (s *Service) logClaim(outcome claimOutcome, source, machineID, fingerprint 
 
 func (s *Service) recordClaim(ctx context.Context, req wire.ClaimRequest) (wire.ClaimResponse, claimOutcome, error) {
 	public, _ := wire.DecodePublicKey(req.PublicKey)
-	now := s.now()
 	var resp wire.ClaimResponse
 	outcome := claimDuplicate
 	err := s.store.withTx(ctx, func(tx *sqlx.Tx) error {
@@ -111,7 +110,7 @@ func (s *Service) recordClaim(ctx context.Context, req wire.ClaimRequest) (wire.
 		if err != nil {
 			return err
 		}
-		active, err := lockActiveLink(ctx, tx, link.ID, now)
+		now, active, err := lockActiveLink(ctx, tx, link.ID, s.now)
 		if err != nil {
 			return err
 		}
@@ -138,7 +137,9 @@ func (s *Service) recordClaim(ctx context.Context, req wire.ClaimRequest) (wire.
 		if err != nil {
 			return err
 		}
-		resp = wire.ClaimResponse{MachineID: existing.ID, Fingerprint: existing.Fingerprint, State: existing.state(now), ControlURL: link.ControlURL}
+		// A retry gets the same receipt as the first claim. The decision is
+		// told only over the signed control connection.
+		resp = wire.ClaimResponse{MachineID: existing.ID, Fingerprint: existing.Fingerprint, State: StatusPending, ControlURL: link.ControlURL}
 		return nil
 	})
 	return resp, outcome, err

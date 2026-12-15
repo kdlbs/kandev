@@ -8,8 +8,7 @@ import (
 // @covers AC-EXECUTORS-MACHINE-ENROLL-005.2
 func TestRejectedClaimLimits(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(0, 0)}
-	l := newClaimLimiter(time.Minute, maxRejectsPerAddress, maxRejectsPerCode)
-	l.now = clock.Now
+	l := newClaimLimiter(time.Minute, maxRejectsPerAddress, maxRejectsPerCode, clock.Now)
 	for i := range maxRejectsPerAddress {
 		if l.blocked("10.0.0.1", "aaaaaa") {
 			t.Fatalf("blocked after %d rejections", i)

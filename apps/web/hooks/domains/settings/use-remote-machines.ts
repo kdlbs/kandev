@@ -7,6 +7,9 @@ import { remoteMachinesErrorKey } from "@/lib/remote-machines/presentation";
 
 export const REMOTE_MACHINES_POLL_MS = 15_000;
 
+/** Numbers every overview request in issue order across all consumers. */
+let lastRequest = 0;
+
 /**
  * Keeps the remote machines overview current while a consumer is mounted:
  * on mount, on every change signal, every 15 seconds while the page is
@@ -20,12 +23,12 @@ export function useRemoteMachines(enabled: boolean) {
   const sequence = useRef(0);
 
   const refresh = useCallback(async () => {
-    const current = ++sequence.current;
+    const current = ++lastRequest;
+    sequence.current = current;
     try {
       const next = await api.listRemoteMachines();
-      if (current !== sequence.current) return;
-      setOverview(next);
-      setErrorKey(null);
+      setOverview(next, current);
+      if (current === sequence.current) setErrorKey(null);
     } catch (error) {
       if (current === sequence.current) setErrorKey(remoteMachinesErrorKey(error));
     }

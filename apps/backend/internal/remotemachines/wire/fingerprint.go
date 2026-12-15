@@ -21,10 +21,11 @@ func EncodePublicKey(public ed25519.PublicKey) string {
 	return base64.RawURLEncoding.EncodeToString(public)
 }
 
-// DecodePublicKey parses the wire form of a machine key.
+// DecodePublicKey parses the wire form of a machine key. Only the canonical
+// encoding is accepted, so one key has exactly one stored text form.
 func DecodePublicKey(encoded string) (ed25519.PublicKey, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(encoded)
-	if err != nil || len(raw) != ed25519.PublicKeySize {
+	if err != nil || len(raw) != ed25519.PublicKeySize || base64.RawURLEncoding.EncodeToString(raw) != encoded {
 		return nil, ErrPublicKey
 	}
 	return ed25519.PublicKey(raw), nil

@@ -215,18 +215,13 @@ func TestCloseLinkExpiresPendingConnections(t *testing.T) {
 // @covers AC-EXECUTORS-MACHINE-ENROLL-004.4
 func TestPendingConnectionExpiresWithLink(t *testing.T) {
 	cs := newControlServer(t)
-	var expire func()
-	cs.env.svc.Hub().afterFunc = func(_ time.Duration, fn func()) func() bool {
-		expire = fn
-		return func() bool { return true }
-	}
+	cs.env.svc.Hub().reconcileEvery = 20 * time.Millisecond
 	m := cs.claim(t)
 	conn, frame, _ := cs.connectAs(t, m.id, m.private)
-	if frame.State != wire.StatePending || expire == nil {
-		t.Fatalf("pending connection without an expiry timer: %+v", frame)
+	if frame.State != wire.StatePending {
+		t.Fatalf("first state = %+v", frame)
 	}
 	cs.env.clock.Advance(2 * time.Hour)
-	expire()
 	expectState(t, conn, wire.StateExpired)
 	expectClose(t, conn, wire.CloseRejected)
 }

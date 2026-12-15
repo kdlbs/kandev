@@ -5,11 +5,14 @@ export type RemoteMachinesSliceState = {
     overview: RemoteMachinesOverview | null;
     /** Bumped by the content-free change signal; readers refetch when it moves. */
     revision: number;
+    /** Request number of the applied overview; older responses are dropped. */
+    appliedRequest: number;
   };
 };
 
 export type RemoteMachinesSliceActions = {
-  setRemoteMachinesOverview: (overview: RemoteMachinesOverview) => void;
+  /** Applies an overview unless a later-issued request was already applied. */
+  setRemoteMachinesOverview: (overview: RemoteMachinesOverview, request: number) => void;
   bumpRemoteMachinesRevision: () => void;
 };
 

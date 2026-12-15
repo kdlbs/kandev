@@ -75,6 +75,7 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   preferences: "settings:preferences",
   profiles: "executors:profiles",
   prompts: "common:prompts",
+  "remote-machines": "executors:remoteMachinesTitle",
   repositories: "sidebar:repositories",
   secrets: "settings:secrets",
   security: "settings:security",

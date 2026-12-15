@@ -5,7 +5,8 @@ import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 const AGENTCTL = path.resolve(__dirname, "../../../backend/bin/agentctl");
-const FINGERPRINT = /Fingerprint:\s+(SHA256:\S+)/;
+/** Matches only a complete fingerprint line, never one split across chunks. */
+export const FINGERPRINT_LINE = /Fingerprint:\s+(SHA256:[A-Za-z0-9+/]+)\r?\n/;
 
 export type RemoteHelper = {
   proc: ChildProcess;
@@ -31,14 +32,15 @@ export class RemoteHelperPool {
     proc.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
     proc.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
     proc.stdin?.write(`${secret}\n${answer}\n`);
-    const exited = new Promise<number | null>((resolve) => proc.on("exit", resolve));
+    // "close" fires after the exit and after stdout and stderr are drained.
+    const exited = new Promise<number | null>((resolve) => proc.on("close", resolve));
     const helper: RemoteHelper = {
       proc,
       output: () => output,
       exitCode: () => exited,
       fingerprint: async () => {
-        await expect.poll(() => FINGERPRINT.exec(output)?.[1] ?? "").not.toBe("");
-        return FINGERPRINT.exec(output)![1];
+        await expect.poll(() => FINGERPRINT_LINE.exec(output)?.[1] ?? "").not.toBe("");
+        return FINGERPRINT_LINE.exec(output)![1];
       },
     };
     this.helpers.push(helper);
@@ -73,7 +75,7 @@ export async function createLinkThroughUI(page: Page, label: string): Promise<Cr
   const secret = (await dialog.getByTestId("remote-machine-link-secret").textContent()) ?? "";
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
-  const linkUrl = /curl -fsS (\S+) \| sh/.exec(command)?.[1] ?? "";
+  const linkUrl = /curl -fsS '?([^'\s]+)'? \| sh/.exec(command)?.[1] ?? "";
   expect(linkUrl).toMatch(/\/m\/[0-9a-z]{6}$/);
   expect(secret).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/);
   return { command, secret, linkUrl, code: linkUrl.slice(-6) };
@@ -85,5 +87,18 @@ export function linkRow(page: Page, link: CreatedLink): Locator {
 
 /** The machine row whose full fingerprint matches the helper's printed one. */
 export function machineRow(page: Page, fingerprint: string): Locator {
-  return page.locator(`[data-testid^="remote-machine-"][data-state]:has([title="${fingerprint}"])`);
+  return page.locator('[data-testid^="remote-machine-"][data-state]').filter({
+    has: page.getByTestId("remote-machine-fingerprint").getByText(fingerprint, { exact: true }),
+  });
+}
+
+/** Revokes a machine through its confirmation, tapping on touch layouts. */
+export async function revokeMachine(page: Page, row: Locator, touch = false): Promise<void> {
+  const trigger = row.getByTestId("remote-machine-revoke");
+  const confirm = page.getByTestId("remote-machine-revoke-confirm");
+  if (touch) await trigger.tap();
+  else await trigger.click();
+  await expect(confirm).toHaveCount(1);
+  if (touch) await confirm.tap();
+  else await confirm.click();
 }

@@ -169,8 +169,8 @@ func TestCreateLinkReturnsSecretOnce(t *testing.T) {
 		t.Fatalf("missing secret or code: %+v", created)
 	}
 	want := "curl -fsS https://kandev.example.com/m/" + created.Link.Code + " | sh"
-	if created.Command != want || strings.Contains(created.Command, created.Secret) {
-		t.Fatalf("command = %q, want %q", created.Command, want)
+	if created.Link.Setup == nil || created.Link.Setup.Command != want {
+		t.Fatalf("setup = %+v, want command %q", created.Link.Setup, want)
 	}
 	if created.Link.PairingURL != "https://kandev.example.com" || created.Link.ControlURL != created.Link.PairingURL {
 		t.Fatalf("unexpected addresses: %+v", created.Link)

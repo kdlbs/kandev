@@ -1,7 +1,12 @@
 import { spawn } from "node:child_process";
 import { test, expect } from "../../../fixtures/test-base";
 import { buildE2EImage, E2E_IMAGE_TAG, hasDocker } from "../../../fixtures/docker-probe";
-import { createLinkThroughUI, machineRow } from "../../../helpers/remote-machine-helper";
+import {
+  createLinkThroughUI,
+  FINGERPRINT_LINE,
+  machineRow,
+  revokeMachine,
+} from "../../../helpers/remote-machine-helper";
 
 // The container shares the host network so the private loopback link address
 // reaches the worker's backend. A feeder types the secret and the confirmation
@@ -51,16 +56,16 @@ test.describe("remote machine bootstrap", () => {
     let output = "";
     container.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
     container.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-    const exited = new Promise<number | null>((resolve) => container.on("exit", resolve));
+    const exited = new Promise<number | null>((resolve) => container.on("close", resolve));
     try {
-      await expect.poll(() => output, { timeout: 90_000 }).toMatch(/Fingerprint:\s+SHA256:\S+/);
-      const fingerprint = /Fingerprint:\s+(SHA256:\S+)/.exec(output)![1];
+      await expect.poll(() => output, { timeout: 90_000 }).toMatch(FINGERPRINT_LINE);
+      const fingerprint = FINGERPRINT_LINE.exec(output)![1];
       const row = machineRow(page, fingerprint);
       await row.getByTestId("remote-machine-approve").click();
       await expect(row).toHaveAttribute("data-state", "online");
       await expect.poll(() => output).toContain("Connected");
 
-      await row.getByTestId("remote-machine-revoke").click();
+      await revokeMachine(page, row);
       expect(await exited).toBe(0);
       expect(output).toContain("BOOTSTRAP_EXIT=2");
       expect(output).toMatch(/LEFTOVER=\s*$/m);

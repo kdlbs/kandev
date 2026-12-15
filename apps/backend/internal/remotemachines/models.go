@@ -6,6 +6,8 @@ package remotemachines
 import (
 	"errors"
 	"time"
+
+	"github.com/kandev/kandev/internal/common/securityutil"
 )
 
 // Persisted machine statuses. The projected State adds online, disconnected,
@@ -67,6 +69,15 @@ type Link struct {
 	State        string     `json:"state"`
 	MachineCount int        `json:"machine_count"`
 	CreatedAt    time.Time  `json:"created_at"`
+	Setup        *LinkSetup `json:"setup,omitempty"`
+}
+
+// LinkSetup tells an administrator how a machine joins an active link. It
+// holds no secret, so it is listed for every active link.
+type LinkSetup struct {
+	Command        string           `json:"command"`
+	ConnectCommand string           `json:"connect_command"`
+	Helpers        []HelperDownload `json:"helpers"`
 }
 
 // Machine is the administrator projection of one enrolled machine.
@@ -112,11 +123,8 @@ type CreateLinkRequest struct {
 // CreatedLink is returned once. Secret is empty when a retried request
 // returns an existing link.
 type CreatedLink struct {
-	Link    Link             `json:"link"`
-	Command string           `json:"command"`
-	LinkURL string           `json:"link_url"`
-	Secret  string           `json:"secret,omitempty"`
-	Helpers []HelperDownload `json:"helpers"`
+	Link   Link   `json:"link"`
+	Secret string `json:"secret,omitempty"`
 }
 
 func linkState(expiresAt time.Time, closedAt *time.Time, now time.Time) string {
@@ -150,6 +158,7 @@ func projectState(status string, linkActive, connected bool, lastSeen *time.Time
 
 func linkURL(pairingURL, code string) string { return pairingURL + "/m/" + code }
 
-func bootstrapCommand(pairingURL, code string) string {
-	return "curl -fsS " + linkURL(pairingURL, code) + " | sh"
+func linkSetup(pairingURL, code string, helpers []HelperDownload) *LinkSetup {
+	quoted := securityutil.ShellEscape(linkURL(pairingURL, code))
+	return &LinkSetup{Command: "curl -fsS " + quoted + " | sh", ConnectCommand: "./agentctl connect " + quoted, Helpers: helpers}
 }

@@ -17,6 +17,7 @@ import { useAppStore } from "@/components/state-provider";
 import { createRemoteMachineLink } from "@/lib/api/domains/remote-machines-api";
 import {
   DEFAULT_LINK_EXPIRY_SECONDS,
+  defaultLinkAddress,
   LINK_EXPIRY_OPTIONS,
   linkAddressProblem,
   remoteMachinesErrorKey,
@@ -26,6 +27,7 @@ import { generateUUID } from "@/lib/uuid";
 import { settingsActionClassName, settingsControlClassName } from "../settings-control";
 import { SettingsErrorText, SettingsField } from "../settings-typography";
 import { CopyValue } from "./copy-value";
+import { LinkSetupCommand, LinkSetupDownloads } from "./link-setup";
 
 type NewLinkDialogProps = {
   open: boolean;
@@ -34,47 +36,52 @@ type NewLinkDialogProps = {
 };
 
 /**
- * Creates a link in two steps. The secret lives only in this dialog's state
- * and is dropped when the dialog closes; it is never written to the store.
+ * Creates a link in two steps. The secret lives only in the dialog body's
+ * state, which unmounts when the dialog closes, so a creation that finishes
+ * after closing is never shown. It is never written to the store.
  */
 export function NewLinkDialog({ open, onOpenChange, onCreated }: NewLinkDialogProps) {
-  const { t } = useTranslation();
-  const [created, setCreated] = useState<CreatedRemoteMachineLink | null>(null);
-  const close = (next: boolean) => {
-    if (!next) setCreated(null);
-    onOpenChange(next);
-  };
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-xl"
         data-testid="remote-machine-link-dialog"
       >
-        <DialogHeader>
-          <DialogTitle>
-            {t(created ? "executors:remoteMachinesLinkCreated" : "executors:remoteMachinesNewLink")}
-          </DialogTitle>
-          <DialogDescription>
-            {t(
-              created
-                ? "executors:remoteMachinesRunCommand"
-                : "executors:remoteMachinesNewLinkDescription",
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {created ? (
-          <LinkResult created={created} onDone={() => close(false)} />
-        ) : (
-          <LinkForm
-            onCancel={() => close(false)}
-            onCreated={(link) => {
-              setCreated(link);
-              onCreated();
-            }}
-          />
-        )}
+        <NewLinkDialogBody onClose={() => onOpenChange(false)} onCreated={onCreated} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function NewLinkDialogBody({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { t } = useTranslation();
+  const [created, setCreated] = useState<CreatedRemoteMachineLink | null>(null);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {t(created ? "executors:remoteMachinesLinkCreated" : "executors:remoteMachinesNewLink")}
+        </DialogTitle>
+        <DialogDescription>
+          {t(
+            created
+              ? "executors:remoteMachinesRunCommand"
+              : "executors:remoteMachinesNewLinkDescription",
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      {created ? (
+        <LinkResult created={created} onDone={onClose} />
+      ) : (
+        <LinkForm
+          onCancel={onClose}
+          onCreated={(link) => {
+            setCreated(link);
+            onCreated();
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -84,7 +91,7 @@ function useLinkForm(onCreated: (link: CreatedRemoteMachineLink) => void) {
   const [workspaceId, setWorkspaceId] = useState(activeWorkspaceId ?? workspaces[0]?.id ?? "");
   const [label, setLabel] = useState("");
   const [expiry, setExpiry] = useState(DEFAULT_LINK_EXPIRY_SECONDS);
-  const [address, setAddress] = useState(() => window.location.origin);
+  const [address, setAddress] = useState(defaultLinkAddress);
   const [requestId] = useState(generateUUID);
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -252,11 +259,7 @@ function LinkResult({
   const { t } = useTranslation();
   return (
     <div className="space-y-4 text-sm">
-      <CopyValue
-        value={created.command}
-        label={t("executors:remoteMachinesCopyCommand")}
-        testId="remote-machine-link-command"
-      />
+      {created.link.setup && <LinkSetupCommand setup={created.link.setup} />}
       {created.secret && (
         <div className="space-y-2">
           <p className="font-medium">{t("executors:remoteMachinesSecretTitle")}</p>
@@ -271,36 +274,12 @@ function LinkResult({
         <IconAlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600" />
         <p>{t("executors:remoteMachinesTrustWarning")}</p>
       </div>
-      <HelperDownloads created={created} />
+      {created.link.setup && <LinkSetupDownloads setup={created.link.setup} />}
       <DialogFooter>
         <Button className={settingsActionClassName("cursor-pointer")} onClick={onDone}>
           {t("executors:remoteMachinesDone")}
         </Button>
       </DialogFooter>
     </div>
-  );
-}
-
-function HelperDownloads({ created }: { created: CreatedRemoteMachineLink }) {
-  const { t } = useTranslation();
-  if (created.helpers.length === 0) return null;
-  return (
-    <details className="rounded-md border border-border p-3">
-      <summary className="cursor-pointer">
-        {t("executors:remoteMachinesDownloads", { count: created.helpers.length })}
-      </summary>
-      <ul className="mt-3 space-y-3">
-        {created.helpers.map((helper) => (
-          <li key={helper.platform} className="space-y-1">
-            <a className="font-medium underline" href={helper.url} download>
-              {helper.platform}
-            </a>
-            <p className="break-all font-mono text-xs text-muted-foreground">
-              {t("executors:remoteMachinesDigest", { digest: helper.sha256 })}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }

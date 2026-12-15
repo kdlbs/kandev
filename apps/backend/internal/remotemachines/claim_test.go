@@ -196,6 +196,28 @@ func TestClaimRateLimitIgnoresValidClaims(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-MACHINE-ENROLL-005.2
+func TestClaimRateLimitPerLinkIgnoresCodeSpelling(t *testing.T) {
+	env := newTestEnv(t, openSQLiteStore(t))
+	link := mustCreateLink(t, env)
+	spellings := []string{
+		" " + link.Link.Code,
+		strings.ToUpper(link.Link.Code),
+		link.Link.Code + "\t",
+	}
+	for i := range maxRejectsPerCode {
+		claim, _ := newClaim(t, link)
+		claim.Code = spellings[i%len(spellings)]
+		claim.Secret = "wrong"
+		_, _ = env.svc.Claim(context.Background(), fmt.Sprintf("198.51.100.%d", i), claim)
+	}
+	claim, _ := newClaim(t, link)
+	claim.Code = " " + strings.ToUpper(link.Link.Code)
+	if _, err := env.svc.Claim(context.Background(), "192.0.2.200", claim); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("claim after per-link limit = %v, want ErrRateLimited", err)
+	}
+}
+
 // @covers AC-EXECUTORS-MACHINE-ENROLL-005.3
 func TestSecretNeverLogged(t *testing.T) {
 	core, logs := observer.New(zapcore.DebugLevel)

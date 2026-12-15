@@ -4,6 +4,7 @@ import {
   linkRow,
   machineRow,
   RemoteHelperPool,
+  revokeMachine,
 } from "../../helpers/remote-machine-helper";
 
 test.describe("remote machine enrollment", () => {
@@ -50,7 +51,7 @@ test.describe("remote machine enrollment", () => {
     first.proc.kill("SIGINT");
     expect(await first.exitCode()).toBe(0);
     await expect(firstRow).toHaveAttribute("data-state", "ended");
-    await secondRow.getByTestId("remote-machine-revoke").click();
+    await revokeMachine(page, secondRow);
     await expect(secondRow).toHaveAttribute("data-state", "revoked");
     expect(await second.exitCode()).toBe(2);
 

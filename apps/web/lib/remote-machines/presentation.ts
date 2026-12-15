@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/client";
+import { getBackendConfig } from "@/lib/config";
 import type { RemoteMachineState } from "@/lib/types/http-remote-machines";
 
 export type RemoteMachineAction = "approve" | "deny" | "revoke" | "dismiss";
@@ -27,6 +28,15 @@ export const LINK_EXPIRY_OPTIONS = [
 ] as const;
 
 export const DEFAULT_LINK_EXPIRY_SECONDS = 60 * 60;
+
+/**
+ * The backend's own origin, which serves the bootstrap script, downloads, and
+ * the control connection. It differs from the page origin when a separate
+ * frontend server or desktop shell serves the UI.
+ */
+export function defaultLinkAddress(): string {
+  return getBackendConfig().apiBaseUrl;
+}
 
 export type AddressProblem = "invalid" | "insecure";
 
@@ -63,14 +73,6 @@ function isPrivateHost(hostname: string): boolean {
     (a === 192 && b === 168) ||
     (a === 100 && b >= 64 && b <= 127)
   );
-}
-
-/** A compact fingerprint for narrow rows; the full value stays in the title. */
-export function shortFingerprint(fingerprint: string): string {
-  const prefix = "SHA256:";
-  const body = fingerprint.startsWith(prefix) ? fingerprint.slice(prefix.length) : fingerprint;
-  if (body.length <= 10) return fingerprint;
-  return `${prefix}${body.slice(0, 4)}…${body.slice(-2)}`;
 }
 
 const ERROR_KEYS: Record<string, string> = {

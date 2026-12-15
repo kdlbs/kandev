@@ -5,7 +5,7 @@ import { Button } from "@kandev/ui/button";
 import { settingsActionClassName } from "../settings-control";
 import { SettingsGroup } from "../settings-group";
 import type { RemoteMachineLink } from "@/lib/types/http-remote-machines";
-import { CopyValue } from "./copy-value";
+import { LinkSetupCommand, LinkSetupDownloads } from "./link-setup";
 
 type LinkListProps = {
   links: readonly RemoteMachineLink[];
@@ -64,11 +64,11 @@ function LinkRow({
           {t(`executors:remoteMachinesLinkState_${link.state}`)}
         </Badge>
       </div>
-      {active && (
-        <CopyValue
-          value={`curl -fsS ${link.pairing_url}/m/${link.code} | sh`}
-          label={t("executors:remoteMachinesCopyCommand")}
-        />
+      {active && link.setup && (
+        <>
+          <LinkSetupCommand setup={link.setup} />
+          <LinkSetupDownloads setup={link.setup} />
+        </>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">

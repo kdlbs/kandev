@@ -91,6 +91,23 @@ func TestHandlerReturnsNotFoundForAPIMiss(t *testing.T) {
 	}
 }
 
+// A remote machine link piped to sh must never receive the HTML shell, even
+// when the enrollment routes are not registered.
+func TestHandlerReturnsNotFoundForRemoteMachineLinkMiss(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler(fstest.MapFS{
+		"index.html": {Data: []byte("<html><head></head><body></body></html>")},
+	})
+
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/m/k7dm2x", nil))
+
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", resp.Code, http.StatusNotFound)
+	}
+}
+
 func TestHandlerServesServiceWorkerWithRevalidationHeaders(t *testing.T) {
 	t.Parallel()
 

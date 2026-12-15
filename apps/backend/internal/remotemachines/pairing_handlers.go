@@ -63,8 +63,9 @@ func (s *Service) handleHelper(c *gin.Context) {
 
 func (s *Service) handleClaim(c *gin.Context) {
 	var req wire.ClaimRequest
-	if !decodeLimited(c, &req, maxClaimBodyBytes) {
-		return
+	if !decodeStrict(c, &req, maxClaimBodyBytes) {
+		// A malformed body is refused and counted like any other bad claim.
+		req = wire.ClaimRequest{}
 	}
 	resp, err := s.Claim(c.Request.Context(), c.ClientIP(), req)
 	switch {

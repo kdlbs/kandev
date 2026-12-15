@@ -75,6 +75,14 @@ describe("settings breadcrumb chain", () => {
     ]);
   });
 
+  it("titles the remote machines page instead of treating it as a profile", () => {
+    expect(chain("/settings/executors/remote-machines")).toEqual([
+      SETTINGS,
+      EXECUTORS,
+      "executors:remoteMachinesTitle",
+    ]);
+  });
+
   it("gives the settings index no parents", () => {
     const crumbs = resolveSettingsBreadcrumbs(SETTINGS_HREF, t, values());
     expect(crumbs.parents).toEqual([]);

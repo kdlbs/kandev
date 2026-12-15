@@ -4,59 +4,79 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/remotemachines/wire"
-	"go.uber.org/zap"
 )
 
 const (
 	sendBuffer   = 8
 	writeTimeout = 5 * time.Second
+	// defaultReconcileEvery bounds how long a held connection can outlive a
+	// decision whose event was lost; revocation must close it within five
+	// seconds.
+	defaultReconcileEvery = 2 * time.Second
 )
 
-// Hub holds this process's machine control connections. State changes reach
-// it through the event bus, so a decision on any backend process is enforced
-// by the process that holds the connection.
+// Hub holds this process's machine control connections. State events reach it
+// through the event bus, so a decision on any backend process is enforced by
+// the process that holds the connection; each connection also re-reads its
+// machine periodically in case an event is lost.
 type Hub struct {
-	svc       *Service
-	mu        sync.Mutex
-	conns     map[string]*machineConn
-	afterFunc func(time.Duration, func()) func() bool
+	svc            *Service
+	mu             sync.Mutex
+	conns          map[string]*machineConn
+	reconcileEvery time.Duration
 }
 
 func newHub(svc *Service) *Hub {
-	return &Hub{svc: svc, conns: map[string]*machineConn{}, afterFunc: func(d time.Duration, fn func()) func() bool {
-		return time.AfterFunc(d, fn).Stop
-	}}
+	return &Hub{svc: svc, conns: map[string]*machineConn{}, reconcileEvery: defaultReconcileEvery}
 }
 
-// machineConn is one authenticated connection. Only its writer goroutine
-// writes to the socket after the handshake.
+// machineConn is one authenticated connection. Its writer goroutine owns
+// socket writes, and its reconciler goroutine owns every state decision.
 type machineConn struct {
 	machineID string
+	sessionID string
 	ws        *websocket.Conn
 	send      chan wire.Frame
+	wake      chan struct{}
+	beat      atomic.Bool
 	done      chan struct{}
 	closeOnce sync.Once
 	closeCode int
-	stopTimer func() bool
 }
 
 func newMachineConn(machineID string, ws *websocket.Conn) *machineConn {
-	return &machineConn{machineID: machineID, ws: ws, send: make(chan wire.Frame, sendBuffer), done: make(chan struct{})}
+	return &machineConn{
+		machineID: machineID, sessionID: uuid.NewString(), ws: ws,
+		send: make(chan wire.Frame, sendBuffer), wake: make(chan struct{}, 1), done: make(chan struct{}),
+	}
 }
 
 // close asks the writer to send a close frame and release the socket.
 func (c *machineConn) close(code int) {
 	c.closeOnce.Do(func() {
 		c.closeCode = code
-		if c.stopTimer != nil {
-			c.stopTimer()
-		}
 		close(c.done)
 	})
+}
+
+// poke asks the reconciler to re-read the machine; wakes coalesce.
+func (c *machineConn) poke() {
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// heartbeat records a helper heartbeat for the reconciler to persist and answer.
+func (c *machineConn) heartbeat() {
+	c.beat.Store(true)
+	c.poke()
 }
 
 // enqueue drops frames for a closing or stalled connection; the helper
@@ -143,32 +163,9 @@ func (h *Hub) CloseAll() {
 	}
 }
 
-// refresh re-reads a machine and enforces its state on a held connection.
-func (h *Hub) refresh(ctx context.Context, machineID string) {
-	c := h.current(machineID)
-	if c == nil {
-		return
-	}
-	state, err := h.svc.liveState(ctx, machineID)
-	if err != nil {
-		h.svc.log.Warn("remote machine refresh failed", zap.String("machine_id", machineID), zap.Error(err))
-		return
-	}
-	h.apply(c, state)
-}
-
-// apply sends a state to a connection and closes it on a terminal state.
-func (h *Hub) apply(c *machineConn, state string) {
-	c.enqueue(wire.Frame{Type: wire.FrameState, State: state})
-	if wire.IsTerminalState(state) {
-		h.detach(c)
-		c.close(wire.CloseRejected)
-	}
-}
-
 // handleStateEvent accepts both the in-process payload and the JSON map that
 // a NATS bus delivers.
-func (h *Hub) handleStateEvent(ctx context.Context, data any) {
+func (h *Hub) handleStateEvent(_ context.Context, data any) {
 	var payload StatePayload
 	switch v := data.(type) {
 	case StatePayload:
@@ -179,7 +176,7 @@ func (h *Hub) handleStateEvent(ctx context.Context, data any) {
 			return
 		}
 	}
-	if payload.MachineID != "" {
-		h.refresh(ctx, payload.MachineID)
+	if c := h.current(payload.MachineID); c != nil {
+		c.poke()
 	}
 }

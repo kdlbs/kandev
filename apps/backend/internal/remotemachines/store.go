@@ -54,6 +54,8 @@ func NewStore(db *sqlx.DB) (*Store, error) {
 			decided_at BIGINT NOT NULL DEFAULT 0,
 			revoked_at BIGINT NOT NULL DEFAULT 0,
 			ended_at BIGINT NOT NULL DEFAULT 0,
+			dismissed_at BIGINT NOT NULL DEFAULT 0,
+			session_id TEXT NOT NULL DEFAULT '',
 			created_at BIGINT NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS idx_remote_machines_link ON remote_machines(link_id)`,
 	}
@@ -125,10 +127,11 @@ type machineRow struct {
 	Connected     int    `db:"connected"`
 	LastSeenAt    int64  `db:"last_seen_at"`
 	DecidedAt     int64  `db:"decided_at"`
+	DismissedAt   int64  `db:"dismissed_at"`
 	CreatedAt     int64  `db:"created_at"`
 }
 
-const machineColumns = `m.id, m.link_id, m.claim_id, m.public_key, m.fingerprint, m.hostname, m.os, m.arch, m.local_user, m.project_dir, m.helper_version, m.status, m.connected, m.last_seen_at, m.decided_at, m.created_at`
+const machineColumns = `m.id, m.link_id, m.claim_id, m.public_key, m.fingerprint, m.hostname, m.os, m.arch, m.local_user, m.project_dir, m.helper_version, m.status, m.connected, m.last_seen_at, m.decided_at, m.dismissed_at, m.created_at`
 
 // machineWithLink joins the link facts a machine projection needs.
 type machineWithLink struct {
@@ -160,10 +163,17 @@ func (r machineWithLink) project(now time.Time) Machine {
 	}
 }
 
-func insertLink(ctx context.Context, tx *sqlx.Tx, r linkRow) error {
-	_, err := tx.NamedExecContext(ctx, `INSERT INTO remote_machine_links (`+linkColumns+`)
-		VALUES (:id, :org_id, :code, :workspace_id, :label, :secret_sha256, :pairing_url, :control_url, :expires_at, :closed_at, :created_by, :request_id, :created_at)`, r)
-	return err
+// insertLinkIfAbsent reports false when the creator already used the request
+// ID, including a racing retry that committed first.
+func insertLinkIfAbsent(ctx context.Context, tx *sqlx.Tx, r linkRow) (bool, error) {
+	res, err := tx.NamedExecContext(ctx, `INSERT INTO remote_machine_links (`+linkColumns+`)
+		VALUES (:id, :org_id, :code, :workspace_id, :label, :secret_sha256, :pairing_url, :control_url, :expires_at, :closed_at, :created_by, :request_id, :created_at)
+		ON CONFLICT (created_by, request_id) DO NOTHING`, r)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 func linkByRequest(ctx context.Context, tx *sqlx.Tx, createdBy, requestID string) (linkRow, bool, error) {
@@ -183,19 +193,26 @@ func linkByID(ctx context.Context, tx *sqlx.Tx, orgID, id string) (linkRow, erro
 
 func countMachines(ctx context.Context, tx *sqlx.Tx, linkID string) (int, error) {
 	var n int
-	err := tx.GetContext(ctx, &n, tx.Rebind(`SELECT COUNT(*) FROM remote_machines WHERE link_id=?`), linkID)
+	err := tx.GetContext(ctx, &n, tx.Rebind(`SELECT COUNT(*) FROM remote_machines WHERE link_id=? AND dismissed_at=0`), linkID)
 	return n, err
 }
 
 // lockActiveLink takes the link row lock that serializes claims, decisions,
-// and closure. It reports false when the link is closed or expired.
-func lockActiveLink(ctx context.Context, tx *sqlx.Tx, linkID string, now time.Time) (bool, error) {
-	res, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE remote_machine_links SET revision=revision+1 WHERE id=? AND closed_at=0 AND expires_at>?`), linkID, now.UnixMilli())
-	if err != nil {
-		return false, err
+// and closure, and only then reads the clock. It returns that time and
+// whether the link is still open and unexpired at it.
+func lockActiveLink(ctx context.Context, tx *sqlx.Tx, linkID string, clock func() time.Time) (time.Time, bool, error) {
+	if err := lockLink(ctx, tx, linkID); err != nil {
+		return time.Time{}, false, err
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	var link struct {
+		ClosedAt  int64 `db:"closed_at"`
+		ExpiresAt int64 `db:"expires_at"`
+	}
+	if err := tx.GetContext(ctx, &link, tx.Rebind(`SELECT closed_at, expires_at FROM remote_machine_links WHERE id=?`), linkID); err != nil {
+		return time.Time{}, false, err
+	}
+	now := clock()
+	return now, link.ClosedAt == 0 && now.UnixMilli() < link.ExpiresAt, nil
 }
 
 func lockLink(ctx context.Context, tx *sqlx.Tx, linkID string) error {

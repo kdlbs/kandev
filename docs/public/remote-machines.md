@@ -21,10 +21,12 @@ Remote machines are experimental. This release covers registration, presence, an
 1. Open **Settings > Executors > Remote machines**. On a phone, use the Settings navigation to reach Executors.
 2. Select **New link**.
 3. Choose the workspace, a label such as `Lab boxes`, and how long the link stays valid (15 minutes to 7 days).
-4. Check **Kandev address**. It defaults to the address in your browser. Change it when machines reach Kandev another way.
+4. Check **Kandev address**. It defaults to the address the Kandev server answers on, usually the one in your browser. Change it when machines reach Kandev another way.
 5. Select **Create link**.
 
 The dialog shows a command and a shared secret. **The secret is shown only once.** Copy it before you close the dialog. If you lose it, create a new link.
+
+While the link is active, its command and helper downloads stay listed under **Links**. They never include the secret.
 
 Address rules:
 
@@ -54,7 +56,7 @@ The helper runs with the privileges of the account that started it. Run it from 
 <details>
 <summary>Download the helper instead of piping to sh</summary>
 
-The link dialog lists a download for each platform with its SHA-256 digest. Download the file, compare the digest, make it executable, and run:
+The link dialog and each active link list a download for each platform with its SHA-256 digest, followed by the command to run. Download the file, compare the digest, make it executable, and run:
 
 ```bash
 ./agentctl connect https://kandev.example.com/m/k7dm2x
@@ -64,7 +66,7 @@ The link dialog lists a download for each platform with its SHA-256 digest. Down
 
 ## Approve by fingerprint
 
-The **Machines** list shows each machine's fingerprint, host name, platform, local account, project directory, link, and workspace.
+The **Machines** list shows each machine's full fingerprint, host name, platform, local account, project directory, link, and workspace.
 
 Before you select **Approve**, compare the fingerprint with the one the machine printed. Approve only machines whose fingerprints match. Select **Deny** for any machine you do not recognize.
 
@@ -86,9 +88,9 @@ Closing the browser does not affect any machine.
 
 ## Revoke and clean up
 
-- **Revoke** disconnects an online or disconnected machine at once. The helper exits and cannot reconnect with that key. To connect the machine again, run the command from a new link.
+- **Revoke** asks you to confirm, then disconnects an online or disconnected machine at once. The helper exits and cannot reconnect with that key. To connect the machine again, run the command from a new link.
 - **Close link** stops new claims. Pending machines on that link become expired. Approved machines stay connected.
-- **Dismiss** removes a denied, expired, revoked, or ended machine from the list.
+- **Dismiss** removes a denied, expired, revoked, or ended machine from the list. Its key still cannot enroll again.
 
 ## Troubleshooting
 
@@ -96,4 +98,6 @@ Closing the browser does not affect any machine.
 - **The helper says there were too many rejected attempts.** Kandev limits failed claims per address and per link. Wait a minute and try again.
 - **The script reports an unsupported platform.** Only Linux and macOS on amd64 and arm64 are supported.
 - **The helper refuses the address.** The link uses plain HTTP to a public address. Create a link with an HTTPS address.
+- **The helper says the server answered with a redirect.** The helper never follows redirects, so the secret goes only to the link's address. Create a link with the address Kandev answers on directly, for example `https://` instead of `http://`.
+- **The helper says another connection took over.** The same helper run connected again from somewhere else, for example a copy of the process. Stop the other copy, then run the link command again.
 - **Remote machines is missing from Settings.** Confirm that you can manage organization settings and that the feature toggle is on. A restart applies the toggle.

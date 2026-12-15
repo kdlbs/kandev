@@ -7,8 +7,7 @@ import (
 
 func TestLoginLimiterWindow(t *testing.T) {
 	now := time.Unix(1000, 0)
-	limiter := newLoginLimiter(5*time.Minute, 3)
-	limiter.now = func() time.Time { return now }
+	limiter := newLoginLimiter(5*time.Minute, 3, func() time.Time { return now })
 
 	for i := 0; i < 3; i++ {
 		if !limiter.Allow("k") {
@@ -30,7 +29,7 @@ func TestLoginLimiterWindow(t *testing.T) {
 }
 
 func TestLoginLimiterReset(t *testing.T) {
-	limiter := newLoginLimiter(5*time.Minute, 1)
+	limiter := newLoginLimiter(5*time.Minute, 1, nil)
 	if !limiter.Allow("k") {
 		t.Fatal("first attempt allowed")
 	}

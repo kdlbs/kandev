@@ -14,6 +14,8 @@ const (
 	RouteKindWebSocket RouteKind = "websocket"
 	RouteKindStatic    RouteKind = "static"
 	RouteKindHealth    RouteKind = "health"
+	// RouteKindPairing is a remote machine link, fetched by curl and piped to sh.
+	RouteKindPairing RouteKind = "pairing"
 )
 
 // RouteName identifies SPA routes that need route-aware boot data.
@@ -71,6 +73,8 @@ func classifyNonSPA(requestPath string) (RouteKind, bool) {
 		return RouteKindWebSocket, true
 	case requestPath == "/health":
 		return RouteKindHealth, true
+	case requestPath == "/m" || strings.HasPrefix(requestPath, "/m/"):
+		return RouteKindPairing, true
 	case isStaticPath(requestPath):
 		return RouteKindStatic, true
 	default:

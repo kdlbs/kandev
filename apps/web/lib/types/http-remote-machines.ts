@@ -21,6 +21,14 @@ export type RemoteMachineLink = {
   state: RemoteMachineLinkState;
   machine_count: number;
   created_at: string;
+  /** Present only while the link is active. Holds no secret. */
+  setup?: RemoteMachineLinkSetup;
+};
+
+export type RemoteMachineLinkSetup = {
+  command: string;
+  connect_command: string;
+  helpers: RemoteHelperDownload[];
 };
 
 export type RemoteMachine = {
@@ -62,10 +70,7 @@ export type CreateRemoteMachineLinkRequest = {
 /** `secret` is present only in the response that created the link. */
 export type CreatedRemoteMachineLink = {
   link: RemoteMachineLink;
-  command: string;
-  link_url: string;
   secret?: string;
-  helpers: RemoteHelperDownload[];
 };
 
 export type RemoteMachineDecision = "approve" | "deny" | "revoke";

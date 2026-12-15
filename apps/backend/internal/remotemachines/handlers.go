@@ -51,20 +51,22 @@ func RegisterAdminRoutes(router gin.IRoutes, s *Service) {
 	})
 }
 
-func decode(c *gin.Context, value any) bool { return decodeLimited(c, value, maxAdminBodyBytes) }
-
-func decodeLimited(c *gin.Context, value any, limit int64) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, limit))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(value); err != nil {
-		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{errorKey: ErrInvalid.Error()})
-		return false
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+func decode(c *gin.Context, value any) bool {
+	if !decodeStrict(c, value, maxAdminBodyBytes) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{errorKey: ErrInvalid.Error()})
 		return false
 	}
 	return true
+}
+
+// decodeStrict reads exactly one JSON value with no unknown fields.
+func decodeStrict(c *gin.Context, value any, limit int64) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, limit))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return false
+	}
+	return errors.Is(decoder.Decode(new(any)), io.EOF)
 }
 
 func respond(c *gin.Context, value any, err error) {

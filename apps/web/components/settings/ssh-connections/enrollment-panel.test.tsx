@@ -4,21 +4,7 @@ import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
 import type { SSHRoute } from "@/lib/types/http-ssh-connections";
 import { EnrollmentPanel, EnrollmentStatus } from "./enrollment-panel";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("./confirmation", () => ({
-  ManagerConfirmation: ({
-    label,
-    onConfirm,
-    busy,
-  }: {
-    label: string;
-    onConfirm: () => Promise<void>;
-    busy: boolean;
-  }) => (
-    <button disabled={busy} onClick={() => void onConfirm().catch(() => undefined)}>
-      {label}
-    </button>
-  ),
-}));
+
 afterEach(cleanup);
 const passwordLabel = "settings:sshManager.enrollment.password";
 const routeStamp = "route-stamp";

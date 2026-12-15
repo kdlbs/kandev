@@ -61,6 +61,7 @@ export function useSettingsMenuBranches(
   const sshEnabled = useFeature("sshConnectionManager");
   const admin = useIsAdmin();
   const sshEligible = sshEnabled && admin;
+  const remoteMachinesEligible = useFeature("remoteMachines") && admin;
   const isTree = isTreeSettingsMenuMode(mode);
   const workspaces = useAppStore((s) => s.workspaces.items);
   const agents = useAppStore((s) => s.settingsAgents.items);
@@ -118,13 +119,18 @@ export function useSettingsMenuBranches(
       ),
       ...branchEntry(
         EXECUTORS_SETTINGS_HREF,
-        buildExecutorsBranch(executors, { sshEligible, canManagePolicy: canManageExecutorPolicy }),
+        buildExecutorsBranch(executors, {
+          sshEligible,
+          remoteMachinesEligible,
+          canManagePolicy: canManageExecutorPolicy,
+        }),
       ),
     };
   }, [
     isTree,
     canManageExecutorPolicy,
     sshEligible,
+    remoteMachinesEligible,
     workspaces,
     activeWorkspaceId,
     canvasesEnabled,

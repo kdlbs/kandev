@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -24,8 +25,8 @@ func TestPairingEndpoints(t *testing.T) {
 	writeFakeHelper(t, helperDir, "linux/amd64")
 	env.svc.SetHelperCatalog(NewHelperCatalog(fakeHelperSource{dir: helperDir}))
 	link := mustCreateLink(t, env)
-	if len(link.Helpers) != 1 || link.Helpers[0].Platform != "linux/amd64" {
-		t.Fatalf("link creation must list helper downloads: %+v", link.Helpers)
+	if helpers := link.Link.Setup.Helpers; len(helpers) != 1 || helpers[0].Platform != "linux/amd64" {
+		t.Fatalf("link creation must list helper downloads: %+v", helpers)
 	}
 	router := pairingRouter(env)
 
@@ -66,5 +67,25 @@ func TestPairingEndpoints(t *testing.T) {
 	}
 	if rec = doJSON(t, router, http.MethodPost, wire.ClaimPath, bad); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("rate limited claim = %d", rec.Code)
+	}
+}
+
+// @covers AC-EXECUTORS-MACHINE-ENROLL-005.1
+func TestMalformedClaimsAreRejectedAndCounted(t *testing.T) {
+	env := newTestEnv(t, openSQLiteStore(t))
+	link := mustCreateLink(t, env)
+	router := pairingRouter(env)
+	bodies := []string{`{`, `{"code":"` + link.Link.Code + `","extra":1}`, `{} {}`, `[]`}
+	for i := range maxRejectsPerAddress {
+		req := httptest.NewRequest(http.MethodPost, wire.ClaimPath, strings.NewReader(bodies[i%len(bodies)]))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || !bytes.Contains(rec.Body.Bytes(), []byte(wire.RejectedCode)) {
+			t.Fatalf("malformed claim %q = %d %s", bodies[i%len(bodies)], rec.Code, rec.Body)
+		}
+	}
+	claim, _ := newClaim(t, link)
+	if rec := doJSON(t, router, http.MethodPost, wire.ClaimPath, claim); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("claim after %d malformed claims = %d, want 429", maxRejectsPerAddress, rec.Code)
 	}
 }

@@ -1492,8 +1492,7 @@ func registerRoutes(p routeParams) {
 			p.log.Error("Invalid web internal URL, skipping web dev handler", zap.String("url", p.webInternalURL), zap.Error(err))
 		} else {
 			p.router.NoRoute(func(c *gin.Context) {
-				path := c.Request.URL.Path
-				if strings.HasPrefix(path, "/api/") || path == websocketRoutePath || path == healthRoutePath || path == readyRoutePath {
+				if serverOnlyPath(c.Request.URL.Path) {
 					c.AbortWithStatus(http.StatusNotFound)
 					return
 				}

@@ -73,20 +73,24 @@ catalogue in this batch.
 | Method and path | Result |
 | --- | --- |
 | `GET /api/v1/remote-machines` | `{links: Link[], machines: Machine[]}` |
-| `POST /api/v1/remote-machines/links` | Body `{request_id, workspace_id, label, expires_in_seconds, address}`. Returns `{link, command, link_url, secret, helpers[]}`. `request_id` makes a retry return the same link, but it never returns the secret again. |
+| `POST /api/v1/remote-machines/links` | Body `{request_id, workspace_id, label, expires_in_seconds, address}`. Returns `{link, secret}`. `request_id` makes a retry return the same link, but it never returns the secret again. Concurrent retries insert with `ON CONFLICT (created_by, request_id) DO NOTHING`, and the losers re-read the winner's link. |
 | `POST /api/v1/remote-machines/links/{id}/close` | Closes the link. Calling it again has no further effect. |
 | `POST /api/v1/remote-machines/machines/{id}/{approve,deny,revoke}` | Changes one machine's state. A disallowed transition returns `409` with the current state. |
-| `DELETE /api/v1/remote-machines/machines/{id}` | Dismisses a machine in a terminal state. |
+| `DELETE /api/v1/remote-machines/machines/{id}` | Dismisses a machine in a terminal state by setting `dismissed_at`. |
 
 Links belong to the caller's organization. Creating a link requires a workspace
 in that organization, and the list returns only that organization's links and
 machines. `expires_in_seconds` must be between 15 minutes and 7 days. The UI offers
-15 min, 1 h, 8 h, 24 h, and 7 days. `helpers[]` lists `{platform, url, sha256}`
-for `linux/amd64`, `linux/arm64`, `darwin/amd64`, and `darwin/arm64`.
+15 min, 1 h, 8 h, 24 h, and 7 days.
 
 The `Link` projection is `{id, code, workspace_id, label, pairing_url,
-control_url, expires_at, closed_at, state, machine_count, created_at}`. It never
-includes the secret.
+control_url, expires_at, closed_at, state, machine_count, created_at, setup}`.
+It never includes the secret. `setup` is present only while the link is active
+and is `{command, connect_command, helpers[]}`. The server renders both commands
+with the link URL quoted by `securityutil.ShellEscape`:
+`curl -fsS <url> | sh` and `./agentctl connect <url>`. `helpers[]` lists
+`{platform, url, sha256}` for `linux/amd64`, `linux/arm64`, `darwin/amd64`, and
+`darwin/arm64`. `machine_count` excludes dismissed machines.
 
 The `Machine` projection is `{id, link_id, link_label, workspace_id,
 fingerprint, hostname, os, arch, local_user, project_dir, state, created_at,
@@ -104,14 +108,19 @@ decided_at, last_seen_at}`. Its `state` is one of `pending`, `online`,
 
 The claim body is `{code, secret, claim_id, public_key, hostname, os, arch,
 local_user, project_dir, helper_version}`. Every field is length-bounded, and
-the body is limited to 16 KiB. A valid claim returns `{machine_id, fingerprint,
-state, control_url}`.
+the body is limited to 16 KiB. A body that is not exactly one JSON object with
+known fields is rejected and counted like a wrong secret. A valid claim returns
+the receipt `{machine_id, fingerprint, state, control_url}`, where `state` is
+always `pending`. A retry gets the same receipt, so the link secret never
+reveals a decision; the helper learns it over the signed control connection.
 
 ### Address policy
 
 The link stores `pairing_url` and `control_url`. In this batch both equal the
 validated `address`. Later batches can set them independently without changing
-the claim protocol. `wire.NormalizeAddress` validates the address: HTTPS is
+the claim protocol. The web shell handler and the development web proxy
+classify `/m` and `/m/*` as server-only paths, so a link URL never receives
+the SPA's HTML, even when the feature flag is off. `wire.NormalizeAddress` validates the address: HTTPS is
 always accepted, and plain HTTP only for `localhost` and the private IP literals
 loopback, RFC 1918, `100.64.0.0/10`, and `fc00::/7`. User information, a query,
 or a fragment is rejected. The helper applies the same function to the
@@ -160,7 +169,8 @@ as `ssh-reconcile`. The helper:
    without a network call.
 6. Retries the claim with the same body after transport errors and `5xx`
    responses, up to five attempts. It stops with status 1 on the generic
-   rejection, on `429`, and on any other `4xx`.
+   rejection, on `429`, on any other `4xx`, and on any `3xx`: the claim client
+   never follows a redirect, so the secret goes only to the link's address.
 7. Opens the control connection and prints each state change. On SIGINT or
    SIGTERM it sends `goodbye`, closes the connection, and exits 0.
 
@@ -170,19 +180,22 @@ The key exists only in process memory, and nothing is written to disk.
 
 `Service.Claim` runs in one transaction:
 
-1. Check the rate limiter for the source address and the code. If either limit
-   is exceeded, return `429`. A claim with a malformed field is rejected like
-   a wrong secret.
+1. Normalize the code (trimmed, lower case), then check the rate limiter for
+   the source address and the code. If either limit is exceeded, return `429`.
+   A claim with a malformed field is rejected like a wrong secret.
 2. Read the link by code and compare the secret digest. On failure, roll back,
    record one failure for the source address and the code, and return the
    generic `401 enrollment_rejected`.
 3. Lock the link row with
-   `UPDATE remote_machine_links SET revision=revision+1 WHERE id=? AND closed_at=0 AND expires_at>?`.
-   If no row changes, the link is inactive, and the claim gets the same generic
-   rejection.
-4. Insert the machine with `ON CONFLICT (claim_id) DO NOTHING`. Then read the
-   row by `claim_id`. If its public key differs, return `409`. Otherwise return
-   the existing row unchanged.
+   `UPDATE remote_machine_links SET revision=revision+1 WHERE id=?`, then read
+   `closed_at` and `expires_at` and only then read the clock. If the link is
+   closed or expired at that time, the claim gets the same generic rejection.
+4. Insert the machine with `ON CONFLICT DO NOTHING`, which covers both
+   `claim_id` and `public_key`. Then read the row by `claim_id`. If it is
+   missing (the key belongs to another claim) or its public key or link
+   differs, return `409`. Otherwise return the receipt. The public key must be
+   the canonical unpadded base64url encoding of 32 bytes, so one key has one
+   stored form.
 5. After commit, publish `remote_machines.changed`.
 
 Rejected claims never write a row and never publish. Steps 2 and 4 make
@@ -200,34 +213,51 @@ uses a challenge and response:
    `"kandev-machine-v1\n" + nonce + "\n" + machine_id + "\n" + control_url`
    with its private key.
 3. The server loads the machine, verifies the signature with the stored public
-   key, and accepts only the `pending` and approved states. Otherwise it sends
-   `{type:"state", state}` and closes with WebSocket code 4403.
+   key, and accepts only the `pending` and approved states of a machine that is
+   not dismissed. Otherwise it sends `{type:"state", state}` and closes with
+   WebSocket code 4403. A bad signature or an unknown machine also closes with
+   4403. A database error during the handshake closes with 1013 (try again
+   later), so the helper reconnects instead of exiting.
 
-While the connection is open, the server pushes `{type:"state", state}` when the
-machine's state changes. The helper sends `{type:"heartbeat"}` every 15
-seconds. On `denied`, `expired`, or `revoked`, the helper prints the state and
-exits with status 2, as it does on `ended` and on close code 4403. It retries
-other disconnects with exponential backoff from 1 second to 30 seconds with
-full jitter.
+Each accepted connection gets a random `session_id`. One reconciler goroutine
+per connection is the only code that decides what the connection is told. It
+re-reads the machine row before the reader starts, on every bus event, on every
+heartbeat, and every 2 seconds. It sends `{type:"state", state}` when the state
+differs from the last one sent, and on every heartbeat as an acknowledgement. A
+missing or dismissed row, or a terminal state, closes the connection with 4403.
+A database error is logged and the connection stays open. Because the database
+is re-read, a dropped bus event, a revocation in another process, and link
+expiry all reach the connection within one interval; no expiry timer is needed.
+
+The helper sends `{type:"heartbeat"}` every 15 seconds and sets a write
+deadline on every frame. It sets a read deadline of 45 seconds
+(`wire.LivenessTimeout`, three heartbeats) on every read, so a peer that stops
+answering is treated as a disconnect. On `denied`, `expired`, or `revoked`, the
+helper prints the state and exits with status 2, as it does on `ended` and on
+close code 4403. On close code 4409 another connection for the same machine
+took over, and the helper exits 1 without `goodbye`. It retries other
+disconnects with exponential backoff from 1 second to 30 seconds with full
+jitter.
 
 `Hub` keeps the open connections of the current process by `machine_id`. A
-newer authenticated connection for the same machine replaces the older one,
-which prevents duplicate presence after a quick reconnect. Every decision
-publishes `remote_machines.machine_state` `{machine_id, state}` on the event
-bus. Each process's hub re-reads the machine from the database, delivers the
-current state to the connection it holds, and closes the connection for a
-terminal state. This works with both the memory bus
-and the NATS bus.
+newer authenticated connection for the same machine replaces the older one and
+closes it with 4409, which prevents duplicate presence after a quick
+reconnect. Every decision publishes `remote_machines.machine_state`
+`{machine_id, state}` on the event bus, and each process's hub wakes the
+reconciler of the connection it holds. This works with both the memory bus and
+the NATS bus.
 
 ### Decisions and link closure
 
 Every decision and closure first locks the link row with the same
 `revision=revision+1` update as the claim:
 
-- Approve: `UPDATE remote_machine_links ... WHERE id=? AND closed_at=0 AND expires_at>?`,
-  then `UPDATE remote_machines SET status='approved' WHERE id=? AND status='pending'`.
-  If either statement changes no row, the transaction rolls back and returns
-  `409` with the derived current state.
+- Approve: lock the link row, read the clock, and require the link to be open
+  and unexpired at that time. Then
+  `UPDATE remote_machines SET status='approved' WHERE id=? AND status='pending'`.
+  If the link is inactive, a pending row is persisted as `expired` and the call
+  returns `409` with `expired`. If the update changes no row, it returns `409`
+  with the derived current state.
 - Deny: the conditional update from `pending` to `denied`.
 - Close link: set `closed_at`, then update every `pending` machine of the link
   to `expired`. Publish one state event for each affected machine.
@@ -235,18 +265,21 @@ Every decision and closure first locks the link row with the same
 
 Both databases serialize the competing transactions on the link row. On
 PostgreSQL the row lock does this. SQLite has a single writer. This gives
-AC-004.3 one committed outcome. Time-based expiry needs no write:
-the `Machine` projection reports a `pending` row on an inactive link as
-`expired`. A per-connection timer in `Hub`, set to `expires_at`, sends
-`expired` and closes pending connections. An expired pending row is persisted
-lazily the next time a decision touches it.
+AC-004.3 one committed outcome. Every check reads the clock after the lock, so
+a transaction that waited for the lock past the link's expiry sees it as
+expired. Time-based expiry needs no write: the `Machine` projection reports a
+`pending` row on an inactive link as `expired`. The connection's reconciler
+persists the expiry, sends `expired`, and closes the connection. Otherwise an
+expired pending row is persisted lazily the next time a decision touches it.
 
 ### Presence
 
-The approved row stores `connected`, `last_seen_at`, and `ended_at`. The hub sets
-`connected=true` on accept and updates `last_seen_at` on every heartbeat. It
-sets `connected=false` on close. `goodbye` from a pending or approved machine
-sets `ended_at` and state `ended`. The projection reports `online` only when the row is connected and
+The approved row stores `connected`, `last_seen_at`, `ended_at`, and
+`session_id`. The reconciler of the hub's current connection claims presence
+with `connected=1, last_seen_at=now, session_id=<its session>` on approval and
+on every heartbeat. Closing a connection sets `connected=0` and `goodbye` sets
+`ended_at` and state `ended`, but both apply only `WHERE session_id=<its
+session>`, so a replaced connection cannot clear or end its successor. The projection reports `online` only when the row is connected and
 `last_seen_at` is less than 45 seconds old. Otherwise it reports
 `disconnected`. A process that crashes therefore cannot leave a machine shown as
 online. Each presence transition publishes `remote_machines.changed`. A backend
@@ -261,8 +294,10 @@ restart needs no recovery step: helpers reconnect with their existing
 | Claim transport error | The helper retries the same claim, which is idempotent by `claim_id`. |
 | Backend restart | Connections drop. Helpers reconnect, and state survives in the database. |
 | Approval after expiry or closure | Returns `409` with `expired`. The UI shows the refreshed state. |
-| Revocation while connected | The state event closes the socket. Reconnects fail the state check with 4403. |
-| Bus publish failure | The change is logged. The state check at connect time and the 45-second presence window still hold, and the UI refetches on its next signal. |
+| Revocation while connected | The state event wakes the reconciler, which closes the socket with 4403. Reconnects fail the state check with 4403. |
+| Bus publish failure | The change is logged. The reconciler still sees it within 2 seconds, the 45-second presence window still holds, and the UI refetches on its next signal. |
+| Database error during a handshake | The server closes with 1013 and the helper reconnects with backoff. |
+| Peer stops answering | The helper's 45-second read deadline expires and it reconnects. |
 
 ## Persistence
 
@@ -277,14 +312,16 @@ remote_machine_links(id PK, org_id, code UNIQUE, workspace_id, label,
 remote_machines(id PK, link_id, claim_id UNIQUE, public_key UNIQUE, fingerprint,
   hostname, os, arch, local_user, project_dir, helper_version, status,
   connected, last_seen_at, decided_by, decided_at, revoked_at, ended_at,
-  created_at)
+  dismissed_at, session_id, created_at)
 ```
 
 Times are Unix milliseconds in `BIGINT` columns, and `0` means unset. The
 conformance adapter exercises create, read, update, and delete through link
 creation, claim, approval, revocation, and dismissal. Links are retained for
-audit. Dismissal deletes a terminal machine row. The
-tables survive restart, and connections are runtime-only.
+audit. Dismissal sets `dismissed_at` and keeps the row as a tombstone: the list,
+the link's machine count, and the control endpoint ignore it, and its unique
+`public_key` and `claim_id` can never enroll again. The tables survive restart,
+and connections are runtime-only.
 
 ## Security
 
@@ -297,8 +334,9 @@ tables survive restart, and connections are runtime-only.
 - The claim handler never logs request bodies. Logs carry `link_id`,
   `machine_id`, `fingerprint`, and the outcome, and never the code-secret pair.
   The helper reads the secret only from the TTY or stdin.
-- The rate limiter is an in-memory fixed window, like the auth package's
-  `loginLimiter`. It allows 10 rejected claims per minute per source address
+- The rate limiter is an in-memory fixed window from
+  `internal/common/fixedwindow`, which the auth package's `loginLimiter` also
+  uses. It allows 10 rejected claims per minute per source address
   and 30 per minute per code. Valid claims do not count. A restart resets the
   window, which is acceptable for 80-bit secrets.
 - The helper refuses a `control_url` that fails the address policy, which
@@ -316,17 +354,24 @@ tables survive restart, and connections are runtime-only.
 - `RemoteMachinesSettings`, routed at `/settings/executors/remote-machines`,
   has a page header with the create button, a Links `SettingsGroup`, and a
   Machines `SettingsGroup`. The `remoteMachines` store slice holds the
-  overview and a revision. The content-free `remote_machines.changed`
+  overview, a revision, and the request number of the applied overview.
+  Request numbers are issued in order across every consumer, and the store
+  drops a response older than the one it applied. The content-free `remote_machines.changed`
   WebSocket notification, broadcast with `Hub.Broadcast`, bumps the revision.
   `useRemoteMachines` refetches through `lib/api/domains/remote-machines-api.ts`
   on mount, on each revision, every 15 seconds while the page is visible, and
   when the page returns to the foreground.
 - The link dialog has two steps: a form, then a result. The result shows the
-  command in monospace with a copy button, the secret in its own block with the
-  shown-once warning, the trust guidance, and a collapsible list of downloads
-  with their digests.
-- The secret stays in the dialog's local state and is dropped when the dialog
-  closes. It is never written to the store.
+  server-rendered command in monospace with a copy button, the secret in its
+  own block with the shown-once warning, the trust guidance, and a collapsible
+  list of downloads with their digests and the `connect_command`. Each active
+  link in the Links group shows the same command and downloads.
+- The secret stays in the state of the dialog body, which unmounts when the
+  dialog closes, so a creation that finishes after closing is never shown. It
+  is never written to the store.
+- Each machine row shows the full fingerprint. Revoke opens the shared
+  `SettingsActionConfirmation`, a popover on desktop and a bottom sheet on a
+  phone, before it calls the API.
 - On a phone, rows become stacked cards with full-width, touch-sized actions.
   The dialog scrolls within the dynamic viewport height with safe-area
   padding, like the other settings dialogs. Copy uses `copyToClipboard()`.

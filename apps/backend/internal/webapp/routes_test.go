@@ -73,6 +73,7 @@ func TestClassifyRouteNonSPARoutes(t *testing.T) {
 		{name: "robots", path: "/robots.txt", wantKind: RouteKindStatic},
 		{name: "manifest", path: "/manifest.webmanifest", wantKind: RouteKindStatic},
 		{name: "legacy next static", path: "/_next/static/chunk.js", wantKind: RouteKindStatic},
+		{name: "remote machine link", path: "/m/k7dm2x", wantKind: RouteKindPairing},
 	}
 
 	for _, tc := range tests {

@@ -44,6 +44,22 @@ describe("useRemoteMachines", () => {
     expect(listRemoteMachines).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the newest overview when two consumers resolve out of order", async () => {
+    const resolvers: Array<(value: unknown) => void> = [];
+    listRemoteMachines.mockImplementation(() => new Promise((r) => resolvers.push(r)));
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(StateProvider, null, children);
+    const hook = renderHook(
+      () => ({ a: useRemoteMachines(true), b: useRemoteMachines(true), store: useAppStoreApi() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    const newer = { links: [], machines: [{ id: "new" }] };
+    await act(async () => resolvers[1](newer));
+    await act(async () => resolvers[0]({ links: [], machines: [{ id: "old" }] }));
+    expect(hook.result.current.store.getState().remoteMachines.overview).toEqual(newer);
+  });
+
   it("does nothing when disabled", async () => {
     setup(false);
     await act(async () => {});

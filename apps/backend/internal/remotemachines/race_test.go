@@ -68,3 +68,57 @@ func TestPostgresConcurrentClaims(t *testing.T) {
 	}
 	testConcurrentClaims(t, store)
 }
+
+// @covers AC-EXECUTORS-MACHINE-ENROLL-001.1
+func TestConcurrentCreatesShareOneLink(t *testing.T) {
+	testConcurrentCreates(t, openSQLiteStore(t))
+}
+
+func TestPostgresConcurrentCreatesShareOneLink(t *testing.T) {
+	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	db.SetMaxOpenConns(8)
+	store, err := NewStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testConcurrentCreates(t, store)
+}
+
+// Retries of one create request racing each other return one link, and only
+// one response carries its secret.
+func testConcurrentCreates(t *testing.T, store *Store) {
+	env := newTestEnv(t, store)
+	const rounds, callers = 20, 8
+	for range rounds {
+		req := validCreate()
+		results := make([]CreatedLink, callers)
+		errs := make([]error, callers)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range callers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				results[i], errs[i] = env.svc.CreateLink(adminCtx(), req)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		secrets := 0
+		for i := range callers {
+			if errs[i] != nil {
+				t.Fatalf("create %d: %v", i, errs[i])
+			}
+			if results[i].Link.ID != results[0].Link.ID {
+				t.Fatalf("create %d made link %s, want %s", i, results[i].Link.ID, results[0].Link.ID)
+			}
+			if results[i].Secret != "" {
+				secrets++
+			}
+		}
+		if secrets != 1 {
+			t.Fatalf("%d responses carried the secret, want 1", secrets)
+		}
+	}
+}

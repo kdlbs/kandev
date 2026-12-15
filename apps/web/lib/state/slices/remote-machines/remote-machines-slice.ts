@@ -3,7 +3,7 @@ import type { AppState } from "../../app-state-types";
 import type { RemoteMachinesSlice, RemoteMachinesSliceState } from "./types";
 
 export const defaultRemoteMachinesState: RemoteMachinesSliceState = {
-  remoteMachines: { overview: null, revision: 0 },
+  remoteMachines: { overview: null, revision: 0, appliedRequest: 0 },
 };
 
 type ImmerSet = Parameters<
@@ -12,9 +12,11 @@ type ImmerSet = Parameters<
 
 export const createRemoteMachinesSlice = (set: ImmerSet): RemoteMachinesSlice => ({
   ...defaultRemoteMachinesState,
-  setRemoteMachinesOverview: (overview) =>
+  setRemoteMachinesOverview: (overview, request) =>
     set((draft) => {
+      if (request <= draft.remoteMachines.appliedRequest) return;
       draft.remoteMachines.overview = overview;
+      draft.remoteMachines.appliedRequest = request;
     }),
   bumpRemoteMachinesRevision: () =>
     set((draft) => {

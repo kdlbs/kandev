@@ -240,6 +240,12 @@ export const SETTINGS_CRUMB_ROUTES: readonly SettingsCrumbRoute[] = [
     title: { key: "settings:sshManager.title" },
   },
   {
+    pattern: /^\/settings\/executors\/remote-machines$/,
+    params: [],
+    crumbs: [],
+    title: { key: "executors:remoteMachinesTitle" },
+  },
+  {
     pattern: /^\/settings\/executors\/executor-policy$/,
     params: [],
     crumbs: [],

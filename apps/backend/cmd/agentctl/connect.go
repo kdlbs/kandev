@@ -29,13 +29,14 @@ import (
 )
 
 const (
-	connectUsage       = "usage: agentctl connect <link-url>"
-	claimAttempts      = 5
-	exitTerminalState  = 2
-	defaultMinBackoff  = time.Second
-	defaultMaxBackoff  = 30 * time.Second
-	controlDialTimeout = 15 * time.Second
-	unknownValue       = "unknown"
+	connectUsage        = "usage: agentctl connect <link-url>"
+	claimAttempts       = 5
+	exitTerminalState   = 2
+	defaultMinBackoff   = time.Second
+	defaultMaxBackoff   = 30 * time.Second
+	controlDialTimeout  = 15 * time.Second
+	controlWriteTimeout = 5 * time.Second
+	unknownValue        = "unknown"
 )
 
 // connectOptions makes the helper testable without a terminal or signals.
@@ -46,9 +47,16 @@ type connectOptions struct {
 	readSecret func() (string, error)
 	minBackoff time.Duration
 	maxBackoff time.Duration
+	heartbeat  time.Duration
+	liveness   time.Duration
 }
 
-var claimClient = &http.Client{Timeout: 30 * time.Second}
+// claimClient never follows redirects: the claim body carries the secret, and
+// only the confirmed pairing origin may receive it.
+var claimClient = &http.Client{
+	Timeout:       30 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 // runConnectCommand is the `agentctl connect` entry point. The secret is read
 // from the terminal without echo, or from one stdin line when stdin is not a
@@ -111,6 +119,12 @@ func newHelperSession(opts connectOptions) (*helperSession, error) {
 	}
 	if opts.maxBackoff == 0 {
 		opts.maxBackoff = defaultMaxBackoff
+	}
+	if opts.heartbeat == 0 {
+		opts.heartbeat = wire.HeartbeatInterval
+	}
+	if opts.liveness == 0 {
+		opts.liveness = wire.LivenessTimeout
 	}
 	h := &helperSession{opts: opts, lines: bufio.NewReader(opts.in)}
 	var err error
@@ -182,6 +196,9 @@ func (h *helperSession) submitClaim(ctx context.Context) (wire.ClaimResponse, in
 				return resp, 1
 			}
 			return resp, -1
+		case status >= 300 && status < 400:
+			h.printf("kandev: the server answered with a redirect (HTTP %d). Enrollment does not follow redirects; check the link address.\n", status)
+			return resp, 1
 		case status == http.StatusUnauthorized:
 			h.printf("kandev: enrollment was rejected. Check the secret, or ask for a new link.\n")
 			return resp, 1
@@ -252,19 +269,12 @@ func (h *helperSession) runControlSession(ctx context.Context, claim wire.ClaimR
 		return false, 0, ctx.Err() != nil
 	}
 	defer func() { _ = conn.Close() }()
+	done := make(chan struct{})
+	defer close(done)
 	frames := make(chan wire.Frame)
 	readErr := make(chan error, 1)
-	go func() {
-		for {
-			var frame wire.Frame
-			if err := conn.ReadJSON(&frame); err != nil {
-				readErr <- err
-				return
-			}
-			frames <- frame
-		}
-	}()
-	heartbeat := time.NewTicker(wire.HeartbeatInterval)
+	go h.readFrames(conn, frames, readErr, done)
+	heartbeat := time.NewTicker(h.opts.heartbeat)
 	defer heartbeat.Stop()
 	for {
 		select {
@@ -272,20 +282,54 @@ func (h *helperSession) runControlSession(ctx context.Context, claim wire.ClaimR
 			h.sayGoodbye(conn)
 			return true, 0, true
 		case <-heartbeat.C:
-			_ = conn.WriteJSON(wire.Frame{Type: wire.FrameHeartbeat})
+			_ = conn.SetWriteDeadline(time.Now().Add(controlWriteTimeout))
+			if conn.WriteJSON(wire.Frame{Type: wire.FrameHeartbeat}) != nil {
+				return true, 0, false
+			}
 		case frame := <-frames:
 			if code, final := h.handleFrame(frame); final {
 				return true, code, true
 			}
 		case err := <-readErr:
-			var closeErr *websocket.CloseError
-			if errors.As(err, &closeErr) && closeErr.Code == wire.CloseRejected {
-				h.printf("Kandev no longer accepts this machine. Exiting.\n")
-				return true, exitTerminalState, true
-			}
-			return true, 0, false
+			return h.connectionClosed(err)
 		}
 	}
+}
+
+// readFrames delivers frames until the connection fails or the session ends.
+// The server answers every heartbeat, so silence past the liveness timeout
+// means the connection is half-open.
+func (h *helperSession) readFrames(conn *websocket.Conn, frames chan<- wire.Frame, readErr chan<- error, done <-chan struct{}) {
+	for {
+		_ = conn.SetReadDeadline(time.Now().Add(h.opts.liveness))
+		var frame wire.Frame
+		if err := conn.ReadJSON(&frame); err != nil {
+			readErr <- err
+			return
+		}
+		select {
+		case frames <- frame:
+		case <-done:
+			return
+		}
+	}
+}
+
+// connectionClosed stops the helper for a rejection or a replacement, and
+// reconnects after any other close.
+func (h *helperSession) connectionClosed(err error) (bool, int, bool) {
+	var closeErr *websocket.CloseError
+	if errors.As(err, &closeErr) {
+		switch closeErr.Code {
+		case wire.CloseRejected:
+			h.printf("Kandev no longer accepts this machine. Exiting.\n")
+			return true, exitTerminalState, true
+		case wire.CloseReplaced:
+			h.printf("Another connection for this machine took over. Exiting.\n")
+			return true, 1, true
+		}
+	}
+	return true, 0, false
 }
 
 func (h *helperSession) dialControl(ctx context.Context, claim wire.ClaimResponse) (*websocket.Conn, error) {
@@ -308,11 +352,11 @@ func (h *helperSession) dialControl(ctx context.Context, claim wire.ClaimRespons
 		return nil, err
 	}
 	hello := wire.Frame{Type: wire.FrameHello, MachineID: claim.MachineID, Signature: wire.SignHello(h.private, nonce, claim.MachineID, claim.ControlURL)}
+	_ = conn.SetWriteDeadline(time.Now().Add(controlWriteTimeout))
 	if err = conn.WriteJSON(hello); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
-	_ = conn.SetReadDeadline(time.Time{})
 	return conn, nil
 }
 
@@ -335,7 +379,7 @@ func (h *helperSession) handleFrame(frame wire.Frame) (int, bool) {
 }
 
 func (h *helperSession) sayGoodbye(conn *websocket.Conn) {
-	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.SetWriteDeadline(time.Now().Add(controlWriteTimeout))
 	_ = conn.WriteJSON(wire.Frame{Type: wire.FrameGoodbye})
 	_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
 	h.printf("Disconnected. This machine's access has ended.\n")

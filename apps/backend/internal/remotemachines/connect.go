@@ -3,9 +3,11 @@ package remotemachines
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -22,6 +24,16 @@ const (
 )
 
 var errUnauthenticated = errors.New("remote_machines_unauthenticated")
+
+// handshakeCloseCode rejects a machine for a bad credential or a missing or
+// terminal registration; a storage failure closes with a retryable code so an
+// approved helper keeps its in-memory identity.
+func handshakeCloseCode(err error) int {
+	if errors.Is(err, errUnauthenticated) {
+		return wire.CloseRejected
+	}
+	return websocket.CloseTryAgainLater
+}
 
 // The control connection is not a browser surface; the machine key signature
 // is the credential, so the Origin header carries no authority here.
@@ -48,79 +60,79 @@ func (s *Service) handleConnect(c *gin.Context) {
 	}
 	ws.SetReadLimit(maxFrameBytes)
 	ctx := context.WithoutCancel(c.Request.Context())
-	machineID, state, err := s.handshake(ctx, ws)
+	machineID, err := s.handshake(ctx, ws)
 	if err != nil {
-		_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(wire.CloseRejected, ""), time.Now().Add(writeTimeout))
+		if !errors.Is(err, errUnauthenticated) {
+			s.log.Warn("remote machine handshake failed", zap.Error(err))
+		}
+		_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(handshakeCloseCode(err), ""), time.Now().Add(writeTimeout))
 		_ = ws.Close()
 		return
 	}
 	conn := newMachineConn(machineID, ws)
 	s.hub.attach(conn)
-	writerDone := make(chan struct{})
+	var workers sync.WaitGroup
+	workers.Add(2)
 	go func() {
-		defer close(writerDone)
+		defer workers.Done()
 		conn.writeLoop()
 	}()
-	s.startSession(ctx, conn, state)
+	claimed := make(chan struct{})
+	go func() {
+		defer workers.Done()
+		s.reconcileLoop(ctx, conn, claimed)
+	}()
+	<-claimed
 	s.readLoop(ctx, conn)
 	conn.close(websocket.CloseNormalClosure)
-	<-writerDone
+	workers.Wait()
 	if s.hub.detach(conn) {
-		s.disconnected(ctx, machineID)
+		s.disconnected(ctx, machineID, conn.sessionID)
 	}
 }
 
 // handshake verifies the machine key. A terminal machine receives its state
 // before the rejection so the helper can report why it stopped.
-func (s *Service) handshake(ctx context.Context, ws *websocket.Conn) (string, string, error) {
+func (s *Service) handshake(ctx context.Context, ws *websocket.Conn) (string, error) {
 	nonce := make([]byte, wire.NonceBytes)
 	if _, err := rand.Read(nonce); err != nil {
-		return "", "", err
+		return "", err
 	}
 	_ = ws.SetWriteDeadline(time.Now().Add(writeTimeout))
 	if err := ws.WriteJSON(wire.Frame{Type: wire.FrameChallenge, Nonce: base64.RawURLEncoding.EncodeToString(nonce)}); err != nil {
-		return "", "", err
+		return "", errUnauthenticated
 	}
 	_ = ws.SetReadDeadline(time.Now().Add(helloTimeout))
 	var hello wire.Frame
 	if err := ws.ReadJSON(&hello); err != nil || hello.Type != wire.FrameHello {
-		return "", "", errUnauthenticated
+		return "", errUnauthenticated
 	}
 	row, err := machineByID(ctx, s.store.db, hello.MachineID)
+	if errors.Is(err, ErrNotFound) {
+		return "", errUnauthenticated
+	}
 	if err != nil {
-		return "", "", errUnauthenticated
+		return "", err
 	}
 	var controlURL string
-	if err = s.store.db.GetContext(ctx, &controlURL, s.store.db.Rebind(`SELECT control_url FROM remote_machine_links WHERE id=?`), row.LinkID); err != nil {
-		return "", "", errUnauthenticated
+	err = s.store.db.GetContext(ctx, &controlURL, s.store.db.Rebind(`SELECT control_url FROM remote_machine_links WHERE id=?`), row.LinkID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errUnauthenticated
+	}
+	if err != nil {
+		return "", err
 	}
 	public, err := wire.DecodePublicKey(row.PublicKey)
 	if err != nil || !wire.VerifyHello(public, nonce, row.ID, controlURL, hello.Signature) {
 		s.log.Info("remote machine connection rejected", zap.String("machine_id", row.ID), zap.String("reason", "signature"))
-		return "", "", errUnauthenticated
+		return "", errUnauthenticated
 	}
-	state := row.state(s.now())
-	if wire.IsTerminalState(state) {
+	if state := row.state(s.now()); wire.IsTerminalState(state) || row.DismissedAt != 0 {
 		_ = ws.SetWriteDeadline(time.Now().Add(writeTimeout))
 		_ = ws.WriteJSON(wire.Frame{Type: wire.FrameState, State: state})
-		return "", "", errUnauthenticated
+		return "", errUnauthenticated
 	}
-	return row.ID, state, nil
-}
-
-// startSession marks an approved machine online, or arms the link expiry for
-// a pending one, then sends the current state.
-func (s *Service) startSession(ctx context.Context, conn *machineConn, state string) {
-	if state == wire.StatePending {
-		if expires, err := s.linkExpiry(ctx, conn.machineID); err == nil {
-			conn.stopTimer = s.hub.afterFunc(expires.Sub(s.now()), func() {
-				s.hub.refresh(context.Background(), conn.machineID)
-			})
-		}
-		conn.enqueue(wire.Frame{Type: wire.FrameState, State: state})
-		return
-	}
-	s.hub.refresh(ctx, conn.machineID)
+	return row.ID, nil
 }
 
 func (s *Service) readLoop(ctx context.Context, conn *machineConn) {
@@ -132,100 +144,149 @@ func (s *Service) readLoop(ctx context.Context, conn *machineConn) {
 		}
 		switch frame.Type {
 		case wire.FrameHeartbeat:
-			s.heartbeat(ctx, conn.machineID)
+			conn.heartbeat()
 		case wire.FrameGoodbye:
-			s.ended(ctx, conn.machineID)
-			s.hub.detach(conn)
+			s.ended(ctx, conn.machineID, conn.sessionID)
 			return
 		}
 	}
 }
 
-func (s *Service) linkExpiry(ctx context.Context, machineID string) (time.Time, error) {
-	row, err := machineByID(ctx, s.store.db, machineID)
-	if err != nil {
-		return time.Time{}, err
+// reconcileLoop is the only code that decides what a connection is told. It
+// claims the machine for this session before the reader starts, then re-reads
+// the machine on every event, heartbeat, and interval until the connection
+// closes.
+func (s *Service) reconcileLoop(ctx context.Context, conn *machineConn, claimed chan<- struct{}) {
+	ticker := time.NewTicker(s.hub.reconcileEvery)
+	defer ticker.Stop()
+	lastSent := ""
+	open := s.reconcile(ctx, conn, true, &lastSent)
+	close(claimed)
+	if !open {
+		return
 	}
-	return fromMillis(row.LinkExpiresAt), nil
+	ack := false
+	for {
+		select {
+		case <-conn.done:
+			return
+		case <-conn.wake:
+			ack = conn.beat.Swap(false)
+		case <-ticker.C:
+			ack = false
+		}
+		if !s.reconcile(ctx, conn, ack, &lastSent) {
+			return
+		}
+	}
 }
 
-// liveState returns the state to send to a live connection. An approved
-// machine with a live connection is online; it is marked connected here.
-func (s *Service) liveState(ctx context.Context, machineID string) (string, error) {
-	now := s.now()
-	row, err := machineByID(ctx, s.store.db, machineID)
-	if err != nil {
-		return "", err
+// reconcile applies the machine's current state to the connection. With ack,
+// it records presence and answers with the state even when it is unchanged.
+// It reports false once the connection must close.
+func (s *Service) reconcile(ctx context.Context, conn *machineConn, ack bool, lastSent *string) bool {
+	row, err := machineByID(ctx, s.store.db, conn.machineID)
+	if errors.Is(err, ErrNotFound) || (err == nil && row.DismissedAt != 0) {
+		s.hub.detach(conn)
+		conn.close(wire.CloseRejected)
+		return false
 	}
-	switch state := row.state(now); {
+	if err != nil {
+		s.log.Warn("remote machine reconcile failed", zap.String("machine_id", conn.machineID), zap.Error(err))
+		return true
+	}
+	state, err := s.sessionState(ctx, conn, row, ack, *lastSent)
+	if err != nil {
+		s.log.Warn("remote machine presence update failed", zap.String("machine_id", conn.machineID), zap.Error(err))
+	}
+	if ack || state != *lastSent {
+		conn.enqueue(wire.Frame{Type: wire.FrameState, State: state})
+		*lastSent = state
+	}
+	if wire.IsTerminalState(state) {
+		s.hub.detach(conn)
+		conn.close(wire.CloseRejected)
+		return false
+	}
+	return true
+}
+
+// sessionState returns the state a live connection reports. An approved
+// machine is online while connected; its presence is recorded for this
+// session on a heartbeat and on becoming online. A pending machine is claimed
+// by its first session read, and is expired here once its link ends.
+func (s *Service) sessionState(ctx context.Context, conn *machineConn, row machineWithLink, ack bool, lastSent string) (string, error) {
+	now := s.now()
+	state := row.state(now)
+	switch {
 	case row.Status == StatusApproved:
-		if err = s.setPresence(ctx, machineID, true, now); err != nil {
-			return "", err
+		if !ack && lastSent == wire.StateOnline {
+			return wire.StateOnline, nil
 		}
-		if row.Connected == 0 {
-			s.log.Info("remote machine connected", zap.String("machine_id", machineID), zap.String("fingerprint", row.Fingerprint))
+		claimed, err := s.claimPresence(ctx, conn, now)
+		if err == nil && claimed && state != wire.StateOnline {
+			s.log.Info("remote machine connected", zap.String("machine_id", row.ID), zap.String("fingerprint", row.Fingerprint))
 			s.changed(ctx)
 		}
-		return wire.StateOnline, nil
+		return wire.StateOnline, err
 	case row.Status == StatusPending && state == StatusExpired:
-		_, err = s.persistExpiry(ctx, machineID)
+		err := s.persistExpiry(ctx, row.ID)
 		s.changed(ctx)
 		return StatusExpired, err
-	default:
-		return state, nil
+	case row.Status == StatusPending && lastSent == "":
+		_, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(`UPDATE remote_machines SET session_id=? WHERE id=? AND status=?`), conn.sessionID, row.ID, StatusPending)
+		return state, err
 	}
+	return state, nil
 }
 
-func (s *Service) persistExpiry(ctx context.Context, machineID string) (bool, error) {
-	var ok bool
-	err := s.store.withTx(ctx, func(tx *sqlx.Tx) error {
-		var err error
-		ok, err = transition(ctx, tx, machineID, StatusPending, StatusExpired, "decided_at", 0, "")
+// claimPresence marks an approved machine connected through this session. A
+// replaced session that is still current in this hub may claim it back, but a
+// session no longer held by the hub never writes.
+func (s *Service) claimPresence(ctx context.Context, conn *machineConn, now time.Time) (bool, error) {
+	if s.hub.current(conn.machineID) != conn {
+		return false, nil
+	}
+	res, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(`UPDATE remote_machines SET connected=1, last_seen_at=?, session_id=? WHERE id=? AND status=?`), now.UnixMilli(), conn.sessionID, conn.machineID, StatusApproved)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func (s *Service) persistExpiry(ctx context.Context, machineID string) error {
+	return s.store.withTx(ctx, func(tx *sqlx.Tx) error {
+		_, err := transition(ctx, tx, machineID, StatusPending, StatusExpired, "decided_at", 0, "")
 		return err
 	})
-	return ok, err
 }
 
-func (s *Service) setPresence(ctx context.Context, machineID string, connected bool, now time.Time) error {
-	flag := 0
-	if connected {
-		flag = 1
-	}
-	_, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(`UPDATE remote_machines SET connected=?, last_seen_at=? WHERE id=? AND status=?`), flag, now.UnixMilli(), machineID, StatusApproved)
-	return err
-}
-
-func (s *Service) heartbeat(ctx context.Context, machineID string) {
-	row, err := machineByID(ctx, s.store.db, machineID)
-	if err != nil || row.Status != StatusApproved {
-		return
-	}
-	wasOnline := row.state(s.now()) == StateOnline
-	if err := s.setPresence(ctx, machineID, true, s.now()); err != nil {
-		s.log.Warn("remote machine heartbeat failed", zap.String("machine_id", machineID), zap.Error(err))
-		return
-	}
-	if !wasOnline {
-		s.changed(ctx)
-	}
-}
-
-func (s *Service) disconnected(ctx context.Context, machineID string) {
-	_, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(`UPDATE remote_machines SET connected=0 WHERE id=?`), machineID)
+// disconnected clears presence only if this session still owns it, so a
+// replaced connection's teardown never hides its successor.
+func (s *Service) disconnected(ctx context.Context, machineID, sessionID string) {
+	res, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(`UPDATE remote_machines SET connected=0 WHERE id=? AND session_id=?`), machineID, sessionID)
 	if err != nil {
 		s.log.Warn("remote machine disconnect update failed", zap.String("machine_id", machineID), zap.Error(err))
+		return
 	}
-	s.log.Info("remote machine disconnected", zap.String("machine_id", machineID))
-	s.changed(ctx)
+	if n, _ := res.RowsAffected(); n == 1 {
+		s.log.Info("remote machine disconnected", zap.String("machine_id", machineID))
+		s.changed(ctx)
+	}
 }
 
 // ended records that the helper exited. Its key is gone, so the machine can
-// never reconnect.
-func (s *Service) ended(ctx context.Context, machineID string) {
-	q := `UPDATE remote_machines SET status=?, ended_at=?, connected=0 WHERE id=? AND status IN (?, ?)`
-	if _, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(q), StatusEnded, s.now().UnixMilli(), machineID, StatusPending, StatusApproved); err != nil {
+// never reconnect. Only the session that owns the machine can end it.
+func (s *Service) ended(ctx context.Context, machineID, sessionID string) {
+	q := `UPDATE remote_machines SET status=?, ended_at=?, connected=0 WHERE id=? AND session_id=? AND status IN (?, ?)`
+	res, err := s.store.db.ExecContext(ctx, s.store.db.Rebind(q), StatusEnded, s.now().UnixMilli(), machineID, sessionID, StatusPending, StatusApproved)
+	if err != nil {
 		s.log.Warn("remote machine end update failed", zap.String("machine_id", machineID), zap.Error(err))
+		return
 	}
-	s.log.Info("remote machine helper exited", zap.String("machine_id", machineID))
-	s.changed(ctx)
+	if n, _ := res.RowsAffected(); n == 1 {
+		s.log.Info("remote machine helper exited", zap.String("machine_id", machineID))
+		s.changed(ctx)
+	}
 }

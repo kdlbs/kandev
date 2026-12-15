@@ -55,9 +55,9 @@ func NewService(store *Store, workspaces WorkspaceLookup, log *logger.Logger) *S
 	}
 	s := &Service{
 		store: store, workspaces: workspaces, log: log.WithFields(zap.String("component", "remote-machines")),
-		now:     func() time.Time { return time.Now().UTC() },
-		limiter: newClaimLimiter(time.Minute, maxRejectsPerAddress, maxRejectsPerCode),
+		now: func() time.Time { return time.Now().UTC() },
 	}
+	s.limiter = newClaimLimiter(time.Minute, maxRejectsPerAddress, maxRejectsPerCode, func() time.Time { return s.now() })
 	s.hub = newHub(s)
 	s.publish = s.dispatchLocal
 	return s
@@ -156,10 +156,7 @@ func (s *Service) CreateLink(ctx context.Context, req CreateLinkRequest) (Create
 	if err != nil {
 		return CreatedLink{}, err
 	}
-	out := CreatedLink{
-		Link: row.project(s.now(), 0), Command: bootstrapCommand(row.PairingURL, row.Code),
-		LinkURL: linkURL(row.PairingURL, row.Code), Secret: secret, Helpers: s.helpers.Downloads(ctx, row.PairingURL),
-	}
+	out := CreatedLink{Link: s.projectLink(ctx, row, s.now(), 0), Secret: secret}
 	if secret != "" {
 		s.log.Info("remote machine link created", zap.String("link_id", row.ID), zap.String("workspace_id", row.WorkspaceID))
 		s.changed(ctx)
@@ -171,17 +168,7 @@ func (s *Service) insertLink(ctx context.Context, who actor, req CreateLinkReque
 	var row linkRow
 	var secret string
 	err := s.store.withTx(ctx, func(tx *sqlx.Tx) error {
-		prior, found, err := linkByRequest(ctx, tx, who.id, req.RequestID)
-		if err != nil {
-			return err
-		}
-		if found {
-			if prior.WorkspaceID != req.WorkspaceID || prior.Label != req.Label || prior.OrgID != who.org {
-				return ErrInvalid
-			}
-			row = prior
-			return nil
-		}
+		var err error
 		if secret, err = newSecret(); err != nil {
 			return err
 		}
@@ -196,9 +183,32 @@ func (s *Service) insertLink(ctx context.Context, who actor, req CreateLinkReque
 			ExpiresAt: now.Add(time.Duration(req.ExpiresInSeconds) * time.Second).UnixMilli(),
 			CreatedBy: who.id, RequestID: req.RequestID, CreatedAt: now.UnixMilli(),
 		}
-		return insertLink(ctx, tx, row)
+		inserted, err := insertLinkIfAbsent(ctx, tx, row)
+		if err != nil || inserted {
+			return err
+		}
+		// A retry of this request won: return its link without the secret.
+		secret = ""
+		prior, found, err := linkByRequest(ctx, tx, who.id, req.RequestID)
+		switch {
+		case err != nil:
+			return err
+		case !found || prior.WorkspaceID != req.WorkspaceID || prior.Label != req.Label || prior.OrgID != who.org:
+			return ErrInvalid
+		}
+		row = prior
+		return nil
 	})
 	return row, secret, err
+}
+
+// projectLink adds the setup commands and helper downloads to an active link.
+func (s *Service) projectLink(ctx context.Context, row linkRow, now time.Time, machines int) Link {
+	link := row.project(now, machines)
+	if link.State == LinkActive {
+		link.Setup = linkSetup(row.PairingURL, row.Code, s.helpers.Downloads(ctx, row.PairingURL))
+	}
+	return link
 }
 
 // List returns the caller org's links and machines, newest first.
@@ -213,16 +223,16 @@ func (s *Service) List(ctx context.Context) (Overview, error) {
 		linkRow
 		Machines int `db:"machines"`
 	}
-	q := `SELECT ` + linkColumns + `, (SELECT COUNT(*) FROM remote_machines m WHERE m.link_id = l.id) AS machines
+	q := `SELECT ` + linkColumns + `, (SELECT COUNT(*) FROM remote_machines m WHERE m.link_id = l.id AND m.dismissed_at = 0) AS machines
 		FROM remote_machine_links l WHERE org_id=? ORDER BY created_at DESC, id`
 	if err = s.store.db.SelectContext(ctx, &links, s.store.db.Rebind(q), who.org); err != nil {
 		return out, err
 	}
 	for _, l := range links {
-		out.Links = append(out.Links, l.project(now, l.Machines))
+		out.Links = append(out.Links, s.projectLink(ctx, l.linkRow, now, l.Machines))
 	}
 	var machines []machineWithLink
-	if err = s.store.db.SelectContext(ctx, &machines, s.store.db.Rebind(machineSelect+` WHERE l.org_id=? ORDER BY m.created_at DESC, m.id`), who.org); err != nil {
+	if err = s.store.db.SelectContext(ctx, &machines, s.store.db.Rebind(machineSelect+` WHERE l.org_id=? AND m.dismissed_at=0 ORDER BY m.created_at DESC, m.id`), who.org); err != nil {
 		return out, err
 	}
 	for _, m := range machines {
@@ -288,14 +298,13 @@ func (s *Service) Decide(ctx context.Context, machineID, action string) (Machine
 	if err != nil {
 		return Machine{}, err
 	}
-	now := s.now()
 	var conflict *StateConflict
 	err = s.store.withTx(ctx, func(tx *sqlx.Tx) error {
 		row, err := machineByID(ctx, tx, machineID)
 		if err != nil || row.OrgID != who.org {
 			return ErrNotFound
 		}
-		conflict, err = s.applyDecision(ctx, tx, row, action, who.id, now)
+		conflict, err = s.applyDecision(ctx, tx, row, action, who.id)
 		return err
 	})
 	if err != nil {
@@ -305,6 +314,7 @@ func (s *Service) Decide(ctx context.Context, machineID, action string) (Machine
 	if err != nil {
 		return Machine{}, err
 	}
+	now := s.now()
 	state := result.state(now)
 	s.stateChanged(ctx, machineID, state)
 	s.changed(ctx)
@@ -317,30 +327,26 @@ func (s *Service) Decide(ctx context.Context, machineID, action string) (Machine
 
 // applyDecision returns a conflict (with a committed lazy expiry) instead of an
 // error when the state forbids the action, so the expiry is not rolled back.
-func (s *Service) applyDecision(ctx context.Context, tx *sqlx.Tx, row machineWithLink, action, actorID string, now time.Time) (*StateConflict, error) {
-	at := now.UnixMilli()
+func (s *Service) applyDecision(ctx context.Context, tx *sqlx.Tx, row machineWithLink, action, actorID string) (*StateConflict, error) {
 	switch action {
 	case ActionApprove, ActionDeny:
-		active, err := lockActiveLink(ctx, tx, row.LinkID, now)
+		now, active, err := lockActiveLink(ctx, tx, row.LinkID, s.now)
 		if err != nil {
 			return nil, err
 		}
 		if !active {
-			if err = lockLink(ctx, tx, row.LinkID); err != nil {
-				return nil, err
-			}
 			return s.expireIfPending(ctx, tx, row)
 		}
 		to := StatusApproved
 		if action == ActionDeny {
 			to = StatusDenied
 		}
-		return s.expectTransition(ctx, tx, row, StatusPending, to, "decided_at", at, actorID, now)
+		return s.expectTransition(ctx, tx, row, StatusPending, to, "decided_at", actorID, now)
 	case ActionRevoke:
 		if err := lockLink(ctx, tx, row.LinkID); err != nil {
 			return nil, err
 		}
-		return s.expectTransition(ctx, tx, row, StatusApproved, StatusRevoked, "revoked_at", at, actorID, now)
+		return s.expectTransition(ctx, tx, row, StatusApproved, StatusRevoked, "revoked_at", actorID, s.now())
 	}
 	return nil, ErrInvalid
 }
@@ -356,8 +362,8 @@ func (s *Service) expireIfPending(ctx context.Context, tx *sqlx.Tx, row machineW
 	return &StateConflict{State: current.state(s.now())}, nil
 }
 
-func (s *Service) expectTransition(ctx context.Context, tx *sqlx.Tx, row machineWithLink, from, to, column string, at int64, actorID string, now time.Time) (*StateConflict, error) {
-	ok, err := transition(ctx, tx, row.ID, from, to, column, at, actorID)
+func (s *Service) expectTransition(ctx context.Context, tx *sqlx.Tx, row machineWithLink, from, to, column, actorID string, now time.Time) (*StateConflict, error) {
+	ok, err := transition(ctx, tx, row.ID, from, to, column, now.UnixMilli(), actorID)
 	if err != nil || ok {
 		return nil, err
 	}
@@ -368,7 +374,7 @@ func (s *Service) expectTransition(ctx context.Context, tx *sqlx.Tx, row machine
 	return &StateConflict{State: current.state(now)}, nil
 }
 
-// Dismiss removes a machine in a terminal state from the list.
+// Dismiss hides a machine in a terminal state from the list.
 func (s *Service) Dismiss(ctx context.Context, machineID string) error {
 	who, err := s.authorize(ctx)
 	if err != nil {
@@ -377,7 +383,7 @@ func (s *Service) Dismiss(ctx context.Context, machineID string) error {
 	now := s.now()
 	err = s.store.withTx(ctx, func(tx *sqlx.Tx) error {
 		row, err := machineByID(ctx, tx, machineID)
-		if err != nil || row.OrgID != who.org {
+		if err != nil || row.OrgID != who.org || row.DismissedAt != 0 {
 			return ErrNotFound
 		}
 		switch state := row.state(now); state {
@@ -385,7 +391,9 @@ func (s *Service) Dismiss(ctx context.Context, machineID string) error {
 		default:
 			return &StateConflict{State: state}
 		}
-		_, err = tx.ExecContext(ctx, tx.Rebind(`DELETE FROM remote_machines WHERE id=?`), machineID)
+		// The row stays as a tombstone: its unique key and claim ID can never
+		// enroll again, and it no longer appears in the list.
+		_, err = tx.ExecContext(ctx, tx.Rebind(`UPDATE remote_machines SET dismissed_at=? WHERE id=?`), now.UnixMilli(), machineID)
 		return err
 	})
 	if err == nil {
