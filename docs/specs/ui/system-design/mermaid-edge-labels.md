@@ -18,6 +18,14 @@ Chat's `MermaidBlock` and the Tiptap Mermaid node view both call
 `sanitizeMermaidCode` in `apps/web/components/shared/mermaid-utils.ts`.
 Only the render input changes. Stored Markdown and the source shown on failure stay intact.
 
+## Metadata boundaries
+
+Before the label passes, separate leading YAML frontmatter and complete
+`%%{...}%%` directives from the diagram text. Rejoin these spans unchanged
+after quoting labels in the surrounding text. Escaped quotes inside metadata
+follow its own syntax, so bracket, pipe and parenthesis text inside those
+strings never becomes a diagram label.
+
 ## Delimiter ownership
 
 During the edge pass, match a complete quoted label such as `|"calls"|`

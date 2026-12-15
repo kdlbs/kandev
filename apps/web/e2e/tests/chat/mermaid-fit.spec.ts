@@ -125,7 +125,7 @@ test.describe("Mermaid diagram fit", () => {
       CHAINED_LABEL_MERMAID_MESSAGE,
     );
 
-    await expectChainedMermaidDiagram(session.activeChat().locator(".mermaid-block").last());
+    await expectChainedMermaidDiagram(session.activeChat().locator(".mermaid-block"));
     await expectMermaidMessageUnchanged(apiClient, sessionId, CHAINED_LABEL_MERMAID_MESSAGE);
 
     await apiClient.wsRequest("task.plan.create", {
@@ -134,7 +134,7 @@ test.describe("Mermaid diagram fit", () => {
       content: CHAINED_LABEL_MERMAID_MESSAGE,
     });
     if (!(await session.planPanel.isVisible())) await session.togglePlanMode();
-    await expectChainedMermaidDiagram(session.planPanel.locator(".mermaid-container").first());
+    await expectChainedMermaidDiagram(session.planPanel.locator(".mermaid-container"));
     expect((await apiClient.getTaskPlan(taskId))?.content).toBe(CHAINED_LABEL_MERMAID_MESSAGE);
   });
 

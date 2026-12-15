@@ -218,6 +218,24 @@ describe("sanitizeMermaidCode", () => {
   });
 });
 
+describe("sanitizeMermaidCode metadata", () => {
+  // @covers AC-UI-MERMAID-RENDERING-001.5
+  it.each([
+    String.raw`---
+title: "Request \"[GET /api] |a/b| (x/y)\""
+---`,
+    String.raw`%%{init: {
+      "themeVariables": {"fontFamily": "Request \"[GET /api] |a/b| (x/y)\""}
+    }}%%`,
+  ])("preserves escaped quotes in Mermaid metadata %s", async (metadata) => {
+    const input = metadata + '\nflowchart LR\n  A -->|"calls"| B -->|a/b| C';
+    await expect(validateMermaidSource(input)).resolves.toBe(true);
+    const output = sanitizeMermaidCode(input);
+    expect(output).toBe(metadata + '\nflowchart LR\n  A -->|"calls"| B -->|"a/b"| C');
+    await expect(validateMermaidSource(output)).resolves.toBe(true);
+  });
+});
+
 describe("sanitizeMermaidCode labels", () => {
   it("leaves a pre-quoted bracket label with parens inside untouched", () => {
     const input = `D --> E["router.push('/github')"]`;

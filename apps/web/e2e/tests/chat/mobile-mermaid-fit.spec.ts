@@ -71,7 +71,7 @@ test.describe("Mobile Mermaid diagram fit", () => {
       CHAINED_LABEL_MERMAID_MESSAGE,
     );
 
-    await expectChainedMermaidDiagram(seeded.session.activeChat().locator(".mermaid-block").last());
+    await expectChainedMermaidDiagram(seeded.session.activeChat().locator(".mermaid-block"));
     await expectMermaidMessageUnchanged(apiClient, seeded.sessionId, CHAINED_LABEL_MERMAID_MESSAGE);
   });
 

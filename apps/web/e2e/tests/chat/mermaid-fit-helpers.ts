@@ -117,8 +117,9 @@ export async function expectMermaidMessageUnchanged(
 }
 
 export async function expectChainedMermaidDiagram(diagram: Locator): Promise<void> {
-  await expect(diagram).toBeVisible({ timeout: 30_000 });
-  const svg = diagram.locator("svg").first();
+  await expect(diagram).toHaveCount(1, { timeout: 30_000 });
+  const svg = diagram.locator('svg[id^="mermaid-"]');
+  await expect(svg).toHaveCount(1, { timeout: 30_000 });
   await expect(svg).toBeVisible({ timeout: 30_000 });
 
   const nodeLabels = svg.locator("g.node span.nodeLabel");

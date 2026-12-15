@@ -167,8 +167,15 @@ const inAnyRange = (offset: number, ranges: Array<[number, number]>): boolean =>
  * inject nested quotes into pre-quoted content.
  */
 export function sanitizeMermaidCode(code: string): string {
-  code = escapeSequenceMessageSemicolons(code);
+  // Frontmatter and directives use YAML/JSON quoting rules, independent of diagram labels.
+  const metadata = /(^[ \t]*---[ \t]*\r?\n[\s\S]*?\n[ \t]*---[ \t]*\r?\n|%%\{[\s\S]*?\}%%)/;
+  return escapeSequenceMessageSemicolons(code)
+    .split(metadata)
+    .map((part, index) => (index % 2 === 0 ? quoteMermaidLabels(part) : part))
+    .join("");
+}
 
+function quoteMermaidLabels(code: string): string {
   // Quote node labels: [text] or [[text]] etc. Match brackets that aren't already quoted.
   let quoted = findQuotedRanges(code);
   let result = code.replace(/(\[+)([^\]\n"]+?)(\]+)/g, (match, open, text, close, offset) => {

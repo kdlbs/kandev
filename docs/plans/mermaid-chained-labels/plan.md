@@ -76,6 +76,15 @@ Implemented on 2026-12-15:
 - Desktop chat, desktop plan and phone chat captures verified three connected
   nodes and both edge labels inside the existing frame.
 
+### PR review follow-up
+
+Two parser-backed cases exposed unwanted label quoting inside YAML frontmatter
+and JSON directives. Excluding metadata from label quoting restored both cases.
+The five focused suites passed 81 tests. Lint, typecheck and formatting passed.
+The separate chromium and mobile-chrome commands in the work order passed
+three cases each and now require one diagram and one Mermaid SVG per surface.
+The chain fixture and visible layout are unchanged.
+
 ## Risks
 
 A broad skip could suppress quoting for a later slash label. A match across
