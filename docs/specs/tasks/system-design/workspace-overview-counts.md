@@ -131,7 +131,7 @@ the dot without an optical offset; re-check the rendered heading if its font
 or size changes. Keep the core opaque and center the decorative halo in its
 14px slot. Set the `workspace-running-task-count-halo` animation in
 `apps/web/app/globals.css` under `prefers-reduced-motion: no-preference`.
-Use a 1.6-second ease-in-out cycle. At its start and end, the halo is 9px wide
+Use a two-second ease-in-out cycle. At its start and end, the halo is 9px wide
 at 20% opacity. Halfway through, it is 13.5px wide at 60% opacity. Apply scale
 and opacity to the halo so the pulse fits the slot and the count and controls
 hold their positions. The halo's base opacity of zero leaves the stationary

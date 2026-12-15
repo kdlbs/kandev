@@ -130,3 +130,8 @@ Verification passed:
 - `pnpm run lint`, `pnpm run typecheck`, `pnpm run lint:e2e-sleeps`
 - `python3 scripts/list-docs.py validate`,
   `python3 scripts/lint-spec-files.py --all`, `git diff --check`
+
+The timing follow-up increased the cycle to two seconds, reducing the pulse
+rate by 20%. Both targeted Playwright cases passed with `--no-build` after
+`make build-web-e2e`. The six heading unit tests and specification checks
+also passed.
