@@ -3499,5 +3499,6 @@
   "commentRunTurnRecorded": "에이전트 응답 기록됨",
   "commentRunWaitingForWorkspace": "작업 공간 대기 중",
   "commentRunView": "실행 보기",
-  "humanApproval": "사용자 승인"
+  "humanApproval": "사용자 승인",
+  "changeWorkflowMoveIdle": "에이전트를 시작하지 않고 이동"
 }

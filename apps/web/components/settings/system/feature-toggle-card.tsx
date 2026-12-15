@@ -20,6 +20,7 @@ type FeatureToggleCardProps = {
   onChange: (next: boolean) => void;
   onReset: () => void;
   action?: ReactNode;
+  notice?: string;
 };
 
 export function FeatureToggleCard({
@@ -29,6 +30,7 @@ export function FeatureToggleCard({
   onChange,
   onReset,
   action,
+  notice,
 }: FeatureToggleCardProps) {
   const { t } = useTranslation();
   const flag = localizeFlag(definition, t);
@@ -52,6 +54,15 @@ export function FeatureToggleCard({
         />
       </CardHeader>
       <CardContent className="space-y-3">
+        {notice && (
+          <p
+            className="flex items-start gap-2 break-words text-sm leading-6 text-amber-700"
+            data-testid="feature-toggle-dependency-notice"
+          >
+            <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="min-w-0">{notice}</span>
+          </p>
+        )}
         {flag.risk_description && (
           <p className="text-sm leading-6 text-muted-foreground">{flag.risk_description}</p>
         )}

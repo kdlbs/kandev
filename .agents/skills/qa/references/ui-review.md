@@ -41,3 +41,21 @@ Meaningful friction or a visual defect fails the affected check. A missing
 required view or interaction blocks that judgment. Neither permits overall
 success. After an in-scope fix, repeat the affected path and inspect fresh
 captures. Retain the original finding alongside the new result.
+
+## Select and recheck
+
+Run `node scripts/kdev-control.mjs select --base <revision> --json` from
+the repository root. Read each reason alongside the affected acceptance
+criteria. Manually classify every review path and check exclusions before
+selecting the owning spec and adjacent journeys from the feature map.
+For each viewport record separate simplicity and visual observations,
+their user impact, a verdict and a capture in Results.
+
+When a probe fails, keep its bundle and recheck doctor. Classify the
+cause as environment, harness, guidance, product or unresolved. Only for
+authorized, reversible corrections use
+`node scripts/kdev-control.mjs retry --authorized <cause> [<cause> ...]`
+with the full cause history. On repair, make one focused correction and
+rerun the failing and adjacent scenarios. On recurrence, missing authority,
+uncertain delivery or a destructive retry, pause with evidence and the
+next safe step. Never retry a write solely because its observer timed out.

@@ -2,7 +2,7 @@
 status: current
 system: tasks
 created: 2026-10-02
-updated: 2026-12-08
+updated: 2026-12-15
 requirements:
   - REQ-TASKS-QUICK-CHAT-COMPOSER-001
   - REQ-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002
@@ -114,9 +114,13 @@ runtime policy and provider-native attachment limits to the established adapter.
 On `POST /api/v1/workspaces/:id/quick-chat`, resolve the effective executor
 before looking up profiles. Repository context selects Worktree per
 [ADR 0038](../../../decisions/0038-quick-chat-repository-isolation.md).
-Otherwise, use the explicit `executor_id` or the workspace default. Identify
-plugin executors by the host-owned `models.ExecutorProviderIDPrefix`.
-Other executors use the existing preparation path.
+Otherwise, use the explicit `executor_id` or the workspace default. Skip
+profile resolution when that effective executor is empty. Otherwise resolve
+the sole usable profile for that effective executor regardless of the
+host-owned `models.ExecutorProviderIDPrefix`. A built-in executor with no
+usable profile continues on the existing preparation path, while a plugin
+executor with no usable profile keeps the missing-profile rejection. More than
+one usable profile on any executor uses the ambiguous-profile rejection.
 
 For a new chat, call `ListExecutorProfiles` in the task service before
 `CreateTask`. Check task-write scope before the lookup for requests without

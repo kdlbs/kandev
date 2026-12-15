@@ -188,6 +188,8 @@
   "featureToggleExperimental": "Experimental",
   "featureTogglePendingRestart": "Pending restart",
   "featureToggleRequiresRestart": "Requires restart",
+  "featureToggleOrganizationRequiresAuth": "Enable Authentication & users first.",
+  "featureTogglesSaveFailed": "Feature toggles could not be saved",
   "featureTogglesLoadError": "Feature toggles could not be loaded.",
   "featureTogglesLoadFailed": "Failed to load feature toggles",
   "featureTogglesLoading": "Loading feature toggles...",

@@ -8,7 +8,7 @@ import { useChatTextMotion } from "../chat-motion";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
 import { agentTaskReferenceComponents } from "./agent-task-reference-components";
 import { MessageCommentSurface } from "./message-comment-surface";
-import { ChatPrCards } from "./chat-pr-cards";
+import { ChatPrMarkdown } from "./chat-pr-cards";
 import { useMessageFavorite } from "@/hooks/domains/session/use-message-favorite";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -38,6 +38,7 @@ export const AgentMessageContent = memo(function AgentMessageContent({
   const animateText = useChatTextMotion();
   const { isFavorite, toggleFavorite } = useMessageFavorite(comment.session_id, comment.id);
   const isProseMessage = !comment.type || comment.type === "message" || comment.type === "content";
+  const Markdown = isProseMessage ? ChatPrMarkdown : MemoizedMarkdown;
   return (
     <div className="flex items-start gap-2 sm:gap-3 w-full group">
       <div
@@ -48,39 +49,26 @@ export const AgentMessageContent = memo(function AgentMessageContent({
         )}
       >
         {showRaw ? (
-          <>
-            <pre className="whitespace-pre-wrap font-mono text-xs bg-muted/20 p-3 rounded-md">
-              {comment.raw_content || comment.content || t("task:empty")}
-            </pre>
-            {isProseMessage ? (
-              <ChatPrCards
-                taskId={comment.task_id}
-                source={comment.raw_content || comment.content || ""}
-              />
-            ) : null}
-          </>
+          <pre className="whitespace-pre-wrap font-mono text-xs bg-muted/20 p-3 rounded-md">
+            {comment.raw_content || comment.content || t("task:empty")}
+          </pre>
         ) : (
-          <>
-            <MessageCommentSurface
-              message={comment}
-              sessionId={sessionId}
-              isTurnActive={isTurnActive}
-            >
-              <div className="markdown-body max-w-none">
-                <MemoizedMarkdown
-                  components={agentTaskReferenceComponents}
-                  animateText={animateText}
-                  content={comment.content || t("task:empty")}
-                  taskId={comment.task_id}
-                  worktreePath={worktreePath}
-                  onOpenFile={onOpenFile}
-                />
-              </div>
-            </MessageCommentSurface>
-            {isProseMessage ? (
-              <ChatPrCards taskId={comment.task_id} source={comment.content || ""} />
-            ) : null}
-          </>
+          <MessageCommentSurface
+            message={comment}
+            sessionId={sessionId}
+            isTurnActive={isTurnActive}
+          >
+            <div className="markdown-body max-w-none">
+              <Markdown
+                components={agentTaskReferenceComponents}
+                animateText={animateText}
+                content={comment.content || t("task:empty")}
+                taskId={comment.task_id}
+                worktreePath={worktreePath}
+                onOpenFile={onOpenFile}
+              />
+            </div>
+          </MessageCommentSurface>
         )}
         {!showRaw && showRichBlocks ? <RichBlocks comment={comment} /> : null}
         <MessageActions

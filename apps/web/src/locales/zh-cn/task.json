@@ -3499,5 +3499,6 @@
   "commentRunTurnRecorded": "已记录代理回复",
   "commentRunWaitingForWorkspace": "正在等待工作区",
   "commentRunView": "查看运行",
-  "humanApproval": "人工批准"
+  "humanApproval": "人工批准",
+  "changeWorkflowMoveIdle": "移动但不启动代理"
 }

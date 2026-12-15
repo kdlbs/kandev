@@ -188,6 +188,8 @@
   "featureToggleExperimental": "实验性",
   "featureTogglePendingRestart": "待重启",
   "featureToggleRequiresRestart": "需要重启",
+  "featureToggleOrganizationRequiresAuth": "请先启用身份验证和用户。",
+  "featureTogglesSaveFailed": "功能开关保存失败",
   "featureTogglesLoadError": "无法加载功能开关。",
   "featureTogglesLoadFailed": "加载功能开关失败",
   "featureTogglesLoading": "正在加载功能开关…",

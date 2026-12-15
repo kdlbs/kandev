@@ -10,6 +10,9 @@ const updateRuntimeFlagMock = vi.fn();
 const toastMock = vi.fn();
 let saveContributor: SettingsSaveContributor | null = null;
 const DEBUG_MODE_LABEL = "Debug mode";
+const AUTH_TOGGLE_LABEL = "Toggle Authentication & users";
+const ORGANIZATIONS_TOGGLE_LABEL = "Toggle Organizations";
+const SAVE_CONTRIBUTOR_MISSING = "Save contributor was not registered";
 const FEATURE_TOGGLES_LOAD_FAILURE = "Feature toggles could not be loaded.";
 
 vi.mock("@kandev/ui/switch", () => ({
@@ -103,7 +106,7 @@ describe("FeatureTogglesSettings", () => {
     expect(
       screen.getByTestId(`feature-toggle-${initial.key}`).getAttribute("data-settings-dirty"),
     ).toBe("true");
-    if (!saveContributor) throw new Error("Save contributor was not registered");
+    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
 
     await saveContributor.save(saveContributor.revision);
 
@@ -159,6 +162,145 @@ describe("FeatureTogglesSettings", () => {
     await waitFor(() => expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(DEBUG_MODE_LABEL)).not.toBeNull();
     expect(screen.queryByText(FEATURE_TOGGLES_LOAD_FAILURE)).toBeNull();
+  });
+});
+
+describe("FeatureTogglesSettings organization dependency", () => {
+  it("explains the prerequisite and blocks saving while organizations are on without authentication", () => {
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={[authFlag(true), organizationsFlag(true)]}
+          restartCapability={null}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+
+    expect(screen.getByTestId("feature-toggle-dependency-notice").textContent).toContain(
+      "Enable Authentication & users first.",
+    );
+    expect(saveContributor?.canSave).toBe(false);
+    expect(saveContributor?.invalidReason).toBe("Enable Authentication & users first.");
+  });
+
+  it("saves authentication before organizations when enabling both", async () => {
+    updateRuntimeFlagMock.mockResolvedValue({ flags: [] });
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={[authFlag(false), organizationsFlag(false)]}
+          restartCapability={null}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
+    await saveContributor.save(saveContributor.revision);
+
+    expect(updateRuntimeFlagMock.mock.calls.map(([key]) => key)).toEqual([
+      "features.auth",
+      "features.multiTenancy",
+    ]);
+  });
+
+  it("saves organizations before authentication when disabling both", async () => {
+    updateRuntimeFlagMock.mockResolvedValue({ flags: [] });
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={[authFlag(true), organizationsFlag(true)]}
+          restartCapability={null}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
+    await saveContributor.save(saveContributor.revision);
+
+    expect(updateRuntimeFlagMock.mock.calls.map(([key]) => key)).toEqual([
+      "features.multiTenancy",
+      "features.auth",
+    ]);
+  });
+});
+
+describe("FeatureTogglesSettings organization dependency save recovery", () => {
+  it("reloads saved state when a multi-flag save fails partway", async () => {
+    const savedAuth = authFlag(true);
+    updateRuntimeFlagMock
+      .mockResolvedValueOnce({ flags: [savedAuth, organizationsFlag(true)] })
+      .mockRejectedValueOnce(new Error("conflict"));
+    fetchRuntimeFlagsMock.mockResolvedValue({
+      flags: [savedAuth, organizationsFlag(true)],
+    });
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={[authFlag(false), organizationsFlag(false)]}
+          restartCapability={null}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
+    await expect(saveContributor.save(saveContributor.revision)).rejects.toThrow("conflict");
+
+    expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1);
+    expect(toastMock).toHaveBeenCalledWith({
+      title: "Feature toggles could not be saved",
+      description: "conflict",
+      variant: "error",
+    });
+    const organizationsToggle = screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL });
+    expect(organizationsToggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("preserves edits made while a failed save was in flight", async () => {
+    const firstSave = deferred<{ flags: RuntimeFlagState[] }>();
+    const savedAuth = authFlag(true);
+    const savedOrganizations = organizationsFlag(true);
+    updateRuntimeFlagMock
+      .mockReturnValueOnce(firstSave.promise)
+      .mockRejectedValueOnce(new Error("conflict"));
+    fetchRuntimeFlagsMock.mockResolvedValue({ flags: [savedAuth, savedOrganizations] });
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={[authFlag(false), organizationsFlag(false)]}
+          restartCapability={null}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
+    const save = saveContributor.save(saveContributor.revision);
+    await waitFor(() => expect(updateRuntimeFlagMock).toHaveBeenCalledTimes(1));
+
+    // A newer draft edit must survive the recovery reload.
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    firstSave.resolve({ flags: [savedAuth, savedOrganizations] });
+    await expect(save).rejects.toThrow("conflict");
+
+    await waitFor(() => expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1));
+    const authToggle = screen.getByRole("button", { name: AUTH_TOGGLE_LABEL });
+    const organizationsToggle = screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL });
+    expect(authToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(organizationsToggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toastMock).toHaveBeenCalledWith({
+      title: "Feature toggles could not be saved",
+      description: "conflict",
+      variant: "error",
+    });
   });
 });
 
@@ -247,6 +389,42 @@ describe("FeatureTogglesSettings bootstrap reload", () => {
   });
 });
 
+function authFlag(enabled: boolean): RuntimeFlagState {
+  return flagState({
+    key: "features.auth",
+    env_var: "KANDEV_FEATURES_AUTH",
+    label: "Authentication & users",
+    description: "Requires every visitor to sign in.",
+    kind: "feature",
+    stability: "experimental",
+    risk_level: "high",
+    risk_description: "Turning this on locks the instance behind a login.",
+    default_value: false,
+    override_value: enabled,
+    effective_value: enabled,
+    source: "override",
+    requires_restart_to_apply: true,
+  });
+}
+
+function organizationsFlag(enabled: boolean): RuntimeFlagState {
+  return flagState({
+    key: "features.multiTenancy",
+    env_var: "KANDEV_FEATURES_MULTI_TENANCY",
+    label: "Organizations",
+    description: "Adds organizations above users.",
+    kind: "feature",
+    stability: "experimental",
+    risk_level: "high",
+    risk_description: "Requires Authentication & users.",
+    default_value: false,
+    override_value: enabled,
+    effective_value: enabled,
+    source: "override",
+    requires_restart_to_apply: true,
+  });
+}
+
 function flagState(overrides: Partial<RuntimeFlagState> = {}): RuntimeFlagState {
   return {
     key: "debug.devMode",
@@ -267,4 +445,12 @@ function flagState(overrides: Partial<RuntimeFlagState> = {}): RuntimeFlagState 
     mutable: true,
     ...overrides,
   };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((promiseResolve) => {
+    resolve = promiseResolve;
+  });
+  return { promise, resolve };
 }

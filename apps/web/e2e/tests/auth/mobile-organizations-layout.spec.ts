@@ -35,6 +35,10 @@ test.describe.serial("organization management layout (mobile)", () => {
       await setupAdmin(context, backend.baseUrl, ADMIN);
       await login(context, backend.baseUrl, ADMIN);
 
+      const current = await context.request.get(`${backend.baseUrl}/api/v1/orgs/current`);
+      expect(current.ok(), await current.text()).toBe(true);
+      const ownName = ((await current.json()) as { org: { name: string } }).org.name;
+
       const created = await context.request.post(`${backend.baseUrl}/api/v1/instance/orgs`, {
         data: { name: "Globex Industries" },
       });
@@ -43,6 +47,14 @@ test.describe.serial("organization management layout (mobile)", () => {
       const page = await context.newPage();
       expect((await page.viewportSize())?.width).toBe(393);
       await page.goto("/settings/system/organizations");
+
+      const ownRow = page.getByTestId("organization-row").filter({ hasText: ownName });
+      await expect(ownRow).toBeVisible({ timeout: 15_000 });
+      await expect(ownRow.getByRole("button", { name: /^suspend$/i })).toBeDisabled();
+      await expect(ownRow.getByRole("button", { name: /delete organization/i })).toBeDisabled();
+      await expect(ownRow.getByTestId("organization-self-action-reason")).toContainText(
+        "You can't suspend or delete your own organization.",
+      );
 
       const row = page.getByTestId("organization-row").filter({ hasText: "Globex Industries" });
       await expect(row).toBeVisible({ timeout: 15_000 });

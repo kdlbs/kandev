@@ -250,6 +250,15 @@ func (h *Handlers) writeAuthError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, auth.ErrLastAdmin):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrUserNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrInviteNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrOrganizationScopeRequired):
+		c.JSON(http.StatusForbidden, gin.H{
+			"error":      err.Error(),
+			"error_code": "organization_scope_required",
+		})
 	case errors.Is(err, auth.ErrValidation):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "email must be valid and password at least 8 characters"})
 	default:
