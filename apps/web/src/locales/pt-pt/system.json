@@ -188,6 +188,7 @@
   "featureTogglePendingRestart": "Reinício pendente",
   "featureToggleRequiresRestart": "Requer reinício",
   "featureToggleOrganizationRequiresAuth": "Ative primeiro Autenticação e utilizadores.",
+  "featureTogglesSaveFailed": "Não foi possível guardar os interruptores de funcionalidades",
   "featureTogglesLoadError": "Não foi possível carregar os interruptores de funcionalidades.",
   "featureTogglesLoadFailed": "Não foi possível carregar os interruptores de funcionalidades",
   "featureTogglesLoading": "A carregar os interruptores de funcionalidades...",

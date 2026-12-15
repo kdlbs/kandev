@@ -67,7 +67,12 @@ func (r *sqliteRepository) ListUsersByOrg(ctx context.Context, orgID string) ([]
 func (r *sqliteRepository) UpdateUserRoleStatusInOrg(
 	ctx context.Context, id, orgID, role, status string,
 ) (*models.User, error) {
-	tx, err := r.db.BeginTxx(ctx, nil)
+	// Waiting for the organization lock must not pin the pre-lock snapshot.
+	var opts *sql.TxOptions
+	if dialect.IsPostgres(r.db.DriverName()) {
+		opts = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+	}
+	tx, err := r.db.BeginTxx(ctx, opts)
 	if err != nil {
 		return nil, err
 	}

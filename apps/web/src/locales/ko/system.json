@@ -189,6 +189,7 @@
   "featureTogglePendingRestart": "재시작 대기 중",
   "featureToggleRequiresRestart": "재시작 필요",
   "featureToggleOrganizationRequiresAuth": "먼저 인증 및 사용자를 활성화하세요.",
+  "featureTogglesSaveFailed": "기능 토글을 저장하지 못했습니다",
   "featureTogglesLoadError": "기능 토글을 불러오지 못했습니다.",
   "featureTogglesLoadFailed": "기능 토글을 불러오지 못했습니다",
   "featureTogglesLoading": "기능 토글 불러오는 중...",

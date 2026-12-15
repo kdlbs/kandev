@@ -94,6 +94,14 @@ test.describe.serial("organization flag dependency (mobile)", () => {
     const flags = Object.fromEntries(body.flags.map((flag) => [flag.key, flag]));
     expect(flags[AUTH_KEY]?.effective_value).toBe(false);
     expect(flags[ORGANIZATIONS_KEY]?.effective_value).toBe(false);
+
+    const reloaded = waitForHttp(page, "GET", /^\/api\/v1\/runtime-flags$/);
+    await page.reload();
+    await reloaded;
+    await expect(
+      page.getByRole("switch", { name: "Toggle Authentication & users" }),
+    ).not.toBeChecked();
+    await expect(page.getByRole("switch", { name: "Toggle Organizations" })).not.toBeChecked();
   });
 });
 

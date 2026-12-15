@@ -28,7 +28,9 @@ Organizations setting. Keep environment, database, profile precedence.
 For AC-AUTH-ORG-GUARDS-001.1, serialize the two related override operations
 through the runtime flag store. Read both overrides and validate the proposed
 set or reset using the existing resolution logic within the write transaction.
-Preserve existing permission and environment lock checks. Return HTTP 409
+PostgreSQL uses an explicit read-committed transaction so a waiting writer sees
+the winner's committed overrides even when the database default is repeatable
+read. Preserve existing permission and environment lock checks. Return HTTP 409
 with a stable dependency error for invalid pairs. No schema change is needed.
 
 Feature Toggles checks the draft values, shows a localized inline explanation

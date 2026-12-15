@@ -228,7 +228,9 @@ describe("FeatureTogglesSettings organization dependency", () => {
       "features.auth",
     ]);
   });
+});
 
+describe("FeatureTogglesSettings organization dependency save recovery", () => {
   it("reloads saved state when a multi-flag save fails partway", async () => {
     const savedAuth = authFlag(true);
     updateRuntimeFlagMock
@@ -252,8 +254,53 @@ describe("FeatureTogglesSettings organization dependency", () => {
     await expect(saveContributor.save(saveContributor.revision)).rejects.toThrow("conflict");
 
     expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1);
+    expect(toastMock).toHaveBeenCalledWith({
+      title: "Feature toggles could not be saved",
+      description: "conflict",
+      variant: "error",
+    });
     const organizationsToggle = screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL });
     expect(organizationsToggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("preserves edits made while a failed save was in flight", async () => {
+    const firstSave = deferred<{ flags: RuntimeFlagState[] }>();
+    const savedAuth = authFlag(true);
+    const savedOrganizations = organizationsFlag(true);
+    updateRuntimeFlagMock
+      .mockReturnValueOnce(firstSave.promise)
+      .mockRejectedValueOnce(new Error("conflict"));
+    fetchRuntimeFlagsMock.mockResolvedValue({ flags: [savedAuth, savedOrganizations] });
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={[authFlag(false), organizationsFlag(false)]}
+          restartCapability={null}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
+    const save = saveContributor.save(saveContributor.revision);
+    await waitFor(() => expect(updateRuntimeFlagMock).toHaveBeenCalledTimes(1));
+
+    // A newer draft edit must survive the recovery reload.
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
+    firstSave.resolve({ flags: [savedAuth, savedOrganizations] });
+    await expect(save).rejects.toThrow("conflict");
+
+    await waitFor(() => expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1));
+    const authToggle = screen.getByRole("button", { name: AUTH_TOGGLE_LABEL });
+    const organizationsToggle = screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL });
+    expect(authToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(organizationsToggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toastMock).toHaveBeenCalledWith({
+      title: "Feature toggles could not be saved",
+      description: "conflict",
+      variant: "error",
+    });
   });
 });
 
@@ -398,4 +445,12 @@ function flagState(overrides: Partial<RuntimeFlagState> = {}): RuntimeFlagState 
     mutable: true,
     ...overrides,
   };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((promiseResolve) => {
+    resolve = promiseResolve;
+  });
+  return { promise, resolve };
 }

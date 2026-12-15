@@ -42,11 +42,12 @@ Restoring access to previously suspended accounts.
 
 ## Verification
 
-From the repository root, add the desktop case, extend mobile coverage and run
+From the repository root, install web dependencies once, add the desktop case, extend mobile coverage and run
 
+    make install-web
     (cd apps/backend && go test -trimpath -tags fts5 ./internal/org ./internal/auth/...)
-    (cd apps/web && pnpm e2e:run --host --project auth tests/auth/organizations.spec.ts)
-    (cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-organizations-layout.spec.ts)
+    pnpm --dir apps/web e2e:run --host --project auth tests/auth/organizations.spec.ts
+    pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-organizations-layout.spec.ts
 
 ## Files likely touched
 

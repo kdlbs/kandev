@@ -2,6 +2,7 @@ package runtimeflags
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -122,7 +123,7 @@ func (s *SQLiteStore) DeleteOverride(ctx context.Context, key string) error {
 func (s *SQLiteStore) SetOverrideValidated(
 	ctx context.Context, key string, value *bool, validate func(map[string]bool) error,
 ) error {
-	tx, err := s.writer.BeginTxx(ctx, nil)
+	tx, err := s.writer.BeginTxx(ctx, runtimeFlagTxOptions(s.writer.DriverName()))
 	if err != nil {
 		return fmt.Errorf("begin runtime flag override transaction: %w", err)
 	}
@@ -167,6 +168,16 @@ func (s *SQLiteStore) SetOverrideValidated(
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit runtime flag override: %w", err)
+	}
+	return nil
+}
+
+func runtimeFlagTxOptions(driverName string) *sql.TxOptions {
+	if dialect.IsPostgres(driverName) {
+		// Advisory-lock waits do not refresh a REPEATABLE READ snapshot; read
+		// committed re-evaluates after the lock so the validator sees the
+		// winner's committed overrides.
+		return &sql.TxOptions{Isolation: sql.LevelReadCommitted}
 	}
 	return nil
 }

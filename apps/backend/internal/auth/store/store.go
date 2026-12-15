@@ -408,6 +408,19 @@ func (s *Store) MarkInviteUsed(ctx context.Context, id, usedBy string, usedAt ti
 	return nil
 }
 
+// AssignInvitesWithoutOrg moves every invite minted before organizations
+// existed into the default organization. It is idempotent and lets an admin
+// list and revoke those links after enabling tenancy.
+func (s *Store) AssignInvitesWithoutOrg(ctx context.Context, orgID string) (int64, error) {
+	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
+		UPDATE auth_invites SET org_id = ? WHERE org_id = '' OR org_id IS NULL
+	`), orgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 // ListInvites returns all invites, newest first.
 func (s *Store) ListInvites(ctx context.Context) ([]*Invite, error) {
 	invites := []*Invite{}

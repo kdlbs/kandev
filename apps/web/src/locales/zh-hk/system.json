@@ -189,6 +189,7 @@
   "featureTogglePendingRestart": "待重啓",
   "featureToggleRequiresRestart": "需要重啓",
   "featureToggleOrganizationRequiresAuth": "請先啟用驗證和使用者。",
+  "featureTogglesSaveFailed": "功能開關儲存失敗",
   "featureTogglesLoadError": "無法載入功能開關。",
   "featureTogglesLoadFailed": "載入功能開關失敗",
   "featureTogglesLoading": "正在載入功能開關…",

@@ -178,10 +178,15 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
         setFlags((current) => (current === submitted ? persisted : current));
         toast({ title: t("system:featureTogglesSaved"), variant: "success" });
       } catch (error) {
-        // Reloading publishes any earlier successful writes, so a partial
-        // save stays visible instead of looking like it never happened.
-        setSavedFlags(persisted);
-        await reload();
+        // Publish any earlier successful writes without discarding edits the
+        // operator made while this save was in flight.
+        const recovered = await recoverSavedFlagsAfterFailure(submitted, setFlags, setSavedFlags);
+        if (!recovered) setSavedFlags(persisted);
+        toast({
+          title: t("system:featureTogglesSaveFailed"),
+          description: errorMessage(error),
+          variant: "error",
+        });
         throw error;
       }
     },
@@ -189,6 +194,23 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
   });
 
   return { flags, savedFlags, isLoadingFlags, isDirty, dependencyInvalid, reload, setOverride };
+}
+
+async function recoverSavedFlagsAfterFailure(
+  submitted: RuntimeFlagState[],
+  setFlags: (update: (current: RuntimeFlagState[]) => RuntimeFlagState[]) => void,
+  setSavedFlags: (flags: RuntimeFlagState[]) => void,
+): Promise<boolean> {
+  try {
+    const res = await fetchRuntimeFlags();
+    setSavedFlags(res.flags);
+    // Keep edits made while the save was in flight. Only replace the draft
+    // when it still matches the submitted snapshot.
+    setFlags((current) => (current === submitted ? res.flags : current));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function organizationDependencyMissing(flags: RuntimeFlagState[]): boolean {

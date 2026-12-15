@@ -71,7 +71,7 @@ Implementation verified on 2026-12-15:
 - `pnpm run typecheck` and `pnpm run i18n:check`
 - Desktop and mobile E2E suites for organization flags, operator self-actions, organization layout and user self-actions
 - `bash scripts/lint-go-changed` and the web Oxlint configuration on changed files
-- Review fixes: PostgreSQL advisory-lock statements rebind parameters; partial role/status updates resolve omitted fields under the transaction lock and revoke from the committed row; invite listing and revocation are organization-scoped with a missing-invite response for foreign targets. The PostgreSQL runtime-flag write/reset regression runs when `KANDEV_TEST_POSTGRES_DSN` is available.
+- Review fixes: PostgreSQL advisory-lock statements rebind parameters and write in read-committed transactions; partial role/status updates resolve omitted fields under the transaction lock and revoke from the committed row; invite listing and revocation are organization-scoped with a missing-invite response for foreign targets; pre-organization invites move to the default organization during migration; failed feature-toggle saves preserve newer edits and show a localized error. PostgreSQL write/reset, repeatable-read-default and user-concurrency regressions run when `KANDEV_TEST_POSTGRES_DSN` is available.
 
 ## Risks
 

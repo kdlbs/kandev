@@ -34,6 +34,7 @@ On the first boot with the flag on, Kandev migrates itself:
 - A single **default organization** is created.
 - Existing users and workspaces are put into it. Centrally owned Org secrets receive the default organization idempotently; personal and Shared secret ownership keeps its existing rules.
 - The first admin is granted the **instance operator** tier, so the instance is never left with organizations and nobody able to manage them.
+- Invitations created before organizations existed (an empty organization ID) are assigned to the default organization, so admins can still list and revoke them.
 - Any workspace membership that would straddle two organizations is dropped.
 
 Nothing becomes visible to anyone new. The migration is idempotent, so a second boot changes nothing.
@@ -42,10 +43,12 @@ Nothing becomes visible to anyone new. The migration is idempotent, so a second 
 
 Startup refuses to run when the resolved configuration has **Organizations** on and **Authentication & users** off, whatever source set the values (environment, persisted override, or profile). The error names both features. To repair it without editing the database:
 
-1. Temporarily force organizations off, for example `KANDEV_FEATURES_MULTI_TENANCY=false`, and stop forcing authentication off with an environment value.
-2. Start Kandev and enable **Authentication & users** in `Settings > System > Feature Toggles`.
-3. Restart Kandev.
-4. Remove the temporary override.
+1. Use a protected maintenance environment: bind Kandev to loopback or block remote traffic. While authentication is off, requests receive a synthetic admin identity, including install-wide routes such as backup download.
+2. Temporarily force organizations off, for example `KANDEV_FEATURES_MULTI_TENANCY=false`, and stop forcing authentication off with an environment value.
+3. Start Kandev in that maintenance environment and enable **Authentication & users** in `Settings > System > Feature Toggles`.
+4. Restart Kandev with authentication enabled. Complete first-admin setup if prompted and verify that you can sign in.
+5. Restore the previous value of `KANDEV_FEATURES_MULTI_TENANCY` or remove the temporary override if it was previously unset. Leave `KANDEV_FEATURES_AUTH=false` unset. Restart again.
+6. Confirm that anonymous visitors must sign in and that the operator can open Organizations before restoring remote access.
 
 Kandev never silently disables authentication or rewrites stored preferences. If the operator account itself was previously suspended, recover it separately before assuming this path will restore access.
 

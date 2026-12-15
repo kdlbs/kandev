@@ -408,9 +408,9 @@ func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Re
 	return true
 }
 
-const featurePairRecovery = "Temporarily force Organizations off (KANDEV_FEATURES_MULTI_TENANCY=false) and stop " +
-	"forcing Authentication off, start Kandev, enable Authentication & users in Settings > System > " +
-	"Feature Toggles, restart, then remove the temporary override."
+const featurePairRecovery = "Block remote access before restarting. Temporarily set KANDEV_FEATURES_MULTI_TENANCY=false " +
+	"and unset KANDEV_FEATURES_AUTH. Enable Authentication & users in Settings > System > Feature Toggles, " +
+	"restart and verify sign-in. Restore the Organizations setting, restart and verify sign-in before reopening access."
 
 // validateResolvedFeaturePair refuses organizations without authentication
 // after every source has been resolved. Booting would create a tenant boundary

@@ -43,11 +43,12 @@ Host resources and instance-wide administration privileges.
 
 ## Verification
 
-Extend the existing self-action suites, then run from the root
+Extend the existing self-action suites, install web dependencies once, then run from the root
 
+    make install-web
     (cd apps/backend && go test -trimpath -tags fts5 ./internal/auth/... ./internal/user/store)
-    (cd apps/web && pnpm e2e:run --host --project auth tests/auth/users-self-actions.spec.ts)
-    (cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-users-self-actions.spec.ts)
+    pnpm --dir apps/web e2e:run --host --project auth tests/auth/users-self-actions.spec.ts
+    pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-users-self-actions.spec.ts
 
 ## Files likely touched
 
@@ -69,6 +70,8 @@ Retained organization IDs after disabling tenancy must not activate filtering.
 Implemented on 2026-12-15.
 
 - With organizations active, account lists, creation, invites, invite revocation, and role/status changes use the caller's organization; foreign accounts and invites return the missing-target response and leave credentials and invites untouched.
+- Enabling organizations assigns pre-organization invitations to the default organization, so their links remain revocable and join the intended tenant.
+- Environment-gated PostgreSQL tests cover concurrent partial updates and concurrent demotions with independent connections.
 - Omitted role/status fields are resolved from the locked row, so concurrent partial updates cannot overwrite each other; revocation follows the committed result.
 - The scoped role/status update enforces the last active admin guard in one organization transaction; concurrent demotions serialize and preserve an active admin.
 - Disabling organizations restores the unscoped single-team path even when account org IDs are retained.

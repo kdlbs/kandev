@@ -2,7 +2,7 @@ import { expect, type BrowserContext } from "@playwright/test";
 import path from "node:path";
 import { backendFixture as test } from "../../fixtures/backend";
 import { login, setupAdmin } from "../../helpers/auth";
-import { waitForHttp } from "../../helpers/causal-waits";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 
 /**
  * An instance operator may manage organizations but must not be able to
@@ -89,11 +89,26 @@ test.describe.serial("organization operator self-actions", () => {
 
     const me = await admin.request.get(`${backend.baseUrl}/api/v1/auth/me`);
     expect(me.ok(), await me.text()).toBe(true);
+
+    const page = await admin.newPage();
+    const listed = waitForHttp(page, "GET", /^\/api\/v1\/instance\/orgs$/);
+    await page.goto("/settings/system/organizations");
+    await listed;
+    const ownRow = page.getByTestId("organization-row").filter({ hasText: own.name });
+    await expect(ownRow.getByText("Active", { exact: true })).toBeVisible();
+    await expect(ownRow.getByTestId("organization-self-action-reason")).toContainText(
+      "You can't suspend or delete your own organization.",
+    );
+    await page.close();
   });
 
   test("desktop shows the reason and still manages another organization", async () => {
     const page = await admin.newPage();
+    watchWs(page);
+    const currentOrgLoaded = waitForHttp(page, "GET", /^\/api\/v1\/orgs\/current$/);
+    const organizationsLoaded = waitForHttp(page, "GET", /^\/api\/v1\/instance\/orgs$/);
     await page.goto("/settings/system/organizations");
+    await Promise.all([currentOrgLoaded, organizationsLoaded]);
     const ownRow = page.getByTestId("organization-row").filter({ hasText: own.name });
     const otherRow = page.getByTestId("organization-row").filter({ hasText: other.name });
     await expect(ownRow).toBeVisible({ timeout: 15_000 });
@@ -110,10 +125,18 @@ test.describe.serial("organization operator self-actions", () => {
     await otherRow.getByRole("button", { name: "Suspend" }).click();
     expect((await suspended).status()).toBe(200);
     await expect(otherRow.getByText("Suspended", { exact: true })).toBeVisible();
+    const suspendedReload = waitForHttp(page, "GET", /^\/api\/v1\/instance\/orgs$/);
+    await page.reload();
+    await suspendedReload;
+    await expect(otherRow.getByText("Suspended", { exact: true })).toBeVisible();
 
     const resumed = waitForHttp(page, "PATCH", new RegExp(`/api/v1/instance/orgs/${other.id}$`));
     await otherRow.getByRole("button", { name: "Resume" }).click();
     expect((await resumed).status()).toBe(200);
+    await expect(otherRow.getByText("Active", { exact: true })).toBeVisible();
+    const resumedReload = waitForHttp(page, "GET", /^\/api\/v1\/instance\/orgs$/);
+    await page.reload();
+    await resumedReload;
     await expect(otherRow.getByText("Active", { exact: true })).toBeVisible();
 
     await otherRow.getByRole("button", { name: "Delete organization" }).click();
@@ -123,6 +146,12 @@ test.describe.serial("organization operator self-actions", () => {
     const deleted = waitForHttp(page, "DELETE", new RegExp(`/api/v1/instance/orgs/${other.id}$`));
     await dialog.getByRole("button", { name: "Delete organization" }).click();
     expect((await deleted).status()).toBe(200);
+    await expect(page.getByTestId("organization-row").filter({ hasText: other.name })).toHaveCount(
+      0,
+    );
+    const deletedReload = waitForHttp(page, "GET", /^\/api\/v1\/instance\/orgs$/);
+    await page.reload();
+    await deletedReload;
     await expect(page.getByTestId("organization-row").filter({ hasText: other.name })).toHaveCount(
       0,
     );

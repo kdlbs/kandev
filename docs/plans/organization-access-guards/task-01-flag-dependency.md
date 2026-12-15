@@ -42,11 +42,12 @@ Operator lifecycle actions and new feature flags.
 
 ## Verification
 
-From the repository root, extend the named suites and run
+From the repository root, install web dependencies once, extend the named suites and run
 
-    (cd apps/backend && go test -trimpath -tags fts5 ./internal/runtimeflags ./internal/backendapp -run 'RuntimeFlag|Organization')
-    (cd apps/web && pnpm e2e:run --host --project auth tests/auth/organization-flags.spec.ts)
-    (cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-organization-flags.spec.ts)
+    make install-web
+    (cd apps/backend && go test -trimpath -tags fts5 ./internal/runtimeflags ./internal/backendapp -run 'RuntimeFlag|Organization|ConcurrentOppositeWrites|PostgresValidated')
+    pnpm --dir apps/web e2e:run --host --project auth tests/auth/organization-flags.spec.ts
+    pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-organization-flags.spec.ts
 
 ## Files likely touched
 
@@ -67,7 +68,8 @@ Check mixed sources before enforcing failure. Document temporary recovery overri
 
 Implemented on 2026-12-15.
 
-- Runtime flag writes validate the resolved pair inside the store transaction; PostgreSQL uses an advisory lock and SQLite uses its serialized writer. A PostgreSQL write/reset regression test runs when `KANDEV_TEST_POSTGRES_DSN` is set.
+- Runtime flag writes validate the resolved pair inside the store transaction; PostgreSQL uses an advisory lock plus an explicit read-committed isolation level, and SQLite uses its serialized writer.
+- PostgreSQL write/reset and repeatable-read-default concurrency regressions run when `KANDEV_TEST_POSTGRES_DSN` is set.
 - Invalid writes return HTTP 409 with `error_code: organization_requires_auth` and persist nothing.
 - Startup resolves persisted overrides before validating, logs both feature names and the temporary-recovery steps, and never rewrites preferences.
 - Feature Toggles checks draft values, explains the prerequisite beside Organizations, blocks saving, saves authentication before organizations when enabling, saves organizations before authentication when disabling, and reloads saved state after a partial failure.
