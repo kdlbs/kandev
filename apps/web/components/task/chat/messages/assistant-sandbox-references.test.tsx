@@ -303,6 +303,21 @@ describe("published sandbox references in assistant replies", () => {
     expect(onOpenFile).toHaveBeenCalledWith(CARD_PATH);
   });
 
+  it("resolves sandbox references whose definition appears inside a blockquote", () => {
+    const comment = replyMessage({
+      content: `> [Open quoted preview][quoted]\n>\n> [quoted]: ${SHORT_ALIAS}`,
+    });
+    const { onOpenFile } = renderReply(comment, [
+      promptMessage(),
+      publicationCall({ sandboxUri: SHORT_ALIAS }),
+      comment,
+    ]);
+    const link = screen.getByRole("link", { name: "Open quoted preview" });
+    expect(link.getAttribute("href")).not.toContain("sandbox:");
+    fireEvent.click(link);
+    expect(onOpenFile).toHaveBeenCalledWith(CARD_PATH);
+  });
+
   it("rejects the original unmatched short alias and stripped destinations", () => {
     const comment = replyMessage({
       content: [
@@ -761,6 +776,20 @@ describe("published sandbox references in assistant replies", () => {
       cursor: olderPublication.id,
     });
     const comment = replyMessage({});
+    renderReply(comment, [comment], { meta: { historyInitialized: true, hasMore: true } });
+    await waitFor(() => expect(sourceStatus("Shot")).toContain("Unavailable"));
+    expect(listTaskSessionMessages).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Open chart", { exact: true }).closest("a")).toBeNull();
+    expect(imageRead).not.toHaveBeenCalledWith(SESSION, CARD_PATH);
+  });
+
+  it("fails closed without overwriting pagination metadata when a hydration page is invalid", async () => {
+    const comment = replyMessage({});
+    listTaskSessionMessages.mockResolvedValue({
+      messages: [comment, comment],
+      has_more: true,
+      cursor: comment.id,
+    });
     renderReply(comment, [comment], { meta: { historyInitialized: true, hasMore: true } });
     await waitFor(() => expect(sourceStatus("Shot")).toContain("Unavailable"));
     expect(listTaskSessionMessages).toHaveBeenCalledTimes(1);

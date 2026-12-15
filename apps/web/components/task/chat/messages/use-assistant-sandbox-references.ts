@@ -20,7 +20,7 @@ const EMPTY_CONTEXT: AssistantMarkdownContextValue = {
   resolveSandboxTarget: () => null,
   pending: false,
 };
-const SANDBOX_MARKDOWN_DESTINATION = /\]\(\s*<?sandbox:|^\s*\[[^\]]+\]:\s*<?sandbox:|<sandbox:/im;
+const SANDBOX_MARKDOWN_DESTINATION = /\]\(\s*<?sandbox:|\[[^\]]+\]:\s*<?sandbox:|<sandbox:/i;
 
 function hasSandboxMarkdownReference(content: string): boolean {
   return SANDBOX_MARKDOWN_DESTINATION.test(content);

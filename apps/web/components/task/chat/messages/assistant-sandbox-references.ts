@@ -1,5 +1,5 @@
 import type { StoreApi } from "zustand";
-import { listTaskSessionMessages } from "@/lib/api/domains/session-api";
+import { requestOlderMessages } from "@/hooks/domains/session/older-message-pagination";
 import type { Message } from "@/lib/types/http";
 import type { AppState } from "@/lib/state/store";
 import { compareMessageTimestamps } from "@/lib/state/slices/session/message-timestamp";
@@ -385,54 +385,7 @@ export function analyzeAssistantTurnWindow({
   });
 }
 
-function mergeFetchedMessages(
-  existing: readonly Message[],
-  fetched: readonly Message[],
-): Message[] {
-  const byId = new Map<string, Message>();
-  for (const message of existing) byId.set(message.id, message);
-  for (const message of fetched) {
-    if (!byId.has(message.id)) byId.set(message.id, message);
-  }
-  return sortDurable([...byId.values()]);
-}
-
-function commitFetchedWindow({
-  store,
-  sessionId,
-  existing,
-  fetched,
-  hasMore,
-  reachedStart,
-}: {
-  store: StoreApi<AppState>;
-  sessionId: string;
-  existing: readonly Message[];
-  fetched: readonly Message[];
-  hasMore: boolean;
-  reachedStart: boolean;
-}): void {
-  const state = store.getState();
-  const ordered = sortDurable(fetched);
-  const oldestCursor = ordered[0]?.id ?? existing[0]?.id ?? null;
-  const meta = {
-    hasMore,
-    oldestCursor,
-    ...(reachedStart ? { historyInitialized: true } : {}),
-  };
-  if (typeof state.prependMessages === "function") {
-    state.prependMessages(sessionId, ordered, meta);
-    return;
-  }
-  if (ordered.length > 0) {
-    state.mergeMessages(sessionId, mergeFetchedMessages(existing, ordered));
-  }
-  if (typeof state.setMessagesMetadata === "function") {
-    state.setMessagesMetadata(sessionId, meta);
-  }
-}
-
-function validateFetchedPage({
+function fetchedPageValid({
   rows,
   sessionId,
   cursor,
@@ -440,120 +393,134 @@ function validateFetchedPage({
   rows: readonly Message[];
   sessionId: string;
   cursor: Message;
-}): Message[] | null {
-  if (rows.length > HYDRATION_PAGE_LIMIT) return null;
+}): boolean {
+  if (rows.length > HYDRATION_PAGE_LIMIT) return false;
   const ids = new Set<string>();
   for (const row of rows) {
     if (!row || row.session_id !== sessionId || !isMessageOrderValid(row) || ids.has(row.id)) {
-      return null;
+      return false;
     }
     const order = compareDurableOrder(row, cursor);
-    if (order === null || order >= 0) return null;
+    if (order === null || order >= 0) return false;
     ids.add(row.id);
   }
-  return sortDurable(rows);
+  return true;
 }
 
-type OlderTurnPagesResult = {
-  fetched: Message[];
-  hasMore: boolean;
-  reachedStart: boolean;
-};
-
-function completedAtStart({
-  existing,
-  accumulated,
+function hydrationEvaluation({
+  store,
   sessionId,
   turnId,
+  result,
 }: {
-  existing: readonly Message[];
-  accumulated: readonly Message[];
+  store: StoreApi<AppState>;
   sessionId: string;
   turnId: string;
-}): OlderTurnPagesResult | null {
-  const evaluation = evaluateTurnWindowBase({
-    messages: [...existing, ...accumulated],
-    sessionId,
-    turnId,
-    historyComplete: true,
-  });
-  if (evaluation.status !== "complete") return null;
-  return { fetched: [...accumulated], hasMore: false, reachedStart: true };
+  result: { hasMore: boolean };
+}) {
+  const state = store.getState();
+  const messages = state.messages.bySession[sessionId] ?? [];
+  const historyComplete =
+    !result.hasMore || state.messages.metaBySession?.[sessionId]?.hasMore === false;
+  return {
+    evaluation: evaluateTurnWindowBase({ messages, sessionId, turnId, historyComplete }),
+    historyComplete,
+  };
 }
 
-function evaluateFetchedPages({
-  existing,
-  accumulated,
-  sessionId,
-  turnId,
-  hasMore,
+function markHistoryInitialized(store: StoreApi<AppState>, sessionId: string): void {
+  const metadata = { historyInitialized: true };
+  store.getState().setMessagesMetadata(sessionId, metadata);
+}
+
+type HydrationPageDecision =
+  | { kind: "continue"; nextCursor: string }
+  | { kind: "done"; outcome: HydrationOutcome; markInitialized: boolean };
+
+function hydrationPageDecision({
+  result,
+  evaluation,
+  historyComplete,
+  cursorId,
 }: {
-  existing: readonly Message[];
-  accumulated: readonly Message[];
-  sessionId: string;
-  turnId: string;
-  hasMore: boolean;
-}): OlderTurnPagesResult | "continue" | null {
-  const evaluation = evaluateTurnWindowBase({
-    messages: [...existing, ...accumulated],
-    sessionId,
-    turnId,
-    historyComplete: !hasMore,
-  });
-  if (evaluation.status === "invalid") return null;
-  if (!hasMore) {
-    return evaluation.status === "complete"
-      ? { fetched: [...accumulated], hasMore: false, reachedStart: true }
-      : null;
+  result: { count: number; hasMore: boolean; oldestCursor: string | null };
+  evaluation: ReturnType<typeof evaluateTurnWindowBase>;
+  historyComplete: boolean;
+  cursorId: string;
+}): HydrationPageDecision {
+  const complete = evaluation.status === "complete";
+  if (result.count === 0) {
+    const resolved = !result.hasMore && complete;
+    return {
+      kind: "done",
+      outcome: resolved ? "resolved" : "failed",
+      markInitialized: resolved,
+    };
   }
-  return evaluation.status === "complete"
-    ? { fetched: [...accumulated], hasMore: true, reachedStart: false }
-    : "continue";
+  if (evaluation.status === "invalid") {
+    return { kind: "done", outcome: "failed", markInitialized: false };
+  }
+  if (historyComplete) {
+    return { kind: "done", outcome: complete ? "resolved" : "failed", markInitialized: complete };
+  }
+  if (complete) return { kind: "done", outcome: "resolved", markInitialized: false };
+  if (!result.oldestCursor || result.oldestCursor === cursorId) {
+    return { kind: "done", outcome: "failed", markInitialized: false };
+  }
+  return { kind: "continue", nextCursor: result.oldestCursor };
 }
 
-async function fetchOlderTurnPages({
+async function hydrateOlderTurnPages({
   sessionId,
   comment,
   anchorMessageId,
-  existing,
+  store,
+  isCurrent,
 }: {
   sessionId: string;
   comment: SandboxMessageTarget;
   anchorMessageId: string;
-  existing: readonly Message[];
-}): Promise<OlderTurnPagesResult | null> {
+  store: StoreApi<AppState>;
+  isCurrent: () => boolean;
+}): Promise<HydrationOutcome> {
   const turnId = comment.turn_id;
-  if (!turnId) return null;
-  let cursor = existing.find((message) => message.id === anchorMessageId);
-  if (!cursor) return null;
-  let accumulated: Message[] = [];
+  if (!turnId) return "failed";
+  let cursorId = anchorMessageId;
   for (let page = 0; page < MAX_HYDRATION_PAGES; page += 1) {
-    const response = await listTaskSessionMessages(sessionId, {
-      before: cursor.id,
+    if (!isCurrent()) return "stale";
+    const cursor = store
+      .getState()
+      .messages.bySession[sessionId]?.find((message) => message.id === cursorId);
+    if (!cursor) return "failed";
+    const result = await requestOlderMessages({
+      sessionId,
+      cursor: cursorId,
       limit: HYDRATION_PAGE_LIMIT,
-      sort: "desc",
-      include_turns: true,
+      store,
+      isCurrent,
+      validatePage: (rows) => fetchedPageValid({ rows, sessionId, cursor }),
     });
-    const rows = response.messages ?? [];
-    const hasMore = response.has_more ?? false;
-    if (rows.length === 0) {
-      if (hasMore) return null;
-      return completedAtStart({ existing, accumulated, sessionId, turnId });
-    }
-    const orderedPage = validateFetchedPage({ rows, sessionId, cursor });
-    if (!orderedPage) return null;
-    accumulated = [...orderedPage, ...accumulated];
-    const outcome = evaluateFetchedPages({
-      existing,
-      accumulated,
+    if (!isCurrent()) return "stale";
+    const { evaluation, historyComplete } = hydrationEvaluation({
+      store,
       sessionId,
       turnId,
-      hasMore,
+      result,
     });
-    if (outcome !== "continue") return outcome;
-    cursor = orderedPage[0];
+    const decision = hydrationPageDecision({
+      result,
+      evaluation,
+      historyComplete,
+      cursorId,
+    });
+    if (decision.kind === "continue") {
+      cursorId = decision.nextCursor;
+      continue;
+    }
+    if (decision.markInitialized) markHistoryInitialized(store, sessionId);
+    return decision.outcome;
   }
-  return null;
+  return "failed";
 }
 
 async function runHydration({
@@ -570,32 +537,13 @@ async function runHydration({
   isCurrent: () => boolean;
 }): Promise<HydrationOutcome> {
   try {
-    const existing = store.getState().messages.bySession[sessionId] ?? [];
-    const result = await fetchOlderTurnPages({
+    return await hydrateOlderTurnPages({
       sessionId,
       comment,
       anchorMessageId,
-      existing,
-    });
-    if (!isCurrent()) return "stale";
-    if (!result) return "failed";
-    if (result.fetched.length === 0 && !result.reachedStart) return "failed";
-    const finalEvaluation = evaluateTurnWindowBase({
-      messages: [...existing, ...result.fetched],
-      sessionId,
-      turnId: comment.turn_id ?? "",
-      historyComplete: result.reachedStart,
-    });
-    if (finalEvaluation.status !== "complete") return "failed";
-    commitFetchedWindow({
       store,
-      sessionId,
-      existing,
-      fetched: result.fetched,
-      hasMore: result.hasMore,
-      reachedStart: result.reachedStart,
+      isCurrent,
     });
-    return "resolved";
   } catch {
     return "failed";
   }
