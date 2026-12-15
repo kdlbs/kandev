@@ -89,3 +89,10 @@ type Store interface {
 	SetOverride(ctx context.Context, key string, value bool) error
 	DeleteOverride(ctx context.Context, key string) error
 }
+
+// OverrideBatchStore applies several override writes atomically. The SQL
+// stores implement it in one transaction so a coordinator-level change can
+// never leave a mixed or partially updated compatibility encoding.
+type OverrideBatchStore interface {
+	ApplyOverrides(ctx context.Context, set map[string]bool, remove []string) error
+}

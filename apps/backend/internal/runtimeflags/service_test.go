@@ -34,6 +34,19 @@ func (m *memoryStore) DeleteOverride(_ context.Context, key string) error {
 	return nil
 }
 
+func (m *memoryStore) ApplyOverrides(_ context.Context, set map[string]bool, remove []string) error {
+	if m.values == nil {
+		m.values = map[string]bool{}
+	}
+	for key, value := range set {
+		m.values[key] = value
+	}
+	for _, key := range remove {
+		delete(m.values, key)
+	}
+	return nil
+}
+
 func TestServiceOverrideWinsOverProfileDefault(t *testing.T) {
 	svc := NewService(&memoryStore{values: map[string]bool{"features.office": true}}, Options{
 		DefaultValues: map[string]bool{"features.office": false},

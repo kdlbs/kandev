@@ -109,3 +109,35 @@ func (s *SQLiteStore) DeleteOverride(ctx context.Context, key string) error {
 	}
 	return nil
 }
+
+// ApplyOverrides applies several override writes in one transaction, so a
+// coordinator-level update never leaves a partial compatibility encoding.
+func (s *SQLiteStore) ApplyOverrides(ctx context.Context, set map[string]bool, remove []string) error {
+	tx, err := s.writer.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin runtime flag override transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().UTC()
+	for key, value := range set {
+		intValue := 0
+		if value {
+			intValue = 1
+		}
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO runtime_flag_overrides (key, value, created_at, updated_at)
+			VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
+			key, intValue, now, now); err != nil {
+			return fmt.Errorf("set runtime flag override %q: %w", key, err)
+		}
+	}
+	for _, key := range remove {
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM runtime_flag_overrides WHERE key = ?`), key); err != nil {
+			return fmt.Errorf("delete runtime flag override %q: %w", key, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit runtime flag override transaction: %w", err)
+	}
+	return nil
+}

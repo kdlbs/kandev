@@ -1,6 +1,8 @@
 package runtimeflags
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -18,18 +20,68 @@ func RegisterRoutes(router gin.IRouter, svc *Service) {
 	h := &Handler{svc: svc}
 	api := router.Group("/api/v1/runtime-flags")
 	api.GET("", h.list)
-	// Flag overrides are install-wide; only admins may change them. With
+	// Coordinator levels are install-wide; only admins may change them. With
 	// auth disabled the synthetic identity is an admin (no behavior change).
+	api.PUT("/coordinator-level", authz.RequireOrgScope(authz.ScopeOrgSettingsManage), h.putCoordinatorLevel)
 	api.PATCH("/:key", authz.RequireOrgScope(authz.ScopeOrgSettingsManage), h.patch)
 }
 
 func (h *Handler) list(c *gin.Context) {
-	states, err := h.svc.ListStates(c.Request.Context())
+	states, level, err := h.svc.Snapshot(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read runtime flags"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"flags": states})
+	c.JSON(http.StatusOK, gin.H{"flags": states, "coordinator_level": level})
+}
+
+type coordinatorLevelRequest struct {
+	Level json.RawMessage `json:"level"`
+}
+
+func (h *Handler) putCoordinatorLevel(c *gin.Context) {
+	var req coordinatorLevelRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid coordinator level payload"})
+		return
+	}
+	raw := bytes.TrimSpace(req.Level)
+	if len(raw) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "coordinator level is required"})
+		return
+	}
+	var level *CoordinatorLevel
+	if string(raw) != "null" {
+		var token string
+		if err := json.Unmarshal(raw, &token); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "coordinator level must be a string or null"})
+			return
+		}
+		parsed, ok := ParseCoordinatorLevel(token)
+		if !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown coordinator level"})
+			return
+		}
+		level = &parsed
+	}
+	states, state, err := h.svc.SetCoordinatorLevel(c.Request.Context(), level)
+	if err != nil {
+		status := http.StatusInternalServerError
+		msg := "failed to update coordinator level"
+		switch {
+		case errors.Is(err, ErrEnvLocked):
+			status = http.StatusConflict
+			msg = "coordinator level is controlled by environment"
+		case errors.Is(err, ErrInvalidCoordinatorLevel):
+			status = http.StatusBadRequest
+			msg = "unknown coordinator level"
+		case errors.Is(err, ErrStoreUnset):
+			status = http.StatusInternalServerError
+		}
+		c.JSON(status, gin.H{"error": msg})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"flags": states, "coordinator_level": state})
 }
 
 type patchRequest struct {
@@ -57,9 +109,17 @@ func (h *Handler) patch(c *gin.Context) {
 		} else if errors.Is(err, ErrFlagUnavailable) {
 			status = http.StatusConflict
 			msg = "runtime flag is unavailable on this host"
+		} else if errors.Is(err, ErrCoordinatorLevelKey) {
+			status = http.StatusBadRequest
+			msg = ErrCoordinatorLevelKey.Error()
 		}
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"flags": states})
+	_, level, snapshotErr := h.svc.Snapshot(c.Request.Context())
+	if snapshotErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read runtime flags"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"flags": states, "coordinator_level": level})
 }

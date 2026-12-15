@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -25,14 +26,19 @@ const (
 	taskSessionStateCancelled = "CANCELLED"
 )
 
-// agentErrorVerdictState holds the opt-in session-verdict guard. When it is
-// enabled, a task run's agent failure is not made terminal (and no
-// on_agent_error replacement is dispatched) until the failed session records
-// a failure verdict. A successor launched in the same session, for example
-// by dynamic routing failover, keeps the run claimed so the successor's
-// completion settles it instead of a second agent repeating the work.
+const (
+	runEventAgentErrorDeferred   = "agent_error.deferred"
+	runEventAgentErrorSuperseded = "agent_error.superseded"
+)
+
+// agentErrorVerdictState holds the session-verdict guard. A task run's agent
+// failure is not made terminal (and no on_agent_error replacement is
+// dispatched) until the failed session records a failure verdict. A successor
+// launched in the same session, for example by dynamic routing failover, keeps
+// the run claimed so the successor's completion settles it instead of a second
+// agent repeating the work. The guard is installed only inside Office startup;
+// the global run scheduler remains unchanged while Office is disabled.
 type agentErrorVerdictState struct {
-	enabled bool
 	timeout time.Duration
 	pending sync.Map // session ID -> *pendingAgentFailure
 }
@@ -41,12 +47,8 @@ type pendingAgentFailure struct {
 	runID    string
 	data     AgentLifecycleData
 	failedAt time.Time
+	mu       sync.Mutex
 	timer    *time.Timer
-}
-
-// SetAgentErrorSessionVerdict enables or disables the session-verdict guard.
-func (s *Service) SetAgentErrorSessionVerdict(enabled bool) {
-	s.agentErrorVerdict.enabled = enabled
 }
 
 // SetAgentErrorVerdictTimeout overrides the re-check delay for a deferred
@@ -80,35 +82,68 @@ func classifySessionVerdict(state, errorMessage string) sessionVerdict {
 	}
 }
 
-// deferAgentFailureUntilSessionVerdict parks the failure when the guard is
-// enabled and the session has not recorded its verdict yet. It returns false
-// when the caller must apply the failure now. Exactly one of this call, the
-// session-state handler, and the timeout re-check takes a parked failure.
-func (s *Service) deferAgentFailureUntilSessionVerdict(
-	ctx context.Context, run *runmodels.Run, data AgentLifecycleData, failedAt time.Time,
-) bool {
-	if !s.agentErrorVerdict.enabled || data.SessionID == "" || run == nil {
-		return false
+func (s *Service) armPendingTimeout(sessionID string, pending *pendingAgentFailure) {
+	timer := time.AfterFunc(s.agentErrorVerdictTimeout(), func() {
+		s.recheckPendingAgentFailure(context.Background(), sessionID, pending)
+	})
+	pending.mu.Lock()
+	old := pending.timer
+	pending.timer = timer
+	pending.mu.Unlock()
+	if old != nil {
+		old.Stop()
 	}
-	timeout := s.agentErrorVerdictTimeout()
-	pending := &pendingAgentFailure{runID: run.ID, data: data, failedAt: failedAt}
+}
+
+func (s *Service) parkPendingAgentFailure(
+	runID string,
+	data AgentLifecycleData,
+	failedAt time.Time,
+) *pendingAgentFailure {
+	pending := &pendingAgentFailure{runID: runID, data: data, failedAt: failedAt}
 	// The timer is armed before the entry is published so no taker ever
 	// observes a partially initialized entry.
-	pending.timer = time.AfterFunc(timeout, func() {
+	pending.mu.Lock()
+	pending.timer = time.AfterFunc(s.agentErrorVerdictTimeout(), func() {
 		s.recheckPendingAgentFailure(context.Background(), data.SessionID, pending)
 	})
+	pending.mu.Unlock()
 	if previous, loaded := s.agentErrorVerdict.pending.Swap(data.SessionID, pending); loaded {
 		stopPendingTimer(previous.(*pendingAgentFailure))
 	}
-	state, errorMessage, err := s.repo.GetTaskSessionState(ctx, data.SessionID)
-	verdict := sessionVerdictPending
-	if err == nil {
-		verdict = classifySessionVerdict(state, errorMessage)
+	return pending
+}
+
+func (s *Service) markAgentFailureDeferred(ctx context.Context, runID, sessionID string) {
+	s.AppendRunEvent(ctx, runID, runEventAgentErrorDeferred, "info", map[string]interface{}{
+		"session_id": sessionID,
+	})
+}
+
+// deferAgentFailureUntilSessionVerdict parks the failure while the session has
+// not recorded its verdict yet. It returns false when the caller must apply the
+// failure now. Exactly one of this call, the session-state handler, the
+// bounded re-check, or startup reconciliation takes a parked failure. A session
+// read error is not a verdict: the failure stays parked and the bounded
+// re-check retries it.
+func (s *Service) deferAgentFailureUntilSessionVerdict(
+	ctx context.Context, run *runmodels.Run, data AgentLifecycleData, failedAt time.Time,
+) bool {
+	if data.SessionID == "" || run == nil {
+		return false
 	}
-	if err != nil || verdict == sessionVerdictFailed {
-		// An unreadable session fails closed, and a recorded failure keeps the
-		// immediate failure path. Another taker already owns the failure
-		// otherwise.
+	pending := s.parkPendingAgentFailure(run.ID, data, failedAt)
+	state, errorMessage, err := s.repo.GetTaskSessionState(ctx, data.SessionID)
+	if err != nil {
+		s.logger.Warn("deferred Office run failure: session verdict read failed; keeping pending and re-checking",
+			zap.String("run_id", run.ID), zap.String("session_id", data.SessionID), zap.Error(err))
+		s.markAgentFailureDeferred(ctx, run.ID, data.SessionID)
+		return true
+	}
+	verdict := classifySessionVerdict(state, errorMessage)
+	if state == "" || verdict == sessionVerdictFailed {
+		// A recorded failure keeps the immediate failure path. Another taker
+		// already owns the failure otherwise.
 		if s.agentErrorVerdict.pending.CompareAndDelete(data.SessionID, pending) {
 			stopPendingTimer(pending)
 			return false
@@ -119,22 +154,44 @@ func (s *Service) deferAgentFailureUntilSessionVerdict(
 		// A clean park or terminal successor verdict is already recorded, so
 		// this failure belongs to a predecessor turn and must be consumed
 		// instead of failing the successor's run.
-		s.takePendingAgentFailure(ctx, data.SessionID, pending, sessionVerdictSuperseded)
+		s.takePendingAgentFailure(ctx, data.SessionID, pending, sessionVerdictSuperseded, "")
 		return true
 	}
 	s.logger.Info("deferring Office run failure until the session records its verdict",
 		zap.String("run_id", run.ID), zap.String("session_id", data.SessionID))
-	s.AppendRunEvent(ctx, run.ID, "agent_error.deferred", "info", map[string]interface{}{
-		"session_id": data.SessionID,
-	})
+	s.markAgentFailureDeferred(ctx, run.ID, data.SessionID)
 	return true
 }
 
+func (s *Service) runHasPendingDeferredFailure(ctx context.Context, runID string) (bool, error) {
+	if runID == "" {
+		return false, nil
+	}
+	events, err := s.repo.ListRunEvents(ctx, runID, -1, 0)
+	if err != nil {
+		return false, err
+	}
+	pending := false
+	for _, event := range events {
+		switch string(event.EventType) {
+		case runEventAgentErrorDeferred:
+			pending = true
+		case runEventAgentErrorSuperseded:
+			pending = false
+		}
+	}
+	return pending, nil
+}
+
 // resolvePendingAgentFailure applies the verdict a session-state event carries
-// to a failure parked for that session.
+// to a failure parked for that session. After a restart the in-memory entry is
+// gone; only a run with a durable deferred marker can be reconciled from the
+// persisted session, so an ordinary terminal session event never races the
+// AgentFailed event's own fallback path.
 func (s *Service) resolvePendingAgentFailure(ctx context.Context, data TaskSessionStateData) {
 	value, ok := s.agentErrorVerdict.pending.Load(data.SessionID)
 	if !ok {
+		s.reconcileLateSessionStateFailure(ctx, data)
 		return
 	}
 	pending := value.(*pendingAgentFailure)
@@ -153,7 +210,159 @@ func (s *Service) resolvePendingAgentFailure(ctx context.Context, data TaskSessi
 		// STARTING after the failure is a successor launch in the same session.
 		verdict = sessionVerdictSuperseded
 	}
-	s.takePendingAgentFailure(ctx, data.SessionID, pending, verdict)
+	s.takePendingAgentFailure(ctx, data.SessionID, pending, verdict, data.ErrorMessage)
+}
+
+// reconcileLateSessionStateFailure settles a failure verdict that arrives
+// after a restart, when no in-memory pending entry exists. It only acts for a
+// current claimed run carrying a durable pending-failure marker, and checks the
+// persisted session state and current claimed-run ownership first. A read error
+// keeps the work parked for a bounded retry.
+func (s *Service) reconcileLateSessionStateFailure(ctx context.Context, data TaskSessionStateData) {
+	if data.TaskID == "" || data.SessionID == "" {
+		return
+	}
+	if classifySessionVerdict(data.NewState, data.ErrorMessage) != sessionVerdictFailed {
+		return
+	}
+	run, err := s.repo.GetClaimedRunByTaskAndSession(ctx, data.TaskID, data.SessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		s.logger.Warn("late Office session verdict: claimed run lookup failed",
+			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
+		return
+	}
+	if run.SessionID == "" || run.SessionID != data.SessionID {
+		return
+	}
+	genuine, err := s.runHasPendingDeferredFailure(ctx, run.ID)
+	if err != nil {
+		s.logger.Warn("late Office session verdict: pending marker read failed",
+			zap.String("run_id", run.ID), zap.Error(err))
+		return
+	}
+	if !genuine {
+		return
+	}
+	state, errorMessage, err := s.repo.GetTaskSessionState(ctx, data.SessionID)
+	if err != nil {
+		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+			RunID: run.ID, TaskID: data.TaskID, SessionID: data.SessionID,
+			AgentProfileID: run.AgentProfileID, ErrorMessage: data.ErrorMessage,
+		}, time.Now().UTC())
+		s.logger.Warn("deferred Office run failure: session verdict read failed; re-check rescheduled",
+			zap.String("run_id", run.ID), zap.String("session_id", data.SessionID), zap.Error(err))
+		return
+	}
+	switch classifySessionVerdict(state, errorMessage) {
+	case sessionVerdictFailed:
+		message := errorMessage
+		if message == "" {
+			message = data.ErrorMessage
+		}
+		s.applyDeferredFailure(ctx, run, AgentLifecycleData{
+			RunID: run.ID, TaskID: data.TaskID, SessionID: data.SessionID,
+			AgentProfileID: run.AgentProfileID, ErrorMessage: message,
+		})
+	case sessionVerdictPending:
+		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+			RunID: run.ID, TaskID: data.TaskID, SessionID: data.SessionID,
+			AgentProfileID: run.AgentProfileID, ErrorMessage: data.ErrorMessage,
+		}, time.Now().UTC())
+	case sessionVerdictSuperseded:
+		s.AppendRunEvent(ctx, run.ID, runEventAgentErrorSuperseded, "info", map[string]interface{}{
+			"session_id": data.SessionID,
+		})
+	}
+}
+
+// ReconcileAgentErrorSessionVerdicts converges pending deferred failures after
+// a restart. Only claimed task runs carrying a durable pending-failure marker
+// are candidates; each is checked against persisted session state and current
+// claimed-run ownership. A terminal failure settles through the existing
+// conditional claim transition, a successor keeps the claim, and a claim or
+// session read error keeps the failure parked for bounded retry. A pending
+// marker read error aborts startup reconciliation so the next startup retries
+// instead of abandoning pending work.
+func (s *Service) ReconcileAgentErrorSessionVerdicts(ctx context.Context) error {
+	runs, err := s.repo.RunsRepository().ListClaimedTaskRuns(ctx)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if run == nil || run.SessionID == "" {
+			continue
+		}
+		taskID := taskIDFromRunPayload(run.Payload)
+		if taskID == "" {
+			continue
+		}
+		genuine, markerErr := s.runHasPendingDeferredFailure(ctx, run.ID)
+		if markerErr != nil {
+			return fmt.Errorf("read pending failure marker for run %s: %w", run.ID, markerErr)
+		}
+		if !genuine {
+			continue
+		}
+		current, err := s.repo.GetClaimedRunByTaskAndSession(ctx, taskID, run.SessionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+				RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
+				AgentProfileID: run.AgentProfileID,
+			}, time.Now().UTC())
+			s.logger.Warn("Office session verdict reconciliation: claimed run lookup failed; re-check rescheduled",
+				zap.String("run_id", run.ID), zap.String("session_id", run.SessionID), zap.Error(err))
+			continue
+		}
+		if current.ID != run.ID {
+			continue
+		}
+		state, errorMessage, err := s.repo.GetTaskSessionState(ctx, run.SessionID)
+		if err != nil {
+			s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+				RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
+				AgentProfileID: run.AgentProfileID,
+			}, time.Now().UTC())
+			s.logger.Warn("Office session verdict reconciliation: session read failed; re-check rescheduled",
+				zap.String("run_id", run.ID), zap.String("session_id", run.SessionID), zap.Error(err))
+			continue
+		}
+		switch classifySessionVerdict(state, errorMessage) {
+		case sessionVerdictFailed:
+			s.applyDeferredFailure(ctx, current, AgentLifecycleData{
+				RunID: current.ID, TaskID: taskID, SessionID: run.SessionID,
+				AgentProfileID: current.AgentProfileID, ErrorMessage: errorMessage,
+			})
+		case sessionVerdictPending:
+			s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+				RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
+				AgentProfileID: run.AgentProfileID,
+			}, time.Now().UTC())
+		case sessionVerdictSuperseded:
+			s.AppendRunEvent(ctx, run.ID, runEventAgentErrorSuperseded, "info", map[string]interface{}{
+				"session_id": run.SessionID,
+			})
+		}
+	}
+	return nil
+}
+
+func (s *Service) applyDeferredFailure(ctx context.Context, run *runmodels.Run, data AgentLifecycleData) {
+	if data.RunID == "" {
+		data.RunID = run.ID
+	}
+	if data.AgentProfileID == "" {
+		data.AgentProfileID = run.AgentProfileID
+	}
+	if err := s.failClaimedTaskRun(ctx, run, data); err != nil {
+		s.logger.Warn("deferred Office run failure could not be applied",
+			zap.String("run_id", run.ID), zap.Error(err))
+	}
 }
 
 // agentErrorVerdictTimeout is the effective re-check delay.
@@ -177,12 +386,8 @@ func (s *Service) recheckPendingAgentFailure(ctx context.Context, sessionID stri
 	}
 	state, errorMessage, err := s.repo.GetTaskSessionState(ctx, sessionID)
 	if err != nil {
-		// A fresh timer avoids mutating a timer that another taker may be
-		// stopping. A callback that lost its entry returns at the guard above.
 		if s.isCurrentPendingAgentFailure(sessionID, pending) {
-			time.AfterFunc(s.agentErrorVerdictTimeout(), func() {
-				s.recheckPendingAgentFailure(context.Background(), sessionID, pending)
-			})
+			s.armPendingTimeout(sessionID, pending)
 			s.logger.Warn("deferred Office run failure: session verdict read failed; re-check rescheduled",
 				zap.String("run_id", pending.runID),
 				zap.String("session_id", sessionID),
@@ -191,10 +396,10 @@ func (s *Service) recheckPendingAgentFailure(ctx context.Context, sessionID stri
 		return
 	}
 	verdict := sessionVerdictFailed
-	if classifySessionVerdict(state, errorMessage) != sessionVerdictFailed {
+	if state == "" || classifySessionVerdict(state, errorMessage) != sessionVerdictFailed {
 		verdict = sessionVerdictSuperseded
 	}
-	s.takePendingAgentFailure(ctx, sessionID, pending, verdict)
+	s.takePendingAgentFailure(ctx, sessionID, pending, verdict, errorMessage)
 }
 
 // isCurrentPendingAgentFailure reports whether the session still parks this
@@ -237,37 +442,112 @@ func (s *Service) dropPendingAgentFailure(sessionID, runID string) {
 }
 
 func (s *Service) takePendingAgentFailure(
-	ctx context.Context, sessionID string, pending *pendingAgentFailure, verdict sessionVerdict,
+	ctx context.Context,
+	sessionID string,
+	pending *pendingAgentFailure,
+	verdict sessionVerdict,
+	fallbackMessage string,
 ) {
-	if !s.agentErrorVerdict.pending.CompareAndDelete(sessionID, pending) {
-		return
-	}
-	stopPendingTimer(pending)
 	if verdict != sessionVerdictFailed {
+		if !s.agentErrorVerdict.pending.CompareAndDelete(sessionID, pending) {
+			return
+		}
+		stopPendingTimer(pending)
 		s.logger.Info("Office run failure superseded by a successor in the same session",
 			zap.String("run_id", pending.runID), zap.String("session_id", sessionID))
-		s.AppendRunEvent(ctx, pending.runID, "agent_error.superseded", "info", map[string]interface{}{
+		s.AppendRunEvent(ctx, pending.runID, runEventAgentErrorSuperseded, "info", map[string]interface{}{
 			"session_id": sessionID,
 		})
 		return
 	}
+	// Verify the claimed run and session ownership before consuming the parked
+	// failure. A database read error is not a verdict: keep the failure parked
+	// and retry instead of losing it.
 	run, err := s.repo.GetClaimedRunByID(ctx, pending.runID)
 	if errors.Is(err, sql.ErrNoRows) {
+		if s.agentErrorVerdict.pending.CompareAndDelete(sessionID, pending) {
+			stopPendingTimer(pending)
+		}
 		return
 	}
 	if err != nil {
-		s.logger.Warn("deferred Office run failure: claimed run lookup failed",
+		s.logger.Warn("deferred Office run failure: claimed run lookup failed; keeping pending",
 			zap.String("run_id", pending.runID), zap.Error(err))
+		if s.isCurrentPendingAgentFailure(sessionID, pending) {
+			s.armPendingTimeout(sessionID, pending)
+		}
 		return
 	}
-	if err := s.failClaimedTaskRun(ctx, run, pending.data); err != nil {
-		s.logger.Warn("deferred Office run failure could not be applied",
-			zap.String("run_id", pending.runID), zap.Error(err))
+	if run.SessionID != "" && run.SessionID != sessionID {
+		if s.agentErrorVerdict.pending.CompareAndDelete(sessionID, pending) {
+			stopPendingTimer(pending)
+		}
+		s.logger.Info("deferred Office run failure no longer owns the session",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID))
+		return
 	}
+	taskID := taskIDFromRunPayload(run.Payload)
+	if !s.pendingFailureStillOwnsClaim(ctx, run, sessionID, taskID, pending) {
+		return
+	}
+	if !s.agentErrorVerdict.pending.CompareAndDelete(sessionID, pending) {
+		return
+	}
+	stopPendingTimer(pending)
+	data := pending.data
+	if data.RunID == "" {
+		data.RunID = run.ID
+	}
+	if data.TaskID == "" {
+		data.TaskID = taskID
+	}
+	if data.AgentProfileID == "" {
+		data.AgentProfileID = run.AgentProfileID
+	}
+	if data.ErrorMessage == "" {
+		data.ErrorMessage = fallbackMessage
+	}
+	s.applyDeferredFailure(ctx, run, data)
+}
+
+func (s *Service) pendingFailureStillOwnsClaim(
+	ctx context.Context,
+	run *runmodels.Run,
+	sessionID, taskID string,
+	pending *pendingAgentFailure,
+) bool {
+	if taskID == "" {
+		return true
+	}
+	current, err := s.repo.GetClaimedRunByTaskAndSession(ctx, taskID, sessionID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.logger.Warn("deferred Office run failure: current claim lookup failed; keeping pending",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID), zap.Error(err))
+		if s.isCurrentPendingAgentFailure(sessionID, pending) {
+			s.armPendingTimeout(sessionID, pending)
+		}
+		return false
+	}
+	if err == nil && current.ID != run.ID {
+		if s.agentErrorVerdict.pending.CompareAndDelete(sessionID, pending) {
+			stopPendingTimer(pending)
+		}
+		s.logger.Info("deferred Office run failure superseded by a newer claimed run",
+			zap.String("run_id", run.ID), zap.String("current_run_id", current.ID))
+		return false
+	}
+	return true
 }
 
 func stopPendingTimer(pending *pendingAgentFailure) {
-	if pending != nil && pending.timer != nil {
-		pending.timer.Stop()
+	if pending == nil {
+		return
+	}
+	pending.mu.Lock()
+	timer := pending.timer
+	pending.timer = nil
+	pending.mu.Unlock()
+	if timer != nil {
+		timer.Stop()
 	}
 }

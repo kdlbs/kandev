@@ -17,10 +17,27 @@ import { useToast } from "@/components/toast-provider";
 import { useKandevRestart } from "@/hooks/domains/system/use-kandev-restart";
 import { isBrowserDemoDevRouteAvailable } from "@/lib/browser-demo/mode";
 import { isDebugUI } from "@/lib/config";
-import { fetchRuntimeFlags, updateRuntimeFlag } from "@/lib/api/domains/runtime-flags-api";
+import {
+  fetchRuntimeFlags,
+  updateCoordinatorLevel,
+  updateRuntimeFlag,
+} from "@/lib/api/domains/runtime-flags-api";
+import {
+  COORDINATOR_FLAG_KEYS,
+  defaultCoordinatorLevel,
+  deriveCoordinatorLevelState,
+  hasCoordinatorFlags,
+  hasCoordinatorOverride,
+} from "@/lib/runtime-flags/coordinator-level";
 import type { TFunction } from "i18next";
-import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
+import type {
+  CoordinatorLevel,
+  CoordinatorLevelState,
+  RuntimeFlagState,
+  RuntimeFlagsResponse,
+} from "@/lib/types/runtime-flags";
 import type { RestartCapability } from "@/lib/types/system";
+import { CoordinatorLevelSetting } from "./coordinator-level-setting";
 import { FeatureToggleCard } from "./feature-toggle-card";
 import { RestartProgressDialog } from "./restart-progress-dialog";
 import { useSettingsSaveContributor } from "../settings-save-provider";
@@ -38,16 +55,45 @@ export function FeatureTogglesSettings({
   restartCapability,
   browserDemoAvailable = isBrowserDemoDevRouteAvailable() && isDebugUI(),
 }: Props) {
-  const { flags, savedFlags, isLoadingFlags, isDirty, reload, setOverride } =
-    useRuntimeFlagsDraft(initialFlags);
-  const pendingRestart = useMemo(
-    () => flags.some((flag) => flag.requires_restart_to_apply),
-    [flags],
-  );
+  const {
+    flags,
+    savedFlags,
+    coordinatorLevel,
+    savedCoordinatorLevel,
+    draftLevel,
+    resetDraft,
+    isLoadingFlags,
+    isDirty,
+    reload,
+    setOverride,
+    selectLevel,
+    resetCoordinator,
+  } = useRuntimeFlagsDraft(initialFlags);
+  const pendingRestart = useMemo(() => {
+    const rawFlagRestart = flags.some(
+      (flag) =>
+        !COORDINATOR_FLAG_KEYS.includes(flag.key as never) && flag.requires_restart_to_apply,
+    );
+    if (rawFlagRestart) return true;
+    if (!coordinatorLevel) return false;
+    const requestedLevel = resetDraft ? defaultCoordinatorLevel(flags) : draftLevel;
+    return (
+      coordinatorLevel.running !== coordinatorLevel.requested ||
+      requestedLevel !== coordinatorLevel.running
+    );
+  }, [flags, coordinatorLevel, draftLevel, resetDraft]);
   const savedFlagsByKey = useMemo(
     () => new Map(savedFlags.map((flag) => [flag.key, flag])),
     [savedFlags],
   );
+  const visibleFlags = useMemo(
+    () => flags.filter((flag) => !COORDINATOR_FLAG_KEYS.includes(flag.key as never)),
+    [flags],
+  );
+  const coordinatorPresent = useMemo(() => hasCoordinatorFlags(flags), [flags]);
+  const savedRequestedLevel = savedCoordinatorLevel?.requested ?? "disabled";
+  const coordinatorCardDirty =
+    coordinatorPresent && (resetDraft || draftLevel !== savedRequestedLevel);
   const onRestartComplete = useCallback(() => void reload(), [reload]);
   const restart = useKandevRestart({ onComplete: onRestartComplete });
 
@@ -60,7 +106,20 @@ export function FeatureTogglesSettings({
           onRestart={() => void restart.start()}
         />
       )}
-      {flags.map((flag) => (
+      {coordinatorPresent && coordinatorLevel && (
+        <CoordinatorLevelSetting
+          levelState={coordinatorLevel}
+          draftLevel={draftLevel}
+          defaultLevel={defaultCoordinatorLevel(flags)}
+          resetDraft={resetDraft}
+          hasOverride={hasCoordinatorOverride(flags)}
+          isDirty={coordinatorCardDirty}
+          saving={restart.isRestarting}
+          onSelect={selectLevel}
+          onReset={resetCoordinator}
+        />
+      )}
+      {visibleFlags.map((flag) => (
         <FeatureToggleCard
           key={flag.key}
           flag={flag}
@@ -85,14 +144,36 @@ export function FeatureTogglesSettings({
   );
 }
 
+// eslint-disable-next-line max-lines-per-function -- owns the draft, coordinator level, and shared save contract together.
 function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
   const { t } = useTranslation();
+  const initialCoordinator = deriveCoordinatorLevelState(initialFlags);
   const [flags, setFlags] = useState(initialFlags);
   const [savedFlags, setSavedFlags] = useState(initialFlags);
+  const [coordinatorLevel, setCoordinatorLevel] = useState<CoordinatorLevelState | null>(
+    initialCoordinator,
+  );
+  const [savedCoordinatorLevel, setSavedCoordinatorLevel] = useState<CoordinatorLevelState | null>(
+    initialCoordinator,
+  );
+  const [draftLevel, setDraftLevel] = useState<CoordinatorLevel>(
+    initialCoordinator?.requested ?? "disabled",
+  );
+  const [resetDraft, setResetDraft] = useState(false);
   const [isLoadingFlags, setIsLoadingFlags] = useState(initialFlags.length === 0);
   const requestSeqRef = useRef(0);
   const attemptedEmptyInitialReloadRef = useRef(false);
   const { toast } = useToast();
+
+  const applyPersisted = useCallback((response: RuntimeFlagsResponse) => {
+    const level = response.coordinator_level ?? deriveCoordinatorLevelState(response.flags);
+    setFlags(response.flags);
+    setSavedFlags(response.flags);
+    setCoordinatorLevel(level);
+    setSavedCoordinatorLevel(level);
+    setDraftLevel(level?.requested ?? "disabled");
+    setResetDraft(false);
+  }, []);
 
   const reload = useCallback(
     async (options?: { bootstrap?: boolean }) => {
@@ -101,8 +182,7 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
       try {
         const res = await fetchRuntimeFlagsForReload(options?.bootstrap === true);
         if (seq === requestSeqRef.current) {
-          setFlags(res.flags);
-          setSavedFlags(res.flags);
+          applyPersisted(res);
         }
       } catch (err) {
         toast({
@@ -116,7 +196,7 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
         }
       }
     },
-    [toast, t],
+    [applyPersisted, toast, t],
   );
 
   useEffect(() => {
@@ -140,34 +220,112 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
     );
   };
 
-  const revision = JSON.stringify(flags.map(({ key, override_value }) => [key, override_value]));
-  const savedRevision = JSON.stringify(
-    savedFlags.map(({ key, override_value }) => [key, override_value]),
-  );
-  const isDirty = revision !== savedRevision;
+  const selectLevel = (level: CoordinatorLevel) => {
+    setDraftLevel(level);
+    setResetDraft(false);
+  };
+
+  const resetCoordinator = () => {
+    setDraftLevel(defaultCoordinatorLevel(flags));
+    setResetDraft(true);
+  };
+
+  const savedRequested = savedCoordinatorLevel?.requested ?? null;
+  const coordinatorDirty =
+    savedCoordinatorLevel !== null &&
+    (resetDraft || (savedRequested !== null && draftLevel !== savedRequested));
+  const coordinatorRevision = JSON.stringify({
+    reset: resetDraft,
+    level: draftLevel,
+  });
+  const revision = JSON.stringify({
+    flags: flags.map(({ key, override_value }) => [key, override_value]),
+    coordinator: coordinatorRevision,
+  });
+  const latestCoordinatorRevisionRef = useRef(coordinatorRevision);
+  latestCoordinatorRevisionRef.current = coordinatorRevision;
+  const savedRevision = JSON.stringify({
+    flags: savedFlags.map(({ key, override_value }) => [key, override_value]),
+    coordinator: savedRequested,
+  });
+  const isDirty = revision !== savedRevision || coordinatorDirty;
+
   useSettingsSaveContributor({
     id: "system-feature-toggles",
     revision,
     isDirty,
     save: async () => {
       const submitted = flags;
+      const submittedLevel = draftLevel;
+      const submittedReset = resetDraft;
+      const submittedCoordinatorRevision = latestCoordinatorRevisionRef.current;
       const changed = submitted.filter((flag) => {
+        if (COORDINATOR_FLAG_KEYS.includes(flag.key as never)) return false;
         const saved = savedFlags.find((candidate) => candidate.key === flag.key);
         return saved?.override_value !== flag.override_value;
       });
       let persisted = savedFlags;
+      let persistedLevel = savedCoordinatorLevel;
       for (const flag of changed) {
         const response = await updateRuntimeFlag(flag.key, flag.override_value);
         persisted = response.flags;
+        if (response.coordinator_level) {
+          persistedLevel = response.coordinator_level;
+        } else if (hasCoordinatorFlags(response.flags)) {
+          persistedLevel = deriveCoordinatorLevelState(response.flags);
+        }
+      }
+      if (coordinatorDirty) {
+        try {
+          const response = await updateCoordinatorLevel(submittedReset ? null : submittedLevel);
+          persisted = response.flags;
+          persistedLevel =
+            response.coordinator_level ??
+            (hasCoordinatorFlags(response.flags)
+              ? deriveCoordinatorLevelState(response.flags)
+              : persistedLevel);
+        } catch (err) {
+          await reload();
+          toast({
+            title: t("system:featureTogglesSaveFailed"),
+            description: errorMessage(err),
+            variant: "error",
+          });
+          throw err;
+        }
       }
       setSavedFlags(persisted);
       setFlags((current) => (current === submitted ? persisted : current));
+      setSavedCoordinatorLevel(persistedLevel);
+      setCoordinatorLevel(persistedLevel);
+      if (latestCoordinatorRevisionRef.current === submittedCoordinatorRevision) {
+        setDraftLevel(persistedLevel?.requested ?? "disabled");
+        setResetDraft(false);
+      }
       toast({ title: t("system:featureTogglesSaved"), variant: "success" });
     },
-    discard: () => setFlags(savedFlags),
+    discard: () => {
+      setFlags(savedFlags);
+      setCoordinatorLevel(savedCoordinatorLevel);
+      setDraftLevel(savedCoordinatorLevel?.requested ?? "disabled");
+      setResetDraft(false);
+    },
   });
 
-  return { flags, savedFlags, isLoadingFlags, isDirty, reload, setOverride };
+  return {
+    flags,
+    savedFlags,
+    coordinatorLevel,
+    savedCoordinatorLevel,
+    draftLevel,
+    resetDraft,
+    isLoadingFlags,
+    isDirty,
+    reload,
+    setOverride,
+    selectLevel,
+    resetCoordinator,
+  };
 }
 
 function BrowserDemoAction() {

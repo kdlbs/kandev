@@ -403,16 +403,19 @@ func startTaskBackgroundWorkers(ctx context.Context, taskSvc *taskservice.Servic
 // applies them to the config, returning false if resolution fails. It is a
 // no-op when no runtime-flag repository is configured.
 func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Repositories, log *logger.Logger) bool {
-	if repos.RuntimeFlags == nil {
-		return true
+	if repos.RuntimeFlags != nil {
+		svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
+		states, err := svc.ListStates(ctx)
+		if err != nil {
+			log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			return false
+		}
+		runtimeflags.ApplyStatesToConfig(cfg, states)
 	}
-	svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
-	states, err := svc.ListStates(ctx)
-	if err != nil {
-		log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
-		return false
-	}
-	runtimeflags.ApplyStatesToConfig(cfg, states)
+	// Resolve the four coordinator compatibility bits into one cumulative
+	// level before any service, route, tool, job, or feature boot data reads
+	// them. Mixed persisted bits never grant a higher level than their prefix.
+	runtimeflags.NormalizeCoordinatorFeatures(&cfg.Features)
 	return true
 }
 
@@ -1560,7 +1563,7 @@ func startGatewayAndServe(
 	var tierUsage *tierUsageSnapshot
 	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
 	// start reading DynamicProfileResolver concurrently.
-	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+	if cfg.Features.DynamicAgentRouting && services.DynamicProfileResolver != nil {
 		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
 		tierUsage = newTierUsageSnapshot(usageAdapter)
 		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
@@ -1939,7 +1942,6 @@ func constructOfficeServices(
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
-	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -2011,6 +2013,15 @@ func activateOfficeServices(
 	// this initializer returns, regardless of the feature flag.
 	if err := services.Office.RegisterEventSubscribers(eventBus); err != nil {
 		log.Error("Failed to register office event subscribers", zap.Error(err))
+		return false
+	}
+
+	// Settle deferred agent failures whose persisted session recorded its
+	// verdict before a backend restart. Pending-marker read errors fail startup
+	// so the next startup retries; claim and session read errors stay pending
+	// for bounded retry.
+	if err := services.Office.ReconcileAgentErrorSessionVerdicts(ctx); err != nil {
+		log.Error("Failed to reconcile Office agent-error session verdicts", zap.Error(err))
 		return false
 	}
 

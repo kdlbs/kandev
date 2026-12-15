@@ -36,7 +36,9 @@ routing owns its failover decision; this design only waits for its outcome.
   (`completeClaimedTaskRun`) between lifecycle completion events and park
   settlement, and one failure body (`failClaimedTaskRun`) between immediate and
   deferred failures.
-- `office/service/agent_error_session_verdict.go` holds the opt-in guard.
+- `office/service/agent_error_session_verdict.go` holds the always-on Office
+  verdict guard and startup reconciliation; it is subscribed only by Office
+  startup (not the disabled-Office global scheduler).
 - `office/service/retry.go` classifies launch failures for retry or escalation.
 - `orchestrator/handoff_inheritance.go` resolves the inherited environment.
 
@@ -58,8 +60,14 @@ routing owns its failover decision; this design only waits for its outcome.
   claimed run.
 - The guard reads `task_sessions.state` and `task_sessions.error_message`
   through `GetTaskSessionState`.
-- The flag is `FeaturesConfig.OfficeAgentErrorSessionVerdict`, registered in
-  `runtimeflags/registry.go` and set off in every profile.
+- The run-event log records `agent_error.deferred` when a failure is parked
+  and `agent_error.superseded` when it is discarded as a predecessor. Startup
+  reconciliation and late session-state events use this durable marker to
+  distinguish a genuine pending failure from unrelated terminal session
+  activity.
+- The retired `features.officeAgentErrorSessionVerdict` identity stays in the
+  runtime registry's appendix of retired identities; no config field or profile
+  value remains.
 - Office teardown and session launch/resume/stop serialize on the executor's
   per-session lock (`Executor.WithSessionOwnership`).
 
@@ -142,8 +150,8 @@ activity entry carrying the reason.
 
 ### Session verdict guard
 
-With the flag on, `handleAgentFailed` keeps its run event, working-state clear,
-and post-start fallback, then parks the failure keyed by session ID. A parked
+`handleAgentFailed` keeps its run event, working-state clear, and post-start
+fallback, then parks the failure keyed by session ID. A parked
 entry has one taker: the state handler, the bounded re-check timer, a later
 AgentCompleted for the same run, or the immediate path when the session already
 records a verdict. Only the event's own run identity may consume an entry: a
@@ -162,21 +170,50 @@ event cannot consume the pending failure.
 | `STARTING` recorded after the failure, clean `WAITING_FOR_INPUT`, `IDLE`, `COMPLETED` | superseded: discard |
 | `STARTING` recorded before the failure, or without a timestamp | ignore event: keep pending |
 | `CREATED`, `STARTING` or `RUNNING` read at failure time | pending: park |
+session read error at failure time | pending: park and retry |
+session missing at failure time | failure: apply `failClaimedTaskRun` |
+
+### Restart reconciliation
+
+The in-memory pending entry does not survive a restart. Office startup calls
+`ReconcileAgentErrorSessionVerdicts` after registering subscribers and before
+scheduling starts. It lists claimed runs, filters task-bound runs with a bound
+session, then scans each run's events and acts only when the latest deferred/
+superseded marker is `agent_error.deferred`. It verifies the current claimed
+owner via `GetClaimedRunByTaskAndSession` and reads the persisted session state.
+A terminal failure verdict settles through `failClaimedTaskRun` (conditional
+`MarkRunFailed` before dispatch); a successor or live state keeps the claim; a
+claim lookup read error or session read error parks the failure for bounded
+retry. A late terminal failure state event with no in-memory entry acts only
+when the current claimed run carries the durable deferred marker, and performs
+the same persisted-state and ownership check before acting. Duplicate events
+and the timeout race share `sync.Map.CompareAndDelete`, and the conditional
+claim transition makes the replacement dispatch at-most-once.
 
 ## Failure and recovery
 
-- A missing or unreadable session at failure time applies the failure at once.
+- A missing session at failure time applies the failure at once. A session
+  read error at failure time is not a verdict: the run stays claimed and the
+  failure is parked with a durable deferred marker for bounded retry.
 - The re-check (default two minutes) applies only a recorded failure verdict; a
-  still-live session keeps the run claimed for its current execution. A re-check
+  live session keeps the run claimed for its current execution. A re-check
   read error is not a verdict: the parked failure and its run identity stay in
   place and a new bounded re-check is scheduled, so neither a failure nor a
-  successor is inferred from an unreadable session.
-- A parked failure does not survive a restart; the run stays claimed until
-  stale-claim recovery requeues it.
+  successor is inferred from an unreadable session. A claimed-run lookup error
+  while consuming a parked failure also keeps the entry parked and reschedules.
+- Across restart, startup reconciliation settles a persisted terminal failure
+  only for a genuinely pending marked run, a successor keeps the claim, and a
+  claim or session read error stays pending for retry. A pending-marker read
+  error returns from reconciliation so startup fails and retries on the next
+  launch instead of abandoning the run. No duplicate dispatch occurs when
+  reconciliation runs again or a late duplicate event arrives.
 
 ## Persistence
 
-No schema change. Parked failures live in memory.
+No schema change. Parked failures live in memory while a process runs; the
+existing run-event log stores `agent_error.deferred` / `agent_error.superseded`
+markers so restart reconciliation and late session events can identify genuine
+pending failures before reading the persisted session and claimed run.
 
 ## Security
 

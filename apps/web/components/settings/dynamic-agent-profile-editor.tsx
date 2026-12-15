@@ -118,6 +118,55 @@ function DynamicProfileEditorHeader({
   );
 }
 
+function TierActivationNotice({
+  activation,
+  onActivate,
+}: {
+  activation: string;
+  onActivate: () => void;
+}) {
+  const { t } = useTranslation();
+  if (activation === "dormant") {
+    return (
+      <Alert data-testid="dynamic-profile-dormant-tiers-alert">
+        <IconInfoCircle className="h-4 w-4" />
+        <AlertTitle>{t("agents:dormantTiersTitle")}</AlertTitle>
+        <AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <span>{t("agents:dormantTiersDescription")}</span>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0 cursor-pointer"
+            onClick={onActivate}
+            data-testid="activate-saved-tiers"
+          >
+            {t("agents:activateSavedTiers")}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (activation !== "unknown") return null;
+  return (
+    <Alert data-testid="dynamic-profile-review-tiers-alert">
+      <IconAlertTriangle className="h-4 w-4" />
+      <AlertTitle>{t("agents:reviewSavedTiersTitle")}</AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <span>{t("agents:reviewSavedTiersDescription")}</span>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 shrink-0 cursor-pointer"
+          onClick={onActivate}
+          data-testid="review-saved-tiers"
+        >
+          {t("agents:reviewSavedTiersAction")}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function DynamicAgentProfileEditor({
   agent,
   profile,
@@ -146,11 +195,16 @@ export function DynamicAgentProfileEditor({
         onChange={state.updateName}
       />
       <DynamicRoutingPolicyHelp />
+      <TierActivationNotice
+        activation={state.tiersActivation}
+        onActivate={state.activateSavedTiers}
+      />
       <DynamicAgentCandidateList
         candidates={state.candidates}
         concreteProfiles={state.concreteProfiles}
         availableProfileOptions={state.availableProfileOptions}
         enabledLabel={state.enabledLabel}
+        tiersEditable={state.tiersEditable}
         addCandidate={state.addCandidate}
         moveCandidate={state.moveCandidate}
         removeCandidate={state.removeCandidate}

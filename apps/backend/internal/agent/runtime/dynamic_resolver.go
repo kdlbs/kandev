@@ -634,13 +634,15 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 			if loadErr != nil {
 				return ProfileExecution{}, loadErr
 			}
-			decision, selectErr := r.engine.SelectContextWithReason(
-				ctx, sessionID, profileConfig, expectedGeneration, "", dynamic.ReasonManualRetry,
-			)
-			if selectErr != nil {
-				return ProfileExecution{}, selectErr
+			if !profileConfig.LegacyFlat {
+				decision, selectErr := r.engine.SelectContextWithReason(
+					ctx, sessionID, profileConfig, expectedGeneration, "", dynamic.ReasonManualRetry,
+				)
+				if selectErr != nil {
+					return ProfileExecution{}, selectErr
+				}
+				return r.executionFromDecision(ctx, profileID, sessionID, decision)
 			}
-			return r.executionFromDecision(ctx, profileID, sessionID, decision)
 		}
 		decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)
 		if resumeErr == nil {
@@ -991,9 +993,14 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
 		profile.Candidates = append(profile.Candidates, candidate)
 	}
+	// Tiers execute only for an explicitly active profile that carries tier
+	// metadata. Dormant, unreviewed, and legacy profiles keep the flat traversal.
+	orderedTiers := config.TiersActivation == agentsettingsmodels.TiersActivationActive &&
+		dynamic.HasTierMetadata(profile.Candidates)
+	profile.LegacyFlat = !orderedTiers
 	// Only enabled candidates in a pace-ranked tier read usage, so order and
 	// round-robin tiers never make the usage refresher poll their candidates.
-	if r.candidateUsage != nil && r.engine.OrderedTiersEnabled() {
+	if r.candidateUsage != nil && orderedTiers && r.engine.OrderedTiersEnabled() {
 		if paceIDs := dynamic.PaceCandidateIDs(profile.Candidates); len(paceIDs) > 0 {
 			for index := range profile.Candidates {
 				candidate := &profile.Candidates[index]

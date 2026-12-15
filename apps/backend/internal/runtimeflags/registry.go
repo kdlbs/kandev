@@ -61,6 +61,8 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: retiredProviderInterruptionContinuationKey, envVar: retiredProviderInterruptionContinuationEnvVar},
 	{key: "features.dynamicCircuitBackoffEscalation", envVar: "KANDEV_FEATURES_DYNAMIC_CIRCUIT_BACKOFF_ESCALATION"},
 	{key: "features.lspBrowserContinuity", envVar: "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"},
+	{key: "features.dynamicProfileTiers", envVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS"},
+	{key: "features.officeAgentErrorSessionVerdict", envVar: "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT"},
 }
 
 var registrations = []runtimeFlagRegistration{
@@ -111,18 +113,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.WorkspaceCollaboration },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.WorkspaceCollaboration = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key: "features.dynamicProfileTiers", EnvVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS",
-			Kind: KindFeature, Label: "Dynamic profile tiers",
-			Description: "Enables adjacent order, round-robin, and usage-paced candidate tiers with durable no-revisit fallback chains.",
-			Stability:   StabilityExperimental, RiskLevel: RiskMedium,
-			RiskDescription: "Requires Dynamic agent routing. Changes candidate traversal when enabled. Round-robin uses committed task, native utility, and taskless Office selections for the same dynamic profile. Usage-paced tiers rank candidates using only the last observed provider usage snapshot and never fetch on the selection path.",
-			RestartRequired: true, Mutable: true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.DynamicProfileTiers },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.DynamicProfileTiers = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
@@ -322,23 +312,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.OpenCodePlugin },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.OpenCodePlugin = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:         "features.officeAgentErrorSessionVerdict",
-			EnvVar:      "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT",
-			Kind:        KindFeature,
-			Label:       "Office agent-error session verdict",
-			Description: "Waits for the failed session's verdict before failing an Office task run and queueing its on_agent_error replacement, so a successor launched in the same session keeps the work.",
-			Stability:   StabilityExperimental,
-			RiskLevel:   RiskMedium,
-			RiskDescription: "A deferred failure is applied only when the session records a failure, or after a bounded re-check. " +
-				"A failure parked when the backend restarts stays claimed until stale-claim recovery requeues it.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.OfficeAgentErrorSessionVerdict },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.OfficeAgentErrorSessionVerdict = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

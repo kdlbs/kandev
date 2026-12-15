@@ -126,3 +126,58 @@ describe("dynamic profile mid-turn failover setting", () => {
     expect(result.current.midTurnFailoverEnabled).toBe(false);
   });
 });
+
+describe("dormant saved tiers activation", () => {
+  const candidate = {
+    position: 0,
+    executionProfileId: "candidate-1",
+    enabled: true,
+    policies: {
+      version: 1,
+      transient: {
+        retry: { enabled: false, maxRetries: 0, initialIntervalSeconds: 0 },
+        waitForReset: { enabled: false, maxWaitSeconds: 0 },
+        onExhausted: "skip" as const,
+      },
+      hard: {
+        retry: { enabled: false, maxRetries: 0, initialIntervalSeconds: 0 },
+        waitForReset: { enabled: false, maxWaitSeconds: 0 },
+        onExhausted: "skip" as const,
+      },
+      unclassified: { enabled: false, consecutiveFailureThreshold: 0 },
+      selection: { tier: { mode: "order", on_failure: "same_tier_next" } },
+    },
+  };
+
+  it("stages explicit activation and includes activate_tiers on save", () => {
+    const profile = normalizeAgentProfile({
+      id: "dynamic-profile",
+      agent_id: "dynamic",
+      name: "Dynamic",
+      kind: "dynamic",
+      dynamic: {
+        version: 1,
+        tiers_activation: "dormant",
+        candidates: [candidate],
+      },
+    });
+    const { result } = renderHook(() => useDynamicAgentProfileEditorDraft({ profile }), {
+      wrapper: StateProvider,
+    });
+    expect(result.current.tiersActivation).toBe("dormant");
+    expect(result.current.tiersEditable).toBe(false);
+    act(() => result.current.activateSavedTiers());
+    expect(result.current.tiersActivation).toBe("active");
+    expect(result.current.activateTiers).toBe(true);
+    expect(result.current.tiersEditable).toBe(true);
+    const payload = editorState.dynamicProfilePayload(
+      "Dynamic",
+      true,
+      1,
+      result.current.candidates,
+      false,
+      result.current.activateTiers,
+    );
+    expect(payload.dynamic.activate_tiers).toBe(true);
+  });
+});
