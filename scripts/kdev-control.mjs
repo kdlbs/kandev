@@ -508,6 +508,14 @@ export function summarize(report, files, storage) {
             attempt: index + 1,
             status: result.status,
             durationMs: result.duration,
+            missing: [
+              ...(!artifacts.some((file) => file.endsWith(".png"))
+                ? ["screenshot"]
+                : []),
+              ...(!artifacts.some((file) => file.endsWith(".webm"))
+                ? ["video"]
+                : []),
+            ],
             media: artifacts.map((name) => ({
               name,
               sha256: createHash("sha256")
@@ -551,7 +559,10 @@ export function summarize(report, files, storage) {
     !missing.length &&
     !report.errors?.length &&
     attempts.every(
-      (a) => a.statuses.length === 1 && a.statuses[0] === "passed",
+      (a) =>
+        a.statuses.length === 1 &&
+        a.statuses[0] === "passed" &&
+        (!storage || a.evidence.every((e) => !e.missing.length)),
     );
   return {
     ok,
@@ -657,6 +668,7 @@ function smoke(reuseBuild = false) {
           " " +
           e.durationMs +
           " ms " +
+          (e.missing.length ? "Missing " + e.missing.join(", ") + " " : "") +
           (e.artifacts.map((path) => "[Capture](" + path + ")").join(" ") ||
             "media unavailable"),
       ),
@@ -755,7 +767,13 @@ async function verification(args) {
         summary,
         media,
         mediaVerified:
-          media.length > 0 && media.every((m) => m.state === "available"),
+          media.length > 0 &&
+          media.every((m) => m.state === "available") &&
+          summary.projects.every((p) =>
+            p.attempts.every((a) =>
+              a.evidence.every((e) => e.missing?.length === 0),
+            ),
+          ),
       };
     }
     case "map":

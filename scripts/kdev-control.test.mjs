@@ -87,6 +87,8 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
   const [failure] = result.attempts[0].failures;
   assert.match(failure.reason, /toBeVisible/);
   rmSync(captures, { recursive: true });
+  assert.deepEqual(result.attempts[0].evidence[0].missing, ["video"]);
+  assert.deepEqual(result.attempts[0].evidence[1].missing, ["screenshot"]);
   const media = result.attempts[0].evidence[1].media;
   assert.equal(media.length, 1);
   assert.match(media[0].sha256, /^[a-f0-9]{64}$/);

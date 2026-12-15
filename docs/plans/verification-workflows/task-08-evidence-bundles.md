@@ -65,4 +65,4 @@ Sequential by default.
 
 ## Results
 
-The synthetic report test preserved a failed attempt and success media with digests after cleanup and withheld private error detail. Performance fixtures distinguish mismatches and slowdowns. Local Chromium compared two equal capture regions. Automated results leave both UX judgments unverified for review.
+The first maintenance sweep retained screenshots but revealed that the custom context bypassed default Playwright video capture. The fixture now attaches recordings explicitly, and the runner checks for both formats. The synthetic report test preserved a failed attempt and success media with digests after cleanup and withheld private error detail. Performance fixtures distinguish mismatches and slowdowns. Local Chromium compared two equal capture regions. Automated results leave both UX judgments unverified for review.

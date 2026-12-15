@@ -67,7 +67,7 @@ The runtime and control smoke fixtures in orders 03 and 04 exercise their two cr
 
 ## Verification results
 
-The implementation extends the merged pilot at 7ff5c09b487c. Linux setup, controls, two-instance reset, interrupted startup, dependency validation, inventory, repair limits and comparison fixtures passed. Native Windows and macOS verification is outstanding. Order 03 remains open and dependent orders carry their observations without claiming package closure. No production code, provider configuration or schedule changed.
+The implementation extends the merged pilot at 7ff5c09b487c. Linux setup, controls, two-instance reset, interrupted startup, dependency validation, inventory, repair limits and comparison fixtures passed. The managed smoke run on the production build passed five desktop and four phone cases. Native Windows and macOS verification is outstanding. Order 03 remains open and dependent orders carry their observations without claiming package closure. No production code, provider configuration or schedule changed.
 
 ## Risks
 
