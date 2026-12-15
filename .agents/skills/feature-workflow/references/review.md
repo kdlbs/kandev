@@ -40,8 +40,9 @@ cite the supporting observation. Missing required proof blocks approval.
 
 - **Correctness** — report the primary outcome and independent probe.
 - **Acceptance coverage** — map each criterion to observed behavior.
-- **Regression protection** — check the failing and passing case or exemption.
-  If test-first evidence is missing, disclose the gap and independently
+- **Regression protection** — for a documented TDD exemption, assess the
+  replacement checks. Otherwise check the failing and passing case. If
+  test-first evidence is missing, disclose the gap and independently
   demonstrate the regression test catches the defect in isolation.
 - **Evidence** — match the tested inputs, open the proof and check freshness.
 
