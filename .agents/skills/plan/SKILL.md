@@ -320,6 +320,12 @@ reviewer judgments separate from the implementer's Results.
 
 ### 5. End the design turn
 
+For a requested feature package run the [planning check](../feature-workflow/references/analysis.md).
+List each required layout and state as a distinct surface key, for example
+`phone/overlay` and `phone/resized`. Include a fenced bash or sh command in
+Verification. Declare deleted base files under optional `deleted` beside
+`inputs`. Keep future files in `inputs`.
+
 Leave the full design package, including requirements, system designs, ADRs,
 plan, and work orders, unstaged and uncommitted so the user can review its diff
 in the workspace. Do not stage or commit these files unless the user explicitly

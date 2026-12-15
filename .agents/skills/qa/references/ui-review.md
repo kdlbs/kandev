@@ -6,6 +6,13 @@ with no visible effect, explain why the review does not apply.
 
 ## Walk the flow
 
+Record each required layout and state separately. Inspect the capture
+and check focus, hit testing, clipping and obstruction. For a keyboard
+overlay measure the control bottom and the unobscured boundary in the
+same CSS pixel coordinates. Test while the keyboard state is active.
+A resized viewport passing cannot clear a failed overlay. Label simulated
+and physical environments accurately. Block any required untested state.
+
 1. Name the user goal and start where someone would discover the feature.
    Before acting, identify the apparent primary action and expected result.
    Follow the shortest discoverable path. Count avoidable choices, repeated

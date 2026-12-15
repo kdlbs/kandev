@@ -1,0 +1,7 @@
+python3 scripts/plan.test.py HandoffTest
+Before implementation all three new cases failed because the CLI rejected handoff.
+python3 scripts/plan.test.py -v
+16 passed including test_planning_handoff, test_implementation_handoff and test_rename_requires_declared_deletion.
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase plan --json
+Returned ready with only 01-package-checks eligible. Checked the discussion boundary in AGENTS.md.
+Harness tests and lint passed.

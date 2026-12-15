@@ -6,9 +6,93 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from handoff_fixture import HandoffFixture
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = Path("docs/plans/example")
+
+
+class HandoffTest(HandoffFixture):
+    def test_planning_handoff(self):
+        self.config["inputs"].append("future.py")
+        self.package()
+        self.assertEqual(self.handoff("plan")["action"], "ready")
+        original = self.order.read_text()
+        for token in ("specification_version: 1", "python3 source.py", "AC-TEST-001.1",
+                      "system-design/pilot.md", "status: pending", "---"):
+            with self.subTest(token=token):
+                self.order.write_text(original.replace(token, "", 1))
+                self.handoff("plan", ok=False)
+        self.package()
+        self.order.write_text(self.order.read_text().replace("status: pending", "status: cancelled"))
+        self.handoff("plan", ok=False)
+        self.package()
+        self.manifest.unlink()
+        self.handoff("plan", ok=False)
+
+    def test_implementation_handoff(self):
+        self.handoff(ok=False)
+        self.package(done=True)
+        self.assertEqual(self.handoff()["action"], "complete")
+        helper = self.root / "helper file.py"
+        helper.write_text("check")
+        for step in ((), ("add", "."), ("commit", "-qm", "candidate")):
+            if step:
+                self.git(*step)
+            self.assertIn(helper.name, str(self.handoff(ok=False)))
+        self.config["inputs"].append(helper.name)
+        self.package(done=True)
+        self.handoff()
+        helper.write_text("staged only")
+        self.git("add", helper.name)
+        helper.write_text("check")
+        self.assertIn("partial staging", str(self.handoff(ok=False)))
+        self.git("add", helper.name)
+        helper.write_text("changed")
+        self.assertIn("stale", str(self.handoff(ok=False)))
+        self.package(done=True)
+        self.order.write_text(self.order.read_text().replace("status: done", "status: completed"))
+        self.handoff(ok=False)
+        self.base = "missing-ref"
+        self.package(done=True)
+        self.handoff(ok=False)
+
+    def test_rename_requires_declared_deletion(self):
+        self.source.rename(self.root / "new.py")
+        self.config["inputs"] = ["new.py"]
+        self.package(done=True)
+        self.assertIn("source.py", str(self.handoff(ok=False)))
+        self.config["deleted"] = ["source.py"]
+        self.package(done=True)
+        self.handoff()
+        self.source.write_text("restored")
+        self.handoff(ok=False)
+
+    def test_retained_failure(self):
+        self.package(done=True)
+        first = self.proof.with_name("first.txt")
+        first.write_text("failed first run")
+        path = first.relative_to(self.root).as_posix()
+        text = self.order.read_text()
+        original = text.split("```json\n")[-1].split("\n")[0]
+        retry = json.loads(original)[0]
+        failed = dict(retry, verdict="fail", evidence=[path], observed="still open",
+                      sha256={path: hashlib.sha256(first.read_bytes()).hexdigest()})
+        retry.update(attempt=2, resolution="fixed dismissal")
+        self.order.write_text(text.replace(original, json.dumps([failed, retry])))
+        self.assertIn(failed["sha256"][path], self.handoff()["implementation_hashes"])
+        first.with_name("unrelated.txt").write_text("unrelated")
+        self.assertIn("unrelated.txt", str(self.handoff(ok=False)))
+
+    @unittest.skipIf(sys.platform == "win32", "requires POSIX mode bits")
+    def test_executable_bit_invalidates_evidence(self):
+        self.source.chmod(0o755)
+        self.package(done=True)
+        before = self.handoff()
+        self.source.chmod(0o644)
+        self.assertIn("stale", str(self.handoff(ok=False)))
+        self.package(done=True)
+        self.assertNotEqual(before["identity"], self.handoff()["identity"])
 
 
 class PlanTest(unittest.TestCase):

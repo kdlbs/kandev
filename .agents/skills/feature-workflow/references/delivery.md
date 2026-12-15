@@ -7,7 +7,10 @@ Compare the [handoff](evidence-handoff.md) and reviewer verdict with the
 changes being published. If review is required, pause on missing approval,
 unresolved blockers or changed behavior pending a fresh verdict. Check
 the [individual judgments](review.md#verdict-and-correction-loop) and
-independent probe before accepting an overall pass.
+independent probe before accepting an overall pass. For a versioned
+package with assigned review, rerun the [review check](review-report.md)
+on the delivery checkout before publication. Return changed inputs or
+missing proof to the reviewer.
 
 1. Confirm publishing authorization. Follow [commit](../../commit/SKILL.md),
    [push](../../push/SKILL.md) and [PR](../../pr/SKILL.md). Preserve any
