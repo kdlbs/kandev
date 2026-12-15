@@ -68,6 +68,8 @@ and `NewCloudClient` with synthetic tokens.
 | `.4` | `TestCloudClient_ScopedAPIToken_CloudIDResolutionFailure` | 500, invalid JSON, and empty cloudId fail with diagnostic and zero gateway calls; later retry succeeds |
 | `.2` | `TestCloudClient_ClassicAPIToken_DoesNotResolveCloudID` | Classic token uses site URL and never requests tenant-info |
 | `.3` | `TestCloudClient_APIToken_TrimsSecretWhitespace` | Classic token with surrounding whitespace uses trimmed Basic auth |
+| `.1`, `.4` | `TestCloudClient_ScopedAPIToken_WaiterHonorsContext` | Canceled waiter returns promptly while the leader lookup is in flight; leader completion caches the base |
+| `.1` | `TestCloudClient_ScopedAPIToken_WaiterSharesResolution` | Concurrent caller shares one successful lookup |
 
 ## E2E boundary and documentation impact
 

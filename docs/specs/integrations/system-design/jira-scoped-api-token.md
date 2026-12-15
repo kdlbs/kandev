@@ -44,8 +44,12 @@ The first scoped request performs an unauthenticated
 `Accept: application/json`, and the Kandev user agent. No `Authorization` or
 cookie header is sent. A 2xx JSON body must contain a non-empty `cloudId`;
 otherwise the request fails with a diagnostic naming the site URL and the
-cause. The resolved gateway base is cached under `scopedMu`; holding the lock
-during the first resolution coalesces concurrent first requests.
+cause. The resolved gateway base is cached under `scopedMu`. Concurrent first
+requests share one in-flight resolution through a done channel: the leader
+performs the lookup while waiters select on that channel and their own context,
+so a canceled waiter returns its context error promptly. When the leader
+succeeds, waiters observe the cached gateway base without a second lookup; when
+the leader fails, the next caller retries resolution.
 
 ## Failure and security
 

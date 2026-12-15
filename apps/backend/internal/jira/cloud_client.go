@@ -60,9 +60,11 @@ type CloudClient struct {
 	// gatewayBaseURL is the Atlassian API gateway origin. Defaults to
 	// atlassianAPIGateway; tests override it with a local httptest server.
 	gatewayBaseURL string
-	// scopedMu guards scopedBaseURL, the cached gateway base for this client.
-	scopedMu      sync.Mutex
-	scopedBaseURL string
+	// scopedMu guards scopedBaseURL and scopedInflight, the cached gateway
+	// base and any in-progress cloud ID resolution.
+	scopedMu       sync.Mutex
+	scopedBaseURL  string
+	scopedInflight chan struct{}
 	// refresher enables on-demand token refresh for OAuth. When non-nil and a
 	// request gets 401, the client refreshes the access token and retries once.
 	refresher TokenRefresher
@@ -149,11 +151,44 @@ func (c *CloudClient) requestBaseURL(ctx context.Context) (string, error) {
 	if !c.scoped {
 		return c.siteURL, nil
 	}
-	c.scopedMu.Lock()
-	defer c.scopedMu.Unlock()
-	if c.scopedBaseURL != "" {
-		return c.scopedBaseURL, nil
+	for {
+		c.scopedMu.Lock()
+		if c.scopedBaseURL != "" {
+			base := c.scopedBaseURL
+			c.scopedMu.Unlock()
+			return base, nil
+		}
+		if done := c.scopedInflight; done != nil {
+			c.scopedMu.Unlock()
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-done:
+				continue
+			}
+		}
+		done := make(chan struct{})
+		c.scopedInflight = done
+		c.scopedMu.Unlock()
+
+		base, err := c.resolveScopedBaseURL(ctx)
+
+		c.scopedMu.Lock()
+		if err == nil {
+			c.scopedBaseURL = base
+		}
+		c.scopedInflight = nil
+		close(done)
+		c.scopedMu.Unlock()
+
+		if err != nil {
+			return "", err
+		}
+		return base, nil
 	}
+}
+
+func (c *CloudClient) resolveScopedBaseURL(ctx context.Context) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.siteURL+tenantInfoPath, nil)
 	if err != nil {
 		return "", err
@@ -185,8 +220,7 @@ func (c *CloudClient) requestBaseURL(ctx context.Context) (string, error) {
 	if strings.TrimSpace(tenant.CloudID) == "" {
 		return "", fmt.Errorf("resolve Jira cloud id for %s: response is missing cloudId", c.siteURL)
 	}
-	c.scopedBaseURL = c.gatewayBaseURL + "/ex/jira/" + url.PathEscape(tenant.CloudID)
-	return c.scopedBaseURL, nil
+	return c.gatewayBaseURL + "/ex/jira/" + url.PathEscape(tenant.CloudID), nil
 }
 
 func (c *CloudClient) authorize(req *http.Request) {

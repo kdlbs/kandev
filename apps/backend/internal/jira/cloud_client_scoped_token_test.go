@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const testCloudID = "11111111-2222-3333-4444-555555555555"
@@ -212,6 +214,172 @@ func TestCloudClient_ScopedAPIToken_CloudIDResolutionFailure(t *testing.T) {
 				t.Errorf("gateway calls = %d, want 1 after successful retry", gatewayCalls.Load())
 			}
 		})
+	}
+}
+
+func TestCloudClient_ScopedAPIToken_WaiterHonorsContext(t *testing.T) {
+	email := "svc-bot@serviceaccount.atlassian.com"
+	token := "ATSTT3xFtestscopedtoken"
+	gwPrefix := "/ex/jira/" + testCloudID
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enteredOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	var tenantHits atomic.Int32
+
+	site := newTestHTTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_edge/tenant_info" {
+			t.Errorf("unexpected site path: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		tenantHits.Add(1)
+		enteredOnce.Do(func() { close(entered) })
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"cloudId":"` + testCloudID + `"}`))
+	})
+	gateway := newTestHTTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != gwPrefix+"/rest/api/3/myself" {
+			t.Errorf("unexpected gateway path: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"accountId":"acct-1","displayName":"Bot","emailAddress":"` + email + `"}`))
+	})
+
+	c := scopedClientTo(site.URL, gateway.URL, email, token)
+	leaderDone := make(chan struct {
+		res *TestConnectionResult
+		err error
+	}, 1)
+	go func() {
+		res, err := c.TestAuth(context.Background())
+		leaderDone <- struct {
+			res *TestConnectionResult
+			err error
+		}{res, err}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leader did not start tenant_info lookup")
+	}
+
+	waitCtx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	res, err := c.TestAuth(waitCtx)
+	if err != nil {
+		t.Fatalf("waiter test auth returned error: %v", err)
+	}
+	if res.OK {
+		t.Fatalf("waiter expected canceled result, got %+v", res)
+	}
+	if !strings.Contains(strings.ToLower(res.Error), "deadline exceeded") {
+		t.Errorf("waiter error = %q, want context deadline exceeded", res.Error)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("waiter blocked for %s, want prompt return on context end", elapsed)
+	}
+
+	unblock()
+	select {
+	case out := <-leaderDone:
+		if out.err != nil {
+			t.Fatalf("leader test auth: %v", out.err)
+		}
+		if !out.res.OK {
+			t.Fatalf("leader expected OK=true, got %+v", out.res)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("leader did not finish after release")
+	}
+
+	res, err = c.TestAuth(context.Background())
+	if err != nil {
+		t.Fatalf("cached test auth: %v", err)
+	}
+	if !res.OK {
+		t.Fatalf("cached expected OK=true, got %+v", res)
+	}
+	if got := tenantHits.Load(); got != 1 {
+		t.Errorf("tenant_info hits = %d, want 1", got)
+	}
+}
+
+func TestCloudClient_ScopedAPIToken_WaiterSharesResolution(t *testing.T) {
+	email := "svc-bot@serviceaccount.atlassian.com"
+	token := "ATSTT3xFtestscopedtoken"
+	gwPrefix := "/ex/jira/" + testCloudID
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enteredOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	var tenantHits atomic.Int32
+
+	site := newTestHTTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_edge/tenant_info" {
+			t.Errorf("unexpected site path: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		tenantHits.Add(1)
+		enteredOnce.Do(func() { close(entered) })
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"cloudId":"` + testCloudID + `"}`))
+	})
+	gateway := newTestHTTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != gwPrefix+"/rest/api/3/myself" {
+			t.Errorf("unexpected gateway path: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"accountId":"acct-1","displayName":"Bot","emailAddress":"` + email + `"}`))
+	})
+
+	c := scopedClientTo(site.URL, gateway.URL, email, token)
+	results := make(chan struct {
+		res *TestConnectionResult
+		err error
+	}, 2)
+	call := func() {
+		res, err := c.TestAuth(context.Background())
+		results <- struct {
+			res *TestConnectionResult
+			err error
+		}{res, err}
+	}
+	go call()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leader did not start tenant_info lookup")
+	}
+	go call()
+	time.Sleep(20 * time.Millisecond)
+	unblock()
+
+	for i := range 2 {
+		select {
+		case out := <-results:
+			if out.err != nil {
+				t.Fatalf("call %d test auth: %v", i, out.err)
+			}
+			if !out.res.OK {
+				t.Fatalf("call %d expected OK=true, got %+v", i, out.res)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("call %d did not complete", i)
+		}
+	}
+	if got := tenantHits.Load(); got != 1 {
+		t.Errorf("tenant_info hits = %d, want 1", got)
 	}
 }
 

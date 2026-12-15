@@ -76,10 +76,11 @@ git diff --check
 ## Results
 
 Implemented scoped token detection, unauthenticated cloud ID resolution with
-caching and error retry, gateway routing in `CloudClient.doOnce`, secret
-whitespace trimming, and new same-package HTTP tests. Verification completed
-with Go 1.26.0 (`GOTOOLCHAIN=go1.26.0`): `go test -race -trimpath -tags fts5
--count=1 -timeout 5m ./internal/jira` passed, `go vet ./internal/jira` passed,
-and `bash scripts/lint-go-changed` reported 0 issues. Specification lint, docs
-catalog validation, plan validation, harness lint, public docs validation, and
-`git diff --check` all passed.
+caching, error retry, and context-aware in-flight sharing, gateway routing in
+`CloudClient.doOnce`, secret whitespace trimming, and new same-package HTTP
+tests including waiter cancellation and shared-lookup concurrency cases.
+Verification completed with Go 1.26.0 (`GOTOOLCHAIN=go1.26.0`): `go test -race
+-trimpath -tags fts5 -count=1 -timeout 5m ./internal/jira` passed, `go vet
+./internal/jira` passed, and `bash scripts/lint-go-changed` reported 0 issues.
+Specification lint, docs catalog validation, plan validation, harness lint,
+public docs validation, and `git diff --check` all passed.
