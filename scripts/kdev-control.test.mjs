@@ -21,6 +21,8 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
   mkdirSync(captures);
   const shot = join(captures, "failed.png");
   writeFileSync(shot, "fixture");
+  const video = join(captures, "passed.webm");
+  writeFileSync(video, "synthetic");
   const report = {
     suites: [
       {
@@ -53,7 +55,16 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
                           },
                         ],
                       },
-                      { status: "passed", attachments: ["secret"] },
+                      {
+                        status: "passed",
+                        attachments: [
+                          {
+                            name: "video",
+                            contentType: "video/webm",
+                            path: video,
+                          },
+                        ],
+                      },
                     ],
                   },
                 ],
@@ -76,6 +87,10 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
   const [failure] = result.attempts[0].failures;
   assert.match(failure.reason, /toBeVisible/);
   rmSync(captures, { recursive: true });
+  const media = result.attempts[0].evidence[1].media;
+  assert.equal(media.length, 1);
+  assert.match(media[0].sha256, /^[a-f0-9]{64}$/);
+  assert.equal(readFileSync(join(output, media[0].name), "utf8"), "synthetic");
   assert.equal(failure.artifacts.length, 1);
   assert.equal(
     readFileSync(join(output, failure.artifacts[0]), "utf8"),
@@ -180,4 +195,57 @@ test("readiness requires a workspace and usable mock provider", () => {
   assert.equal(ready([], [agent]), false);
   assert.equal(ready([{ id: "w" }], []), false);
   assert.equal(ready([{ id: "w" }], [agent]), true);
+});
+
+test("capabilities and invalid instance names require no running app", () => {
+  const cli = import.meta.dirname + "/kdev-control.mjs";
+  const run = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  assert.equal(
+    JSON.parse(run("doctor", "--capabilities", "--json").stdout).platform,
+    process.platform,
+  );
+  assert.match(run("stop", "--instance", "../other").stderr, /instance name/);
+});
+
+test("selection requires review for unknown impact and includes adjacent recovery", async () => {
+  const { select, decision, compare, reconcile } =
+    await import("./kdev-verification.mjs");
+  const result = select(["apps/web/components/chat/input.tsx", "unknown"]);
+  assert.deepEqual(result.review, ["unknown"]);
+  assert.ok(result.selected.includes("recovery"));
+  assert.equal(decision(["timeout", "timeout"], true), "pause");
+  assert.equal(decision(["timeout"], false), "pause");
+  assert.equal(decision(["timeout"], true), "repair");
+  assert.equal(compare({ before: [1], after: [2] }).status, "unverified");
+  const samples = {
+    before: [9, 10, 11],
+    after: [15, 14, 13],
+    baseline: "cold",
+    current: "cold",
+    limit: 1,
+  };
+  assert.equal(compare(samples).status, "fail");
+  assert.equal(compare({ ...samples, current: "warm" }).status, "unverified");
+  assert.deepEqual(reconcile(["route:a", "route:a", "panel:b"], ["route:c"]), {
+    duplicates: ["route:a"],
+    missing: ["panel:b", "route:a"],
+    stale: ["route:c"],
+  });
+});
+
+test("maintenance skips a live lease and keeps the last successful cursor", async (t) => {
+  const { maintain } = await import("./kdev-verification.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "maintain-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "lease"), String(process.pid));
+  writeFileSync(join(dir, "cursor"), "previous");
+  assert.match(maintain(dir, true, () => assert.fail()).blocked, /running/);
+  rmSync(join(dir, "lease"));
+  const run = maintain(dir, true, () => ({
+    ok: false,
+    projects: [{ blocked: "unavailable" }],
+  }));
+  assert.ok(run.gaps.includes("fixture unavailable"));
+  assert.equal(readFileSync(join(dir, "cursor"), "utf8"), "previous");
 });

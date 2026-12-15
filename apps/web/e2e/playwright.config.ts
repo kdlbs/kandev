@@ -36,8 +36,8 @@ export default defineConfig({
 
   use: {
     trace: "on-first-retry",
-    screenshot: "only-on-failure",
-    video: "on-first-retry",
+    screenshot: process.env.KDEV_PILOT_MEDIA === "1" ? "on" : "only-on-failure",
+    video: process.env.KDEV_PILOT_MEDIA === "1" ? "on" : "on-first-retry",
   },
 
   projects: [

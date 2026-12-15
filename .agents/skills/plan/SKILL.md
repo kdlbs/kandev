@@ -164,6 +164,7 @@ Use this structure:
 ````markdown
 ---
 id: "01-<slug>"
+specification_version: 1
 title: "<Title>"
 status: pending
 wave: 1
@@ -201,6 +202,17 @@ State the implementation outcome in two or three sentences.
 For a UI work order, include its relevant view or excerpt from the plan with
 the same view label, a link to the full preview, and applicable AC references.
 Omit for work orders without rendered UI changes.
+
+## Scenarios
+
+Replace this example with one entry per mandatory scenario. List all relevant
+repo-relative source and test files in inputs, including untracked files once
+created. Exclude reports and progress notes. Use an empty surfaces array only
+when nothing visible changes. Keep each block under 64 KiB.
+
+```json
+{"version":1,"inputs":["scripts/plan.py"],"scenarios":[{"id":"reload","ac":["AC-<SYSTEM>-<CAPABILITY>-001.1"],"owner":"01-<slug>","setup":"seed one task","action":"reload","expected":"one card","check":"managed Playwright","surfaces":["desktop","phone"]}]}
+```
 
 ## Verification
 

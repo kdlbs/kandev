@@ -29,7 +29,7 @@ function Quote-PowerShellLiteral {
 }
 
 function Start-TestLauncher {
-  param([string]$Extra = '', [int]$Timeout = 4, [switch]$Build, [int]$BuildExit = 0, [switch]$StaleFirst)
+  param([string]$Extra = '', [int]$Timeout = 4, [switch]$Build, [int]$BuildExit = 0, [switch]$StaleFirst, [switch]$Control)
   $command = '$ErrorActionPreference = ''Stop''; $ProgressPreference = ''SilentlyContinue''; '
   if ($StaleFirst) {
     # Keep the actual OS rows, ordered so the unrelated listener is first.
@@ -59,6 +59,11 @@ function Get-NetTCPConnection {
   $start.EnvironmentVariables['DOCKER_HOST'] = 'must-not-inherit'
   $start.EnvironmentVariables['VITE_SECRET_FOR_TEST'] = 'must-not-inherit'
   $start.EnvironmentVariables['KANDEV_FIXTURE_BUILD_EXIT'] = [string]$BuildExit
+  if ($Control) {
+    $start.EnvironmentVariables['KDEV_CONTROL_DIR'] = $script:testRoot
+    $start.EnvironmentVariables['KDEV_CONTROL_OWNER'] = 'fixture-owner'
+    $start.EnvironmentVariables['KDEV_CONTROL_FLAG'] = 'KANDEV_FEATURES_OFFICE=false'
+  }
   $process = [Diagnostics.Process]::Start($start)
   return [pscustomobject]@{
     Process = $process
@@ -305,9 +310,14 @@ try {
 
   foreach ($role in @('backend', 'web')) {
     Invoke-LaunchCase "$role start-time mismatch refuses teardown; matching identity stops it" {
-      $run = Start-TestLauncher -Extra '-Web'
+      $run = Start-TestLauncher -Extra '-Web' -Control
       $exitCode = @(Complete-TestLauncher $run)[-1]
       Assert-Launch ($exitCode -eq 0) 'Identity guard positive control must launch.'
+      $instance = Get-Content -LiteralPath (Join-Path $script:testRoot 'instance') -Encoding UTF8
+      Assert-Launch ($instance[0] -eq $script:homeDir) 'Control must record the isolated home.'
+      Assert-Launch ($instance[1] -eq $script:backendPort -and $instance[2] -eq $script:webPort) 'Control ports must match.'
+      Assert-Launch ($instance[3] -eq $script:pidfile) 'Control must use the guarded teardown file.'
+      Assert-Launch ((Get-Content -LiteralPath (Join-Path $script:homeDir '.control-owner')) -eq 'fixture-owner') 'Missing control owner.'
       $startedFile = $script:pidfile -replace '\.pid$', $(if ($role -eq 'web') { '.web.started' } else { '.backend.started' })
       $recorded = Get-Content -LiteralPath $startedFile -Raw
       Set-Content -LiteralPath $startedFile -Value '0' -Encoding ASCII

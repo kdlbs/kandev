@@ -133,3 +133,35 @@ Treat the OpenCode App as trusted semantic evidence only when `trusted_producer=
   implementation request; the user controls any model switch between turns.
 - Do not replace durable requirements, system designs, plans, work orders,
   tests, or verification with chat-only summaries.
+
+## Continue an authorized package
+
+After the design handoff and explicit implementation request, intersect
+`eligible` from `next --json` with the requested scope. For a subset repeat `--only ID` for each authorized
+order. Check action and next before continuing. Prefer resuming your
+own interrupted order, then use plan order. Check that an active order is
+yours. Never start a second session or delegate based on eligibility.
+Compare the checkpoint with the checkout and recheck changed inputs.
+If a prerequisite, review, permission or retry limit blocks one order,
+preserve the reason and continue independent authorized work where safe.
+
+For version 1 orders keep one fenced JSON array under Results. Copy the
+current digest from next after confirming the declared inputs cover the
+entire affected diff. Use the actual revision. Append attempts in order
+starting at 1 per scenario. Include a resolution after a failed attempt.
+For every declared viewport inspect actual captures and use the
+[UI guide](../qa/references/ui-review.md). Record the same fields as this
+example for each viewport. Omit review only for nonvisual scenarios.
+
+```json
+[{"id":"reload","attempt":1,"revision":"abc1234","digest":"<current digest>","observed":"One persisted card after refresh","evidence":["run/summary.json"],"verdict":"pass","review":{"desktop":{"capture":"run/board.png","simplicity_verdict":"pass","simplicity":"Reload keeps the board selection without extra steps","visual_verdict":"pass","visual":"The title remains clear without clipping"}}}]
+```
+
+Before pausing put one fenced JSON object under Resume with nonempty text
+fields `progress`, `files`, `evidence`, `remaining`, `next` and set
+`pause_reason` in frontmatter. On resume recheck evidence and authority.
+Treat missing, expired or unreviewed captures and uncertain impact as gaps.
+Only mark version 1 done when can_finish is true and the actual evidence
+supports each claim. Update the checklist together with status, validate
+again and recompute next. Stop when scope is complete or no safe authorized
+work remains. Report the first blocker, evidence and next action.

@@ -493,6 +493,10 @@ $backendOverrides = [ordered]@{
   'KANDEV_MOCK_LINEAR'            = 'true'
   'KANDEV_LOG_LEVEL'              = $(if ($env:KANDEV_LOG_LEVEL) { $env:KANDEV_LOG_LEVEL } else { 'info' })
 }
+if ($env:KDEV_CONTROL_FLAG -match '^KANDEV_FEATURES_[A-Z0-9_]+=(true|false)$') {
+  $key, $value = $env:KDEV_CONTROL_FLAG.Split('=')
+  $backendOverrides[$key] = $value
+}
 $BackendEnvironment = New-KandevIsolatedChildEnvironment -BinaryDirectory $BinDir `
   -IsolatedHome $IsolatedHome -Overrides $backendOverrides
 $OwnedMetadata = New-Object 'System.Collections.Generic.List[string]'
@@ -567,6 +571,11 @@ try {
     if (-not $webStarted) {
       Write-Host "dev-isolated: WARNING - web did not become ready within ${Timeout}s (backend is fine; see $WebErrLog)." -ForegroundColor Yellow
     }
+  }
+  if ($env:KDEV_CONTROL_DIR) {
+    $encoding = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $IsolatedHome '.control-owner'), $env:KDEV_CONTROL_OWNER, $encoding)
+    [IO.File]::WriteAllLines((Join-Path $env:KDEV_CONTROL_DIR 'instance'), [string[]]@($IsolatedHome,$EffectiveBackendPort,$EffectiveWebPort,$Pidfile,$RunDir), $encoding)
   }
 } catch {
   try {

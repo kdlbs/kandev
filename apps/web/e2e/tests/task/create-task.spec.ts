@@ -629,6 +629,7 @@ test.describe("Task creation", () => {
   test("start agent: creates task, starts session, navigates to session", async ({
     testPage,
     apiClient,
+    seedData,
   }) => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
@@ -700,6 +701,15 @@ test.describe("Task creation", () => {
     expect(env).not.toBeNull();
     expect(env!.task_id).toBe(taskId);
     expect(env!.status).toBe("ready");
+
+    await kanban.goto(seedData.workflowId);
+    await testPage.reload();
+    await expect(kanban.taskCard(taskId)).toHaveCount(1);
+    await expect(kanban.taskCard(taskId)).toContainText("Start Agent Task");
+    const { tasks } = await apiClient.listTasks(seedData.workspaceId);
+    expect(
+      tasks.filter((task) => task.title === "Start Agent Task").map((task) => task.id),
+    ).toEqual([taskId]);
   });
 
   test("plan mode with MCP tool: creates plan via create_task_plan", async ({ testPage }) => {

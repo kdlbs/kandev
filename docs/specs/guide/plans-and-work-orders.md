@@ -41,6 +41,16 @@ sibling initiative's work order. Only done satisfies a dependency.
 `depends_on` gates starting and optional `finishes_after` gates completion.
 Waves describe opportunities and never authorize execution.
 
+For new orders use `specification_version: 1` and the
+[scenario template](../../../.agents/skills/plan/SKILL.md#3-write-work-orders).
+Declare all relevant repository files in inputs, including files to be
+created. Missing inputs block completion. Use a single fenced JSON block
+per Scenarios, Results or paused Resume section. See the [result format
+and continuation rules](../../../.agents/skills/planner-orchestration/SKILL.md#continue-an-authorized-package).
+Legacy orders remain readable with unknown evidence. A versioned order
+requires verified prerequisites. Validate the selected package again
+after updating proof, scope or dependencies.
+
 Assign each required scenario once to the order that can observe the effect.
 Record its AC, setup, user action, expected effect and exact check or
 inspection procedure. Reuse an existing test that proves the effect. Check

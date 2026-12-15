@@ -1,0 +1,332 @@
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  renameSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = fileURLToPath(new URL("../", import.meta.url));
+const map = ".agents/skills/control-kandev/references/features/";
+const read = (file) => readFileSync(join(root, file), "utf8");
+const git = (...args) =>
+  execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+const list = (...args) =>
+  git(...args)
+    .split("\0")
+    .filter(Boolean);
+const unique = (items) => [...new Set(items)].sort();
+
+export function inventory() {
+  const rows = [];
+  const add = (kind, id) => rows.push(kind + ":" + id);
+  const files = list(
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "apps/web/src",
+    "apps/web/app",
+    "apps/web/components",
+    "apps/web/hooks",
+  );
+  for (const file of files) {
+    if (!existsSync(join(root, file)) || /\.test\.|\.stories\./.test(file))
+      continue;
+    if (file.endsWith("/page.tsx")) add("page", file.slice(13, -9));
+    if (/^apps\/web\/src\/.*routes.*\.tsx?$/.test(file))
+      for (const [, route] of read(file).matchAll(/"(\/[\w/-]*)"/g))
+        add("route", route);
+    if (
+      !/\.(tsx|ts)$/.test(file) ||
+      !/^apps\/web\/(components|hooks)/.test(file)
+    )
+      continue;
+    const text = read(file);
+    if (!text.includes("useRegisterCommands(")) continue;
+    add("provider", file);
+    for (const [, id] of text.matchAll(/\bid:\s*"([\w.-]+)"/g))
+      add("command", id + "@" + file);
+  }
+  for (const [, id] of read(
+    "apps/web/lib/state/layout-manager/renderable-components.ts",
+  ).matchAll(/^  "([^"]+)",/gm))
+    add("panel", id);
+  for (const [, id] of read("apps/web/e2e/playwright.config.ts").matchAll(
+    /name: "([^"]+)"/g,
+  ))
+    add("project", id);
+  return [
+    ...unique(rows.filter((row) => row.startsWith("route:"))),
+    ...rows.filter((row) => !row.startsWith("route:")),
+  ].sort();
+}
+
+export function reconcile(actual, expected) {
+  const duplicates = unique(
+    [...actual, ...expected].filter(
+      (id) =>
+        actual.indexOf(id) !== actual.lastIndexOf(id) ||
+        expected.indexOf(id) !== expected.lastIndexOf(id),
+    ),
+  );
+  return {
+    duplicates,
+    missing: unique(actual.filter((id) => !expected.includes(id))),
+    stale: unique(expected.filter((id) => !actual.includes(id))),
+  };
+}
+export function audit() {
+  const expected = read(map + "inventory.txt")
+    .trim()
+    .split(/\r?\n/);
+  const diff = reconcile(inventory(), expected);
+  const domains = read(map + "domains.md");
+  const broken = [...domains.matchAll(/\]\(([^)]+)\)/g)]
+    .map((m) => m[1])
+    .filter((file) => !existsSync(join(root, map, file)));
+  return {
+    ...diff,
+    broken,
+    ok: !broken.length && Object.values(diff).every((group) => !group.length),
+    coverage: "static inventory only",
+    manual: domains
+      .split("\n")
+      .filter((line) => line.startsWith("### "))
+      .map((line) => line.slice(4)),
+  };
+}
+
+const risks = [
+  [
+    /task|kanban|workflow|repository|workspace/i,
+    ["creation", "conversation"],
+    "write, reload and verify workspace isolation",
+  ],
+  [
+    /chat|composer|message|input|stream/i,
+    ["conversation", "recovery"],
+    "focus, delivery order and reconnect",
+  ],
+  [
+    /session|lifecycle|agent|socket|gateway|queue|runtime/i,
+    ["recovery", "conversation"],
+    "pause, restart and stale delivery",
+  ],
+  [
+    /layout|\.tsx$|\.css$/i,
+    ["creation", "conversation", "recovery"],
+    "review simplicity and visual quality on desktop and phone",
+  ],
+  [
+    /provider|auth|integration|executor/i,
+    ["creation", "recovery"],
+    "permission denial and timeout",
+  ],
+  [
+    /kdev-|e2e\/fixtures|shared|packages\/|lib\/state/i,
+    ["creation", "conversation", "recovery"],
+    "shared harness or state",
+  ],
+];
+export function select(files) {
+  const selected = new Set(),
+    review = [],
+    reasons = [];
+  for (const file of files) {
+    const matches = risks.filter(([pattern]) => pattern.test(file));
+    if (!matches.length) review.push(file);
+    for (const [, ids, reason] of matches) {
+      ids.forEach((id) => selected.add(id));
+      reasons.push({ file, ids, reason });
+    }
+  }
+  const excluded = ["creation", "conversation", "recovery"]
+    .filter((id) => !selected.has(id))
+    .map((id) => ({
+      id,
+      reason: "No mapped dependency. Review manually before exclusion.",
+    }));
+  return { selected: [...selected], reasons, review, excluded };
+}
+export function changed(base) {
+  const ref = git(
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    base + "^{commit}",
+  ).trim();
+  return select(
+    unique([
+      ...list("diff", "--no-renames", "--name-only", "-z", ref, "--"),
+      ...list("ls-files", "--others", "--exclude-standard", "-z"),
+    ]),
+  );
+}
+export function decision(causes, authorized) {
+  if (!causes.length) return "verify";
+  return !authorized || new Set(causes).size < causes.length
+    ? "pause"
+    : "repair";
+}
+export function compare({ before, after, baseline, current, limit }) {
+  if (
+    !baseline ||
+    baseline !== current ||
+    !Number.isFinite(limit) ||
+    ![before, after].every(
+      (a) =>
+        Array.isArray(a) &&
+        a.length >= 3 &&
+        a.every((v) => Number.isFinite(v) && v >= 0),
+    )
+  )
+    return { status: "unverified" };
+  const stats = (a) => ({
+    samples: a.length,
+    median: a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)],
+    max: Math.max(...a),
+  });
+  const previous = stats(before),
+    next = stats(after);
+  const deltaMs = next.median - previous.median;
+  return {
+    previous,
+    next,
+    deltaMs,
+    status: deltaMs <= limit ? "pass" : "fail",
+  };
+}
+export function maintain(folder, full, smoke) {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const lock = join(folder, "lease"),
+    cursor = join(folder, "cursor");
+  try {
+    writeFileSync(lock, String(process.pid), { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const pid = Number(readFileSync(lock, "utf8"));
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      if (e.code !== "ESRCH") throw e;
+      rmSync(lock);
+      return maintain(folder, full, smoke);
+    }
+    return { ok: false, blocked: "maintenance already running" };
+  }
+  try {
+    const revision = git("rev-parse", "HEAD").trim();
+    const check = audit();
+    const selection =
+      !full && existsSync(cursor)
+        ? changed(readFileSync(cursor, "utf8"))
+        : null;
+    const run =
+      check.ok && (!selection || selection.selected.length) ? smoke() : null;
+    const gaps = [];
+    if (!check.ok) gaps.push("inventory drift");
+    if (selection?.review.length) gaps.push("unmapped impact");
+    if (run && !run.ok)
+      gaps.push(
+        run.projects.some((p) => p.blocked)
+          ? "fixture unavailable"
+          : "journey failed, classify before repair",
+      );
+    if (git("status", "--porcelain")) gaps.push("dirty checkout");
+    if (revision !== git("rev-parse", "HEAD").trim())
+      gaps.push("revision changed during sweep");
+    const result = {
+      revision,
+      check,
+      selection,
+      report: run?.output,
+      gaps,
+      ok: !gaps.length,
+    };
+    writeFileSync(join(folder, Date.now() + ".json"), JSON.stringify(result), {
+      mode: 0o600,
+    });
+    const history = readdirSync(folder)
+      .filter((name) => /^\d+\.json$/.test(name))
+      .sort();
+    for (const entry of history.slice(0, -30)) rmSync(join(folder, entry));
+    if (result.ok) {
+      writeFileSync(cursor + ".tmp", revision);
+      renameSync(cursor + ".tmp", cursor);
+    }
+    return result;
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+// Compare an explicitly matched region. Callers mask dynamic content at capture.
+export async function visual({ baseline, current, images, region }) {
+  if (
+    !baseline ||
+    baseline !== current ||
+    images?.length !== 2 ||
+    !Array.isArray(region) ||
+    region.length !== 4 ||
+    !region.every(Number.isSafeInteger)
+  )
+    return { status: "unverified" };
+  const { createRequire } = await import("node:module");
+  const { chromium } = createRequire(join(root, "apps/web/package.json"))(
+    "@playwright/test",
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    return await page.evaluate(
+      async ({ images, region }) => {
+        const [x, y, w, h] = region;
+        const pixels = [];
+        for (const src of images) {
+          const img = new Image();
+          img.src = "data:image/png;base64," + src;
+          await img.decode();
+          if (
+            x < 0 ||
+            y < 0 ||
+            w <= 0 ||
+            h <= 0 ||
+            x + w > img.width ||
+            y + h > img.height ||
+            w * h > 16000000
+          )
+            return { status: "unverified" };
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, -x, -y);
+          pixels.push(
+            new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer),
+          );
+        }
+        let changed = 0;
+        for (let i = 0; i < pixels[0].length; i++)
+          if (pixels[0][i] !== pixels[1][i]) changed++;
+        return {
+          status: changed ? "review" : "identical",
+          changedPixels: changed,
+          totalPixels: w * h,
+        };
+      },
+      { images: images.map((file) => readFileSync(file, "base64")), region },
+    );
+  } finally {
+    await browser.close();
+  }
+}

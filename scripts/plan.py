@@ -1,5 +1,6 @@
 """Inspect a selected docs/plans package without executing its Markdown."""
 import argparse
+import hashlib
 from graphlib import TopologicalSorter
 import json
 from pathlib import Path
@@ -21,8 +22,10 @@ class PlanLoader(yaml.SafeLoader):
 
 
 def read(path, root):
-    if not path.resolve().is_relative_to(root) or not path.is_file():
+    if path.is_symlink() or path.resolve() != path.absolute() or not path.resolve().is_relative_to(root) or not path.is_file():
         raise ValueError(f"Missing or out-of-scope file {path}")
+    if path.stat().st_size > 2_000_000:
+        raise ValueError("oversized document")
     before, header, body = re.split(r"^---[ \t]*$", path.read_text(), maxsplit=2, flags=re.M)
     data = yaml.load(header, Loader=PlanLoader)
     if before.strip() or not isinstance(data, dict):
@@ -32,8 +35,10 @@ def read(path, root):
 
 def strings(data, key, required=False):
     items = data.get(key, [])
-    if not isinstance(items, list) or not all(isinstance(s, str) and s for s in items):
+    if not isinstance(items, list) or not all(isinstance(s, str) and s.strip() for s in items):
         raise ValueError(f"{key} needs a list of string IDs or paths")
+    if len(set(items)) != len(items):
+        raise ValueError(f"duplicate {key}")
     if required and not items:
         raise ValueError(f"Missing {key}")
     return items
@@ -51,25 +56,149 @@ def requirement_index(specs):
     return index
 
 
+def section(body, title):
+    marker = "\n## " + title + "\n"
+    if body.count(marker) > 1:
+        raise ValueError(f"duplicate {title}")
+    return body.partition(marker)[2].split("\n## ")[0].strip()
+
+
+def records(body, title):
+    block = section(body, title)
+    if len(block) > 65536:
+        raise ValueError(f"oversized {title}")
+    matches = re.findall(r"^```json\n(.*?)\n```$", block, re.M | re.S)
+    if len(matches) != 1:
+        raise ValueError(f"expected one JSON block in {title}")
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError(f"duplicate JSON field in {title}")
+        return obj
+    return json.loads(matches[0], object_pairs_hook=unique)
+
+
+def require_text(obj, fields):
+    for field in fields.split():
+        if not isinstance(obj.get(field), str) or not obj[field].strip():
+            raise ValueError(f"missing {field}")
+
+
+def fingerprint(config):
+    digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
+    missing = []
+    for name in sorted(strings(config, "inputs", True)):
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or path.resolve() != Path.cwd() / path:
+            raise ValueError(f"unsafe input {name}")
+        if not path.exists():
+            missing.append(f"missing input {name}")
+            continue
+        if not path.is_file():
+            raise ValueError(f"invalid input {name}")
+        with path.open("rb") as stream:
+            content = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(65536), b""):
+                content.update(chunk)
+            digest.update(content.digest())
+    return digest.hexdigest(), missing
+
+
+def evidence(task, content):
+    if "specification_version" in task and (type(task["specification_version"]) is not int or task["specification_version"] != 1):
+        raise ValueError("unsupported work order version")
+    if not section(content, "Scenarios"):
+        if task.get("specification_version") == 1:
+            raise ValueError("Missing Scenarios")
+        return None, ["legacy: unknown evidence"]
+    config = records(content, "Scenarios")
+    if type(config["version"]) is not int or config["version"] != 1 or set(config) != {"version", "inputs", "scenarios"}:
+        raise ValueError("invalid scenario contract")
+    digest, gaps = fingerprint(config)
+    scenarios, covered = {}, set()
+    for scenario in config["scenarios"]:
+        require_text(scenario, "id owner setup action expected check")
+        if scenario["id"] in scenarios:
+            raise ValueError("duplicate scenario")
+        covered.update(strings(scenario, "ac", True))
+        if "surfaces" not in scenario:
+            raise ValueError("missing surfaces")
+        strings(scenario, "surfaces")
+        scenarios[scenario["id"]] = scenario
+    if covered != set(strings(task, "acceptance_criteria", True)):
+        raise ValueError("scenario coverage mismatch")
+    if task["status"] == "paused":
+        require_text(records(content, "Resume"), "progress files evidence remaining next")
+    if "```json" not in section(content, "Results"):
+        return digest, gaps + list(scenarios)
+    attempts = {}
+    for result in records(content, "Results"):
+        key = result["id"]
+        require_text(result, "observed revision digest verdict")
+        strings(result, "evidence", True)
+        expected_attempt = attempts.get(key, {}).get("attempt", 0) + 1
+        if key not in scenarios or type(result["attempt"]) is not int or result["attempt"] != expected_attempt:
+            raise ValueError(f"unknown or duplicate attempt for {key}")
+        if result["verdict"] not in ("pass", "fail", "blocked"):
+            raise ValueError("invalid verdict")
+        if key in attempts:
+            require_text(result, "resolution")
+        attempts[key] = result
+    for key, scenario in scenarios.items():
+        result = attempts.get(key, {})
+        if result.get("verdict") != "pass":
+            gaps.append(key + ": missing or unsuccessful")
+        elif result["digest"] != digest:
+            gaps.append(key + ": stale")
+        else:
+            for surface in strings(scenario, "surfaces"):
+                review = result.get("review", {}).get(surface, {})
+                if review.get("simplicity_verdict") != "pass" or review.get("visual_verdict") != "pass":
+                    gaps.append(key + ": review " + surface)
+                else:
+                    require_text(review, "capture simplicity visual")
+    return digest, gaps
+
+
 def inspect(folder):
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
-    if folder.parent != plans:
+    if folder.is_symlink() or folder.parent != plans or plans != Path.cwd() / "docs/plans" or specs != Path.cwd() / "docs/specs":
         raise ValueError("Select one initiative directly under docs/plans")
-    manifest, body = read(folder / "plan.md", plans)
-    checks = re.findall(r"^- \[([ xX])\] \[.*?\]\((task-[^)]*\.md)\)", body, re.M)
-    checked = {name: flag != " " for flag, name in checks}
     errors, orders = [], []
     files = sorted(folder.glob("task-*.md"))
-    if not files or len(checks) != len(checked) or set(checked) != {f.name for f in files}:
-        errors.append("Plan checklist must link every work order exactly once")
     graph = TopologicalSorter()
     cache = {}
+    requirements = requirement_index(specs)
+    packages = {}
+
+    def package_for(directory):
+        if directory not in packages:
+            manifest, body = read(directory / "plan.md", plans)
+            links = re.findall(r"^- \[([ xX])\] \[.*?\]\((task-[^)]*\.md)\)", body, re.M)
+            checked = {filename: flag != " " for flag, filename in links}
+            expected = {f.name for f in directory.glob("task-*.md")}
+            if not expected or len(links) != len(checked) or set(checked) != expected:
+                errors.append(f"{directory.name}: checklist must link every work order exactly once")
+            packages[directory] = (manifest, checked)
+        return packages[directory]
+
+    package_for(folder)
 
     def visit(file):
         if file in cache:
             return cache[file]
         task, content = read(file, plans)
+        package, flags = package_for(file.parent)
+        if task.get("specification_version") == 1:
+            allowed = {"id", "plan", "title", "status", "wave", "depends_on", "finishes_after",
+                       "pause_reason", "requirements", "acceptance_criteria", "system_design",
+                       "specification_version"}
+            if set(task) - allowed:
+                raise ValueError(f"{file.name}: unknown frontmatter field")
+        if flags.get(file.name) != (task["status"] == "done"):
+            errors.append(f"{file.name}: checklist disagrees with status")
+        check_links(task, package, file.parent, specs, requirements, errors)
         name = task["id"]
         if file.name != f"task-{name}.md" or task["plan"] != "plan.md":
             raise ValueError(f"{file}: expected unique ID matching filename and plan.md")
@@ -78,47 +207,55 @@ def inspect(folder):
             raise ValueError(f"{file}: invalid status")
         if type(task["wave"]) is not int or task["wave"] < 1:
             raise ValueError(f"{file}: invalid wave")
-        if status == "paused" and not task.get("pause_reason"):
+        if status == "paused" and (not isinstance(task.get("pause_reason"), str) or not task["pause_reason"].strip()):
             errors.append(f"{name}: missing pause_reason")
-        result = content.partition("\n## Results\n")[2].split("\n## ")[0].strip()
+        result = section(content, "Results")
         if status in ("done", "cancelled") and result.lower().rstrip(".") in ("", "pending"):
             errors.append(f"{name}: missing Results")
         start, finish = (file, "start"), (file, "finish")
         graph.add(finish, start)
         order = dict(id=name, state=status, start_blockers=[], finish_blockers=[])
+        digest, gaps = evidence(task, content)
+        order.update(reasons={},digest=digest, evidence_gaps=gaps, path=file.relative_to(plans).as_posix())
+        if digest and gaps and status == "done":
+            errors.append(f"{name}: {gaps}")
         if status == "paused":
             order["reason"] = str(task.get("pause_reason", ""))
         cache[file] = task, order
         for key, node in (("depends_on", start), ("finishes_after", finish)):
             for ref in strings(task, key):
+                if "/" in ref and not re.fullmatch(r"\.\./[\w.-]+/task-[\w.-]+\.md", ref):
+                    raise ValueError(f"Invalid dependency {ref}")
                 target = file.parent / (ref if "/" in ref else f"task-{ref}.md")
-                if target.is_symlink():
+                if target.is_symlink() or target.parent.is_symlink() or Path(ref).is_absolute():
                     raise ValueError(f"Invalid dependency {ref}")
                 target = target.resolve()
                 if target.parent.parent != plans or not target.match("task-*.md"):
                     raise ValueError(f"Invalid dependency {ref}")
-                prior, _ = visit(target)
+                prior, dependency = visit(target)
                 graph.add(node, (target, "finish"))
                 if node == start and target.parent == file.parent and prior["wave"] >= task["wave"]:
                     errors.append(f"{name}: wave must follow {ref}")
-                if prior["status"] != "done":
+                if prior["status"] != "done" or (digest and dependency["evidence_gaps"]):
                     order[node[1] + "_blockers"].append(ref)
+                    order["reasons"][ref] = dependency.get("reason", dependency["state"] if prior["status"] != "done" else "unknown evidence")
         if status == "pending":
             order["state"] = "blocked" if order["start_blockers"] else "ready"
         if status == "in_progress":
-            resume = content.partition("\n## Resume\n")[2].split("\n## ")[0].strip()
+            resume = section(content, "Resume")
             order["state"] = "resumable" if resume else "active"
+        if status == "in_progress" and order["start_blockers"]:
+            order["state"] = "blocked"
         if status == "done" and (order["start_blockers"] or order["finish_blockers"]):
             errors.append(f"{name}: done with open dependencies")
+        order["can_finish"] = not (
+            (digest and gaps) or order["start_blockers"] or order["finish_blockers"]
+            or status in ("paused", "cancelled")
+        )
         return task, order
 
-    requirements = requirement_index(specs)
     for file in files:
-        task, order = visit(file)
-        orders.append(order)
-        if checked.get(file.name) != (task["status"] == "done"):
-            errors.append(f"{file.name}: checklist disagrees with status")
-        check_links(task, manifest, folder, specs, requirements, errors)
+        orders.append(visit(file)[1])
     graph.prepare()
     return orders, errors
 
@@ -150,15 +287,30 @@ def main():
     parser.add_argument("command", choices=["validate", "next"])
     parser.add_argument("folder", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
     args = parser.parse_args()
     try:
-        orders, errors = inspect(args.folder.resolve())
-    except (OSError, KeyError, ValueError, yaml.YAMLError) as exc:
+        orders, errors = inspect(args.folder.absolute())
+    except (TypeError, AttributeError, RuntimeError, OSError, KeyError, ValueError, yaml.YAMLError) as exc:
         orders, errors = [], [str(exc)]
+    if not errors and args.only:
+        unknown = set(args.only) - {o["id"] for o in orders}
+        if unknown:
+            errors.append("Unknown work orders: " + ", ".join(sorted(unknown)))
+        orders = [o for o in orders if o["id"] in args.only]
     if errors:
         orders = []
     if args.json:
-        print(json.dumps(dict(orders=orders, errors=errors)))
+        eligible = [o["id"] for o in orders if not o["start_blockers"] and
+                    o["state"] in ("ready", "resumable", "active")]
+        resume = [o["id"] for o in orders if o["state"] == "resumable"]
+        action = "invalid" if errors else "blocked"
+        if eligible:
+            action = "continue"
+        elif orders and all(o["state"] == "done" for o in orders):
+            action = "complete"
+        print(json.dumps(dict(version=1, eligible=eligible, action=action,
+                              next=next(iter(resume or eligible), None), orders=orders, errors=errors)))
     elif errors:
         print(*errors, sep="\n", file=sys.stderr)
     elif args.command == "validate":

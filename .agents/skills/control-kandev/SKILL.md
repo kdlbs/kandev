@@ -5,16 +5,63 @@ description: Drive a disposable Kandev instance, diagnose readiness and reproduc
 
 # Control Kandev
 
-Use from the repository root on Linux with /proc, Node, Go and pnpm.
+Use from the repository root with Node, Go and pnpm.
 In a fresh checkout run `(cd apps && pnpm install --frozen-lockfile)`.
 Run `make bootstrap-e2e` to install Chromium on a fresh machine.
 Failed startup reports the private startup.json path before removing
 the instance. Check its readiness stage and service error indicators.
 Keep existing workspaces and credentials out of verification.
 
+## Named controls
+
+Run `node scripts/kdev-control.mjs --help` for operations. Append
+`--instance NAME` consistently to isolate concurrent runs. Check
+`doctor --capabilities --json` first. Linux uses /proc, macOS uses ps
+and Python 3 when setsid is unavailable, Windows uses the PowerShell
+launcher and process creation times. Only claim hosts exercised.
+
+```bash
+node scripts/kdev-control.mjs start --isolated --instance demo
+node scripts/kdev-control.mjs open --instance demo
+node scripts/kdev-control.mjs new-task "Verify persistence" --instance demo
+node scripts/kdev-control.mjs snapshot --instance demo
+node scripts/kdev-control.mjs send "verification followup" --instance demo
+node scripts/kdev-control.mjs screenshot --instance demo
+node scripts/kdev-control.mjs trace --instance demo
+node scripts/kdev-control.mjs record --instance demo
+node scripts/kdev-control.mjs stop --instance demo
+```
+
+Use synthetic data only. The session records from open until record or
+close and expires after ten minutes idle. Keep captures private. Never
+enter credentials. Open accepts a local route. Click and wait-settle take
+role and exact accessible name. Type takes label and value. Press takes a
+Playwright key chord. Upload takes a label and supplies a built-in text
+fixture. Inspect snapshot before choosing a unique control. After a timeout
+read back actual state before repeating an action. Use console, network,
+ws-events, backend-logs and perf-metrics for bounded diagnostics. Trace
+exports the event timeline without payloads. Compare operation and session
+IDs and verify persisted outcomes independently.
+
+Start defaults to regular task creation. Override one registered feature
+only for the instance with `--flag KANDEV_FEATURES_OFFICE=true`.
+Use `seed basic` to check the default fixture, `seed active-session` once
+to create a mock conversation or `seed multi-workspace` for isolation.
+Inspect `reset --dry-run` before `reset --apply`, which replaces the named
+instance with a fresh default fixture. Always stop it in cleanup.
+
+For performance use `compare measurements.json` with before and after arrays
+of milliseconds, a limit in milliseconds and identical baseline and current
+labels encoding browser, viewport, seed, theme and cold or warm mode.
+Use at least three samples per group. For visual comparisons use
+`compare --visual captures.json` with matching labels, images containing two
+approved PNG paths and region containing x, y, width and height in pixels.
+Mask dynamic data at capture. Review changed pixels and never overwrite
+a baseline automatically. A matching image cannot establish usability.
+
 ## Interactive inspection
 
-1. Run `node scripts/kdev-control.mjs start --isolated` once per checkout.
+1. Run `node scripts/kdev-control.mjs start --isolated` once per instance.
    Keep the returned web URL. Use only this URL with
    [Playwright CLI](../playwright-cli/SKILL.md) in a dedicated browser session.
 2. Run `node scripts/kdev-control.mjs doctor` before driving and after a
@@ -41,9 +88,12 @@ requests at the interactive instance. Run one project at a time.
 Run `node scripts/kdev-control.mjs smoke --journeys all --json` for the
 mapped regression subset. stdout carries JSON, stderr carries local runner
 diagnostics. Review the private summary.json and report.md under the returned
-output directory. Failed synthetic cases retain local PNG screenshots from
+output directory. Synthetic pilot cases retain private PNG screenshots and videos from
 the managed results directory under unique names before the next project
 starts. Inspect and redact before sharing. Link approved local evidence relative to the run
-directory and verify it after teardown. The smoke checks cover the named
+directory and verify it after teardown with `node scripts/kdev-control.mjs
+report RUN_DIRECTORY`. Check for missing or changed hashes. Render the
+per-criterion statuses and observations with Kandev rich output when
+available. Only attach inspected, approved captures. The smoke checks cover the named
 assertions only. Record manual observations and remaining gaps separately.
 Use [maintenance](../maintain-verification/SKILL.md) for stale recipes.
