@@ -85,7 +85,12 @@ provider work and acceptance complete; prompt paths reuse their existing
 admission. The blocked-resolver concurrent-reset regression in
 `manager_mcp_reconfiguration_test.go` passed under the race detector for five
 runs, and the affected MCP tests, full lifecycle suite and targeted checks were
-rerun.
+rerun. PR review follow-up added a deterministic restart-gap lookup check,
+direct `ForkSessionBySessionID` lifecycle coverage, and split helpers for the
+reset regression; those lifecycle tests passed. The plan-package checks
+`git diff --check -- docs/plans/acp-session-id-race` and
+`git status --short -- docs/plans/acp-session-id-race` passed, with the status
+check returning no output once the package was committed.
 
 ## Risks
 

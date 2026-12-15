@@ -788,6 +788,73 @@ func TestManager_RestartAgentProcess_Success(t *testing.T) {
 	}
 }
 
+func TestManager_RestartAgentProcess_UnbindsLiveIDDuringSessionNew(t *testing.T) {
+	mgr := newTestManager(t)
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.newModelState = restartDefaultModelState()
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+
+	exec := &AgentExecution{
+		ID:              "exec-restart-gap",
+		TaskID:          "task-1",
+		SessionID:       "session-1",
+		AgentProfileID:  "profile-1",
+		ResumeAttemptID: "resume-restart-gap",
+		AgentCommand:    "auggie --model test",
+		Status:          v1.AgentStatusRunning,
+		WorkspacePath:   "/workspace",
+		agentctl:        client,
+		promptDoneCh:    make(chan PromptCompletionSignal, 1),
+	}
+	exec.setACPSessionID("old-session")
+	if err := mgr.executionStore.Add(exec); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	type lookupResult struct {
+		id    string
+		found bool
+		err   error
+	}
+	observed := make(chan lookupResult, 1)
+	mock.onSessionNew = func() {
+		lookup := make(chan lookupResult, 1)
+		go func() {
+			id, found := mgr.GetACPSessionIDForSession(exec.SessionID)
+			lookup <- lookupResult{id: id, found: found}
+		}()
+		lookupCtx, cancelLookup := context.WithTimeout(ctx, 2*time.Second)
+		defer cancelLookup()
+		select {
+		case got := <-lookup:
+			observed <- got
+		case <-lookupCtx.Done():
+			observed <- lookupResult{err: lookupCtx.Err()}
+		}
+	}
+
+	if err := mgr.RestartAgentProcess(ctx, exec.ID); err != nil {
+		t.Fatalf("RestartAgentProcess failed: %v", err)
+	}
+	select {
+	case got := <-observed:
+		if got.err != nil {
+			t.Fatalf("bounded lookup during session/new failed: %v", got.err)
+		}
+		if got.found || got.id != "" {
+			t.Fatalf("lookup during session/new = (%q, %v), want (\"\", false)", got.id, got.found)
+		}
+	case <-ctx.Done():
+		t.Fatalf("timed out waiting for session/new lookup: %v", ctx.Err())
+	}
+	if got := exec.ACPSessionID(); got != "new-session-123" {
+		t.Fatalf("expected new ACP session ID after restart, got %q", got)
+	}
+}
+
 func TestManager_RestartAgentProcessAppliesCursorAuthPreference(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

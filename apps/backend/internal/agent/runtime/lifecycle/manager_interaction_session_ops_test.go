@@ -81,7 +81,11 @@ func newSessionOpsHarness(t *testing.T) *sessionOpsHarness {
 	t.Cleanup(mock.Close)
 	mock.handler = func(msg ws.Message) *ws.Message {
 		h.record(msg)
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"success": true})
+		payload := map[string]interface{}{"success": true}
+		if msg.Action == "agent.session.fork" {
+			payload["session_id"] = "forked-session-1"
+		}
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, payload)
 		return resp
 	}
 
@@ -123,6 +127,31 @@ func TestSetSessionModeUsesLiveACPSessionID(t *testing.T) {
 	require.Equal(t, "acp-live", req.payload["session_id"],
 		"SetSessionMode must send the execution's current ACP session ID, not the caller's argument")
 	require.Equal(t, "plan", req.payload["mode_id"])
+}
+
+func TestForkSessionBySessionIDForwardsLiveIdentity(t *testing.T) {
+	h := newSessionOpsHarness(t)
+
+	forked, err := h.mgr.ForkSessionBySessionID(context.Background(), "session-ops", "completed-turn-7")
+	require.NoError(t, err)
+	require.Equal(t, "forked-session-1", forked)
+	req := h.only(t)
+	require.Equal(t, "agent.session.fork", req.action)
+	require.Equal(t, "acp-live", req.payload["session_id"])
+	require.Equal(t, "completed-turn-7", req.payload["completed_turn_id"])
+}
+
+func TestForkSessionBySessionIDRejectsEmptyLiveIDWithoutRPC(t *testing.T) {
+	h := newSessionOpsHarness(t)
+	h.exec.setACPSessionID("")
+
+	_, err := h.mgr.ForkSessionBySessionID(context.Background(), "session-ops", "completed-turn-7")
+	require.ErrorContains(t, err, "session is not ready")
+	require.Zero(t, h.count(), "an unbound live ID must be rejected before reaching agentctl")
+	if !h.exec.agentctlLifecycleMu.TryLock() {
+		t.Fatal("rejected fork retained the agentctl client lease")
+	}
+	h.exec.agentctlLifecycleMu.Unlock()
 }
 
 func TestSetSessionModeBySessionIDResolvesExecution(t *testing.T) {

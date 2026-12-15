@@ -339,33 +339,44 @@ func TestApplyPendingSessionMCPFailurePreservesAppliedRevision(t *testing.T) {
 	}
 }
 
-func TestApplyPendingSessionMCPDoesNotPublishStaleIdentityAcrossReset(t *testing.T) {
-	type observedAction struct {
-		action, sessionID string
-	}
-	var observedMu sync.Mutex
-	var observed []observedAction
-	observe := func(msg ws.Message) {
-		switch msg.Action {
-		case "agent.session.reset":
-			observedMu.Lock()
-			observed = append(observed, observedAction{action: msg.Action})
-			observedMu.Unlock()
-		case "agent.session.resume", "agent.session.load":
-			var request struct {
-				SessionID string `json:"session_id"`
-			}
-			if json.Unmarshal(msg.Payload, &request) != nil {
-				return
-			}
-			observedMu.Lock()
-			observed = append(observed, observedAction{action: msg.Action, sessionID: request.SessionID})
-			observedMu.Unlock()
-		}
-	}
+type observedSessionMCPAction struct {
+	action, sessionID string
+}
 
-	client, _, cleanup := newSessionMCPClientWithHooks(t, true, true, true, nil, observe)
-	defer cleanup()
+type sessionMCPActionRecorder struct {
+	mu      sync.Mutex
+	actions []observedSessionMCPAction
+}
+
+func (r *sessionMCPActionRecorder) observe(msg ws.Message) {
+	switch msg.Action {
+	case "agent.session.reset":
+		r.append(observedSessionMCPAction{action: msg.Action})
+	case "agent.session.resume", "agent.session.load":
+		var request struct {
+			SessionID string `json:"session_id"`
+		}
+		if json.Unmarshal(msg.Payload, &request) != nil {
+			return
+		}
+		r.append(observedSessionMCPAction{action: msg.Action, sessionID: request.SessionID})
+	}
+}
+
+func (r *sessionMCPActionRecorder) append(action observedSessionMCPAction) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.actions = append(r.actions, action)
+}
+
+func (r *sessionMCPActionRecorder) snapshot() []observedSessionMCPAction {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]observedSessionMCPAction(nil), r.actions...)
+}
+
+func newBlockedSessionMCPResetFixture(t *testing.T, client *agentctl.Client) (*Manager, *blockingSessionMCPResolver, *sessionMCPStateFake, *AgentExecution) {
+	t.Helper()
 	mgr := newTestManager(t)
 	resolver := &blockingSessionMCPResolver{entered: make(chan struct{}), release: make(chan struct{})}
 	mgr.mcpResolver = resolver
@@ -382,6 +393,14 @@ func TestApplyPendingSessionMCPDoesNotPublishStaleIdentityAcrossReset(t *testing
 	if err := mgr.executionStore.Add(execution); err != nil {
 		t.Fatal(err)
 	}
+	return mgr, resolver, stateRepo, execution
+}
+
+func TestApplyPendingSessionMCPDoesNotPublishStaleIdentityAcrossReset(t *testing.T) {
+	recorder := &sessionMCPActionRecorder{}
+	client, _, cleanup := newSessionMCPClientWithHooks(t, true, true, true, nil, recorder.observe)
+	defer cleanup()
+	mgr, resolver, stateRepo, execution := newBlockedSessionMCPResetFixture(t, client)
 
 	backgroundDone := make(chan error, 1)
 	go func() { backgroundDone <- mgr.applyPendingSessionMCP(context.Background(), execution.SessionID) }()
@@ -390,58 +409,81 @@ func TestApplyPendingSessionMCPDoesNotPublishStaleIdentityAcrossReset(t *testing
 	case <-time.After(2 * time.Second):
 		t.Fatal("background MCP reconfiguration did not reach resolution")
 	}
-
 	resetCtx, cancelReset := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelReset()
 	resetDone := make(chan error, 1)
 	go func() { resetDone <- mgr.ResetAgentContext(resetCtx, execution.ID) }()
 
-	var resetErr error
-	resetFinished := false
-	replacementPublishedWhileBlocked := false
+	reset := awaitBlockedSessionMCPReset(t, execution, resetDone)
+	close(resolver.release)
+	backgroundErr := awaitSessionMCPOperation(t, backgroundDone, "background MCP reconfiguration")
+	if !reset.finished {
+		reset.err = awaitSessionMCPOperation(t, resetDone, "queued in-place reset")
+	}
+	if backgroundErr != nil {
+		t.Fatalf("applyPendingSessionMCP: %v", backgroundErr)
+	}
+	if reset.err != nil {
+		t.Fatalf("ResetAgentContext: %v", reset.err)
+	}
+	assertNoStaleSessionMCPAfterReset(
+		t, recorder.snapshot(), execution, stateRepo, reset.replacementPublishedWhileBlocked,
+	)
+}
+
+type blockedSessionMCPResetResult struct {
+	err                              error
+	finished                         bool
+	replacementPublishedWhileBlocked bool
+}
+
+func awaitBlockedSessionMCPReset(
+	t *testing.T,
+	execution *AgentExecution,
+	resetDone <-chan error,
+) blockedSessionMCPResetResult {
+	t.Helper()
+	var result blockedSessionMCPResetResult
 	deadline := time.NewTimer(time.Second)
 	poll := time.NewTicker(5 * time.Millisecond)
+	defer deadline.Stop()
+	defer poll.Stop()
 	for waiting := true; waiting; {
 		select {
-		case resetErr = <-resetDone:
-			resetFinished = true
+		case result.err = <-resetDone:
+			result.finished = true
 			waiting = false
 		case <-poll.C:
 			if execution.ACPSessionID() == "acp-session-2" {
-				replacementPublishedWhileBlocked = true
+				result.replacementPublishedWhileBlocked = true
 				waiting = false
 			}
 		case <-deadline.C:
 			waiting = false
 		}
 	}
-	deadline.Stop()
-	poll.Stop()
-	close(resolver.release)
+	return result
+}
 
-	var backgroundErr error
+func awaitSessionMCPOperation(t *testing.T, done <-chan error, label string) error {
+	t.Helper()
 	select {
-	case backgroundErr = <-backgroundDone:
+	case err := <-done:
+		return err
 	case <-time.After(5 * time.Second):
-		t.Fatal("background MCP reconfiguration did not complete")
+		t.Fatalf("%s did not complete", label)
+		return nil
 	}
-	if !resetFinished {
-		select {
-		case resetErr = <-resetDone:
-		case <-time.After(5 * time.Second):
-			t.Fatal("queued in-place reset did not complete after background MCP reconfiguration")
-		}
-	}
-	if backgroundErr != nil {
-		t.Fatalf("applyPendingSessionMCP: %v", backgroundErr)
-	}
-	if resetErr != nil {
-		t.Fatalf("ResetAgentContext: %v", resetErr)
-	}
+}
 
-	observedMu.Lock()
-	actions := append([]observedAction(nil), observed...)
-	observedMu.Unlock()
+func assertNoStaleSessionMCPAfterReset(
+	t *testing.T,
+	actions []observedSessionMCPAction,
+	execution *AgentExecution,
+	stateRepo *sessionMCPStateFake,
+	replacementPublishedWhileBlocked bool,
+) {
+	t.Helper()
 	resetSeen := false
 	staleUseSeen := false
 	for _, action := range actions {
