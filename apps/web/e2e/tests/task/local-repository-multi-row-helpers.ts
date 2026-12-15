@@ -57,7 +57,12 @@ export async function exerciseMultiRowCreation(
         ...body,
         repositories: [
           ...body.repositories,
-          { ...body.repositories[0], id: "refresh-only-option", name: "Refreshed option" },
+          {
+            ...body.repositories.find((repo: { id: string }) => repo.id === firstId),
+            id: "refresh-only-option",
+            name: "Refreshed option",
+            local_path: path.join(options.parentPath, "refreshed-option"),
+          },
         ],
       },
     });

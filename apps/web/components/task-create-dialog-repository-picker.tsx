@@ -372,7 +372,7 @@ function RepositoryPickerResults({
         "p-1",
         mobile
           ? "max-h-[45dvh] overflow-y-auto"
-          : "min-h-[104px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
+          : "min-h-[140px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
       )}
       data-testid="task-repository-picker-results"
     >
