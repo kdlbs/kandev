@@ -5,7 +5,7 @@ import {
   checkRapidIndependentArchives,
 } from "./sidebar-rapid-archive-helpers";
 
-test("phone picker shows archive progress and restores failed archive", async ({
+test("phone picker keeps archive pending without a toast and restores failed archive", async ({
   testPage,
   apiClient,
   seedData,

@@ -1,7 +1,9 @@
-import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import type { SeedData } from "../../fixtures/test-base";
+import { observeToasts } from "../../helpers/toast-observation";
 import { SessionPage } from "../../pages/session-page";
 
 const ARCHIVE_ROUTE = "**/api/v1/tasks/*/archive";
@@ -146,17 +148,17 @@ export async function checkRapidIndependentArchives(options: {
   };
   await page.route(ARCHIVE_ROUTE, handler);
   const surface = archiveSurface(page, mobile);
-  const progressToast = () =>
-    page.getByTestId("toast-message").filter({ hasText: "Archiving in progress" });
+  const viewport = mobile ? "phone" : "desktop";
+  let observation: Awaited<ReturnType<typeof observeToasts>> | null = null;
   try {
     await page.goto(`/t/${navigation.task_id}`);
     await surface.session.waitForLoad();
+    observation = await observeToasts(page);
     for (const target of targets) {
       await surface.archiveRow(target.title);
       await expect.poll(() => held.has(target.taskId)).toBe(true);
     }
 
-    await expect(progressToast()).toBeVisible();
     await surface.openPicker();
     for (const target of targets) {
       await expect(surface.rowFor(target.title)).toHaveAttribute("aria-busy", "true");
@@ -164,6 +166,13 @@ export async function checkRapidIndependentArchives(options: {
         surface.rowFor(target.title).getByTestId("task-state-removal-pending"),
       ).toBeVisible();
     }
+    await expect(page.getByTestId("toast-message")).toHaveCount(0);
+    await expect(page.getByTestId("mobile-task-action-error")).toHaveCount(0);
+    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
+    await page.screenshot({
+      path: test.info().outputPath(`rapid-archive-pending-${viewport}.png`),
+      fullPage: true,
+    });
     await captureRapidArchives(surface, targets[0].title, mobile, prCapture);
 
     const archiveItem = await openArchiveMenuItem(surface, "Keep selected");
@@ -202,9 +211,23 @@ export async function checkRapidIndependentArchives(options: {
       }
       await expect(surface.rowFor(target.title)).toHaveCount(0);
     }
-    await expect(progressToast()).toHaveCount(0);
+    await expect
+      .poll(async () => (await observation!.read()).messages)
+      .toEqual(["Failed to archive task"]);
+    const history = await observation.read();
+    expect(history.announcements).toContain("Failed to archive task");
+    expect(history.announcements.filter((text) => text !== "Failed to archive task")).toEqual([]);
+    writeFileSync(
+      test.info().outputPath(`rapid-archive-toast-history-${viewport}.json`),
+      JSON.stringify(history, null, 2),
+    );
+    await page.screenshot({
+      path: test.info().outputPath(`rapid-archive-settled-${viewport}.png`),
+      fullPage: true,
+    });
     await expect(page).toHaveURL(taskUrlPattern(keep.task_id));
   } finally {
+    if (observation) await observation.dispose().catch(() => undefined);
     for (const route of held.values()) await route.abort().catch(() => undefined);
     await page.unroute(ARCHIVE_ROUTE, handler);
     await api.saveUserSettings({ confirm_task_archive: baseline });

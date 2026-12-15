@@ -802,11 +802,20 @@ export class SessionPage {
       await expect(discardCheckbox).toHaveCount(0);
     }
     await expect(confirmButton).toBeEnabled();
+    const deletion =
+      options.waitForCompletion === false
+        ? null
+        : this.page.waitForResponse(
+            (response) =>
+              response.request().method() === "DELETE" &&
+              /\/api\/v1\/tasks\/[^/]+$/.test(new URL(response.url()).pathname),
+            { timeout: 15_000 },
+          );
     await confirmButton.click();
-    if (options.waitForCompletion !== false) {
-      await expect(
-        this.page.getByTestId("toast-message").filter({ hasText: "Deleted 1 task." }),
-      ).toBeVisible({ timeout: 15_000 });
+    if (deletion) {
+      const response = await deletion;
+      expect(response.ok()).toBe(true);
+      await expect(this.sidebarTaskItem(title)).toHaveCount(0, { timeout: 15_000 });
     }
   }
 
