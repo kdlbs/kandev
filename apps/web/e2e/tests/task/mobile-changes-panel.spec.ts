@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
@@ -7,10 +8,7 @@ import type { Page } from "@playwright/test";
 import path from "node:path";
 
 async function openMobileChangesPanel(testPage: Page) {
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .tap();
+  await switchMobileTaskView(testPage, /Changes$/);
   await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
 }
 

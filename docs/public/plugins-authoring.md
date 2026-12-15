@@ -4434,8 +4434,7 @@ registry.registerTaskPanel({
 });
 ```
 
-On a phone, all `mobileEnabled` panels appear under one **Panels** bottom-nav
-action. The picker uses a touch-sized, internally scrolling sheet with each
+On a phone, eligible `mobileEnabled` panels appear in **Views** in the task header. The picker uses a touch-sized, internally scrolling sheet with each
 panel's icon and title; selecting a row dismisses the picker and focuses that
 panel as the single full-height mobile surface. The component receives
 `presentation: "mobile"`; desktop dockview receives `presentation: "desktop"`.

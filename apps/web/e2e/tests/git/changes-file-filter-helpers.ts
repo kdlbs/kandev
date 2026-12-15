@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -138,9 +139,6 @@ export async function openDesktopChangesPanel(
 }
 
 export async function openMobileChangesPanel(page: Page): Promise<void> {
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .click();
+  await switchMobileTaskView(page, /Changes$/);
   await expect(page.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 10_000 });
 }

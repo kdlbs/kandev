@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { mockFolderAvailability } from "../../helpers/open-task-folder";
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
@@ -104,7 +105,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const session = new SessionPage(testPage);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 30_000 });
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   const entryPoint = testPage.getByTestId("files-create-menu");
   await expect(entryPoint).toBeVisible();
   await expect(entryPoint).toBeEnabled();
@@ -313,7 +314,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   ).toBeVisible();
   await testPage.reload();
   await session.waitForLoad();
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   await expect(repositoryNode).toBeVisible({ timeout: 30_000 });
   await expect(repositoryNode).toContainText("mobile-local-repository");
   await expect(
@@ -346,7 +347,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   await testPage.reload();
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 30_000 });
-  await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Chat");
   const chatLink = session.activeChat().getByRole("link", { name: "mobile source" });
   await expect(chatLink).toBeVisible({ timeout: 15_000 });
   await chatLink.tap();

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
@@ -106,7 +107,7 @@ test.describe("mobile Bitbucket plugin contract", () => {
 
     // The responsive task layout presents the exact same plugin reviews via
     // the mobile bottom navigation and its 44px selector menu rows.
-    await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Review");
     await expect(testPage.getByTestId("mobile-review-panel")).toBeVisible();
     const selector = testPage.getByTestId("review-item-selector-trigger");
     await expect(selector).toBeVisible();
@@ -130,7 +131,7 @@ test.describe("mobile Bitbucket plugin contract", () => {
 
     // A touch-selected composer result still travels through submit-time
     // authorization before the message may be persisted.
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await session.waitForChatIdle({ timeout: 30_000 });
     const editor = visibleEditor(session.activeChat());
     await editor.tap();

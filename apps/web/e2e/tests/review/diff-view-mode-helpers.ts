@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -92,10 +93,7 @@ export function diffViewModeScenario(mobile: boolean) {
       expect(seedGit.exec("git status --porcelain=v1 --untracked-files=all")).toBe(seedStatus);
       await published;
       if (mobile) {
-        await testPage
-          .getByRole("navigation")
-          .getByRole("button", { name: /Changes$/ })
-          .tap();
+        await switchMobileTaskView(testPage, /Changes$/);
         await activate(
           testPage.getByTestId("mobile-changes-panel").getByTestId(`file-row-${fileName}`),
           true,

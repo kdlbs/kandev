@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { attachCommentFile } from "../../helpers/comment-attachment";
 import fs from "node:fs";
 import { test, expect } from "../../fixtures/test-base";
@@ -164,7 +165,7 @@ test.describe("File selection comments on mobile", () => {
           attachmentId,
         });
         expect(fs.readFileSync(diskPath, "utf8")).toContain(CODE_SELECTION_QUOTE);
-        await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+        await switchMobileTaskView(testPage, "Chat");
         const commentPreview = session.activeChat().getByRole("button", {
           name: `${fileName} (1)`,
           exact: true,

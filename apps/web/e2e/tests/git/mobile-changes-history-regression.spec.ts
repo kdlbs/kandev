@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { expectNoPageHorizontalOverflow } from "./large-changes-helpers";
 import { refreshSpacingAndExpectAnchor } from "./changes-commit-spacing-helpers";
@@ -52,10 +53,7 @@ test.describe("Mobile Changes history regression", () => {
       await expectNoPageHorizontalOverflow(testPage);
     }
     await testPage.setViewportSize({ width: 393, height: 851 });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expectExpandedPRContiguous(testPage);
     await expect(testPage.getByTestId("changes-panel-scroll-owner")).toHaveCount(1);
     await prCapture.screenshot("history-header-spacing-phone", {
