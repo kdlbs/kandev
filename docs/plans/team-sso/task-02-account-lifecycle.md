@@ -82,9 +82,9 @@ No destructive migration, browser invalidation, live switch, unit writes, public
         "AC-AUTH-SSO-002.1"
       ],
       "owner": "02-account-lifecycle",
-      "setup": "two tabs and concurrent password login",
-      "action": "issue then log out between start and finish, swap state, replay, change revision and fail storage",
-      "expected": "no stale cookie or account writes, existing session preserved on denial, retry works",
+      "setup": "two tabs, cross-site origin and concurrent password login",
+      "action": "issue then log out between start and finish, attempt cross-site start, swap state, replay, change revision and fail storage",
+      "expected": "no stale cookie or account writes, cross-site start does not cancel the attempt or change cookies, existing session preserved on denial, retry works",
       "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOAccountLifecycle",
       "surfaces": []
     },
@@ -160,7 +160,7 @@ Use the backend command below with an isolated test DSN. Confirm TestSSOUpgradeC
 
 - AC-AUTH-SSO-006.5 (upgrade-02) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, interrupt and retry the mode and identity expansion without changing login, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.
 - AC-AUTH-SSO-002.1 (identity) — Given two tenants, local member, disabled and suspended controls, trusted fixture, try collision, explicit connect, new subject, duplicate provisioning, admin-only and admitted groups, foreign target and spoofed origin. Verify only proof links, one admitted account, correct tenant and mapped role, no operator or admin-only admission.
-- AC-AUTH-SSO-002.1 (ownership) — Given two tabs and concurrent password login, issue then log out between start and finish, swap state, replay, change revision and fail storage. Verify no stale cookie or account writes, existing session preserved on denial, retry works.
+- AC-AUTH-SSO-002.1 (ownership) — Given two tabs, cross-site origin and concurrent password login, issue then log out between start and finish, attempt cross-site start, swap state, replay, change revision and fail storage. Verify no stale cookie or account writes, cross-site start does not cancel the attempt or change cookies, existing session preserved on denial, retry works.
 - AC-AUTH-SSO-002.2 (recovery) — Given two local authorities plus mapped admin and disconnected IdP, race demotions and disable, reset by eligible ID offline, try ambiguous target, sign in locally. Verify one usable local authority survives, only selected password rotates, its old credentials fail and setup stays closed.
 - AC-AUTH-SSO-001.1 (legacy) — Given isolated active-mode fixture with v1, unapproved v2 and approved adapter, send old directive, replace package after start and invoke with flags off. Verify no legacy login or cookie, no stale discovery, only fresh approved attempt passes.
 - AC-AUTH-SSO-002.3 (operator) — Given tenancy off and on, unlinked password admin, local instance operator and linked mapped admin, call provider read, trust approval, adapter replacement, policy, flags, recovery and promotion APIs directly with mapped SSO, local and PAT credentials and repeat via socket. Verify mapped calls denied without writes or secret disclosure, only fresh independent local authority succeeds and tenancy on requires IsOperator.
@@ -173,7 +173,14 @@ From repository root after implementation. Add all new and changed inputs before
 ```bash
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
+export KANDEV_TEST_POSTGRES_DSN
 make -C apps/backend test
+(cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^(TestSSOAccountLifecycle|TestSSOUpgradeCompatibility)$' ./internal/backendapp)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched

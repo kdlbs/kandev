@@ -34,7 +34,7 @@ No provider calls, policy evaluation or new permission scopes.
 
 ## Acceptance
 
-- Lists and direct reads agree, only shared descendants writable within maintainer scopes, admin alone has no reach.
+- Lists and direct reads agree: only shared descendants are writable within maintainer scopes, sibling, private, foreign and moved-out reads are denied, and admin alone has no reach.
 - Manual row unchanged by migration, maximum falls to collaborator, remaining source survives, referenced deletion blocked.
 
 ## Scenarios
@@ -60,9 +60,9 @@ No provider calls, policy evaluation or new permission scopes.
         "AC-AUTH-SSO-003.1"
       ],
       "owner": "03-unit-sources",
-      "setup": "shared parent plus sibling, private and foreign controls",
-      "action": "seed managed maintainer, create and move descendants, try workflow authoring, protected edits, transfer and deletion with admin and member",
-      "expected": "lists and direct reads agree, only shared descendants writable within maintainer scopes, admin alone has no reach",
+      "setup": "shared parent plus sibling, private, foreign and moved-out workspaces",
+      "action": "seed managed maintainer, create a descendant then move it outside the mapped subtree, try workflow authoring, protected edits, transfer and deletion with admin and member, and read sibling, private and foreign workspaces",
+      "expected": "lists and direct reads agree, only shared descendants writable within maintainer scopes, sibling, private, foreign and moved-out reads denied, admin alone has no reach",
       "check": "apps/backend/internal/orgunit/maintainer_test.go#TestSSOGrantSources",
       "surfaces": []
     },
@@ -101,7 +101,7 @@ Run the complete [compatibility release gate](plan.md#compatibility-release-gate
 Use the backend command below with an isolated test DSN. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
 
 - AC-AUTH-SSO-006.5 (upgrade-03) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, interrupt managed table and index creation and retry with overlapping manual grants, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.
-- AC-AUTH-SSO-003.1 (inherit) — Given shared parent plus sibling, private and foreign controls, seed managed maintainer, create and move descendants, try workflow authoring, protected edits, transfer and deletion with admin and member. Verify lists and direct reads agree, only shared descendants writable within maintainer scopes, admin alone has no reach.
+- AC-AUTH-SSO-003.1 (inherit) — Given shared parent plus sibling, private, foreign and moved-out workspaces, seed managed maintainer, create a descendant then move it outside the mapped subtree, try workflow authoring, protected edits, transfer and deletion with admin and member, and read sibling, private and foreign workspaces. Verify lists and direct reads agree, only shared descendants writable within maintainer scopes, sibling, private, foreign and moved-out reads denied, admin alone has no reach.
 - AC-AUTH-SSO-003.2 (overlap) — Given legacy manual viewer, direct collaborator and two managed rules, upgrade twice, lower and remove strongest, expire remaining managed source, remove manual separately and delete referenced unit. Verify manual row unchanged by migration, maximum falls to collaborator, expired rows do not rank, referenced deletion blocked.
 
 Use apps/backend/internal/orgunit/maintainer_test.go#TestSSOGrantSources. Record both database migrations and role decisions per resource and source. Nonvisual boundary only. Run SQLite and isolated PostgreSQL subtests with testutil.OpenIsolatedPostgres. Confirm named tests ran on both, no skips.
@@ -111,7 +111,15 @@ From repository root after implementation. Add all new and changed inputs before
 ```bash
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
+export KANDEV_TEST_POSTGRES_DSN
 make -C apps/backend test
+(cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOGrantSources$' ./internal/orgunit)
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched

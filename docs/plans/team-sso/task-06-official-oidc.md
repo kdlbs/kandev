@@ -84,8 +84,14 @@ Run the host compatibility check from the matching Kandev checkout against the p
 Host check from the Kandev root, using only an isolated test DSN. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
 
 ```bash
+set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
+export KANDEV_TEST_POSTGRES_DSN
 make -C apps/backend test
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 - AC-AUTH-SSO-006.5 (upgrade-06) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, install the packaged adapter on the compatible unactivated host and restart without provider configuration, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.

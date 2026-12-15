@@ -100,9 +100,9 @@ Keep back navigation visible. Scroll the form, stack member details on phone and
         "AC-AUTH-SSO-005.1"
       ],
       "owner": "05-access-ui",
-      "setup": "operator and ordinary member, fixture and shared unit",
-      "action": "save draft, verify login remains unchanged, apply edit to active fixture, inspect warning, reload, advance to expiry, try stale, personal and unauthorized saves",
-      "expected": "draft cannot activate, binding invalidation explained, only operator saves persist, failed edits retained, expired managed row read-only with manual maximum after reload",
+      "setup": "operator, unit manager, ordinary member, fixture and shared unit",
+      "action": "save draft, verify login remains unchanged, apply edit to active fixture, inspect warning, reload, revoke managed link snapshot, reload as unit manager, advance to expiry, try stale, personal and unauthorized saves",
+      "expected": "draft cannot activate, binding invalidation explained, only operator saves persist, failed edits retained, revoked and expired managed row read-only with manual maximum after reload",
       "check": "apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection",
       "surfaces": [
         "desktop",
@@ -150,12 +150,18 @@ Run the complete [compatibility release gate](plan.md#compatibility-release-gate
 Host check from the Kandev root, using only an isolated test DSN. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
 
 ```bash
+set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
+export KANDEV_TEST_POSTGRES_DSN
 make -C apps/backend test
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 - AC-AUTH-SSO-006.5 (upgrade-05) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, upgrade the settings UI, reload saved settings and verify the legacy login surface on desktop and phone, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility and apps/web/e2e/tests/auth/team-sso.spec.ts#unactivated upgrade.
-- AC-AUTH-SSO-005.1 (policy) — Given operator and ordinary member, fixture and shared unit, save draft, verify login remains unchanged, apply edit to active fixture, inspect warning, reload, advance to expiry, try stale, personal and unauthorized saves. Verify draft cannot activate, binding invalidation explained, only operator saves persist, failed edits retained, expired managed row read-only with manual maximum after reload.
+- AC-AUTH-SSO-005.1 (policy) — Given operator, unit manager, ordinary member, fixture and shared unit, save draft, verify login remains unchanged, apply edit to active fixture, inspect warning, reload, revoke managed link snapshot, reload as unit manager, advance to expiry, try stale, personal and unauthorized saves. Verify draft cannot activate, binding invalidation explained, only operator saves persist, failed edits retained, revoked and expired managed row read-only with manual maximum after reload.
 - AC-AUTH-SSO-005.2 (connection) — Given existing member and fixture outage, connect from Security, cancel then retry, sign out, fail provider and use password. Verify explicit connection confirmed, no account leak, localized retry and accessible local login remain.
 
 Use apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection. Capture reload, invalid, unavailable and recovered states and denied API response. Use the auth project with explicit desktop and phone sizes in the spec. Record usability and visual findings separately.

@@ -34,7 +34,7 @@ No provider network, policy activation or publication.
 ## Acceptance
 
 - Only approved matching v2 yields facts, no credentials or fallback.
-- Only complete empty and exact duplicate deduplication pass, no side effects on failure.
+- Complete empty and non-empty group sets pass after exact duplicate deduplication; invalid results fail with no side effects.
 
 ## Scenarios
 
@@ -74,9 +74,9 @@ No provider network, policy activation or publication.
         "AC-AUTH-SSO-001.1"
       ],
       "owner": "01-verified-claims",
-      "setup": "valid complete empty baseline",
-      "action": "omit envelope, send partial, unknown status, wrong issuer, duplicate or oversized IDs, timeout and malformed email",
-      "expected": "only complete empty and exact duplicate deduplication pass, no side effects on failure",
+      "setup": "valid complete empty and non-empty baselines",
+      "action": "accept a complete non-empty set, then omit envelope, send partial, unknown status, wrong issuer, duplicate or oversized IDs, timeout and malformed email",
+      "expected": "complete empty and non-empty sets pass, exact duplicate values deduplicate once, incomplete or malformed results fail with no side effects",
       "check": "apps/backend/internal/plugins/sso_test.go#TestSSOV2Contract",
       "surfaces": []
     },
@@ -104,7 +104,7 @@ Use the backend command below with an isolated test DSN. Confirm TestSSOUpgradeC
 
 - AC-AUTH-SSO-006.5 (upgrade-01) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, upgrade the host and fixture without enabling the new contract, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.
 - AC-AUTH-SSO-001.1 (claims) — Given approved fixture plus old host and v1 variants, negotiate and exchange the design vectors, mutate digest mid-flight and invoke from a different plugin. Verify only approved matching v2 yields facts, no credentials or fallback.
-- AC-AUTH-SSO-001.1 (incomplete) — Given valid complete empty baseline, omit envelope, send partial, unknown status, wrong issuer, duplicate or oversized IDs, timeout and malformed email. Verify only complete empty and exact duplicate deduplication pass, no side effects on failure.
+- AC-AUTH-SSO-001.1 (incomplete) — Given valid complete empty and non-empty baselines, accept a complete non-empty set, then omit envelope, send partial, unknown status, wrong issuer, duplicate or oversized IDs, timeout and malformed email. Verify complete empty and non-empty sets pass, exact duplicate values deduplicate once, incomplete or malformed results fail with no side effects.
 
 Use apps/backend/internal/plugins/sso_test.go#TestSSOV2Contract. Capture sanitized RPC transcripts and rejected downgrade attempts. Nonvisual boundary only.
 
@@ -114,7 +114,13 @@ From repository root after implementation. Add all new and changed inputs before
 set -e
 make -C pluginsdk test
 test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
+export KANDEV_TEST_POSTGRES_DSN
 make -C apps/backend test
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched
