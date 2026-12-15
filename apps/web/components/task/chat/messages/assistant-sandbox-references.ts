@@ -28,6 +28,7 @@ export type AssistantTurnSandboxAnalysis = {
 type TurnMessageMeta = {
   historyInitialized?: boolean;
   hasMore?: boolean;
+  oldestCursor?: string | null;
 };
 
 type PublishedSandboxEntry = SandboxReferenceTarget & { sandboxUri: string };
@@ -218,16 +219,30 @@ function collectTurnPublications(sorted: readonly Message[], turnId: string): Tu
   return publications;
 }
 
+function verifiedTurnBoundary(
+  sorted: readonly Message[],
+  bounds: { first: number; last: number },
+  historyComplete: boolean,
+  oldestCursor: string | null,
+): "complete" | "incomplete" | "invalid" {
+  if (historyComplete) return "complete";
+  const oldestIndex = oldestCursor ? sorted.findIndex((row) => row.id === oldestCursor) : -1;
+  if (oldestIndex === -1 || oldestIndex === bounds.first) return "incomplete";
+  return oldestIndex < bounds.first ? "complete" : "invalid";
+}
+
 function evaluateTurnWindowBase({
   messages,
   sessionId,
   turnId,
   historyComplete,
+  oldestCursor,
 }: {
   messages: readonly Message[];
   sessionId: string;
   turnId: string;
   historyComplete: boolean;
+  oldestCursor: string | null;
 }): TurnWindowBase {
   const sorted = sortedSessionMessages(messages, sessionId);
   if (!sorted) return { status: "invalid" };
@@ -240,8 +255,10 @@ function evaluateTurnWindowBase({
   if (!isContiguousTurnBlock(sorted, turnId, bounds.first, bounds.last)) {
     return { status: "invalid" };
   }
-  if (bounds.first === 0 && !historyComplete) {
-    return { status: "incomplete", anchorMessageId: sorted[0]?.id ?? null };
+  const boundary = verifiedTurnBoundary(sorted, bounds, historyComplete, oldestCursor);
+  if (boundary === "invalid") return { status: "invalid" };
+  if (boundary === "incomplete") {
+    return { status: "incomplete", anchorMessageId: sorted[bounds.first]?.id ?? null };
   }
   return { status: "complete", publications: collectTurnPublications(sorted, turnId) };
 }
@@ -251,21 +268,31 @@ function cachedTurnWindowBase({
   sessionId,
   turnId,
   historyComplete,
+  oldestCursor,
 }: {
   messages: readonly Message[];
   sessionId: string;
   turnId: string;
   historyComplete: boolean;
+  oldestCursor: string | null;
 }): TurnWindowBase {
   let byKey = turnWindowCache.get(messages);
   if (!byKey) {
     byKey = new Map();
     turnWindowCache.set(messages, byKey);
   }
-  const key = `${sessionId}\u0000${turnId}\u0000${historyComplete ? "1" : "0"}`;
+  const key = `${sessionId}\u0000${turnId}\u0000${historyComplete ? "1" : "0"}\u0000${
+    historyComplete ? "" : (oldestCursor ?? "")
+  }`;
   const cached = byKey.get(key);
   if (cached) return cached;
-  const evaluated = evaluateTurnWindowBase({ messages, sessionId, turnId, historyComplete });
+  const evaluated = evaluateTurnWindowBase({
+    messages,
+    sessionId,
+    turnId,
+    historyComplete,
+    oldestCursor,
+  });
   byKey.set(key, evaluated);
   return evaluated;
 }
@@ -365,15 +392,17 @@ export function analyzeAssistantTurnWindow({
   }
   const sessionId = comment.session_id;
   const historyComplete = !truncationPossible(meta);
+  const oldestCursor = meta?.oldestCursor ?? null;
   const key = `${sessionId}\u0000${turnId}\u0000${historyComplete ? "1" : "0"}\u0000${
-    comment.created_at
-  }\u0000${comment.id}`;
+    historyComplete ? "" : (oldestCursor ?? "")
+  }\u0000${comment.created_at}\u0000${comment.id}`;
   return cachedAnalysis(messages, key, () => {
     const base = cachedTurnWindowBase({
       messages,
       sessionId,
       turnId,
       historyComplete,
+      oldestCursor,
     });
     return baseTurnAnalysis(base, {
       comment,
@@ -420,10 +449,16 @@ function hydrationEvaluation({
 }) {
   const state = store.getState();
   const messages = state.messages.bySession[sessionId] ?? [];
-  const historyComplete =
-    !result.hasMore || state.messages.metaBySession?.[sessionId]?.hasMore === false;
+  const meta = state.messages.metaBySession?.[sessionId];
+  const historyComplete = !result.hasMore || meta?.hasMore === false;
   return {
-    evaluation: evaluateTurnWindowBase({ messages, sessionId, turnId, historyComplete }),
+    evaluation: evaluateTurnWindowBase({
+      messages,
+      sessionId,
+      turnId,
+      historyComplete,
+      oldestCursor: meta?.oldestCursor ?? null,
+    }),
     historyComplete,
   };
 }

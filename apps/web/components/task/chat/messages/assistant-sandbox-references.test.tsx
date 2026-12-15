@@ -193,7 +193,7 @@ function renderReply(
   comment: Message,
   messages: Message[],
   options: {
-    meta?: { historyInitialized?: boolean; hasMore?: boolean };
+    meta?: { historyInitialized?: boolean; hasMore?: boolean; oldestCursor?: string | null };
     strictMode?: boolean;
     toggleRaw?: boolean;
   } = {},
@@ -247,7 +247,7 @@ function renderReply(
             [SESSION]: {
               isLoading: false,
               isLoadingMore: false,
-              oldestCursor: null,
+              oldestCursor: options.meta?.oldestCursor ?? null,
               historyInitialized: options.meta?.historyInitialized ?? true,
               hasMore: options.meta?.hasMore ?? false,
             },
@@ -779,6 +779,42 @@ describe("published sandbox references in assistant replies", () => {
     renderReply(comment, [comment], { meta: { historyInitialized: true, hasMore: true } });
     await waitFor(() => expect(sourceStatus("Shot")).toContain("Unavailable"));
     expect(listTaskSessionMessages).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Open chart", { exact: true }).closest("a")).toBeNull();
+    expect(imageRead).not.toHaveBeenCalledWith(SESSION, CARD_PATH);
+  });
+
+  it("does not resolve from a disjoint older window before the latest contiguous boundary", async () => {
+    const olderWindowRow = turnBoundaryMessage({
+      id: "older-around-window",
+      createdAt: "2026-12-15T09:59:00Z",
+    });
+    const visiblePublication = publicationCall({
+      id: "tool-visible",
+      sandboxUri: SHORT_ALIAS,
+      repo: "beta",
+      createdAt: "2026-12-15T10:00:02Z",
+    });
+    const conflictingPublication = publicationCall({
+      id: "tool-hidden",
+      sandboxUri: SHORT_ALIAS,
+      repo: "alpha",
+      createdAt: "2026-12-15T10:00:01Z",
+    });
+    listTaskSessionMessages.mockResolvedValue({
+      messages: [conflictingPublication],
+      has_more: false,
+      cursor: conflictingPublication.id,
+    });
+    const comment = replyMessage({ createdAt: "2026-12-15T10:00:03Z" });
+    renderReply(comment, [olderWindowRow, visiblePublication, comment], {
+      meta: {
+        historyInitialized: true,
+        hasMore: true,
+        oldestCursor: visiblePublication.id,
+      },
+    });
+    await waitFor(() => expect(listTaskSessionMessages).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sourceStatus("Shot")).toContain("Unavailable"));
     expect(screen.getByText("Open chart", { exact: true }).closest("a")).toBeNull();
     expect(imageRead).not.toHaveBeenCalledWith(SESSION, CARD_PATH);
   });
