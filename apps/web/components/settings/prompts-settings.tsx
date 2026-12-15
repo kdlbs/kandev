@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { IconDownload, IconUpload } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
+import { PromptImportDialog } from "@/components/settings/prompt-import-dialog";
 import { PromptListItem } from "@/components/settings/prompt-list-item";
 import { PromptSyncSection } from "@/components/settings/prompt-sync-section";
 import { PromptConflictNotice } from "@/components/settings/prompt-conflict-review-dialog";
@@ -15,7 +17,10 @@ import {
 } from "@/components/settings/prompt-list-search";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
 import { SettingsGroup } from "@/components/settings/settings-group";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
+import { usePromptTransfer } from "@/components/settings/use-prompt-transfer";
+import { WorkflowExportDialog } from "@/components/settings/workflow-export-dialog";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   choiceFor,
@@ -84,16 +89,70 @@ function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptC
   );
 }
 
+type PromptTransferToolbarProps = {
+  disabled: boolean;
+  onExportAll: () => void;
+  onImport: () => void;
+  onCreate: () => void;
+};
+
+// PromptTransferToolbar keeps the transfer actions in the same toolbar as
+// Add prompt, disabled together so a document never races an unsaved draft.
+function PromptTransferToolbar({
+  disabled,
+  onExportAll,
+  onImport,
+  onCreate,
+}: PromptTransferToolbarProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap gap-2 sm:justify-end">
+      <Button
+        variant="outline"
+        onClick={onExportAll}
+        disabled={disabled}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-export-all-button"
+      >
+        <IconDownload className="h-4 w-4 mr-2" />
+        {t("settings:promptExportAll")}
+      </Button>
+      <Button
+        variant="outline"
+        onClick={onImport}
+        disabled={disabled}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-import-button"
+      >
+        <IconUpload className="h-4 w-4 mr-2" />
+        {t("settings:promptImport")}
+      </Button>
+      <PromptCreateButton onClick={onCreate} disabled={disabled} />
+    </div>
+  );
+}
+
 type PromptRowsProps = {
   state: PromptsState;
   actions: ReturnType<typeof usePromptsActions>;
   prompts: CustomPrompt[];
   isFinePointer: boolean;
+  /** Exports one prompt's YAML document from its row. */
+  onExport: (prompt: CustomPrompt) => void;
+  /** Prompt transfer stays disabled while a create, edit, or save is in flight. */
+  exportDisabled: boolean;
 };
 
 // PromptRows renders the listed prompts with their open state, unsaved edit
 // and pending version switch.
-function PromptRows({ state, actions, prompts, isFinePointer }: PromptRowsProps) {
+function PromptRows({
+  state,
+  actions,
+  prompts,
+  isFinePointer,
+  onExport,
+  exportDisabled,
+}: PromptRowsProps) {
   const { openRows, drafts, pending, deleteTarget, showCreate } = state;
   return (
     <>
@@ -116,6 +175,8 @@ function PromptRows({ state, actions, prompts, isFinePointer }: PromptRowsProps)
           edited={drafts[prompt.id] !== undefined}
           onFormChange={actions.editForm}
           onCancel={actions.cancelEdit}
+          onExport={onExport}
+          exportDisabled={exportDisabled}
           onOpenDelete={actions.openDeleteDialog}
           onDeleteCancel={actions.closeDeleteDialog}
           onDeleteConfirm={actions.confirmDelete}
@@ -166,10 +227,14 @@ export function PromptsSettings() {
   const { isFinePointer } = useResponsiveBreakpoint();
   const state = usePromptsState();
   const actions = usePromptsActions(state);
+  const transfer = usePromptTransfer();
   const { showCreate, createForm, setCreateForm, prompts, promptsLoaded } = state;
   const { isValid, isBusy } = actions;
   const draft = getPromptDraftMeta(state);
   const keepIds = activeRowIds(state);
+  // Transfer mirrors the Add button: it waits for in-flight create, edit, or
+  // save work so a document never races an unsaved draft.
+  const transferDisabled = isBusy || showCreate || draft.isDirty;
 
   return (
     <SettingsPageTemplate
@@ -195,9 +260,11 @@ export function PromptsSettings() {
           contentClassName="space-y-6"
           data-testid="prompts-custom-section"
           action={
-            <PromptCreateButton
-              onClick={actions.startCreate}
-              disabled={isBusy || showCreate || draft.isDirty}
+            <PromptTransferToolbar
+              disabled={transferDisabled}
+              onExportAll={transfer.exportAll}
+              onImport={transfer.openImport}
+              onCreate={actions.startCreate}
             />
           }
         >
@@ -223,9 +290,31 @@ export function PromptsSettings() {
               state={state}
               actions={actions}
               isFinePointer={isFinePointer}
+              onExport={transfer.exportPrompt}
+              exportDisabled={transferDisabled}
             />
           </div>
         </SettingsGroup>
+        <WorkflowExportDialog
+          open={transfer.exportOpen}
+          onOpenChange={(open) => {
+            if (!open) transfer.closeExport();
+          }}
+          title={transfer.exportTitle}
+          content={transfer.exportContent}
+          fileName="prompts.yaml"
+        />
+        <PromptImportDialog
+          open={transfer.importOpen}
+          onOpenChange={(open) => {
+            if (!open) transfer.closeImport();
+          }}
+          importYaml={transfer.importYaml}
+          onImportYamlChange={transfer.setImportYaml}
+          onFileUpload={transfer.handleFileUpload}
+          onImport={transfer.submitImport}
+          importLoading={transfer.importLoading}
+        />
       </div>
     </SettingsPageTemplate>
   );

@@ -126,6 +126,35 @@ Changing the provider, credential workspace, repository, branch, or directory ke
 
 Reading the configuration and status follows saved-prompt read access. Saving, removing, and **Sync now** require configuration-management permission and access to the credential workspace when authentication is enabled. Removing the configuration still works after its credential workspace was deleted.
 
+## Import and export
+
+Saved prompts move between Kandev installations as one portable document. The prompts page and the configuration MCP tools share the same document and rules. Configuration agents use `export_shared_prompts_kandev` and `import_shared_prompts_kandev`; see [Automation and MCP](automation-and-mcp.md).
+
+The document has `version: 1`, `type: kandev_prompts`, and one entry per prompt with its saved `name` and `content`:
+
+```yaml
+version: 1
+type: kandev_prompts
+prompts:
+  - name: code-review
+    content: |
+      Review the diff for correctness, tests, and style.
+```
+
+It carries no IDs, timestamps, sources, alternate versions, or conflict state. An empty `prompts` list is valid and creates nothing.
+
+**Export.** **Export all** opens a dialog with the document for every saved prompt, built-ins first and then by name. **Copy** copies it and **Download** saves it as `prompts.yaml`. The export icon on a prompt row opens the same dialog with that prompt's document, and works for built-in, manual, override, and synced prompts. Export never changes a prompt. A failed request shows an error toast and opens no dialog.
+
+**Import.** **Import** opens a dialog where you upload a `.yml` or `.yaml` file or paste YAML. **Import** stays disabled until there is YAML to submit. Each entry whose name does not exist yet is created as a manual prompt. Names that already exist are skipped and never overwritten. The result lists the created and skipped names.
+
+Kandev rejects the whole document, creating nothing, when:
+
+- The document is invalid, or two entries share a name.
+- The result would exceed the 2,000-prompt list limit.
+- The document is larger than 8 MiB.
+
+A rejected import keeps the dialog open with your YAML so you can fix it. Import requires configuration-management permission. Export is available to everyone who can list saved prompts.
+
 <details>
 <summary>HTTP API</summary>
 

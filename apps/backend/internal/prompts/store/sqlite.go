@@ -29,6 +29,10 @@ const (
 )
 const maxPromptListItems = 2000
 
+// MaxPromptListItems exposes the list bound so import pre-checks compare
+// against the same value the store enforces.
+const MaxPromptListItems = maxPromptListItems
+
 var ErrPromptListLimit = errors.New("prompt list limit exceeded")
 
 var ErrPromptReferenceCandidateLimit = errors.New("prompt reference candidate limit exceeded")

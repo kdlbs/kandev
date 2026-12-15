@@ -316,7 +316,7 @@ func TestBuiltinConfigurationMembership(t *testing.T) {
 		"list_tasks_kandev", "move_task_kandev", "delete_task_kandev", "archive_task_kandev", "update_task_state_kandev", "get_task_conversation_kandev",
 		"transfer_task_kandev", "ask_user_question_kandev", "list_task_sessions_kandev", "list_executors_kandev",
 	}, s.BuiltinCatalog()[mcpprofile.PackageCore], "new configuration definitions must have reviewed package ownership")
-	require.Len(t, s.BuiltinCatalog()[mcpprofile.PackageConfiguration], 29)
+	require.Len(t, s.BuiltinCatalog()[mcpprofile.PackageConfiguration], 31)
 }
 
 // @covers AC-AGENTS-BUILTIN-MCP-002.4

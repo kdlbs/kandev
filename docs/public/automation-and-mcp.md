@@ -1566,6 +1566,27 @@ pages and affect future `@name` expansions. They preserve unsaved editor drafts
 and do not rewrite instructions already captured by a running turn.
 There is no shared-prompt deletion tool.
 
+### Transfer saved prompts
+
+`export_shared_prompts_kandev` and `import_shared_prompts_kandev` move saved
+prompts between installations as one portable `kandev_prompts` document. The
+same document and rules back the prompts page's **Export all** and **Import**
+actions; see [Prompt Sync](prompt-sync.md#import-and-export).
+
+`export_shared_prompts_kandev` is read-only. Without arguments it returns every
+saved prompt as JSON text, built-ins first and then by name. With an optional
+`names` array of exact prompt names it returns only those prompts in list
+order; surrounding whitespace in names is ignored, and an unknown name fails
+the call with no document.
+
+`import_shared_prompts_kandev` requires `org.config.manage` and takes a
+required `document` string: the YAML or JSON envelope produced by the export
+tool. It validates the whole document before creating anything, creates each
+new name as a manual prompt, and skips names that already exist without
+changing them. It returns the `created` and `skipped` names. A document that
+is invalid, contains two entries with the same name, or would exceed the
+2,000-prompt list limit is rejected with an error and creates nothing.
+
 ### Answer a pending clarification question
 
 Use `list_pending_questions_kandev` when an external client needs to discover clarification
