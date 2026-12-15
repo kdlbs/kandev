@@ -111,9 +111,11 @@ export async function verifyCoordinatorLevelFlow(fixtures: FlowFixtures, touch: 
     await expect(card.getByTestId("coordinator-level-running")).toContainText("Running: Autonomy");
     await expect(settings.getByText("Restart required", { exact: true })).toBeVisible();
     if (prCapture.capturing) {
-      await expect(testPage.getByText("Feature toggles saved")).toHaveCount(0, {
-        timeout: 6_000,
-      });
+      const toast = testPage.getByTestId("toast-message");
+      if ((await toast.count()) > 0) {
+        await toast.first().getByRole("button").click();
+      }
+      await expect(toast).toHaveCount(0, { timeout: 2_000 });
     }
     await prCapture.screenshot(touch ? "coordinator-level-phone" : "coordinator-level-desktop", {
       caption: "Coordinator level selector showing running and pending restart state",
