@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: integrations
 created: 2026-12-14
 owners:
@@ -25,6 +25,8 @@ task association for work the agent undertook.
 
 - **AC-INTEGRATIONS-CHAT-PR-001.1:** Live and historical user and assistant messages shall show one compact card per distinct GitHub PR URL identity in message order, including bare URLs and named Markdown links. Code, tool output, unrelated hosts, and ambiguous bare numbers shall produce no cards. Rendering shall preserve prose and never change task associations.
 - **AC-INTEGRATIONS-CHAT-PR-001.2:** Each card shall open the PR by keyboard or touch, identify owner, repository and number, and show title, state and checks when available to the viewer. Missing data shall leave a usable link without invented status. Long names shall wrap on phones.
+- **AC-INTEGRATIONS-CHAT-PR-001.3:** On desktop and phone, each linked PR icon shall follow the corresponding Kandev PR status color as data changes. Merged and closed cards shall show purple and red respectively even with only provider state. Unknown status shall stay neutral.
+- **AC-INTEGRATIONS-CHAT-PR-001.4:** Cards shall retain localized state and checks text in both themes. When known, running, passed and failed checks shall have distinct yellow, green and red accents independent of the PR outcome. Cards shall never infer checks from an open or merged state.
 
 ### REQ-INTEGRATIONS-CHAT-PR-002: Register task work
 
@@ -44,3 +46,4 @@ and adding repositories to the workspace.
 ## Implementation Plans
 
 - [Chat PR links](../../../plans/chat-pr-links/plan.md)
+- [Chat PR status colors](../../../plans/chat-pr-status-colors/plan.md)

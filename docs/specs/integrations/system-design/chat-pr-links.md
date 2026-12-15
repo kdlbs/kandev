@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-CHAT-PR-001
@@ -39,6 +39,23 @@ deduplicated per workspace and identity. Never fetch arbitrary destinations.
 Discard stale responses on task or access changes. On unavailable data show the
 canonical link alone. Each localized card is a single accessible external anchor
 with wrapping text and textual status alongside existing GitHub indicators.
+
+### Card status colors
+
+For AC-INTEGRATIONS-CHAT-PR-001.3, pass the matching TaskPR through
+getPRStatusColor in pr-task-icon.tsx during taskPRMetadata projection.
+Carry that class to PRStatusGlyph.colorClassName in ChatPrCard. Resolve
+merged and closed from the effective state first, including provider fallback,
+using CHANGE_REQUEST_STATUS_COLORS.merged and .danger for icon and badge
+accent. Keep other provider-only states neutral. Preserve the existing CI
+corner. Derive presentation on render so scope changes clear old colors.
+
+For AC-INTEGRATIONS-CHAT-PR-001.4, use the same checksState as checksLabelKey
+for a small color accent beside the checks label. Use warning for pending,
+passing for success and danger for failure. Keep unstable text neutral.
+Use subtle terminal badge backgrounds with readable foreground text. Keep
+accents decorative, retain localized text and wrapping, and leave inline
+links unchanged. No new reads, stored state or association changes.
 
 ## Registration
 

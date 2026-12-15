@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { getDisplayChecksState, getPRCIState } from "@/components/github/pr-ci-state";
+import { getPRStatusColor } from "@/components/github/pr-task-icon";
+import { CHANGE_REQUEST_STATUS_COLORS } from "@/components/integrations/change-request-task-status-color";
 import { useAppStore } from "@/components/state-provider";
 import { getTaskPRsForCurrentWorkspace } from "@/hooks/domains/github/use-task-pr-tooltip-hydration";
 import { useScopedTaskPRResult } from "@/hooks/domains/github/scoped-task-pr-context";
@@ -37,6 +39,7 @@ type ChatPrCardsProps = {
 type ChatPRCardMetadata = ChatPRProviderMetadata & {
   checksState?: string;
   ciState?: PRCIState;
+  statusColor?: string;
 };
 
 const EMPTY_TASK_PRS: TaskPR[] = [];
@@ -89,6 +92,7 @@ function taskPRMetadata(pr: TaskPR): ChatPRCardMetadata {
     draft: typeof pr.is_draft === "boolean" ? pr.is_draft : undefined,
     checksState,
     ciState: getPRCIState(pr),
+    statusColor: getPRStatusColor(pr),
   };
 }
 
@@ -96,15 +100,62 @@ function mergeCardMetadata(
   taskPR: TaskPR | undefined,
   provider: ChatPRProviderMetadata | undefined,
 ): ChatPRCardMetadata | undefined {
-  if (!taskPR && !provider) return undefined;
   const fromTask = taskPR ? taskPRMetadata(taskPR) : undefined;
+  if (!fromTask) {
+    if (!provider) return undefined;
+    return { title: provider.title, state: provider.state, draft: provider.draft };
+  }
   return {
-    title: fromTask?.title || provider?.title,
-    state: fromTask?.state || provider?.state,
-    draft: fromTask?.draft ?? provider?.draft,
-    checksState: fromTask?.checksState,
-    ciState: fromTask?.ciState,
+    title: fromTask.title || provider?.title,
+    state: fromTask.state || provider?.state,
+    draft: fromTask.draft ?? provider?.draft,
+    checksState: fromTask.checksState,
+    ciState: fromTask.ciState,
+    statusColor: fromTask.statusColor,
   };
+}
+
+function terminalStateColor(state: string | undefined): string | null {
+  switch (state?.toLowerCase()) {
+    case "merged":
+      return CHANGE_REQUEST_STATUS_COLORS.merged;
+    case "closed":
+      return CHANGE_REQUEST_STATUS_COLORS.danger;
+    default:
+      return null;
+  }
+}
+
+function resolvedStatusColor(metadata: ChatPRCardMetadata | undefined): string {
+  return (
+    terminalStateColor(metadata?.state) ??
+    metadata?.statusColor ??
+    CHANGE_REQUEST_STATUS_COLORS.muted
+  );
+}
+
+function stateBadgeClassName(state: string | undefined): string {
+  const terminalColor = terminalStateColor(state);
+  if (terminalColor === CHANGE_REQUEST_STATUS_COLORS.merged) {
+    return "bg-purple-500/15 text-purple-700 dark:text-purple-300";
+  }
+  if (terminalColor === CHANGE_REQUEST_STATUS_COLORS.danger) {
+    return "bg-red-500/15 text-red-700 dark:text-red-300";
+  }
+  return "bg-muted text-muted-foreground";
+}
+
+function checksAccentColorClassName(checksState: string | undefined): string | null {
+  switch (checksState) {
+    case "pending":
+      return CHANGE_REQUEST_STATUS_COLORS.warning;
+    case "success":
+      return CHANGE_REQUEST_STATUS_COLORS.passing;
+    case "failure":
+      return CHANGE_REQUEST_STATUS_COLORS.danger;
+    default:
+      return null;
+  }
 }
 
 function stateLabelKey(metadata: ChatPRCardMetadata | undefined): string | null {
@@ -157,6 +208,7 @@ function ChatPrCard({
   const { t } = useTranslation();
   const stateKey = stateLabelKey(metadata);
   const checksKey = checksLabelKey(metadata?.checksState);
+  const checksAccentColor = checksAccentColorClassName(metadata?.checksState);
   const stateLabel = stateKey ? t(stateKey) : null;
   const checksLabel = checksKey ? t(checksKey) : null;
   const title = metadata?.title?.trim();
@@ -171,6 +223,7 @@ function ChatPrCard({
       className="group grid min-h-11 w-full min-w-0 max-w-full cursor-pointer grid-cols-[1.875rem_minmax(0,1fr)] content-center items-start gap-y-1 rounded-md border border-border bg-background/60 px-3 py-2 text-left text-xs no-underline transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
     >
       <PRStatusGlyph
+        colorClassName={resolvedStatusColor(metadata)}
         ciState={metadata?.ciState ?? "none"}
         size="task"
         className="mt-0.5 shrink-0"
@@ -191,13 +244,26 @@ function ChatPrCard({
         {stateLabel ? (
           <span
             data-testid="chat-pr-card-state"
-            className="inline-flex shrink-0 items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+            className={cn(
+              "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px]",
+              stateBadgeClassName(metadata?.state),
+            )}
           >
             {stateLabel}
           </span>
         ) : null}
         {checksLabel ? (
-          <span data-testid="chat-pr-card-checks" className="text-[10px] text-muted-foreground">
+          <span
+            data-testid="chat-pr-card-checks"
+            className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"
+          >
+            {checksAccentColor ? (
+              <span
+                data-testid="chat-pr-card-checks-accent"
+                aria-hidden="true"
+                className={cn("size-1.5 shrink-0 rounded-full bg-current", checksAccentColor)}
+              />
+            ) : null}
             {checksLabel}
           </span>
         ) : null}
