@@ -17,7 +17,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { SETTINGS_SWITCH_CLASS_NAME } from "@/components/settings/settings-control";
 import { IconDots, IconPlayerPlay, IconTrash } from "@tabler/icons-react";
 import type { Automation, TriggerType } from "@/lib/types/automation";
-import { formatRelativeTime } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 
 type AutomationsTableProps = {
   automations: Automation[];
@@ -155,7 +155,7 @@ function PhoneAutomationRows({
             </span>
           </button>
           <Switch
-            className={SETTINGS_SWITCH_CLASS_NAME}
+            className={cn(SETTINGS_SWITCH_CLASS_NAME, "after:inset-0")}
             aria-label={a.name}
             data-testid={`automation-enabled-${a.id}`}
             checked={a.enabled}

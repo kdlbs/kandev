@@ -129,7 +129,7 @@ function AutomationListActions({
         data-testid="new-automation-button"
         className={controlSizingClassName(
           "standard",
-          "phone-action max-md:order-first max-md:h-auto max-md:max-w-full max-md:whitespace-normal cursor-pointer",
+          "phone-action max-md:order-first max-md:max-w-full max-md:whitespace-normal cursor-pointer",
         )}
         onClick={() => router.push(`${workspaceSettingsHref(workspaceId, "automations")}/new`)}
       >

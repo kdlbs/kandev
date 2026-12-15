@@ -1,3 +1,4 @@
+import { expectPhoneAction } from "../../helpers/control-sizing";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -231,8 +232,9 @@ test.describe("Mobile chat model selector", () => {
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
     const originalViewport = testPage.viewportSize()!;
-    for (const width of [320, 360, 390]) {
+    for (const width of [320, 360, 390, 767]) {
       await testPage.setViewportSize({ ...originalViewport, width });
+      await expectPhoneAction(trigger);
       const geometry = await leftActions.evaluate((row) => {
         const buttons = Array.from(row.querySelectorAll("button"), (button) =>
           button.getBoundingClientRect(),
@@ -248,7 +250,12 @@ test.describe("Mobile chat model selector", () => {
       });
       expect(geometry).toBe(true);
     }
+    await testPage.setViewportSize({ ...originalViewport, width: 768 });
+    await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
+    await expect(trigger).toBeVisible();
+    await expect(trigger).not.toHaveCSS("border-top-width", "4px");
     await testPage.setViewportSize({ width: 320, height: 760 });
+    await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
     const rootFont = await testPage.evaluate(() => document.documentElement.style.fontSize);
     await testPage.evaluate(() => {
       document.documentElement.style.fontSize = "20px";

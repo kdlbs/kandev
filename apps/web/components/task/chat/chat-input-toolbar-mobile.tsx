@@ -236,7 +236,11 @@ function SecondaryActions(props: MobileToolbarProps) {
   const presentation = props.presentation ?? "mobile";
   return (
     <>
-      <TokenUsageDisplay sessionId={props.sessionId} detailActive={props.detailActive} />
+      <TokenUsageDisplay
+        className="max-md:min-h-11 max-md:min-w-11"
+        sessionId={props.sessionId}
+        detailActive={props.detailActive}
+      />
       {props.planModeEnabled && !props.isAgentBusy && props.onImplementPlan && (
         <ImplementPlanButton
           onClick={props.onImplementPlan}

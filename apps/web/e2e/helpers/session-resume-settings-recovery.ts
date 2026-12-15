@@ -766,18 +766,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     expect(trace[nextPromptIndex].session_id).toBe(originalIdentity.acpSessionId);
 
     if (options.prCapture?.capturing) {
-      const successNotice = session.activeChat().getByTestId("provider-restored-resume-success");
-      await successNotice.scrollIntoViewIfNeeded();
-      await expect(successNotice).toBeVisible();
-      await expect(successNotice).toBeInViewport();
-      await expect(modelSelector).toBeInViewport();
-      await expect(modeSelector).toBeInViewport();
-      await waitForFiniteAnimations(session.activeChat());
-      await options.prCapture.screenshot("provider-restored-success", {
-        caption:
-          "The session continues on the same ACP conversation with working model and mode selectors",
-        fullPage: true,
-      });
+      await captureRecoveredPicker(page, session, modelSelector, mobile, options.prCapture);
     }
 
     await page.reload();
@@ -898,4 +887,26 @@ async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobil
   }
   await expect(modeSelector).toContainText("Plan Mock", { timeout: 15_000 });
   if (mobile) await closeModelConfigSheetIfOpen(page);
+}
+
+async function captureRecoveredPicker(
+  page: Page,
+  session: SessionPage,
+  modelSelector: Locator,
+  mobile: boolean,
+  capture: PrAssetCapture,
+) {
+  const successNotice = session.activeChat().getByTestId("provider-restored-resume-success");
+  await successNotice.scrollIntoViewIfNeeded();
+  await expect(successNotice).toBeVisible();
+  await expect(successNotice).toBeInViewport();
+  await expect(modelSelector).toBeInViewport();
+  if (mobile) await modelSelector.tap();
+  await expect(page.getByTestId("session-mode-selector")).toBeInViewport();
+  await waitForFiniteAnimations(mobile ? page.getByRole("dialog") : session.activeChat());
+  await capture.screenshot("provider-restored-success", {
+    caption:
+      "The session continues on the same ACP conversation with working model and mode selectors",
+    fullPage: true,
+  });
 }

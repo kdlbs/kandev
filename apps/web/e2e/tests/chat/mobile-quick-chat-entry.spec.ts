@@ -1,3 +1,4 @@
+import { waitForFiniteAnimations } from "../../helpers/animations";
 /**
  * Mobile entry points for Quick Chat.
  *
@@ -11,6 +12,7 @@
  * the mobile device automatically.
  */
 import { test, expect } from "../../fixtures/test-base";
+import { expectPhoneAction } from "../../helpers/control-sizing";
 import type { Page } from "@playwright/test";
 import { readDialogRenderingMetrics } from "../../helpers/dialog-webkit-metrics";
 import { SessionPage } from "../../pages/session-page";
@@ -251,9 +253,23 @@ test.describe("Quick Chat entry points on mobile", () => {
     const chat = testPage.getByTestId("mobile-sheet-quick-chat");
     const create = sheet.getByRole("button", { name: "New", exact: true });
     await expect(chat).toBeVisible();
-    expect((await chat.boundingBox())!.height).toBe(44);
-    expect((await create.boundingBox())!.height).toBe(44);
-    await chat.tap();
+    await waitForFiniteAnimations(sheet);
+    const chatFace = await expectPhoneAction(chat);
+    const newFace = await expectPhoneAction(create);
+    expect(chatFace.top).toBeCloseTo(newFace.top, 0);
+    for (const action of [chat, create]) {
+      const ownsEdges = await action.evaluate((button) => {
+        const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+        return [
+          [left + 2, top + height / 2],
+          [right - 2, top + height / 2],
+          [left + width / 2, top + 2],
+          [left + width / 2, bottom - 2],
+        ].every(([x, y]) => button.contains(document.elementFromPoint(x, y)));
+      });
+      expect(ownsEdges).toBe(true);
+    }
+    await chat.tap({ position: { x: 4, y: 22 } });
 
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
     await expect(dialog.getByTestId("quick-chat-setup")).toBeVisible({ timeout: 10_000 });

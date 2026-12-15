@@ -1,3 +1,4 @@
+import { expectPhoneAction } from "../../helpers/control-sizing";
 import { expect, test } from "../../fixtures/office-fixture";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
@@ -44,7 +45,9 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   await page.setViewportSize({ width: 320, height: 760 });
   await expect(groupButton).toBeVisible();
   const board = page.getByTestId("task-view-board");
-  expect((await groupButton.boundingBox())!.y).toBe((await board.boundingBox())!.y);
+  const groupFace = await expectPhoneAction(groupButton);
+  const boardFace = await expectPhoneAction(board);
+  expect(groupFace.top).toBeCloseTo(boardFace.top, 0);
   const groupBy = async (name: string) => {
     const option = page.getByRole("button", { name, exact: true });
     await groupButton.tap();
@@ -61,7 +64,7 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   await groupBy("Project");
 
   const trigger = page.getByRole("button", { name: "Filter", exact: true });
-  expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectPhoneAction(trigger);
   await trigger.tap();
   const drawer = page.getByRole("dialog", { name: "Filter" });
   await expect(drawer).toBeVisible();

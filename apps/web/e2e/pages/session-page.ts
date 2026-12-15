@@ -1435,7 +1435,15 @@ export class SessionPage {
    * than a real bug.
    */
   async togglePlanMode() {
-    const btn = this.activeChat().getByTestId("plan-mode-toggle-button");
+    const chat = this.activeChat();
+    const more = chat.getByTestId("phone-composer-more");
+    const inline = chat.getByTestId("plan-mode-toggle-button");
+    await expect(more.or(inline)).toBeVisible({ timeout: 10000 });
+    const phone = await more.isVisible();
+    if (phone) await more.click();
+    const btn = phone
+      ? this.page.getByRole("dialog").getByTestId("plan-mode-toggle-button")
+      : inline;
     await expect(btn).toBeVisible({ timeout: 10_000 });
     await expect(btn).toHaveAttribute("data-plan-available", "true", { timeout: 10_000 });
     await btn.click();

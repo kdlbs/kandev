@@ -53,6 +53,11 @@ describe("feature flag repository contract", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("remoteExecutorPlugins");
   });
 
+  it("omits the retired tier and Office verdict switches", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("dynamicProfileTiers");
+    expect(defaultFeatureFlags).not.toHaveProperty("officeAgentErrorSessionVerdict");
+  });
+
   it("keeps frontend defaults equal to backend FeaturesConfig JSON keys", async () => {
     const backendConfig = await readFile(backendConfigPath, "utf8");
 

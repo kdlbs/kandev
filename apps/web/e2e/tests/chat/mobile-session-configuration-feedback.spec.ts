@@ -1,3 +1,4 @@
+import type { Route } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import {
@@ -229,4 +230,36 @@ test.describe("Picker feedback on phone", () => {
     await expect(receipt).toHaveCount(0);
     await expect(session.chat).not.toContainText(unexpectedNotice);
   });
+});
+
+test("reopening the model sheet keeps the newest mode feedback after a late failure", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await seedAndOpenChat(testPage, apiClient, seedData, "Phone mode request order");
+  const trigger = testPage
+    .getByTestId("mobile-chat-toolbar-left-actions")
+    .getByTestId("model-config-trigger");
+  const choosePlan = async () => {
+    await trigger.tap();
+    await testPage.getByTestId("session-mode-selector").tap();
+    await testPage.getByTestId("session-mode-option-plan-mock").tap();
+    await expect(testPage.getByTestId("session-mode-selector")).toHaveCount(0);
+  };
+  const first = Promise.withResolvers<Route>();
+  await testPage.route("**/set-mode", (route) => first.resolve(route), { times: 1 });
+  await choosePlan();
+  const held = await first.promise;
+  const applied = waitForHttp(testPage, "POST", /\/set-mode$/);
+  await choosePlan();
+  await applied;
+  const feedback = testPage.getByTestId("session-configuration-feedback");
+  await expect(feedback).toHaveText("Changed mode Plan Mock.");
+  const rejected = testPage.waitForResponse((response) => response.request() === held.request());
+  await held.fulfill({ status: 500, json: { error: "Earlier request timed out." } });
+  await (await rejected).finished();
+  await trigger.tap();
+  await expect(testPage.getByTestId("session-mode-selector")).toBeVisible();
+  await expect(feedback).toHaveText("Changed mode Plan Mock.");
 });

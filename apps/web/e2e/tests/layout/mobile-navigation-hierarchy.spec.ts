@@ -1,5 +1,9 @@
 import { test, expect } from "../../fixtures/test-base";
-import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
+import {
+  expectPhoneAction,
+  expectTouchControl,
+  expectTouchSquareControl,
+} from "../../helpers/control-sizing";
 import { MobileGitHubPage } from "../../pages/mobile-github-page";
 import { closeQuickTerminalTab } from "../terminal/terminal-test-helpers";
 import { watchWs } from "../../helpers/causal-waits";
@@ -123,8 +127,17 @@ test("phone overview keeps compact creation and refresh targets separate", async
   await expect(testPage.getByTestId("automations-list-page")).toBeVisible();
   const more = testPage.getByTestId("automation-transfer-menu");
   const createRule = testPage.getByTestId("new-automation-button");
-  await expectTouchControl(createRule);
-  await expectTouchSquareControl(more);
+  await expectPhoneAction(createRule);
+  await expectPhoneAction(more);
+  // Constrain the translated label to exercise the multiline button without changing copy.
+  await createRule.evaluate((el) => {
+    el.style.maxWidth = "96px";
+  });
+  expect((await createRule.boundingBox())!.height).toBeGreaterThan(44);
+  expect(await createRule.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await createRule.evaluate((el) => {
+    el.style.maxWidth = "";
+  });
   expect((await more.boundingBox())!.y).toBe((await createRule.boundingBox())!.y);
   const row = testPage.getByTestId(`automation-row-${automation.id}`);
   await expect(row.getByRole("switch")).toBeInViewport({ ratio: 1 });

@@ -28,10 +28,14 @@ const row = "min-h-11 h-auto w-full justify-start gap-3 whitespace-normal py-2 t
 function ToolRows({
   toolbar,
   close,
+  resetPending,
+  setResetPending,
   launch,
 }: {
   toolbar: MobileToolbarProps;
   close: () => void;
+  resetPending: boolean;
+  setResetPending: (pending: boolean) => void;
   launch: () => void;
 }) {
   const { t } = useTranslation();
@@ -102,7 +106,13 @@ function ToolRows({
           </Button>
           {toolbar.sessionId && (
             <div className="mt-1 border-t pt-1">
-              <ResetContextButton sessionId={toolbar.sessionId} showLabel presentation="mobile" />
+              <ResetContextButton
+                resetPending={resetPending}
+                onResetPendingChange={setResetPending}
+                sessionId={toolbar.sessionId}
+                showLabel
+                presentation="mobile"
+              />
             </div>
           )}
         </>
@@ -113,6 +123,7 @@ function ToolRows({
 
 export function PhoneComposerTools(props: MobileToolbarProps) {
   const { t } = useTranslation();
+  const [resetPending, setResetPending] = useState(false);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const marker = mcpSelectionMarker(props.mcpSelection?.state);
@@ -192,7 +203,13 @@ export function PhoneComposerTools(props: MobileToolbarProps) {
                 onToggleFile={props.onToggleFile}
               />
             ) : (
-              <ToolRows toolbar={props} close={close} launch={launch} />
+              <ToolRows
+                resetPending={resetPending}
+                setResetPending={setResetPending}
+                toolbar={props}
+                close={close}
+                launch={launch}
+              />
             )}
           </MobilePickerSheet>
         </>

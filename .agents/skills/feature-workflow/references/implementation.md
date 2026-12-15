@@ -2,7 +2,9 @@
 
 Confirm authorization for the reviewed scope. Read the work orders, current
 diff and any Resume checkpoint. Follow [spec-driven development](../../spec-driven-development/SKILL.md)
-and [TDD](../../tdd/SKILL.md) in dependency order.
+and [TDD](../../tdd/SKILL.md) in dependency order. Before editing production
+code, apply the test-value gate and run the applicable failing case. Preserve
+the first failure while it is observable.
 
 1. Run each order's exact checks. For nonvisual changes, prove behavior
    at the affected boundary. For CLI changes check command output, exit

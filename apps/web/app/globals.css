@@ -2485,9 +2485,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 /* Transparent insets belong to the button so edge taps hit the same action. */
 @media (width < 48rem) {
   .phone-action {
-    min-height: 44px;
+    min-height: max(44px, 2.75rem);
     min-width: 44px;
-    height: max(44px, 2.75rem);
+    height: auto;
     border-block: 0.25rem solid transparent;
     background-clip: padding-box;
     border-radius: calc(var(--radius) + 0.25rem);

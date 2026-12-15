@@ -130,14 +130,14 @@ function SettingsShell({
 
   return (
     <TooltipProvider>
-      {/* The positioning ancestor `placement="content"` resolves against: it
+      {/* The positioning ancestor `placement="column"` resolves against: it
           wraps the topbar and the scroll container, so the floating Save bar
           centres on the settings column rather than on the viewport (which
           would sit it under the sidebar). Upstream used the `<main>` this
           shell used to own; `PageShell` renders no landmark of its own, since
           `AppShell` already owns the page's one `<main>`. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <SettingsSaveProvider key={pathname} placement="content">
+        <SettingsSaveProvider key={pathname} placement="column">
           <SettingsTargetProvider>
             <PageShell
               title={title}

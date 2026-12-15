@@ -123,6 +123,8 @@ are illustrative. Measure the 36px face, 44px target and space to first row.
     "apps/web/e2e/tests/settings/mobile-automations-settings.spec.ts",
     "apps/web/e2e/tests/settings/mobile-workspace-settings-tabs.spec.ts",
     "apps/web/e2e/tests/kanban/mobile-kanban.spec.ts",
+    "apps/web/e2e/pages/kanban-page.ts",
+    "apps/web/e2e/tests/kanban/cross-workflow-task-move.spec.ts",
     "apps/web/e2e/tests/kanban/mobile-kanban-topbar.spec.ts",
     "apps/web/e2e/tests/office/mobile-office-navigation.spec.ts",
     "apps/web/e2e/tests/office/mobile-tasks.spec.ts",
@@ -154,7 +156,12 @@ are illustrative. Measure the 36px face, 44px target and space to first row.
     "apps/web/UI-COMPONENTS.md",
     "apps/web/components/settings/settings-layout-client.tsx",
     "docs/specs/ui/requirements/control-sizing.md",
-    "docs/specs/ui/system-design/control-sizing.md"
+    "docs/specs/ui/system-design/control-sizing.md",
+    "apps/web/e2e/helpers/control-sizing.ts",
+    "apps/web/e2e/helpers/ssh-navigation.ts",
+    "apps/web/e2e/tests/auth/automation-credentials-helpers.ts",
+    "apps/web/e2e/tests/mobile-automations-export.spec.ts",
+    "apps/web/e2e/tests/settings/mobile-general-settings.spec.ts"
   ],
   "scenarios": [
     {
@@ -469,6 +476,157 @@ Use the scenario files above and the Phone action rows design section.
       "~/.cache/kdev-control/runs/mobile-action-density/after-density-office320.json": "7ef6cf1374273810b45c6ae5077bc0a61eb3a22be9f636332241f70b0d85d090",
       "~/.cache/kdev-control/runs/mobile-action-density/cap4.log": "1159e82de1b19e9db81b13704230c5092da62f8837ddb416279c50289725bf6c",
       "~/.cache/kdev-control/runs/mobile-action-density/after-density-office320.png": "3adce3cc214bf541f7a93c921429e55b3e1d6158d5d0ce983114bbf898cc5fd9"
+    }
+  },
+  {
+    "id": "geometry",
+    "attempt": 3,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "d0543c1da4b049788481c0511f8a635570b7b8398cfc4d0f845a601d0f6f5e66",
+    "verdict": "pass",
+    "resolution": "Give wrapping labels automatic height and reserve footer space inside Settings.",
+    "observed": "Checked wrapping, save placement and edge taps next to the switch.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfmob.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-table320.json"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-editor320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor presents one validation message above the actions.",
+        "visual_verdict": "pass",
+        "visual": "The final field scrolls in the space above the bar."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfmob.log": "24cb82da64944d09a56db823803f1373ce40959843a3cdee1d52f1a370f2f7af",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log": "71b670b2d3b6626864755aead38299ae856b073f11fc2585b625ac4ad96ada18",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log": "7aefea59fb55f1679f360793fc941708852993d80d26035ea2ee85a1be6c9a73",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-table320.json": "45e80c88cd9f84a9b3f546f8590150891bba101fbf59c9fc08087621dbd7b548",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-editor320.png": "d39ee9bd0dcd10e644c1ceaca13bba24e29be4ed4eb3e8fe05fd9c4ac3b9ed11"
+    }
+  },
+  {
+    "id": "transfer",
+    "attempt": 2,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "d0543c1da4b049788481c0511f8a635570b7b8398cfc4d0f845a601d0f6f5e66",
+    "verdict": "pass",
+    "resolution": "Use the mobile transfer menu in the export journey.",
+    "observed": "The download completed from the phone menu.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-transfer.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "New Automation stays visible while transfer commands use one menu.",
+        "visual_verdict": "pass",
+        "visual": "The menu fits the screen and labels both operations."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log": "7aefea59fb55f1679f360793fc941708852993d80d26035ea2ee85a1be6c9a73",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-transfer.png": "b012dc02100eed08fe04303d7c5fb6d5974c917f835814d07ffeb6e34dd9a4a8"
+    }
+  },
+  {
+    "id": "compatibility",
+    "attempt": 2,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "d0543c1da4b049788481c0511f8a635570b7b8398cfc4d0f845a601d0f6f5e66",
+    "verdict": "pass",
+    "resolution": "Keep Office save placement independent from Settings.",
+    "observed": "Office routing saved and the board and task controls remained accessible.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfmob.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfkan.log"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/after-density-list1240.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Transfer actions stay visible.",
+        "visual_verdict": "pass",
+        "visual": "Three compact commands share a baseline."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-kanban.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Selection is available directly in the header.",
+        "visual_verdict": "pass",
+        "visual": "Workflow navigation and cards fit below the header."
+      },
+      "tablet": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-tablet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The tablet retains direct commands.",
+        "visual_verdict": "pass",
+        "visual": "The header leaves space for touch targets."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfmob.log": "24cb82da64944d09a56db823803f1373ce40959843a3cdee1d52f1a370f2f7af",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfkan.log": "6e90f3e0c542fc45ee9385460a36378cc2a67dc6255e1ded537a53f38fed0a9e",
+      "~/.cache/kdev-control/runs/mobile-action-density/after-density-list1240.png": "252ec3258c61a2bef2dbadf57f3553a0f62e68d92571e33e5082a24d4327fb30",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-kanban.png": "341bf8878bc496adc0dfa00cc18f0d82b9d87b6079d9f0224dfe536f3f75fd44",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-tablet.png": "dbe5bd0d356437c077d9f151d50106971d148143e2de799060fccc505650fcc0"
+    }
+  },
+  {
+    "id": "sheet-buttons",
+    "attempt": 3,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "d0543c1da4b049788481c0511f8a635570b7b8398cfc4d0f845a601d0f6f5e66",
+    "verdict": "pass",
+    "resolution": "Measure both painted outlines independently of the touch boxes.",
+    "observed": "The two 36px faces align within 44px targets.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-picker.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Either action takes one tap.",
+        "visual_verdict": "pass",
+        "visual": "Matching outlines align with the title."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log": "71b670b2d3b6626864755aead38299ae856b073f11fc2585b625ac4ad96ada18",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-picker.png": "ddb5d48bb21ba0fe3035a8a577715d889b2566e48aa5371ea0ada0bbbb1160ed"
+    }
+  },
+  {
+    "id": "office-icons",
+    "attempt": 3,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "d0543c1da4b049788481c0511f8a635570b7b8398cfc4d0f845a601d0f6f5e66",
+    "verdict": "pass",
+    "resolution": "Recheck the shared control sizing on the task toolbar.",
+    "observed": "All six controls fit at 320px and switching views restored grouping.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfcap.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-office320.json"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-office320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each view or filter action is directly accessible.",
+        "visual_verdict": "pass",
+        "visual": "Six distinct icons stay on one row below search."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfcap.log": "49e428d54b3f6bfe3c97704985cb83dd5578a4da1805cec45938a9e7d0e4aab8",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-office320.json": "7ef6cf1374273810b45c6ae5077bc0a61eb3a22be9f636332241f70b0d85d090",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-office320.png": "3adce3cc214bf541f7a93c921429e55b3e1d6158d5d0ce983114bbf898cc5fd9"
     }
   }
 ]

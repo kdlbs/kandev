@@ -148,7 +148,11 @@ preserve the reason and continue independent authorized work where safe.
 
 For version 1 orders keep one fenced JSON array under Results. Copy the
 current digest from next after confirming the declared inputs cover the
-entire affected diff. Use the actual revision. Append attempts in order
+entire affected diff. Linked requirements and designs are hashed automatically
+except for their frontmatter status.
+If proof is stale, reopen the order and uncheck its manifest entry, rerun
+the affected checks and record fresh attempts before marking it done.
+Never replace a digest on an old result. Use the actual revision. Append attempts in order
 starting at 1 per scenario. Include a resolution after a failed attempt.
 For every declared viewport inspect actual captures and use the
 [UI guide](../qa/references/ui-review.md). Record the same fields as this

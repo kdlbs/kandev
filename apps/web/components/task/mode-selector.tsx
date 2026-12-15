@@ -52,6 +52,7 @@ type ModeSelectorState = {
 type ModeSelectorProps = {
   sessionId: string | null;
   triggerClassName?: string;
+  modeFeedback?: ReturnType<typeof usePickerConfigurationFeedback>;
   onEmbeddedSelect?: () => void;
 };
 
@@ -97,8 +98,6 @@ function formatModeName(modeId: string): string {
     .join(" ");
 }
 
-// withRequestedMode carries the requested mode onto the resolved state only
-// when it differs from what the session is actually in.
 function withRequestedMode(
   state: ModeSelectorState | undefined,
   requestedModeId: string | undefined,
@@ -570,6 +569,7 @@ function DesktopModeSelector({
 export const ModeSelector = memo(function ModeSelector({
   sessionId,
   triggerClassName,
+  modeFeedback,
   onEmbeddedSelect,
 }: ModeSelectorProps) {
   const { t } = useTranslation();
@@ -587,13 +587,11 @@ export const ModeSelector = memo(function ModeSelector({
 
   const handleModeChange = useModeChangeHandler(
     sessionId,
-    feedback,
+    modeFeedback ?? feedback,
     translateModeLabel(t, modeState?.thinking),
   );
 
-  if (!sessionId || !modeState) {
-    return null;
-  }
+  if (!sessionId || !modeState) return null;
 
   const { displayName, requestedName } = resolveModeDisplayNames(modeState, t);
 

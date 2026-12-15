@@ -828,3 +828,17 @@ func decodeConfig(v *viper.Viper, cfg *Config) error {
 		mapstructure.StringToSliceHookFunc(","),
 	)))
 }
+
+const legacyDynamicProfileTiersYAMLKey = "features.dynamic_profile_tiers"
+
+func legacyDynamicProfileTiersFromYAML(yamlConfig map[string]interface{}) *bool {
+	raw, found := selectedYAMLValue(yamlConfig, legacyDynamicProfileTiersYAMLKey)
+	if !found {
+		return nil
+	}
+	parsed, err := strconv.ParseBool(strings.TrimSpace(fmt.Sprint(raw)))
+	if err != nil {
+		return nil
+	}
+	return &parsed
+}

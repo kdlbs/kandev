@@ -22,11 +22,13 @@ import { settingsActionClassName } from "@/components/settings/settings-control"
 
 export type SettingsSaveStatus = "dirty" | "saving" | "saved" | "error";
 export type SettingsSaveErrorKind = "save" | "reset";
-export type SettingsSavePlacement = "content" | "viewport" | "panel";
+export type SettingsSavePlacement = "column" | "content" | "viewport" | "panel";
 
 function standalonePositioningClass(placement: SettingsSavePlacement): string {
   if (placement === "panel") return "shrink-0 px-1 py-3";
-  if (placement === "content") {
+  if (placement === "content")
+    return "absolute inset-x-0 bottom-[calc(5rem_+_env(safe-area-inset-bottom))] pl-[calc(1rem_+_env(safe-area-inset-left))] pr-[calc(1rem_+_env(safe-area-inset-right))] md:bottom-[calc(1.6875rem_+_env(safe-area-inset-bottom))]";
+  if (placement === "column") {
     return "shrink-0 pb-[calc(0.5rem_+_env(safe-area-inset-bottom))] md:pb-0 md:absolute md:inset-x-0 pl-[calc(1rem_+_env(safe-area-inset-left))] pr-[calc(1rem_+_env(safe-area-inset-right))] md:bottom-[calc(1.6875rem_+_env(safe-area-inset-bottom))]";
   }
   return "fixed inset-x-0 bottom-[calc(5.25rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] pl-[calc(1rem_+_env(safe-area-inset-left))] pr-[calc(1rem_+_env(safe-area-inset-right))]";
@@ -78,7 +80,7 @@ function SaveActionButtons({
         type="button"
         variant="outline"
         className={settingsActionClassName(
-          "phone-action max-md:border-transparent max-md:shadow-none! shrink-0 cursor-pointer px-3 text-sm",
+          "phone-action max-md:border-transparent max-md:shadow-none! shrink-0 cursor-pointer px-3 text-sm max-sm:px-2",
         )}
         disabled={isBusy || isSaved}
         onClick={() => void onReset()}
@@ -89,7 +91,7 @@ function SaveActionButtons({
         type="button"
         data-testid={saveTestId}
         className={settingsActionClassName(
-          "phone-action shrink-0 cursor-pointer bg-success px-3 text-sm text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
+          "phone-action shrink-0 cursor-pointer bg-success px-3 text-sm max-sm:px-2 text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
         )}
         disabled={isBusy || isSaved || isInvalid}
         aria-label={accessibleLabel}
@@ -314,7 +316,10 @@ function SaveMessage({
         </span>
       ) : (
         <span
-          className={cn("text-sm font-medium text-foreground", invalidReason && "max-md:hidden")}
+          className={cn(
+            "text-sm font-medium text-foreground max-sm:text-xs",
+            invalidReason && "max-md:hidden",
+          )}
         >
           {isSaved ? t("settings:saved") : t("common:unsavedChanges")}
         </span>

@@ -7,11 +7,13 @@ description: Route an assigned feature development phase by responsibility. Use 
 
 Read the current assignment and the original request. Follow the row that
 describes the work requested now. Load only its reference and the applicable
-skills. Step names, model names and the existence of a plan confer no authority.
+skills before starting the phase. If any required guidance is unavailable,
+report the gap before proceeding. Step names, model names and the existence
+of a plan confer no authority.
 
 | Responsibility | Read | Outcome |
 |---|---|---|
-| Analyze and plan a feature | [Analysis](references/analysis.md) | Reviewable design package and verification scenarios |
+| Create a requested plan package | [Analysis](references/analysis.md) | Reviewable design package and verification scenarios |
 | Implement approved work or correct a finding | [Implementation](references/implementation.md) | Tested changes and current proof |
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |

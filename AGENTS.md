@@ -107,11 +107,11 @@ When a Kandev system message names an MCP tool that is not visible, use runtime 
 
 ### Single-Session Model Workflow
 
-For a feature workflow, read [feature-workflow](.agents/skills/feature-workflow/SKILL.md)
-and follow the assigned responsibility (analysis, implementation, independent
-review, or delivery). Apply the same evidence rules in one conversation or
-across existing user-configured sessions. Keep the current step's ownership
-and authorization boundaries.
+Keep exploratory discussion open until the user requests planning or action.
+At each feature assignment, including resumed sessions, first read
+[feature-workflow](.agents/skills/feature-workflow/SKILL.md), the assigned
+phase reference and its required skills. Do this before editing files or
+running review checks. Preserve the current step's ownership and authority.
 
 The user-started primary session owns durable artifacts, integration judgment,
 and user communication. Platform-provided investigation and explorer agents

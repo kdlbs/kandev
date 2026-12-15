@@ -18,6 +18,7 @@ import type {
   DynamicAgentProfile,
   DynamicUnclassifiedPolicy,
   MCPSelectionMode,
+  DynamicTiersActivation,
 } from "@/lib/types/agent-profile";
 import { agentProfileId, workspaceId as toWorkspaceId } from "@/lib/types/ids";
 
@@ -226,6 +227,13 @@ function normalizeDynamicPolicy(
   };
 }
 
+function normalizeTiersActivation(value: unknown): DynamicTiersActivation | undefined {
+  if (value === "active" || value === "dormant" || value === "unknown" || value === "legacy") {
+    return value;
+  }
+  return undefined;
+}
+
 function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const value = raw.dynamic;
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -233,9 +241,13 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const version = typeof document.version === "number" ? document.version : 0;
   const candidates = Array.isArray(document.candidates) ? document.candidates : [];
   const midTurnFailover = document.midTurnFailoverEnabled ?? document.midturn_failover_enabled;
+  const tiersActivation = normalizeTiersActivation(
+    document.tiersActivation ?? document.tiers_activation,
+  );
   return {
     version,
     midTurnFailoverEnabled: midTurnFailover === true,
+    ...(tiersActivation ? { tiersActivation } : {}),
     candidates: candidates.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
       const item = candidate as Record<string, unknown>;
@@ -432,6 +444,10 @@ export function toAgentProfilePayload(
       ...(profile.dynamic.midTurnFailoverEnabled === undefined
         ? {}
         : { midturn_failover_enabled: profile.dynamic.midTurnFailoverEnabled }),
+      ...(profile.dynamic.tiersActivation === undefined
+        ? {}
+        : { tiers_activation: profile.dynamic.tiersActivation }),
+      ...(profile.dynamic.tiersActivation === "active" ? { activate_tiers: true } : {}),
       candidates: profile.dynamic.candidates.map((candidate) => {
         const policy = candidate.policies ?? legacyRulesToPolicy(candidate.rules ?? {});
         return {

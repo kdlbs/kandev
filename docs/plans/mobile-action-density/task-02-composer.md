@@ -118,7 +118,10 @@ Keep the mode and provider labels supplied by the session.
     "apps/web/e2e/tests/chat/mobile-mcp-status.spec.ts",
     "apps/web/e2e/tests/chat/reset-context-confirmation-helpers.ts",
     "apps/web/e2e/tests/task/mobile-task-mcp-selection.spec.ts",
-    "apps/web/components/task/chat/chat-input-body.tsx"
+    "apps/web/components/task/chat/chat-input-body.tsx",
+    "apps/web/e2e/helpers/control-sizing.ts",
+    "apps/web/e2e/pages/session-page.ts",
+    "apps/web/e2e/tests/task/mobile-content-confirmations.spec.ts"
   ],
   "scenarios": [
     {
@@ -337,6 +340,89 @@ Use the linked design and the existing model, attachment and plugin tests.
       "~/.cache/kdev-control/runs/mobile-action-density/unit6": "3b0eb64178d78223289e6247fe187c2a1e7fa2de9e624488c6612e1884c8a146",
       "~/.cache/kdev-control/runs/mobile-action-density/finalmob.log": "beb02a98aeec617cc378202db88d7960e412507eef85e9df5d66e3529b2d089f",
       "~/.cache/kdev-control/runs/mobile-action-density/after-density-tools.png": "43363ebd598e39672d496c2809df869bcd0e5d2265d22a66bd176bd03cc99e74"
+    }
+  },
+  {
+    "id": "initial",
+    "attempt": 4,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "67bcec4cf5d323b2249dd65984d0a31bf958c70c7975fef3567886001f8c94f2",
+    "verdict": "pass",
+    "resolution": "Preserve the compact trigger and enlarge the context indicator target.",
+    "observed": "Verified a single row through 767px and the context control at 44px or larger.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfcap.log"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-composer320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The visible model and More replace hidden scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The model label fits alongside Attach and Send."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log": "71b670b2d3b6626864755aead38299ae856b073f11fc2585b625ac4ad96ada18",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log": "7aefea59fb55f1679f360793fc941708852993d80d26035ea2ee85a1be6c9a73",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfcap.log": "49e428d54b3f6bfe3c97704985cb83dd5578a4da1805cec45938a9e7d0e4aab8",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-composer320.png": "b8468f94b0ca0788fd7af3f84fc48fa28a67a6b245dfe02d850d736acdad497a"
+    }
+  },
+  {
+    "id": "model",
+    "attempt": 2,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "67bcec4cf5d323b2249dd65984d0a31bf958c70c7975fef3567886001f8c94f2",
+    "verdict": "pass",
+    "resolution": "Retain mode request identity when the sheet closes.",
+    "observed": "The newer mode feedback survived a delayed failure after reopening.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-model.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The mode expands within model settings.",
+        "visual_verdict": "pass",
+        "visual": "Mode, selected model and effort are distinct."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfextra.log": "71b670b2d3b6626864755aead38299ae856b073f11fc2585b625ac4ad96ada18",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-model.png": "725267bb880720a31c40334377785e1c4e2ba66cd82603fc535b7d340e969335"
+    }
+  },
+  {
+    "id": "tools",
+    "attempt": 3,
+    "revision": "a5cafd11b7a826c6df6bbc563fffd791bafa129a",
+    "digest": "67bcec4cf5d323b2249dd65984d0a31bf958c70c7975fef3567886001f8c94f2",
+    "verdict": "pass",
+    "resolution": "Keep reset state above the sheet contents and support mouse input at narrow widths.",
+    "observed": "Reset stayed disabled while pending and narrow desktop MCP interactions passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfdesk.log",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfunit2"
+    ],
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-tools.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sheet names the secondary actions.",
+        "visual_verdict": "pass",
+        "visual": "The reset command is separate from other actions."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfrerun.log": "7aefea59fb55f1679f360793fc941708852993d80d26035ea2ee85a1be6c9a73",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfdesk.log": "ce7a29a40a3a838d54319c578e3908eeda464b5a5505e0fa9a56e6828ce960f1",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-mfunit2": "8288e5b4b2676cbeabe9ac8a7a060e53593d1aba600c149189c7e3e5d530308c",
+      "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-tools.png": "43363ebd598e39672d496c2809df869bcd0e5d2265d22a66bd176bd03cc99e74"
     }
   }
 ]

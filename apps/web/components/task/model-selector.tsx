@@ -500,6 +500,8 @@ export const ModelSelector = memo(function ModelSelector({
 }: ModelSelectorProps) {
   const { t } = useTranslation();
   const feedback = usePickerConfigurationFeedback(sessionId, "model");
+  // Requests can outlive a sheet and settle after the next mode selection.
+  const modeFeedback = usePickerConfigurationFeedback(sessionId, "mode");
   const {
     currentModel,
     modelOptions,
@@ -553,14 +555,24 @@ export const ModelSelector = memo(function ModelSelector({
   });
   if (hideSelector)
     return includePhoneMode ? (
-      <ModeSelector sessionId={sessionId} triggerClassName={triggerClassName} />
+      <ModeSelector
+        modeFeedback={modeFeedback}
+        sessionId={sessionId}
+        triggerClassName={triggerClassName}
+      />
     ) : null;
 
   return (
     <ModelConfigSelector
       renderPhoneOptions={
         includePhoneMode
-          ? (close) => <ModeSelector sessionId={sessionId} onEmbeddedSelect={close} />
+          ? (close) => (
+              <ModeSelector
+                modeFeedback={modeFeedback}
+                sessionId={sessionId}
+                onEmbeddedSelect={close}
+              />
+            )
           : undefined
       }
       providerIcon={providerIcon}
