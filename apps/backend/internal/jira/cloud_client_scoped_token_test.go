@@ -130,6 +130,34 @@ func TestCloudClient_ScopedAPIToken_CachesCloudID(t *testing.T) {
 	}
 }
 
+func TestCloudClient_ScopedAPIToken_RejectsSiteURLCredentials(t *testing.T) {
+	var tenantHits atomic.Int32
+	site := newTestHTTPServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		tenantHits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"cloudId":"` + testCloudID + `"}`))
+	})
+
+	siteURL := strings.Replace(site.URL, "http://", "http://jira-user:site-password@", 1)
+	c := scopedClientTo(siteURL, "http://127.0.0.1:1", "user@example.com", "ATSTTtest")
+	result, err := c.TestAuth(context.Background())
+	if err != nil {
+		t.Fatalf("test auth: %v", err)
+	}
+	if result.OK {
+		t.Fatalf("expected test auth to reject site URL credentials, got %+v", result)
+	}
+	if !strings.Contains(result.Error, "site URL must not contain credentials") {
+		t.Errorf("error = %q, want credential rejection diagnostic", result.Error)
+	}
+	if strings.Contains(result.Error, "site-password") || strings.Contains(result.Error, "jira-user") {
+		t.Errorf("error exposes site URL credentials: %q", result.Error)
+	}
+	if got := tenantHits.Load(); got != 0 {
+		t.Errorf("tenant_info requests = %d, want 0", got)
+	}
+}
+
 func TestCloudClient_ScopedAPIToken_CloudIDResolutionFailure(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -361,8 +389,19 @@ func TestCloudClient_ScopedAPIToken_WaiterSharesResolution(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("leader did not start tenant_info lookup")
 	}
-	go call()
-	time.Sleep(20 * time.Millisecond)
+	waiting := newDoneSignalContext(context.Background())
+	go func() {
+		res, err := c.TestAuth(waiting)
+		results <- struct {
+			res *TestConnectionResult
+			err error
+		}{res: res, err: err}
+	}()
+	select {
+	case <-waiting.observed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiter did not enter the in-flight lookup wait")
+	}
 	unblock()
 
 	for i := range 2 {
@@ -381,6 +420,21 @@ func TestCloudClient_ScopedAPIToken_WaiterSharesResolution(t *testing.T) {
 	if got := tenantHits.Load(); got != 1 {
 		t.Errorf("tenant_info hits = %d, want 1", got)
 	}
+}
+
+type doneSignalContext struct {
+	context.Context
+	once     sync.Once
+	observed chan struct{}
+}
+
+func newDoneSignalContext(ctx context.Context) *doneSignalContext {
+	return &doneSignalContext{Context: ctx, observed: make(chan struct{})}
+}
+
+func (c *doneSignalContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.observed) })
+	return c.Context.Done()
 }
 
 func TestCloudClient_ClassicAPIToken_DoesNotResolveCloudID(t *testing.T) {

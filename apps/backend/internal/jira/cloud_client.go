@@ -189,36 +189,45 @@ func (c *CloudClient) requestBaseURL(ctx context.Context) (string, error) {
 }
 
 func (c *CloudClient) resolveScopedBaseURL(ctx context.Context) (string, error) {
+	siteURL, err := url.Parse(c.siteURL)
+	if err != nil {
+		return "", errors.New("resolve Jira cloud id: invalid site URL")
+	}
+	if siteURL.User != nil {
+		siteURL.User = nil
+		return "", fmt.Errorf("resolve Jira cloud id for %s: site URL must not contain credentials", siteURL)
+	}
+	diagnosticSiteURL := siteURL.String()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.siteURL+tenantInfoPath, nil)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", diagnosticSiteURL, err)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", c.siteURL, err)
+		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", diagnosticSiteURL, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBodySize))
 	if err != nil {
-		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", c.siteURL, err)
+		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", diagnosticSiteURL, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body := strings.TrimSpace(string(raw))
 		if len(body) > maxErrorDiagnosticLen {
 			body = body[:maxErrorDiagnosticLen] + "…"
 		}
-		return "", fmt.Errorf("resolve Jira cloud id for %s: status %d: %s", c.siteURL, resp.StatusCode, body)
+		return "", fmt.Errorf("resolve Jira cloud id for %s: status %d: %s", diagnosticSiteURL, resp.StatusCode, body)
 	}
 	var tenant struct {
 		CloudID string `json:"cloudId"`
 	}
 	if err := json.Unmarshal(raw, &tenant); err != nil {
-		return "", fmt.Errorf("resolve Jira cloud id for %s: invalid response: %w", c.siteURL, err)
+		return "", fmt.Errorf("resolve Jira cloud id for %s: invalid response: %w", diagnosticSiteURL, err)
 	}
 	if strings.TrimSpace(tenant.CloudID) == "" {
-		return "", fmt.Errorf("resolve Jira cloud id for %s: response is missing cloudId", c.siteURL)
+		return "", fmt.Errorf("resolve Jira cloud id for %s: response is missing cloudId", diagnosticSiteURL)
 	}
 	return c.gatewayBaseURL + "/ex/jira/" + url.PathEscape(tenant.CloudID), nil
 }
