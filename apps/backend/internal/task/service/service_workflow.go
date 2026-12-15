@@ -738,8 +738,10 @@ func (s *Service) MoveTaskWithOptions(
 	}
 	// Only a new optioned move conflicts with a marker already in flight. A
 	// plain move falls through and clears a stranded marker below (moveID == "")
-	// so a stale marker can never permanently block ordinary moves.
-	if entryOptions != nil && stepChanged && task.Metadata != nil {
+	// so a stale marker can never permanently block ordinary moves. A task that
+	// waits for its start-when-unblocked launch holds the marker until that
+	// launch, so the newest move replaces it.
+	if entryOptions != nil && stepChanged && task.Metadata != nil && !models.HasStartWhenUnblockedIntent(task) {
 		if _, pending := task.Metadata[models.MetaKeyWorkflowMovePending]; pending {
 			return nil, workflowmove.ErrMoveConflict
 		}

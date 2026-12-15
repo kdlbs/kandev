@@ -4,6 +4,7 @@ import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-
 import { fetchJson, type ApiRequestOptions } from "../client";
 import { normalizeWorkflowMoveSessionOverrides } from "./workflow-move-session-overrides";
 import { getBackendConfig } from "@/lib/config";
+import type { WorkflowMovePreviewResponse } from "./workflow-move-preview-types";
 import type {
   WorkflowSnapshot,
   ListWorkflowsResponse,
@@ -386,6 +387,8 @@ export type WorkflowMoveEntryOptions = {
   /** Tri-state: omitted keeps the step default, false suppresses it. */
   plan_mode?: boolean;
   auto_start?: boolean;
+  /** Makes model and config_options the original session's original configuration. */
+  set_as_original?: boolean;
 };
 
 export type WorkflowChangePayload = {
@@ -415,61 +418,16 @@ export type WorkflowMoveResponse = MoveTaskResponse & {
   entry_options?: WorkflowMoveEntryOptions;
 };
 
-export type WorkflowMovePreviewOutcome =
-  | "reuse_current"
-  | "reuse_other"
-  | "create_new"
-  | "no_session"
-  | "unknown";
-export type WorkflowMovePreviewApplicability = "planned" | "unchanged" | "skipped" | "unknown";
-export type WorkflowMovePreviewSourceDisposition = "keep" | "park" | "complete" | "unknown";
-export type WorkflowMovePreviewDispatch =
-  | "prompt"
-  | "no_prompt"
-  | "deferred"
-  | "no_session"
-  | "unknown";
-
-export type WorkflowMovePreviewModelValue = {
-  id?: string;
-  label?: string;
-  known: boolean;
-  mode?: string;
-  config_options?: Record<string, string>;
-};
-
-export type WorkflowMovePreviewResponse = {
-  task_id: string;
-  workflow_step_id: string;
-  source_session_id?: string;
-  evaluated_at: string;
-  outcome: WorkflowMovePreviewOutcome;
-  recipient?: {
-    session_id?: string;
-    session_name?: string;
-    profile_id?: string;
-    profile_name?: string;
-    agent_family?: string;
-  };
-  model: {
-    before: WorkflowMovePreviewModelValue;
-    after: WorkflowMovePreviewModelValue;
-    before_source?: string;
-    after_source?: string;
-  };
-  changes?: Array<{
-    key: string;
-    label: string;
-    before?: string;
-    after?: string;
-    applicability: WorkflowMovePreviewApplicability;
-  }>;
-  context_reset: boolean;
-  context_reset_state: WorkflowMovePreviewApplicability;
-  source_disposition: WorkflowMovePreviewSourceDisposition;
-  dispatch: WorkflowMovePreviewDispatch;
-  notices?: Array<{ code: string; params?: Record<string, string> }>;
-};
+export type {
+  WorkflowMovePreviewOutcome,
+  WorkflowMovePreviewApplicability,
+  WorkflowMovePreviewSourceDisposition,
+  WorkflowMovePreviewDispatch,
+  WorkflowMovePreviewModelValue,
+  WorkflowMovePreviewToggle,
+  WorkflowMovePreviewDefaults,
+  WorkflowMovePreviewResponse,
+} from "./workflow-move-preview-types";
 
 /**
  * Converts form values into the wire contract. Blank text has no one-shot

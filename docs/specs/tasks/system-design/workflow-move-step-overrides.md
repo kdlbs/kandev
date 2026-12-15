@@ -30,14 +30,15 @@ changes the agent profile." See
 
 ## Requirement mapping
 
-| Requirement                                  | Design sections                                                                |
-| -------------------------------------------- | ------------------------------------------------------------------------------ |
-| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001` | [Contract](#contract), [Transport and consumption](#transport-and-consumption) |
-| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002` | [Overlay](#overlay), [Profile precedence](#profile-precedence)                 |
-| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003` | [Session configuration](#session-configuration)                                |
-| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004` | [Overlay](#overlay), [Validation](#validation)                                 |
-| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005` | [Validation](#validation)                                                      |
-| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006` | [Frontend](#frontend), [Preview](#preview)                                     |
+| Requirement                                  | Design sections                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001` | [Contract](#contract), [Transport and consumption](#transport-and-consumption)      |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002` | [Overlay](#overlay), [Profile precedence](#profile-precedence)                      |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003` | [Session configuration](#session-configuration)                                     |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004` | [Overlay](#overlay), [Validation](#validation), [Deferred starts](#deferred-starts) |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005` | [Validation](#validation)                                                           |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006` | [Frontend](#frontend), [Preview](#preview)                                          |
+| `REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007` | [Original configuration](#original-configuration)                                   |
 
 ## Contract
 
@@ -54,18 +55,21 @@ type EntryOptions struct {
     SessionMode    string            `json:"session_mode,omitempty"`
     PlanMode       *bool             `json:"plan_mode,omitempty"`
     AutoStart      *bool             `json:"auto_start,omitempty"`
+    SetAsOriginal  bool              `json:"set_as_original,omitempty"`
 }
 ```
 
 - `ConfigOptions` makes the struct non-comparable. `NormalizeEntryOptions` and
   `HasOverrides` replace `*normalized == (EntryOptions{})` with an explicit
   `isEmpty` helper. Normalization trims strings and drops blank option keys and
-  values, as well as the reserved `model` and `mode` keys. This matches
+  values, as well as the reserved `model` and `mode` keys. Keys that collide
+  after trimming fail with `ErrEntryOptionsInvalid`, and `SetAsOriginal`
+  without a model or option fails the same way. This matches
   `cleanSessionConfigOptions`, so model and mode travel only through their own
   fields.
-- Add `HasSessionOverrides()`, which reports any of the six new fields. Add
-  `HumanOnlyFields()`, which returns the JSON names of the six new fields that
-  are set, in a stable order, for error messages.
+- Add `HasSessionOverrides()`, which reports any of the seven new fields. Add
+  `HumanOnlyFields()`, which returns the JSON names of the seven new fields
+  that are set, in a stable order, for error messages.
 - `Encode/DecodeEntryOptionsJSON` and the strict `UnmarshalJSON` stay as they
   are. Unknown fields still fail closed. Markers written before this change
   decode with the new fields empty.
@@ -79,14 +83,14 @@ type EntryOptions struct {
 mutates the durable step. It applies the new fields after the existing prompt,
 skip, and reset logic:
 
-| Field                     | Overlay effect on the copy                                                                                                                                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AgentProfileID`          | Set `copy.AgentProfileID`. Set `copy.SessionTarget = nil`. Remove any `configure_session` action, because `ValidateWorkflowStep` forbids it alongside a fixed profile. Mark the copy with `StepEntryOverride.Profile`.                            |
-| `Model` / `ConfigOptions` | Remove any `configure_session` action. Copy the values to the copy's `StepEntryOverride`. The orchestrator applies them directly; see [Session configuration](#session-configuration).                                                            |
-| `SessionMode`             | Replace every `set_session_mode` action with one action whose `config.mode` is the override. Add one if the step has none. It therefore applies wherever the durable `set_session_mode` action applies: when an existing session enters the step. |
-| `PlanMode` true / false   | Add or remove `enable_plan_mode`. A fresh launch adds the default plan prefix when the durable step has no `enable_plan_mode`, because only a durable plan step supplies its own planning prompt.                                                 |
-| `AutoStart` true          | Add `auto_start_agent` if it is missing. The skip-without-instructions rule then runs again and removes it, which implements AC-004.4.                                                                                                            |
-| `AutoStart` false         | Remove `auto_start_agent`.                                                                                                                                                                                                                        |
+| Field                     | Overlay effect on the copy                                                                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AgentProfileID`          | Set `copy.AgentProfileID`. Set `copy.SessionTarget = nil`. Remove any `configure_session` action, because `ValidateWorkflowStep` forbids it alongside a fixed profile. Mark the copy with `StepEntryOverride.Profile`.                                                                            |
+| `Model` / `ConfigOptions` | Remove any `configure_session` action. Copy the values to the copy's `StepEntryOverride`. The orchestrator applies them directly; see [Session configuration](#session-configuration).                                                                                                            |
+| `SessionMode`             | Replace every `set_session_mode` action with one action whose `config.mode` is the override. Add one if the step has none. It therefore applies wherever the durable `set_session_mode` action applies: when an existing session enters the step.                                                 |
+| `PlanMode` true / false   | Add or remove `enable_plan_mode`. False also sets `StepEntryOverride.PlanModeOff`, and step entry clears the session's plan mode. A fresh launch adds the default plan prefix when the durable step has no `enable_plan_mode`, because only a durable plan step supplies its own planning prompt. |
+| `AutoStart` true          | Add `auto_start_agent` if it is missing. The skip-without-instructions rule then runs again and removes it, which implements AC-004.4.                                                                                                                                                            |
+| `AutoStart` false         | Remove `auto_start_agent`.                                                                                                                                                                                                                                                                        |
 
 `wfmodels.WorkflowStep` gains one unexported transient field, read and written
 through `EntryOverride()` and `SetEntryOverride()`. Because the field is
@@ -98,6 +102,10 @@ type StepEntryOverride struct {
     Profile       bool              // AgentProfileID came from the move
     Model         string
     ConfigOptions map[string]string
+    NoAutoStart   bool              // auto_start: false
+    ForcedAutoStart bool            // auto_start: true
+    PlanModeOff   bool              // plan_mode: false
+    SetAsOriginal bool              // set_as_original: true
 }
 ```
 
@@ -179,14 +187,14 @@ overlays the loaded step with the launch's `EntryOptions` first.
 
 All validation runs before the task changes.
 
-| Check                                                                     | Owner                                                                                                                                                                                                                                            | Error                                                                                                                                           |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any `HumanOnlyFields()` on `move_task_kandev`                             | `mcp/handlers/config_task_handlers.go`, after normalization                                                                                                                                                                                      | New `move.ErrEntryOptionsHumanOnly`, with a validation message listing the fields                                                               |
-| Effective auto-start or existing session                                  | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                          | Uses `move.EffectiveAutoStart(targetStep, entryOptions)` instead of the durable `auto_start_agent` check, and keeps `ErrEntryTargetUnavailable` |
-| `AgentProfileID` names an existing, enabled profile                       | `task/service.validateMoveEntryOptions`, through the service's `AgentProfileReader`                                                                                                                                                              | New `move.ErrEntryProfileUnavailable`                                                                                                           |
-| Any session override on an Office task                                    | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                          | `ErrEntryOptionsUnsupported`                                                                                                                    |
-| `model`, `config_options`, or `session_mode` with a passthrough recipient | `task/service.validateMoveEntryOptions`. The recipient profile follows routing: the one-off profile, then the task's fixed-step replacement, then the step's own profile (none for an explicit session target), then the current primary session | `ErrEntryOptionsUnsupported`                                                                                                                    |
-| Destination credentials, executor admission, and profile readiness        | The orchestrator `workflowMovePreflight`, called with `move.OverlayStep(targetStep, entryOptions)`                                                                                                                                               | The existing preflight error mapping                                                                                                            |
+| Check                                                                     | Owner                                                                                                                                                                                                                                                                         | Error                                                                                                                                           |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any `HumanOnlyFields()` on `move_task_kandev`                             | `mcp/handlers/config_task_handlers.go`, after normalization                                                                                                                                                                                                                   | New `move.ErrEntryOptionsHumanOnly`, with a validation message listing the fields                                                               |
+| Effective auto-start or existing session                                  | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                                                       | Uses `move.EffectiveAutoStart(targetStep, entryOptions)` instead of the durable `auto_start_agent` check, and keeps `ErrEntryTargetUnavailable` |
+| `AgentProfileID` names an existing, enabled profile                       | `task/service.validateMoveEntryOptions`, through the service's `AgentProfileReader`                                                                                                                                                                                           | New `move.ErrEntryProfileUnavailable`                                                                                                           |
+| Any session override on an Office task                                    | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                                                       | `ErrEntryOptionsUnsupported`                                                                                                                    |
+| `model`, `config_options`, or `session_mode` with a passthrough recipient | `task/service.validateMoveEntryOptions`. The recipient profile follows routing: the one-off profile, then the task's fixed-step replacement, then the step's own profile (none for an explicit session target), then the current primary session                              | `ErrEntryOptionsUnsupported`                                                                                                                    |
+| Destination credentials, executor admission, and profile readiness        | The orchestrator `workflowMovePreflight`, called with `move.OverlayStep(targetStep, entryOptions)`. With no session, a step override, and an effective auto-start, it checks executor admission and managed git credentials for the task's launch executor from task metadata | The existing preflight error mapping                                                                                                            |
 
 Agent profiles are not workspace-scoped, so no workspace check applies.
 
@@ -220,13 +228,83 @@ override branch. When the overlay carries an `EntryOverride` model or options, i
 override as the predicted value, with source `move_override`. The frontend
 maps that source to a localized label.
 
+## Preview defaults
+
+The preview response gains `defaults` and `plan_mode`, and the recipient gains
+`is_original`:
+
+```json
+{
+  "recipient": { "profile_id": "p1", "is_original": true },
+  "plan_mode": { "known": true, "enabled": false },
+  "defaults": {
+    "profile_id": "p1",
+    "model": {
+      "id": "m1",
+      "known": true,
+      "mode": "default",
+      "config_options": {}
+    },
+    "plan_mode": { "known": true, "enabled": false },
+    "auto_start": { "known": true, "enabled": true }
+  }
+}
+```
+
+- `defaults.profile_id` comes from a pass without any session override.
+- `defaults.model`, `defaults.plan_mode`, and `defaults.auto_start` come from a
+  pass that keeps only `agent_profile_id`. A control's default therefore
+  reflects the chosen profile but not its own override.
+- When the request has no session overrides, the main pass supplies the
+  defaults without another pass.
+- Plan mode is predicted from the overlaid destination: `enable_plan_mode` on a
+  non-passthrough recipient gives on, `PlanModeOff` gives off, and otherwise a
+  reused session keeps its `plan_mode` metadata unless the source step's
+  `on_exit` disables it. A new session starts off.
+- Auto-start is known for `prompt` (on) and `no_prompt` or `no_session` (off)
+  dispatch outcomes.
+- `is_original` reports whether the predicted recipient is the task's original
+  session. A session-less entry that starts the task's first session counts as
+  original.
+
+## Original configuration
+
+- `lifecycle.SessionManager` publishes the original candidate with the
+  profile's own model, or the provider's pre-selection model when the profile
+  names none, whenever a runtime model drove the startup selection. This keeps
+  the ADR order for move overrides and start-step rules alike.
+- `set_as_original` rides on `StepEntryOverride.SetAsOriginal`. After the
+  orchestrator applies a move's model and options to the task's original
+  session, live or before start, it merges them into
+  `SessionMetaKeyOriginalEffectiveConfig`. A recipient that is not the original
+  session gets the existing session-configuration warning instead.
+- On a cold start, the startup capture writes the snapshot only when absent,
+  so the orchestrator writes the merged snapshot after the capture event
+  settles. See
+  [ADR-2026-12-15-move-set-as-original-configuration](../../../decisions/2026-12-15-move-set-as-original-configuration.md).
+
+## Deferred starts
+
+`launchDeferredTask` reads the move marker after it claims the deferred launch.
+When options are present, it clears the marker, replaces the stored profile
+and plan mode with the overrides, and passes the options to `startTask`
+through an internal `LaunchSessionRequest.entryOptions`. A failed launch
+restores the marker with the deferred record. A later optioned move on a task
+that still waits for a start-when-unblocked launch replaces the marker instead
+of returning `ErrMoveConflict`, and the task service accepts options for such a
+task without a session. On a move, an explicit `auto_start` decides whether the
+entry launches the deferred start: off keeps the record for the next agent
+step, and on launches it even on a step that normally waits.
+
 ## Frontend
 
 - `components/task/workflow-move-step-settings-model.ts` owns the draft:
-  `WorkflowMoveStepSettingsDraft` holds `agentProfileId`, `model`,
-  `configOptions`, `sessionMode`, `planMode` (`"default" | "on" | "off"`), and
-  `autoStart` (`"default" | "on" | "off"`). `WorkflowMoveOptionsDraft` carries
-  it as `stepSettings`, and `workflowMoveOptionsPayload` omits every default.
+  `WorkflowMoveStepSettingsDraft` holds the user's changes only:
+  `agentProfileId`, `model`, `configOptions`, `sessionMode`, `planMode`
+  (`boolean | undefined`), `autoStart` (`boolean | undefined`), and
+  `setAsOriginal`. Each control renders the draft value when set and the
+  preview default otherwise. Choosing the default clears the draft value, so
+  `workflowMoveOptionsPayload` sends only real changes.
 - `lib/api/domains/workflow-move-session-overrides.ts` mirrors the backend
   normalization of the six fields. `normalizeWorkflowMoveEntryOptions` merges
   its result, so the preview key and the move request see the same values.
@@ -240,7 +318,10 @@ maps that source to a localized label.
     of `components/settings/workflow-session-config-rule-card.tsx`, so the
     move form and the step editor share one model picker.
   - Mode select from the recipient agent's `available_modes`.
-  - Plan mode and Start agent segmented controls.
+  - Plan mode and Start agent On/Off switches, each with a changed marker and
+    **Use step default**.
+  - **Make this the original model**, shown when the model or options differ
+    from the default and `recipient.is_original` is true.
 - The recipient agent is the selected profile's agent. With no profile
   selected, it is the move preview's predicted recipient. While a profile
   override is set, the preview reports the overridden profile, so the section

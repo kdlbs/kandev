@@ -2207,10 +2207,12 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		}
 		return
 	}
-	// A deferred start is task-level intent. A move into an agentless step
-	// preserves the record for the next agent step. Other events retain their
+	// A deferred start is task-level intent. A move into an agentless step, or
+	// one whose Start agent choice is Off, preserves the record for the next
+	// agent step. Other events retain their
 	// existing deferred-launch eligibility.
-	retainDeferredStart := eventName == events.TaskMoved && !workflowmove.ShouldAutoStartAgent(step, nil)
+	retainDeferredStart := eventName == events.TaskMoved &&
+		!workflowmove.EffectiveAutoStart(step, s.workflowMovePendingOptions(task))
 	if !retainDeferredStart && s.launchDeferredTask(ctx, task, eventName, restoreQueuePromotion, autoStartOnCreateClaimed) {
 		return
 	}
@@ -2591,19 +2593,25 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 			}
 			return
 		}
-		launchResp, launchErr := s.LaunchSession(launchCtx, &LaunchSessionRequest{
+		launchReq := &LaunchSessionRequest{
 			TaskID: task.ID, Intent: launchIntent, AgentProfileID: intent.AgentProfileID,
 			reusePreparedPrimary: launchIntent == IntentStart && models.HasStartWhenUnblockedIntent(task),
 			ExecutorID:           intent.ExecutorID, ExecutorProfileID: intent.ExecutorProfileID,
 			WorkflowStepID: task.WorkflowStepID, Prompt: intent.Prompt,
 			PlanMode: intent.PlanMode, Attachments: intent.Attachments, LaunchWorkspace: true,
-		})
+		}
+		var moveMarker interface{}
+		if launchIntent == IntentStart {
+			moveMarker = s.takeDeferredMoveOptions(launchCtx, task.ID, launchReq)
+		}
+		launchResp, launchErr := s.LaunchSession(launchCtx, launchReq)
 		if launchErr != nil || launchResp == nil || !launchResp.Success {
 			if launchErr == nil {
 				launchErr = errors.New("deferred launch returned an unsuccessful response")
 			}
 			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
 			s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
+			s.restoreDeferredMoveOptions(launchCtx, task.ID, moveMarker)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)
 			}
@@ -4540,8 +4548,11 @@ func (s *Service) preflightWorkflowStepCredentialsWithCandidate(
 	currentSession *models.TaskSession,
 	targetStep *wfmodels.WorkflowStep,
 ) error {
-	if currentSession == nil || targetStep == nil {
+	if targetStep == nil {
 		return nil
+	}
+	if currentSession == nil {
+		return s.preflightSessionlessMoveStart(ctx, taskID, candidate, targetStep)
 	}
 	ctx = withWorkflowMetaCache(ctx)
 	if targetStep.SessionTarget != nil {
@@ -4856,6 +4867,9 @@ func (s *Service) processOnEnterWithCompletion(
 	// early-return unchanged, leaving session.State==RUNNING with no drain path.
 	s.flipStaleRunningToWaiting(ctx, taskID, session, isPassthrough)
 
+	if step.EntryOverride().TurnsOffPlanMode() && !isPassthrough {
+		s.clearSessionPlanMode(ctx, session)
+	}
 	hasPlanMode := s.resolveStepPlanMode(ctx, session, step, isPassthrough)
 
 	if len(step.Events.OnEnter) == 0 && !sessionSwitched {

@@ -690,6 +690,7 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
 		noticeRequest = ""
 	}
+	requestedProfileModel := profileModel
 	effectiveModel := sm.applyStartModelPolicyToEffectiveModel(
 		ctx, execution, result.SessionID, profileModel, runtimeModel, startModelPolicy,
 	)
@@ -738,7 +739,8 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		}
 		profileConfigOptionsApplied[thinkingConfigID] = profileMode
 	}
-	sm.publishOriginalConfigOptionsWithProfile(execution, result.SessionID, profileModelApplied, profileConfigOptionsApplied)
+	originalModel := originalStartupModel(requestedProfileModel, runtimeModel, profileModelApplied, providerDefaultConfig)
+	sm.publishOriginalConfigOptionsWithProfile(execution, result.SessionID, originalModel, profileConfigOptionsApplied)
 
 	finalConfigID, runtimeFailures := sm.applyRuntimeSessionLayers(ctx, execution, finalConfigID, runtimeConfigOptions, optionCatalog)
 	requestedMode := runtimeMode

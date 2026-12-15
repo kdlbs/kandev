@@ -57,7 +57,8 @@ editing the workflow.
   `entry_options` shall accept these optional fields in addition to
   `reset_context`, `instructions`, and `skip_step_prompt`: `agent_profile_id`,
   `model`, `config_options` (a map of agent option ID to value),
-  `session_mode`, `plan_mode` (true or false), and `auto_start` (true or false).
+  `session_mode`, `plan_mode` (true or false), `auto_start` (true or false),
+  and `set_as_original` (true or false).
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.2:** An omitted field shall leave
   the step default in effect. `plan_mode: false` and `auto_start: false` shall be
   explicit overrides, distinct from omission.
@@ -87,7 +88,10 @@ editing the workflow.
   steps shall route by their own settings.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4:** An unknown or disabled
   profile shall reject the move before the task changes. The destination
-  credential and executor preflight shall check the overridden profile.
+  credential and executor preflight shall check the overridden profile. When
+  the task has no session and the entry will start one, the executor admission
+  and managed credential checks shall run for the task's launch executor
+  before the task changes.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.5:** If Kandev cannot prepare the
   overridden profile's session at entry, it shall not run the step on another
   profile. The previous session shall stay recoverable, matching
@@ -119,7 +123,12 @@ prompt runs.
   `config_options`, and `session_mode` before the task changes when the
   recipient is a CLI passthrough session. Kandev shall reject every field in
   AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1 except the existing three for an
-  Office task, whose agent and settings come from its assignee.
+  Office task, whose agent and settings come from its assignee. The recipient
+  follows routing: the profile override, then the task's workflow agent
+  replacement, then the step's own profile, then the current session.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.6:** Kandev shall reject
+  `config_options` whose keys are equal after surrounding whitespace is
+  trimmed.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004: Entry behavior overrides
 
@@ -135,8 +144,9 @@ advance.
   enable plan mode for this entry. When the step has no `enable_plan_mode`
   action of its own, its prompt was not written for planning, so the entry
   prompt shall also carry Kandev's default planning instructions.
-  `plan_mode: false` shall suppress the step's `enable_plan_mode` action for
-  this entry.
+  `plan_mode: false` shall turn plan mode off for this entry. This suppresses
+  the step's `enable_plan_mode` action and clears plan mode that the session
+  carries from an earlier step or from the chat.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3:** `auto_start: true` shall start
   an agent turn on entry with the normal step prompt composition. This includes
   steps that do not auto-start. `auto_start: false` shall not send the step
@@ -151,6 +161,13 @@ advance.
   shall use the effective auto-start after overrides. A move with agent-facing
   options shall be rejected without changing the task when it has neither an
   existing session nor an effective auto-start.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6:** When a task waits on a
+  dependency with a recorded start-when-unblocked request, a move's entry
+  options shall apply to that deferred start. A profile or plan mode override
+  replaces the value in the stored request, and the remaining options apply as
+  they do to any first start. A later move while the task still waits shall
+  replace the earlier move's options. Kandev shall consume the options once,
+  when the deferred start launches.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005: Human-only surfaces
 
@@ -181,8 +198,16 @@ before they submit.
   in the stepper, chat, and passthrough next-step surfaces shall show a
   collapsed **Step settings** section below the existing options. It shall
   contain an agent profile selector, the shared model and agent-option
-  selector, a session mode selector, and plan mode and auto-start controls.
-  Each control shall start at **Step default**.
+  selector, a session mode selector, and **Plan mode** and **Start agent**
+  On/Off switches.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7:** Each control shall open on
+  the value the entry would use if that control were not overridden, given the
+  other overrides already chosen. The agent profile shows the predicted
+  recipient profile. The model, options, and mode show the recipient session's
+  predicted settings after entry, including a model chosen earlier in the chat
+  and the step's own session rule. Plan mode and Start agent show whether the
+  entry would turn plan mode on and send the step prompt. When the preview
+  cannot predict a value, the control shall show **Step default**.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.2:** The model, agent-option, and
   mode choices shall come from the capability data of the agent that will
   receive the entry. That is the overridden profile when one is selected and
@@ -190,9 +215,13 @@ before they submit.
   shall clear the model, option, and mode selections.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3:** The existing move preview
   shall reflect the selected overrides. This includes the predicted recipient
-  session, the effective model and options, and whether a turn starts.
-- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4:** A form with no overrides
-  selected shall submit the same payload as today. The direct **Move here** and
+  session, the effective model and options, plan mode, and whether a turn
+  starts. It shall also report the defaults that
+  AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7 displays.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4:** The form shall submit only
+  values that differ from the displayed default. Choosing the default value
+  shall send no override. A form with no overrides selected shall submit the
+  same payload as today. The direct **Move here** and
   next-step actions shall stay available without opening the form.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5:** On touch devices, the section
   shall open in the existing Drawer as one column, with 44-pixel touch targets
@@ -201,6 +230,33 @@ before they submit.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6:** The form shall hide the
   session mode, model, and option controls for passthrough recipients, and
   the whole Step settings section for Office tasks.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.8:** When the model or options
+  differ from the default and the preview reports that the recipient is the
+  task's original session, the form shall offer a **Make this the original
+  model** checkbox. Its help text shall say that later **Restore original**
+  steps return to this model. Checking it sends `set_as_original: true`.
+
+### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007: Original session configuration
+
+**Intent:** Keep **Restore original** returning to the settings the task
+started with, and let a human redefine those settings deliberately.
+
+#### Acceptance criteria
+
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1:** When an original task
+  session starts with a runtime model override, from a move override or a
+  start-step session rule, the recorded original configuration shall hold the
+  profile's model and options, not the override.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.2:** With `set_as_original: true`,
+  after the move's model and options apply to the task's original session,
+  Kandev shall replace those entries in the session's recorded original
+  configuration. Other recorded values shall stay unchanged. A later
+  `restore_original` rule shall restore the replaced values.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.3:** `set_as_original: true`
+  without `model` or `config_options` shall be rejected before the task
+  changes. When the entry's recipient is not the task's original session,
+  Kandev shall leave the recorded original unchanged and show the existing
+  session-configuration warning.
 
 ## Out of scope
 

@@ -23,7 +23,10 @@ import { TaskPromptReferenceEditor } from "@/components/task-prompt-reference-ed
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
+import type {
+  WorkflowMoveEntryOptions,
+  WorkflowMovePreviewDefaults,
+} from "@/lib/api/domains/kanban-api";
 import type { WorkflowMovePreviewState } from "@/hooks/domains/kanban/use-workflow-move-preview";
 
 import { useWorkflowMoveSubmit, workflowMoveShortcutLabel } from "./use-workflow-move-submit";
@@ -85,11 +88,12 @@ export function useWorkflowMoveOptionsForm() {
   };
 }
 
-/** Task and predicted recipient that scope the one-off step settings. */
+/** Task and predicted defaults that scope the one-off step settings. */
 export type WorkflowMoveStepSettingsContext = {
   taskId: string;
-  recipientProfileId?: string;
-  recipientPending: boolean;
+  defaults?: WorkflowMovePreviewDefaults;
+  recipientIsOriginal: boolean;
+  pending: boolean;
 };
 
 type WorkflowMoveOptionsFieldsProps = {
@@ -189,8 +193,9 @@ export function WorkflowMoveOptionsFields({
       {stepSettingsContext && (
         <WorkflowMoveStepSettings
           taskId={stepSettingsContext.taskId}
-          recipientProfileId={stepSettingsContext.recipientProfileId}
-          recipientPending={stepSettingsContext.recipientPending}
+          defaults={stepSettingsContext.defaults}
+          recipientIsOriginal={stepSettingsContext.recipientIsOriginal}
+          pending={stepSettingsContext.pending}
           settings={draft.stepSettings ?? EMPTY_STEP_SETTINGS}
           onChange={(patch) =>
             onDraftChange({
@@ -204,7 +209,7 @@ export function WorkflowMoveOptionsFields({
   );
 }
 
-/** Step settings need a task; the preview supplies the default recipient. */
+/** Step settings need a task; the preview supplies each control's default. */
 export function workflowMoveStepSettingsContext(
   taskId: string | null | undefined,
   state: Pick<WorkflowMovePreviewState, "status" | "preview">,
@@ -212,8 +217,9 @@ export function workflowMoveStepSettingsContext(
   if (!taskId) return undefined;
   return {
     taskId,
-    recipientProfileId: state.preview?.recipient?.profile_id || undefined,
-    recipientPending: state.status !== "success",
+    defaults: state.preview?.defaults,
+    recipientIsOriginal: state.preview?.recipient?.is_original === true,
+    pending: state.status !== "success",
   };
 }
 

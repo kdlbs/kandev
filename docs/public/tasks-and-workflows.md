@@ -136,7 +136,7 @@ Normal **Move here** and next-step actions use the destination step's saved defa
 | **Instructions**     | Adds one instruction block after the destination prompt.                                                                       |
 | **Skip step prompt** | Suppresses the destination prompt and task-description fallback. Without instructions, the task moves without starting a turn. |
 
-Expand **Step settings** to override the destination step's own settings for this entry only. Each control starts at the step default, and the step definition never changes.
+Expand **Step settings** to override the destination step's own settings for this entry only. Each control opens on the value the entry would use without that override, given the other choices: the predicted profile, the receiving session's current model and mode, and whether plan mode and the agent start would be on. A control the move preview cannot predict shows **Step default**. Choosing the default value sends no override, and the step definition never changes.
 
 | Step setting      | Effect                                                                                                                       |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -145,6 +145,8 @@ Expand **Step settings** to override the destination step's own settings for thi
 | **Mode**          | Sets the agent mode on an existing session, replacing the step's own mode action.                                            |
 | **Plan mode**     | Turns plan mode on or off for this entry.                                                                                    |
 | **Start agent**   | Starts the agent on a step that normally waits, or keeps a step that normally auto-starts idle.                              |
+
+When you change the model or agent options and the entry lands on the task's original session, **Make this the original model** appears. Check it so later **Restore original** steps return to this model instead of the one the session started with.
 
 With **Start agent** off, the step prompt is not sent, but instructions still reach an existing session as their own turn. A model, agent options, or mode chosen here stays on the session after the move, like a choice in the chat model picker. Passthrough profiles hide the model and mode controls. Office tasks do not show Step settings. The move preview labels a model chosen this way as set for this move.
 

@@ -300,6 +300,20 @@ type StepEntryOverride struct {
 	// NoAutoStart forbids every agent start for this entry, including the
 	// implicit launch that follows a profile switch.
 	NoAutoStart bool
+	// ForcedAutoStart reports that the move turned agent start on for this
+	// entry.
+	ForcedAutoStart bool
+	// PlanModeOff turns plan mode off for this entry, including plan mode the
+	// session carries from an earlier step or the chat.
+	PlanModeOff bool
+	// SetAsOriginal makes Model and ConfigOptions the original session's
+	// recorded original configuration once they apply.
+	SetAsOriginal bool
+}
+
+// TurnsOffPlanMode reports whether the entry explicitly turned plan mode off.
+func (o *StepEntryOverride) TurnsOffPlanMode() bool {
+	return o != nil && o.PlanModeOff
 }
 
 // SuppressesAutoStart reports whether the entry explicitly turned off agent start.

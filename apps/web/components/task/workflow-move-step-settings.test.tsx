@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WorkflowMovePreviewDefaults } from "@/lib/api/domains/kanban-api";
 import { WorkflowMoveStepSettings } from "./workflow-move-step-settings";
 import {
   EMPTY_STEP_SETTINGS,
@@ -39,9 +40,19 @@ afterEach(() => {
   state.agentProfiles.items = [];
 });
 
+function previewDefaults(profileId = CLAUDE_PROFILE.id): WorkflowMovePreviewDefaults {
+  return {
+    profile_id: profileId,
+    model: { known: true, id: "opus" },
+    plan_mode: { known: true, enabled: false },
+    auto_start: { known: true, enabled: true },
+  };
+}
+
 function renderSettings(
   settings: WorkflowMoveStepSettingsDraft = EMPTY_STEP_SETTINGS,
-  recipientProfileId = CLAUDE_PROFILE.id,
+  defaults: WorkflowMovePreviewDefaults = previewDefaults(),
+  recipientIsOriginal = false,
 ) {
   const onChange = vi.fn();
   render(
@@ -49,7 +60,8 @@ function renderSettings(
       taskId={TASK_ID}
       settings={settings}
       onChange={onChange}
-      recipientProfileId={recipientProfileId}
+      defaults={defaults}
+      recipientIsOriginal={recipientIsOriginal}
       isTouchSurface={false}
     />,
   );
@@ -80,7 +92,7 @@ describe("WorkflowMoveStepSettings", () => {
 
   it("hides model and mode controls for a passthrough recipient", () => {
     state.agentProfiles.items = [PASSTHROUGH_PROFILE];
-    renderSettings(EMPTY_STEP_SETTINGS, PASSTHROUGH_PROFILE.id);
+    renderSettings(EMPTY_STEP_SETTINGS, previewDefaults(PASSTHROUGH_PROFILE.id));
     expect(screen.queryByTestId("model-config-selector")).toBeNull();
     expect(screen.queryByTestId("workflow-move-session-mode")).toBeNull();
     expect(screen.getByTestId("workflow-move-plan-mode")).toBeTruthy();
@@ -95,10 +107,10 @@ describe("WorkflowMoveStepSettings", () => {
       isTouchSurface: false,
     };
     const { rerender } = render(
-      <WorkflowMoveStepSettings {...props} recipientProfileId={CLAUDE_PROFILE.id} />,
+      <WorkflowMoveStepSettings {...props} defaults={previewDefaults()} />,
     );
     fireEvent.click(screen.getByTestId("workflow-move-step-settings-toggle"));
-    rerender(<WorkflowMoveStepSettings {...props} recipientPending />);
+    rerender(<WorkflowMoveStepSettings {...props} pending />);
     expect(screen.getByTestId("model-config-selector")).toBeTruthy();
   });
 
@@ -110,12 +122,53 @@ describe("WorkflowMoveStepSettings", () => {
     expect(screen.getByRole("group", { name: "Model" })).toBeTruthy();
   });
 
-  it("reports tri-state changes and counts overridden settings", () => {
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7
+  it("opens each control on the predicted default", () => {
     state.agentProfiles.items = [CLAUDE_PROFILE];
-    const onChange = renderSettings({ ...EMPTY_STEP_SETTINGS, planMode: "off" });
-    fireEvent.click(screen.getByTestId("workflow-move-start-agent-on"));
-    expect(onChange).toHaveBeenCalledWith({ autoStart: "on" });
+    renderSettings();
+    expect(screen.getByRole("combobox", { name: "Agent profile" }).textContent).toBe("Claude");
+    expect(screen.getByTestId("workflow-move-plan-mode-off").getAttribute("data-state")).toBe("on");
+    expect(screen.getByTestId("workflow-move-start-agent-on").getAttribute("data-state")).toBe(
+      "on",
+    );
+  });
+
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
+  it("sends only changes from the default and counts them", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    const onChange = renderSettings({ ...EMPTY_STEP_SETTINGS, planMode: true });
+    fireEvent.click(screen.getByTestId("workflow-move-start-agent-off"));
+    expect(onChange).toHaveBeenLastCalledWith({ autoStart: false });
+    fireEvent.click(screen.getByTestId("workflow-move-plan-mode-reset"));
+    expect(onChange).toHaveBeenLastCalledWith({ planMode: undefined });
     expect(screen.getByTestId("workflow-move-step-settings-toggle").textContent).toContain("1");
+  });
+
+  it("shows Step default when the preview cannot predict a setting", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    renderSettings(EMPTY_STEP_SETTINGS, {
+      ...previewDefaults(),
+      auto_start: { known: false, enabled: false },
+    });
+    expect(screen.getByTestId("workflow-move-start-agent-on").getAttribute("data-state")).toBe(
+      "off",
+    );
+    expect(screen.getByTestId("workflow-move-start-agent").parentElement?.textContent).toContain(
+      "Step default",
+    );
+  });
+
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.8
+  it("offers Make this the original model only for a changed model on the original", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    const changed = { ...EMPTY_STEP_SETTINGS, model: "sonnet" };
+    renderSettings(changed, previewDefaults(), false);
+    expect(screen.queryByTestId("workflow-move-set-as-original")).toBeNull();
+    cleanup();
+
+    const onChange = renderSettings(changed, previewDefaults(), true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Make this the original model" }));
+    expect(onChange).toHaveBeenLastCalledWith({ setAsOriginal: true });
   });
 });
 
@@ -137,7 +190,13 @@ describe("stepSettingsProfilePatch", () => {
   it("clears model settings when the agent family changes", () => {
     expect(
       stepSettingsProfilePatch(profiles, drafted, CODEX_PROFILE.id, CLAUDE_PROFILE.id),
-    ).toEqual({ agentProfileId: CODEX_PROFILE.id, model: "", configOptions: {}, sessionMode: "" });
+    ).toEqual({
+      agentProfileId: CODEX_PROFILE.id,
+      model: "",
+      configOptions: {},
+      sessionMode: "",
+      setAsOriginal: false,
+    });
   });
 
   it("clears model settings when the recipient uses passthrough", () => {
@@ -153,6 +212,7 @@ describe("stepSettingsProfilePatch", () => {
       model: "",
       configOptions: {},
       sessionMode: "",
+      setAsOriginal: false,
     });
   });
 
@@ -163,6 +223,7 @@ describe("stepSettingsProfilePatch", () => {
       model: "",
       configOptions: {},
       sessionMode: "",
+      setAsOriginal: false,
     });
   });
 });

@@ -8,6 +8,7 @@ requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007
 system_design:
   - ../../specs/tasks/system-design/workflow-move-step-overrides.md
 decision: ../../decisions/2026-12-14-workflow-move-session-overrides.md
@@ -41,6 +42,7 @@ No schema, migration, endpoint, or event change is needed.
 | 2 | [task-02-model-config-application-and-preview](task-02-model-config-application-and-preview.md) | 01 |
 | 3 | [task-03-step-settings-form](task-03-step-settings-form.md) | 01, 02 |
 | 4 | [task-04-e2e-docs-and-promotion](task-04-e2e-docs-and-promotion.md) | 03 |
+| 5 | [task-05-defaults-original-and-deferred](task-05-defaults-original-and-deferred.md) | 04 |
 
 The work orders run in sequence. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so

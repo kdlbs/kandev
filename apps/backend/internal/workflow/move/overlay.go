@@ -116,12 +116,18 @@ func applySessionOverrides(copy *models.WorkflowStep, opts *EntryOptions) {
 	}
 	setOnEnterAction(copy, models.OnEnterEnablePlanMode, opts.PlanMode)
 	setOnEnterAction(copy, models.OnEnterAutoStartAgent, opts.AutoStart)
-	if opts.AutoStart != nil && !*opts.AutoStart {
+	planOff := opts.PlanMode != nil && !*opts.PlanMode
+	noAutoStart := opts.AutoStart != nil && !*opts.AutoStart
+	forcedAutoStart := opts.AutoStart != nil && *opts.AutoStart
+	if planOff || noAutoStart || forcedAutoStart || opts.SetAsOriginal {
 		override := copy.EntryOverride()
 		if override == nil {
 			override = &models.StepEntryOverride{}
 		}
-		override.NoAutoStart = true
+		override.PlanModeOff = planOff
+		override.NoAutoStart = noAutoStart
+		override.ForcedAutoStart = forcedAutoStart
+		override.SetAsOriginal = opts.SetAsOriginal
 		copy.SetEntryOverride(override)
 	}
 }

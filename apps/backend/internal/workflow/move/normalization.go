@@ -1,6 +1,7 @@
 package move
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/kandev/kandev/internal/workflow/models"
@@ -14,6 +15,9 @@ import (
 // so callers use one unambiguous request shape.
 func NormalizeEntryOptions(options *EntryOptions, legacyPrompt string) (*EntryOptions, error) {
 	legacyPrompt = strings.TrimSpace(legacyPrompt)
+	if err := validateSessionOverrideShape(options); err != nil {
+		return nil, err
+	}
 	normalized := normalizedCopy(options)
 	if normalized == nil {
 		normalized = &EntryOptions{}
@@ -29,6 +33,26 @@ func NormalizeEntryOptions(options *EntryOptions, legacyPrompt string) (*EntryOp
 		return nil, nil
 	}
 	return normalized, nil
+}
+
+// validateSessionOverrideShape rejects session overrides whose meaning would
+// depend on map order or that carry nothing to apply.
+func validateSessionOverrideShape(options *EntryOptions) error {
+	if options == nil {
+		return nil
+	}
+	seen := make(map[string]bool, len(options.ConfigOptions))
+	for key := range options.ConfigOptions {
+		trimmed := strings.TrimSpace(key)
+		if seen[trimmed] {
+			return fmt.Errorf("%w: config_options key %q is given more than once", ErrEntryOptionsUnsupported, trimmed)
+		}
+		seen[trimmed] = true
+	}
+	if options.SetAsOriginal && strings.TrimSpace(options.Model) == "" && len(cleanConfigOptions(options.ConfigOptions)) == 0 {
+		return fmt.Errorf("%w: set_as_original needs model or config_options", ErrEntryOptionsUnsupported)
+	}
+	return nil
 }
 
 // ValidateEntryOptions rejects agent-facing options for a move that does not

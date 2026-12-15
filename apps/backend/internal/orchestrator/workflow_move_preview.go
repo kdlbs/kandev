@@ -93,6 +93,8 @@ type WorkflowMovePreview struct {
 	ContextResetState WorkflowMovePreviewApplicability     `json:"context_reset_state"`
 	SourceDisposition WorkflowMovePreviewSourceDisposition `json:"source_disposition"`
 	Dispatch          WorkflowMovePreviewDispatch          `json:"dispatch"`
+	PlanMode          WorkflowMovePreviewToggle            `json:"plan_mode"`
+	Defaults          *WorkflowMovePreviewDefaults         `json:"defaults,omitempty"`
 	Notices           []WorkflowMovePreviewNotice          `json:"notices,omitempty"`
 }
 
@@ -102,6 +104,9 @@ type WorkflowMovePreviewRecipient struct {
 	ProfileID   string `json:"profile_id,omitempty"`
 	ProfileName string `json:"profile_name,omitempty"`
 	AgentFamily string `json:"agent_family,omitempty"`
+	// IsOriginal reports that the recipient is the task's original session,
+	// the only session a restore_original rule reads.
+	IsOriginal bool `json:"is_original,omitempty"`
 }
 
 type WorkflowMovePreviewModel struct {
@@ -151,9 +156,12 @@ type workflowMovePreviewInput struct {
 	StartPolicy              models.WorkflowProfileSessionStartPolicy
 	SourceEndPolicy          models.WorkflowProfileSessionEndPolicy
 	SessionlessLaunchAllowed bool
-	AgentResolver            AgentFamilyResolver
-	EntryOptions             *workflowmove.EntryOptions
-	Notices                  []WorkflowMovePreviewNotice
+	// TaskOriginalSession is the task's original session, whatever rules the
+	// destination carries.
+	TaskOriginalSession *models.TaskSession
+	AgentResolver       AgentFamilyResolver
+	EntryOptions        *workflowmove.EntryOptions
+	Notices             []WorkflowMovePreviewNotice
 }
 
 // PreviewWorkflowMove resolves a manual move without reserving a route,
@@ -209,7 +217,11 @@ func (s *Service) PreviewWorkflowMove(ctx context.Context, request WorkflowMoveP
 	if err != nil {
 		return nil, err
 	}
-	return buildWorkflowMovePreview(input), nil
+	preview := buildWorkflowMovePreview(input)
+	if preview.Defaults, err = s.previewMoveDefaults(ctx, request, task, destination, preview); err != nil {
+		return nil, err
+	}
+	return preview, nil
 }
 
 // previewMoveDestination overlays a move's session overrides (profile, model,
@@ -261,8 +273,9 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 	if source != nil {
 		input.SourceEndPolicy = s.resolveStepProfileSessionEndPolicy(source)
 	}
+	input.TaskOriginalSession = previewOriginalTaskSessionFromTask(task, sessions)
 	if _, ok := configureSessionAction(destination); ok {
-		input.OriginalSession = previewOriginalTaskSessionFromTask(task, sessions)
+		input.OriginalSession = input.TaskOriginalSession
 	}
 
 	profileTask := task
@@ -516,6 +529,10 @@ func buildWorkflowMovePreview(input workflowMovePreviewInput) *WorkflowMovePrevi
 	preview.Changes = append(preview.Changes, previewPromptChange(input, outcome)...)
 	preview.SourceDisposition = previewSourceDisposition(input, outcome)
 	preview.Dispatch = previewDispatch(input, outcome)
+	preview.PlanMode = previewPlanMode(input, beforeSession, outcome)
+	if preview.Recipient != nil {
+		preview.Recipient.IsOriginal = previewRecipientIsOriginal(input, beforeSession, outcome)
+	}
 	return preview
 }
 

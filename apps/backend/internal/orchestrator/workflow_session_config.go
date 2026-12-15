@@ -72,14 +72,16 @@ func (s *Service) applyWorkflowSessionConfig(
 	// the process is still booting or has been stopped.
 	if !preferLive || !s.agentManager.IsAgentReadyForPrompt(ctx, session.ID) {
 		s.persistWorkflowSessionConfigBeforeStart(ctx, taskID, session, step, target)
+		s.applyMoveSetAsOriginal(ctx, taskID, session, step, target)
 		return
 	}
 
-	failed := s.applyLiveWorkflowSessionConfig(ctx, session.ID, target)
+	applied, failed := s.applyLiveWorkflowSessionConfig(ctx, session.ID, target)
 	if len(failed) > 0 {
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
 			fmt.Sprintf("Some session settings could not be applied: %s.", strings.Join(failed, ", ")))
 	}
+	s.applyMoveSetAsOriginal(ctx, taskID, session, step, applied)
 }
 
 // moveSessionConfigTarget returns a one-off move's model and agent options.
@@ -381,7 +383,7 @@ func (s *Service) applyLiveWorkflowSessionConfig(
 	ctx context.Context,
 	sessionID string,
 	target sessionConfigurationTarget,
-) []string {
+) (sessionConfigurationTarget, []string) {
 	failed := make([]string, 0)
 	applied := sessionConfigurationTarget{configOptions: make(map[string]string)}
 	if target.model != "" {
@@ -408,7 +410,7 @@ func (s *Service) applyLiveWorkflowSessionConfig(
 			failed = append(failed, "settings persistence")
 		}
 	}
-	return failed
+	return applied, failed
 }
 
 func configureSessionAction(step *wfmodels.WorkflowStep) (wfmodels.OnEnterAction, bool) {

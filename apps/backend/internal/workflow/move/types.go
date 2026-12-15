@@ -43,6 +43,9 @@ type EntryOptions struct {
 	// explicit false suppresses the step's action.
 	PlanMode  *bool `json:"plan_mode,omitempty"`
 	AutoStart *bool `json:"auto_start,omitempty"`
+	// SetAsOriginal makes Model and ConfigOptions the task's recorded original
+	// session configuration, which later restore_original rules return to.
+	SetAsOriginal bool `json:"set_as_original,omitempty"`
 }
 
 // UnmarshalJSON keeps all request transports fail-closed when a caller sends
@@ -209,5 +212,6 @@ func HumanOnlyFields(options *EntryOptions) []string {
 	add(strings.TrimSpace(options.SessionMode) != "", "session_mode")
 	add(options.PlanMode != nil, "plan_mode")
 	add(options.AutoStart != nil, "auto_start")
+	add(options.SetAsOriginal, "set_as_original")
 	return fields
 }
