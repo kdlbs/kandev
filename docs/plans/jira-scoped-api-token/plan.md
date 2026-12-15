@@ -25,8 +25,8 @@ its work order, the requirement and system-design pair, and the Jira section
 of `docs/public/integrations.md`.
 
 Excluded: UI changes, new auth methods, config fields, persistence changes,
-HTTP API changes, OAuth policy, retries, fallback gateway hosts, and E2E or
-screenshot gates.
+HTTP API changes, OAuth policy, retries, fallback gateway hosts, and new
+browser tests or screenshots.
 
 ## Root cause and evidence
 
@@ -71,12 +71,28 @@ and `NewCloudClient` with synthetic tokens.
 | `.1`, `.4` | `TestCloudClient_ScopedAPIToken_WaiterHonorsContext` | Canceled waiter returns promptly while the leader lookup is in flight; leader completion caches the base |
 | `.1` | `TestCloudClient_ScopedAPIToken_WaiterSharesResolution` | Concurrent caller shares one successful lookup |
 
-## E2E boundary and documentation impact
+## E2E evidence and documentation impact
 
-The new tests exercise the real HTTP client boundary through local servers.
-No UI files change, so no Playwright E2E or screenshots are required. Public
-Jira integration documentation updates the API-token row and adds one sentence
-about scoped-token gateway routing.
+For the user-visible connection result in
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.1`,
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.3`, and
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.4`, the existing
+`apps/web/e2e/tests/integrations/jira-settings.spec.ts` test
+`test connection surfaces inline success and failure` runs in the Playwright
+`chromium` project. It checks the **Test connection** success and error result.
+It uses a mocked backend result, so it does not check scoped-token routing.
+The ticket-list flow for
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.5` is covered by
+`apps/web/e2e/tests/integrations/jira-default-view.spec.ts` in the same project.
+It also uses mock ticket data and does not check the URL created by the Jira
+client.
+The Go test `TestCloudClient_ScopedAPIToken_RoutesViaGateway` checks the real
+HTTP client path, authentication, and site URL ticket link. The other scoped
+token behavior and classic-token compatibility use the focused Go tests listed
+above. No UI source changes, new browser test, or screenshot are needed.
+
+Public Jira integration documentation updates the API-token row and adds one
+sentence about scoped-token gateway routing.
 
 ## Work orders
 

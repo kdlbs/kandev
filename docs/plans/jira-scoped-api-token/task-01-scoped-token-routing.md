@@ -37,7 +37,7 @@ links.
 ## Out of scope
 
 No UI, new auth method, config or persistence change, OAuth policy, retry
-framework, fallback gateway host, or E2E/screenshot work.
+framework, fallback gateway host, new browser test, or screenshot work.
 
 ## Acceptance
 
@@ -58,10 +58,8 @@ the repository root.
 ## Verification
 
 ```bash
-cd apps/backend
-go test -race -trimpath -tags fts5 -count=1 -timeout 5m ./internal/jira
-go vet ./internal/jira
-cd ../..
+(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -timeout 5m ./internal/jira)
+(cd apps/backend && go vet ./internal/jira)
 scripts/lint-go-changed \
   apps/backend/internal/jira/cloud_client.go \
   apps/backend/internal/jira/cloud_client_scoped_token_test.go
@@ -72,6 +70,18 @@ python3 .github/scripts/lint-harness-files.py --all
 node scripts/validate-public-docs.mjs
 git diff --check
 ```
+
+## E2E evidence
+
+The plan maps the user-visible connection result for
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.1`,
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.3`, and
+`AC-INTEGRATIONS-JIRA-SCOPED-API-TOKEN-001.4` to the existing
+`test connection surfaces inline success and failure` case in
+`apps/web/e2e/tests/integrations/jira-settings.spec.ts`, Playwright project
+`chromium`. This case uses a mocked backend result. The Go tests exercise the
+real HTTP client boundary through local servers. No UI files change, so no new
+browser test is required.
 
 ## Results
 
@@ -84,3 +94,10 @@ Verification completed with Go 1.26.0 (`GOTOOLCHAIN=go1.26.0`): `go test -race
 ./internal/jira` passed, and `bash scripts/lint-go-changed` reported 0 issues.
 Specification lint, docs catalog validation, plan validation, harness lint,
 public docs validation, and `git diff --check` all passed.
+
+Review follow-up rejects Jira site URLs with embedded credentials before the
+tenant-info request and keeps credentials out of the diagnostic. The regression
+test failed before the fix because the request reached the local server. The
+Jira package passed with `-race`, and the changed-file Go lint reported 0
+issues. The waiter-sharing test now signals when the waiter reaches the
+in-flight lookup instead of using a fixed sleep.
