@@ -192,17 +192,20 @@ it counts the failing check runs and status contexts in complete batch
 counters; an incomplete counter set leaves the count unknown. Both use the
 failure classification in `check_display.go`.
 
-A rollup failure for the same head is *covered* when the stored display came
-from selection, that selection has settled (it is not `pending`), the rollup
-carries a positive `failure_records` count, and that count is not greater than
-the stored count. Only rollup samples can be covered; a detailed failure always
-replaces older evidence, including when it counts the same failures. A covered
-rollup failure adds no failure evidence, so the stored display stays and no
-event is published. This is the storage boundary's preservation rule for rollup
-evidence that reaches it without an escalation, such as a capped cycle or a
-failed read. Failures accumulate per head, so a new failing record raises the
-count. A rollup failure without a count, including every GitHub Enterprise read
-that omits the bounded counters, is never covered: it is persisted as before.
+A same-head rollup failure is covered when the stored display came from
+selection and the positive rollup failure count is at most the number of raw
+failures that selection already examined. For a pending selection, also
+require a known positive active count from complete current-head counters.
+This keeps a superseded failure from turning ongoing CI red between detailed
+reads. Zero or unknown activity cannot extend pending status. Raw activity
+alone cannot establish pending status or a combined failure badge.
+
+At the storage boundary, keep the covered selection and its original timestamp
+when validation is capped, deferred or unsuccessful. A repeated observation
+alone causes no display change. A larger or unknown failure count retains
+the existing failure fallback. A newer detailed result always wins, including
+a real failure with the same count. Keep the active validation interval below
+so equal counts cannot suppress revalidation.
 
 A rollup failure with a positive counter-derived count validates the selection
 once for its watch, head, and count before it is persisted. The count comparison
@@ -223,8 +226,8 @@ unchanged. The numbered phase validates the first observation of each watch,
 head, and count; during that settlement the stored selected display stays
 authoritative, and the next validation, a hover refresh, or a backend restart
 updates it. This bounded staleness is the accepted cost of not running a full
-status read on every poll. When escalation is skipped or fails, the rollup
-failure is persisted as before. Missing evidence never erases a failure.
+status read on every poll. When escalation is skipped or fails, apply the coverage
+rule above. Missing evidence never erases a failure.
 Provider `checks_state` and merge and automation eligibility are unchanged.
 
 ### Revalidation of check activity
