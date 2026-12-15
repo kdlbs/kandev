@@ -7,9 +7,9 @@ description: Stage and commit changes using Conventional Commits. Use when there
 
 ## Planner Entry
 
-Stage and commit changes in the primary conversation after the task-defined
-implementation checks pass. Do not add broad post-commit `/verify` before push
-by default. Preserve the hook receipt as normal commit evidence.
+Use the assigned delivery session or the primary conversation by default.
+Stage and commit after the task-defined checks pass. Preserve the hook receipt.
+Do not add broad post-commit `/verify` before push by default.
 
 Create a git commit following this project's Conventional Commits convention. The squash title drives the complete Stable PR index. Consider a separate [user-facing highlight](../pr/references/release-highlights.md) for significant changes. PRs are squash-merged, so the PR title becomes the commit on `main` — CI validates it via `pr-title.yml`.
 

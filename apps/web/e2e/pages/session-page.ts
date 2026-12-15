@@ -53,7 +53,7 @@ export class SessionPage {
     return this.page.getByTestId("mobile-task-picker-trigger");
   }
   get mobilePanels() {
-    return this.page.getByTestId("mobile-session-nav-panels");
+    return this.page.getByTestId("mobile-task-views-trigger");
   }
   get mobilePortForwardingOpen() {
     return this.page.getByTestId("mobile-port-forwarding-open");

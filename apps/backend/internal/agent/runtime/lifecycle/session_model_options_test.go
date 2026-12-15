@@ -148,8 +148,9 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 	})
 	execution := &AgentExecution{
 		ID: "model-settings-exec", TaskID: "task", SessionID: "session", AgentID: agentID,
-		ACPSessionID: modelOptionsTestNativeID, WorkspacePath: t.TempDir(), agentctl: client,
+		WorkspacePath: t.TempDir(), agentctl: client,
 	}
+	execution.setACPSessionID(modelOptionsTestNativeID)
 	config := &testAgent{id: agentID, enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand(agentID), Protocol: agent.ProtocolACP,
 		SessionConfig: agents.SessionConfig{NativeSessionResume: true},
@@ -166,7 +167,7 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 	)
 	require.NoError(t, err)
 	require.True(t, ready)
-	require.Equal(t, modelOptionsTestNativeID, execution.ACPSessionID)
+	require.Equal(t, modelOptionsTestNativeID, execution.ACPSessionID())
 	require.Contains(t, mock.getActionLog(), "agent.session.load")
 	_, called := seen.Load("fast")
 	require.False(t, called, "stale fast option reached agentctl")

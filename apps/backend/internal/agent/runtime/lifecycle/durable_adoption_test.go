@@ -110,28 +110,45 @@ func durableAdoptionRepository() *adoptionDeliveryRepository {
 }
 
 func TestDurableAdoptionRestoresProjectedCursor(t *testing.T) {
-	repository := durableAdoptionRepository()
-	manager := newAdoptionManager(repository)
-	execution := &AgentExecution{SessionID: "session-1", WorkspacePath: "/current/workspace"}
-	ri := &ExecutorInstance{
-		ProviderSessionID: "native-1",
-		DeliveryStatus:    durableAdoptionStatus(),
-	}
+	for _, tc := range []struct {
+		name       string
+		existingID string
+		wantID     string
+	}{
+		{name: "generation fallback on empty", existingID: "", wantID: "native-1"},
+		{name: "preserves existing identity", existingID: "existing-native", wantID: "existing-native"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repository := durableAdoptionRepository()
+			manager := newAdoptionManager(repository)
+			execution := &AgentExecution{SessionID: "session-1", WorkspacePath: "/current/workspace"}
+			if tc.existingID != "" {
+				execution.setACPSessionID(tc.existingID)
+			}
+			ri := &ExecutorInstance{
+				ProviderSessionID: "native-1",
+				DeliveryStatus:    durableAdoptionStatus(),
+			}
 
-	if err := manager.restoreRecoveredDelivery(context.Background(), execution, ri); err != nil {
-		t.Fatalf("restoreRecoveredDelivery: %v", err)
-	}
-	if execution.DeliveryMode != DurableDeliveryV1 {
-		t.Fatalf("delivery mode = %q, want %q", execution.DeliveryMode, DurableDeliveryV1)
-	}
-	if execution.DeliveryStreamID != "stream-1" || execution.DeliveryIncarnationID != "incarnation-1" || execution.DeliveryHarnessGeneration != 2 {
-		t.Fatalf("delivery identity = %q/%q/%d", execution.DeliveryStreamID, execution.DeliveryIncarnationID, execution.DeliveryHarnessGeneration)
-	}
-	if execution.DeliveryReplayCursor != 2 {
-		t.Fatalf("replay cursor = %d, want 2", execution.DeliveryReplayCursor)
-	}
-	if execution.OriginalWorkspacePath != "/original/workspace" {
-		t.Fatalf("original workspace = %q", execution.OriginalWorkspacePath)
+			if err := manager.restoreRecoveredDelivery(context.Background(), execution, ri); err != nil {
+				t.Fatalf("restoreRecoveredDelivery: %v", err)
+			}
+			if execution.DeliveryMode != DurableDeliveryV1 {
+				t.Fatalf("delivery mode = %q, want %q", execution.DeliveryMode, DurableDeliveryV1)
+			}
+			if execution.DeliveryStreamID != "stream-1" || execution.DeliveryIncarnationID != "incarnation-1" || execution.DeliveryHarnessGeneration != 2 {
+				t.Fatalf("delivery identity = %q/%q/%d", execution.DeliveryStreamID, execution.DeliveryIncarnationID, execution.DeliveryHarnessGeneration)
+			}
+			if execution.DeliveryReplayCursor != 2 {
+				t.Fatalf("replay cursor = %d, want 2", execution.DeliveryReplayCursor)
+			}
+			if execution.OriginalWorkspacePath != "/original/workspace" {
+				t.Fatalf("original workspace = %q", execution.OriginalWorkspacePath)
+			}
+			if got := execution.ACPSessionID(); got != tc.wantID {
+				t.Fatalf("native session ID = %q, want %q", got, tc.wantID)
+			}
+		})
 	}
 }
 

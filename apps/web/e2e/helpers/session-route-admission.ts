@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
@@ -135,10 +136,7 @@ export async function expectConversationRouteAfterRemoval(
     await page.getByTestId("mobile-sessions-pill").tap();
     await page.getByTestId(`mobile-session-row-${other.session_id}`).tap();
     await expect(viewer.activeChat()).toHaveAttribute("data-session-id", other.session_id);
-    await page
-      .getByTestId("session-mobile-bottom-nav")
-      .getByRole("button", { name: "Plan", exact: true })
-      .tap();
+    await switchMobileTaskView(page, "Plan");
     await expect(viewer.activeChat()).toHaveCount(0);
     await selectCommandTask(page, returnQuery, true);
     await expect(viewer.activeChat()).toHaveAttribute("data-session-id", primary.session_id);
@@ -183,10 +181,7 @@ export async function expectConversationRouteAfterRemoval(
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
   expect(reads.agentStarts()).toEqual([]);
   if (options.rememberPlan) {
-    await page
-      .getByTestId("session-mobile-bottom-nav")
-      .getByRole("button", { name: "Plan", exact: true })
-      .tap();
+    await switchMobileTaskView(page, "Plan");
     const repeatQuery = `repeat${randomUUID().replaceAll("-", "")}`;
     const after = await api.seedSessionMessage(other.session_id, {
       type: "message",

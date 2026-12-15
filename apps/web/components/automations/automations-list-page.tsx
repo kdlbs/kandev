@@ -16,6 +16,7 @@ import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspa
 import { AutomationDeleteConfirmDialog } from "./automation-delete-confirm-dialog";
 import { ManagedAutomationImportDialog } from "./managed-automation-import-dialog";
 import type { Automation } from "@/lib/types/automation";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 
 type AutomationsListPageProps = {
@@ -84,7 +85,9 @@ export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
               type="button"
               data-testid="new-automation-button"
               className={controlSizingClassName("standard", "cursor-pointer")}
-              onClick={() => router.push(`/settings/workspaces/${workspaceId}/automations/new`)}
+              onClick={() =>
+                router.push(`${workspaceSettingsHref(workspaceId, "automations")}/new`)
+              }
             >
               <IconPlus className="h-4 w-4 mr-2" />
               {t("automations:newAutomation")}

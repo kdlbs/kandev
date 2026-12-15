@@ -25,11 +25,23 @@ cards retain their own interaction contracts.
 - **AC-AGENTS-CHAT-ARTIFACT-LINKS-001.3:** An empty or rejected destination, including an unsupported sandbox link, shall leave the label readable without link styling, link focus, navigation or a file read. The client shall never substitute another file based on its name.
 - **AC-AGENTS-CHAT-ARTIFACT-LINKS-001.4:** Supported web links, task references, fragments, ordinary local paths, linked images and native preview actions shall retain their existing behavior. Missing or denied files reached through valid paths shall retain the existing error presentation.
 
+### REQ-AGENTS-CHAT-ARTIFACT-LINKS-002: Resolve published sandbox references
+
+A sandbox reference is a logical name for a workspace artifact published in the
+same task session and turn. The name alone confers no file access.
+
+- **AC-AGENTS-CHAT-ARTIFACT-LINKS-002.1:** On successful native preview publication, automatically retain an exact sandbox name for the workspace file. Allow the publisher to declare a distinct export name. Only a confirmed, unique association within the originating session, turn and repository may resolve.
+- **AC-AGENTS-CHAT-ARTIFACT-LINKS-002.2:** Live and restored agent replies on desktop and phone shall display mapped inline images and open mapped links through the same controls and authorization as their workspace equivalents, including when history loads in parts.
+- **AC-AGENTS-CHAT-ARTIFACT-LINKS-002.3:** Unmapped, malformed, conflicting and rejected destinations shall never trigger file reads or navigation. Preserve formatted link labels and show accessible localized unavailable text for stripped inline images. Valid targets that later disappear or lose access retain normal file errors.
+- **AC-AGENTS-CHAT-ARTIFACT-LINKS-002.4:** Keep existing workspace, web, native card and task link behavior. Never read a shared export directory, infer ownership from filename similarity, or change historical message text.
+
 ## Out of scope
 
-File publication, sandbox mounts, new permissions, transcript rewrites, viewer
+Copying arbitrary host exports, immutable file archives, sandbox mounts, new permissions, transcript rewrites, viewer
 controls and changes to Office agent instructions.
 
 ## Implementation plans
+
+- [Sandbox references](../../../plans/sandbox-references/plan.md)
 
 - [Chat image links](../../../plans/chat-image-links/plan.md)

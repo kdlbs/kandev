@@ -1,14 +1,8 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
-import {
-  IconArrowLeft,
-  IconChevronDown,
-  IconChevronRight,
-  IconGitBranch,
-  IconCheck,
-} from "@tabler/icons-react";
+import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { RemoteCloudTooltip } from "@/components/task/remote-cloud-tooltip";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
@@ -37,6 +31,7 @@ import type { TaskTopbarRepository } from "../task-page-content-helpers";
 import { useMobileTopBarOverflow } from "./use-mobile-top-bar-overflow";
 
 type SessionMobileTopBarProps = {
+  views?: ReactNode;
   taskId?: string | null;
   workspaceId?: string | null;
   taskTitle?: string;
@@ -306,7 +301,7 @@ type MobileTopBarActionsProps = {
 
 /**
  * The MR control and port-forward shortcut; both leave the header while
- * compact. Port forwarding keeps its Panels entry.
+ * compact. Port forwarding remains available in Views.
  */
 function MobileOptionalHeaderActions({
   compact,
@@ -475,12 +470,12 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
   const { identityRef, compact } = useMobileTopBarOverflow();
   return (
     <header
-      className="flex items-center justify-between h-14 px-2 py-1 bg-background"
+      className="flex items-center justify-between h-14 px-2 py-1 bg-background max-[359px]:px-1"
       data-compact={compact ? "true" : undefined}
     >
       <div
         ref={identityRef}
-        className="flex items-center gap-2 min-w-0 flex-1"
+        className="flex items-center gap-1 min-w-0 flex-1"
         data-testid="mobile-task-identity"
       >
         <Button variant="ghost" size="icon-sm" asChild>
@@ -491,15 +486,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
             <IconArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
-        {props.topbarRepository && (
-          <>
-            <MobileRepositoryLabel repository={props.topbarRepository} />
-            <IconChevronRight
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground"
-            />
-          </>
-        )}
+        {props.topbarRepository && <MobileRepositoryLabel repository={props.topbarRepository} />}
         <MobileTaskTitle
           taskTitle={props.taskTitle}
           repositoryLabel={props.topbarRepository ? null : props.repositoryLabel}
@@ -510,6 +497,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
           taskPickerOpen={props.taskPickerOpen}
         />
       </div>
+      {props.views}
       <MobileTopBarActions
         taskId={props.taskId}
         workspaceId={props.workspaceId}

@@ -53,7 +53,7 @@ func TestSetModeDoesNotPersistAfterRouteSwitch(t *testing.T) {
 	execution := (&lifecycle.ExecutorInstance{InstanceID: "exec-stale-mode", Client: client}).ToAgentExecution(
 		&lifecycle.ExecutorCreateRequest{SessionID: session.ID, TaskID: session.TaskID, AgentProfileID: "candidate-a"},
 	)
-	execution.ACPSessionID = "acp-session"
+	execution.SetACPSessionIDForTesting("acp-session")
 	setHandlerExecutionInitialized(t, execution)
 	addExecution(t, lifecycleMgr, execution)
 	router := newProcessStopRouter(t, svc, lifecycleMgr, log)

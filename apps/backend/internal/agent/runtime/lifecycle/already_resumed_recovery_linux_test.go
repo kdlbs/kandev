@@ -48,12 +48,13 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 			manager.SetAgentDeliveryRepository(&adoptionDeliveryRepository{submissions: map[string]*models.AgentDeliverySubmission{
 				peer.ID: {ID: peer.ID, SessionID: peer.SessionID, IncarnationID: peer.IncarnationID,
 					HarnessGeneration: 2, PayloadHash: peer.Hash, State: models.DeliverySubmissionInterruptedUnknown}}})
-			replacement := &AgentExecution{ID: "replacement", TaskID: "task", SessionID: "session", ACPSessionID: "native",
+			replacement := &AgentExecution{ID: "replacement", TaskID: "task", SessionID: "session",
 				Status: v1.AgentStatusReady, DeliveryMode: DurableDeliveryV1, DeliveryIncarnationID: "incarnation",
 				DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, false)}
+			replacement.setACPSessionID("native")
 			replacement.setSessionInitialized(true)
 			if condition == "different native" {
-				replacement.ACPSessionID = "foreign"
+				replacement.setACPSessionID("foreign")
 			}
 			if condition == "active replacement" {
 				replacement.dispatchedPromptPending.Store(true)

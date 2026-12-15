@@ -34,6 +34,19 @@ func (m *memoryStore) DeleteOverride(_ context.Context, key string) error {
 	return nil
 }
 
+func (m *memoryStore) ApplyOverrides(_ context.Context, set map[string]bool, remove []string) error {
+	if m.values == nil {
+		m.values = map[string]bool{}
+	}
+	for key, value := range set {
+		m.values[key] = value
+	}
+	for _, key := range remove {
+		delete(m.values, key)
+	}
+	return nil
+}
+
 func (m *memoryStore) SetOverrideValidated(
 	_ context.Context, key string, value *bool, validate func(map[string]bool) error,
 ) error {
@@ -190,7 +203,7 @@ func TestServiceNilStoreFailsFast(t *testing.T) {
 	if _, err := svc.ListStates(context.Background()); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("ListStates error = %v, want %v", err, ErrStoreUnset)
 	}
-	if _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
+	if _, _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("SetOverride error = %v, want %v", err, ErrStoreUnset)
 	}
 }

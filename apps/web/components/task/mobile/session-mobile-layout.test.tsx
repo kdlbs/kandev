@@ -49,6 +49,8 @@ vi.mock("@/components/state-provider", async (importOriginal) => ({
     selector({
       tasks: { activeTaskId: "task-1", activeSessionId: "session-1" },
       taskOverview: { byId: { "task-1": { workspaceId: "workspace-mobile" } } },
+      taskPlans: { byTaskId: {} },
+      markTaskPlanSeen: vi.fn(),
     }),
 }));
 
@@ -478,7 +480,6 @@ describe("MobilePanelArea PR identity", () => {
           onNavigateToPrompt={vi.fn()}
           mobileScrollTarget={null}
           topPadding="3.5rem"
-          bottomNavHeight="3.25rem"
           reviews={reviews}
           selectedReview={selectedReview}
           onSelectReview={setSelectedReview}
@@ -497,7 +498,7 @@ describe("MobilePanelArea PR identity", () => {
 });
 
 describe("MobilePanelArea Plan formatting offset", () => {
-  it("passes the bottom navigation height to the Plan panel", () => {
+  it("leaves the Plan panel free of a footer offset", () => {
     render(
       <MobilePanelArea
         currentMobilePanel="plan"
@@ -514,7 +515,6 @@ describe("MobilePanelArea Plan formatting offset", () => {
         onNavigateToPrompt={vi.fn()}
         mobileScrollTarget={null}
         topPadding="3.5rem"
-        bottomNavHeight="3.25rem"
         reviews={[]}
         selectedReview={null}
         onSelectReview={vi.fn()}
@@ -524,7 +524,7 @@ describe("MobilePanelArea Plan formatting offset", () => {
     expect(screen.getByTestId("mock-task-plan-panel").getAttribute("data-task-id")).toBe("task-1");
     expect(
       screen.getByTestId("mock-task-plan-panel").getAttribute("data-mobile-bottom-offset"),
-    ).toBe("3.25rem");
+    ).toBeNull();
   });
 });
 
@@ -545,7 +545,6 @@ function renderMobilePanel(currentMobilePanel: string) {
       onNavigateToPrompt={vi.fn()}
       mobileScrollTarget={null}
       topPadding="3.5rem"
-      bottomNavHeight="3.25rem"
       reviews={[]}
       selectedReview={null}
       onSelectReview={vi.fn()}
@@ -590,14 +589,14 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
 
 describe("terminalPaddingBottom", () => {
   it("pads by the keybar height alone when the keyboard is closed", () => {
-    expect(terminalPaddingBottom(false, 0, "3.25rem")).toBe("58px");
+    expect(terminalPaddingBottom(false, 0)).toBe("58px");
     // bottomOffset is irrelevant while the keyboard is closed.
-    expect(terminalPaddingBottom(false, 300, "3.25rem")).toBe("58px");
+    expect(terminalPaddingBottom(false, 300)).toBe("58px");
   });
 
-  it("subtracts the bottom nav and adds the live keyboard offset when the keyboard is open", () => {
-    expect(terminalPaddingBottom(true, 300, "3.25rem")).toBe(
-      "calc(358px - 3.25rem - env(safe-area-inset-bottom, 0px))",
+  it("uses the live keyboard offset with the safe-area padding already applied when the keyboard is open", () => {
+    expect(terminalPaddingBottom(true, 300)).toBe(
+      "calc(58px + max(0px, 300px - env(safe-area-inset-bottom, 0px)))",
     );
   });
 });

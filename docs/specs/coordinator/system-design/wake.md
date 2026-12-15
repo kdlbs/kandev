@@ -43,13 +43,13 @@ uses none of them: it keeps exactly one conversation and never replaces it.
 
 ## Flag and settings
 
-- `features.coordinatorPhase3` (`KANDEV_FEATURES_COORDINATOR_PHASE3`) is in the
-  typed `internal/runtimeflags/registry.go`, restart-required, with root
-  `profiles.yaml` defaults `prod: "false"`, `dev: "false"`, `e2e: "true"`.
-  It requires `features.coordinatorPhase2` and `features.coordinator`
-  ([integration](integration.md#effective-condition)). Backend startup computes
-  that conjunction once; disabled subscribers, tickers and routes are absent,
-  so those routes return 404. Follow `/runtime-feature-flags` for rollout.
+- Wake autonomy needs coordinator level Autonomy or higher. Compatibility bit
+  `features.coordinatorPhase3` (`KANDEV_FEATURES_COORDINATOR_PHASE3`) stays
+  registered, restart-required, and in `profiles.yaml` (`prod`/`dev` false,
+  `e2e` true); the cumulative prefix requires `coordinatorPhase2` and
+  `coordinator` ([integration](integration.md#effective-condition)). Startup
+  normalizes the level once; disabled subscribers, tickers and routes return
+  404.
 - The `coordinators` table gains, by additive `ALTER`:
 
   | Column | Type | Notes |

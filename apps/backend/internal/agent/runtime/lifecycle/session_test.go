@@ -769,9 +769,10 @@ func TestInitializeAndPromptWithLayers_ReappliesModeAfterResumeBeforePrompt(t *t
 	})
 	execution := &AgentExecution{
 		ID: "exec-mode-resume", TaskID: "task-mode-resume", SessionID: "session-mode-resume",
-		ACPSessionID: "existing-session", WorkspacePath: "/workspace", agentctl: client,
+		WorkspacePath: "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("existing-session")
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
@@ -890,12 +891,13 @@ func TestInitializeAndPromptWithLayers_ProviderRestoredOmitsSavedStartupSettings
 	})
 	execution := &AgentExecution{
 		ID: "exec-provider-restored", TaskID: "task-provider-restored", SessionID: "session-provider-restored",
-		ACPSessionID: "saved-native-token", TaskScope: TaskLaunchScopeTask,
+		TaskScope:                       TaskLaunchScopeTask,
 		SessionSettingsPolicy:           SessionSettingsPolicyProviderRestored,
 		SessionSettingsProjectionPolicy: SessionSettingsPolicyProviderRestored,
 		WorkspacePath:                   "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("saved-native-token")
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
 		SessionConfig:  agents.SessionConfig{NativeSessionResume: true},
@@ -1139,13 +1141,13 @@ func TestAuggieTaskStartRequiresSelectedModel(t *testing.T) {
 				ID:            "exec-1",
 				TaskID:        "task-1",
 				SessionID:     "session-1",
-				ACPSessionID:  "stored-provider-session",
 				TaskScope:     tc.taskScope,
 				IsPassthrough: tc.passthrough,
 				WorkspacePath: "/workspace",
 				agentctl:      client,
 				promptDoneCh:  make(chan PromptCompletionSignal, 1),
 			}
+			execution.setACPSessionID("stored-provider-session")
 			execution.SetModelState(modelState("gpt-5"))
 			agentConfig := &testAgent{
 				id:      tc.agentID,
@@ -1182,8 +1184,8 @@ func TestAuggieTaskStartRequiresSelectedModel(t *testing.T) {
 						t.Fatal("failed strict startup dispatched a nonempty initial prompt")
 					}
 				}
-				if tc.nativeResume && (loadedSessionID != "stored-provider-session" || execution.ACPSessionID != "stored-provider-session") {
-					t.Fatalf("native resume used/stored session %q/%q, want stored provider conversation", loadedSessionID, execution.ACPSessionID)
+				if tc.nativeResume && (loadedSessionID != "stored-provider-session" || execution.ACPSessionID() != "stored-provider-session") {
+					t.Fatalf("native resume used/stored session %q/%q, want stored provider conversation", loadedSessionID, execution.ACPSessionID())
 				}
 				return
 			}
@@ -1423,8 +1425,8 @@ func TestInitializeAndPrompt_StreamBeforeInitialize(t *testing.T) {
 	}
 
 	// The session ID should be set
-	if execution.ACPSessionID != "test-session-123" {
-		t.Errorf("expected ACPSessionID 'test-session-123', got %q", execution.ACPSessionID)
+	if execution.ACPSessionID() != "test-session-123" {
+		t.Errorf("expected ACPSessionID 'test-session-123', got %q", execution.ACPSessionID())
 	}
 }
 

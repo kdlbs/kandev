@@ -61,13 +61,13 @@ func TestPostgresValidatedFlagWriteAndReset(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	if _, err := svc.SetOverride(ctx, authFlagKey, boolPtr(true)); err != nil {
+	if _, _, err := svc.SetOverride(ctx, authFlagKey, boolPtr(true)); err != nil {
 		t.Fatalf("enable auth through validated write: %v", err)
 	}
-	if _, err := svc.SetOverride(ctx, orgsFlagKey, boolPtr(true)); err != nil {
+	if _, _, err := svc.SetOverride(ctx, orgsFlagKey, boolPtr(true)); err != nil {
 		t.Fatalf("enable organizations through validated write: %v", err)
 	}
-	if _, err := svc.SetOverride(ctx, authFlagKey, nil); !errors.Is(err, org.ErrTenancyRequiresAuth) {
+	if _, _, err := svc.SetOverride(ctx, authFlagKey, nil); !errors.Is(err, org.ErrTenancyRequiresAuth) {
 		t.Fatalf("reset auth while organizations stay on: %v, want ErrTenancyRequiresAuth", err)
 	}
 	overrides, err := store.ListOverrides(ctx)
@@ -78,10 +78,10 @@ func TestPostgresValidatedFlagWriteAndReset(t *testing.T) {
 		t.Fatalf("rejected reset changed overrides: %#v", overrides)
 	}
 
-	if _, err := svc.SetOverride(ctx, orgsFlagKey, nil); err != nil {
+	if _, _, err := svc.SetOverride(ctx, orgsFlagKey, nil); err != nil {
 		t.Fatalf("reset organizations through validated write: %v", err)
 	}
-	if _, err := svc.SetOverride(ctx, authFlagKey, nil); err != nil {
+	if _, _, err := svc.SetOverride(ctx, authFlagKey, nil); err != nil {
 		t.Fatalf("reset auth after organizations: %v", err)
 	}
 	overrides, err = store.ListOverrides(ctx)
@@ -121,13 +121,13 @@ func TestPostgresValidatedWritesUseReadCommittedUnderRepeatableReadDefault(t *te
 	go func() {
 		defer wg.Done()
 		<-start
-		_, err := svc.SetOverride(ctx, orgsFlagKey, boolPtr(true))
+		_, _, err := svc.SetOverride(ctx, orgsFlagKey, boolPtr(true))
 		results <- err
 	}()
 	go func() {
 		defer wg.Done()
 		<-start
-		_, err := svc.SetOverride(ctx, authFlagKey, boolPtr(false))
+		_, _, err := svc.SetOverride(ctx, authFlagKey, boolPtr(false))
 		results <- err
 	}()
 	close(start)

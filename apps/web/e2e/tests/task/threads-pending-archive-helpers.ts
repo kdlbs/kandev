@@ -74,7 +74,9 @@ export async function pendingArchiveRecovery(
       body: JSON.stringify({ error: "Archive temporarily unavailable" }),
     });
     pending = null;
-    await expect(page.getByText("Failed to archive task", { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("toast-message").getByText("Failed to archive task", { exact: true }),
+    ).toBeVisible();
     await expect(ui.column(a.id)).toHaveCount(1);
     await expect(ui.column(a.id)).not.toHaveAttribute("data-focused", "true");
     await expect(editor).toHaveText("Keep reading and drafting while archive finishes");

@@ -309,9 +309,14 @@ plan's system-design list. Run the repository's PR-documentation coverage
 preflight when one is available; `list-docs` and specification lint alone do
 not prove this cross-reference coverage.
 
-Do not add generic QA, review, simplify, security, or full-verification tasks.
-Task checks provide pre-PR evidence. Configured PR reviewers provide semantic
-review after the PR opens.
+Do not add generic QA, review, simplify, security or full verification as work orders.
+For [feature analysis](../feature-workflow/references/analysis.md),
+identify the highest-risk journey, a plausible failure and expected proof
+in the owning order's Verification section. List the affected source, tests
+and fixtures in scenario inputs. The checker includes linked requirements
+and designs automatically. For nonvisual checks use `"surfaces":[]` and name
+the boundary in the check. Reserve surfaces for rendered layouts. Keep
+reviewer judgments separate from the implementer's Results.
 
 ### 5. End the design turn
 

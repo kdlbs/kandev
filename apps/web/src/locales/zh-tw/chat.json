@@ -161,7 +161,7 @@
   "reorderQuickChatTab": "重新排序 {{name}}",
   "repositories": "儲存庫",
   "repositoriesHelp": "新增儲存庫上下文，以便聚焦特定程式碼和分支。",
-  "repositoryContextHelp": "快速聊天使用在 Kandev 主機上執行的內建 Worktree 執行器，從所選分支建立隔離的工作樹。未提交的本地變更不會包含在內。",
+  "repositoryContextHelp": "快速聊天使用在 Kandev 主機上執行的內建 Worktree 執行器，從所選分支建立隔離的工作樹。未提交的本地更改不會包含在內。",
   "repositoryOptional": "儲存庫（可選）",
   "resizeQuickChatFromLeft": "從左側調整快速聊天大小",
   "resizeQuickChatFromRight": "從右側調整快速聊天大小",

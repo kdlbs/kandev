@@ -106,6 +106,7 @@ export function createPRTaskIconDisclosureProps({
     ariaLabel,
     icon: (
       <PRTaskIconGlyph
+        count={displayCount}
         automation={automation}
         hasMergeConflicts={hasMergeConflicts}
         ciState={ciState}
@@ -175,12 +176,14 @@ function getTaskPRIconDisclosureContent({
 }
 
 export function PRTaskIconGlyph({
+  count,
   automation,
   hasMergeConflicts,
   ciState,
   cornerHasProgress,
   cornerHasFailure,
 }: {
+  count: number;
   automation: TaskPRAutomationSummary;
   hasMergeConflicts: boolean;
   ciState: PRCIState;
@@ -189,6 +192,7 @@ export function PRTaskIconGlyph({
 }) {
   return (
     <PRStatusGlyph
+      count={count}
       hasMergeConflicts={hasMergeConflicts}
       ciState={ciState}
       cornerHasProgress={cornerHasProgress}
@@ -317,6 +321,11 @@ export function PRTaskIconTooltip({
           aria-label={t("github:pullRequestCiStatusReviewsAnd")}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          {props.displayCount > 1 && (
+            <p className="mb-2 font-semibold">
+              {t("github:pullRequestCount", { count: props.displayCount })}
+            </p>
+          )}
           {props.content}
         </div>
       </TooltipContent>
@@ -375,15 +384,6 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
         : undefined,
       "aria-label": ariaLabel,
     };
-    const hasMultiplePRs = displayCount > 1;
-    const contents = (
-      <span className="inline-flex items-center gap-0.5">
-        {icon}
-        {hasMultiplePRs ? (
-          <span className="text-[9px] font-semibold leading-none tabular-nums">{displayCount}</span>
-        ) : null}
-      </span>
-    );
     if (touch) {
       return (
         <button
@@ -400,7 +400,7 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onClick}
         >
-          {contents}
+          {icon}
         </button>
       );
     }
@@ -411,14 +411,14 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
         {...commonAttributes}
         role="img"
         tabIndex={0}
-        className={cn("inline-flex shrink-0 items-center", hasMultiplePRs && "gap-0.5", iconColor)}
+        className={cn("inline-flex shrink-0 items-center", iconColor)}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         onFocus={onFocus}
         onBlur={onBlur}
         onKeyDown={onKeyDown}
       >
-        {contents}
+        {icon}
       </span>
     );
   },
