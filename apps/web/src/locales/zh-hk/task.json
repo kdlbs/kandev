@@ -3647,7 +3647,7 @@
   "envPanelSectionStores": "密鑰庫",
   "envPanelShowAll": "全部顯示",
   "envPanelStoresInfo": "存儲的密鑰只能通過儲存庫綁定或設定傳遞給程序。",
-  "envPanelFreshEnvironment": "下一條訊息將使用目前值啓動新環境。",
+  "envPanelFreshEnvironment": "此工作階段將使用目前值在新環境中重新啓動。",
   "envPanelGroupRepository": "儲存庫",
   "envPanelImpactExecutorProfile": "在執行器設定檔 {{name}} 中設定。使用此執行器設定檔執行的每個任務會在下次啓動或環境重置時獲得這些值。請在設定中編輯。",
   "envPanelImpactAgentProfile": "在代理程式設定檔 {{name}} 中設定。使用此代理程式設定檔的每個任務會在下次啓動或環境重置時獲得這些值。請在設定中編輯。"

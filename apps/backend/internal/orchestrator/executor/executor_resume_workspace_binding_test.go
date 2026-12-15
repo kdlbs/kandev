@@ -28,10 +28,15 @@ func TestMockRepositoryMissingWorkspaceBindingSessionReturnsNoChange(t *testing.
 }
 
 func TestResumeSessionPersistsMaterializedWorkspaceBinding(t *testing.T) {
-	const (
-		workspacePath = "/tasks/task-1/materialized"
-		environmentID = "env-task-1"
-	)
+	const workspacePath = "/tasks/task-1/materialized"
+	// The binding names the environment the resume created for the task.
+	taskEnvironmentID := func(repo *mockRepository) string {
+		environment, err := repo.GetTaskEnvironmentByTaskID(context.Background(), "task-1")
+		if err != nil || environment == nil {
+			return ""
+		}
+		return environment.ID
+	}
 
 	for _, startAgent := range []bool{true, false} {
 		name := "workspace-only"
@@ -56,7 +61,7 @@ func TestResumeSessionPersistsMaterializedWorkspaceBinding(t *testing.T) {
 						return nil
 					}
 					write := repo.workspaceBindingWrites[len(repo.workspaceBindingWrites)-1]
-					if write.TaskEnvironmentID != environmentID || write.WorkspacePath != workspacePath {
+					if write.TaskEnvironmentID == "" || write.WorkspacePath != workspacePath {
 						processStart <- errors.New("agent process started with an incomplete workspace binding")
 						return nil
 					}
@@ -74,7 +79,8 @@ func TestResumeSessionPersistsMaterializedWorkspaceBinding(t *testing.T) {
 				t.Fatalf("workspace binding writes = %d, want one immutable final write", len(repo.workspaceBindingWrites))
 			}
 			persisted := repo.workspaceBindingWrites[0]
-			if persisted.TaskEnvironmentID != environmentID || persisted.WorkspacePath != workspacePath {
+			environmentID := taskEnvironmentID(repo)
+			if environmentID == "" || persisted.TaskEnvironmentID != environmentID || persisted.WorkspacePath != workspacePath {
 				t.Fatalf("persisted session binding = (%q, %q), want (%q, %q)",
 					persisted.TaskEnvironmentID, persisted.WorkspacePath, environmentID, workspacePath)
 			}

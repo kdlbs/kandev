@@ -3647,7 +3647,7 @@
   "envPanelSectionStores": "Secret stores",
   "envPanelShowAll": "Show all",
   "envPanelStoresInfo": "A stored secret reaches the process only through a repository binding or a profile.",
-  "envPanelFreshEnvironment": "The next message starts a new environment with the current values.",
+  "envPanelFreshEnvironment": "This session restarts in a new environment with the current values.",
   "envPanelGroupRepository": "Repository",
   "envPanelImpactExecutorProfile": "Set in the {{name}} executor profile. Every task that runs with this executor profile gets these values at its next launch or environment reset. Edit them in Settings.",
   "envPanelImpactAgentProfile": "Set in the {{name}} agent profile. Every task that uses this agent profile gets these values at its next launch or environment reset. Edit them in Settings."

@@ -41,6 +41,10 @@ Preview: [UI-03](plan.md#ui-03-kind-labels-and-notice-action).
   closed when a stop is unconfirmed; after deleting the row it detaches the
   sessions that referenced it.
 - Prompt authorization accepts a session whose environment row is gone.
+- A resume of a detached session assigns the new environment's ID before
+  launch, so the terminal binds to it. Reopening the task page also resumes the
+  session, so the post-reset line says the session restarts in a new
+  environment rather than naming the next message.
 
 ## Out of scope
 
@@ -58,6 +62,7 @@ Changing which session states block a reset; resetting while a turn runs.
 
 ```bash
 cd apps/backend && go test -trimpath ./internal/task/service -run 'TestPromptAccessAfterEnvironmentReset|TestResetEnvironment' -count=1
+cd apps/backend && go test -trimpath ./internal/orchestrator/executor -run 'TestResumeSession_DetachedSession|TestResumeSessionPersistsMaterializedWorkspaceBinding' -count=1
 cd apps/web && pnpm exec vitest run components/task/environment
 cd apps/web && pnpm e2e:run tests/task/task-environment-panel.spec.ts
 cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile-task-environment-panel.spec.ts
@@ -67,6 +72,7 @@ cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile
 
 - `apps/backend/internal/task/service/service_task_environments.go`
 - `apps/backend/internal/task/service/executor_ownership.go`
+- `apps/backend/internal/orchestrator/executor/executor_resume.go`
 - `apps/backend/internal/task/repository/sqlite/session_environment_detach.go`
 - `apps/web/components/task/environment/environment-{group,profile-group,binding-group,apply-notice}.tsx`
 - `apps/web/components/task/environment/environment-profiles.ts`

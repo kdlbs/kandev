@@ -3647,7 +3647,7 @@
   "envPanelSectionStores": "密钥库",
   "envPanelShowAll": "全部显示",
   "envPanelStoresInfo": "存储的密钥只能通过仓库绑定或配置传递给进程。",
-  "envPanelFreshEnvironment": "下一条消息将使用当前值启动新环境。",
+  "envPanelFreshEnvironment": "此会话将使用当前值在新环境中重新启动。",
   "envPanelGroupRepository": "仓库",
   "envPanelImpactExecutorProfile": "在执行器配置 {{name}} 中设置。使用此执行器配置运行的每个任务会在下次启动或环境重置时获得这些值。请在设置中编辑。",
   "envPanelImpactAgentProfile": "在智能体配置 {{name}} 中设置。使用此智能体配置的每个任务会在下次启动或环境重置时获得这些值。请在设置中编辑。"

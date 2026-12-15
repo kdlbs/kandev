@@ -3793,7 +3793,7 @@
   "envPanelSectionStores": "Coffres de secrets",
   "envPanelShowAll": "Tout afficher",
   "envPanelStoresInfo": "Un secret stocké n'atteint le processus que par une liaison de dépôt ou un profil.",
-  "envPanelFreshEnvironment": "Le prochain message démarre un nouvel environnement avec les valeurs actuelles.",
+  "envPanelFreshEnvironment": "Cette session redémarre dans un nouvel environnement avec les valeurs actuelles.",
   "envPanelGroupRepository": "Dépôt",
   "envPanelImpactExecutorProfile": "Défini dans le profil d'exécuteur {{name}}. Chaque tâche exécutée avec ce profil d'exécuteur reçoit ces valeurs à son prochain lancement ou à la prochaine réinitialisation de l'environnement. Modifiez-les dans les Paramètres.",
   "envPanelImpactAgentProfile": "Défini dans le profil d'agent {{name}}. Chaque tâche qui utilise ce profil d'agent reçoit ces valeurs à son prochain lancement ou à la prochaine réinitialisation de l'environnement. Modifiez-les dans les Paramètres."

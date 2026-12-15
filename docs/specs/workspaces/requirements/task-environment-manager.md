@@ -199,8 +199,8 @@ will apply.
   without a key list after a saved secret or binding change in the panel.
   When the task has no environment, such as after a reset and before the next
   launch, nothing is reset-needed: the panel shall show no notice, no row
-  marks, and no **Reset environment** action, and shall state that the next
-  message starts a new environment with the current values.
+  marks, and no **Reset environment** action, and shall state that the
+  session restarts in a new environment with the current values.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.2:** The notice shall offer **Reset
   environment**, which opens the existing reset confirmation. The notice shall
   state that reset tears down the task's container, sandbox, or worktree, that
@@ -235,8 +235,8 @@ will apply.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.7:** A removed key has no row in its
   source group. The notice shall list it with the other reset-needed keys.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.9:** Reset shall stop the task's idle
-  agent first, and fail without teardown if it cannot. The session's next
-  message shall start a new environment with the current values.
+  agent first, and fail without teardown if it cannot. The session shall then
+  restart in a new environment with the current values.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-005: Detect, edit, and promote env files
 

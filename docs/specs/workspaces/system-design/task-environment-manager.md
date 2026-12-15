@@ -293,8 +293,11 @@ cannot be confirmed fails the reset before any resource is destroyed
 (AC-004.9). After the row is deleted, reset clears `task_environment_id` and
 `workspace_path` on every session that referenced it
 (`DetachTaskSessionsFromEnvironment`), so the session's next launch creates a
-new environment instead of resolving the deleted one. Prompt authorization
-treats a session whose environment row is gone as unbound.
+new environment instead of resolving the deleted one. A resume of an unbound
+session assigns the new environment's ID before launch, as a first launch
+does, so the execution, terminals, and the session agree on the binding.
+Prompt authorization treats a session whose environment row is gone as
+unbound.
 
 `recorded: false` means the session has no record. The handler reads the
 session and task through the caller-scoped task service, as the conflict
@@ -394,8 +397,10 @@ only when its `cause` is `secret_value` (AC-004.8). `removed` keys appear only
 in the notice.
 
 - `environment: false`: no notice, no marks, no fallback notice, and a muted
-  line in place of the notice stating that the next message starts a new
-  environment with the current values (AC-004.1). The fallback flag is
+  line in place of the notice stating that the session restarts in a new
+  environment with the current values (AC-004.1). Sending a message or
+  opening the task page again resumes the stopped session, which ends this
+  state. The fallback flag is
   ignored in this state, and the next environment has a new identity, so a
   flag set now does not carry over.
 

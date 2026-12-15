@@ -3647,7 +3647,7 @@
   "envPanelSectionStores": "Cofres de segredos",
   "envPanelShowAll": "Mostrar tudo",
   "envPanelStoresInfo": "Um segredo guardado só chega ao processo através de uma associação de repositório ou de um perfil.",
-  "envPanelFreshEnvironment": "A próxima mensagem inicia um novo ambiente com os valores atuais.",
+  "envPanelFreshEnvironment": "Esta sessão reinicia num novo ambiente com os valores atuais.",
   "envPanelGroupRepository": "Repositório",
   "envPanelImpactExecutorProfile": "Definido no perfil do executor {{name}}. Todas as tarefas executadas com este perfil do executor recebem estes valores no próximo arranque ou reposição do ambiente. Edite-os nas Definições.",
   "envPanelImpactAgentProfile": "Definido no perfil do agente {{name}}. Todas as tarefas que usam este perfil do agente recebem estes valores no próximo arranque ou reposição do ambiente. Edite-os nas Definições."

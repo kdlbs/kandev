@@ -3647,7 +3647,7 @@
   "envPanelSectionStores": "シークレットストア",
   "envPanelShowAll": "すべて表示",
   "envPanelStoresInfo": "保存されたシークレットは、リポジトリのバインディングまたはプロファイルを通じてのみプロセスに渡ります。",
-  "envPanelFreshEnvironment": "次のメッセージで、現在の値を使った新しい環境が開始されます。",
+  "envPanelFreshEnvironment": "このセッションは、現在の値を使った新しい環境で再開されます。",
   "envPanelGroupRepository": "リポジトリ",
   "envPanelImpactExecutorProfile": "エグゼキュータープロファイル {{name}} で設定されています。このエグゼキュータープロファイルで実行するすべてのタスクは、次回の起動または環境のリセット時にこれらの値を受け取ります。設定で編集できます。",
   "envPanelImpactAgentProfile": "エージェントプロファイル {{name}} で設定されています。このエージェントプロファイルを使うすべてのタスクは、次回の起動または環境のリセット時にこれらの値を受け取ります。設定で編集できます。"

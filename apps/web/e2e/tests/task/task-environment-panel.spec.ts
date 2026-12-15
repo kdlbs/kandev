@@ -114,11 +114,14 @@ test.describe("Task Environment panel", () => {
       await expect(testPage.getByTestId("env-apply-notice")).toHaveCount(0);
       await expect(testPage.getByTestId("env-apply-reset")).toHaveCount(0);
 
-      // The next message launches a new environment with the current values.
+      // The session restarts in a new environment with the current values,
+      // and its terminal binds to that environment.
       await session.clickSessionChatTab();
       await session.sendMessage("/e2e:simple-message");
       await session.expectChatResponseVisible("simple mock response", 1, { timeout: 60_000 });
       await expect(testPage.getByTestId("env-fresh-environment")).toHaveCount(0);
+      await session.clickTab("Terminal");
+      await session.expectTerminalConnected();
     } finally {
       await cleanupEnvironmentTask(apiClient, seedData, fixture, [promotedName]);
     }
