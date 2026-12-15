@@ -39,9 +39,10 @@ func TestSessionPromptRetriesWhileScheduledTurnOwnsAgentCtl(t *testing.T) {
 	}
 	execution := &AgentExecution{
 		ID: "execution-scheduled-prompt", TaskID: "task-1", SessionID: "session-1",
-		ACPSessionID: "test-session-123", Status: v1.AgentStatusReady,
-		agentctl: client, promptDoneCh: make(chan PromptCompletionSignal, 1),
+		Status: v1.AgentStatusReady, agentctl: client,
+		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.SetACPSessionIDForTesting("test-session-123")
 	if _, err := sm.sendPrompt(
 		context.Background(), execution, "queued foreground prompt", false, nil, true,
 		sendPromptCallbacks{}, false,

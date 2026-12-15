@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { waitForSessionDone } from "../../helpers/session";
@@ -87,7 +88,7 @@ async function openFolderSourceDialog(
 
 async function openNarrowFolderSourceDrawer(page: Page, taskId: string) {
   await page.goto(`/t/${taskId}`);
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await switchMobileTaskView(page, "Files");
   const entryPoint = page.getByTestId("files-create-menu");
   await expect(entryPoint).toBeVisible();
   await entryPoint.click();

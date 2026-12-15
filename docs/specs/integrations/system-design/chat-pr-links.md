@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-CHAT-PR-001
@@ -23,22 +23,61 @@ Existing branch detection and manual management keep their own entry points.
 
 ## Message projection
 
-In user-message-body.tsx and agent-message-content.tsx, use the same parsed
-Markdown link destinations as the visible message, including autolinks.
-Collect only prose links. Skip hidden content, code and tool records.
-Validate HTTPS github.com with no credentials or custom port and path
-/owner/repo/pull/positive-safe-integer with optional suffix, query or fragment.
-Share parseGitHubPullRequestURL logic without expanding manual link acceptance.
-Normalize owner and repository case for equality. Keep inline links intact.
-Render an ordered group below the message with stable keys across stream updates.
-Recompute from loaded text on replay, without another persisted message type.
+### Inline placement
 
-Join against viewer-authorized task PR data by full identity. Use existing
-workspace-scoped provider lookup only for visible, authorized, known repositories,
-deduplicated per workspace and identity. Never fetch arbitrary destinations.
-Discard stale responses on task or access changes. On unavailable data show the
-canonical link alone. Each localized card is a single accessible external anchor
-with wrapping text and textual status alongside existing GitHub indicators.
+For AC-INTEGRATIONS-CHAT-PR-001.1, remove all trailing ChatPrCards mounts
+in user-message-body.tsx and agent-message-content.tsx, including raw mode.
+Scope the enhancement to visible prose. Compose a shared Markdown anchor
+renderer with UserMessageMarkdown's prepared prompt components and the
+agent task reference renderer. Delegate unmatched links unchanged. Keep
+plan rendering, raw source, tool output and hidden instructions outside the
+enhancement. Preserve task chips, message copy and comment selection.
+
+Use parseChatGitHubPullRequestURL on rendered hrefs and the existing prose
+allowlist from chat-pr-links.ts. Keep the original validated href including
+file paths, query and fragment for navigation. Use normalized owner/repo
+and number only for matching. Replace plain URL, #N or PR #N labels with
+one chip. Keep descriptive children as a linked prefix in the same control,
+followed by the chip. Allow the prefix to wrap. Never nest anchors.
+
+### Metadata and geometry
+
+For AC-INTEGRATIONS-CHAT-PR-001.3 and .5, convert the list in chat-pr-cards.tsx
+to a ChatPrProvider around the visible ChatPrMarkdown subtree. Reuse its distinct
+targets, task and workspace guards, public host checks and chat-pr-card-lookup.ts
+invalidation. Repeated occurrences read one identity through context. Keep
+viewer data outside cached Markdown and avoid per-link subscriptions to the
+entire task list. No new fetches on hover, persistence or association writes.
+
+Render a nonwrapping inline-flex chip styled like TaskMentionChip immediately
+from the URL. Reserve the same PRStatusGlyph slot, including its absolute CI
+corner, and tabular number in every state. Keep font, padding, border and
+line metrics constant. Use getPRStatusColor for matched task data. Effective
+merged and closed states take purple and red priority. Otherwise use muted
+for provider-only or unavailable data. Align the number by its cap height
+with the center of the glyph. Never insert titles into the line,
+remount on status changes or compensate by scrolling the transcript.
+
+### Details
+
+For AC-INTEGRATIONS-CHAT-PR-001.2, .4 and .5, share one details body between
+a portalled Tooltip like AgentTaskReference and a phone or coarse-pointer
+bottom Drawer. Desktop keeps an external anchor with noopener noreferrer.
+Hover and focus disclose details, Escape dismisses, and Enter follows the
+link. Touch uses a button that preserves the chip appearance with a 44px
+minimum hit height and a separate external link in the drawer. Restore focus
+without scrolling on dismissal. Constrain
+long content to the viewport. Name the trigger by repository and number
+even before hydration. Keep status text accessible independently of color.
+
+Show identity immediately and only authorized fields as they arrive.
+Show taskPrDetailsLoading while an eligible target has no result or title.
+A failed lookup settles as empty metadata for this mount and scope, clearing
+the loading label. Remounting allows a fresh lookup. Reuse
+localized state and checks labels, terminal badges and the decorative
+yellow, green and red checks accents for pending, success and failure.
+Keep unstable neutral. Update open details in place and clear stale data
+on access changes. Localize any new action labels in all supported locales.
 
 ## Registration
 

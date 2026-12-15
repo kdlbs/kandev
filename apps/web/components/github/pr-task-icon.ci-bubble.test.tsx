@@ -98,6 +98,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("PRTaskIcon CI bubble", () => {
+  it.each([2, 10])("keeps %i PRs accessible in a compact glyph", (count) => {
+    renderWithStore(
+      undefined,
+      <PRTaskIcon taskId={TASK_ID} prInfo={{ number: 42, state: "open", count }} />,
+    );
+    const icon = screen.getByTestId(ICON_TEST_ID);
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(`${count} pull request statuses`);
+    expect(icon.textContent).toBe(count === 2 ? "2" : "");
+    expect(icon.querySelector('[aria-hidden="true"]')?.textContent).toBe(icon.textContent);
+  });
+
   it("keeps a draft glyph muted while showing a failure bubble", () => {
     const icon = renderPR(makePR({ mergeable_state: "draft", checks_state: "failure" }));
     expect(icon.className).toContain("text-muted-foreground");

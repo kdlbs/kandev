@@ -216,12 +216,26 @@ larger combined ring and per-state margins. Keep the existing 14px task and
 16px top-bar branch SVGs. PRStatusGlyph owns a nonshrinking 21px or 23px
 slot respectively, including 7px of right clearance even when empty.
 Anchor all marks to the base SVG. Remove caller compensation and keep
-at least 2px from the slot to adjacent labels, counts and button edges.
+at least 2px from the slot to external labels, top-bar counts and button edges.
 Preserve control heights and chevron spacing.
+
+Pass the compact trigger's display count through PRStatusGlyph to
+PRStatusCorner. Remove the trailing number and gap from both trigger paths.
+Position a 9px tabular digit absolutely within the reserved right edge,
+aligned to the ring axis. Use the upper position when empty and the lower
+position when exactly one mark is present. Use the existing running and
+symbol decisions. Keep inherited status color independent of the symbol.
+A count alone must never create a CI marker. When both positions are used
+or the number exceeds nine, retain the exact total in the trigger name and
+disclosure. Keep data-pr-count, hit areas and the separate top-bar label.
 
 PRStatusCorner uses one open 8px ring with a 1.5px stroke in a 10px
 background halo, top -4px and right -7px relative to the branch box.
 Use motion-safe rotation on the ring only. Retain the opening at rest.
+The [speed adjustment](../../../plans/pr-ci-spinner-speed/plan.md) sets a local
+1.39s animation duration on `CIProgressRing` while keeping the linear spin.
+This covers amber and red rings, including the larger mixed composer mark.
+Keep the ordinary composer loader and global spin defaults unchanged.
 Use red-500 for active failures, otherwise #D97706 in light mode and
 #FBBF24 in dark mode. Never derive ring color from the branch color.
 PRCIMixedMark uses the same red arc without a cross in its existing

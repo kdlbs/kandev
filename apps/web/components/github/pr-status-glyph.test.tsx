@@ -149,8 +149,11 @@ describe("PRStatusGlyph combined progress", () => {
   });
 
   it("shows conflict progress as one combined corner", () => {
-    render(<PRStatusGlyph hasMergeConflicts ciState="failed_in_progress" cornerHasProgress />);
+    render(
+      <PRStatusGlyph count={2} hasMergeConflicts ciState="failed_in_progress" cornerHasProgress />,
+    );
     const conflict = screen.getByTestId(CONFLICT_BADGE);
+    expect(screen.queryByText("2")).toBeNull();
     expect(conflict.getAttribute("data-combined")).toBe("true");
     expect(within(conflict).queryByTestId(RING)).not.toBeNull();
     expect(screen.queryByTestId("pr-ci-bubble-failed-in-progress")).toBeNull();

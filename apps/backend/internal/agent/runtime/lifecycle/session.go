@@ -651,7 +651,7 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	execution.acceptStartupModelNoticeOrigin(noticeToken, result.AttachmentAttemptID)
 	startModelPolicy = strictAuggieTaskStartModelPolicy(startModelPolicy, execution, agentConfig)
 
-	execution.ACPSessionID = result.SessionID
+	execution.setACPSessionID(result.SessionID)
 	for _, accepted := range setupAccepted {
 		accepted(result.AttachmentAttemptID)
 	}
@@ -864,7 +864,7 @@ func (sm *SessionManager) initializeACPConnection(
 	releaseClient()
 	sm.logger.Info("initializing ACP session",
 		zap.String("execution_id", execution.ID), zap.String("agentctl_url", agentctlURL),
-		zap.String("agent_type", agentConfig.ID()), zap.String("existing_acp_session_id", execution.ACPSessionID),
+		zap.String("agent_type", agentConfig.ID()), zap.String("existing_acp_session_id", execution.ACPSessionID()),
 		zap.Bool("native_session_resume", rt.SessionConfig.NativeSessionResume))
 	if sm.streamManager != nil {
 		updatesReady := make(chan struct{})
@@ -886,23 +886,24 @@ func (sm *SessionManager) initializeACPConnection(
 	if execution.RequiredNativeConversationID != "" {
 		ctx = context.WithValue(ctx, requiredNativeConversationKey{}, execution.RequiredNativeConversationID)
 	}
+	acpSessionID := execution.ACPSessionID()
 	result, err := sm.initializeSessionWithSettingsPolicy(
 		ctx,
 		execution,
 		client,
 		agentConfig,
-		execution.ACPSessionID,
+		acpSessionID,
 		execution.WorkspacePath,
 		mcpServers,
 		execution.sessionSettingsStartupPolicy(),
 		attempt,
 		RestoreIdentity{
 			SessionID:            execution.SessionID,
-			NativeSessionID:      execution.ACPSessionID,
+			NativeSessionID:      acpSessionID,
 			AdapterVersion:       adapterVersionForExecution(execution),
 			OriginalWorkspace:    execution.OriginalWorkspacePath,
 			TargetWorkspace:      execution.WorkspacePath,
-			NativeStateReference: execution.ACPSessionID,
+			NativeStateReference: acpSessionID,
 		},
 	)
 	if err == nil && execution.InterruptedSubmissionID != "" {
@@ -2309,7 +2310,7 @@ func (sm *SessionManager) materializeAttachments(
 	execution *AgentExecution,
 	attachments []v1.MessageAttachment,
 ) ([]v1.MessageAttachment, error) {
-	return sm.materializeAttachmentsForSession(ctx, execution, execution.ACPSessionID, attachments)
+	return sm.materializeAttachmentsForSession(ctx, execution, execution.ACPSessionID(), attachments)
 }
 
 func (sm *SessionManager) materializeAttachmentsForSession(

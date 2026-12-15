@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-07-30
-updated: 2026-09-26
+updated: 2026-12-15
 owners:
   - cfl
 ---
@@ -85,6 +85,10 @@ hand-off it is designed to protect.
 
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19:** When a user sends a prompt from the latest message with auto-scroll enabled, the transcript follows the new turn. The latest output and running indicator remain fully reachable at the viewport bottom through composer resize, startup, streaming, and delayed content layout.
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20:** When a user deliberately scrolls upward during a turn, automatic following pauses immediately, including movements smaller than 100px. Later output and working-state transitions preserve the reading position. This behavior is the same with animations enabled, disabled, or reduced by the operating system. The pause does not change the saved auto-scroll preference. Returning to the bottom or activating Jump to latest resumes following only when that preference is enabled.
+
+- **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21:** On desktop and phone, scrolling within a nested preview or tool output that consumes the gesture shall preserve the outer transcript's follow state. When the gesture reaches the transcript, normal reading and return-to-latest behavior applies.
+- **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22:** After sending from the latest position with follow enabled, a multiline prompt that fits shall be fully visible once layout settles and before a delayed response. For a taller prompt the last line shall be visible. The next output shall remain in view unless the reader leaves the bottom.
+- **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23:** While reading earlier messages on desktop or phone with follow paused by scrolling up, a surviving visible row shall remain within one CSS pixel of its screen position on every painted frame when preparation status above it disappears at turn completion, including while the turn's remaining text, code and tool content settles below it. This applies when the position remains reachable and there is no intervening navigation, reader movement or viewport resize.
 
 ## Migrated source detail
 

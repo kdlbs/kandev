@@ -59,7 +59,7 @@ describe("PluginPanelPicker", () => {
     expect(options).toHaveLength(2);
     expect(options.map((option) => option.textContent)).toEqual(["Notes", "Notes"]);
     expect(options.every((option) => option.className.includes("min-h-11"))).toBe(true);
-    expect(screen.getByText("Panels")).toBeTruthy();
+    expect(screen.getByText("Task views")).toBeTruthy();
   });
 
   it("selects by stable panel id and dismisses the sheet", () => {

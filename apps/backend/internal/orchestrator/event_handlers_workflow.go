@@ -893,6 +893,13 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		// later move must not re-run the older destination lifecycle.
 		return
 	}
+	preparedAwaitingStart := prerequisites != nil && prerequisites.session != nil &&
+		s.isWorkspaceOnlyPreparedPrimary(ctx, prerequisites.session)
+	if s.queuePromotionBlockedByDependencies(
+		ctx, task, data, queued, manualBarrier, prerequisites, preparedAwaitingStart,
+	) {
+		return
+	}
 	queuePromotionToken := queuePromotionLifecycleToken(task)
 	if data.QueuePromotion && !s.claimMovedPromotion(ctx, task, data.StepTransitionID) {
 		return
@@ -902,29 +909,13 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		s.processParentChildrenCompletedForTerminalStepMove(ctx, data.TaskID, data.ToStepID)
 	}
 
-	// No session yet — check if we need to create one via auto-start
-	if data.SessionID == "" {
-		if queued {
-			// A task without a session has no source-session side effect to
-			// run. Persist the completed no-op so promotion is not blocked by
-			// the queued-move barrier.
-			if s.persistQueuedMoveExitCompletion(ctx, task.ID) {
-				s.clearManualMoveLifecyclePending(ctx, task.ID)
-				s.continueQueuedMoveLifecycle(ctx, task.ID, data.FromStepID)
-			}
-			return
-		}
-		if manualBarrier {
-			if s.persistManualMoveLifecycleCompletion(ctx, task.ID) {
-				s.continueManualMoveLifecycle(ctx, task.ID)
-			}
-			return
-		}
-		if prerequisites != nil && prerequisites.targetStep != nil {
-			s.autoStartTaskForLoadedStep(ctx, task, prerequisites.targetStep, "task.moved", data.QueuePromotion, data.StepTransitionID, false)
-		} else {
-			s.handleTaskMovedNoSession(ctx, data)
-		}
+	sessionlessEntry := data.SessionID == "" ||
+		(preparedAwaitingStart && models.HasStartWhenUnblockedIntent(task))
+	// No session yet — check if we need to create one via auto-start. A
+	// workspace-only prepared primary on a pending deferred start still awaits
+	// its first start and follows the same deferred-launch route.
+	if sessionlessEntry {
+		s.handleTaskMovedWithoutLoadedSession(ctx, data, task, prerequisites, queued, manualBarrier)
 		return
 	}
 
@@ -945,6 +936,178 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		return
 	}
 	s.handleTaskMovedWithBarrier(ctx, data, manualBarrier, queuePromotionToken)
+}
+
+func (s *Service) handleTaskMovedWithoutLoadedSession(
+	ctx context.Context,
+	data watcher.TaskMovedEventData,
+	task *models.Task,
+	prerequisites *taskMovedLifecyclePrerequisites,
+	queued, manualBarrier bool,
+) {
+	if queued {
+		// A task without a session has no source-session side effect to
+		// run. Persist the completed no-op so promotion is not blocked by
+		// the queued-move barrier.
+		if s.persistQueuedMoveExitCompletion(ctx, task.ID) {
+			s.clearManualMoveLifecyclePending(ctx, task.ID)
+			s.continueQueuedMoveLifecycle(ctx, task.ID, data.FromStepID)
+		}
+		return
+	}
+	if manualBarrier {
+		if s.persistManualMoveLifecycleCompletion(ctx, task.ID) {
+			if err := s.continueManualMoveLifecycle(ctx, task.ID); err != nil {
+				s.logger.Warn("manual move lifecycle continuation failed",
+					zap.String("task_id", task.ID), zap.Error(err))
+			}
+		}
+		return
+	}
+	if prerequisites != nil && prerequisites.targetStep != nil {
+		s.autoStartTaskForLoadedStep(ctx, task, prerequisites.targetStep, "task.moved", data.QueuePromotion, data.StepTransitionID, false)
+		return
+	}
+	s.handleTaskMovedNoSession(ctx, data)
+}
+
+// queuePromotionBlockedByDependencies reports whether a move or feeder
+// promotion into an agent-start step must wait for task dependencies. The
+// gate runs before the promotion marker is claimed so a blocked or unreadable
+// dependency read preserves admission, the promotion descriptor, and the
+// deferred launch request for replay once resolution can proceed. A genuine
+// block with no saved launch request settles the current entry without
+// launching so a later lifecycle sweep cannot replay it into a start. Ordinary
+// active sessions keep their existing routing; a workspace-only prepared
+// primary still passes this gate before its first start.
+func (s *Service) queuePromotionBlockedByDependencies(
+	ctx context.Context,
+	task *models.Task,
+	data watcher.TaskMovedEventData,
+	queued, manualBarrier bool,
+	prerequisites *taskMovedLifecyclePrerequisites,
+	preparedAwaitingStart bool,
+) bool {
+	if task == nil || queued || manualBarrier {
+		return false
+	}
+	if data.QueuePromotion {
+		if data.SessionID != "" && !preparedAwaitingStart {
+			return false
+		}
+	} else if !preparedAwaitingStart {
+		return false
+	}
+	if prerequisites == nil || prerequisites.targetStep == nil ||
+		!workflowmove.ShouldAutoStartAgent(prerequisites.targetStep, nil) {
+		return false
+	}
+	blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, task.ID, events.TaskMoved)
+	if !blocked {
+		return false
+	}
+	if !gateErrored {
+		s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, data.StepTransitionID)
+	}
+	return true
+}
+
+func hasDeferredLaunchRequest(task *models.Task) bool {
+	if task == nil || task.Metadata == nil {
+		return false
+	}
+	if models.HasStartWhenUnblockedIntent(task) {
+		return true
+	}
+	record, ok := task.Metadata[models.MetaKeyDeferredLaunch].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	profileID, _ := record["agent_profile_id"].(string)
+	return profileID != ""
+}
+
+// queuePromotionIsFeeder reports whether a pending promotion marker describes
+// a cross-step feeder promotion. Same-step promotions keep the marker source
+// equal to the task's current step.
+func queuePromotionIsFeeder(task *models.Task) bool {
+	if task == nil {
+		return false
+	}
+	sourceStepID := queuePromotionSourceStep(task)
+	return sourceStepID != "" && sourceStepID != task.WorkflowStepID
+}
+
+// claimQueuePromotionMarker claims the one-shot promotion marker for the entry
+// this delivery owns. Feeder promotions use the pinned transition identity so
+// an older replay cannot consume a marker replaced by a newer move; same-step
+// and legacy markers retain their existing key-only claim semantics.
+func (s *Service) claimQueuePromotionMarker(ctx context.Context, task *models.Task, deliveredEntryID int64) bool {
+	if !hasQueuePromotionPending(task) {
+		return false
+	}
+	if queuePromotionIsFeeder(task) {
+		entryID := queuePromotionStampedEntryID(queuePromotionLifecycleToken(task))
+		if entryID == 0 {
+			entryID = deliveredEntryID
+		}
+		return s.claimMovedPromotion(ctx, task, entryID)
+	}
+	return s.claimTaskEventMetadata(ctx, task, models.MetaKeyQueuePromotionPending)
+}
+
+// blockQueuePromotionForDependencies gates a sessionless promotion, or one
+// whose only active session is a workspace-only prepared primary, before its
+// marker is claimed. It returns the effective session and reports whether the
+// promotion must stop here.
+func (s *Service) blockQueuePromotionForDependencies(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	deliveredEntryID int64,
+	autoStartOnCreateClaimed bool,
+) (*models.TaskSession, bool) {
+	preparedAwaitingStart := s.isWorkspaceOnlyPreparedPrimary(ctx, session)
+	if preparedAwaitingStart && models.HasStartWhenUnblockedIntent(task) {
+		// A workspace-only prepared primary has not started its first agent turn
+		// yet. Treat it as sessionless so the pending deferred start gates before
+		// claiming the promotion and reuses the prepared primary when eligible.
+		session = nil
+	}
+	if session != nil && !preparedAwaitingStart {
+		return session, false
+	}
+	blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, task.ID, "task.queue_promoted")
+	if !blocked {
+		return session, false
+	}
+	// Promotion controls WIP admission, not dependency readiness. Keep the
+	// promotion lifecycle token and deferred launch intent intact for a genuine
+	// deferred start or an unreadable gate retry; a real block with no saved
+	// request settles the entry without launching.
+	if !gateErrored {
+		s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, deliveredEntryID)
+	}
+	if autoStartOnCreateClaimed {
+		s.discardAutoStartOnCreate(ctx, task.ID, "task.queue_promoted")
+	}
+	return session, true
+}
+
+func (s *Service) settleBlockedQueuePromotionWithoutDeferredStart(
+	ctx context.Context, task *models.Task, deliveredEntryID int64,
+) {
+	if task == nil || !hasQueuePromotionPending(task) || hasDeferredLaunchRequest(task) {
+		return
+	}
+	if s.claimQueuePromotionMarker(ctx, task, deliveredEntryID) {
+		// One-shot move options belong to the settled entry; leaving the marker
+		// behind would reject the next optioned move after recovery has nothing
+		// left to dispatch.
+		s.clearWorkflowMovePending(ctx, task.ID)
+		s.logger.Debug("blocked queue promotion settled without launch",
+			zap.String("task_id", task.ID))
+	}
 }
 
 func (s *Service) claimMovedPromotion(ctx context.Context, task *models.Task, entryID int64) bool {
@@ -1172,16 +1335,10 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		restoreCreateIntent()
 		return
 	}
-	if session == nil {
-		if blocked, _ := s.dependencyBlocksAutoStart(ctx, task.ID, "task.queue_promoted"); blocked {
-			// Promotion controls WIP admission, not dependency readiness. Keep both
-			// the promotion lifecycle token and deferred launch intent intact so the
-			// dependency-resolution path can start the task once its blockers clear.
-			if autoStartOnCreateClaimed {
-				s.discardAutoStartOnCreate(ctx, task.ID, "task.queue_promoted")
-			}
-			return
-		}
+	session, blocked := s.blockQueuePromotionForDependencies(
+		ctx, task, session, data.StepTransitionID, autoStartOnCreateClaimed)
+	if blocked {
+		return
 	}
 	// Read the source descriptor before claiming the one-shot promotion token.
 	// The claim removes the marker durably and a repository implementation may
@@ -1195,7 +1352,7 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		return
 	}
 	queuePromotionToken := queuePromotionLifecycleToken(task)
-	if !s.claimTaskEventMetadata(ctx, task, models.MetaKeyQueuePromotionPending) {
+	if !s.claimQueuePromotionMarker(ctx, task, data.StepTransitionID) {
 		restoreCreateIntent()
 		return
 	}
@@ -1944,15 +2101,20 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 		}
 		return
 	}
-	// Dependency gate. Sits here — the single automated-launch chokepoint — so
-	// one check covers task.moved, task.queue_promoted, watcher auto-start and
-	// dependency resolution itself. Placed BEFORE launchDeferredTask so a
-	// blocked task never starts a session. A genuine block still consumes the
-	// caller's launch intent: evaluateDependentAfterPredecessorChange and
+	// Dependency gate for ordinary moves, watchers, and dependency resolution.
+	// Sessionless auto-start promotions (feeder task.moved and same-step
+	// task.queue_promoted) check the same gate before claiming their promotion
+	// marker. This check stays before launchDeferredTask so a blocked task never
+	// starts a session. A genuine block still consumes the caller's launch
+	// intent: evaluateDependentAfterPredecessorChange and
 	// reconcileDependencyLaunchesOnStartup independently launch this task once
-	// its dependency resolves. A failed dependency read has no such fallback,
-	// so it restores the token instead of stranding it.
+	// its dependency resolves. A blocked promotion with no saved request settles
+	// its entry without launching. A failed dependency read has no such
+	// fallback, so it restores the token instead of stranding it.
 	if blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, taskID, eventName); blocked {
+		if !gateErrored {
+			s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, stepTransitionID)
+		}
 		if gateErrored && autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
 		} else if autoStartOnCreateClaimed {

@@ -55,7 +55,7 @@ func readNativeResumeCommittedGeneration(
 	if current == nil || current.SessionID != execution.SessionID ||
 		current.IncarnationID != execution.DeliveryIncarnationID ||
 		uint64(current.Generation) != execution.DeliveryHarnessGeneration ||
-		current.NativeSessionID != execution.ACPSessionID {
+		current.NativeSessionID != execution.ACPSessionID() {
 		return nil, nil
 	}
 	return current, nil
@@ -108,7 +108,7 @@ func nativeResumeOrphanStreamHasNoSQLAuthority(
 	if current == nil || current.SessionID != execution.SessionID ||
 		current.IncarnationID != execution.DeliveryIncarnationID ||
 		uint64(current.Generation) != execution.DeliveryHarnessGeneration ||
-		uint64(current.Generation) >= stream.HarnessGeneration || current.NativeSessionID != execution.ACPSessionID {
+		uint64(current.Generation) >= stream.HarnessGeneration || current.NativeSessionID != execution.ACPSessionID() {
 		return errNativeResumeOrphanStreamHasAuthority
 	}
 	if _, err := repository.GetAgentDeliveryCursor(ctx, stream.StreamID); err == nil {

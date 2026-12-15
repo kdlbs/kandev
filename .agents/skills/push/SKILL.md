@@ -1,13 +1,15 @@
 ---
 name: push
-description: Push a committed branch whose task-defined checks passed. With --fixup, continue with CI and review handling in the primary conversation.
+description: Push a committed branch whose task-defined checks passed. With --fixup, continue with CI and review handling in the same conversation.
 ---
 
 # Push
 
 ## Planner Entry
 
-Push the verified commit directly in the primary conversation. With `--fixup`,
+Use the assigned delivery session or the primary conversation by default.
+Confirm the [delivery verdict](../feature-workflow/references/delivery.md)
+still covers the commit when independent review is required. With `--fixup`,
 continue with `/pr-fixup` in that same conversation; do not delegate polling or
 delivery.
 

@@ -636,9 +636,9 @@ func (m *Manager) prepareRemoteExecution(
 		promptDoneCh:          make(chan PromptCompletionSignal, 1),
 		RunID:                 ri.Env["KANDEV_RUN_ID"],
 		WorkspaceSourceRoots:  ri.WorkspaceSourceRoots,
-		ACPSessionID:          ri.ProviderSessionID,
 		LLMProxy:              restoreLLMProxyIntent(metadata),
 	}
+	execution.setACPSessionID(ri.ProviderSessionID)
 	if execution.TaskID == "" || execution.SessionID == "" || execution.ID == "" {
 		return nil, errors.New("remote recovery execution identity is incomplete")
 	}
@@ -694,7 +694,7 @@ func applyRemoteLegacySessionEvidence(execution *AgentExecution, ri *ExecutorIns
 	execution.DeliveryIncarnationID = ri.agentSessionAssociation.IncarnationID
 	execution.DeliveryHarnessGeneration = ri.agentSessionAssociation.HarnessGeneration
 	if ri.agentSessionAssociation.NativeSessionID != "" {
-		execution.ACPSessionID = ri.agentSessionAssociation.NativeSessionID
+		execution.setACPSessionID(ri.agentSessionAssociation.NativeSessionID)
 	}
 }
 

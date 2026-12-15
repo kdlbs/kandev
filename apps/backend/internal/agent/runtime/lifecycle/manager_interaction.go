@@ -590,10 +590,11 @@ func (m *Manager) SetSessionModeWithResult(
 	if client == nil {
 		return unknown, fmt.Errorf("execution %q has no agentctl client", execution.ID)
 	}
-	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
+	acpSessionID := execution.ACPSessionID()
+	if !execution.isSessionInitialized() || acpSessionID == "" {
 		return unknown, fmt.Errorf("execution %q ACP session is not ready", execution.ID)
 	}
-	result, err := client.SetMode(ctx, execution.ACPSessionID, modeID)
+	result, err := client.SetMode(ctx, acpSessionID, modeID)
 	if err != nil {
 		return unknown, err
 	}
@@ -629,15 +630,19 @@ func (m *Manager) ForkSessionBySessionID(ctx context.Context, sessionID, provide
 	if !exists {
 		return "", fmt.Errorf("no agent running for session %q", sessionID)
 	}
-	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
+	if !execution.isSessionInitialized() {
 		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
 	}
 	client, release := execution.AcquireAgentCtlClient()
 	defer release()
+	acpSessionID := execution.ACPSessionID()
+	if acpSessionID == "" {
+		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
+	}
 	if client == nil {
 		return "", fmt.Errorf("execution %q has no agentctl client", execution.ID)
 	}
-	return client.ForkSession(ctx, execution.ACPSessionID, providerTurnID)
+	return client.ForkSession(ctx, acpSessionID, providerTurnID)
 }
 
 // SetSessionModel changes the session model for a running agent. ACP agents
@@ -758,7 +763,7 @@ func (m *Manager) applySessionConfigOption(
 	if client == nil {
 		return unknown, fmt.Errorf("execution %q has no agentctl client", execution.ID)
 	}
-	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
+	if !execution.isSessionInitialized() || execution.ACPSessionID() == "" {
 		return unknown, fmt.Errorf("execution %q ACP session is not ready", execution.ID)
 	}
 	if includeResult {
@@ -1363,7 +1368,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 
 	// Success — update execution state without restarting process
 	if err := m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
-		exec.ACPSessionID = newSessionID
+		exec.setACPSessionID(newSessionID)
 		exec.needsResumeContext = false
 		exec.resumeContextInjected = false
 
@@ -2018,7 +2023,7 @@ func (m *Manager) restartAgentProcess(
 		(preparation.runtimeConfig.Model != "" || len(preparation.runtimeConfig.ConfigOptions) > 0) {
 		waitForFreshSessionModelState(ctx, m.logger, execution)
 	}
-	if err := m.restoreSessionRuntimeConfig(ctx, execution, execution.ACPSessionID, preparation.runtimeConfig); err != nil {
+	if err := m.restoreSessionRuntimeConfig(ctx, execution, execution.ACPSessionID(), preparation.runtimeConfig); err != nil {
 		m.updateExecutionError(executionID, "failed to restore session runtime configuration after restart: "+err.Error())
 		return fmt.Errorf("failed to restore session runtime configuration after restart: %w", err)
 	}
@@ -2032,7 +2037,7 @@ func (m *Manager) restartAgentProcess(
 	m.logger.Info("agent process restarted with fresh context",
 		zap.String("execution_id", executionID),
 		zap.String("session_id", execution.SessionID),
-		zap.String("new_acp_session_id", execution.ACPSessionID))
+		zap.String("new_acp_session_id", execution.ACPSessionID()))
 
 	m.eventPublisher.PublishAgentEvent(ctx, events.AgentContextReset, execution)
 	return nil
@@ -2136,7 +2141,7 @@ func (m *Manager) resetAgentRestartState(executionID string, preparation agentRe
 		execution.beginContextResetRecovery()
 	}
 	_ = m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
-		exec.ACPSessionID = ""
+		exec.setACPSessionID("")
 		exec.Status = v1.AgentStatusStarting
 		exec.ErrorMessage = ""
 		exec.needsResumeContext = false
@@ -2204,7 +2209,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		return fmt.Errorf("ACP session initialization failed: %w", err)
 	}
 
-	execution.ACPSessionID = result.SessionID
+	execution.setACPSessionID(result.SessionID)
 	if captured {
 		execution.withStartupAttempt(mcpStartupGeneration, func(string) {
 			m.recordAcceptedMCPSetupOperation(ctx, execution, setup, revision, result.AttachmentAttemptID)
@@ -2327,7 +2332,7 @@ func (m *Manager) MaterializeAnswerAttachments(
 func (m *Manager) activeAnswerAttachmentExecution(sessionID string) (*AgentExecution, error) {
 	execution, ok := m.GetExecutionBySessionID(sessionID)
 	if !ok || execution == nil || execution.ID == "" ||
-		execution.SessionID != sessionID || execution.ACPSessionID == "" {
+		execution.SessionID != sessionID || execution.ACPSessionID() == "" {
 		return nil, ErrNoActiveAnswerExecution
 	}
 	return execution, nil
@@ -2578,7 +2583,7 @@ func (m *Manager) IsAgentReadyForPrompt(ctx context.Context, sessionID string) b
 	if execution.Status != v1.AgentStatusReady || client == nil {
 		return false
 	}
-	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
+	if !execution.isSessionInitialized() || execution.ACPSessionID() == "" {
 		return false
 	}
 
@@ -2609,7 +2614,7 @@ func (m *Manager) recoverAgentPromptStream(ctx context.Context, execution *Agent
 	// InitializeAndPrompt owns the first updates stream. Starting a recovery
 	// stream before ACP initialization finishes creates competing consumers and
 	// can split one prompt's events across them.
-	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
+	if !execution.isSessionInitialized() || execution.ACPSessionID() == "" {
 		releaseClient()
 		return nil
 	}
@@ -2657,7 +2662,7 @@ func (m *Manager) reconnectAgentPromptStream(ctx context.Context, execution *Age
 func (m *Manager) restoreExecutionAfterStreamRecovery(ctx context.Context, execution *AgentExecution) error {
 	if execution.Status == v1.AgentStatusFailed && execution.FailureCode != durableDeliveryUncertainFailureCode &&
 		execution.FailureCode != durableDeliveryReconnectingFailureCode &&
-		execution.isSessionInitialized() && execution.ACPSessionID != "" {
+		execution.isSessionInitialized() && execution.ACPSessionID() != "" {
 		return m.restoreRecoveredFailedExecution(ctx, execution)
 	}
 	return nil
@@ -3269,7 +3274,7 @@ func (m *Manager) finishPromptErrorCompletion(publication *promptErrorCompletion
 			zap.String("error", publication.errorMsg),
 			zap.String("status", publication.payload.Status),
 			zap.String("agent_command", execution.AgentCommand),
-			zap.String("acp_session_id", execution.ACPSessionID))
+			zap.String("acp_session_id", execution.ACPSessionID()))
 	}
 
 	execution.EndSessionSpan()

@@ -1,17 +1,26 @@
 ---
 name: qa
-description: Verify a feature works after implementation. Actively try to break it — edge cases, error paths, integration wiring, and real usage flows.
+description: Run targeted adversarial QA for an assigned independent feature review, a user QA request, or an actionable PR/CI finding.
 ---
 
 # QA
 
 ## Planner Entry
 
-Run `/qa` only when the user explicitly requests adversarial validation or an
-actionable PR/CI finding needs it. Do not add QA as a pre-PR quality gate:
-task-defined tests and the two PR AI reviewers are the default evidence.
+An assignment to independently validate a feature under repository rules
+activates [feature review](../feature-workflow/references/review.md) even
+without a skill name. Apply the phases below to the selected risks. For
+instructions or documentation, exercise examples and failure cases instead
+of launching an unrelated app. Otherwise run only on a user QA request or
+an actionable PR/CI finding.
 
-Verify that a feature works as intended after implementation. Assume bugs exist and hunt for them.
+For independent feature QA, derive at least one adversarial probe from the
+acceptance criteria that goes beyond rerunning the supplied tests. Vary an
+input, state or action sequence the tests miss. If the suite already covers
+the risk, use a different way to observe the outcome. Record the scenario,
+why it could fail, exact steps, expected and actual results and proof.
+For example, after a duration formatter passes whole-minute tests, try 65
+seconds and check for `1:05` including the leading zero.
 
 Mindset: you are not confirming it works — you are discovering where it breaks.
 
@@ -135,8 +144,8 @@ Check that the implementation has tests covering the behaviors you just verified
 - Are edge cases from Phase 4 covered?
 - Are tests at the right level: unit for pure logic, integration for boundaries, E2E for critical browser flows?
 - Do tests assert behavior/state/output rather than implementation details or mock behavior?
-- If tests are missing, report the exact behavior and recommended test level so
-  add the focused test in the same conversation.
+- If tests are missing, report the exact behavior and recommended test level.
+  Leave implementation and regression fixes to the assigned implementer in Review.
 - Avoid snapshot tests unless the snapshot change will be deliberately reviewed.
 
 Mark task 5 as completed.

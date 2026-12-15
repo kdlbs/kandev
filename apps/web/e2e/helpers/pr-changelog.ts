@@ -5,6 +5,7 @@ import { expect, test } from "../fixtures/test-base";
 import { seedReviewThread } from "./review-thread-context";
 import { SessionPage } from "../pages/session-page";
 import { assertNoDocumentHorizontalOverflow, requireBox } from "./layout-assertions";
+import { switchMobileTaskView } from "./mobile-task-views";
 
 export function testPRChangelog() {
   test("saves and reviews one PR changelog entry and publishes its category and release link", async ({
@@ -96,7 +97,7 @@ export function testPRChangelog() {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     if (isMobile) {
-      await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+      await switchMobileTaskView(testPage, "Review");
     } else {
       await session.prTopbarButton().click();
     }
@@ -127,11 +128,12 @@ export function testPRChangelog() {
     await testPage.reload();
     const changelogButton = testPage.getByTestId("pr-changelog-open");
     const reviewButton = isMobile
-      ? testPage.getByRole("button", { name: "Review", exact: true })
+      ? testPage.getByTestId("mobile-task-views-trigger")
       : session.prTopbarButton();
     await expect(changelogButton.or(reviewButton).filter({ visible: true }).first()).toBeVisible();
     if (!(await changelogButton.isVisible())) {
-      await reviewButton.click();
+      if (isMobile) await switchMobileTaskView(testPage, "Review");
+      else await reviewButton.click();
     }
     await changelogButton.click();
     await expect(pane.getByText("Reconnects remote agents.", { exact: true })).toBeVisible();

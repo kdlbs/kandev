@@ -87,7 +87,7 @@ export async function expectProcessEndClearsBackgroundWork(
 
   // History remains reachable through the independent desktop or phone entry.
   if ((testPage.viewportSize()?.width ?? 0) < 768) {
-    await testPage.getByTestId("mobile-session-nav-panels").tap();
+    await testPage.getByTestId("mobile-task-views-trigger").tap();
     await testPage.getByTestId("mobile-background-work-open").tap();
     await expect(testPage.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {

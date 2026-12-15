@@ -13,8 +13,9 @@ platform's general exploration behavior.
 
 ## Model Checkpoints
 
-The user, not the harness, selects the model. Keep each phase in the primary
-conversation so the active model, transcript, and costs are visible in one place.
+The user selects the model. Stay in the primary conversation by default.
+When the user has configured separate workflow sessions, work only in the
+session already assigned to your step. No additional workers are implied.
 
 1. **Design checkpoint — strong model.** Use the user's strong model for
    clarification, codebase investigation, requirements, system designs, plans,
@@ -62,7 +63,7 @@ Feature work still follows `/spec`, `/plan`, and `/spec-driven-development`:
 - Follow [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence)
   for pause, cancellation, resumption and scenario verdicts.
   Use the work-order status as the durable
-  execution record. The primary agent updates both the current work order and
+  execution record. The assigned implementer updates the current work order and
   the plan's status after each completed work order.
 - Keep work orders small enough that the same conversation can resume from their
   acceptance criteria, owned files, and exact verification command after a user
@@ -108,15 +109,15 @@ Each work order owns its TDD requirement and exact unit, integration, or E2E
 commands. Its completed status and recorded command results are the pre-PR
 evidence; do not add a second generic validation pass here.
 
-Do not automatically run `/simplify`, `/qa`, `/code-review`, security review,
-or broad `/verify` before opening a PR. Those duplicate the task validation and
-the two configured PR AI reviewers. Run them only when the user explicitly asks
-or an actionable PR/CI finding requires a focused remediation.
+For an assigned [feature workflow](../feature-workflow/SKILL.md), the
+implementer supplies current proof. The assigned reviewer runs independent
+code review and targeted QA. Only that reviewer can pass Review after fixes.
+Otherwise keep local QA, simplification, code review, security review and
+broad `/verify` opt-in or tied to an actionable PR/CI finding.
 
-After the PR opens, the two configured AI reviewers are the semantic-review
-gate. Use `/pr-fixup` only to address a CI failure or actionable reviewer
-finding. A remediation reruns its relevant task-defined checks, not a broad
-local suite unless explicitly requested.
+After the PR opens, follow the configured PR reviewers and `/pr-fixup`
+for authorized monitoring and remediation. Rerun affected checks after
+corrections. Keep the broad audit opt-in.
 Treat the OpenCode App as trusted semantic evidence only when `trusted_producer=true` confirms its dedicated producer provenance.
 
 ## Guardrails
@@ -147,7 +148,11 @@ preserve the reason and continue independent authorized work where safe.
 
 For version 1 orders keep one fenced JSON array under Results. Copy the
 current digest from next after confirming the declared inputs cover the
-entire affected diff. Use the actual revision. Append attempts in order
+entire affected diff. Linked requirements and designs are hashed automatically
+except for their frontmatter status.
+If proof is stale, reopen the order and uncheck its manifest entry, rerun
+the affected checks and record fresh attempts before marking it done.
+Never replace a digest on an old result. Use the actual revision. Append attempts in order
 starting at 1 per scenario. Include a resolution after a failed attempt.
 For every declared viewport inspect actual captures and use the
 [UI guide](../qa/references/ui-review.md). Record the same fields as this

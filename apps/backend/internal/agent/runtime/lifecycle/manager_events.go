@@ -235,7 +235,7 @@ func (m *Manager) handleCompleteEventMarkState(
 			zap.String("event_text", event.Text),
 			zap.Any("event_data", event.Data),
 			zap.String("agent_command", execution.AgentCommand),
-			zap.String("acp_session_id", execution.ACPSessionID))
+			zap.String("acp_session_id", execution.ACPSessionID()))
 		if err := m.markCompletedWithTurnIDAndAttempt(
 			execution.ID, 1, errorMsg, event.TurnID, failureEvidence, event.AttemptID, event,
 		); err != nil {

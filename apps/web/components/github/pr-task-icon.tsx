@@ -446,8 +446,8 @@ function getTaskPRIconDisplayCount(
   hasFullData: boolean,
   compactWorkflowApprovalAuthoritative: boolean,
 ): number {
-  if (compactWorkflowApprovalAuthoritative) return prInfo?.count ?? 1;
-  return hasFullData ? prs.length : 1;
+  if (!hasFullData || compactWorkflowApprovalAuthoritative) return prInfo?.count ?? 1;
+  return prs.length;
 }
 
 function hasTaskWorkflowApproval(
@@ -563,7 +563,7 @@ function getTaskPRIconViewModel(
   const ariaLabel = buildPRTaskIconAriaLabel({
     t,
     number: statusNumber,
-    statusCount: prs.length > 1 && !compactWorkflowApprovalAuthoritative ? prs.length : undefined,
+    statusCount: presentation.displayCount > 1 ? presentation.displayCount : undefined,
     statusLabels,
     hasConflicts: hasMergeConflicts,
     autoFixEnabled: automation.autoFixEnabled,
@@ -577,7 +577,7 @@ function getTaskPRIconViewModel(
     disclosureSummaries: disclosure.summaries,
     disclosurePRNumber: disclosure.identity?.number,
     disclosurePRRepository: disclosure.identity?.repository,
-    disclosurePRCount: disclosure.count,
+    disclosurePRCount: presentation.displayCount > 1 ? presentation.displayCount : disclosure.count,
     hasMergeConflicts,
     ariaLabel,
   };

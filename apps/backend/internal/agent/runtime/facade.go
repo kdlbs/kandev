@@ -339,7 +339,7 @@ func executionFromAgentExecution(exec *lifecycle.AgentExecution) *Execution {
 		FinishedAt:     exec.FinishedAt,
 		ExitCode:       exec.ExitCode,
 		ErrorMessage:   exec.ErrorMessage,
-		ACPSessionID:   exec.ACPSessionID,
+		ACPSessionID:   exec.ACPSessionID(),
 		Owner:          exec.OwnerSnapshot(),
 		Metadata:       exec.MetadataSnapshot(),
 	}

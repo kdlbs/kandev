@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page, type Request } from "@playwright/test";
@@ -103,7 +104,7 @@ export async function fileViewerFlow({
     else await expect(card.getByTestId("fixture-file-preview")).toHaveText(String(model.length));
     await card.getByTestId("rich-output-file-preview-toggle").click();
     await expect(card.getByTestId("plugin-file-preview")).toHaveCount(0);
-    if (mobile) await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    if (mobile) await switchMobileTaskView(testPage, "Files");
     await (await session.fileTree.waitForFileTreeNode("workspace-model.stl")).click();
     const preview = testPage.getByTestId("plugin-file-preview");
     if (viewer) await expect(preview.locator(".stl-viewport canvas")).toBeVisible();

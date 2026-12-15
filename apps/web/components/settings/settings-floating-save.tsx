@@ -77,7 +77,7 @@ function SaveActionButtons({
       <Button
         type="button"
         variant="outline"
-        className={settingsActionClassName("shrink-0 cursor-pointer px-3 text-sm")}
+        className={settingsActionClassName("shrink-0 cursor-pointer px-3 text-sm max-sm:px-2")}
         disabled={isBusy || isSaved}
         onClick={() => void onReset()}
       >
@@ -87,7 +87,7 @@ function SaveActionButtons({
         type="button"
         data-testid={saveTestId}
         className={settingsActionClassName(
-          "shrink-0 cursor-pointer bg-success px-3 text-sm text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
+          "shrink-0 cursor-pointer bg-success px-3 text-sm max-sm:px-2 text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
         )}
         disabled={isBusy || isSaved || isInvalid}
         aria-label={accessibleLabel}
@@ -150,7 +150,7 @@ export function SettingsFloatingSave({
               </Trans>
             </span>
           ) : (
-            <span className="text-sm font-medium text-foreground">
+            <span className="text-sm font-medium text-foreground max-sm:text-xs">
               {isSaved ? t("settings:saved") : t("common:unsavedChanges")}
             </span>
           )}

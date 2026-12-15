@@ -35,6 +35,7 @@ export function AutomationIndicatorDots({
 }
 
 export function PRStatusGlyph({
+  count,
   colorClassName,
   hasMergeConflicts = false,
   ciState = "none",
@@ -45,6 +46,7 @@ export function PRStatusGlyph({
   size = "task",
   className,
 }: {
+  count?: number;
   colorClassName?: string;
   hasMergeConflicts?: boolean;
   ciState?: PRCIState;
@@ -73,6 +75,7 @@ export function PRStatusGlyph({
           autoMergeEnabled={autoMergeEnabled}
         />
         <PRStatusCorner
+          count={count}
           ciState={ciState}
           hasMergeConflicts={hasMergeConflicts}
           cornerHasProgress={cornerHasProgress}

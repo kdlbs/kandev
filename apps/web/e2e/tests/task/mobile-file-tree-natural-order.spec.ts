@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import { expect, resetSeedRepositoryCheckout, test as base } from "../../fixtures/test-base";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
@@ -56,7 +57,7 @@ test("shows natural order and opens the intended numbered file by touch", async 
   const session = new SessionPage(testPage);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 45_000 });
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   await expect(session.fileTreeNode("folder2")).toBeVisible();
   const paths = async () =>
     session.files

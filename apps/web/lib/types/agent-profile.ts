@@ -82,11 +82,15 @@ export type DynamicAgentCandidate = {
   rules?: Record<string, string>;
 };
 
+export type DynamicTiersActivation = "active" | "dormant" | "unknown" | "legacy";
+
 export type DynamicAgentProfile = {
   version: number;
   candidates: DynamicAgentCandidate[];
   /** Opt-in automatic Try next after a mid-turn provider-capacity failure. */
   midTurnFailoverEnabled?: boolean;
+  /** Persisted activation decision for saved tier selection rules. */
+  tiersActivation?: DynamicTiersActivation;
 };
 
 export type UtilizationWindow = {
