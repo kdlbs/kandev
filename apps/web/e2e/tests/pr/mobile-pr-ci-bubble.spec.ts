@@ -101,6 +101,9 @@ test.describe("Mobile PR CI bubble", () => {
     await capture.screenshot("phone-combined-ci-picker", {
       caption: "The phone task picker shows a red CI spinner.",
     });
+    await testPage.emulateMedia({ reducedMotion: "no-preference" });
+    await expectPRProgressRing(icon, "animated");
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
     const originalURL = testPage.url();
     await icon.tap();
     const summary = testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`);

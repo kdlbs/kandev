@@ -222,6 +222,10 @@ Preserve control heights and chevron spacing.
 PRStatusCorner uses one open 8px ring with a 1.5px stroke in a 10px
 background halo, top -4px and right -7px relative to the branch box.
 Use motion-safe rotation on the ring only. Retain the opening at rest.
+The [speed adjustment](../../../plans/pr-ci-spinner-speed/plan.md) sets a local
+1.39s animation duration on `CIProgressRing` while keeping the linear spin.
+This covers amber and red rings, including the larger mixed composer mark.
+Keep the ordinary composer loader and global spin defaults unchanged.
 Use red-500 for active failures, otherwise #D97706 in light mode and
 #FBBF24 in dark mode. Never derive ring color from the branch color.
 PRCIMixedMark uses the same red arc without a cross in its existing

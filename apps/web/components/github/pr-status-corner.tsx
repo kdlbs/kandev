@@ -13,7 +13,7 @@ function CIProgressRing({ failed, composer = false }: { failed: boolean; compose
     <span
       data-testid="pr-ci-progress-ring"
       className={cn(
-        "rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin",
+        "rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin motion-safe:[animation-duration:1.39s]",
         composer ? "size-3.5" : "size-2",
         failed ? RED : AMBER,
       )}
