@@ -79,17 +79,28 @@ the layout and switch scenarios.
 Check TypeScript after removing the slot. The existing browser fixture
 provides real release history and plugin notes without new test data.
 
-## E2E tests
+## Verification
 
-Run layout and switch on desktop and phone, then keyboard on desktop.
-The [work order](task-01-header.md#verification) defines evidence and recovery.
+Run from the repository root; each command is independently rooted so it can
+be rerun in any order in a fresh worktree. The [work order](task-01-header.md#verification)
+defines evidence and recovery.
 
 ```bash
-cd apps/web
-pnpm run typecheck
-pnpm e2e:run --host --shards 1 --project chromium tests/system/changelog-redirect.spec.ts
-pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugin-changelog.spec.ts
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/system/changelog-redirect.spec.ts)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugin-changelog.spec.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+python3 scripts/plan.py validate docs/plans/whats-new-header
+python3 scripts/plan.py next docs/plans/whats-new-header --json
+git diff --check
 ```
+
+`scripts/plan.py validate` and `next --json` check requirement and
+system-design cross-references, acceptance-criterion ownership, input digests,
+evidence gaps and completed status. The browser checks cover layout and switch
+on desktop and phone, then keyboard on desktop.
 
 ## Work orders
 
@@ -99,9 +110,18 @@ pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugi
 
 Implemented on base `337bbf63f0ec` with a dirty worktree.
 
-- `cd apps/web && pnpm run typecheck`: passed.
-- Desktop Chromium: 1 passed, 0 failed (`layout`, `switch`, `keyboard`).
-- Mobile Chrome: 1 passed, 0 failed (`layout`, `switch`).
+- `(cd apps && pnpm install --frozen-lockfile)`: passed (already up to date).
+- `(cd apps/web && pnpm run typecheck)`: passed.
+- Desktop Chromium E2E: 1 passed, 0 failed (`layout`, `switch`, `keyboard`).
+- Mobile Chrome E2E: 1 passed, 0 failed (`layout`, `switch`).
+- `python3 scripts/list-docs.py validate`: validated 498 decisions and 2305
+  specifications.
+- `python3 scripts/lint-spec-files.py --all`: all specification files passed.
+- `python3 scripts/plan.py validate docs/plans/whats-new-header`: validated 1
+  work orders.
+- `python3 scripts/plan.py next docs/plans/whats-new-header --json`:
+  `action=complete`, `evidence_gaps=[]`, `can_finish=true`.
+- `git diff --check`: passed.
 - Limitation: the phone shell has no What's New entry. The touch project opened
   the dialog at desktop width and resized to 390 px before interaction, as the
   work order allows.

@@ -158,14 +158,25 @@ the layout and switch scenarios.
 
 ## Verification
 
-Run from the repository root in order.
+Run from the repository root; each command is independently rooted so it can
+be rerun in any order in a fresh worktree.
 
 ```bash
-cd apps/web
-pnpm run typecheck
-pnpm e2e:run --host --shards 1 --project chromium tests/system/changelog-redirect.spec.ts
-pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugin-changelog.spec.ts
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/system/changelog-redirect.spec.ts)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugin-changelog.spec.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+python3 scripts/plan.py validate docs/plans/whats-new-header
+python3 scripts/plan.py next docs/plans/whats-new-header --json
+git diff --check
 ```
+
+`scripts/plan.py validate` and `next --json` check requirement and
+system-design cross-references, acceptance-criterion ownership, input digests,
+evidence gaps and completed status. The browser checks cover layout and switch
+on desktop and phone, then keyboard on desktop.
 
 - **layout**. Reuse the fourth shipped version as the last-seen baseline.
   Open from sidebar More. On phone open the navigation first. If the
@@ -240,11 +251,20 @@ failed with `release-version-picker-trigger` missing on the old native select
 covered the persistent group option, asynchronous Radix arrow focus, menu entry
 animation geometry, and close alignment. Final checks:
 
-- `cd apps/web && pnpm run typecheck`: passed (log in private evidence).
-- `cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/system/changelog-redirect.spec.ts`:
+- `(cd apps && pnpm install --frozen-lockfile)`: passed (already up to date).
+- `(cd apps/web && pnpm run typecheck)`: passed (log in private evidence).
+- `(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/system/changelog-redirect.spec.ts)`:
   1 passed, 0 failed; 3 scenarios (`layout`, `switch`, `keyboard`).
-- `cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugin-changelog.spec.ts`:
+- `(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/system/mobile-plugin-changelog.spec.ts)`:
   1 passed, 0 failed; 2 scenarios (`layout`, `switch`).
+- `python3 scripts/list-docs.py validate`: validated 498 decisions and 2305
+  specifications.
+- `python3 scripts/lint-spec-files.py --all`: all specification files passed.
+- `python3 scripts/plan.py validate docs/plans/whats-new-header`: validated 1
+  work orders.
+- `python3 scripts/plan.py next docs/plans/whats-new-header --json`:
+  `action=complete`, `evidence_gaps=[]`, `can_finish=true`.
+- `git diff --check`: passed.
 
 Evidence counts: 3 passing scenario records, 10 inspected captures, 6 scenario
 JSON traces and 3 command logs under private `~/.cache/kdev-control/runs/whats-new-header-final/`.
