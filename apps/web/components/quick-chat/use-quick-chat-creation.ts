@@ -25,6 +25,7 @@ import {
   pendingCreationPayload,
   QUICK_CHAT_RUNTIME_ID,
   type PendingQuickChatCreation,
+  type QuickChatDestination,
 } from "./quick-chat-creation";
 import type { useQuickChatModal } from "./use-quick-chat-modal";
 import type { useQuickChatSetupDraft } from "./use-quick-chat-setup-draft";
@@ -47,7 +48,11 @@ export type QuickChatCreationActions = {
     agentId: string,
     repositories: QuickChatRepositoryInput[],
     payload: QuickChatOpeningPayload,
-    capturedDraft: { message: string; attachments: FileAttachment[] },
+    capturedDraft: {
+      destination?: QuickChatDestination;
+      message: string;
+      attachments: FileAttachment[];
+    },
   ) => Promise<boolean>;
   check: (pending?: PendingQuickChatCreation) => Promise<void>;
   retry: () => Promise<boolean>;
@@ -305,6 +310,23 @@ function restoreAcceptedDraft(sessionId: string, pending: PendingQuickChatCreati
   setChatDraftAttachments(sessionId, toQuickChatDraftAttachments(pending.attachments));
 }
 
+function useRemovePendingCreation({ setupDraft, quickChat }: QuickChatCreationArgs) {
+  const { pendingCreation, clearPendingCreation } = setupDraft;
+  return useCallback(
+    async (options: DeleteTaskParams = {}) => {
+      const pending = pendingCreation;
+      if (!pending?.taskId) return;
+      try {
+        await deleteTask(pending.taskId, options);
+        clearPendingCreation(pending.creationId);
+      } catch (error) {
+        quickChat.reportSetupError(error);
+      }
+    },
+    [clearPendingCreation, pendingCreation, quickChat],
+  );
+}
+
 function useQuickChatCreationSubmission(
   args: QuickChatCreationArgs,
   check: (pending?: PendingQuickChatCreation) => Promise<void>,
@@ -348,8 +370,11 @@ function useQuickChatCreationSubmission(
         pending.repositories,
         payload,
         pending.creationId,
-        (error) => {
-          definiteFailure = handleFailure(pending, error);
+        {
+          destination: pending.destination,
+          onFailure: (error) => {
+            definiteFailure = handleFailure(pending, error);
+          },
         },
       );
       if (started) {
@@ -372,14 +397,14 @@ function useQuickChatCreationSubmission(
       updatePendingCreation,
     ],
   );
-  const start = useCallback(
-    async (
-      agentId: string,
-      repositories: QuickChatRepositoryInput[],
-      payload: QuickChatOpeningPayload,
-      capturedDraft: { message: string; attachments: FileAttachment[] },
-    ) => {
-      const pending = beginPendingCreation(payload, agentId, repositories);
+  const start = useCallback<QuickChatCreationActions["start"]>(
+    async (agentId, repositories, payload, capturedDraft) => {
+      const pending = beginPendingCreation(
+        payload,
+        agentId,
+        repositories,
+        capturedDraft.destination,
+      );
       if (!pending) return false;
       return submit(pending, payload, capturedDraft.attachments);
     },
@@ -390,19 +415,7 @@ function useQuickChatCreationSubmission(
     updatePendingCreation(pendingCreation.creationId, { state: "submitting" });
     return submit(pendingCreation, pendingCreationPayload(pendingCreation));
   }, [pendingCreation, submit, updatePendingCreation]);
-  const remove = useCallback(
-    async (options: DeleteTaskParams = {}) => {
-      const pending = pendingCreation;
-      if (!pending?.taskId) return;
-      try {
-        await deleteTask(pending.taskId, options);
-        clearPendingCreation(pending.creationId);
-      } catch (error) {
-        quickChat.reportSetupError(error);
-      }
-    },
-    [clearPendingCreation, pendingCreation, quickChat],
-  );
+  const remove = useRemovePendingCreation(args);
   return { start, retry, remove };
 }
 

@@ -1,3 +1,4 @@
+import { destinationScenarios } from "./quick-chat-destination-flow";
 import { type Locator, type Page } from "@playwright/test";
 import { assertDirtyQuickChatDeletion } from "./quick-chat-dirty-delete-helpers";
 import { execFileSync } from "node:child_process";
@@ -703,7 +704,7 @@ test.describe("Quick Chat", () => {
 
       await dialog.getByTestId("add-repository").click();
       await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
-        "Kubernetes chats clone selected branches",
+        "Uses the selected branch. Uncommitted changes are excluded.",
       );
       await prCapture.screenshot("repository-help-desktop", {
         caption: "Quick Chat repository isolation guidance",
@@ -1236,3 +1237,4 @@ test.describe("Quick Chat", () => {
     await expect(restoredDialog.getByTestId("quick-terminal-tab")).toHaveCount(1);
   });
 });
+destinationScenarios();

@@ -363,9 +363,9 @@ See [Sessions and review](sessions-and-review.md) for the workbench and [Tasks a
 
 Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent and use **Add repository** to select imported workspace repositories and their branches. Context contains committed branch state; uncommitted local changes are excluded and your source checkout stays unchanged.
 
-New repository chats use an explicitly selected Kubernetes executor or, when no executor is supplied, the workspace Kubernetes default. All other new repository chats use isolated Worktree checkouts on the Kandev host. An explicit host selection keeps Worktree behavior even with a Kubernetes workspace default. The Quick Chat setup adds no executor or profile selector.
+When several environments are available, use **Run on** to choose a host worktree or a Kubernetes profile. On a phone, tap the destination to open the list. If adding a repository changes execution from SSH or Sprites to the Kandev host, you will see a warning before you send. Remove the repository to use your usual chat environment.
 
-Kubernetes requires exactly one executor profile visible to you and a cloneable remote for each repository. Configure a missing profile in **Settings > Executors**; use **New Task** when you need to choose between profiles. A Kubernetes repository chat works with Local and Worktree disabled. Clone, credential, or cluster failures remain failures on Kubernetes and never switch execution to the host. See [Executors](executors.md#quick-chat-executor-selection).
+Kubernetes requires a cloneable remote for each repository. Configure a missing profile in **Settings > Executors**. A Kubernetes repository chat works with host execution disabled. A clone, credential or cluster failure never switches execution to the host. See [Executors](executors.md#quick-chat-executor-selection).
 
 Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Existing Worktree chats remain Worktree chats. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate it.
 

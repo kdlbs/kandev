@@ -29,7 +29,7 @@ Execution evidence and outstanding gaps are recorded in the work order.
 
 ## Scope and implementation sequence
 
-One vertical work order covers backend selection, binding retention, regression
+The original work order covers backend selection, binding retention, regression
 coverage, copy, and authoritative docs. No new dependencies, schema, profile
 picker, generalized remote-executor abstraction, or clone/cleanup subsystem.
 
@@ -175,9 +175,50 @@ than introduce a separate Stack OpenAPI framework for this behavioral change.
 use upstream changed-file Go lint, web lint/typecheck and existing test tooling.
 No CI replacement or Stack-specific PRism installation in the upstream project.
 
+## Destination amendment
+
+Task 02 extends the reviewed PR head d2a3e1ad. Its UI-02 and optional profile
+contract supersede the original no-picker and helper-only scope for new
+repository chats. Keep Task 01 evidence as historical baseline. The new
+work can start on that head independently of the paused broader Task 01
+acceptance checks. Implement server validation before sending profile IDs,
+then integrate the composer and run the paired desktop and phone scenarios.
+
+UI-02 (AC .6 to .9). Keep the existing composer. Labels are illustrative.
+
+```text
+Desktop
+[web-app / main]                          [x]
+[How does sign-in work?                Send]
+[Run on: Kubernetes / Dev v]         [Agent]
+  Host worktree
+  Kubernetes / Dev     *
+  Kubernetes / Staging
+
+Phone
+[web-app / main] [x]
+[Prompt          Send]
+[Run on: Dev v]
+[Agent]
++-----------------------+
+| Run on                |
+| Host worktree         |
+| Kubernetes / Dev    * |
+| Kubernetes / Staging  |
++-----------------------+
+```
+
+Hide the row for host-only use. A single compatible remote gets a label.
+Show committed branch guidance in the picker. For SSH or Sprites fallback,
+show the host warning and Remove repository below the draft. Block Send
+while resolving, when a choice is required, or when no destination is usable.
+Offer retry on load failure and New Task for unsupported destinations.
+Use a phone bottom sheet with focus return. Capture both layouts for all states.
+
 ## Work orders
 
 - [ ] [Task 01: Kubernetes repository Quick Chat](task-01-kubernetes-repositories.md)
+- [ ] [Task 02: Repository destinations](task-02-repository-destinations.md)
 
 ## Verification results
 

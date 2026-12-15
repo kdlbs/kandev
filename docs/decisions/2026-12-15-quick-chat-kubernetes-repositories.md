@@ -22,8 +22,8 @@ For a new repository Quick Chat, resolve an explicit executor first, otherwise t
 workspace default. Retain that executor when its native type is Kubernetes; retain
 the historical Worktree fallback for all other new repository selections. An
 explicit host choice therefore uses Worktree even with a Kubernetes default.
-Kubernetes requires exactly one visible profile before task/session allocation;
-zero or multiple profiles use the existing missing/ambiguous setup errors and
+Without an explicit profile, Kubernetes requires exactly one visible profile before allocation.
+Zero or multiple profiles then use the existing missing/ambiguous setup errors and
 Executors settings or New Task guidance. Native admission checks remain authoritative.
 
 Reuse ordinary remote task cloning, branch preparation, credentials, persistence,
@@ -39,7 +39,7 @@ profile before preparation. Legacy repository rows lacking both executor and pro
 Worktree recovery. Unavailable recorded bindings block through ordinary access or
 policy checks instead of selecting replacements.
 
-The existing request shape and setup controls remain unchanged. Repository-free
+Repository setup can select a visible Kubernetes profile. Pair the optional `executor_profile_id` with its explicit executor, validate both before allocation and retain both in the pending request. Repository-free
 Quick Chat and configuration chat retain their existing behavior. Other executor
 kinds do not gain new repository Quick Chat support through this decision.
 
@@ -50,7 +50,7 @@ Host workflows retain their existing defaults and source-checkout isolation.
 Remote preparation failures retain the ordinary conversation recovery contract;
 a successful creation response does not prove clone completion or agent readiness.
 
-The repository picker must explain host worktrees, Kubernetes clones, and excluded
+The composer must identify remote choices and warn about host fallback. The picker explains excluded
 uncommitted changes before selection on desktop and phone. Requirements and the
 opening-composer design own observable selection and retry behavior. Real pod
 preparation and restart/resume require isolated acceptance evidence; this decision
@@ -62,8 +62,7 @@ alone does not establish deployed support or successful Kubernetes acceptance.
   repository context where host execution is disabled.
 - **Honor every executor unchanged.** Broadens support beyond Kubernetes and risks
   direct Local preparation mutating the user's source checkout.
-- **Add a Quick Chat profile selector or request field.** Expands API, draft, UI,
-  and localization scope; New Task already supports explicit profile selection.
+- **Require New Task for multiple profiles.** Forces users to leave their draft even when a compatible destination is available.
 - **Clone under a Quick Chat directory.** Duplicates remote preparation, credential,
   ownership, and cleanup machinery already maintained by ordinary tasks.
 - **Re-resolve defaults on retry or resume.** Could move an accepted conversation

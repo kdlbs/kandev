@@ -1,3 +1,4 @@
+import { destinationScenarios } from "./quick-chat-destination-flow";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { startQuickChatFromSetup } from "./quick-chat-helpers";
@@ -39,7 +40,7 @@ test.describe("Quick Chat repository context on mobile", () => {
     }
     await dialog.getByTestId("add-repository").click();
     await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
-      "Kubernetes chats clone selected branches",
+      "Uses the selected branch. Uncommitted changes are excluded.",
     );
     await prCapture.screenshot("repository-help-phone", {
       caption: "Quick Chat repository isolation guidance on phone",
@@ -89,3 +90,4 @@ test.describe("Quick Chat repository context on mobile", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 });
+destinationScenarios();

@@ -43,7 +43,7 @@ Reuse `TaskFormInputs` attachment and prompt primitives from
 `task-create-dialog-selectors.tsx`. Extract a small shared input boundary where
 necessary; do not copy its upload pipeline or mount the complete task-create form.
 Keep saved-prompt support through the existing input/dispatch contracts.
-Do not add workflow, executor, task title, or external issue-import controls.
+Limit destination controls to repository chats. Omit workflow, title and issue import.
 
 For voice, use `ChatInputPluginActions` with `surface: "quick-chat"`, null task
 and session IDs before creation, and the existing composer capability. Its
@@ -119,7 +119,7 @@ the workspace default is Kubernetes. Repository-free selection is unchanged.
 See the [Kubernetes repository isolation decision](../../../decisions/2026-12-15-quick-chat-kubernetes-repositories.md).
 
 Skip profile resolution when the effective executor is empty or repository context
-uses Worktree. Otherwise resolve the sole visible profile through the native task
+uses Worktree. For Kubernetes repository chats, validate an explicit `executor_profile_id` against the requested executor and visible profiles. Otherwise resolve the sole visible profile through the native task
 service regardless of the host-owned `models.ExecutorProviderIDPrefix`. Repository
 Kubernetes and repository-free plugin executors reject zero visible profiles;
 repository-free built-in executors retain their existing zero-profile preparation
@@ -165,7 +165,7 @@ Use the existing inline setup error below the composer. For the repository
 note, reuse `chat:repositoryContextHelp` inside the shared repository picker.
 The desktop popover and the phone sheet both show it before the list of
 repositories. Use their existing scroll, keyboard, and focus behavior.
-The note explains host worktrees, Kubernetes clones, and committed branch state.
+The note explains committed branch state. Show destination choices and host fallback warnings below the composer.
 Translate the error variants and note in all `chat` catalogs.
 
 Profile resolution delivery is tracked in the [Quick Chat plugin executor fix plan](../../../plans/quick-chat-plugin-executor-profile/plan.md).

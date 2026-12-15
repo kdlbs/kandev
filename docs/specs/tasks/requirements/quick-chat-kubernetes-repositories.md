@@ -31,7 +31,7 @@ changing source checkouts or moving an accepted conversation to another executor
   an explicit executor, a Kubernetes workspace default shall be honored.
   Existing Local, Worktree, and unset host selections shall retain isolated
   Worktree behavior. Other executor kinds shall retain existing new-chat behavior.
-- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.2:** Kubernetes selection shall bind the sole profile usable by the
+- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.2:** Without a profile choice, Kubernetes selection shall bind the sole profile usable by the
   requesting user before allocation. No usable profile or multiple usable
   profiles shall reject a new creation clearly without allocating a task/session
   or falling back to host execution. A missing or inaccessible selected
@@ -52,16 +52,30 @@ changing source checkouts or moving an accepted conversation to another executor
   restart/resume, and deletion shall retain the ordinary Quick Chat identity,
   payload delivery, permission, and resource lifecycle contracts. Repeated POST
   shall not allocate duplicate conversations or replay an opening message.
-- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.6:** Before repository selection, desktop and phone shall describe both
-  host Worktree isolation and Kubernetes cloning accurately. Executor and
-  profile selection failures shall retain the editable draft and attachments
-  and use existing localized error presentation. No executor/profile picker is
-  required.
+- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.6:** Before repository selection, desktop
+  and phone shall explain that only committed branch content is included.
+  Rejection shall keep the editable message, attachments and repository choices.
+- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.7:** A host-only workspace shall need no
+  destination control. Show the name of a single remote destination. When more
+  than one destination is usable, offer a compact desktop menu and a phone
+  bottom sheet. Show the selected destination and distinguish profiles by name.
+  Prefer a compatible workspace default. Require a choice for ambiguous profiles.
+- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.8:** When adding a repository would move
+  execution from SSH, Sprites or another remote to the host, identify the
+  change before Send. Offer to remove repository context. When host execution
+  is disabled, prohibit the host choice and offer compatible destinations.
+  With no destination, disable Send and offer removal or New Task. Preserve
+  the draft. Removing the last repository restores ordinary chat behavior.
+- **AC-TASKS-QUICK-CHAT-KUBERNETES-001.9:** Accept an explicit accessible profile
+  belonging to the chosen Kubernetes executor even if several profiles exist.
+  Reject stale, inaccessible or mismatched choices before allocation. Do not
+  silently substitute a different destination after a choice or on replay.
+  Existing clients that omit the profile retain the selection rules in .2.
 
 ## Exclusions
 
 Repository-free Quick Chat changes, configuration sessions, generalized remote
-executor support, new profile selection controls, schema changes, credentials
+executor support, schema changes, credentials
 provisioning, cluster deployment, and changes to shared-dev policy or settings.
 
 ## Implementation Plans

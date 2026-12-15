@@ -225,3 +225,33 @@ func TestQuickChatRepositoryProfileOnlyRetryKeepsBinding(t *testing.T) {
 	require.Empty(t, repo.mergedMetadata)
 	waitForQuickChatStartDispatch(t, orch)
 }
+
+func TestQuickChatExplicitRepositoryProfile(t *testing.T) {
+	for _, tc := range []struct{ executor, profile string }{
+		{quickChatKubernetesExecutorID, "second"},
+		{quickChatKubernetesExecutorID, "foreign"},
+		{quickChatKubernetesExecutorID, "missing"},
+		{models.ExecutorIDWorktree, "second"},
+		{"", "second"},
+	} {
+		t.Run(tc.executor+"/"+tc.profile, func(t *testing.T) {
+			h, orch, repo := newKubernetesQuickChatHandler(t,
+				&models.ExecutorProfile{ID: "first"}, &models.ExecutorProfile{ID: "second"},
+				&models.ExecutorProfile{ID: "foreign", OwnerUserID: "other"})
+			orch.startCreatedCalled = make(chan struct{}, 1)
+			body := fmt.Sprintf(`{"executor_id":%q,"executor_profile_id":%q,"repositories":[{"repository_id":"repo-1","base_branch":"main"}],"prompt":"hello"}`, tc.executor, tc.profile)
+			c, rec := quickChatCreationContextForIdentity(t, http.MethodPost, "/workspaces/ws-1/quick-chat", body, authn.Identity{UserID: "user-a", Role: authn.RoleMember})
+			h.httpStartQuickChat(c)
+			if tc.executor != quickChatKubernetesExecutorID || tc.profile != "second" {
+				require.Equal(t, http.StatusBadRequest, rec.Code)
+				require.Equal(t, quickChatExecutorUnavailableCode, decodeQuickChatErrorBody(t, rec.Body.Bytes())["code"])
+				require.Zero(t, repo.createTaskCalls)
+				return
+			}
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			require.Equal(t, tc.profile, repo.task.Metadata[models.MetaKeyExecutorProfileID])
+			require.Equal(t, tc.profile, quickChatPrepareRequests(orch)[0].ExecutorProfileID)
+			waitForQuickChatStartDispatch(t, orch)
+		})
+	}
+}

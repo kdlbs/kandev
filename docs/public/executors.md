@@ -16,9 +16,9 @@ An executor determines where Kandev creates a task environment and runs `agentct
 
 ## Quick Chat executor selection
 
-For a new Quick Chat with repositories, an explicit Kubernetes executor takes precedence. When no executor is supplied, a Kubernetes workspace default is honored. Any other explicit executor or non-Kubernetes default retains the built-in Worktree fallback. This preserves isolated host checkouts for existing host workflows. The Quick Chat setup has no executor/profile selector; API callers can use the existing `executor_id` field.
+After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
 
-Kubernetes repository chats require exactly one profile visible to the requesting user. A missing profile directs the user to **Settings > Executors**; multiple profiles require **New Task** to choose one. These checks reject a new submission before task or session creation, retaining its draft and attachments. Kubernetes can run these chats when Local and Worktree are disabled.
+API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
 
 Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
 

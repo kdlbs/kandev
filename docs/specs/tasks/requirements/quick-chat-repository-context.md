@@ -48,14 +48,15 @@ Users can start an ordinary Quick Chat on their configured executor, including K
   no executor is supplied. All other new repository selections shall retain the
   built-in Worktree fallback, including an explicit host executor over a Kubernetes
   default. Before repository selection, desktop and phone pickers shall explain
-  host worktrees, Kubernetes cloning, and exclusion of uncommitted local changes.
+  the exclusion of uncommitted local changes. Show the effective destination when remote options apply.
 - **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.5:** For a chat without a
   repository on a built-in executor, Quick Chat shall use the profile when the
   requesting user can use exactly one profile for that executor, and shall
   stop before task or session creation when more than one profile is usable.
 - **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.6:** A new repository chat on
-  Kubernetes shall require exactly one profile visible to the requesting user.
-  Zero or multiple profiles shall reject before task/session allocation, retain
+  Kubernetes shall accept a selected visible profile belonging to that executor.
+  Without a selection, exactly one visible profile is required.
+  Zero or multiple profiles without a selection shall reject before task/session allocation, retain
   the draft and attachments, and use the existing Executors settings or New Task
   guidance. Local and Worktree availability shall not be required for this path.
 - **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.7:** Repository context on Kubernetes

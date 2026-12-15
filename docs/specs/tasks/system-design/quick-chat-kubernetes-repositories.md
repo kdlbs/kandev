@@ -48,11 +48,11 @@ choice still wins over a Kubernetes workspace default and becomes Worktree.
 Do not broaden Docker/SSH/plugin repository support implicitly.
 
 Reuse #5906's profile lookup and typed error envelope. Replace the blanket
-repository guard with the effective-executor distinction. A repository-backed
-Kubernetes executor requires exactly one usable profile, including a strict
+repository guard with the effective-executor distinction. Implicit Kubernetes
+selection requires exactly one usable profile, including a strict
 zero-profile rejection rather than #5906's built-in host fallback. Persist
 executor_id and executor_profile_id together in initial task metadata and pass
-both into IntentPrepare. Do not add a request field, migration, or new registry.
+both into IntentPrepare. Keep the implicit path for clients that omit the optional profile.
 Treat a missing or inaccessible selected executor as a definitive request
 rejection before task allocation. Keep unexpected executor or profile lookup
 failures retryable.
@@ -107,13 +107,43 @@ rollback beyond ordinary task behavior.
 
 ## UI and documentation
 
-Keep `StartQuickChatCommon.executor_id` and the current request/response shape.
-Change `chat:repositoryContextHelp`, rendered by
-`quick-chat-repository-action.tsx`, to explain host Worktree versus configured
-Kubernetes cloning, committed state, and exclusion of dirty source changes.
-Conditional backend behavior does not require a new selector or client resolver.
-Use i18next/all supported locales; retain keyboard/focus and phone picker behavior.
-Reuse profile missing/ambiguous errors with Executors/New Task guidance.
+### Repository destination controls (criteria .6 through .9)
+
+Use the workspace default and the same user-visible executor inventory,
+policy and agent compatibility data as New Task. Reuse the profile projection
+from `task-create-dialog-computed.ts`. Preserve the distinction between loading,
+failed and empty inventory. Do not select the host while data is unavailable.
+Show retry for lookup failures. The server owns authorization and admission.
+
+The repository picker explains committed changes only. After selection, show
+one Worktree choice if enabled and one choice per eligible Kubernetes profile.
+Display executor and profile names to distinguish identical labels across
+clusters. Use a label for one remote option and hide controls for an ordinary
+host-only setup. Use the existing popover and MobilePickerSheet for multiple
+options, with keyboard selection, current choice, focus return and touch targets.
+Do not pick the first profile for an ambiguous default. Keep an invalidated
+choice visible until the user replaces it. If host fallback would replace a
+remote default, explain the change beside Send. Removing context clears all
+repository rows and the override. Opening New Task preserves the scoped draft
+and never starts a task automatically. Localize all messages and actions.
+
+Store the explicit executor/profile pair in the scoped setup draft. Freeze the
+displayed IDs alongside the repositories in PendingQuickChatCreation before
+POST. Reuse them for lost-response retries. Invalidate choices on workspace or
+user change. Never apply repository overrides to a repository-free request or
+configuration chat. The ordinary start request sends `executor_id` and an
+optional `executor_profile_id` for the selected Kubernetes profile. Explicit
+Worktree needs only its executor ID.
+
+For a new creation in `httpStartQuickChat`, require a matching explicit
+Kubernetes executor and repository context for a supplied profile. Check the
+ID against ListExecutorProfiles for that executor under the current identity
+before writing metadata. Reject unsupported pairs, hidden profiles and stale
+choices with a generic 400 quick_chat_creation_rejected. Preserve 500 for
+storage errors. Never reduce an invalid explicit pair to Worktree. With no
+profile field, retain the original implicit resolution. For an existing creation
+use recorded bindings before interpreting new choices. Persist through existing
+task metadata and session fields. No database migration is needed.
 
 The implementation PR must supersede ADR0038's unconditional host requirement
 with a linked decision preserving its source-checkout safety rationale; reconcile
