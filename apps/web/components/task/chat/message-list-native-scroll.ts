@@ -477,11 +477,15 @@ export function captureVisibleReadingAnchor(
   for (const item of nextItems) {
     if (isStableMessageAnchor(item)) nextKeys.add(getItemKey(item));
   }
+  const rowsById = new Map<string, HTMLElement>();
+  for (const row of scrollRoot.querySelectorAll<HTMLElement>("[id^='msg-']")) {
+    rowsById.set(row.id, row);
+  }
   for (const item of previousItems) {
     if (!isStableMessageAnchor(item)) continue;
     const key = getItemKey(item);
     if (!nextKeys.has(key)) continue;
-    const row = findMessageRow(scrollRoot, key);
+    const row = rowsById.get(`msg-${key}`);
     if (!row) continue;
     const rect = row.getBoundingClientRect();
     if (rect.height <= 0) continue;

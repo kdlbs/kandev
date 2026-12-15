@@ -153,7 +153,7 @@ Sequential.
 
 ## Results
 
-Final verification passed for both scenarios on fresh desktop and mobile builds after correcting nested-edge passive-input handling and delayed-reply/hold-row synchronization. The JSON records preserve the revision, input fingerprint, commands, observed results, rendered captures, review verdicts, evidence logs, and artifact SHA-256 values.
+Initial verification passed for both scenarios on fresh desktop and mobile builds. A second verified attempt records the PR review follow-up fixes and fresh affected checks. The JSON records preserve revisions, input fingerprints, commands, observed results, rendered captures, review verdicts, evidence logs, and artifact SHA-256 values.
 
 ```json
 [
@@ -236,6 +236,104 @@ Final verification passed for both scenarios on fresh desktop and mobile builds 
       "~/.cache/kdev-control/runs/chat-reading-stability/mobile-e2e.log": "8faf522930ca2ed59c9e31d0da15fce9029e760442441f9455db999049ed5298",
       "~/.cache/kdev-control/runs/chat-reading-stability/quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
       "~/.cache/kdev-control/runs/chat-reading-stability/docs-checks.log": "b57efed0b068c5f6dd491cadada8bc2ca51dfcc2ac48bdaa567d05ebfc08985a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/desktop-resume.png": "b856fc97858c1988137b307e77b08be6d35134300646b7dac33a6945588375eb",
+      "~/.cache/kdev-control/runs/chat-reading-stability/phone-resume.png": "2cc2dfb456e781d59df4941769089f24a7e608d16f795a80b64cea02df416ee3"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/desktop-resume.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Returning to latest and resuming follow reuses the existing jump control and composer flow without extra choices.",
+        "visual_verdict": "pass",
+        "visual": "The desktop capture shows history, the prompt, running status, and fixed composer contained without overlap or clipping."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/phone-resume.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone readers retain pause/resume ownership through existing Jump to latest controls without added UI.",
+        "visual_verdict": "pass",
+        "visual": "The phone capture shows the prompt, running status, fixed composer, and bottom navigation contained without clipping."
+      }
+    }
+  },
+  {
+    "id": "hold-row",
+    "attempt": 2,
+    "revision": "feab328539269bac34c8c509f1755a6a160df771-dirty",
+    "digest": "2b36ca3160613664d57df477e713a286fb484a48c80d7d6b802477f24b02d734",
+    "observed": "Post-review tree passed 167 focused task-02 unit tests, including the new single-pass reading-anchor indexing test across 40 rendered rows and the resize-follow pause/loading tests. Hold-row E2E re-ran on desktop and mobile-chrome after rebuilding the web bundle and passed max displacement <= 1 CSS px through preparation-row removal.",
+    "resolution": "PR review follow-up addressed Greptile's reading-anchor lookup finding and Claude's stale pending-resize finding; focused unit, E2E, typecheck, lint, and formatting checks passed on the updated tree.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run components/task/chat/message-list-native.test.tsx components/task/chat/message-list-native-scroll.test.ts",
+      "cd apps/web && E2E_PORT_OFFSET=16 pnpm e2e:raw --project=chromium --grep \"send-lines|hold-row\" tests/chat/auto-scroll-toggle.spec.ts",
+      "cd apps/web && E2E_PORT_OFFSET=17 pnpm e2e:raw --project=mobile-chrome --grep \"inner-input|send-lines|hold-row\" tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-last-prompt-scroll.spec.ts",
+      "cd apps/web && pnpm run typecheck",
+      "cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings <scoped files>",
+      "cd apps/web && pnpm exec prettier --check <scoped files>"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-verification-notes.md",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-unit-task02.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-desktop-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-mobile-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-quality-checks.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-verification-notes.md": "bae0abf82a6c526f490f0fa8a7a1fb909ab07bd7a6f1218d0abfc53175e8c909",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-unit-task02.log": "6d4cd3ac11e038a884f3e23688c7dbaec9229fa05b68792ec026b9025f3ab0bf",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-desktop-e2e.log": "1c4e8c3cf775fa2184d5296774023fbb8612697fba899550c797820e17ddaa7c",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-mobile-e2e.log": "c025c150492010eff8c538ab6887590b0ccc5c4758b885cc60e6369b0366659a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
+      "~/.cache/kdev-control/runs/chat-reading-stability/desktop-hold-row.png": "bd4e38936d6e7f460fff961dd8bb4f1f86a1ef6ebb1ebbbf5922a480efdfdeb1",
+      "~/.cache/kdev-control/runs/chat-reading-stability/phone-hold-row.png": "1fd82c6bb059031309b198235194dc529b49c54742328e2957302ce67a944368"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/desktop-hold-row.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reading history keeps the same row in place while later turn status disappears, without introducing navigation steps or new controls.",
+        "visual_verdict": "pass",
+        "visual": "The desktop capture shows older transcript rows and the running status above the fixed composer without overlap or clipping."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/phone-hold-row.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone readers keep the same history row while a later turn completes, with existing Jump to latest and composer controls unchanged.",
+        "visual_verdict": "pass",
+        "visual": "The phone capture shows mid-history rows, the fixed status controls, and the composer contained without clipping or horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "resume",
+    "attempt": 2,
+    "revision": "feab328539269bac34c8c509f1755a6a160df771-dirty",
+    "digest": "2b36ca3160613664d57df477e713a286fb484a48c80d7d6b802477f24b02d734",
+    "observed": "Post-review tree passed 167 focused task-02 unit tests covering prepend anchor restoration, unread placement ownership, jump-to-latest resume behavior, session-scoped corrections, and paused-reader resize retention. The focused reading-anchor/performance change keeps the same lookup behavior with one row index per capture, verified by the updated unit suite and hold-row E2E re-run.",
+    "resolution": "PR review follow-up addressed Greptile's reading-anchor lookup finding and Claude's stale pending-resize finding; focused unit, E2E, typecheck, lint, and formatting checks passed on the updated tree.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run components/task/chat/message-list-native.test.tsx components/task/chat/message-list-native-scroll.test.ts",
+      "cd apps/web && E2E_PORT_OFFSET=16 pnpm e2e:raw --project=chromium --grep \"send-lines|hold-row\" tests/chat/auto-scroll-toggle.spec.ts",
+      "cd apps/web && E2E_PORT_OFFSET=17 pnpm e2e:raw --project=mobile-chrome --grep \"inner-input|send-lines|hold-row\" tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-last-prompt-scroll.spec.ts",
+      "cd apps/web && pnpm run typecheck",
+      "cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings <scoped files>",
+      "cd apps/web && pnpm exec prettier --check <scoped files>"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-verification-notes.md",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-unit-task02.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-desktop-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-mobile-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-quality-checks.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-verification-notes.md": "bae0abf82a6c526f490f0fa8a7a1fb909ab07bd7a6f1218d0abfc53175e8c909",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-unit-task02.log": "6d4cd3ac11e038a884f3e23688c7dbaec9229fa05b68792ec026b9025f3ab0bf",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-desktop-e2e.log": "1c4e8c3cf775fa2184d5296774023fbb8612697fba899550c797820e17ddaa7c",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-mobile-e2e.log": "c025c150492010eff8c538ab6887590b0ccc5c4758b885cc60e6369b0366659a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/fixup-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
       "~/.cache/kdev-control/runs/chat-reading-stability/desktop-resume.png": "b856fc97858c1988137b307e77b08be6d35134300646b7dac33a6945588375eb",
       "~/.cache/kdev-control/runs/chat-reading-stability/phone-resume.png": "2cc2dfb456e781d59df4941769089f24a7e608d16f795a80b64cea02df416ee3"
     },

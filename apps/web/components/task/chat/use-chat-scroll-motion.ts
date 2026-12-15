@@ -26,11 +26,17 @@ export function useChatScrollMotion(options: ChatScrollMotionOptions) {
     return value.enabled && value.isVisible && !value.isBlocked() && value.isNearBottomRef.current;
   }, []);
   const followPendingResize = useCallback(() => {
-    const element = latest.current.scrollRef.current;
-    if (!element || !pendingResize.current || !canFollow()) return;
+    const value = latest.current;
+    const element = value.scrollRef.current;
+    if (!element || !pendingResize.current) return;
+    if (!value.enabled || !value.isVisible || !value.isNearBottomRef.current) {
+      pendingResize.current = false;
+      return;
+    }
+    if (!canFollow()) return;
     pendingResize.current = false;
     if (driver.current) driver.current.request();
-    else latest.current.instant(element);
+    else value.instant(element);
   }, [canFollow]);
   const requestResizeFollow = useCallback(() => {
     pendingResize.current = true;

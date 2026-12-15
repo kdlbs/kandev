@@ -107,6 +107,13 @@ where applicable, and final gap or frozen-offset assertions. Fresh managed runs 
 43 focused task-01 unit tests, 166 task-02 unit tests, 36 desktop and 26 mobile browser
 tests, typecheck, scoped lint/formatting, docs validation, and spec lint.
 
+PR review follow-up: `captureVisibleReadingAnchor` now builds one row index per capture
+instead of rescanning rows for every item, and `useChatScrollMotion` clears a queued
+resize follow when reading is paused, hidden, or disabled while keeping the loading-release
+path. Follow-up verification passed 44 task-01 unit tests, 167 task-02 unit tests, focused
+desktop and mobile E2E regressions after a fresh web build, typecheck, scoped lint, and
+formatting.
+
 Pre-fix observations were a 304 px gap after nested upward input and a 32 px shift when
 the preparation row disappeared. The exact clipped prompt and repeated oscillation remain
 unconfirmed; no backend, storage, or copy changes were needed.
