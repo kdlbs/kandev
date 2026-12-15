@@ -50,7 +50,8 @@ func TestFingerprintIgnoresManagedOriginsAndInputOrder(t *testing.T) {
 func TestDiffLaunchRecordReportsOnlyTheChangedKey(t *testing.T) {
 	revisions := map[string]string{fpSecretID: "rev-1"}
 	record := LaunchRecord{Version: LaunchRecordVersion, Salt: fingerprintSalt,
-		Keys: Fingerprint(fpBase(), fpRevisions(revisions), fingerprintSalt)}
+		Keys:        Fingerprint(fpBase(), fpRevisions(revisions), fingerprintSalt),
+		Definitions: Fingerprint(fpBase(), nil, fingerprintSalt)}
 
 	cases := []struct {
 		name   string
@@ -61,19 +62,19 @@ func TestDiffLaunchRecordReportsOnlyTheChangedKey(t *testing.T) {
 		{"literal value", func(d []Definition, _ map[string]string) []Definition {
 			d[1].Literal = "info"
 			return d
-		}, []KeyChange{{Key: "LOG_LEVEL", Change: KeyChanged}}},
+		}, []KeyChange{{Key: "LOG_LEVEL", Change: KeyChanged, Cause: CauseDefinition}}},
 		{"binding target", func(d []Definition, _ map[string]string) []Definition {
 			d[0].SecretID = "secret-other"
 			return d
-		}, []KeyChange{{Key: "API_URL", Change: KeyChanged}}},
+		}, []KeyChange{{Key: "API_URL", Change: KeyChanged, Cause: CauseDefinition}}},
 		{"secret value", func(d []Definition, r map[string]string) []Definition {
 			r[fpSecretID] = "rev-2"
 			return d
-		}, []KeyChange{{Key: "API_URL", Change: KeyChanged}}},
+		}, []KeyChange{{Key: "API_URL", Change: KeyChanged, Cause: CauseSecretValue}}},
 		{"winning origin", func(d []Definition, _ map[string]string) []Definition {
 			d[2].Origin = OriginExecutorProfile
 			return d
-		}, []KeyChange{{Key: "MODEL_HINT", Change: KeyChanged}}},
+		}, []KeyChange{{Key: "MODEL_HINT", Change: KeyChanged, Cause: CauseDefinition}}},
 		{"added and removed", func(d []Definition, _ map[string]string) []Definition {
 			d[1].Key = "NEW_KEY"
 			return d
@@ -125,6 +126,9 @@ func TestNewLaunchRecordHoldsNoValuesOrSecretIDs(t *testing.T) {
 		if strings.Contains(string(encoded), forbidden) {
 			t.Fatalf("launch record contains %q: %s", forbidden, encoded)
 		}
+	}
+	if len(record.Definitions) != len(record.Keys) {
+		t.Fatalf("definition digests = %d, want one per key (%d)", len(record.Definitions), len(record.Keys))
 	}
 	if record.Version != LaunchRecordVersion || len(record.Salt) != launchRecordSaltBytes {
 		t.Fatalf("record version or salt invalid: %+v", record)

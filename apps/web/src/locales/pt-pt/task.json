@@ -3647,5 +3647,6 @@
   "envPanelSectionLaunch": "Ambiente de arranque",
   "envPanelSectionStores": "Cofres de segredos",
   "envPanelShowAll": "Mostrar tudo",
-  "envPanelStoresInfo": "Um segredo guardado só chega ao processo através de uma associação de repositório ou de um perfil."
+  "envPanelStoresInfo": "Um segredo guardado só chega ao processo através de uma associação de repositório ou de um perfil.",
+  "envPanelFreshEnvironment": "A próxima mensagem inicia um novo ambiente com os valores atuais."
 }

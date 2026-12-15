@@ -91,6 +91,17 @@ export function EnvironmentApplyNotice({
     [dismissFallback, onReset, reset, sessionId],
   );
   if (mode.kind === "none") return null;
+  if (mode.kind === "fresh") {
+    return (
+      <p
+        className="px-3 py-2 text-xs text-muted-foreground"
+        role="status"
+        data-testid="env-fresh-environment"
+      >
+        {t("task:envPanelFreshEnvironment")}
+      </p>
+    );
+  }
   const dismiss = () => {
     if (mode.kind === "keys") dismissKeys(sessionId, pendingSignature(mode.keys));
     else dismissFallback(sessionId);

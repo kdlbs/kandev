@@ -58,6 +58,7 @@ describe("loadEnvironmentPending", () => {
     const result = await loadEnvironmentPending(
       client({
         "task.environment.pending": async () => ({
+          environment: true,
           recorded: true,
           keys: [{ key: "API_URL", change: "changed" }],
         }),
@@ -66,6 +67,7 @@ describe("loadEnvironmentPending", () => {
     );
     expect(result).toEqual({
       status: "ready",
+      environment: true,
       recorded: true,
       keys: [{ key: "API_URL", change: "changed" }],
     });
@@ -80,6 +82,11 @@ describe("loadEnvironmentPending", () => {
       }),
       "s-1",
     );
-    expect(result).toEqual({ status: "unavailable", recorded: false, keys: [] });
+    expect(result).toEqual({
+      status: "unavailable",
+      environment: true,
+      recorded: false,
+      keys: [],
+    });
   });
 });

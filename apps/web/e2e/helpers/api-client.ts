@@ -79,6 +79,8 @@ import type {
 import { loadInterimSettingsInterlockToken } from "./interim-settings-interlock";
 import { dwell } from "./causal-waits";
 
+export type ExecutorProfileEnvVar = { key: string; value?: string; secret_id?: string };
+
 export type QueueSessionIdentityInput = {
   taskId: string;
   sessionId: string;
@@ -1292,6 +1294,11 @@ export class ApiClient {
     });
   }
 
+  async updateSecretValue(secretId: string, value: string, workspaceId?: string): Promise<void> {
+    const suffix = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : "";
+    await this.request("PUT", `/api/v1/secrets/${secretId}${suffix}`, { value });
+  }
+
   async listSecrets(options?: {
     scope?: SecretScope;
     workspaceId?: string;
@@ -1455,6 +1462,16 @@ export class ApiClient {
     await this.request("PATCH", `/api/v1/executors/${executorId}/profiles/${profileId}`, updates);
   }
 
+  async updateExecutorProfileEnvVars(
+    executorId: string,
+    profileId: string,
+    envVars: ExecutorProfileEnvVar[],
+  ): Promise<void> {
+    await this.request("PATCH", `/api/v1/executors/${executorId}/profiles/${profileId}`, {
+      env_vars: envVars,
+    });
+  }
+
   async deleteExecutorProfile(profileId: string): Promise<void> {
     await this.request("DELETE", `/api/v1/executor-profiles/${profileId}`);
   }
@@ -1466,6 +1483,7 @@ export class ApiClient {
     id: string;
     name: string;
     config?: Record<string, string>;
+    env_vars?: ExecutorProfileEnvVar[];
     prepare_script?: string;
     cleanup_script?: string;
   }> {

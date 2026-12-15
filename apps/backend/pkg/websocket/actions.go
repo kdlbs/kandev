@@ -474,6 +474,8 @@ const (
 	ActionSecretReveal = "secrets.reveal"
 	ActionSecretCopy   = "secrets.copy"
 	ActionSecretMove   = "secrets.move"
+	// ActionSecretChanged notifies clients that can list a secret that it changed.
+	ActionSecretChanged = "secret.changed"
 
 	// Sprites actions
 	ActionSpritesStatus              = "sprites.status"

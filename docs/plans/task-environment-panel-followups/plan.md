@@ -1,0 +1,122 @@
+---
+status: implemented
+created: 2026-12-15
+requirements:
+  - REQ-WORKSPACES-TASK-ENV-MANAGER-003
+  - REQ-WORKSPACES-TASK-ENV-MANAGER-004
+  - REQ-WORKSPACES-TASK-ENV-MANAGER-007
+system_design:
+  - ../../specs/workspaces/system-design/task-environment-manager.md
+---
+
+# Task environment panel follow-ups
+
+## Overview
+
+Follow-up to [task-environment-panel-clarity](../task-environment-panel-clarity/plan.md),
+from hands-on testing on a secondary instance on 2026-12-15. Four changes:
+
+1. **Secret marks follow value changes only:** binding a key to an unchanged
+   Global secret shaded that secret. A stored secret row is now marked only
+   when its value changed (AC-004.8).
+2. **No environment, nothing to reset:** after a reset, the panel showed the
+   fallback notice and offered a reset that failed with "no environment exists
+   for this task". With no task environment, the panel shows no notice, no
+   marks, and no reset action, and says the next message starts a fresh
+   environment (AC-004.1).
+3. **Live refresh:** profile variables added in Settings showed in the notice
+   but not in the profile rows, and nothing refreshed on its own. The panel
+   reloads on profile and secret change events (AC-003.5).
+4. **Visual hierarchy:** section headings were the weakest text and variable
+   keys the strongest. Sections become bands, groups are spaced instead of
+   divided, and rows recede (AC-007.6).
+
+Renaming a stored secret does not mark its key; that is the existing contract
+(AC-004.6), confirmed with the user.
+
+## Settled decisions
+
+- The visual hierarchy follows the proposal the user asked about: section
+  bands, space between groups, quieter indented rows, dimmed repository
+  prefixes. `DESIGN.md` governs ("full-width bands, not cards").
+- The value-change cause comes from a second per-key digest that leaves value
+  revisions out. The record format moves to version 2; version 1 was never
+  released and is treated as absent.
+- `secret.changed` carries only a secret ID and workspace ID. Organization
+  secrets get no event; they refresh on visibility and refresh.
+
+## Delivery order
+
+| Wave | Work order | Depends on |
+| --- | --- | --- |
+| 1 | [Task 01: Secret marks follow value changes](task-01-secret-value-cause.md) | none |
+| 1 | [Task 03: Live refresh](task-03-live-refresh.md) | none |
+| 1 | [Task 04: Visual hierarchy](task-04-visual-hierarchy.md) | none |
+| 2 | [Task 02: No-environment state](task-02-no-environment-state.md) | 01 |
+
+Waves mark parallel-safe candidates only; they do not authorize subagents.
+Tasks 01 and 02 both change the pending response, so 02 follows 01.
+
+## ASCII UI preview
+
+Legend as in the [clarity plan](../task-environment-panel-clarity/plan.md#ascii-ui-preview).
+`==` marks a section band.
+
+### UI-01: Desktop hierarchy (after)
+
+Entry: task page, Environment panel, launch record present, the Workspace
+secret behind `SHARED_TOKEN` changed its value, and `NEW_KEY` was bound to an
+unchanged Global secret.
+
+```text
++--------------------------------------------------------------+
+| (!)2                                                     [R] |
+| (!) This session runs without 2 changes: NEW_KEY,            |
+|     SHARED_TOKEN.                    [Reset environment] [x] |
+|==============================================================|
+|== Launch environment                                    (i) ==|  band, 12px semibold, bright
+|                                                              |
+| v [1] E2E Repo             2  (!)2                (i)  [+]   |  group, medium, bright
+|::      NEW_KEY        ~ demo-global-key   (!)              ::|  row: indented, 80% key
+|::      SHARED_TOKEN   ~ demo-shared-token (!)              ::|
+|                                                              |  space, no divider
+| v [1] Worktree             1  [L]                 (i)  [S]   |
+|        API_URL        ******                                 |
+|==============================================================|
+|== Workspace files                                       (i) ==|
+| v E2E Repo/.env            3                      (i)  [+]   |  "E2E Repo/" muted
+|        API_URL        ******                                 |
+|==============================================================|
+|== Secret stores                                         (i) ==|
+| v Workspace secrets        1  (!)1                (i)  [+]   |
+|::      demo-shared-token  ******   (!)                     ::|  value changed: marked
+| v Global secrets           1  [L]                 (i)  [S]   |
+|        demo-global-key    ******                             |  unchanged: not marked
++--------------------------------------------------------------+
+```
+
+### UI-02: No task environment (after a reset)
+
+```text
++--------------------------------------------------------------+
+|                                                          [R] |
+| The next message starts a new environment with the current  |  muted line, no outline,
+| values.                                                      |  no Reset action
+|== Launch environment                                    (i) ==|
+| v [1] E2E Repo             1                      (i)  [+]   |  no marks
+|        SHARED_TOKEN   ~ demo-shared-token                    |
++--------------------------------------------------------------+
+```
+
+The phone layout keeps its two-line rows and 44px targets; section bands and
+group spacing apply unchanged.
+
+## Verification
+
+Each work order lists its targeted commands. After all four:
+
+```bash
+cd apps/web && pnpm e2e:run tests/task/task-environment-panel.spec.ts
+cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile-task-environment-panel.spec.ts
+python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --all
+```

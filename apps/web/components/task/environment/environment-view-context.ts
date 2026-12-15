@@ -6,7 +6,7 @@ export type EnvironmentView = {
   filter: EnvironmentFilter | null;
   /** Keys whose rows are reset-needed. */
   pendingKeys: Set<string>;
-  /** Stored secrets that a reset-needed binding references. */
+  /** Stored secrets whose value changed behind a reset-needed key. */
   pendingSecretIds: Set<string>;
 };
 

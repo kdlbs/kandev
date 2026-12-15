@@ -3647,5 +3647,6 @@
   "envPanelSectionLaunch": "실행 환경",
   "envPanelSectionStores": "시크릿 저장소",
   "envPanelShowAll": "모두 표시",
-  "envPanelStoresInfo": "저장된 시크릿은 저장소 바인딩이나 프로필을 통해서만 프로세스에 전달됩니다."
+  "envPanelStoresInfo": "저장된 시크릿은 저장소 바인딩이나 프로필을 통해서만 프로세스에 전달됩니다.",
+  "envPanelFreshEnvironment": "다음 메시지에서 현재 값으로 새 환경이 시작됩니다."
 }

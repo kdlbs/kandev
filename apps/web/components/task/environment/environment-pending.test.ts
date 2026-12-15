@@ -16,6 +16,7 @@ const keys: TaskEnvironmentKeyChange[] = [
 
 const ready = (overrides: Partial<PendingState> = {}): PendingState => ({
   status: "ready",
+  environment: true,
   recorded: true,
   keys,
   ...overrides,
@@ -33,12 +34,25 @@ describe("markedPendingKeys", () => {
 });
 
 describe("pendingSecretIds", () => {
-  it("marks the secrets that reset-needed bindings reference", () => {
-    const ids = pendingSecretIds(new Set(["API_URL"]), [
-      { key: "API_URL", secretId: "s-api" },
-      { key: "NPM_TOKEN", secretId: "s-npm" },
-    ]);
-    expect([...ids]).toEqual(["s-api"]);
+  const references = [
+    { key: "API_URL", secretId: "s-api" },
+    { key: "NEW_KEY", secretId: "s-new" },
+    { key: "NPM_TOKEN", secretId: "s-npm" },
+  ];
+
+  it("marks a secret only when its value changed behind a reset-needed key", () => {
+    const state = ready({
+      keys: [
+        { key: "API_URL", change: "changed", cause: "secret_value" },
+        { key: "NEW_KEY", change: "added" },
+      ],
+    });
+    expect([...pendingSecretIds(state, references)]).toEqual(["s-api"]);
+  });
+
+  it("does not mark a secret whose reference changed", () => {
+    const state = ready({ keys: [{ key: "API_URL", change: "changed", cause: "definition" }] });
+    expect(pendingSecretIds(state, references).size).toBe(0);
   });
 });
 
@@ -64,6 +78,19 @@ describe("applyNoticeMode", () => {
       "fallback",
     );
     expect(applyNoticeMode(ready({ recorded: false }), undefined, false).kind).toBe("none");
+  });
+});
+
+describe("applyNoticeMode without a task environment", () => {
+  const fresh = ready({ environment: false, recorded: false, keys: [] });
+
+  it("offers no reset, even after a saved change", () => {
+    expect(applyNoticeMode(fresh, undefined, true)).toEqual({ kind: "fresh" });
+    expect(applyNoticeMode(fresh, undefined, false)).toEqual({ kind: "fresh" });
+  });
+
+  it("marks nothing", () => {
+    expect(markedPendingKeys(fresh).size).toBe(0);
   });
 });
 

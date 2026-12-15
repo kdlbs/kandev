@@ -36,11 +36,8 @@ export function EnvironmentSection({
 }) {
   const { t } = useTranslation();
   return (
-    <section
-      className="border-b border-border/70 pb-1 not-has-[[data-env-item]]:hidden"
-      data-testid={`env-section-${id}`}
-    >
-      <h3 className="flex items-center gap-1 px-3 pt-3 pb-1 text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">
+    <section className="pb-2 not-has-[[data-env-item]]:hidden" data-testid={`env-section-${id}`}>
+      <h3 className="mb-1 flex min-h-8 items-center gap-1 border-y border-border/70 bg-muted/40 px-3 text-xs font-semibold text-foreground pointer-coarse:min-h-11 pointer-coarse:text-sm">
         {title}
         <EnvironmentHint
           label={t("task:envPanelAbout", { section: title })}
@@ -124,6 +121,8 @@ type GroupCount = { matched: number; total: number };
 type EnvironmentGroupProps = {
   id: string;
   title: string;
+  /** Dimmed text before the title, such as a file's repository. */
+  prefix?: string;
   icon: ReactNode;
   rank?: 1 | 2;
   /** Show the name in monospace, for file paths. */
@@ -155,6 +154,7 @@ function CountLabel({ count }: { count: GroupCount }) {
 export function EnvironmentGroup({
   id,
   title,
+  prefix,
   icon,
   rank,
   mono,
@@ -171,17 +171,14 @@ export function EnvironmentGroup({
   const [open, setOpen] = useState(defaultOpen);
   const expanded = open || filter !== null;
   const Chevron = expanded ? IconChevronDown : IconChevronRight;
+  const fullTitle = `${prefix ?? ""}${title}`;
   return (
     <Collapsible open={expanded} onOpenChange={setOpen} asChild>
-      <div
-        className="border-t border-border/70 first-of-type:border-t-0"
-        data-testid={`env-group-${id}`}
-        {...SECTION_ITEM}
-      >
+      <div className="pt-1 first-of-type:pt-0" data-testid={`env-group-${id}`} {...SECTION_ITEM}>
         <div className="flex h-8 items-center gap-1.5 pr-1.5 pl-2 pointer-coarse:h-11">
           <CollapsibleTrigger
             className="flex min-w-0 cursor-pointer items-center gap-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t("task:envPanelToggleGroup", { group: title })}
+            aria-label={t("task:envPanelToggleGroup", { group: fullTitle })}
           >
             <Chevron className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </CollapsibleTrigger>
@@ -197,11 +194,12 @@ export function EnvironmentGroup({
             <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5">{icon}</span>
             <span
               className={cn(
-                "min-w-0 truncate text-xs",
-                mono ? "font-mono font-medium" : "font-semibold",
+                "min-w-0 truncate text-xs font-medium text-foreground",
+                mono && "font-mono",
               )}
-              title={title}
+              title={fullTitle}
             >
+              {prefix && <span className="text-muted-foreground">{prefix}</span>}
               {title}
             </span>
             {count && <CountLabel count={count} />}
@@ -211,7 +209,7 @@ export function EnvironmentGroup({
           <span className="flex-1" />
           {info && (
             <EnvironmentHint
-              label={t("task:envPanelAbout", { section: title })}
+              label={t("task:envPanelAbout", { section: fullTitle })}
               description={info}
               className="text-muted-foreground"
               testId={`env-group-info-${id}`}
@@ -240,7 +238,7 @@ export function EnvironmentGroupNote({
 }) {
   return (
     <p
-      className="px-3 py-1 pl-7 text-xs text-muted-foreground"
+      className="px-3 py-1 pl-10 text-xs text-muted-foreground"
       data-testid={testId}
       {...(sectionItem ? SECTION_ITEM : {})}
     >

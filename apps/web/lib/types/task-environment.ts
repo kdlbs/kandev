@@ -72,10 +72,14 @@ export type RepositoryBindingDraft = {
 export type TaskEnvironmentKeyChange = {
   key: string;
   change: "added" | "removed" | "changed";
+  /** Set on `changed` keys: whether the definition or only a secret's value changed. */
+  cause?: "definition" | "secret_value";
 };
 
 /** Keys whose launch definition differs from the session's launch record. */
 export type TaskEnvironmentPending = {
+  /** False when the task has no environment, such as after a reset. */
+  environment: boolean;
   /** False when the session has no launch record. */
   recorded: boolean;
   keys: TaskEnvironmentKeyChange[];

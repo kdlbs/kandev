@@ -3,6 +3,7 @@ import { openTaskSession } from "../../helpers/session";
 import {
   chooseBindingSecret,
   cleanupEnvironmentTask,
+  expectVisualHierarchy,
   repositoryBindingKeys,
   seedEnvironmentTask,
   type EnvironmentFixture,
@@ -47,6 +48,7 @@ test.describe("Task Environment panel on a phone", () => {
       await expect(sheet).toHaveCount(0);
       const row = panel.getByTestId(`env-binding-${seedData.repositoryId}-E2E_PHONE_TOKEN`);
       await expect(row).toHaveAttribute("data-pending", "");
+      await expectVisualHierarchy(panel);
       await expect(testPage.getByTestId("env-apply-notice-key")).toHaveText(["E2E_PHONE_TOKEN"]);
 
       // Row actions stay visible without hover, and a state icon explains itself in a drawer.

@@ -43,15 +43,15 @@ export function EnvironmentRow({
   return (
     <div
       className={cn(
-        "group/row mx-1 flex min-h-7 items-center gap-2 rounded-[5px] py-0.5 pr-1 pl-6 hover:bg-muted/60 focus-within:bg-muted/60",
-        "pointer-coarse:mx-2 pointer-coarse:grid pointer-coarse:grid-cols-[minmax(0,1fr)_auto] pointer-coarse:gap-x-2 pointer-coarse:gap-y-0 pointer-coarse:py-1 pointer-coarse:pl-3",
+        "group/row mx-1 flex min-h-7 items-center gap-2 rounded-[5px] py-0.5 pr-1 pl-9 hover:bg-muted/60 focus-within:bg-muted/60",
+        "pointer-coarse:mx-2 pointer-coarse:grid pointer-coarse:grid-cols-[minmax(0,1fr)_auto] pointer-coarse:gap-x-2 pointer-coarse:gap-y-0 pointer-coarse:py-1 pointer-coarse:pl-6",
         pending && "bg-warning/11 hover:bg-warning/16 focus-within:bg-warning/16",
       )}
       data-testid={testId}
       data-pending={pending ? "" : undefined}
     >
       <code
-        className="max-w-[55%] min-w-[7.5rem] shrink-0 truncate font-mono text-xs pointer-coarse:col-start-1 pointer-coarse:row-start-1 pointer-coarse:max-w-none pointer-coarse:min-w-0 pointer-coarse:text-[13px]"
+        className="max-w-[55%] min-w-[7.5rem] shrink-0 truncate font-mono text-xs font-normal text-foreground/80 pointer-coarse:col-start-1 pointer-coarse:row-start-1 pointer-coarse:max-w-none pointer-coarse:min-w-0 pointer-coarse:text-[13px]"
         title={name}
       >
         {name}

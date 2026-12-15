@@ -33,7 +33,11 @@ export async function requestTaskEnvironmentPending(
     "task.environment.pending",
     { session_id: sessionId },
   );
-  return { recorded: Boolean(response?.recorded), keys: response?.keys ?? [] };
+  return {
+    environment: response?.environment !== false,
+    recorded: Boolean(response?.recorded),
+    keys: response?.keys ?? [],
+  };
 }
 
 /** Env files discovered in every repository of the session workspace. */

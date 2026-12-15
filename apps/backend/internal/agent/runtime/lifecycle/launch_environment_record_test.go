@@ -70,6 +70,9 @@ func pendingKeys(t *testing.T, m *Manager, req TaskEnvironmentConflictRequest) m
 	keys := make(map[string]string, len(changes))
 	for _, change := range changes {
 		keys[change.Key] = change.Change
+		if change.Cause != "" {
+			keys[change.Key] += ":" + change.Cause
+		}
 	}
 	return keys
 }
@@ -85,7 +88,7 @@ func TestTaskEnvironmentPendingTracksChangesSinceLaunch(t *testing.T) {
 	reader.repositories["repo-web"].SecretBindings = nil
 	reader.profiles["exec-1"].EnvVars = append(reader.profiles["exec-1"].EnvVars, models.ProfileEnvVar{Key: "LOG_LEVEL", Value: "debug"})
 	keys := pendingKeys(t, m, req)
-	want := map[string]string{"NPM_TOKEN": runtimeenv.KeyChanged, "API_URL": runtimeenv.KeyRemoved, "LOG_LEVEL": runtimeenv.KeyAdded}
+	want := map[string]string{"NPM_TOKEN": runtimeenv.KeyChanged + ":" + runtimeenv.CauseSecretValue, "API_URL": runtimeenv.KeyRemoved, "LOG_LEVEL": runtimeenv.KeyAdded}
 	if len(keys) != len(want) {
 		t.Fatalf("pending = %v, want %v", keys, want)
 	}
@@ -100,6 +103,26 @@ func TestTaskEnvironmentPendingTracksChangesSinceLaunch(t *testing.T) {
 	reader.profiles["exec-1"].EnvVars = reader.profiles["exec-1"].EnvVars[:1]
 	if keys := pendingKeys(t, m, req); len(keys) != 0 {
 		t.Fatalf("pending after revert = %v, want none", keys)
+	}
+}
+
+func TestTaskEnvironmentPendingReportsDefinitionCause(t *testing.T) {
+	m, reader, _, req := launchRecordManager(t)
+	recordLaunch(t, m, req)
+	reader.repositories["repo-web"].SecretBindings = []models.RepositorySecretBinding{{Key: "API_URL", SecretID: "s1"}}
+	keys := pendingKeys(t, m, req)
+	if keys["API_URL"] != runtimeenv.KeyChanged+":"+runtimeenv.CauseDefinition {
+		t.Fatalf("retargeted binding = %v, want changed:definition", keys)
+	}
+}
+
+func TestTaskEnvironmentPendingTreatsVersionOneRecordAsAbsent(t *testing.T) {
+	m, _, _, req := launchRecordManager(t)
+	if err := m.launchEnvironmentStore.PutSessionLaunchEnvironment(context.Background(), "session-1", []byte(`{"version":1,"salt":"AA==","keys":{"API_URL":"00"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, recorded, err := m.TaskEnvironmentPending(context.Background(), "session-1", req); err != nil || recorded {
+		t.Fatalf("version 1 record: recorded=%v err=%v, want absent", recorded, err)
 	}
 }
 

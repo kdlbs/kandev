@@ -36,7 +36,14 @@ func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req ag
 	return f.conflicts, f.err
 }
 
-type fakeTaskEnvironmentReader struct{}
+type fakeTaskEnvironmentReader struct{ noEnvironment bool }
+
+func (r fakeTaskEnvironmentReader) GetTaskEnvironmentByTaskID(_ context.Context, taskID string) (*models.TaskEnvironment, error) {
+	if r.noEnvironment {
+		return nil, nil
+	}
+	return &models.TaskEnvironment{ID: "env-1", TaskID: taskID}, nil
+}
 
 func (fakeTaskEnvironmentReader) GetTaskSession(_ context.Context, id string) (*models.TaskSession, error) {
 	if id != "session-1" {
@@ -105,7 +112,7 @@ func TestTaskEnvironmentConflictsValidatesAndHidesErrors(t *testing.T) {
 
 func TestTaskEnvironmentPendingReturnsKeyNamesOnly(t *testing.T) {
 	checker := &fakeConflictChecker{recorded: true, pending: []runtimeenv.KeyChange{
-		{Key: "API_URL", Change: runtimeenv.KeyChanged}, {Key: "OLD_FLAG", Change: runtimeenv.KeyRemoved},
+		{Key: "API_URL", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue}, {Key: "OLD_FLAG", Change: runtimeenv.KeyRemoved},
 	}}
 	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{}, newTestLogger())
 	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
@@ -113,11 +120,24 @@ func TestTaskEnvironmentPendingReturnsKeyNamesOnly(t *testing.T) {
 	if err != nil || response.Type != ws.MessageTypeResponse {
 		t.Fatalf("response = %+v, %v", response, err)
 	}
-	if string(response.Payload) != `{"recorded":true,"keys":[{"key":"API_URL","change":"changed"},{"key":"OLD_FLAG","change":"removed"}]}` {
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed","cause":"secret_value"},{"key":"OLD_FLAG","change":"removed"}]}` {
 		t.Fatalf("payload = %s", response.Payload)
 	}
 	if checker.pendingSessionID != "session-1" || checker.taskID != "task-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
 		t.Fatalf("checker inputs = %+v", checker)
+	}
+}
+
+func TestTaskEnvironmentPendingWithoutEnvironmentReportsNothing(t *testing.T) {
+	checker := &fakeConflictChecker{recorded: true, pending: []runtimeenv.KeyChange{{Key: "API_URL", Change: runtimeenv.KeyChanged}}}
+	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{noEnvironment: true}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":false,"recorded":false,"keys":[]}` {
+		t.Fatalf("payload = %s", response.Payload)
 	}
 }
 

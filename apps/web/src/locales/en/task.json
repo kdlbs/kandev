@@ -3647,5 +3647,6 @@
   "envPanelSectionLaunch": "Launch environment",
   "envPanelSectionStores": "Secret stores",
   "envPanelShowAll": "Show all",
-  "envPanelStoresInfo": "A stored secret reaches the process only through a repository binding or a profile."
+  "envPanelStoresInfo": "A stored secret reaches the process only through a repository binding or a profile.",
+  "envPanelFreshEnvironment": "The next message starts a new environment with the current values."
 }

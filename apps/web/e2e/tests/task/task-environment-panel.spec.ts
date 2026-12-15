@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { openTaskSession } from "../../helpers/session";
 import {
+  captureExecutorProfileEnv,
   chooseBindingSecret,
   cleanupEnvironmentTask,
   envFileAction,
@@ -9,6 +10,7 @@ import {
   expectPendingFilter,
   expectResetNeeded,
   expectSourceOrder,
+  expectVisualHierarchy,
   resetFromNotice,
   repositoryBindingKeys,
   seedEnvironmentTask,
@@ -36,6 +38,7 @@ test.describe("Task Environment panel", () => {
 
       // Sections and groups render strongest source first.
       await expectSourceOrder(panel, seedData.repositoryId);
+      await expectVisualHierarchy(panel);
       await expect(panel.getByTestId(`env-workspace-secret-${fixture.secretId}`)).toContainText(
         "••••••",
       );
@@ -85,13 +88,64 @@ test.describe("Task Environment panel", () => {
         "PROMOTE_ME",
       ]);
 
-      // Reset environment clears the notice and every mark.
+      // Reset environment clears the notice and every mark. Until the next
+      // launch there is no environment, so nothing is offered for reset.
       await resetFromNotice(testPage);
       await expect(testPage.getByTestId("env-apply-notice")).toHaveCount(0);
       await expect(promoted).not.toHaveAttribute("data-pending");
       await expect(testPage.getByTestId("env-chip-pending")).toHaveCount(0);
+      await expect(testPage.getByTestId("env-fresh-environment")).toBeVisible();
+
+      // A save in that state still shows no notice and no Reset action.
+      await panel.getByTestId(`env-binding-edit-${seedData.repositoryId}-PROMOTE_ME`).click();
+      await chooseBindingSecret(testPage, fixture.secretName);
+      await testPage.getByTestId("env-binding-save").click();
+      await expect(testPage.getByTestId("env-binding-editor")).toHaveCount(0);
+      await expect(testPage.getByTestId("env-fresh-environment")).toBeVisible();
+      await expect(testPage.getByTestId("env-apply-notice")).toHaveCount(0);
+      await expect(testPage.getByTestId("env-apply-reset")).toHaveCount(0);
     } finally {
       await cleanupEnvironmentTask(apiClient, seedData, fixture, [promotedName]);
+    }
+  });
+
+  test("shows changes made elsewhere without a refresh", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    let fixture: EnvironmentFixture | undefined;
+    const executorEnv = await captureExecutorProfileEnv(
+      apiClient,
+      seedData.worktreeExecutorProfileId,
+    );
+    try {
+      fixture = await seedEnvironmentTask(apiClient, seedData, "Env panel live", {
+        bindKey: "E2E_LIVE_TOKEN",
+      });
+      const session = await openTaskSession(testPage, fixture.taskId);
+      await session.addPanelButton().click();
+      await testPage.getByTestId("add-environment-panel").click();
+      const panel = testPage.getByTestId("environment-panel");
+      const binding = panel.getByTestId(`env-binding-${seedData.repositoryId}-E2E_LIVE_TOKEN`);
+      const secretRow = panel.getByTestId(`env-workspace-secret-${fixture.secretId}`);
+      await expect(binding).toBeVisible();
+      await expect(binding).not.toHaveAttribute("data-pending");
+
+      // A value change from Settings marks the binding and the secret behind it.
+      await apiClient.updateSecretValue(fixture.secretId, "rotated-value", seedData.workspaceId);
+      await expect(binding).toHaveAttribute("data-pending", "");
+      await expect(secretRow).toHaveAttribute("data-pending", "");
+
+      // A profile variable added in Settings appears, marked, without a refresh.
+      await executorEnv.add("E2E_LIVE_FLAG", "on");
+      const flag = panel.getByTestId("env-executor_profile-E2E_LIVE_FLAG");
+      await expect(flag).toBeVisible();
+      await expect(flag).toHaveAttribute("data-pending", "");
+    } finally {
+      await executorEnv.restore();
+      await cleanupEnvironmentTask(apiClient, seedData, fixture);
     }
   });
 });

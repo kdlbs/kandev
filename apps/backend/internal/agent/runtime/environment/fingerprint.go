@@ -12,7 +12,7 @@ import (
 
 // LaunchRecordVersion identifies the canonical identity format of a
 // LaunchRecord. A record with another version is treated as absent.
-const LaunchRecordVersion = 1
+const LaunchRecordVersion = 2
 
 const launchRecordSaltBytes = 32
 
@@ -23,19 +23,32 @@ const (
 	KeyChanged = "changed"
 )
 
+// Causes of a KeyChanged change.
+const (
+	// CauseDefinition: a binding target, literal, slot, or winning source changed.
+	CauseDefinition = "definition"
+	// CauseSecretValue: only the value of a secret behind the key changed.
+	CauseSecretValue = "secret_value"
+)
+
 // LaunchRecord fingerprints the user-manageable environment one launch
 // received. Keys maps each environment key to a salted HMAC of its winning
-// source identities; it never holds a value, a literal, or a secret ID.
+// source identities and secret value revisions; Definitions holds the same
+// digest without value revisions. It never holds a value, a literal, or a
+// secret ID.
 type LaunchRecord struct {
-	Version int               `json:"version"`
-	Salt    []byte            `json:"salt"`
-	Keys    map[string]string `json:"keys"`
+	Version     int               `json:"version"`
+	Salt        []byte            `json:"salt"`
+	Keys        map[string]string `json:"keys"`
+	Definitions map[string]string `json:"definitions"`
 }
 
 // KeyChange names one key whose definition differs from a LaunchRecord.
+// Cause is set only on KeyChanged.
 type KeyChange struct {
 	Key    string
 	Change string
+	Cause  string
 }
 
 // RevisionFunc returns the stored value revision of a secret-backed
@@ -56,13 +69,19 @@ func NewLaunchRecord(definitions []Definition, revision RevisionFunc) (LaunchRec
 	if _, err := rand.Read(salt); err != nil {
 		return LaunchRecord{}, fmt.Errorf("generate launch record salt: %w", err)
 	}
-	return LaunchRecord{Version: LaunchRecordVersion, Salt: salt, Keys: Fingerprint(definitions, revision, salt)}, nil
+	return LaunchRecord{
+		Version:     LaunchRecordVersion,
+		Salt:        salt,
+		Keys:        Fingerprint(definitions, revision, salt),
+		Definitions: Fingerprint(definitions, nil, salt),
+	}, nil
 }
 
 // DiffLaunchRecord compares current definitions with a record, using the
 // record's salt, and returns the changed keys sorted by key.
 func DiffLaunchRecord(record LaunchRecord, definitions []Definition, revision RevisionFunc) []KeyChange {
 	current := Fingerprint(definitions, revision, record.Salt)
+	currentDefinitions := Fingerprint(definitions, nil, record.Salt)
 	changes := make([]KeyChange, 0)
 	for key, digest := range current {
 		recorded, ok := record.Keys[key]
@@ -70,7 +89,11 @@ func DiffLaunchRecord(record LaunchRecord, definitions []Definition, revision Re
 		case !ok:
 			changes = append(changes, KeyChange{Key: key, Change: KeyAdded})
 		case recorded != digest:
-			changes = append(changes, KeyChange{Key: key, Change: KeyChanged})
+			cause := CauseDefinition
+			if record.Definitions[key] == currentDefinitions[key] {
+				cause = CauseSecretValue
+			}
+			changes = append(changes, KeyChange{Key: key, Change: KeyChanged, Cause: cause})
 		}
 	}
 	for key := range record.Keys {

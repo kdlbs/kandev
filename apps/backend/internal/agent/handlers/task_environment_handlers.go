@@ -18,10 +18,13 @@ type TaskEnvironmentConflictChecker interface {
 	TaskEnvironmentPending(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error)
 }
 
-// TaskEnvironmentReader resolves a session's task, workspace, and executor profile.
+// TaskEnvironmentReader resolves a session's task, workspace, executor
+// profile, and task environment.
 type TaskEnvironmentReader interface {
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
 	GetTask(ctx context.Context, id string) (*models.Task, error)
+	// GetTaskEnvironmentByTaskID returns nil when the task has no environment.
+	GetTaskEnvironmentByTaskID(ctx context.Context, taskID string) (*models.TaskEnvironment, error)
 }
 
 // TaskEnvironmentHandlers serves the task environment manager: env file
@@ -150,15 +153,20 @@ func (h *TaskEnvironmentHandlers) sessionEnvironmentRequest(ctx context.Context,
 type taskEnvironmentPendingKey struct {
 	Key    string `json:"key"`
 	Change string `json:"change"`
+	Cause  string `json:"cause,omitempty"`
 }
 
 type taskEnvironmentPendingResponse struct {
-	Recorded bool                        `json:"recorded"`
-	Keys     []taskEnvironmentPendingKey `json:"keys"`
+	// Environment is false when the task has no environment, such as after a
+	// reset: the next launch receives every current definition.
+	Environment bool                        `json:"environment"`
+	Recorded    bool                        `json:"recorded"`
+	Keys        []taskEnvironmentPendingKey `json:"keys"`
 }
 
 // wsTaskEnvironmentPending reports keys whose definitions changed since the
-// session's latest launch. Only key names and change kinds are returned.
+// session's latest launch. Only key names, change kinds, and causes are
+// returned.
 func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
 		SessionID string `json:"session_id"`
@@ -173,14 +181,22 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 	if errMsg != nil {
 		return errMsg, nil
 	}
+	environment, err := h.reader.GetTaskEnvironmentByTaskID(ctx, envReq.TaskID)
+	if err != nil {
+		h.logger.Warn("task environment lookup failed", zap.String("session_id", req.SessionID), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
+	}
+	if environment == nil {
+		return ws.NewResponse(msg.ID, msg.Action, taskEnvironmentPendingResponse{Keys: []taskEnvironmentPendingKey{}})
+	}
 	changes, recorded, err := h.checker.TaskEnvironmentPending(ctx, req.SessionID, envReq)
 	if err != nil {
 		h.logger.Warn("task environment pending check failed", zap.String("session_id", req.SessionID), zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
 	}
-	response := taskEnvironmentPendingResponse{Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes))}
+	response := taskEnvironmentPendingResponse{Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes))}
 	for _, change := range changes {
-		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change})
+		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change, Cause: change.Cause})
 	}
 	return ws.NewResponse(msg.ID, msg.Action, response)
 }

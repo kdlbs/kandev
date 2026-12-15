@@ -607,6 +607,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "secrets.created": BackendMessage<"secrets.created", SecretListItem>;
     "secrets.updated": BackendMessage<"secrets.updated", SecretListItem>;
     "secrets.deleted": BackendMessage<"secrets.deleted", { id: string }>;
+    "secret.changed": BackendMessage<
+      "secret.changed",
+      { secret_id: string; workspace_id?: string }
+    >;
 
     "github.task_pr.updated": BackendMessage<"github.task_pr.updated", TaskPR>;
     "github.task_pr.deleted": BackendMessage<"github.task_pr.deleted", TaskPRDeletedEvent>;

@@ -37,7 +37,7 @@ This design uses and does not change:
 | --- | --- |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-001` | [Frontend panel](#frontend-panel), [Conflict check](#conflict-check) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-002` | [Impact model](#impact-model) |
-| `REQ-WORKSPACES-TASK-ENV-MANAGER-003` | [Secret and binding edits](#secret-and-binding-edits) |
+| `REQ-WORKSPACES-TASK-ENV-MANAGER-003` | [Secret and binding edits](#secret-and-binding-edits), [Secret change event](#secret-change-event), [Live refresh](#live-refresh) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-004` | [Launch record](#launch-record), [Reset-needed check](#reset-needed-check), [Apply notice](#apply-notice) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-005` | [Env file service](#env-file-service), [Git status](#git-status), [Promotion](#promotion) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-006` | [Phone composition](#phone-composition) |
@@ -212,7 +212,12 @@ is pure:
    - `slot:<workspace>:<slot>` for a workspace slot; the secret a slot
      resolves to is not part of the identity;
    - `literal:` plus the literal.
-4. Store `HMAC-SHA256(salt, canonical)` per key, hex encoded.
+4. Store `HMAC-SHA256(salt, canonical)` per key, hex encoded, in `keys`.
+5. Store a second digest per key in `definitions`, built the same way with
+   every value revision left out. It changes when a binding target, literal,
+   slot, or winning source changes, and not when only a secret's value
+   changes. The diff uses it to tell a definition change from a value change
+   (AC-004.8).
 
 The salt is 32 random bytes per record. The digest prevents offline guessing
 of short literals across records, and the record never holds a value, a
@@ -234,8 +239,16 @@ reports the older record or none.
 Record value, stored as JSON:
 
 ```json
-{ "version": 1, "salt": "base64…", "keys": { "API_URL": "hex…", "NPM_TOKEN": "hex…" } }
+{
+  "version": 2,
+  "salt": "base64…",
+  "keys": { "API_URL": "hex…", "NPM_TOKEN": "hex…" },
+  "definitions": { "API_URL": "hex…", "NPM_TOKEN": "hex…" }
+}
 ```
+
+A version 1 record has no `definitions`; it is treated as absent, like any
+record of another version. Version 1 was never released.
 
 ### Reset-needed check
 
@@ -246,13 +259,25 @@ session's record, and calls `Fingerprint` with the record's salt and fresh
 
 - `added`: a key in the current fingerprint and not in the record;
 - `removed`: a key in the record and not in the current fingerprint;
-- `changed`: a key in both with a different digest.
+- `changed`: a key in both with a different digest. Its `cause` is
+  `secret_value` when the `definitions` digest is unchanged, so only a value
+  revision behind the key moved, and `definition` otherwise.
 
 WS `task.environment.pending` request: `session_id`. Response:
 
 ```json
-{ "recorded": true, "keys": [{ "key": "API_URL", "change": "changed" }] }
+{
+  "environment": true,
+  "recorded": true,
+  "keys": [{ "key": "API_URL", "change": "changed", "cause": "secret_value" }]
+}
 ```
+
+`cause` is present only on `changed` keys. `environment` is false when the
+task has no task environment row, which is the state between a reset and the
+next launch. The handler reads it through the caller-scoped task service
+(`GetTaskEnvironmentByTaskID`). With `environment: false` the response has
+`recorded: false` and no keys.
 
 A successful environment reset deletes the launch records of every session of
 the task (`DeleteTaskLaunchEnvironments`): no session runs in the old
@@ -271,11 +296,41 @@ boundary.
 | Section | Group | Rank | Source | Editable |
 | --- | --- | --- | --- | --- |
 | Launch environment | Repository bindings | 1 | Task repositories from the store; `secret_bindings` from repository data; `repository.updated` events | Yes |
-| Launch environment | Executor profile | 1 | Session executor profile `env_vars` from the settings store | No |
-| Launch environment | Agent profile | 2 | Session agent profile `env_vars` | No |
+| Launch environment | Executor profile | 1 | Session executor profile `env_vars` from the settings store; `executor.profile.updated` and `executor.profile.deleted` events | No |
+| Launch environment | Agent profile | 2 | Session agent profile `env_vars`; `agent.profile.updated` and `agent.profile.deleted` events | No |
 | Workspace files | Env files | none | `workspace.env_files.list` | `worktree` and `shared` |
-| Secret stores | Workspace secrets | none | `listSecrets({ scope: "workspace", workspace_id })` | Yes, per existing authorization |
-| Secret stores | Global secrets | none | `listSecrets()` | No |
+| Secret stores | Workspace secrets | none | `listSecrets({ scope: "workspace", workspace_id })`; `secret.changed` events | Yes, per existing authorization |
+| Secret stores | Global secrets | none | `listSecrets()`; `secret.changed` events for the user's own secrets | No |
+
+### Secret change event
+
+The secrets service publishes `events.SecretChanged` after a successful
+create, update (name, value, or policy), move, copy, or delete, through an
+optional event publisher set at wiring. The internal payload carries the
+secret ID, scope, owner kind, workspace ID, and owner user ID. A publish
+failure is logged and does not fail the write.
+
+The WebSocket broadcaster sends `secret.changed` with `{ "secret_id": "…",
+"workspace_id": "…" }` only:
+
+- Workspace scope: `BroadcastToWorkspaceOrDrop(workspace_id)`.
+- User-owned Global secret: to the owner's connected clients through the
+  hub's identity routing, without `workspace_id`.
+- Organization secrets: dropped; the panel picks them up on visibility and
+  refresh (AC-003.5).
+
+The payload holds no name, value, or policy.
+
+### Live refresh
+
+`useEnvironmentLiveRefresh(sources)` subscribes through the WebSocket client to
+`executor.profile.updated`, `executor.profile.deleted`, `agent.profile.updated`,
+`agent.profile.deleted`, and `secret.changed`. An event that names the
+session's executor or agent profile, or any `secret.changed` event, calls the
+panel's `reload` after a 300 ms trailing debounce, so a burst of saves reloads
+once. `reload` re-reads profiles, secrets, conflicts, and the reset-needed
+check. A `repository.updated` event already updates the store, whose bindings
+key re-runs the conflict and reset-needed checks.
 
 Ranks mirror the launch tiers in
 `apps/backend/internal/agent/runtime/environment/tier.go`. The rank tooltip
@@ -320,8 +375,15 @@ Confirmation is required for Shared secrets and shared env files
 
 `useEnvironmentPending(sessionId)` calls `task.environment.pending` and maps
 `added` and `changed` keys to rows by key. A key marks every row that defines
-it in Launch environment groups, and the binding target row in Secret stores
-when the binding references it; `removed` keys appear only in the notice.
+it in Launch environment groups. It marks the referenced row in Secret stores
+only when its `cause` is `secret_value` (AC-004.8). `removed` keys appear only
+in the notice.
+
+- `environment: false`: no notice, no marks, no fallback notice, and a muted
+  line in place of the notice stating that the next message starts a new
+  environment with the current values (AC-004.1). The fallback flag is
+  ignored in this state, and the next environment has a new identity, so a
+  flag set now does not carry over.
 
 - `recorded: true`: the notice renders while any key is pending and lists the
   keys. Dismiss stores the sorted key list in
@@ -377,14 +439,23 @@ Frontend orchestration in `promote-env-entry.ts`:
 - Notices below the toolbar: the apply notice, conflict-check failure, and
   load errors. These stay as text (AC-007.3).
 - Sections, in order: **Launch environment**, **Workspace files**, **Secret
-  stores**. A section heading is a small uppercase label with an info control
-  (AC-001.7, AC-001.8). Groups in **Launch environment** carry a rank badge
-  (`1` or `2`) whose tooltip explains precedence.
+  stores**. A section heading is a full-width band: `bg-muted/40`, a top
+  border, `text-xs font-semibold text-foreground` (`text-sm` on coarse
+  pointers, where row keys are 13 px), sentence case, with an
+  info control (AC-001.7, AC-001.8, AC-007.6). Groups in **Launch
+  environment** carry a rank badge (`1` or `2`) whose tooltip explains
+  precedence.
+- Hierarchy (AC-007.6): section band, then group header (`text-xs
+  font-medium`, full contrast), then row. Groups in one section are separated
+  by `mt-1` space instead of a divider. Rows indent to the group name's text
+  (`pl-9` on desktop). Row keys use `font-normal text-foreground/80`; values
+  stay muted. An env file group renders `<repository>/` in
+  `text-muted-foreground` and the path in `text-foreground`.
 - Group header, one line: chevron, source icon, name, count, state icons
   (reset-needed count, lock for read-only, Git warning for env files), info
   control with the impact statement, and actions (add, Settings link for
   read-only groups). The header is the collapse target. Groups are separated
-  by a divider, not framed.
+  by space, not framed or divided.
 - Row, one line on desktop: key or name, masked value in monospace, state
   icons, then actions (reveal, edit, promote, remove). Row actions show on row
   hover and focus on fine pointers, and always on coarse pointers. A
@@ -402,7 +473,7 @@ used only on the notice's **Reset environment** button. The apply notice is the 
 - Editors keep their inline text: impact statement, Git warning, confirmations,
   and errors.
 - Reload on document visibility, dockview tab activation, after own
-  mutations, and from refresh. Refresh also re-reads Global secrets; a change
+  mutations, from [live refresh](#live-refresh) events, and from refresh. Refresh also re-reads Global secrets; a change
   to an attached repository's bindings re-runs the conflict check. The
   reset-needed check re-runs on the same triggers and when the session state
   or task environment identity changes.
@@ -466,15 +537,19 @@ fallback notice and dismissals are in-memory UI state.
   literal values are masked without a reveal action.
 - The conflict response contains keys and origin labels only.
 - The launch record holds key names, a salt, and HMAC digests. It holds no
-  value, literal, or secret ID. The pending response contains key names and
-  change kinds only.
+  value, literal, or secret ID. The pending response contains key names,
+  change kinds, change causes, and whether the task has an environment.
+- `secret.changed` carries only a secret ID and workspace ID, and reaches only
+  clients that can already list that secret: workspace members for a
+  Workspace secret and the owner for a user-owned Global secret.
 - `ValueRevisions` reads nonces only and never decrypts.
 
 ## Observability
 
 agentctl logs discovery counts, truncation, and edit outcomes (path, op count,
 result) at debug level. Lifecycle logs launch record write failures at warn
-level with the session ID and key count. No new metrics.
+level with the session ID and key count. The secrets service logs a failed
+`secret.changed` publish at warn level with the secret ID. No new metrics.
 
 ## Related decisions
 

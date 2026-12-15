@@ -3793,5 +3793,6 @@
   "envPanelSectionLaunch": "Environnement de lancement",
   "envPanelSectionStores": "Coffres de secrets",
   "envPanelShowAll": "Tout afficher",
-  "envPanelStoresInfo": "Un secret stocké n'atteint le processus que par une liaison de dépôt ou un profil."
+  "envPanelStoresInfo": "Un secret stocké n'atteint le processus que par une liaison de dépôt ou un profil.",
+  "envPanelFreshEnvironment": "Le prochain message démarre un nouvel environnement avec les valeurs actuelles."
 }

@@ -3647,5 +3647,6 @@
   "envPanelSectionLaunch": "起動環境",
   "envPanelSectionStores": "シークレットストア",
   "envPanelShowAll": "すべて表示",
-  "envPanelStoresInfo": "保存されたシークレットは、リポジトリのバインディングまたはプロファイルを通じてのみプロセスに渡ります。"
+  "envPanelStoresInfo": "保存されたシークレットは、リポジトリのバインディングまたはプロファイルを通じてのみプロセスに渡ります。",
+  "envPanelFreshEnvironment": "次のメッセージで、現在の値を使った新しい環境が開始されます。"
 }

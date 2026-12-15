@@ -26,6 +26,7 @@ import {
 } from "./environment-remote";
 import { LOADING_PROFILES, loadProfileSources, type ProfileSources } from "./environment-profiles";
 import { LOADING_PENDING, UNAVAILABLE_PENDING, type PendingState } from "./environment-pending";
+import { subscribeEnvironmentRefresh, type RefreshTargets } from "./environment-live-refresh";
 
 export type SecretListState = {
   items: SecretListItem[];
@@ -235,6 +236,15 @@ function useEnvironmentPendingState(
   );
 }
 
+/** Reloads on profile and secret change events made elsewhere. */
+function useLiveRefresh({ executorProfileId, agentProfileId }: RefreshTargets, reload: () => void) {
+  useEffect(() => {
+    const client = getWebSocketClient();
+    if (!client) return;
+    return subscribeEnvironmentRefresh(client, { executorProfileId, agentProfileId }, reload);
+  }, [executorProfileId, agentProfileId, reload]);
+}
+
 /** Every environment source of a task session, grouped for the Environment panel. */
 export function useTaskEnvironmentSources(sessionId: string | null): TaskEnvironmentSources {
   const { session, taskId, workspaceId } = useSessionIdentity(sessionId);
@@ -278,6 +288,7 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
   );
   const executorProfileId = session?.executor_profile_id;
   const agentProfileId = session?.agent_profile_id;
+  useLiveRefresh({ executorProfileId, agentProfileId }, reload);
   const loadProfiles = useMemo(
     () => () => loadProfileSources(executorProfileId, agentProfileId),
     [executorProfileId, agentProfileId],

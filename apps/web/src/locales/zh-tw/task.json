@@ -3647,5 +3647,6 @@
   "envPanelSectionLaunch": "啟動環境",
   "envPanelSectionStores": "金鑰庫",
   "envPanelShowAll": "全部顯示",
-  "envPanelStoresInfo": "儲存的金鑰只能通過儲存庫繫結或設定傳遞給處理程序。"
+  "envPanelStoresInfo": "儲存的金鑰只能通過儲存庫繫結或設定傳遞給處理程序。",
+  "envPanelFreshEnvironment": "下一條訊息將使用目前值啟動新環境。"
 }

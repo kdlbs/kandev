@@ -152,7 +152,7 @@ function useEnvironmentViewState(
       ...profileReferences(sources.profiles.executor),
       ...profileReferences(sources.profiles.agent),
     ];
-    return { filter, pendingKeys, pendingSecretIds: pendingSecretIds(pendingKeys, references) };
+    return { filter, pendingKeys, pendingSecretIds: pendingSecretIds(sources.pending, references) };
   }, [sources.pending, sources.bindingGroups, sources.profiles, filter]);
 }
 

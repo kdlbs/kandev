@@ -3647,5 +3647,6 @@
   "envPanelSectionLaunch": "启动环境",
   "envPanelSectionStores": "密钥库",
   "envPanelShowAll": "全部显示",
-  "envPanelStoresInfo": "存储的密钥只能通过仓库绑定或配置传递给进程。"
+  "envPanelStoresInfo": "存储的密钥只能通过仓库绑定或配置传递给进程。",
+  "envPanelFreshEnvironment": "下一条消息将使用当前值启动新环境。"
 }

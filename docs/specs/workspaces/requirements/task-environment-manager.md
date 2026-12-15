@@ -170,10 +170,13 @@ so that a fix for my task does not break other tasks or colleagues.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-003.4:** When the user cannot edit a secret
   or repository, the panel shall show the affected rows read-only with a text
   reason.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-003.5:** A repository binding change made
-  elsewhere shall appear in the panel without a page reload. Secret metadata
-  and env files shall reload when the panel becomes visible and from a refresh
-  action.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-003.5:** A change made elsewhere, in
+  Settings, another tab, or by another user, shall appear in the panel and
+  re-run the reset-needed check without a page reload or refresh action when it
+  changes a repository binding, the session's executor or agent profile, a
+  Workspace secret of the task's workspace, or a Global secret the user owns.
+  Organization secrets and env files shall reload when the panel becomes
+  visible and from a refresh action.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-004: Applying changes to the running session
 
@@ -192,6 +195,10 @@ will apply.
   and the key names. When the session has no launch record, such as a session
   launched before launch records existed, the panel shall show the notice
   without a key list after a saved secret or binding change in the panel.
+  When the task has no environment, such as after a reset and before the next
+  launch, nothing is reset-needed: the panel shall show no notice, no row
+  marks, and no **Reset environment** action, and shall state that the next
+  message starts a new environment with the current values.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.2:** The notice shall offer **Reset
   environment**, which opens the existing reset confirmation. The notice shall
   state that reset tears down the task's container, sandbox, or worktree, that
@@ -219,6 +226,10 @@ will apply.
   whether made in the panel, in Settings, or by another user. A secret rename
   alone shall not mark a key. The reset-needed icon shall not resemble the
   reset action; **Reset environment** appears only in the notice.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.8:** A stored secret row in Secret
+  stores shall be marked only when its value changed since the launch record
+  and a reset-needed key references it. A new, changed, or removed reference
+  to a secret whose value did not change shall mark only the key's row.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.7:** A removed key has no row in its
   source group. The notice shall list it with the other reset-needed keys.
 
@@ -316,6 +327,16 @@ glance, so that I find the variable I need without reading paragraphs.
   replace the filter. Groups and sections without a matching row shall be
   hidden, and group counts shall show matches of the total. The notice stays
   visible while a filter is active.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-007.6:** The panel's visual hierarchy shall
+  run section, then group, then row:
+  - Section headings are the most prominent text: sentence case at full
+    contrast on a full-width band, with more space above each section than
+    between groups.
+  - Groups within a section are separated by space, not dividers.
+  - Rows are indented to their group name. Keys use regular weight at reduced
+    contrast, so they read below group names.
+  - An env file group dims its repository prefix and keeps the file path at
+    full contrast.
 
 ## Out of scope
 

@@ -164,7 +164,8 @@ function EnvFileView({ group, actions }: { group: EnvFileGroup; actions: EnvFile
   return (
     <EnvironmentGroup
       id={`file-${id}`}
-      title={group.repositoryName ? `${group.repositoryName}/${file.path}` : file.path}
+      title={file.path}
+      prefix={group.repositoryName ? `${group.repositoryName}/` : undefined}
       mono
       icon={<KindHint file={file} />}
       count={{ matched: visible.rows.length, total: visible.total }}
@@ -194,7 +195,7 @@ function EnvFileView({ group, actions }: { group: EnvFileGroup; actions: EnvFile
           />
         ))}
         {actions.savedFileId === id && (
-          <p className="px-3 py-1 pl-7 text-xs text-muted-foreground" role="status">
+          <p className="px-3 py-1 pl-10 text-xs text-muted-foreground" role="status">
             {t("task:envPanelEnvFileSaved")}
           </p>
         )}
