@@ -59,6 +59,7 @@ func RegisterOfficeNotifications(ctx context.Context, eventBus bus.EventBus, hub
 	b.subscribe(eventBus, events.OfficeCommentCreated, ws.ActionOfficeCommentCreated)
 
 	// Agent lifecycle events
+	b.subscribe(eventBus, events.OfficeAgentCreated, ws.ActionOfficeAgentCreated)
 	b.subscribe(eventBus, events.AgentCompleted, ws.ActionOfficeAgentCompleted)
 	b.subscribe(eventBus, events.AgentFailed, ws.ActionOfficeAgentFailed)
 	b.subscribe(eventBus, events.OfficeAgentUpdated, ws.ActionOfficeAgentUpdated)

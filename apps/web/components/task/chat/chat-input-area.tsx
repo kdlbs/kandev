@@ -280,12 +280,15 @@ async function submitChatPayload({
     ...(planCommentRefs.length > 0 ? { planCommentRefs } : {}),
     ...(previewFeedbackRefs.length > 0 ? { previewFeedbackRefs } : {}),
   };
-  let submissionResult: void | boolean;
+  let submissionResult: ChatSubmitResult;
   if (onSend && !pendingClarification) {
     const taskContext = payload.inlineTaskMentions?.length
       ? buildTaskMentionsContext(payload.inlineTaskMentions, storeApi.getState())
       : "";
     submissionResult = await onSend({ ...outbound, message: finalMessage + taskContext });
+    if (submissionResult === "fallback") {
+      submissionResult = await handleSendMessage(outbound);
+    }
   } else {
     submissionResult = await handleSendMessage(outbound);
   }
