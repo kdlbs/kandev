@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: release
 created: 2026-12-04
 owners:
@@ -21,6 +21,8 @@ Readers need both a short explanation of each change and a complete record of me
 - **AC-RELEASE-PR-CHANGELOG-002.1:** The desktop and phone changelog combines host changes and installed plugin changes. Users can filter by installed plugin.
 - **AC-RELEASE-PR-CHANGELOG-002.2:** What's New groups Kandev entries by release when several releases are new to the user. It shows recent installed plugin entries below the Kandev releases, with installed and available versions. Users can select a single Kandev release and view its commits, including for a commit-only release.
 - **AC-RELEASE-PR-CHANGELOG-002.3:** Entries remain discoverable after an update. Older releases without entries remain usable.
+- **AC-RELEASE-PR-CHANGELOG-002.4:** When multiple versions are available, one selector stays in the What's New header as notes scroll. It shows the new release count for the group or the selected version. The menu marks the current choice and separates the group from individual versions. Keyboard users can select or dismiss and return focus to the selector.
+- **AC-RELEASE-PR-CHANGELOG-002.5:** The selector sits between the title and close action on desktop and fills a separate header row on phones. Its inset chevron stays clear of the label and border. Touch targets remain at least 44 px high and long labels leave the close action reachable.
 
 ### REQ-RELEASE-PR-CHANGELOG-003: Publish entries with the shipped release
 
