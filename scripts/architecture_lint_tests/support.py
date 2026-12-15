@@ -14,6 +14,7 @@ LINTER = REPO_ROOT / "scripts" / "lint-architecture.py"
 sys.path.insert(0, str(LINTER.parent))
 
 from architecture_lint.rules import RULES  # noqa: E402
+from git_fixture import git_fixture_env  # noqa: E402
 
 RUNTIME_RULE = "ARCH-RUNTIME-IMPORT"
 TASK_OFFICE_RULE = "ARCH-TASK-OFFICE-IMPORT"
@@ -31,7 +32,8 @@ RULE_FILES = {rule.id: rule.baseline_path.name for rule in RULES}
 class ArchitectureFixture(unittest.TestCase):
     def setUp(self) -> None:
         self.tempdir = tempfile.TemporaryDirectory()
-        self.repo = Path(self.tempdir.name)
+        self.repo = Path(self.tempdir.name).resolve()
+        self.env = git_fixture_env()
         self.test_hooks = self.repo / ".empty-git-hooks"
         self.test_hooks.mkdir()
         self.git("init", "-q")
@@ -48,6 +50,7 @@ class ArchitectureFixture(unittest.TestCase):
         return subprocess.run(
             ["git", "-c", f"core.hooksPath={self.test_hooks}", *args],
             cwd=self.repo,
+            env=self.env,
             text=True,
             capture_output=True,
             check=True,
@@ -105,6 +108,7 @@ class ArchitectureFixture(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(LINTER), *args],
             cwd=cwd or self.repo,
+            env=self.env,
             text=True,
             capture_output=True,
             check=False,
