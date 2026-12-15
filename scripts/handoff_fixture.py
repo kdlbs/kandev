@@ -1,6 +1,7 @@
 """Temporary Git checkout for handoff command tests."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,7 +15,9 @@ class HandoffFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
+        self.env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "test@example.invalid")
@@ -43,11 +46,11 @@ class HandoffFixture(unittest.TestCase):
         self.package()
 
     def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+        return subprocess.check_output(["git", *args], cwd=self.root, env=self.env, text=True)
 
     def cli(self, script, *args, ok=True):
         p = subprocess.run([sys.executable, SCRIPTS / script, *args, "--json"],
-                           cwd=self.root, capture_output=True, text=True)
+                           cwd=self.root, env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0 if ok else 1, p.stdout + p.stderr)
         return json.loads(p.stdout)
 

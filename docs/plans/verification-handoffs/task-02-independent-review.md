@@ -142,6 +142,36 @@ Sequential.
     "verdict": "pass",
     "revision": "4ae54a319c1e-dirty",
     "resolution": "Rechecked the identity changes and added a diagnostic for unknown probe targets."
+  },
+  {
+    "id": "review",
+    "attempt": 3,
+    "observed": "Rejected missing judgments, duplicate fields, mismatched scope, stale identity and reused proof. Independent Escape probe passed with separate evidence.",
+    "evidence": [
+      "docs/plans/verification-handoffs/evidence/02-independent-review-3.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-handoffs/evidence/02-independent-review-3.txt": "f15bfb849c7738736ceeb36f03ca06fdd329240f046347f9ffa251c33083079b"
+    },
+    "digest": "0817c1513cd4d2fe736c150a5da775a7cf5912e94808e11a2ab65eb46488b47f",
+    "verdict": "pass",
+    "revision": "bac7a126935c-dirty",
+    "resolution": "Reran against all previous implementation hashes and checked alternative observations, inputs and explicit blocked verdicts."
+  },
+  {
+    "id": "layouts",
+    "attempt": 3,
+    "observed": "Blocked missing layout and 565px control below 544px boundary despite resized success. Accepted a corrected recheck and a nonvisual case.",
+    "evidence": [
+      "docs/plans/verification-handoffs/evidence/02-independent-review-3.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-handoffs/evidence/02-independent-review-3.txt": "f15bfb849c7738736ceeb36f03ca06fdd329240f046347f9ffa251c33083079b"
+    },
+    "digest": "0817c1513cd4d2fe736c150a5da775a7cf5912e94808e11a2ab65eb46488b47f",
+    "verdict": "pass",
+    "revision": "bac7a126935c-dirty",
+    "resolution": "Reran against all previous implementation hashes and checked alternative observations, inputs and explicit blocked verdicts."
   }
 ]
 ```

@@ -41,7 +41,14 @@ No rendered changes. Exercise command boundaries with temporary Git repositories
 
 ## Verification results
 
-The planning and review suites passed in temporary repositories. See each order for failed controls and fresh results. No live agent or product run was part of this package.
+The following checks passed from the repository root. See the work orders for first failures and rechecks. No live agent or product run was part of this package.
+
+- `python3 scripts/plan.test.py` passed 18 tests and `python3 scripts/review-handoff.test.py` passed 3.
+- `python3 scripts/lint-harness-files.test.py` passed 23 tests and `python3 .github/scripts/lint-harness-files.py --all` passed.
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed. `python3 scripts/lint-spec-files.test.py` passed 36 tests.
+- `python3 scripts/plan.py next docs/plans/verification-handoffs --json` returned complete with no evidence gaps.
+- `python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --json` returned complete.
+- `git diff --check` passed.
 
 ## Risks
 

@@ -392,17 +392,20 @@ def check_changes(base, declared, deleted):
     return start
 
 
-def retained_proof(folder, result):
+def retained_proof(folder, result, proof_hashes):
     """Recognize saved artifacts without granting an exemption to their directory."""
     proofs = set(result["evidence"])
     for review in result.get("review", {}).values():
         if review.get("capture"):
             proofs.add(review["capture"])
     for path in proofs:
+        hashes = result.get("sha256", {})
+        if isinstance(hashes.get(path), str):
+            proof_hashes.add(hashes[path])
         proof = Path(path).expanduser().absolute()
         if (proof.is_relative_to(folder / "evidence")
                 and proof.suffix in {".png", ".jpg", ".txt", ".json", ".webm"}
-                and not proof_gap(path, result.get("sha256"))):
+                and not proof_gap(path, hashes)):
             yield proof.relative_to(Path.cwd()).as_posix()
 
 
@@ -431,16 +434,8 @@ def handoff(folder, phase, base=None):
         declared.update(config["inputs"])
         deleted.update(config.get("deleted", []))
         scenarios[name] = {s["id"]: s for s in config["scenarios"]}
-        latest = {}
         for result in records(content, "Results"):
-            declared.update(retained_proof(folder, result))
-            latest[result["id"]] = result
-        for key, result in latest.items():
-            proofs = set(result["evidence"])
-            for surface in scenarios[name][key]["surfaces"]:
-                proofs.add(result["review"][surface]["capture"])
-            for path in proofs:
-                proof_hashes.add(result["sha256"][path])
+            declared.update(retained_proof(folder, result, proof_hashes))
     start = check_changes(base, declared, deleted)
     identity = hashlib.sha256(json.dumps([start, manifest.relative_to(Path.cwd()).as_posix()]).encode())
     for order in orders:

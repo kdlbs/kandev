@@ -59,7 +59,14 @@ class ReviewTest(HandoffFixture):
         self.verify(False)
         probe["proof"] = self.artifact("escape")
         probe["action"] = self.scenario["action"]
+        probe["expected"] = "no new task"
+        probe["observed"] = "API count unchanged"
+        self.verify()
+        probe["observed"] = self.case["observed"]
+        probe["expected"] = self.case["expected"]
         self.verify(False)
+        probe["input"] = "a draft with two attachments"
+        self.verify()
         probe["action"] = "press Escape"
         self.case["proof"] = dict(path=str(self.proof), sha256=hashlib.sha256(self.proof.read_bytes()).hexdigest())
         self.verify(False)
@@ -93,17 +100,17 @@ class ReviewTest(HandoffFixture):
         self.verify(False)
         self.layouts["phone/overlay"] = overlay
         for field, value in [("control_bottom", 565), ("clipped", True), ("obstructed", True),
-                             ("reachable", False), ("visual", {"verdict": "blocked"}),
+                             ("reachable", False), ("visual", {"verdict": "blocked", "reason": "not inspected"}),
                              ("simplicity", {"verdict": "fail", "reason": "buried"})]:
             previous = overlay[field]
             overlay[field] = value
             self.verify(False)
             overlay[field] = previous
         self.verify()
-        self.case["findings"] = [{"issue": "covered Cancel", "verdict": "blocked"}]
+        self.case["findings"] = [dict(issue="covered Cancel", verdict="blocked", correction="moved footer",
+                                      recheck="tapped Cancel above keyboard", proof=self.artifact("recheck"))]
         self.verify(False)
-        self.case["findings"][0].update(verdict="pass", correction="moved footer",
-                                        recheck="tapped Cancel above keyboard", proof=self.artifact("recheck"))
+        self.case["findings"][0]["verdict"] = "pass"
         self.verify()
 
 

@@ -80,7 +80,7 @@ class HandoffTest(HandoffFixture):
                       sha256={path: hashlib.sha256(first.read_bytes()).hexdigest()})
         retry.update(attempt=2, resolution="fixed dismissal")
         self.order.write_text(text.replace(original, json.dumps([failed, retry])))
-        self.handoff()
+        self.assertIn(failed["sha256"][path], self.handoff()["implementation_hashes"])
         first.with_name("unrelated.txt").write_text("unrelated")
         self.assertIn("unrelated.txt", str(self.handoff(ok=False)))
 

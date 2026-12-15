@@ -14,7 +14,8 @@ Record the first command's identity before checking the candidate. A changed
 identity needs fresh review. For every returned order and scenario, include
 the exact surface keys in layouts. Use an empty object for nonvisual work.
 Run a separate adversarial probe and name the changed action, input or
-observation. Use a distinct reviewer artifact for each proof and capture,
+observation. Use optional `input` text on both the scenario and probe when
+varying the data. Use a distinct reviewer artifact for each proof and capture,
 with its actual SHA-256. Use distinct visible synthetic data for each
 state so the captures can be distinguished.
 Do not recycle implementation output. Open the artifacts. The script checks

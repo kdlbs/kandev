@@ -142,6 +142,36 @@ Sequential.
     "verdict": "pass",
     "revision": "4ae54a319c1e-dirty",
     "resolution": "Included referenced prior attempts and executable permissions. Reran the package tests."
+  },
+  {
+    "id": "planning",
+    "attempt": 3,
+    "observed": "The plan command accepted future inputs and blocked missing or invalid package records. Discussion alone has no planning trigger.",
+    "evidence": [
+      "docs/plans/verification-handoffs/evidence/01-package-checks-3.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-handoffs/evidence/01-package-checks-3.txt": "a827962b34827207babb178bc106d2274abdb65a8cdc3fa0d3f9d760b14172a0"
+    },
+    "digest": "50219847be876bb5412ae96ab77f85ae8ebfe8bb0f04f7932ce82b15359982eb",
+    "verdict": "pass",
+    "revision": "bac7a126935c-dirty",
+    "resolution": "Isolated fixture subprocesses, resolved the temporary root and retained all recorded implementation hashes."
+  },
+  {
+    "id": "implementation",
+    "attempt": 3,
+    "observed": "Incomplete work, undeclared helper changes, partial staging and stale evidence blocked. The declared rename and deletion passed.",
+    "evidence": [
+      "docs/plans/verification-handoffs/evidence/01-package-checks-3.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-handoffs/evidence/01-package-checks-3.txt": "a827962b34827207babb178bc106d2274abdb65a8cdc3fa0d3f9d760b14172a0"
+    },
+    "digest": "50219847be876bb5412ae96ab77f85ae8ebfe8bb0f04f7932ce82b15359982eb",
+    "verdict": "pass",
+    "revision": "bac7a126935c-dirty",
+    "resolution": "Isolated fixture subprocesses, resolved the temporary root and retained all recorded implementation hashes."
   }
 ]
 ```

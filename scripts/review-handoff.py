@@ -57,13 +57,14 @@ def layout(record, used, label):
 def observation(record, used, label):
     passing(record, label)
     plan.require_text(record, "action expected observed")
+    if "input" in record:
+        plan.require_text(record, "input")
     artifact(record["proof"], used, label)
 
 
 def scenario(record, expected, used, label):
     fields = {"action", "expected", "observed", "verdict", "proof", "layouts"}
-    if "findings" in record:
-        fields.add("findings")
+    fields.update({"findings", "input"}.intersection(record))
     exact(record, fields, label)
     observation(record, used, label)
     exact(record["layouts"], expected["surfaces"], f"{label} layouts")
@@ -98,14 +99,18 @@ def validate(implementation, report):
             scenario(cases[key], expected, used, f"{order}/{key}")
 
     probe = report["probe"]
-    exact(probe, ("order", "scenario", "action", "expected", "observed", "verdict", "proof"), "probe")
+    fields = {"order", "scenario", "action", "expected", "observed", "verdict", "proof"}
+    if "input" in probe:
+        fields.add("input")
+    exact(probe, fields, "probe")
     observation(probe, used, "probe")
     plan.require_text(probe, "order scenario")
     order, key = probe["order"], probe["scenario"]
     if key not in contracts.get(order, {}):
         raise ValueError(f"probe: unknown scenario {order}/{key}")
-    actions = [contracts[order][key]["action"], report["orders"][order][key]["action"]]
-    if probe["action"].strip().casefold() in {a.strip().casefold() for a in actions}:
+    primary = report["orders"][order][key]
+    if all(probe.get(k, "").strip().casefold() == primary.get(k, "").strip().casefold()
+           for k in ("input", "action", "observed")):
         raise ValueError("probe: describe a different interaction, input or observation")
 
 
