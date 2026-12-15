@@ -16,7 +16,9 @@ export const LOADING_PROFILES: ProfileSources = {
   agent: { status: "loading" },
 };
 
-type AgentLike = { name: string; profiles: ProfileLike[] };
+/** listAgents returns profiles normalized to camelCase fields. */
+type AgentProfileLike = { id: string; name: string; envVars?: ProfileEnvVar[] };
+type AgentLike = { name: string; profiles: AgentProfileLike[] };
 
 export function findExecutorProfileSource(
   result: PromiseSettledResult<ProfileLike[]>,
@@ -48,7 +50,7 @@ export function findAgentProfileSource(
       status: "ready",
       id: profile.id,
       name: profile.name,
-      envVars: profile.env_vars ?? [],
+      envVars: profile.envVars ?? [],
       href: `/settings/agents/${encodeURIComponent(agent.name)}/profiles/${encodeURIComponent(profile.id)}`,
     };
   }

@@ -3651,7 +3651,6 @@
   "envPanelImpactBindingNoCount": "S'applique à chaque tâche qui utilise {{repository}} à son prochain lancement ou à la prochaine réinitialisation de son environnement, pour chaque utilisateur qui la lance.",
   "envPanelImpactWorkspaceSecret": "Stocké pour cet espace de travail. Un secret n'atteint une tâche que par une liaison de dépôt. Les profils partagés ne peuvent pas l'utiliser.",
   "envPanelImpactGlobalSecret": "Disponible dans tous les espaces de travail. Un secret n'atteint une tâche que par une liaison de dépôt ou un profil.",
-  "envPanelImpactProfile": "L'environnement du profil s'applique à chaque tâche lancée avec ce profil.",
   "envPanelEnvFilesNote": "Kandev ne charge pas les fichiers env dans l'environnement du processus. Les outils de l'espace de travail les lisent eux-mêmes.",
   "envPanelImpactWorktreeFile": "Les modifications ne changent que la copie de cette tâche. Réinitialiser l'environnement les supprime.",
   "envPanelImpactSharedFile": "Ce fichier est un lien vers {{target}}. Les modifications changent ce fichier et chaque emplacement qui y est lié.",
@@ -3794,5 +3793,8 @@
   "envPanelSectionStores": "Coffres de secrets",
   "envPanelShowAll": "Tout afficher",
   "envPanelStoresInfo": "Un secret stocké n'atteint le processus que par une liaison de dépôt ou un profil.",
-  "envPanelFreshEnvironment": "Le prochain message démarre un nouvel environnement avec les valeurs actuelles."
+  "envPanelFreshEnvironment": "Le prochain message démarre un nouvel environnement avec les valeurs actuelles.",
+  "envPanelGroupRepository": "Dépôt",
+  "envPanelImpactExecutorProfile": "Défini dans le profil d'exécuteur {{name}}. Chaque tâche exécutée avec ce profil d'exécuteur reçoit ces valeurs à son prochain lancement ou à la prochaine réinitialisation de l'environnement. Modifiez-les dans les Paramètres.",
+  "envPanelImpactAgentProfile": "Défini dans le profil d'agent {{name}}. Chaque tâche qui utilise ce profil d'agent reçoit ces valeurs à son prochain lancement ou à la prochaine réinitialisation de l'environnement. Modifiez-les dans les Paramètres."
 }

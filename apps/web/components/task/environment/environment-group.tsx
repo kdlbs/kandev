@@ -121,6 +121,8 @@ type GroupCount = { matched: number; total: number };
 type EnvironmentGroupProps = {
   id: string;
   title: string;
+  /** Source kind shown dimmed before the title, such as "Executor profile". */
+  kind?: string;
   /** Dimmed text before the title, such as a file's repository. */
   prefix?: string;
   icon: ReactNode;
@@ -154,6 +156,7 @@ function CountLabel({ count }: { count: GroupCount }) {
 export function EnvironmentGroup({
   id,
   title,
+  kind,
   prefix,
   icon,
   rank,
@@ -171,7 +174,8 @@ export function EnvironmentGroup({
   const [open, setOpen] = useState(defaultOpen);
   const expanded = open || filter !== null;
   const Chevron = expanded ? IconChevronDown : IconChevronRight;
-  const fullTitle = `${prefix ?? ""}${title}`;
+  const name = `${prefix ?? ""}${title}`;
+  const fullTitle = kind ? `${kind} ${name}` : name;
   return (
     <Collapsible open={expanded} onOpenChange={setOpen} asChild>
       <div className="pt-1 first-of-type:pt-0" data-testid={`env-group-${id}`} {...SECTION_ITEM}>
@@ -199,6 +203,7 @@ export function EnvironmentGroup({
               )}
               title={fullTitle}
             >
+              {kind && <span className="mr-1.5 font-normal text-muted-foreground">{kind}</span>}
               {prefix && <span className="text-muted-foreground">{prefix}</span>}
               {title}
             </span>

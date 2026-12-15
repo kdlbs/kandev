@@ -10,11 +10,10 @@ owners:
 
 ## Overview
 
-Users configure a task's environment in several places: Workspace secrets,
-repository environment bindings, executor and agent profile environment, and
-env files inside the repository. Today these live on separate Settings pages or
-only on disk, so a user working in a task cannot see which values apply, where
-each value comes from, or what a change will affect.
+A task's environment comes from Workspace secrets, repository bindings,
+executor and agent profiles, and repository env files. These live on separate
+Settings pages or only on disk, so a user in a task cannot see which values
+apply, where each comes from, or what a change affects.
 
 The task environment manager is a task panel, opened from the task chat
 window, that lists every environment source for the current task, labels its
@@ -39,9 +38,8 @@ deletion references, and environment resolution.
 - **Launch record:** A per-session fingerprint of the user-manageable
   environment that the session's latest successful launch received. It holds
   key names and one-way digests, never values.
-- **Reset-needed key:** A key whose current user-manageable definition differs
-  from the session's launch record, so the running session does not have it
-  until the environment is reset.
+- **Reset-needed key:** A key whose current definition differs from the
+  session's launch record; the session lacks it until a reset.
 - **Git status:** Whether Git tracks an env file, ignores it, or neither.
 - **Editable source:** Workspace secrets, repository bindings, and env files.
 - **Context source:** Global secrets, executor profile environment, and agent
@@ -50,9 +48,8 @@ deletion references, and environment resolution.
 - **Worktree env file:** An env file that is a regular file inside the task
   workspace.
 - **Shared env file:** An env file in the task workspace whose path, through a
-  symbolic link to the file or to a parent directory, resolves to a regular
-  file outside the task workspace, such as a file in the repository's main
-  checkout created by a `:symlink` Copy files entry.
+  symbolic link to it or a parent directory, resolves to a regular file outside
+  the task workspace, such as one linked by a `:symlink` Copy files entry.
 - **External env file:** An env file that is a symbolic link that does not
   resolve to a regular file.
 - **Tracked env file:** An env file that Git tracks, such as `.env.example`.
@@ -139,6 +136,11 @@ so that a fix for my task does not break other tasks or colleagues.
     it, such as the main checkout and other task workspaces.
   - Tracked env file: the change appears in Changes and can be committed and
     pushed.
+  - Executor or agent profile: names the profile and its kind; every task
+    using it gets the values at its next launch or environment reset.
+
+  **Launch environment** group headers shall show the source kind before the
+  source name.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-002.2:** Before saving a changed value or
   name, or deleting a Workspace secret, the panel shall show the number and
   names of visible repository bindings that reference it, using the existing
@@ -203,7 +205,7 @@ will apply.
   environment**, which opens the existing reset confirmation. The notice shall
   state that reset tears down the task's container, sandbox, or worktree, that
   uncommitted and unpushed changes are lost, and that worktree env file edits
-  are lost.
+  are lost. The action sits at the notice's lower right, after the text.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.3:** The notice and row marks shall
   clear when a later launch records the current definitions, such as after a
   reset, or when the user reverts the change. Dismissing the notice shall hide
@@ -232,6 +234,9 @@ will apply.
   to a secret whose value did not change shall mark only the key's row.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.7:** A removed key has no row in its
   source group. The notice shall list it with the other reset-needed keys.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.9:** Reset shall stop the task's idle
+  agent first, and fail without teardown if it cannot. The session's next
+  message shall start a new environment with the current values.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-005: Detect, edit, and promote env files
 

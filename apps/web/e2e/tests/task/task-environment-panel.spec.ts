@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { openTaskSession } from "../../helpers/session";
 import {
+  captureAgentProfileEnv,
   captureExecutorProfileEnv,
   chooseBindingSecret,
   cleanupEnvironmentTask,
@@ -39,6 +40,14 @@ test.describe("Task Environment panel", () => {
       // Sections and groups render strongest source first.
       await expectSourceOrder(panel, seedData.repositoryId);
       await expectVisualHierarchy(panel);
+      // Each group names its source kind, so similar profile names stay distinct.
+      await expect(
+        panel.getByTestId(`env-group-repository-${seedData.repositoryId}`),
+      ).toContainText("Repository");
+      await expect(panel.getByTestId("env-group-executor-profile")).toContainText(
+        "Executor profile",
+      );
+      await expect(panel.getByTestId("env-group-agent-profile")).toContainText("Agent profile");
       await expect(panel.getByTestId(`env-workspace-secret-${fixture.secretId}`)).toContainText(
         "••••••",
       );
@@ -104,6 +113,12 @@ test.describe("Task Environment panel", () => {
       await expect(testPage.getByTestId("env-fresh-environment")).toBeVisible();
       await expect(testPage.getByTestId("env-apply-notice")).toHaveCount(0);
       await expect(testPage.getByTestId("env-apply-reset")).toHaveCount(0);
+
+      // The next message launches a new environment with the current values.
+      await session.clickSessionChatTab();
+      await session.sendMessage("/e2e:simple-message");
+      await session.expectChatResponseVisible("simple mock response", 1, { timeout: 60_000 });
+      await expect(testPage.getByTestId("env-fresh-environment")).toHaveCount(0);
     } finally {
       await cleanupEnvironmentTask(apiClient, seedData, fixture, [promotedName]);
     }
@@ -120,6 +135,7 @@ test.describe("Task Environment panel", () => {
       apiClient,
       seedData.worktreeExecutorProfileId,
     );
+    const agentEnv = await captureAgentProfileEnv(apiClient, seedData.agentProfileId);
     try {
       fixture = await seedEnvironmentTask(apiClient, seedData, "Env panel live", {
         bindKey: "E2E_LIVE_TOKEN",
@@ -143,7 +159,13 @@ test.describe("Task Environment panel", () => {
       const flag = panel.getByTestId("env-executor_profile-E2E_LIVE_FLAG");
       await expect(flag).toBeVisible();
       await expect(flag).toHaveAttribute("data-pending", "");
+
+      await agentEnv.add("E2E_AGENT_FLAG", "on");
+      const agentFlag = panel.getByTestId("env-agent_profile-E2E_AGENT_FLAG");
+      await expect(agentFlag).toBeVisible();
+      await expect(agentFlag).toHaveAttribute("data-pending", "");
     } finally {
+      await agentEnv.restore();
       await executorEnv.restore();
       await cleanupEnvironmentTask(apiClient, seedData, fixture);
     }

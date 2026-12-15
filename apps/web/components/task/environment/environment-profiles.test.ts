@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
+import type { Agent } from "@/lib/types/http-agents";
 import { findAgentProfileSource, findExecutorProfileSource } from "./environment-profiles";
 
 describe("profile sources", () => {
@@ -32,7 +34,7 @@ describe("profile sources", () => {
     const source = findAgentProfileSource(
       {
         status: "fulfilled",
-        value: [{ name: "claude-code", profiles: [{ id: "ap-1", name: "Default", env_vars: [] }] }],
+        value: [{ name: "claude-code", profiles: [{ id: "ap-1", name: "Default", envVars: [] }] }],
       },
       "ap-1",
     );
@@ -43,5 +45,16 @@ describe("profile sources", () => {
       envVars: [],
       href: "/settings/agents/claude-code/profiles/ap-1",
     });
+  });
+
+  it("reads agent profile env vars from the normalized settings response", () => {
+    const agent = normalizeAgentProfiles({
+      id: "agent-1",
+      name: "claude-acp",
+      supports_mcp: true,
+      profiles: [{ id: "ap-2", name: "Default", env_vars: [{ key: "AGENT_FLAG", value: "1" }] }],
+    } as unknown as Agent);
+    const source = findAgentProfileSource({ status: "fulfilled", value: [agent] }, "ap-2");
+    expect(source).toMatchObject({ status: "ready", envVars: [{ key: "AGENT_FLAG", value: "1" }] });
   });
 });

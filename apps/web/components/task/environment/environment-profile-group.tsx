@@ -19,15 +19,20 @@ import { useEnvironmentView } from "./environment-view-context";
 
 type ProfileKind = "executor_profile" | "agent_profile";
 
-const GROUP_COPY: Record<ProfileKind, { title: string; none: string; rank: 1 | 2 }> = {
+const GROUP_COPY: Record<
+  ProfileKind,
+  { title: string; none: string; impact: string; rank: 1 | 2 }
+> = {
   executor_profile: {
     title: "task:envPanelGroupExecutorProfile",
     none: "task:envPanelNoExecutorProfile",
+    impact: "task:envPanelImpactExecutorProfile",
     rank: 1,
   },
   agent_profile: {
     title: "task:envPanelGroupAgentProfile",
     none: "task:envPanelNoAgentProfile",
+    impact: "task:envPanelImpactAgentProfile",
     rank: 2,
   },
 };
@@ -127,6 +132,7 @@ export function ProfileGroup({
     <EnvironmentGroup
       id={kind.replace("_", "-")}
       title={ready ? source.name : kindLabel}
+      kind={ready ? kindLabel : undefined}
       icon={
         <span role="img" aria-label={kindLabel} title={kindLabel}>
           <Icon aria-hidden />
@@ -135,10 +141,9 @@ export function ProfileGroup({
       rank={copy.rank}
       count={{ matched: visible.rows.length, total: visible.total }}
       pendingCount={rows.filter((row) => pendingKeys.has(row.key)).length}
-      info={t("task:envPanelImpactProfile")}
+      info={ready ? t(copy.impact, { name: source.name }) : undefined}
       states={<ReadOnlyHint description={t("task:envPanelProfileReadOnly")} />}
       actions={ready && <SettingsLink href={source.href} name={source.name} />}
-      defaultOpen={kind === "executor_profile"}
     >
       {visible.rows.length > 0 ? (
         <ProfileRows kind={kind} rows={visible.rows} pendingKeys={pendingKeys} />

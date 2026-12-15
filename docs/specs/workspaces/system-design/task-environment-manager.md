@@ -284,6 +284,18 @@ the task (`DeleteTaskLaunchEnvironments`): no session runs in the old
 environment, and the next launch records the current definitions. A failed
 reset keeps them. The panel reloads after its own reset.
 
+`ResetTaskEnvironment` refuses while a session is starting or processing a
+turn. An idle session can still own a live agent execution in the
+environment, so reset stops every execution of the task before teardown,
+through the same stop targets that archive and delete use
+(`refreshTaskRuntimeStopTargets`, then a synchronous forced stop). A stop that
+cannot be confirmed fails the reset before any resource is destroyed
+(AC-004.9). After the row is deleted, reset clears `task_environment_id` and
+`workspace_path` on every session that referenced it
+(`DetachTaskSessionsFromEnvironment`), so the session's next launch creates a
+new environment instead of resolving the deleted one. Prompt authorization
+treats a session whose environment row is gone as unbound.
+
 `recorded: false` means the session has no record. The handler reads the
 session and task through the caller-scoped task service, as the conflict
 check does. Only key names, which the panel already shows, cross this
@@ -297,7 +309,7 @@ boundary.
 | --- | --- | --- | --- | --- |
 | Launch environment | Repository bindings | 1 | Task repositories from the store; `secret_bindings` from repository data; `repository.updated` events | Yes |
 | Launch environment | Executor profile | 1 | Session executor profile `env_vars` from the settings store; `executor.profile.updated` and `executor.profile.deleted` events | No |
-| Launch environment | Agent profile | 2 | Session agent profile `env_vars`; `agent.profile.updated` and `agent.profile.deleted` events | No |
+| Launch environment | Agent profile | 2 | Session agent profile env vars (`envVars` after `listAgents` normalizes the settings response); `agent.profile.updated` and `agent.profile.deleted` events | No |
 | Workspace files | Env files | none | `workspace.env_files.list` | `worktree` and `shared` |
 | Secret stores | Workspace secrets | none | `listSecrets({ scope: "workspace", workspace_id })`; `secret.changed` events | Yes, per existing authorization |
 | Secret stores | Global secrets | none | `listSecrets()`; `secret.changed` events for the user's own secrets | No |
@@ -352,6 +364,8 @@ all of them renders as a missing reference.
 | Worktree env file | None; mentions reset loss. |
 | Shared env file | `link_target`. |
 | Tracked env file | Adds the commit warning to the kind statement. |
+| Executor profile | Profile name. |
+| Agent profile | Profile name. |
 
 Confirmation is required for Shared secrets and shared env files
 (AC-002.3). Binding drafts call the conflict check before save (AC-002.4).
@@ -397,7 +411,8 @@ in the notice.
 
 **Reset environment** opens `TaskResetEnvConfirmDialog` through
 `useTaskEnvironment`; the notice text adds the env file loss warning before
-the dialog opens.
+the dialog opens. The button sits right-aligned in its own row under the
+notice text; the dismiss control stays at the top right.
 
 ### Promotion
 
@@ -451,7 +466,9 @@ Frontend orchestration in `promote-env-entry.ts`:
   (`pl-9` on desktop). Row keys use `font-normal text-foreground/80`; values
   stay muted. An env file group renders `<repository>/` in
   `text-muted-foreground` and the path in `text-foreground`.
-- Group header, one line: chevron, source icon, name, count, state icons
+- Group header, one line: chevron, source icon, a dimmed kind label for
+  **Launch environment** groups (Repository, Executor profile, Agent profile),
+  name, count, state icons
   (reset-needed count, lock for read-only, Git warning for env files), info
   control with the impact statement, and actions (add, Settings link for
   read-only groups). The header is the collapse target. Groups are separated

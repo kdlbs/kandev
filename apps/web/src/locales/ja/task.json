@@ -3511,7 +3511,6 @@
   "envPanelImpactBindingNoCount": "{{repository}} を使うすべてのタスクに、次回の起動または環境リセット時に適用されます。起動するすべてのユーザーが対象です。",
   "envPanelImpactWorkspaceSecret": "このワークスペースに保存されます。シークレットはリポジトリのバインディングを通じてのみタスクに渡されます。共有プロファイルでは使用できません。",
   "envPanelImpactGlobalSecret": "すべてのワークスペースで利用できます。シークレットはリポジトリのバインディングまたはプロファイルを通じてのみタスクに渡されます。",
-  "envPanelImpactProfile": "プロファイルの環境は、このプロファイルで起動するすべてのタスクに適用されます。",
   "envPanelEnvFilesNote": "Kandev は env ファイルをプロセス環境に読み込みません。ワークスペース内のツールが自分で読み込みます。",
   "envPanelImpactWorktreeFile": "編集はこのタスクのワークスペースのコピーだけを変更します。環境をリセットすると削除されます。",
   "envPanelImpactSharedFile": "このファイルは {{target}} へのリンクです。編集するとそのファイルと、それにリンクしているすべての場所が変更されます。",
@@ -3648,5 +3647,8 @@
   "envPanelSectionStores": "シークレットストア",
   "envPanelShowAll": "すべて表示",
   "envPanelStoresInfo": "保存されたシークレットは、リポジトリのバインディングまたはプロファイルを通じてのみプロセスに渡ります。",
-  "envPanelFreshEnvironment": "次のメッセージで、現在の値を使った新しい環境が開始されます。"
+  "envPanelFreshEnvironment": "次のメッセージで、現在の値を使った新しい環境が開始されます。",
+  "envPanelGroupRepository": "リポジトリ",
+  "envPanelImpactExecutorProfile": "エグゼキュータープロファイル {{name}} で設定されています。このエグゼキュータープロファイルで実行するすべてのタスクは、次回の起動または環境のリセット時にこれらの値を受け取ります。設定で編集できます。",
+  "envPanelImpactAgentProfile": "エージェントプロファイル {{name}} で設定されています。このエージェントプロファイルを使うすべてのタスクは、次回の起動または環境のリセット時にこれらの値を受け取ります。設定で編集できます。"
 }

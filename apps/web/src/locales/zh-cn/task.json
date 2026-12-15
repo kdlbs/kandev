@@ -3511,7 +3511,6 @@
   "envPanelImpactBindingNoCount": "在下次启动或重置环境时，应用于所有使用 {{repository}} 的任务，对每个启动它的用户都生效。",
   "envPanelImpactWorkspaceSecret": "保存在此工作区中。密钥只能通过仓库绑定传递给任务。共享配置无法使用它。",
   "envPanelImpactGlobalSecret": "在所有工作区中可用。密钥只能通过仓库绑定或配置传递给任务。",
-  "envPanelImpactProfile": "配置中的环境适用于使用此配置启动的所有任务。",
   "envPanelEnvFilesNote": "Kandev 不会将 env 文件加载到进程环境中。工作区中的工具会自行读取它们。",
   "envPanelImpactWorktreeFile": "编辑只会更改此任务的工作区副本。重置环境会删除这些编辑。",
   "envPanelImpactSharedFile": "此文件链接到 {{target}}。编辑会更改该文件以及所有链接到它的位置。",
@@ -3648,5 +3647,8 @@
   "envPanelSectionStores": "密钥库",
   "envPanelShowAll": "全部显示",
   "envPanelStoresInfo": "存储的密钥只能通过仓库绑定或配置传递给进程。",
-  "envPanelFreshEnvironment": "下一条消息将使用当前值启动新环境。"
+  "envPanelFreshEnvironment": "下一条消息将使用当前值启动新环境。",
+  "envPanelGroupRepository": "仓库",
+  "envPanelImpactExecutorProfile": "在执行器配置 {{name}} 中设置。使用此执行器配置运行的每个任务会在下次启动或环境重置时获得这些值。请在设置中编辑。",
+  "envPanelImpactAgentProfile": "在智能体配置 {{name}} 中设置。使用此智能体配置的每个任务会在下次启动或环境重置时获得这些值。请在设置中编辑。"
 }

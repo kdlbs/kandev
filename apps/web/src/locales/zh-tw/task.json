@@ -3511,7 +3511,6 @@
   "envPanelImpactBindingNoCount": "在下次啟動或重置環境時，應用於所有使用 {{repository}} 的任務，對每個啟動它的使用者都生效。",
   "envPanelImpactWorkspaceSecret": "儲存在此工作區中。金鑰只能通過儲存庫繫結傳遞給任務。共享設定無法使用它。",
   "envPanelImpactGlobalSecret": "在所有工作區中可用。金鑰只能通過儲存庫繫結或設定傳遞給任務。",
-  "envPanelImpactProfile": "設定中的環境適用於使用此設定啟動的所有任務。",
   "envPanelEnvFilesNote": "Kandev 不會將 env 檔案載入到處理程序環境中。工作區中的工具會自行讀取它們。",
   "envPanelImpactWorktreeFile": "編輯只會更改此任務的工作區副本。重置環境會刪除這些編輯。",
   "envPanelImpactSharedFile": "此檔案連結到 {{target}}。編輯會更改該檔案以及所有連結到它的位置。",
@@ -3648,5 +3647,8 @@
   "envPanelSectionStores": "金鑰庫",
   "envPanelShowAll": "全部顯示",
   "envPanelStoresInfo": "儲存的金鑰只能通過儲存庫繫結或設定傳遞給處理程序。",
-  "envPanelFreshEnvironment": "下一條訊息將使用目前值啟動新環境。"
+  "envPanelFreshEnvironment": "下一條訊息將使用目前值啟動新環境。",
+  "envPanelGroupRepository": "儲存庫",
+  "envPanelImpactExecutorProfile": "在執行器設定檔 {{name}} 中設定。使用此執行器設定檔執行的每個任務會在下次啟動或環境重置時獲得這些值。請在設定中編輯。",
+  "envPanelImpactAgentProfile": "在代理程式設定檔 {{name}} 中設定。使用此代理程式設定檔的每個任務會在下次啟動或環境重置時獲得這些值。請在設定中編輯。"
 }

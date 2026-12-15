@@ -2,6 +2,7 @@
 status: implemented
 created: 2026-12-15
 requirements:
+  - REQ-WORKSPACES-TASK-ENV-MANAGER-002
   - REQ-WORKSPACES-TASK-ENV-MANAGER-003
   - REQ-WORKSPACES-TASK-ENV-MANAGER-004
   - REQ-WORKSPACES-TASK-ENV-MANAGER-007
@@ -31,6 +32,12 @@ from hands-on testing on a secondary instance on 2026-12-15. Four changes:
    keys the strongest. Sections become bands, groups are spaced instead of
    divided, and rows recede (AC-007.6).
 
+A second test round added [Task 05](task-05-labels-and-reset-relaunch.md):
+agent profile variables were missing (wrong field name), profile groups were
+told apart only by icon, and reset left the idle agent running in the deleted
+environment, so the next message failed. Reset now stops the agent and
+detaches the session; groups name their kind (AC-002.1, AC-004.9).
+
 Renaming a stored secret does not mark its key; that is the existing contract
 (AC-004.6), confirmed with the user.
 
@@ -53,6 +60,7 @@ Renaming a stored secret does not mark its key; that is the existing contract
 | 1 | [Task 03: Live refresh](task-03-live-refresh.md) | none |
 | 1 | [Task 04: Visual hierarchy](task-04-visual-hierarchy.md) | none |
 | 2 | [Task 02: No-environment state](task-02-no-environment-state.md) | 01 |
+| 3 | [Task 05: Kind labels, profile env, reset relaunch](task-05-labels-and-reset-relaunch.md) | 02 |
 
 Waves mark parallel-safe candidates only; they do not authorize subagents.
 Tasks 01 and 02 both change the pending response, so 02 follows 01.
@@ -105,6 +113,25 @@ unchanged Global secret.
 |== Launch environment                                    (i) ==|
 | v [1] E2E Repo             1                      (i)  [+]   |  no marks
 |        SHARED_TOKEN   ~ demo-shared-token                    |
++--------------------------------------------------------------+
+```
+
+### UI-03: Kind labels and notice action
+
+Entry: task page, Environment panel, an agent profile variable added after
+launch. Kind labels are dimmed (`text-muted-foreground`, normal weight).
+
+```text
++--------------------------------------------------------------+
+| (!) This session runs without 1 change: E2E_AGENT_FLAG.  [x] |
+|     Reset tears down the worktree; uncommitted changes and   |
+|     worktree env file edits are lost.                        |
+|                                       [Reset environment]    |  lower right
+|== Launch environment                                    (i) ==|
+| v [1] Repository E2E Repo          1              (i)  [+]   |
+| v [2] Executor profile Worktree    0              (i)  [S]   |
+| v [3] Agent profile mock-fast      1  (!)1        (i)  [S]   |
+|::      E2E_AGENT_FLAG   on   (!)                           ::|
 +--------------------------------------------------------------+
 ```
 

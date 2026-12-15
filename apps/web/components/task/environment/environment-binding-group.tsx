@@ -91,6 +91,7 @@ function RepositoryBindings({
     <EnvironmentGroup
       id={`repository-${group.repositoryId}`}
       title={group.repositoryName}
+      kind={t("task:envPanelGroupRepository")}
       icon={<IconGitBranch aria-hidden />}
       rank={1}
       count={{ matched: visible.rows.length, total: visible.total }}

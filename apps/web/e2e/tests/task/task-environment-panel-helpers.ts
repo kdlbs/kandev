@@ -192,8 +192,23 @@ export async function expectGitWarning(page: Page, panel: Locator) {
   await page.mouse.move(0, 0);
 }
 
+/** Reset environment sits at the notice's lower right, below the notice text. */
+async function expectResetAtLowerRight(page: Page) {
+  const notice = page.getByTestId("env-apply-notice");
+  const [noticeBox, textBox, resetBox] = await Promise.all([
+    notice.boundingBox(),
+    notice.locator("p").last().boundingBox(),
+    page.getByTestId("env-apply-reset").boundingBox(),
+  ]);
+  expect(noticeBox && textBox && resetBox).toBeTruthy();
+  expect(resetBox!.y).toBeGreaterThanOrEqual(textBox!.y + textBox!.height);
+  const rightGap = noticeBox!.x + noticeBox!.width - (resetBox!.x + resetBox!.width);
+  expect(rightGap).toBeLessThan(16);
+}
+
 /** Confirms Reset environment from the apply notice. */
 export async function resetFromNotice(page: Page) {
+  await expectResetAtLowerRight(page);
   await page.getByTestId("env-apply-reset").click();
   await page.getByText("I understand any uncommitted changes will be lost.").click();
   await page.getByTestId("reset-env-confirm").click();
@@ -210,6 +225,19 @@ export async function captureExecutorProfileEnv(apiClient: ApiClient, profileId:
     add: (key: string, value: string) =>
       apiClient.updateExecutorProfileEnvVars(executor.id, profileId, [...baseline, { key, value }]),
     restore: () => apiClient.updateExecutorProfileEnvVars(executor.id, profileId, baseline),
+  };
+}
+
+/** The agent profile's environment, restored by the returned function. */
+export async function captureAgentProfileEnv(apiClient: ApiClient, profileId: string) {
+  const profile = (await apiClient.getAgentProfile(profileId)) as {
+    env_vars?: Array<{ key: string; value?: string; secret_id?: string }>;
+  };
+  const baseline = profile.env_vars ?? [];
+  return {
+    add: (key: string, value: string) =>
+      apiClient.updateAgentProfile(profileId, { env_vars: [...baseline, { key, value }] }),
+    restore: () => apiClient.updateAgentProfile(profileId, { env_vars: baseline }),
   };
 }
 

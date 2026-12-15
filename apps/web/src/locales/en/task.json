@@ -3511,7 +3511,6 @@
   "envPanelImpactBindingNoCount": "Applies to every task using {{repository}} at its next launch or environment reset, for every user who launches it.",
   "envPanelImpactWorkspaceSecret": "Stored for this workspace. A secret reaches a task only through a repository binding. Shared profiles cannot use it.",
   "envPanelImpactGlobalSecret": "Available in every workspace. A secret reaches a task only through a repository binding or a profile.",
-  "envPanelImpactProfile": "Profile environment applies to every task launched with this profile.",
   "envPanelEnvFilesNote": "Kandev does not load env files into the process environment. Tools in the workspace read them.",
   "envPanelImpactWorktreeFile": "Edits change only this task's workspace copy. Reset Environment removes them.",
   "envPanelImpactSharedFile": "This file links to {{target}}. Edits change that file and every other place that links to it.",
@@ -3648,5 +3647,8 @@
   "envPanelSectionStores": "Secret stores",
   "envPanelShowAll": "Show all",
   "envPanelStoresInfo": "A stored secret reaches the process only through a repository binding or a profile.",
-  "envPanelFreshEnvironment": "The next message starts a new environment with the current values."
+  "envPanelFreshEnvironment": "The next message starts a new environment with the current values.",
+  "envPanelGroupRepository": "Repository",
+  "envPanelImpactExecutorProfile": "Set in the {{name}} executor profile. Every task that runs with this executor profile gets these values at its next launch or environment reset. Edit them in Settings.",
+  "envPanelImpactAgentProfile": "Set in the {{name}} agent profile. Every task that uses this agent profile gets these values at its next launch or environment reset. Edit them in Settings."
 }

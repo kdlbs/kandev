@@ -108,18 +108,25 @@ export function EnvironmentApplyNotice({
   };
   return (
     <div
-      className="mx-2 mt-2 mb-1 flex gap-2 rounded-md border border-warning/40 bg-warning/9 py-2 pr-1 pl-2.5 text-xs leading-relaxed"
+      className="mx-2 mt-2 mb-1 space-y-1.5 rounded-md border border-warning/40 bg-warning/9 py-2 pr-1 pl-2.5 text-xs leading-relaxed"
       role="status"
       data-testid="env-apply-notice"
     >
-      <IconHourglass className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
-      <div className="min-w-0 flex-1 space-y-1">
-        {mode.kind === "keys" ? (
-          <PendingKeyList keys={mode.keys} />
-        ) : (
-          <p className="font-semibold">{t("task:envPanelApplyNotice")}</p>
-        )}
-        <p className="text-muted-foreground">{t("task:envPanelApplyResetWarning")}</p>
+      <div className="flex gap-2">
+        <IconHourglass className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+        <div className="min-w-0 flex-1 space-y-1">
+          {mode.kind === "keys" ? (
+            <PendingKeyList keys={mode.keys} />
+          ) : (
+            <p className="font-semibold">{t("task:envPanelApplyNotice")}</p>
+          )}
+          <p className="text-muted-foreground">{t("task:envPanelApplyResetWarning")}</p>
+        </div>
+        <IconAction label={t("task:envPanelDismiss")} onClick={dismiss} testId="env-apply-dismiss">
+          <IconX aria-hidden />
+        </IconAction>
+      </div>
+      <div className="flex justify-end pr-1">
         <Button
           type="button"
           variant="outline"
@@ -132,9 +139,6 @@ export function EnvironmentApplyNotice({
           {t("task:envPanelResetEnvironment")}
         </Button>
       </div>
-      <IconAction label={t("task:envPanelDismiss")} onClick={dismiss} testId="env-apply-dismiss">
-        <IconX aria-hidden />
-      </IconAction>
       <TaskResetEnvConfirmDialog
         open={resetOpen}
         onOpenChange={setResetOpen}
