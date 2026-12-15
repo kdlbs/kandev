@@ -3518,5 +3518,6 @@
   "commentRunActionRecorded": "Agent action recorded",
   "commentRunTurnRecorded": "Agent reply recorded",
   "commentRunWaitingForWorkspace": "Waiting for workspace",
-  "commentRunView": "View run"
+  "commentRunView": "View run",
+  "humanApproval": "Human approval"
 }

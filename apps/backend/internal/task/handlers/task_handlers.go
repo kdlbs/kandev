@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
 	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/orchestrator"
@@ -56,12 +57,14 @@ type TaskHandlers struct {
 	agentProfileRecentUseRecorder agentProfileRecentUseRecorder
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
+	officeTaskPolicy              OfficeTaskPolicy
 	backgroundWorkEnabled         bool
 	externalAgents                ExternalAgentAgentLister
 	externalProjects              ExternalAgentProjectLister
 	externalSessions              *externalsessions.Service
 	externalManagement            *ExternalManagementResources
 	externalProfiles              *externalprofiles.Service
+	externalMCP                   *externalmcp.Service
 	logger                        *logger.Logger
 }
 
@@ -93,6 +96,18 @@ func (h *TaskHandlers) lockQuickChatCreation(identity string) func() {
 			delete(h.quickChatCreationLocks, identity)
 		}
 	}
+}
+
+// OfficeTaskPolicy supplies workspace defaults owned by the Office feature
+// without making the task package import Office.
+type OfficeTaskPolicy interface {
+	GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+}
+
+// SetOfficeTaskPolicy wires the Office governance reader used to snapshot
+// task-completion approval requirements at create time.
+func (h *TaskHandlers) SetOfficeTaskPolicy(policy OfficeTaskPolicy) {
+	h.officeTaskPolicy = policy
 }
 
 func (h *TaskHandlers) SetBackgroundWorkEnabled(enabled bool) {

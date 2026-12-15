@@ -578,6 +578,7 @@
   "workflowApprovalRequired": "승인 대기 중",
   "workflowAttentionStale": "마지막으로 알려진 상태입니다. GitHub가 최신 워크플로 결과를 제공하지 못했습니다.",
   "workflowAttentionWorkflows": "워크플로: {{names}}",
+  "workflowApprovalExplanation": "승인하면 이 워크플로를 실행할 수 있습니다.",
   "workflowAwaitingApproval": "유지 관리자 승인 대기 중",
   "workflowNeedsAttention": "워크플로 확인 필요",
   "workflowStatusUnavailable": "워크플로 상태를 사용할 수 없음",

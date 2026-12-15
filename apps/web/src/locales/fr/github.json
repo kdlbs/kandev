@@ -597,6 +597,7 @@
   "workflowApprovalRequired": "En attente d'approbation",
   "workflowAttentionStale": "Dernier statut connu. GitHub n'a pas pu fournir un résultat de flux de travail récent.",
   "workflowAttentionWorkflows": "Flux de travail : {{names}}",
+  "workflowApprovalExplanation": "L'approbation permet à ce flux de travail de s'exécuter.",
   "workflowAwaitingApproval": "En attente de l'approbation d'un mainteneur",
   "workflowNeedsAttention": "Le flux de travail nécessite votre attention",
   "workflowStatusUnavailable": "Statut du flux de travail indisponible",

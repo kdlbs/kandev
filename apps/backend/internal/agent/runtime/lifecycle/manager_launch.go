@@ -3397,14 +3397,20 @@ func (m *Manager) stopRegisteredLaunchRuntime(
 	if rt != nil && execInstance != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		retainedRuntime := retainsRuntimeOnLaunchRollback(execution)
-		if !execution.isResumedSession && execInstance.StopReason == "" {
+		if retainedRuntime {
+			// A reused container must not receive a destructive reason, even
+			// when an earlier attempt already assigned one. Rollback and empty
+			// reasons would make the executor treat it as fresh allocation
+			// cleanup.
+			if execution.RuntimeName == agentruntime.RuntimeDocker ||
+				execution.RuntimeName == agentruntime.RuntimeRemoteDocker {
+				execInstance.StopReason = StopReasonAgentBootstrapFailed
+			}
+		} else if !execution.isResumedSession && execInstance.StopReason == "" {
 			execInstance.StopReason = StopReasonLaunchRollback
 		}
-		// A reused remote-Docker workspace keeps the reason that means
-		// "preserve". Rollback and empty reasons would make the executor treat
-		// the retained container as fresh allocation cleanup.
-		if retainedRuntime && execution.RuntimeName == agentruntime.RuntimeRemoteDocker {
-			execInstance.StopReason = StopReasonAgentBootstrapFailed
+		if retainedRuntime {
+			m.cleanupAttemptCreatedLocalDockerHelper(cleanupCtx, rt, execInstance, execution)
 		}
 		err := m.stopWorkspaceRuntime(cleanupCtx, rt, execInstance, !retainedRuntime)
 		if err == nil && execution.RuntimeName == agentruntime.RuntimeKubernetes && !retainedRuntime {

@@ -1184,6 +1184,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	completionCtx := withWorkflowEffect(ctx, workflowEffectForCompletion(data, turnAtEventFire))
 	if turnAtEventFire != "" {
 		completionCtx = withConfigurationCommandResult(completionCtx, data.ConfigurationCommandResult)
+		completionCtx = withReplyDisposition(completionCtx, data.ReplyDisposition)
 	}
 	if turnAtEventFire != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, turnAtEventFire)

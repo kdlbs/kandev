@@ -299,16 +299,17 @@ func (h *MessageHandlers) injectMessageContext(
 	}
 	includeWorktreeAdoption, _ := h.resolveWorktreeAdoptionGuidance(ctx, req.TaskID, req.TaskSessionID)
 	return sysprompt.InjectKandevContextWithOptions(req.TaskID, req.TaskSessionID, content, sysprompt.KandevContextOptions{
-		BuiltinPackages:                req.builtinPackages,
-		RequiresCompletionSignal:       requiresSignal,
-		IncludeCoordinatorTaskControls: !configMode,
-		IncludeTaskTitleTool:           !configMode && titleOwner,
-		IncludeCanvasGuidance:          includeCanvasGuidance,
-		IncludeWorktreeAdoption:        includeWorktreeAdoption,
-		Autopilot:                      task.Autopilot,
-		IncludeUserQuestionTool:        !task.Autopilot && !sessionResp.Session.IsPassthrough,
-		IncludeParentQuestionTool:      task.Autopilot && task.ParentID != "",
-		IncludePostMessageTool:         h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
+		BuiltinPackages:                  req.builtinPackages,
+		RequiresCompletionSignal:         requiresSignal,
+		IncludeCoordinatorTaskControls:   !configMode,
+		IncludeTaskTitleTool:             !configMode && titleOwner,
+		IncludeCanvasGuidance:            includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !configMode,
+		IncludeWorktreeAdoption:          includeWorktreeAdoption,
+		Autopilot:                        task.Autopilot,
+		IncludeUserQuestionTool:          !task.Autopilot && !sessionResp.Session.IsPassthrough,
+		IncludeParentQuestionTool:        task.Autopilot && task.ParentID != "",
+		IncludePostMessageTool:           h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
 	}, referenceContext, trustedPromptContext, pullRequestTargetContext)
 }
 

@@ -30,6 +30,7 @@ import {
   getCompactPRStatusAccessibleLabels,
   getCompactStaleWorkflowPRs,
   getTaskPRIconCIState,
+  getTaskPRIconCorner,
   getTaskPRIconDisclosureProjection,
   isCompactCIAuthoritative,
 } from "./pr-task-workflow-projection";
@@ -271,7 +272,7 @@ export function isPRWaitingOnBranchProtection(pr: TaskPR): boolean {
 // awaiting-review, so an outstanding review still reads as sky.)
 function openMergeBlockerColor(pr: TaskPR): string | null {
   if (pr.state !== "open") return null;
-  if (pr.mergeable_state === "dirty") return RED_500;
+  if (hasPRMergeConflict(pr)) return RED_500;
   if (pr.mergeable_state === "behind") return YELLOW_500;
   return null;
 }
@@ -413,6 +414,8 @@ type TaskPRIconPresentation = {
   displayState: string | undefined;
   displayCount: number;
   ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
 };
 
@@ -477,6 +480,7 @@ function getTaskPRIconPresentation(
   prs: TaskPR[],
   prInfo?: TaskPRInfo,
   compactWorkflowApprovalAuthoritative = false,
+  compactCIAuthoritative = false,
 ): TaskPRIconPresentation {
   const hasFullData = prs.length > 0;
   const singlePR = prs.length === 1 ? prs[0] : null;
@@ -501,6 +505,11 @@ function getTaskPRIconPresentation(
       compactWorkflowApprovalAuthoritative,
     ),
     ciState: getTaskPRIconCIState(prs, prInfo, compactWorkflowApprovalAuthoritative),
+    ...getTaskPRIconCorner(
+      prs,
+      prInfo,
+      compactWorkflowApprovalAuthoritative || compactCIAuthoritative,
+    ),
     hasWorkflowApprovalRequired: hasTaskWorkflowApproval(
       prs,
       prInfo,
@@ -520,7 +529,12 @@ function getTaskPRIconViewModel(
     prInfo,
   );
   const compactCIAuthoritative = isCompactCIAuthoritative(prs, prInfo);
-  const presentation = getTaskPRIconPresentation(prs, prInfo, compactWorkflowApprovalAuthoritative);
+  const presentation = getTaskPRIconPresentation(
+    prs,
+    prInfo,
+    compactWorkflowApprovalAuthoritative,
+    compactCIAuthoritative,
+  );
   const staleWorkflowPRs =
     compactWorkflowApprovalAuthoritative && prInfo
       ? getCompactStaleWorkflowPRs(prInfo)
@@ -643,6 +657,8 @@ function PRTaskIconView({
     disclosurePRCount,
     hasMergeConflicts,
     ciState,
+    cornerHasProgress,
+    cornerHasFailure,
     ariaLabel,
   } = viewModel;
   const disclosureProps = createPRTaskIconDisclosureProps({
@@ -663,6 +679,8 @@ function PRTaskIconView({
     automation,
     hasMergeConflicts,
     ciState,
+    cornerHasProgress,
+    cornerHasFailure,
     hasWorkflowApprovalRequired,
     summaries: disclosureSummaries,
     staleWorkflowPRs,

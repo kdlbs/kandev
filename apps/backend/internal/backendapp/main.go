@@ -1957,7 +1957,7 @@ func constructOfficeServices(
 	// Build feature-package services and wire all inter-service dependencies.
 	services.OfficeSvcs = buildOfficeFeatureServices(
 		repos.Office, repos.Task, repos.AgentSettings, cfgLoader, cfgWriter, configBasePath,
-		agentRegistry, log, services, lifecycleMgr, cfg.Office.JWTSigningKey,
+		agentRegistry, log, services, lifecycleMgr, eventBus, cfg.Office.JWTSigningKey,
 	)
 	wireOfficeSvcsDependencies(services, repos, eventBus, orchestratorSvc, agentRegistry)
 
@@ -2053,7 +2053,7 @@ func newRunProcessorService(
 		CfgWriter:          cfgWriter,
 		WorkspaceCreator:   &taskWorkspaceCreatorAdapter{taskSvc: services.Task},
 		TaskWorkspace:      services.Task,
-		TaskCreator:        &taskCreatorAdapter{taskSvc: services.Task},
+		TaskCreator:        &taskCreatorAdapter{taskSvc: services.Task, policy: repos.Office},
 		TaskPRs:            &taskPRListerAdapter{gh: services.GitHub},
 		APIBaseURL:         fmt.Sprintf("http://localhost:%d/api/v1", apiPort),
 		TaskStarter:        newOfficeTaskStarter(orchestratorSvc),
@@ -2489,7 +2489,7 @@ func wireWorkflowEngineForOffice(
 	ceo := officeengineadapters.NewCEOAgentAdapter(repos.Office)
 	// Phase 8 delegation adapters: task creator + workflow switcher.
 	taskCreator := officeengineadapters.NewTaskCreatorAdapter(
-		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc})
+		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc, policy: repos.Office})
 	// AC-OFFICE-RUN-CAUSATION-001.24: a child task created by a workflow
 	// step's create_child_task action must carry its parent's causation
 	// lineage forward instead of silently rooting at depth 0.
@@ -2918,6 +2918,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		Attachments:          launch.Attachments,
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
+		TargetSessionID:      launch.TargetSessionID,
 	}
 }
 
@@ -3048,6 +3049,7 @@ func buildOfficeFeatureServices(
 	log *logger.Logger,
 	services *Services,
 	lifecycleMgr *lifecycle.Manager,
+	eventBus bus.EventBus,
 	jwtSigningKey string,
 ) *office.Services {
 	activity := officeshared.NewActivityLogger(repo, log)
@@ -3058,6 +3060,7 @@ func buildOfficeFeatureServices(
 	}
 
 	agentSvc := officeagents.NewAgentService(repo, log, activity)
+	agentSvc.SetEventBus(eventBus)
 	agentSvc.SetProfileStore(settingsRepo)
 	agentSvc.SetAuth(newAgentAuth(jwtSigningKey, log))
 	if services.Office != nil {
@@ -3093,7 +3096,7 @@ func buildOfficeFeatureServices(
 		dispatcher: routineWakeupDispatcher,
 	})
 	routineSvc.SetWorkflowEnsurer(&workflowEnsurerAdapter{repo: taskRepo})
-	routineSvc.SetTaskCreator(&taskCreatorAdapter{taskSvc: services.Task})
+	routineSvc.SetTaskCreator(&taskCreatorAdapter{taskSvc: services.Task, policy: repo})
 	// office-routine-runs: closes out a heavy routine run when its
 	// linked task reaches a terminal step, so the routine's next fire
 	// isn't gated by a task that already finished.
@@ -3102,7 +3105,11 @@ func buildOfficeFeatureServices(
 		services.Office.SetRoutineRunTaskStateReader(taskRepo)
 	}
 	approvalSvc := officeapprovals.NewApprovalService(repo, log, activity, services.Office)
+	approvalSvc.SetEventBus(eventBus)
 	approvalSvc.SetAgentWriter(agentSvc)
+	skillSvc.SetGovernanceSettings(repo)
+	skillSvc.SetApprovalCreator(approvalSvc)
+	approvalSvc.SetSkillApprovalApplier(skillSvc)
 	channelSvc := officechannels.NewChannelService(repo, log, activity, agentSvc)
 	configSvc := officeconfig.NewConfigService(repo, cfgLoader, cfgWriter, log, activity)
 	dashboardSvc := buildOfficeDashboardService(
@@ -3117,7 +3124,7 @@ func buildOfficeFeatureServices(
 		agentSvc, settingsRepo, agentSvc,
 		&taskWorkspaceCreatorAdapter{taskSvc: services.Task},
 		&workflowEnsurerAdapter{repo: taskRepo},
-		&taskCreatorAdapter{taskSvc: services.Task},
+		&taskCreatorAdapter{taskSvc: services.Task, policy: repo},
 		services.Office,
 		&configSyncerAdapter{svc: configSvc},
 	)

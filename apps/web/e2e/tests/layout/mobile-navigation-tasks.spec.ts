@@ -64,6 +64,30 @@ test("shared navigation embeds the complete collapsible task sidebar", async ({
   await expect(testPage).toHaveURL(/\/stats$/);
 });
 
+test("List navigation keeps Tasks collapsed and hides saved-view editing actions", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.seedTask(seedData.workspaceId, "List navigation task", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await testPage.goto("/tasks");
+  await testPage.getByTestId("app-nav-trigger").tap();
+  const menu = testPage.getByTestId("app-nav-sheet");
+  const toggle = menu.getByTestId("mobile-navigation-tasks-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.tap();
+  await expect(menu.getByText("List navigation task", { exact: true })).toBeVisible();
+  await expect(menu.getByTestId("sidebar-view-chip-row")).toBeVisible();
+  await expect(menu.getByTestId("sidebar-new-view")).toHaveCount(0);
+  await expect(menu.getByTestId("sidebar-filter-gear")).toHaveCount(0);
+  await expect(menu.getByTestId("sidebar-filter-popover")).toHaveCount(0);
+  await menu.getByText("List navigation task", { exact: true }).tap();
+  await expect(testPage).toHaveURL(new RegExp(`/t/${task.task_id}`));
+});
+
 // @covers AC-UI-MOBILE-MENU-005.1, 005.2, 005.3
 for (const route of ["/", "/tasks", "/threads"]) {
   test(`listing title opens all view options on ${route}`, async ({ testPage }) => {

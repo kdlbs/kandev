@@ -700,6 +700,7 @@ const (
 	ActionOfficeTaskDecision     = "office.task.decision_recorded"
 	ActionOfficeTaskReview       = "office.task.review_requested"
 	ActionOfficeCommentCreated   = "office.comment.created"
+	ActionOfficeAgentCreated     = "office.agent.created"
 	ActionOfficeAgentCompleted   = "office.agent.completed"
 	ActionOfficeAgentFailed      = "office.agent.failed"
 	ActionOfficeAgentUpdated     = "office.agent.updated"

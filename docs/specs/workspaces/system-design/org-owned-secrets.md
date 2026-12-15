@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: workspaces
 requirements:
   - REQ-WORKSPACES-ORG-SECRETS-001
@@ -50,6 +50,37 @@ Extend existing `/api/v1/secrets` CRUD/list/reveal/reference/use contracts and m
 ## Persistence and tenant transition
 
 Reuse encrypted `secrets` rows and the existing master-key implementation. Add org tenant/access columns via required replayable migrations, plus an eligibility table keyed by secret/workspace. All org lookup/write queries constrain ownership and tenant explicitly. Keep personal/Shared query filters unchanged. A transaction commits name/value/policy/allowlist changes atomically; concurrent eligibility edits must not lose hidden entries. Use existing SQL/dialect transaction patterns and PostgreSQL locking where read-modify-write needs it. Keep secret policy locked while checking current account/workspace eligibility, including non-decrypting reference checks and later task admissions; SQLite reserves its writer before reading the snapshot. Management writes recheck the current manager after lock waits. Updates prepare the visible projection before commit and return the committed metadata and database timestamp without a fallible post-commit read.
+
+### Authority reads under the secret lock
+
+For `AC-WORKSPACES-ORG-SECRETS-001.5`, PostgreSQL uses one connection
+throughout each guarded operation. The secret store owns the transaction and
+passes a derived context to synchronous creation validation, selection merge
+and snapshot checks. Bind a narrow query interface to that context in
+`internal/db`, scoped to the originating SQL pool. Only the authority reads
+below opt in. Ordinary calls and other pools keep their own readers. Preserve
+[SQLite writer admission and separate readers](../../../decisions/2026-10-05-sqlite-writer-transaction-admission.md).
+
+- `auth.Service.IdentityForUser` checks the active user through `GetUser` and,
+  when configured, tenant status through `org.Store.Get`.
+- `sharedSecretAuthorityFor` can refresh that identity again.
+  `WorkspaceDecisionByID` reads `GetWorkspace`, then, where applicable,
+  `orgunit.Store.Get`, `AncestorRoles` and `GetWorkspaceMember`. Identity
+  overlays must derive from the callback context so the same reader reaches
+  every lookup. Each store retains its own SQL and policy stays with its
+  existing resolver.
+
+Use PostgreSQL READ COMMITTED. Run fresh authority statements after the
+applicable tenant, secret and workspace locks have been acquired, including
+after waits. An earlier precheck cannot authorize the operation. Finish each
+query before the next and discard the derived context when the callback
+returns. Failed checks, cancellation or transaction errors must prevent
+release and roll back pending edits. Never retry a failed transaction read
+through the pool. Other contenders proceed under their own contexts after
+commit or rollback. Delivery recording uses the original context after the
+snapshot commits.
+
+### Exposure and tenant lifecycle
 
 Extend `shared_secret_uses` with an ownership discriminator defaulting to `workspace` for existing rows. Org delivery records store the consuming workspace, not the secret's empty owning workspace, plus a private tenant discriminator. Tenant identity remains available to the existing organization cleanup owner after the credential itself is force-deleted; actor or workspace lookup cannot reliably reconstruct that identity after lifecycle cleanup. Keep the historical discriminator after secret deletion; admission cannot infer deleted ownership from the absent secret. Preserve existing workspace Shared grant/owner exceptions only for workspace-owned records. Use the existing table/indexes and task admission hook, avoiding a parallel ledger or task-access system.
 

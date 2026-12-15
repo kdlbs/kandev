@@ -145,6 +145,8 @@ export type TaskStatusSummary = {
     ci_pr_number?: number;
     ci_repository?: string;
     ci_stale?: boolean;
+    corner_has_progress?: boolean;
+    corner_has_failure?: boolean;
     aggregate_state?: string;
     state?: string;
     number?: number;

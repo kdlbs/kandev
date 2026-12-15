@@ -33,6 +33,7 @@ test.describe("Copilot skill budget warning", () => {
       await expect(warning).toBeVisible();
       await expect(warning).toContainText("100-character");
       await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+      await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
 
       await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
       await expect

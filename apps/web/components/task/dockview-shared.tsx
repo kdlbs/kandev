@@ -53,6 +53,7 @@ import { usePortalSlot } from "@/lib/layout/panel-portal-host";
 import { ENV_SCOPED_DOCKVIEW_COMPONENTS } from "@/lib/state/dockview-env-scoped-components";
 import { useResyncGitStatusOnTabActivate } from "@/hooks/use-resync-git-status-on-tab-activate";
 import { useTranslation } from "react-i18next";
+import { useOfficeAdvancedSend } from "./office-advanced-send-context";
 
 // ---------------------------------------------------------------------------
 // PORTAL SLOT — generic dockview component that adopts a persistent portal
@@ -211,6 +212,7 @@ function ChatContent({ panelId, params }: { panelId: string; params: Record<stri
     return state.tasks.activeTaskId;
   });
   const isVisible = usePanelActive(panelId);
+  const officeAdvancedSend = useOfficeAdvancedSend();
   const { openFile } = useFileEditors(isVisible);
   const isPassthrough = useAppStore((state) =>
     sessionId ? state.taskSessions.items[sessionId]?.is_passthrough === true : false,
@@ -237,6 +239,7 @@ function ChatContent({ panelId, params }: { panelId: string; params: Record<stri
       sessionId={sessionId}
       taskId={sessionId ? taskId : null}
       statusTaskId={taskId}
+      onSend={officeAdvancedSend ?? undefined}
       onOpenFile={openFile}
       onOpenFileAtLine={openFile}
       hideSessionsDropdown

@@ -464,3 +464,237 @@ func TestTurnHadAgentOutput(t *testing.T) {
 		})
 	}
 }
+
+func lastCompletedTurnMetadata(t *testing.T, eventBus *MockEventBus) map[string]interface{} {
+	t.Helper()
+	published := eventBus.GetPublishedEvents()
+	for i := len(published) - 1; i >= 0; i-- {
+		event := published[i]
+		if event.Type != events.TurnCompleted {
+			continue
+		}
+		data, ok := event.Data.(map[string]interface{})
+		if !ok {
+			t.Fatalf("turn.completed data has type %T", event.Data)
+		}
+		metadata, _ := data["metadata"].(map[string]interface{})
+		return metadata
+	}
+	t.Fatal("turn.completed event was not published")
+	return nil
+}
+
+func TestCompleteTurnWithOutcomePersistsReplyOutcome(t *testing.T) {
+	tests := []struct {
+		name              string
+		disposition       streams.ReplyDisposition
+		userContent       string
+		agentMessages     []*models.Message
+		configuration     *streams.ConfigurationCommandResult
+		errorTerminated   bool
+		wantOutcome       string
+		wantHadOutput     bool
+		wantConfiguration bool
+	}{
+		{
+			name:          "clean empty prompt completion is empty",
+			disposition:   streams.ReplyDispositionCompleted,
+			userContent:   "Summarize the changes",
+			wantOutcome:   "empty",
+			wantHadOutput: false,
+		},
+		{
+			name:          "explicit content filter is preserved",
+			disposition:   streams.ReplyDispositionContentFiltered,
+			userContent:   "Try the blocked prompt",
+			wantOutcome:   "content_filtered",
+			wantHadOutput: false,
+		},
+		{
+			name:        "thinking and tool output suppress the notice",
+			disposition: streams.ReplyDispositionCompleted,
+			userContent: "Run the check",
+			agentMessages: []*models.Message{
+				{Type: models.MessageTypeThinking, Content: "let me think"},
+				{Type: models.MessageTypeToolCall, Content: ""},
+			},
+			wantOutcome:   "none",
+			wantHadOutput: true,
+		},
+		{
+			name:          "excluded cancellation is none",
+			disposition:   streams.ReplyDispositionExcluded,
+			userContent:   "Cancel me",
+			wantOutcome:   "none",
+			wantHadOutput: false,
+		},
+		{
+			name:              "validated configuration receipt supersedes the notice",
+			disposition:       streams.ReplyDispositionCompleted,
+			userContent:       "/model Mock Smart",
+			configuration:     &streams.ConfigurationCommandResult{Status: "applied", ConfigID: "model", Requested: "Mock Smart", Effective: "Mock Smart", Confirmed: true},
+			wantOutcome:       "none",
+			wantHadOutput:     false,
+			wantConfiguration: true,
+		},
+		{
+			name:            "error terminated turn is none even without output",
+			disposition:     streams.ReplyDispositionExcluded,
+			userContent:     "Fail please",
+			errorTerminated: true,
+			wantOutcome:     "none",
+			wantHadOutput:   true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, eventBus, repo := createTestService(t)
+			ctx := context.Background()
+			setupTestTask(t, repo)
+			sessionID := setupTestSession(t, repo)
+
+			turn := &models.Turn{
+				ID:            "turn-reply-outcome",
+				TaskSessionID: sessionID,
+				TaskID:        "task-123",
+				StartedAt:     time.Now().UTC(),
+			}
+			if tt.errorTerminated {
+				turn.Metadata = map[string]interface{}{models.TurnMetaKeyErrorTerminated: true}
+			}
+			if err := repo.CreateTurn(ctx, turn); err != nil {
+				t.Fatalf("CreateTurn: %v", err)
+			}
+			userMessage := &models.Message{
+				ID: "message-user", TaskSessionID: sessionID, TaskID: turn.TaskID,
+				TurnID: turn.ID, AuthorType: models.MessageAuthorUser, Type: models.MessageTypeMessage,
+				Content: tt.userContent,
+			}
+			if err := repo.CreateMessage(ctx, userMessage); err != nil {
+				t.Fatalf("CreateMessage user: %v", err)
+			}
+			for index, message := range tt.agentMessages {
+				message.ID = fmt.Sprintf("message-agent-%d", index)
+				message.TaskSessionID = sessionID
+				message.TaskID = turn.TaskID
+				message.TurnID = turn.ID
+				message.AuthorType = models.MessageAuthorAgent
+				if err := repo.CreateMessage(ctx, message); err != nil {
+					t.Fatalf("CreateMessage agent: %v", err)
+				}
+			}
+
+			eventBus.ClearEvents()
+			if err := svc.CompleteTurnWithOutcome(ctx, turn.ID, tt.configuration, tt.disposition); err != nil {
+				t.Fatalf("CompleteTurnWithOutcome: %v", err)
+			}
+
+			stored, err := repo.GetTurn(ctx, turn.ID)
+			if err != nil {
+				t.Fatalf("GetTurn: %v", err)
+			}
+			if got := stored.Metadata["reply_outcome"]; got != tt.wantOutcome {
+				t.Fatalf("persisted reply_outcome = %#v, want %q", got, tt.wantOutcome)
+			}
+			if stored.CompletedAt == nil {
+				t.Fatal("turn was not marked complete")
+			}
+			metadata := lastCompletedTurnMetadata(t, eventBus)
+			if got := metadata["reply_outcome"]; got != tt.wantOutcome {
+				t.Fatalf("event reply_outcome = %#v, want %q", got, tt.wantOutcome)
+			}
+			hadOutput, found := lastTurnCompletedHadOutput(t, eventBus)
+			if !found {
+				t.Fatal("turn.completed event is missing had_output")
+			}
+			if hadOutput != tt.wantHadOutput {
+				t.Fatalf("had_output = %v, want %v", hadOutput, tt.wantHadOutput)
+			}
+			if tt.wantConfiguration {
+				if got, ok := lastCompletedConfigurationResult(t, eventBus); !ok || got == nil {
+					t.Fatal("validated configuration result was not published")
+				}
+			}
+		})
+	}
+}
+
+func lastCompletedConfigurationResult(
+	t *testing.T,
+	eventBus *MockEventBus,
+) (*streams.ConfigurationCommandResult, bool) {
+	t.Helper()
+	published := eventBus.GetPublishedEvents()
+	for i := len(published) - 1; i >= 0; i-- {
+		event := published[i]
+		if event.Type != events.TurnCompleted {
+			continue
+		}
+		data, ok := event.Data.(map[string]interface{})
+		if !ok {
+			return nil, false
+		}
+		result, ok := data["configuration_result"].(*streams.ConfigurationCommandResult)
+		return result, ok
+	}
+	return nil, false
+}
+
+func TestCompleteTurnWithOutcomePreservesFirstDecisionOnRetry(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	sessionID := setupTestSession(t, repo)
+	turn := &models.Turn{
+		ID: "turn-reply-retry", TaskSessionID: sessionID, TaskID: "task-123", StartedAt: time.Now().UTC(),
+	}
+	if err := repo.CreateTurn(ctx, turn); err != nil {
+		t.Fatalf("CreateTurn: %v", err)
+	}
+	if err := repo.CreateMessage(ctx, &models.Message{
+		ID: "message-user", TaskSessionID: sessionID, TaskID: turn.TaskID,
+		TurnID: turn.ID, AuthorType: models.MessageAuthorUser, Type: models.MessageTypeMessage,
+		Content: "First prompt",
+	}); err != nil {
+		t.Fatalf("CreateMessage: %v", err)
+	}
+
+	if err := svc.CompleteTurnWithOutcome(ctx, turn.ID, nil, streams.ReplyDispositionCompleted); err != nil {
+		t.Fatalf("first CompleteTurnWithOutcome: %v", err)
+	}
+	if err := svc.CompleteTurnWithOutcome(ctx, turn.ID, nil, streams.ReplyDispositionContentFiltered); err != nil {
+		t.Fatalf("retry CompleteTurnWithOutcome: %v", err)
+	}
+	stored, err := repo.GetTurn(ctx, turn.ID)
+	if err != nil {
+		t.Fatalf("GetTurn: %v", err)
+	}
+	if got := stored.Metadata["reply_outcome"]; got != "empty" {
+		t.Fatalf("retry replaced the first terminal decision with %#v", got)
+	}
+
+	nextTurn := &models.Turn{
+		ID: "turn-reply-next", TaskSessionID: sessionID, TaskID: "task-123", StartedAt: time.Now().UTC(),
+	}
+	if err := repo.CreateTurn(ctx, nextTurn); err != nil {
+		t.Fatalf("CreateTurn next: %v", err)
+	}
+	if err := repo.CreateMessage(ctx, &models.Message{
+		ID: "message-user-next", TaskSessionID: sessionID, TaskID: nextTurn.TaskID,
+		TurnID: nextTurn.ID, AuthorType: models.MessageAuthorUser, Type: models.MessageTypeMessage,
+		Content: "Next prompt",
+	}); err != nil {
+		t.Fatalf("CreateMessage next: %v", err)
+	}
+	if err := svc.CompleteTurnWithOutcome(ctx, nextTurn.ID, nil, streams.ReplyDispositionContentFiltered); err != nil {
+		t.Fatalf("next CompleteTurnWithOutcome: %v", err)
+	}
+	stored, err = repo.GetTurn(ctx, nextTurn.ID)
+	if err != nil {
+		t.Fatalf("GetTurn next: %v", err)
+	}
+	if got := stored.Metadata["reply_outcome"]; got != "content_filtered" {
+		t.Fatalf("next turn inherited outcome %#v, want content_filtered", got)
+	}
+}

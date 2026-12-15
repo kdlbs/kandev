@@ -192,6 +192,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 	priorSessionID := a.sessionID
 	a.pendingCopilotNative = nil
 	a.pendingCopilotNativeDropped = false
+	a.bindingStartupNoticeOrigin = ""
 	a.clearCopilotInterruptionLocked()
 	a.mu.Unlock()
 
@@ -235,6 +236,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 	// Publish the binding barrier only once every pre-RPC return has been
 	// cleared, so a failed preparation cannot strand the previous session.
 	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
 	a.sessionCreationPending = true
 	a.pendingSessionStartupWarnings = nil
 	a.mu.Unlock()
@@ -258,6 +260,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 		clearFailedCreation := func() {
 			a.mu.Lock()
 			a.bindingCopilotNative = false
+			a.bindingStartupNoticeOrigin = ""
 			a.pendingCopilotNative = nil
 			a.pendingCopilotNativeDropped = false
 			a.sessionCreationPending = false
@@ -711,6 +714,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
 	a.clearPromptHandoffToolTrackingLocked()
+	a.bindingStartupNoticeOrigin = ""
 	if priorSessionID != sessionID {
 		clear(a.contextCompactions)
 	}
@@ -737,6 +741,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 	// binding barrier accepts the response identity.
 	a.mu.Lock()
 	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
 	a.isLoadingSession = false
 	a.loadingSessionID = ""
 	a.clearCopilotSkillBudgetWarningEchoLocked()
@@ -772,6 +777,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 			a.loadingSessionID = ""
 			a.loadReplayPlan = nil
 			a.bindingCopilotNative = false
+			a.bindingStartupNoticeOrigin = ""
 			a.pendingCopilotNative = nil
 			a.pendingCopilotNativeDropped = false
 			a.clearCopilotSkillBudgetWarningEchoLocked()
@@ -916,6 +922,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	defer span.End()
 	a.mu.Lock()
 	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
 	a.isLoadingSession = false
 	a.loadingSessionID = ""
 	a.pendingCopilotNative = nil
@@ -938,6 +945,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		clearFailedResume := func() {
 			a.mu.Lock()
 			a.bindingCopilotNative = false
+			a.bindingStartupNoticeOrigin = ""
 			a.pendingCopilotNative = nil
 			a.pendingCopilotNativeDropped = false
 			a.clearCopilotSkillBudgetWarningEchoLocked()

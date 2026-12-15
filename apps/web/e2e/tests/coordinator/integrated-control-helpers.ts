@@ -3,6 +3,7 @@ import type { StoreApi } from "zustand";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { BackendContext } from "../../fixtures/backend";
 import type { ApiClient } from "../../helpers/api-client";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import type { AppState } from "../../../lib/state/store";
 import { captureGatewayRequests } from "../../helpers/archived-session-recovery";
 import { waitForHttp } from "../../helpers/causal-waits";
@@ -134,6 +135,74 @@ async function workspaceOverviewCountRead(context: Context) {
     );
   } finally {
     page.off("request", observeCountRequest);
+    try {
+      if (taskId) await apiClient.deleteTask(taskId);
+    } finally {
+      await release();
+    }
+  }
+}
+
+async function workspaceOverviewPicker(
+  context: Context,
+  mobile: boolean,
+  prCapture: PrAssetCapture,
+) {
+  const { backend, apiClient, seedData, testPage: page } = context;
+  const release = await backend.useEnv({
+    KANDEV_FEATURES_INTEGRATED_CONTROL: "true",
+    KANDEV_FEATURES_OFFICE: "false",
+  });
+  let taskId: string | undefined;
+  try {
+    const workspaces = await apiClient.listWorkspaces();
+    expect(workspaces.workspaces).toHaveLength(2);
+    const other = workspaces.workspaces.find((workspace) => workspace.id !== seedData.workspaceId);
+    if (!other) throw new Error("the second ordinary workspace is missing");
+    const task = await apiClient.seedTask(seedData.workspaceId, "Overview Waiting Task");
+    taskId = task.task_id;
+    await apiClient.seedAutomationTaskSession(taskId, "WAITING_FOR_INPUT", true);
+
+    await page.goto(`/kanban?workspace=${seedData.workspaceId}`);
+    const updateToast = page
+      .getByTestId("toast-message")
+      .filter({ hasText: "Kandev update available" });
+    if (await updateToast.count()) await updateToast.getByRole("button").click();
+    await expect(updateToast).toHaveCount(0);
+    await openPicker(page, mobile);
+    await expect(page.getByTestId("workspace-picker-workspace-overview")).toBeVisible();
+    await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-workspace-picker`);
+    await page.getByTestId("workspace-picker-workspace-overview").click();
+    await expect(page).toHaveURL(/\/control\/workspace-overview$/);
+    const overview = page.getByTestId("workspace-overview");
+    const total = overview.getByTestId("workspace-overview-total");
+    await expect(total).toContainText("1");
+    // The e2e profile enables the Needs-you Inbox, so the total links to it.
+    await expect(total.getByRole("link")).toHaveAttribute("href", "/needs-you-inbox");
+    await expect(overview.getByTestId("workspace-overview-partial")).toHaveCount(0);
+    await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-workspace-overview`);
+    const row = overview.getByTestId(`workspace-overview-row-${seedData.workspaceId}`);
+    await expect(row).toContainText("Waiting for input");
+    const link = row.getByRole("link", { name: "Overview Waiting Task" });
+    await expect(link).toHaveAttribute("href", `/t/${taskId}`);
+    await assertTarget(link, mobile);
+    await expect(overview.getByTestId(`workspace-overview-row-${other.id}`)).toContainText("0");
+
+    // A failed per-workspace task read keeps the other rows and marks the totals Partial.
+    await page.route(`**/api/v1/workspaces/${other.id}/overview/tasks*`, (route) =>
+      route.fulfill({ status: 503, json: { error: "unavailable" } }),
+    );
+    await overview.getByRole("button", { name: "Refresh" }).click();
+    await expect(overview.getByTestId("workspace-overview-partial")).toBeVisible();
+    await expect(row).toContainText("Overview Waiting Task");
+    await overview.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-workspace-overview-partial`);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/t/${taskId}`));
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     try {
       if (taskId) await apiClient.deleteTask(taskId);
     } finally {
@@ -347,6 +416,16 @@ export function controlNavigationCases(mobile: boolean) {
     await workspaceOverviewCountRead({ testPage, backend, apiClient, seedData });
   });
 
+  test("Workspace overview opens from the picker with reasons, task links and Partial", async ({
+    testPage,
+    backend,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    await workspaceOverviewPicker({ testPage, backend, apiClient, seedData }, mobile, prCapture);
+  });
+
   test("OFF retains ordinary navigation and does not read another workspace's coordinators", async ({
     testPage,
     backend,
@@ -365,6 +444,9 @@ export function controlNavigationCases(mobile: boolean) {
       await expect(context.testPage.getByTestId("integrated-control-page")).toHaveCount(0);
       await openPicker(context.testPage, mobile);
       await expect(context.testPage.getByTestId("workspace-picker-integrated-control")).toHaveCount(
+        0,
+      );
+      await expect(context.testPage.getByTestId("workspace-picker-workspace-overview")).toHaveCount(
         0,
       );
       expect(reads).toEqual([]);

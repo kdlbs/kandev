@@ -578,6 +578,7 @@
   "workflowApprovalRequired": "等待批准",
   "workflowAttentionStale": "最后已知状态。GitHub 未提供最新的工作流结果。",
   "workflowAttentionWorkflows": "工作流：{{names}}",
+  "workflowApprovalExplanation": "批准后此工作流即可运行。",
   "workflowAwaitingApproval": "等待维护者批准",
   "workflowNeedsAttention": "工作流需要处理",
   "workflowStatusUnavailable": "工作流状态不可用",

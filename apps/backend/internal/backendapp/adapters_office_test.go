@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -516,4 +517,37 @@ func newOfficeTaskAdapterHarnessWithDB(t *testing.T, database *sqlx.DB) (*taskCr
 	}
 	taskSvc.SetStartStepResolver(&adapterStartStepResolver{repo: repo})
 	return &taskCreatorAdapter{taskSvc: taskSvc}, taskSvc, officeRepo, repo
+}
+
+type childTaskApprovalPolicy struct {
+	required bool
+	err      error
+}
+
+func (p childTaskApprovalPolicy) GetRequireApprovalForTaskCompletion(
+	_ context.Context, _ string,
+) (bool, error) {
+	return p.required, p.err
+}
+
+func TestChildTaskCreatorAdapterSnapshotsOfficeApproval(t *testing.T) {
+	adapter := &childTaskCreatorAdapter{policy: childTaskApprovalPolicy{required: true}}
+	metadata, err := adapter.withOfficeApproval(context.Background(), "ws-1")
+	if err != nil {
+		t.Fatalf("withOfficeApproval: %v", err)
+	}
+	if metadata["office.require_human_approval"] != true {
+		t.Fatalf("metadata = %#v, want approval marker", metadata)
+	}
+}
+
+func TestChildTaskCreatorAdapterAbortsApprovalPolicyReadFailure(t *testing.T) {
+	adapter := &childTaskCreatorAdapter{policy: childTaskApprovalPolicy{err: errors.New("read failed")}}
+	metadata, err := adapter.withOfficeApproval(context.Background(), "ws-1")
+	if err == nil {
+		t.Fatal("expected policy read failure")
+	}
+	if metadata != nil {
+		t.Fatalf("metadata = %#v, want nil", metadata)
+	}
 }

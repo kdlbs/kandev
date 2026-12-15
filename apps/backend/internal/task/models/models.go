@@ -168,10 +168,13 @@ const (
 	MetaKeyManagedConversationPaused   = "kandev.desired_paused"
 	MetaKeyManagedConversationDetached = "kandev.detached"
 	MetaKeyManagedApprovalRevision     = "kandev.approval_revision"
-	MetaKeyManagedManifestDigest       = "kandev.manifest_digest"
-	MetaKeyManagedAgentToolNames       = "kandev.agent_tool_names"
-	MetaKeyManagedPolicyInvalidated    = "kandev.managed_policy_invalidated"
-	MetaKeyManagedRetentionMode        = "kandev.retention_mode"
+	// MetaKeyOfficeRequireHumanApproval snapshots the workspace task-completion
+	// approval policy at create time. Later policy changes do not retrofit it.
+	MetaKeyOfficeRequireHumanApproval = "office.require_human_approval"
+	MetaKeyManagedManifestDigest      = "kandev.manifest_digest"
+	MetaKeyManagedAgentToolNames      = "kandev.agent_tool_names"
+	MetaKeyManagedPolicyInvalidated   = "kandev.managed_policy_invalidated"
+	MetaKeyManagedRetentionMode       = "kandev.retention_mode"
 	// Automation target metadata is written to continuation tasks so a
 	// change from hidden to visible ownership or from repository-backed to
 	// repository-free execution cannot silently reuse the old task.
@@ -977,6 +980,11 @@ const TurnMetaKeyTurnChangeSyntheticActor = "turn_change_synthetic_actor"
 // turn.
 const TurnMetaKeyErrorTerminated = "error_terminated"
 
+// TurnMetaKeyReplyOutcome records a completed turn's durable reply
+// classification: empty, content_filtered, or none. Historical turns without
+// it must not gain an inferred notice.
+const TurnMetaKeyReplyOutcome = "reply_outcome"
+
 // TurnMetaKeyPromptDispatchPending marks a successor created before agentctl
 // acknowledges its prompt. Empty marked turns are not current-turn authority
 // unless dispatch ambiguity was recorded; publication clears the marker, while
@@ -1028,6 +1036,7 @@ var publicTurnMetadataKeys = [...]string{
 	TurnMetaKeyRuntimeConfigSnapshot,
 	TurnMetaKeyWorkflowStepIDAtStart,
 	TurnMetaKeyLifecycleOnly,
+	TurnMetaKeyReplyOutcome,
 	"prompt_usage",
 	"model",
 	"agent_id",

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 created: 2026-12-06
 requirements:
@@ -9,6 +9,7 @@ requirements:
   - REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-004
   - REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-005
   - REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-006
+  - REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-007
 ---
 
 # External management system design
@@ -30,6 +31,7 @@ token through its own environment.
 | `REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-004` | [Workspace and workflow configuration](#workspace-and-workflow-configuration), [Execution configuration](#execution-configuration) |
 | `REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-005` | [Agent profiles](#agent-profiles), [Execution configuration](#execution-configuration) |
 | `REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-006` | [HTTP and clients](#http-and-clients) |
+| `REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-007` | [Shared execution settings](#shared-execution-settings) |
 
 ## Grant model
 
@@ -359,6 +361,78 @@ before mapping to the native DTO. Require `delete` for deletion. Use
 an explicit public projection of profile fields and permitted references.
 Keep secret values and runtime credentials out of reads, diagnostics,
 and write responses.
+
+## Shared execution settings
+
+Use the generated external interface and authenticated request context.
+Leave browser interlocks intact. Extend capability discovery with effective
+operations. Check resource grants and current authority on every call.
+Require `configure_execution` for all new writes and for detailed settings
+reads. Keep basic profile projections unchanged for existing callers.
+
+### Global profiles
+
+Extend create and patch in `externalagent/profiles` and the task handler
+mapper. Add an opt-in `include_execution=true` to profile listing for
+reconciliation. Return the same execution projection on explicit execution
+writes. Require `agent_profiles` and organization configuration authority.
+Check field presence before decoding defaults, including removal IDs and
+false intent. Reject null, unknown fields and mixed sources. Omission
+preserves settings. An empty environment list requests replacement with
+no entries, subject to the native removal check.
+
+Map `env_vars` by key to a literal, `secret_id` or `workspace_provided`.
+Echo `workspace_secret_slot_id` for retained inputs and pass explicit
+`removed_workspace_secret_slot_ids` to the controller on replacement.
+Expose provider kind, base URL and either the existing direct reference
+or workspace intent and `provider_api_key_workspace_slot_id`. Derive read
+intent from stored slots. Only accept matching existing IDs on edits.
+Delegate to `profile_crud.go` and `profile_slots.go` for exclusive sources,
+supported providers, concrete profile restrictions, recipient changes,
+private executor checks and edit conflicts. Never transfer an old binding
+to a new destination. Keep Office schemas separate.
+
+### Workspace MCP
+
+Under `/workspaces/{workspace_id}` expose these external operations.
+
+- `GET` and `POST /mcp-servers`, plus `GET` and `PATCH /mcp-servers/{server_id}`.
+  Require `workspaces` and token reach. Use the same configured
+  `mcpconfig.CatalogService` as settings, including team versus protected
+  management and secret policy hooks. Derive ownership on create. Map runtime
+  and display names, description, enablement, execution mode, transport,
+  typed connection fields and input-to-secret bindings. Require
+  `expected_revision` on patch and return the committed ID and revision.
+- `GET` and `PUT /agent-profiles/{profile_id}/mcp-selections`.
+  Require workspace access as above and `agent_profiles`. Validate the
+  concrete owner and native selection permission in that workspace.
+  Use `SelectionService` with profile scope and direct definition IDs.
+  Require `expected_definition_ids` on replacement, including an explicit
+  empty array for first assignment. Compare under the native write fence.
+  Reject foreign definitions. Return the committed snapshot. Never change
+  global defaults or selections in another workspace.
+
+### Projection and recovery
+
+Build allowlisted responses from saved configuration before runtime
+resolution. Return literal values only for known nonsecret inputs. Omit
+values on bound inputs even if stale text exists. Reject inline credentials
+and opaque options on new writes. Treat ambiguous legacy literals, embedded
+URL credentials, sensitive headers and unclassified options as unavailable
+when safe projection cannot be established. Never serialize native errors,
+conflict rows, raw bodies or resolved secrets. Check reference visibility
+and native binding eligibility independently. Recheck changed recipients
+even when a secret ID is unchanged.
+
+Use explicit forbidden or concealed missing-resource errors per existing
+scope rules, unavailable errors for missing dependencies and a per-resource
+unavailable state for incomplete projections. Never substitute empty values.
+Map stale writes to conflict and require reread before retry. Compare
+environment by key, bindings by input and selections as sets, preserving
+ordered arguments. Skip unchanged writes. Reconcile one resource at a time
+and resume by reading after an uncertain result. Use existing workspace
+credential bindings and runtime resolution for subsequent explicit runs.
+No new storage, task dispatch or schedule updates are required.
 
 ## Account settings
 

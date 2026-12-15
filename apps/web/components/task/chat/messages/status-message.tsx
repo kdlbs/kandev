@@ -62,8 +62,8 @@ function getStatusStyle(isError: boolean, isWarning: boolean) {
   if (isWarning) {
     return {
       Icon: IconAlertTriangle,
-      iconClass: "text-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      iconClass: "text-amber-700 dark:text-amber-500",
+      textClass: "text-amber-700 dark:text-amber-400",
     };
   }
   return {

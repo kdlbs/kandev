@@ -527,12 +527,31 @@ requests. Use `get_task_change_requests_kandev` to read the current task's
 linked requests, automation settings, and provider capabilities.
 
 Use `manage_task_change_request_kandev` with `operation` set to `link`, `unlink`,
-or `replace`. Every mutation needs `task_id`, `provider` (`github` or `gitlab`),
-the canonical `repository_id`, and a positive request number. A number by itself
-is rejected, so a fork and its canonical repository can safely have the same
-number.
+or `replace`. Explicit mutations need `task_id`, `provider` (`github` or
+`gitlab`), the canonical `repository_id`, and a positive request number. A
+number by itself is rejected, so a fork and its canonical repository can safely
+have the same number.
 
-For a new `link`, use the Kandev ID in `repositories[].repository_id` from
+For a new observation link, send `operation: "link"`,
+`association_mode: "observation"`, and a full GitHub pull request `url`
+instead. The link binds to the calling task and resolves one unique authorized
+repository in the workspace, which may be outside the task checkout. It is
+idempotent, never changes comparisons or automation, and does not create a PR
+watch. Mixed provider, repository, number, or old-identity fields are rejected;
+unknown or ambiguous targets, revoked access, and detached associations stay
+unlinked with a structured `linked`, `already_linked`, `suppressed`, or
+`unavailable` outcome. For example:
+
+```json
+{
+  "operation": "link",
+  "association_mode": "observation",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
+Explicit management still uses the attached-repository contract. For a new
+`link`, use the Kandev ID in `repositories[].repository_id` from
 `list_tasks_kandev`. The repository must be attached to the target task. An
 unmatched ID returns a validation error for `repository_id`.
 
@@ -560,7 +579,10 @@ For example:
 Replacement supports one provider at a time. Every successful mutation returns
 the resulting active link set, and the target task must be reachable from the
 the calling task's workspace. For replacement, `old_provider` must equal
-`provider`; cross-provider replacement is rejected.
+`provider`; cross-provider replacement is rejected. Observation links appear
+in task reads and the PR menu, can be refreshed read-only or unlinked, and are
+excluded from comparison selection, upstream mutations, automation fan-out,
+workflow triggers, and watch creation.
 
 Use `update_task_change_request_automation_kandev` for an exact association or
 for all current links of explicitly selected providers on the current task.

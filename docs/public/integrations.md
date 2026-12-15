@@ -440,13 +440,12 @@ If a current pull-request head has a GitHub Actions workflow that requires maint
 
 To start those held runs automatically, open **Workspace settings**, **Workflows**, expand **Advanced settings** on the review workflow, enable **Auto-approve CI**, and save. The switch starts off for every existing, new, duplicated, and imported workflow. Kandev applies it only to linked public fork pull requests in that workflow and the workspace's GitHub repository scope. It uses the workspace automation connection, verifies the current pull-request head, run, fork identity, and job evidence, and requests approval for one exact run attempt. The PR automation row shows the saved policy and its source workflow. If the connection lacks write access or the run is ambiguous, Kandev leaves manual approval available in GitHub and shows a short reason beside the run link; a later sync can retry after the permission or evidence changes. If GitHub rejects an approval request, or a request may have reached GitHub, Kandev does not repeat that run attempt. A new commit or rerun is a distinct attempt.
 
-Task lists, Kanban cards, and the task picker show an amber lock when the current PR head awaits maintainer approval. A failed check's red cross takes priority over the lock, while a merge conflict's red triangle takes priority over both. Hover the icon on desktop or tap it on a phone to see each condition, including the approval reason, in the PR details.
+In task lists, Kanban cards, and the task picker, hover the pull-request icon on desktop or tap it on a phone to see each condition in the PR details.
 
-The pull-request icon shows one marker in its upper-right corner. A red triangle marks a merge conflict and takes priority over the CI markers.
-
-A red cross means a check failed. An amber ring means checks are queued or running. When both conditions apply to the same pull request, the red cross appears inside the amber ring.
-
-An amber exclamation mark means a workflow needs attention. Automation dots appear in the upper-left and lower-right corners.
+- An amber spinner means checks are queued or running. It turns red if a check on the same pull request has failed. When checks finish, a red cross marks a remaining failure.
+- An amber lock means a workflow needs maintainer approval. An amber triangle means a workflow needs other attention. A failed check takes priority over these symbols.
+- A red triangle marks a merge conflict and takes priority over other symbols. While checks run, the triangle or lock appears below the spinner.
+- The auto-fix dot appears at the upper left and the auto-merge dot along the bottom.
 
 The accessible name and PR details retain each condition. After a conflict clears, the current eligible CI or approval marker appears without another refresh. A missing marker does not prove that CI passed.
 

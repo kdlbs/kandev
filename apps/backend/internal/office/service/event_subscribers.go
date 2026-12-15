@@ -132,6 +132,8 @@ type CommentPostedData struct {
 	CommentID                string `json:"comment_id"`
 	AuthorID                 string `json:"author_id"`
 	AuthorType               string `json:"author_type"`
+	TargetAgentProfileID     string `json:"target_agent_profile_id"`
+	TargetSessionID          string `json:"target_session_id"`
 	AssigneeAgentProfileID   string `json:"assignee_agent_profile_id"`
 	EngineDispatched         string `json:"engine_dispatched"`
 	EngineRetrySuppressed    string `json:"engine_retry_suppressed"`
@@ -1613,8 +1615,10 @@ func (s *Service) queueCommentRun(ctx context.Context, data CommentPostedData) e
 	}
 	key := commentkeys.TaskComment(data.CommentID)
 	payload := engine.OnCommentPayload{
-		CommentID: data.CommentID,
-		AuthorID:  data.AuthorID,
+		CommentID:            data.CommentID,
+		AuthorID:             data.AuthorID,
+		TargetAgentProfileID: data.TargetAgentProfileID,
+		TargetSessionID:      data.TargetSessionID,
 	}
 	if data.WorkflowStepID != "" || data.WorkflowStepTransitionID != "" {
 		if data.WorkflowStepID == "" || data.WorkflowStepTransitionID == "" {

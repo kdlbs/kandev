@@ -69,6 +69,10 @@ type Repository struct {
 	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
 	// admission so tests can prove an idle pass opens none. Nil in production.
 	agentDeliveryRetentionBeginTxHook func()
+	// agentDeliveryRetentionForceFullPath makes benchmarks run the ordinary
+	// locked proof path even when the preflight proved a protected page. False
+	// in production.
+	agentDeliveryRetentionForceFullPath bool
 	// agentDeliveryCombinedProjectionFailpoint injects a combined
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.

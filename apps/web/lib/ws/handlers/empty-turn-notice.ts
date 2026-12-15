@@ -32,6 +32,17 @@ export function isKnownCommand(
 // Catalog key; resolved inside `emptyTurnNoticeText`.
 const RESEND_HINT_KEY = "chat:emptyTurnResendHint";
 
+/** Durable reply outcome persisted on a completed turn's metadata. */
+export type ReplyOutcome = "empty" | "content_filtered" | "none";
+
+/** Reads a recognized reply outcome from turn metadata. */
+export function readReplyOutcome(
+  metadata: Record<string, unknown> | undefined,
+): ReplyOutcome | undefined {
+  const value = metadata?.reply_outcome;
+  return value === "empty" || value === "content_filtered" || value === "none" ? value : undefined;
+}
+
 /** The notice text shown for an empty turn, tailored to the triggering prompt. */
 export function emptyTurnNoticeText(command: string | null, known: boolean): string {
   if (!command) {
@@ -49,6 +60,7 @@ export interface EmptyTurnNoticeInput {
   taskId: string;
   turnId: string;
   hadOutput: boolean | undefined;
+  replyOutcome?: ReplyOutcome;
   metadata?: Record<string, unknown>;
   isEphemeralSurface: boolean;
   isPassthrough?: boolean;
@@ -90,15 +102,23 @@ function shouldEmitEmptyTurnNotice(
   messages: Message[],
   id: string,
 ): boolean {
-  return (
-    input.hadOutput === false &&
-    input.isPassthrough !== true &&
-    input.metadata?.lifecycle_only !== true &&
-    input.metadata?.error_terminated !== true &&
-    !input.isEphemeralSurface &&
-    !messages.some((message) => message.id === id) &&
-    !hasSubagentTaskMessage(messages, input.turnId)
-  );
+  if (
+    input.isPassthrough === true ||
+    input.metadata?.lifecycle_only === true ||
+    input.metadata?.error_terminated === true ||
+    input.isEphemeralSurface ||
+    messages.some((message) => message.id === id) ||
+    hasSubagentTaskMessage(messages, input.turnId)
+  ) {
+    return false;
+  }
+  // A live configuration receipt is a silent completion's user-visible
+  // result and outranks both empty variants.
+  if (input.configuration_result && input.hadOutput !== true) return true;
+  if (input.replyOutcome === "none") return false;
+  if (input.replyOutcome === "empty" || input.replyOutcome === "content_filtered") return true;
+  // Older servers carry only the transient boolean; keep the live fallback.
+  return input.hadOutput === false;
 }
 
 function configurationCommandNoticeText(result: ConfigurationCommandResult): string {
@@ -129,10 +149,10 @@ function configurationCommandFeedbackStatus(
  * Decides whether an empty-turn notice should be shown and, if so, returns the
  * synthetic status Message to inject. Pure: all store reads are passed in.
  *
- * Guards (all must pass): the turn explicitly had no output; it is a user turn
- * rather than synthetic lifecycle history or a failure outcome; the surface is
- * the main task chat (not quick-chat/config-chat); and no notice exists yet for
- * the turn (keyed by a deterministic id, so it fires once).
+ * Guards: the turn explicitly committed an `empty`/`content_filtered` outcome
+ * or an older server reported `had_output=false`; a live configuration receipt
+ * outranks both; the turn is not lifecycle-only, error-terminated, passthrough
+ * or ephemeral; and no notice exists yet (deterministic id, so it fires once).
  */
 export function computeEmptyTurnNotice(input: EmptyTurnNoticeInput): Message | null {
   const messages = input.messages ?? [];
@@ -164,6 +184,21 @@ export function computeEmptyTurnNotice(input: EmptyTurnNoticeInput): Message | n
     };
   }
 
+  if (input.replyOutcome === "content_filtered") {
+    const text = t("chat:emptyTurnContentFiltered");
+    return {
+      id,
+      session_id: sessionId(input.sessionId),
+      task_id: taskId(input.taskId),
+      turn_id: input.turnId,
+      author_type: "agent",
+      content: text,
+      type: "status",
+      metadata: { variant: "warning", message: text, empty_turn: true },
+      created_at: input.now,
+    };
+  }
+
   const userMessage = findLastUserMessage(messages, input.turnId);
   const command = parseSlashCommand(userMessage?.content);
   const known = command ? isKnownCommand(command, input.availableCommands) : false;
@@ -177,7 +212,7 @@ export function computeEmptyTurnNotice(input: EmptyTurnNoticeInput): Message | n
     author_type: "agent",
     content: text,
     type: "status",
-    metadata: { variant: "warning", message: text, empty_turn: true },
+    metadata: { variant: "neutral", message: text, empty_turn: true },
     created_at: input.now,
   };
 }
@@ -203,6 +238,7 @@ export function maybeEmitEmptyTurnNotice(
     taskId: payload.task_id,
     turnId: payload.id,
     hadOutput: payload.had_output,
+    replyOutcome: readReplyOutcome(payload.metadata),
     metadata: payload.metadata,
     isEphemeralSurface,
     isPassthrough: isPassthroughSession(state.taskSessions.items[sid]),

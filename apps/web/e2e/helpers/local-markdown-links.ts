@@ -5,13 +5,50 @@ import type { Page } from "@playwright/test";
 import { expect, type SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { watchWs } from "./causal-waits";
-import { waitForAgentMessage } from "./session";
+import { waitForAgentMessage, waitForWorkspacePath } from "./session";
 import { SessionPage } from "../pages/session-page";
+
+const PREVIEW_IMAGE = "workspace-preview.png";
+const WORKSPACE_PREVIEW_FIXTURE = path.resolve(__dirname, "../fixtures/rich-output-image.png");
+
+function observeWorkspaceFileGets(page: Page): string[] {
+  const paths: string[] = [];
+  page.on("websocket", (socket) => {
+    if (!socket.url().endsWith("/ws")) return;
+    socket.on("framesent", ({ payload }) => {
+      const text = typeof payload === "string" ? payload : payload.toString();
+      try {
+        const frame = JSON.parse(text) as { action?: string; payload?: { path?: unknown } };
+        if (frame.action === "workspace.file.get" && typeof frame.payload?.path === "string") {
+          paths.push(frame.payload.path);
+        }
+      } catch {
+        // Gateway-adjacent sockets can carry non-JSON frames.
+      }
+    });
+  });
+  return paths;
+}
+
+async function expectViewerImage(page: Page) {
+  const image = page.getByRole("img", { name: PREVIEW_IMAGE, exact: true });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect
+    .poll(() =>
+      image.evaluate((node: HTMLImageElement) => `${node.naturalWidth}x${node.naturalHeight}`),
+    )
+    .toBe("640x320");
+}
 
 export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed: SeedData) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-local-links-"));
   const report = path.join(dir, "report.md");
   const image = path.join(dir, "chart one.png");
+  let workspacePreviewPath: string | null = null;
+  const popups: Page[] = [];
+  const recordPopup = (popup: Page) => popups.push(popup);
+  page.on("popup", recordPopup);
   fs.writeFileSync(report, "# External report marker\n\nOriginal local file.\n");
   fs.writeFileSync(
     image,
@@ -22,7 +59,14 @@ export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed:
   );
   fs.writeFileSync(path.join(dir, "broken.png"), fs.readFileSync(image).subarray(0, 16));
   try {
-    const content = `[Open local report](${report})\n\n[![Local chart](${encodeURI(image)} "Chart source")](${report})\n\n![Missing chart](${dir}/missing.png)\n\n![Broken chart](${dir}/broken.png)`;
+    const content = [
+      `[Sandbox export](sandbox:/mnt/data/${PREVIEW_IMAGE})`,
+      `[View generated image](./${PREVIEW_IMAGE})`,
+      `[Open local report](${report})`,
+      `[![Local chart](${encodeURI(image)} "Chart source")](${report})`,
+      `![Missing chart](${dir}/missing.png)`,
+      `![Broken chart](${dir}/broken.png)`,
+    ].join("\n\n");
     const script = `e2e:message(${JSON.stringify(content)})`;
     const task = await api.createTaskWithAgent(
       seed.workspaceId,
@@ -36,15 +80,102 @@ export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed:
       },
     );
     if (!task.session_id) throw new Error("Missing session");
+    const workspacePath = await waitForWorkspacePath(api, task.id, task.session_id);
+    workspacePreviewPath = path.join(workspacePath, PREVIEW_IMAGE);
+    fs.copyFileSync(WORKSPACE_PREVIEW_FIXTURE, workspacePreviewPath);
     await waitForAgentMessage(api, task.session_id, "Open local report");
+    const fileGets = observeWorkspaceFileGets(page);
     const gateway = watchWs(page);
     await page.goto(`/t/${task.id}`);
     const session = new SessionPage(page);
     await session.waitForLoad();
+    const isMobile = (page.viewportSize()?.width ?? 1280) < 768;
+    const taskPath = `/t/${task.id}`;
     const response = page
       .getByTestId("agent-message-highlight")
       .filter({ hasText: "Open local report" })
       .last();
+    await expect(response).toBeVisible({ timeout: 15_000 });
+    const previewReads = () =>
+      fileGets.filter(
+        (requestPath) => requestPath === PREVIEW_IMAGE || requestPath.endsWith(`/${PREVIEW_IMAGE}`),
+      );
+    const expectTaskUrl = () => {
+      const current = new URL(page.url());
+      expect(current.pathname).toBe(taskPath);
+      expect(current.search).toBe("");
+      expect(current.hash).toBe("");
+    };
+
+    const verifyGeneratedImageLink = async (expectedReadsBefore: number, useKeyboard = false) => {
+      const rejectedLabel = response.getByText("Sandbox export", { exact: true });
+      await expect(rejectedLabel).toBeVisible();
+      await expect(response.getByRole("link", { name: "Sandbox export", exact: true })).toHaveCount(
+        0,
+      );
+      await expect(response.locator("a").filter({ hasText: "Sandbox export" })).toHaveCount(0);
+      await expect(
+        response.locator('a[href=""], a[href^="sandbox:"], a[href^="javascript:"]'),
+      ).toHaveCount(0);
+      expect(
+        await rejectedLabel.evaluate((node) => ({
+          anchor: node.closest("a") !== null,
+          parentAnchor: node.parentElement?.closest("a") !== null,
+          tabIndex: (node as HTMLElement).tabIndex,
+        })),
+      ).toEqual({ anchor: false, parentAnchor: false, tabIndex: -1 });
+
+      await rejectedLabel.click();
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+      );
+      expect(previewReads()).toHaveLength(expectedReadsBefore);
+      expect(popups).toHaveLength(0);
+      expectTaskUrl();
+
+      const validLink = response.getByRole("link", { name: "View generated image", exact: true });
+      await expect(validLink).toBeVisible();
+      await expect(validLink).toHaveAttribute("href", `./${PREVIEW_IMAGE}`);
+      const read = gateway.waitForResponse("workspace.file.get", {
+        requestWhere: (payload) => String(payload.path ?? "").endsWith(PREVIEW_IMAGE),
+      });
+      if (isMobile) {
+        await validLink.tap();
+      } else if (useKeyboard) {
+        await validLink.focus();
+        await expect(validLink).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else {
+        await validLink.click();
+      }
+      await read;
+      await expect.poll(() => previewReads().length).toBe(expectedReadsBefore + 1);
+      expect(popups).toHaveLength(0);
+      expectTaskUrl();
+
+      await expectViewerImage(page);
+      if (isMobile) {
+        const viewer = page.getByTestId("mobile-file-viewer-panel");
+        await expect(viewer).toBeVisible();
+        await expect(viewer.getByText(PREVIEW_IMAGE, { exact: true }).first()).toBeVisible();
+        await viewer.getByRole("button", { name: "Close" }).tap();
+        await expect(viewer).toHaveCount(0);
+      } else {
+        const tab = page.locator(".dv-default-tab:visible").filter({ hasText: PREVIEW_IMAGE });
+        await expect(tab).toBeVisible();
+        await expect(page.getByText(PREVIEW_IMAGE, { exact: true }).first()).toBeVisible();
+        await tab.locator(".dv-default-tab-action").click();
+        await expect(
+          page.locator(".dv-default-tab").filter({ hasText: PREVIEW_IMAGE }),
+        ).toHaveCount(0);
+      }
+      await expect(session.activeChat()).toBeVisible();
+      expect(popups).toHaveLength(0);
+      expectTaskUrl();
+    };
+
+    await verifyGeneratedImageLink(0);
+
     const imageButton = response.getByRole("button", { name: "Open Local chart", exact: true });
     const thumbnail = imageButton.locator("img");
     await expect(thumbnail).toBeVisible();
@@ -60,7 +191,7 @@ export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed:
     await expect
       .poll(() => fullImage.evaluate((node) => (node as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
-    expect(new URL(page.url()).pathname).toBe(`/t/${task.id}`);
+    expect(new URL(page.url()).pathname).toBe(taskPath);
     await expect(page.getByTestId("markdown-preview-toggle")).toHaveCount(0);
     await page.evaluate(async () => {
       const finiteAnimations = document.getAnimations().filter((animation) => {
@@ -79,7 +210,7 @@ export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed:
     expect(dialogBounds!.y).toBeGreaterThanOrEqual(0);
     expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(viewport!.width);
     expect(dialogBounds!.y + dialogBounds!.height).toBeLessThanOrEqual(viewport!.height);
-    if (page.viewportSize()!.width < 768) {
+    if (isMobile) {
       await expect(page.getByTestId("mobile-file-viewer-panel")).toHaveCount(0);
     }
     await page.keyboard.press("Escape");
@@ -95,16 +226,31 @@ export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed:
     });
     await response.getByRole("link", { name: "Open local report", exact: true }).click();
     await reportRead;
-    expect(new URL(page.url()).pathname).toBe(`/t/${task.id}`);
+    expect(new URL(page.url()).pathname).toBe(taskPath);
     await expect(page.getByTestId("markdown-preview-toggle").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "External report marker" })).toBeVisible();
-    if (page.viewportSize()!.width < 768) {
+    if (isMobile) {
       await expect(page.getByTestId("mobile-file-viewer-panel")).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
     }
+    expect(popups).toHaveLength(0);
+    expectTaskUrl();
+
+    await page.reload();
+    if (isMobile) {
+      await page.getByRole("button", { name: "Chat", exact: true }).tap();
+    } else {
+      await session.showSessionContext();
+    }
+    await expect(session.activeChat()).toBeVisible({ timeout: 15_000 });
+    await expect(response).toBeVisible({ timeout: 15_000 });
+    await verifyGeneratedImageLink(previewReads().length, !isMobile);
   } finally {
+    page.off("popup", recordPopup);
+    for (const popup of popups) await popup.close().catch(() => undefined);
     fs.rmSync(dir, { recursive: true, force: true });
+    if (workspacePreviewPath) fs.rmSync(workspacePreviewPath, { force: true });
   }
 }

@@ -72,6 +72,8 @@ export function createPRTaskIconDisclosureProps({
   automation,
   hasMergeConflicts,
   ciState,
+  cornerHasProgress,
+  cornerHasFailure,
   hasWorkflowApprovalRequired,
   summaries,
   staleWorkflowPRs,
@@ -80,6 +82,8 @@ export function createPRTaskIconDisclosureProps({
   automation: TaskPRAutomationSummary;
   hasMergeConflicts: boolean;
   ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
   summaries: PRTaskStatusSummaryData[];
   staleWorkflowPRs: StaleWorkflowAttentionPR[];
@@ -105,6 +109,8 @@ export function createPRTaskIconDisclosureProps({
         automation={automation}
         hasMergeConflicts={hasMergeConflicts}
         ciState={ciState}
+        cornerHasProgress={cornerHasProgress}
+        cornerHasFailure={cornerHasFailure}
       />
     ),
     content: getTaskPRIconDisclosureContent({
@@ -116,6 +122,19 @@ export function createPRTaskIconDisclosureProps({
       hasWorkflowApprovalRequired,
     }),
   };
+}
+
+function WorkflowApprovalExplanation({ enabled }: { enabled: boolean }) {
+  const { t } = useTranslation();
+  if (!enabled) return null;
+  return (
+    <p
+      data-testid="pr-workflow-approval-explanation"
+      className="mb-2 text-xs text-muted-foreground"
+    >
+      {t("github:workflowApprovalExplanation")}
+    </p>
+  );
 }
 
 function getTaskPRIconDisclosureContent({
@@ -136,6 +155,7 @@ function getTaskPRIconDisclosureContent({
   if (hasFullData) {
     return (
       <>
+        <WorkflowApprovalExplanation enabled={hasWorkflowApprovalRequired} />
         <PRTaskStatusSummary summaries={summaries} staleWorkflowPRs={staleWorkflowPRs} />
         <TaskPRAutomationDetails summary={automation} status={hydrationStatus} />
       </>
@@ -143,6 +163,7 @@ function getTaskPRIconDisclosureContent({
   }
   return (
     <>
+      <WorkflowApprovalExplanation enabled={hasWorkflowApprovalRequired} />
       {summaries.length > 0 && <PRTaskStatusSummary summaries={summaries} />}
       <CompactPRTooltipContent
         status={hydrationStatus}
@@ -157,15 +178,21 @@ export function PRTaskIconGlyph({
   automation,
   hasMergeConflicts,
   ciState,
+  cornerHasProgress,
+  cornerHasFailure,
 }: {
   automation: TaskPRAutomationSummary;
   hasMergeConflicts: boolean;
   ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
 }) {
   return (
     <PRStatusGlyph
       hasMergeConflicts={hasMergeConflicts}
       ciState={ciState}
+      cornerHasProgress={cornerHasProgress}
+      cornerHasFailure={cornerHasFailure}
       autoFixEnabled={automation.autoFixEnabled}
       autoMergeEnabled={automation.autoMergeEnabled}
     />

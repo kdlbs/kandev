@@ -578,6 +578,7 @@
   "workflowApprovalRequired": "承認待ち",
   "workflowAttentionStale": "最後に確認した status。GitHub から新しい workflow result を取得できなかった。",
   "workflowAttentionWorkflows": "Workflow: {{names}}",
+  "workflowApprovalExplanation": "承認すると、このワークフローを実行できます。",
   "workflowAwaitingApproval": "maintainer の承認待ち",
   "workflowNeedsAttention": "Workflow に対応が必要",
   "workflowStatusUnavailable": "Workflow status を取得できない",

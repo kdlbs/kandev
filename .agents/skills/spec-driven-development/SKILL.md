@@ -134,6 +134,11 @@ The user controls model selection. Do not infer a model change from prose.
 
 For each work order, in dependency order:
 
+Follow [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence).
+Read Resume and inspect the current diff before continuing. Save a fresh
+checkpoint before interruption. Include the shared UI review for rendered
+changes. Require current results for every owned scenario before step 5.
+
 1. Read the work order, requirements, system design, plan, and scoped
    `AGENTS.md`.
 2. Change only that work order to `in_progress`.

@@ -645,7 +645,14 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 	}
 	go a.emitPromptSuggestionAfterResponse(req.SessionId, prompt)
-	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: mockPromptUsage(prompt)}, nil
+	response := acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: mockPromptUsage(prompt)}
+	if isContentFilterFixturePrompt(stripKandevSystem(prompt)) {
+		// Mock-only structured evidence: no production ACP wire field is
+		// established, so the shared classifier consumes only this explicit
+		// fixture marker.
+		response.Meta = map[string]any{"kandevMock": map[string]any{"content_filtered": true}}
+	}
+	return response, nil
 }
 
 func (a *mockAgent) sessionModel(sessionID acp.SessionId) string {

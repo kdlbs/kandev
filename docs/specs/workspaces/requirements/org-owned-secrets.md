@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: workspaces
 created: 2026-12-08
 owners:
@@ -42,6 +42,11 @@ All rows require the same tenant and an active authenticated actor. No policy gr
 - **AC-WORKSPACES-ORG-SECRETS-001.2:** Runtime use shall follow the policy matrix and current actor/tenant authority. Knowing a secret ID, being its creator, owning a workspace, or holding a legacy automation grant shall not substitute for org policy.
 - **AC-WORKSPACES-ORG-SECRETS-001.3:** An administrator shall only add or explicitly remove selected workspaces they currently reach. Inaccessible workspace names, IDs, task titles, and other private metadata shall not be disclosed by eligibility, usage, reference, or error responses. Editing visible selections shall preserve inaccessible selections. An explicit policy change can revoke use organization-wide.
 - **AC-WORKSPACES-ORG-SECRETS-001.4:** A rejected management request shall preserve the value, policy, eligibility, and version. Validation failure while updating a value and eligibility together shall commit neither change.
+- **AC-WORKSPACES-ORG-SECRETS-001.5:** With one available PostgreSQL connection
+  and no competing work, org-secret management, reference checks, delivery and
+  subsequent task admission shall complete using current authority. A change
+  committed while the request waits for the secret shall count toward that
+  decision. Revoked authority shall still prevent disclosure or mutation.
 
 ### REQ-WORKSPACES-ORG-SECRETS-002: Direct bindings and central rotation
 

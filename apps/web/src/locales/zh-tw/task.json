@@ -3518,5 +3518,6 @@
   "commentRunActionRecorded": "已記錄代理操作",
   "commentRunTurnRecorded": "已記錄代理回覆",
   "commentRunWaitingForWorkspace": "正在等待工作區",
-  "commentRunView": "檢視執行"
+  "commentRunView": "檢視執行",
+  "humanApproval": "人工批准"
 }

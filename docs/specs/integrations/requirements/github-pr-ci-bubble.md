@@ -23,7 +23,7 @@ Workflow evidence eligibility, stale-observation handling, and automation protec
 
 ## Terminology
 
-- **CI bubble:** A small upper-right status marker on a task's PR status glyph.
+- **CI bubble:** A small right-side status marker on a task's PR status glyph.
 - **Skipped check:** A completed check whose conclusion is `skipped`.
 - **All skipped:** A nonempty detailed check observation containing only completed skipped checks.
 - **Workflow approval:** Approval needed to run a GitHub Actions workflow. This differs from approval of the pull request review.
@@ -37,15 +37,15 @@ Workflow evidence eligibility, stale-observation handling, and automation protec
 #### Acceptance criteria
 
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.1:** For an open draft PR, the main icon shall remain muted. Its corner badge shall use the same conflict/CI priority as other PR glyphs.
-- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.2:** Without a merge conflict, the failure-only badge shall show a red cross. The progress-only badge shall show an amber ring.
-- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.3:** Without a merge conflict, confirmed workflow approval shall show an amber lock, including approval gates with no started checks. Other confirmed workflow attention shall show an amber exclamation mark.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.2:** Without a merge conflict, the failure-only badge shall show a red cross. The progress-only badge shall show an open amber spinner.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.3:** Without a merge conflict, confirmed workflow approval shall show an amber lock, including approval gates with no started checks. Other confirmed workflow attention shall show an amber warning triangle.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.4:** Successful CI shall add no CI bubble, including results that combine passed and completed skipped checks. An independent conflict badge shall remain eligible.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.5:** All-skipped results shall add no CI bubble. Available detailed observations shall identify all-skipped results without calling them passed or unstarted.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.6:** Completed skipped checks shall contribute neither failures nor pending work. Available skipped counts shall remain separate from passed counts in the details.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.7:** Without a merge conflict, badge priority shall be combined failure and progress, failure alone, workflow approval, other CI attention, then progress alone. Details shall retain each independent condition.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.8:** A task with multiple linked PRs shall aggregate CI over open PRs only. Details shall attribute conditions to their PRs.
-- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.9:** Merge conflicts shall use a small red triangle in the upper-right bubble of the PR glyph. Conflicts shall take priority over every CI marker, without a trailing triangle or extra inline width.
-- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.10:** Existing auto-fix and auto-merge dots shall remain distinguishable in their current corners. When conflicts hide a CI marker, accessible names and status details shall retain both conditions.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.9:** A confirmed conflict shall show a red triangle at upper right when idle and below the spinner during activity. It takes precedence over other symbols. No trailing indicator shall follow the PR number.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.10:** Existing auto-fix and auto-merge dots shall remain distinguishable at upper left and along the bottom respectively. When conflicts hide a CI marker, accessible names and status details shall retain both conditions.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.11:** Sidebar rows, task lists, cards, task pickers, subtask indicators, the task top bar, and the composer CI control shall use consistent CI classification.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.12:** Compact rows shall apply conflict/CI badge priority before hover or tap, including after reload. Rendering shall not add provider requests, polling, or session subscriptions.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.13:** Authoritative updates shall clear obsolete bubbles after CI resolution, head changes, closure, merge, or unlinking. Older compact or full observations shall not restore an obsolete bubble.
@@ -56,7 +56,12 @@ Workflow evidence eligibility, stale-observation handling, and automation protec
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.18:** After authoritative conflict resolution, the corner shall immediately show the currently eligible CI marker, or no marker for `none`. This presentation change shall require no additional provider request.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.19:** An open PR with a confirmed failure and at least one queued or running check shall show both conditions in one badge. The badge shall appear on compact task rows before details load and in the composer PR control. The desktop disclosure, phone drawer, and accessible name shall communicate both conditions.
 - **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.20:** The next authoritative CI update shall clear the progress cue when the last queued or running check finishes and a failure remains. It shall show progress alone when a rerun clears the final failure and any existing higher-priority condition is absent.
-- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.21:** The combined badge shall require failure and activity among the latest selected checks for one open PR on its current head. Superseded, cancelled, and skipped checks shall contribute neither condition. A rollup without eligible selected evidence shall use the existing single-state fallback.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.21:** The combined failure badge shall require failure and activity among the latest selected checks for one open PR on its current head. Superseded, cancelled, and skipped checks shall contribute neither condition. A rollup without eligible selected evidence shall use the existing single-state fallback.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.22:** Every running state shall use the same open 8px spinner at the progress-only upper-right position. It shall be red when the running PR also has a confirmed CI failure and amber otherwise. The center shall be empty. Reduced motion shall keep the arc open and stationary. The standalone composer mark shall retain its size.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.23:** The entire progress ring and halo shall remain visible in compact and hydrated rows, phone pickers and single and multiple PR top-bar controls. The halo shall clear the top-bar button edges and PR number or count by at least 2 CSS pixels. It shall not obscure adjacent text, automation dots or the dropdown arrow. The button height and base PR glyph sizes shall remain unchanged.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.24:** During activity, show at most one stationary symbol below the spinner, in priority order of red conflict triangle, amber approval lock and amber attention triangle. A failure takes priority over workflow markers and uses the red spinner alone unless a conflict also applies. Accessible names and details shall retain all independent conditions.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.25:** The spinner, failure color and any lower symbol shall refer to the same open PR and current head. Approval alone shall never imply activity. Clearing a condition shall reveal the remaining state before and after hydration or reload.
+- **AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.26:** Within each surface every PR status glyph shall reserve equal width across states, including no badge, terminal states and both automation dots. Task glyphs shall occupy 21 CSS pixels and top-bar glyphs 23. Changing only status shall leave the PR branch, adjacent count and timestamp aligned.
 
 ## Out of scope
 
@@ -71,3 +76,5 @@ Workflow evidence eligibility, stale-observation handling, and automation protec
 - [GitHub PR CI bubble](../../../plans/github-pr-ci-bubble/plan.md)
 - [Restore the PR conflict corner badge](../../../plans/pr-conflict-corner-badge/plan.md)
 - [Show failure with ongoing CI](../../../plans/github-pr-mixed-ci-badge/plan.md)
+- [Consistent GitHub PR status and combined badges](../../../plans/github-pr-indicator-parity/plan.md)
+- [Align PR status icons](../../../plans/pr-status-alignment/plan.md)
