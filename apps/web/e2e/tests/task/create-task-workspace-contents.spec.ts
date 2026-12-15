@@ -144,12 +144,8 @@ test.describe("Task creation workspace contents", () => {
     await add.click();
 
     const options = testPage.getByTestId("workspace-source-menu-options");
-    const labels = await options
-      .locator("button")
-      .evaluateAll((buttons) =>
-        buttons.map((button) => button.querySelector("span.font-medium")?.textContent?.trim()),
-      );
-    expect(labels).toEqual(["Repository", "Local Folder", "Repository Set"]);
+    await expect(options.getByRole("tab")).toHaveText(["Repositories", "Folders", "Sets"]);
+    await expect(testPage.getByTestId("task-repository-picker-input")).toBeVisible();
     const repositoryOption = options.getByTestId("workspace-source-menu-repository");
     await expect(repositoryOption).toHaveCSS("font-size", "12px");
     await expect(repositoryOption).toHaveCSS("min-height", "28px");
@@ -157,7 +153,6 @@ test.describe("Task creation workspace contents", () => {
     await expect(dialog.getByTestId("workspace-folder-selection")).toContainText("task-assets");
 
     await add.click();
-    await testPage.getByTestId("workspace-source-menu-repository").click();
     const localRepository = testPage
       .getByTestId("task-repository-local-option")
       .filter({ hasText: "E2E Repo" });

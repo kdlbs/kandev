@@ -91,11 +91,22 @@ test.describe("Create task mixed repository selection", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("repo-chip").first()).toContainText("E2E Repo");
 
-    await openTaskRepositoryPicker(testPage, { provider: "github" });
-    await testPage
+    await openTaskRepositoryPicker(testPage);
+    const remoteOption = testPage
       .getByTestId("task-repository-remote-option")
-      .filter({ hasText: "mock-user/mixed-alpha" })
-      .click();
+      .filter({ hasText: "mock-user/mixed-alpha" });
+    await expect(remoteOption).toBeVisible({ timeout: 15_000 });
+    await expect(testPage.getByTestId("task-repository-source-filter")).toHaveValue("");
+    await expect(
+      testPage
+        .getByTestId("task-repository-local-option")
+        .filter({ hasText: "Mixed Local Target" }),
+    ).toBeVisible();
+    await waitForFiniteAnimations(testPage.getByTestId("workspace-source-menu"));
+    await prCapture.screenshot("desktop-repository-picker", {
+      caption: "Desktop repository picker with local and remote results in one list.",
+    });
+    await remoteOption.click();
 
     await openTaskRepositoryPicker(testPage, { provider: "local" });
     await testPage

@@ -1714,6 +1714,8 @@
   "repository2": "Repository",
   "repositoryLocked": "Repository is locked",
   "repositoryWithPath": "Repository · {{path}}",
+  "allRepositorySources": "All sources",
+  "searchRepositorySets": "Search repository sets",
   "repositorySetsTrigger": "Sets",
   "repositorySetsSaveTitle": "Save as repository set",
   "repositorySetsSaveDescription": "Reuse this repository selection and its saved base branches on future tasks. Checkout branches stay task-specific.",

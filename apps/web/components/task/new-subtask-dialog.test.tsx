@@ -371,7 +371,6 @@ describe("untouched defaults and usable missing context", () => {
   it("preserves an explicit repository selection before late parent repository context", async () => {
     openDialog({ noRepository: true });
     fireEvent.click(screen.getByTestId("add-repository"));
-    fireEvent.click(screen.getByTestId("workspace-source-menu-repository"));
     fireEvent.click(screen.getByRole("button", { name: /^Chosen repository/ }));
     enterWork();
     deliver([{ ...primary, worktree_branch: PARENT_BRANCH }]);
@@ -430,7 +429,6 @@ describe("explicit remote subtask source", () => {
     openDialog();
     enterWork();
     fireEvent.click(screen.getByTestId("add-repository"));
-    fireEvent.click(screen.getByTestId("workspace-source-menu-repository"));
     const input = screen.getByTestId("task-repository-picker-input");
     fireEvent.paste(input, { clipboardData: { getData: () => "https://github.com/acme/chosen" } });
     fireEvent.keyDown(input, { key: "Enter" });

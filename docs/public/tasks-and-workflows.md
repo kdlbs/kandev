@@ -340,13 +340,13 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 2. **Choose a workspace and workflow.** Kandev can infer them from the current view. A regular task must belong to a workflow. Use the arrow between the workflow and step names to see where each start action places the task. Open the workflow selector to compare the ordered steps in each available workflow. If a preview fails, select **Retry** on that row. Your workflow selection and task draft stay unchanged.
 3. **Add workspace contents.** Select **+ Add Repository/Folder** to add the first source. Use **+ Add** for each additional source. Mix local repositories, remote repositories, and folders in the order you need.
 
-   - **Repository** opens the picker. The **Local** tab has workspace checkouts and discovered Git folders. It can also create a repository on `main` with an empty initial commit. The picker adds a named tab for each configured, enabled, and tested provider. Choose a base branch or a [branch policy](#branch-policies) for each repository.
-   - **Local Folder** adds a host folder. The agent uses the existing folder without Git branch controls.
-   - **Repository Set** appends missing members and keeps the current selections and branches.
+   - **Repositories** opens first. Search local checkouts and remote repositories together. Use **All sources** to narrow the list to **Local** or a connected provider such as GitHub, GitLab, or a repository plugin. You can also create a repository on `main` with an empty initial commit. Choose a base branch or a [branch policy](#branch-policies) for each repository.
+   - **Folders** lets you browse or enter a host folder path. The agent uses the existing folder without Git branch controls.
+   - **Sets** lets you search saved sets by name and append missing members while keeping current selections and branches.
 
    To add a supported URL, paste it into the picker and press Enter. Public GitHub repository branches, pull requests, and issues, plus public `gitlab.com` branches, are available without credentials. Private access and authenticated provider actions require a working connection.
 
-   On a phone, the contents button opens a sheet with the same source choices. Use **Back** to return to the list and **Done** to close the sheet. Remove every source to create an empty workspace.
+   On a phone, the contents button opens a sheet with the same source choices. Use **Back** to return to the list and **Done** to close the sheet. Leave the selection empty to start in a scratch workspace. Files persist across sessions for that task.
 
    In-app directory browsers list directories on the Kandev host. By default,
    they hide names that start with a dot, such as `.config` or `.local`. Select
@@ -577,7 +577,7 @@ progress.
 
 A task can include several local or remote repository rows and live local folders. Repository-only multi-repository creation supports **Worktree**, **Local Docker**, **Kubernetes**, **SSH**, and **Sprites**. Live host folders are supported by **Local** and **Worktree** executors. One folder is the working directory; multiple contents use a task-owned root with named siblings. Remote Docker and host-folder transfer are not implemented. Public GitHub and GitLab repositories can be cloned and fetched anonymously. Private repositories and authenticated browse/write features need credentials that can access the selected base branch.
 
-When a container or remote executor is selected, **Local Folder** is disabled. A local checkout can be selected only after Kandev verifies a usable remote origin, and Kandev clones that origin for the executor. Local uncommitted changes and unpushed commits are not included. Branch choices come from the remote; if a saved local-only branch is unavailable, the row stays selected and task creation remains blocked until you choose a remote branch or remove the row.
+When a container or remote executor is selected, **Folders** is disabled. A local checkout can be selected only after Kandev verifies a usable remote origin, and Kandev clones that origin for the executor. Local uncommitted changes and unpushed commits are not included. Branch choices come from the remote; if a saved local-only branch is unavailable, the row stays selected and task creation remains blocked until you choose a remote branch or remove the row.
 
 If Kandev cannot resolve a pasted remote URL or its branch, the repository row keeps the URL and shows the provider error. Use **Retry** after correcting the URL or when a transient provider failure has cleared.
 

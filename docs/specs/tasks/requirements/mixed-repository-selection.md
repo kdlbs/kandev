@@ -12,7 +12,7 @@ owners:
 ## Overview
 
 Users can attach local and remote repositories to one new task without changing
-a task-wide source mode. Source tabs belong inside the repository selector.
+a task-wide source mode. Source filtering belongs inside the repository selector.
 Tasks owns this contract because the selected rows define task creation input.
 Workspaces owns stored repositories and sets. Integrations and plugins own
 connection health and provider identity.
@@ -39,7 +39,7 @@ connection health and provider identity.
   of local checkouts, saved repositories, and supported remote repositories.
   Submission shall retain every selected row and its branch choices.
 - **AC-TASKS-MIXED-REPOSITORIES-001.2:** Adding, removing, or replacing one row
-  shall preserve other rows and their branches. Switching provider tabs shall
+  shall preserve other rows and their branches. Changing source filters shall
   not change any selected row.
 - **AC-TASKS-MIXED-REPOSITORIES-001.3:** The form shall remove the task-wide
   Repo, Remote, and None switch. Each chip shall identify its source and expose
@@ -54,37 +54,36 @@ connection health and provider identity.
   Repository source selection shall not silently switch the executor. The visible
   folder-only adjustment in requirement 006 is the explicit exception.
 
-### REQ-TASKS-MIXED-REPOSITORIES-002: Eligible source tabs
+### REQ-TASKS-MIXED-REPOSITORIES-002: Eligible repository sources
 
 **Intent:** Users browse only sources that are ready for the current workspace.
 
 #### Acceptance criteria
 
-- **AC-TASKS-MIXED-REPOSITORIES-002.1:** Add repository shall show Local first,
-  followed by named eligible provider tabs above search. GitHub, Bitbucket, and
+- **AC-TASKS-MIXED-REPOSITORIES-002.1:** Add shall immediately list local and eligible remote repositories together.
+  All sources shall filter by Local or by named provider. GitHub, Bitbucket, and
   Azure are examples. Other configured repository providers shall use the same rule.
 - **AC-TASKS-MIXED-REPOSITORIES-002.2:** Unconfigured, disabled, untested,
-  failed, or unloaded remote providers shall have no browse tab. A configured
+  failed, or unloaded remote providers shall have no filter option. A configured
   token or installed plugin alone shall not prove eligibility.
 - **AC-TASKS-MIXED-REPOSITORIES-002.3:** An eligible provider with no repositories
-  or no matching results shall retain its tab and show an empty result state.
+  or no matching results shall retain its filter option and show an empty result state.
   Search results shall not determine connection health.
 - **AC-TASKS-MIXED-REPOSITORIES-002.4:** Search shall filter the active source.
   Local results shall show paths. Remote results shall show owner or project.
   Provider and workspace changes shall reject stale results.
-- **AC-TASKS-MIXED-REPOSITORIES-002.5:** Reopening the picker within the same
-  workspace and browser session shall restore the last eligible tab.
-  When that tab is unavailable, the picker shall select Local.
+- **AC-TASKS-MIXED-REPOSITORIES-002.5:** Opening Add shall select Repositories and All sources.
+  Losing the selected provider shall restore All sources.
   This fallback shall not change task rows or saved task defaults.
 - **AC-TASKS-MIXED-REPOSITORIES-002.6:** If a connection becomes ineligible,
-  its browse tab shall disappear and affected remote rows shall remain visible.
+  its filter option shall disappear and affected remote rows shall remain visible.
   The form shall explain the connection problem and offer retry or settings.
   Submission shall remain blocked while those rows require unavailable access.
   A repository-list request failure alone shall show retry without changing
   a separately verified connection state.
 - **AC-TASKS-MIXED-REPOSITORIES-002.7:** Supported URL and pull-request entry
-  shall remain accessible without an authenticated browse tab. Anonymous reads
-  shall retain their existing eligibility. URL inspection shall not enable a tab.
+  shall remain accessible without an authenticated filter option. Anonymous reads
+  shall retain their existing eligibility. URL inspection shall not enable a provider.
 
 ### REQ-TASKS-MIXED-REPOSITORIES-003: Consistent creation surfaces
 
@@ -105,8 +104,7 @@ connection health and provider identity.
   navigation shall use one bottom sheet with Back, without stacking sheets.
 - **AC-TASKS-MIXED-REPOSITORIES-003.4:** Desktop and phone controls shall support
   keyboard navigation, visible names, focus return, and localized copy.
-  Phone action targets shall measure at least 44 CSS pixels. Only the provider
-  strip can scroll horizontally. The page shall have no horizontal overflow.
+  Phone action targets shall measure at least 44 CSS pixels. The page shall have no horizontal overflow.
 - **AC-TASKS-MIXED-REPOSITORIES-003.5:** Connection, inspection, or task-create
   failure shall preserve the draft and show a bounded actionable error.
   Success shall persist the selected attachment order and per-row branches.
@@ -118,12 +116,12 @@ connection health and provider identity.
 #### Acceptance criteria
 
 - **AC-TASKS-MIXED-REPOSITORIES-004.1:** New Task shall accept multiple host folders alongside local and remote repository rows. Adding or removing any item shall preserve the order and settings of other items. Folders shall expose their path and removal, without branch controls or implicit repository registration.
-- **AC-TASKS-MIXED-REPOSITORIES-004.2:** With no selected contents, the button shall read `+ Add Repository/Folder`. With at least one selected item, it shall read `+ Add`. Both shall open the same menu, in this order: Repository, Local Folder, Repository Set. An empty placeholder shall not count as selected contents.
-- **AC-TASKS-MIXED-REPOSITORIES-004.3:** Each menu choice shall open its corresponding picker. Repository shall retain the eligible source tabs and supported URL entry. Local Folder shall allow browsing or entering a host path and adding that folder without removing repositories. Repository Set shall append missing members without replacing folders or existing branch choices. Cancelling a picker shall leave contents unchanged.
+- **AC-TASKS-MIXED-REPOSITORIES-004.2:** With no selected contents, the button shall read `+ Add Repository/Folder`. With at least one selected item, it shall read `+ Add`. Both shall open the same picker with tabs ordered Repositories, Folders, Sets. An empty placeholder shall not count as selected contents.
+- **AC-TASKS-MIXED-REPOSITORIES-004.3:** Each tab shall display its picker in place. Repositories shall retain the source filter and supported URL entry. Folders shall allow browsing or entering a host path and adding that folder without removing repositories. Sets shall support search by name and append missing members without replacing folders or existing branch choices. Cancelling a picker shall leave contents unchanged.
 - **AC-TASKS-MIXED-REPOSITORIES-004.4:** Removing all contents shall select an empty scratch workspace. The top area shall contain the longer Add button and no empty repository placeholder or scratch explanation. `An empty scratch workspace will be created.` shall appear only in the existing bottom executor helper-text position. The helper shall change with the effective contents and executor.
 - **AC-TASKS-MIXED-REPOSITORIES-004.5:** Supported local execution shall expose every selected source at launch, before the first agent turn. A single folder-only task shall use that folder as its working directory; multiple folders or repository-plus-folder tasks shall expose named siblings under a task-owned root. Folder contents remain live, file-only sources and survive task cleanup. Folder-only tasks shall not show Git panels.
 - **AC-TASKS-MIXED-REPOSITORIES-004.6:** Invalid or inaccessible folders, conflicting names, and unsupported executor combinations shall show an actionable reason and preserve the draft. The system shall not silently omit a source, copy folders to remote machines, change an explicitly selected executor outside the visible folder-only rule in requirement 006, or create a partial source list after source-validation failure. Canonical duplicate folders shall not be added twice.
-- **AC-TASKS-MIXED-REPOSITORIES-004.7:** Phone users shall see stacked selected contents and the same contextual Add label. Add shall open one bottom sheet; choosing Repository, Local Folder, or Repository Set shall replace its body and provide Back. Header/search and primary actions shall remain reachable while results scroll. The controls shall satisfy AC-TASKS-MIXED-REPOSITORIES-003.4.
+- **AC-TASKS-MIXED-REPOSITORIES-004.7:** Phone users shall see stacked selected contents and the same contextual Add label. The three tabs shall share a single bottom sheet. Back shall return to existing selections and Done shall dismiss the sheet when there are none. Header/search and primary actions shall remain reachable while results scroll. The controls shall satisfy AC-TASKS-MIXED-REPOSITORIES-003.4.
 - **AC-TASKS-MIXED-REPOSITORIES-004.8:** Editable New Subtask shall use the same contents controls. Explicitly clearing an editable selection shall create scratch input, while inherited or locked workspace modes shall keep their restrictions. Omitted legacy subtask input shall retain existing inheritance behavior.
 
 ### REQ-TASKS-MIXED-REPOSITORIES-005: Complete last-used restoration
@@ -146,10 +144,10 @@ connection health and provider identity.
 
 #### Acceptance criteria
 
-- **AC-TASKS-MIXED-REPOSITORIES-006.1:** With Worktree selected, Local Folder shall remain browsable. Browsing and cancelling shall not change the executor or contents. Adding a folder when the resulting contents contain no repository shall switch to an eligible Local executor/profile and visibly report the change. If none is available, retain the draft and show recovery instead of selecting an unavailable profile.
+- **AC-TASKS-MIXED-REPOSITORIES-006.1:** With Worktree selected, Folders shall remain browsable. Browsing and cancelling shall not change the executor or contents. Adding a folder when the resulting contents contain no repository shall switch to an eligible Local executor/profile and visibly report the change. If none is available, retain the draft and show recovery instead of selecting an unavailable profile.
 - **AC-TASKS-MIXED-REPOSITORIES-006.2:** For repository-plus-folder contents, users shall be able to choose Local or Worktree within existing repository-count and profile limits. Worktree shall prepare repositories from their selected base branches and expose live folders alongside them. Local shall use existing checkouts and live folders without creating worktrees; remote repositories shall be cloned before use. Folder changes affect original files in both modes.
 - **AC-TASKS-MIXED-REPOSITORIES-006.3:** Adding a folder to repository-backed Worktree input shall retain Worktree. Adding a repository after an automatic folder-only switch shall restore the prior eligible Worktree choice unless the user has explicitly chosen an executor since that switch. Removing the final repository while folders remain shall apply the folder-only rule. Branches and sibling rows shall remain unchanged; incompatible saved branches shall require visible recovery rather than silent substitution.
-- **AC-TASKS-MIXED-REPOSITORIES-006.4:** Remote/container executors shall disable Local Folder with the reason `Local folders require a Local or Worktree executor.` A loading reason shall appear only while executor resolution is actually pending. An unsupported resolved executor shall never display indefinite waiting copy.
+- **AC-TASKS-MIXED-REPOSITORIES-006.4:** Remote/container executors shall disable Folders with the reason `Local folders require a Local or Worktree executor.` A loading reason shall appear only while executor resolution is actually pending. An unsupported resolved executor shall never display indefinite waiting copy.
 - **AC-TASKS-MIXED-REPOSITORIES-006.5:** With a remote/container executor selected, a local repository with a usable remote origin shall remain selectable and say `Clone from remote`. A local repository without a usable remote origin shall remain visible but disabled with a reason. Remote repository browsing shall retain provider readiness and access rules.
 - **AC-TASKS-MIXED-REPOSITORIES-006.6:** A selected local repository used by a remote executor shall be cloned from its verified remote origin, never copied from the host checkout. The UI shall explain that uncommitted changes and unpushed commits are excluded. Branch choices shall come from that remote; an existing local-only branch selection shall block Start until the user selects an available remote branch. Selecting a branch shall not push local work.
 - **AC-TASKS-MIXED-REPOSITORIES-006.7:** Changing executors shall preserve selected contents. Incompatible folders, origins, branches, or repository counts shall remain visible with recovery/removal actions and shall block Start. Restoring a supported executor shall clear resolved compatibility errors without losing row identity or explicit branch settings. Automatic folder-only switching is limited to the actions in 006.1 and 006.3; it shall not silently override a deliberate remote choice.

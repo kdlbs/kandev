@@ -138,7 +138,6 @@ test.describe("Task branch policy selection on mobile", () => {
       await management.getByTestId("mobile-repository-add").tap();
       const sourceOptions = testPage.getByTestId("workspace-source-menu-options");
       await expect(sourceOptions).toBeVisible();
-      await sourceOptions.getByTestId("workspace-source-menu-repository").tap();
 
       const secondRepositoryOption = testPage
         .getByTestId("task-repository-local-option")

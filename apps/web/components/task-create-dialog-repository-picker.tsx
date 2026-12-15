@@ -18,8 +18,6 @@ import type {
   RemoteRepositoryProvider,
   UseRemoteRepositoriesResult,
 } from "@/hooks/domains/integrations/use-remote-repositories";
-import { RemoteRepositoryProviderIcon } from "@/components/task-create-dialog-remote-repo-provider-tabs";
-import { useRemoteRepositoryProviderLabel } from "@/components/task-create-dialog-remote-repo-provider-tabs";
 import {
   looksLikeURL,
   looksLikeSupportedRemoteURL,
@@ -30,12 +28,15 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import {
   RepositorySourceUnavailableNotice,
+  RepositorySourceTabs,
+  SourceFilter,
   useRepositoryPickerSource,
   type RepositorySource,
 } from "@/components/task-create-dialog-repository-picker-source";
 import {
   LocalChoiceList,
   RemoteChoiceList,
+  SourceErrors,
   type RepositoryPickerLocalChoice,
 } from "@/components/task-create-dialog-repository-picker-results";
 
@@ -57,6 +58,7 @@ export type RepositoryPickerProps = {
   remoteOriginMode?: boolean;
   /** Workspace or task scope used to remember the last eligible source tab. */
   scopeKey?: string;
+  combinedSources?: boolean;
   onSelectLocal: (choice: LocalRepositoryChoice) => void;
   onSelectRemote: (repository: RemoteRepository) => void;
   onPasteRemote: (url: string) => void;
@@ -67,40 +69,19 @@ export type RepositoryPickerProps = {
 
 /**
  * Source picker shared by desktop popovers and the phone repository drawer.
- * The tabs are deliberately outside the search input so source selection stays
- * visible while the user searches or pastes a URL.
+ * Task creation combines eligible sources. Standalone pickers retain scoped tabs.
  */
-export function RepositoryPicker({
-  repositories,
-  discoveredRepositories,
-  selectedLocalRows,
-  accessible,
-  workspaceId,
-  remoteOriginMode = false,
-  scopeKey,
-  onSelectLocal,
-  onSelectRemote,
-  onPasteRemote,
-  onRefresh,
-  refreshing = false,
-  onCreateRepository,
-}: RepositoryPickerProps) {
-  const mobile = useTouchDrawer();
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
-  const providerIds = useReadyProviderIds(accessible);
-  const { activeSource, unavailableProvider, selectSource } = useRepositoryPickerSource(
-    providerIds,
-    scopeKey,
-  );
-  const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
-  const { search } = accessible;
-
-  useEffect(() => {
-    search(query);
-  }, [query, search]);
-
+function useLocalChoices(
+  {
+    repositories,
+    discoveredRepositories,
+    selectedLocalRows,
+    workspaceId,
+    remoteOriginMode,
+  }: RepositoryPickerProps,
+  query: string,
+  activeSource: RepositorySource,
+) {
   const localChoices = useMemo(
     () => filterLocalChoices(repositories, discoveredRepositories, query, selectedLocalRows),
     [discoveredRepositories, query, repositories, selectedLocalRows],
@@ -117,9 +98,43 @@ export function RepositoryPicker({
   const cloneSources = useRepositoryCloneSource(
     workspaceId ?? null,
     cloneSourceCandidates,
-    Boolean(remoteOriginMode && activeSource === "local"),
+    Boolean(remoteOriginMode && (!activeSource || activeSource === "local")),
   );
-  const remoteChoices = useRemoteChoices(accessible.repos, activeSource, query);
+  return { localChoices, cloneSources };
+}
+
+export function RepositoryPicker(props: RepositoryPickerProps) {
+  const {
+    accessible,
+    remoteOriginMode,
+    scopeKey,
+    combinedSources = false,
+    onSelectLocal,
+    onSelectRemote,
+    onPasteRemote,
+    onRefresh,
+    refreshing = false,
+    onCreateRepository,
+  } = props;
+  const mobile = useTouchDrawer();
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const providerIds = useReadyProviderIds(accessible);
+  const { activeSource, unavailableProvider, selectSource } = useRepositoryPickerSource(
+    providerIds,
+    scopeKey,
+    combinedSources,
+  );
+  const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
+  const { search } = accessible;
+
+  useEffect(() => {
+    search(query);
+  }, [query, search]);
+
+  const { localChoices, cloneSources } = useLocalChoices(props, query, activeSource);
+  const remoteChoices = useRemoteChoices(accessible.repos, activeSource, query, providerIds);
   const activeError =
     activeSource === "local"
       ? undefined
@@ -129,12 +144,19 @@ export function RepositoryPicker({
   return (
     <div className="flex min-w-0 flex-col" data-testid="task-repository-picker">
       {unavailableProvider ? <RepositorySourceUnavailableNotice onRefresh={onRefresh} /> : null}
-      <RepositorySourceTabs
-        activeSource={activeSource}
-        providerIds={providerIds}
-        onSelect={selectSource}
-      />
+      {!combinedSources && (
+        <RepositorySourceTabs
+          activeSource={activeSource}
+          providerIds={providerIds}
+          onSelect={selectSource}
+        />
+      )}
       <RepositoryPickerSearch
+        sourceFilter={
+          combinedSources ? (
+            <SourceFilter source={activeSource} providers={providerIds} onSelect={selectSource} />
+          ) : undefined
+        }
         activeSource={activeSource}
         query={query}
         inputRef={inputRef}
@@ -146,6 +168,13 @@ export function RepositoryPicker({
         onRefresh={onRefresh}
         onCreateRepository={onCreateRepository}
       />
+      {!activeSource && (
+        <SourceErrors
+          errors={accessible.sourceErrors}
+          providers={providerIds}
+          onRetry={onRefresh}
+        />
+      )}
       <RepositoryPickerResults
         resultsRef={resultsRef}
         inputRef={inputRef}
@@ -164,7 +193,25 @@ export function RepositoryPicker({
           onRefresh();
         }}
       />
+      {combinedSources && onCreateRepository && (
+        <CreateRepositoryAction onClick={onCreateRepository} />
+      )}
     </div>
+  );
+}
+
+function CreateRepositoryAction({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className="flex min-h-11 cursor-pointer items-center gap-2 border-t px-3 text-xs hover:bg-muted sm:min-h-9 [@media(pointer:coarse)]:!min-h-11"
+      onClick={onClick}
+      data-testid="create-local-repository-button"
+    >
+      <IconFolderPlus className="size-4" />
+      {t("task:createNewRepository")}
+    </button>
   );
 }
 
@@ -172,55 +219,24 @@ function useRemoteChoices(
   repos: RemoteRepository[],
   activeSource: RepositorySource,
   query: string,
+  providerIds: RemoteRepositoryProvider[],
 ): RemoteRepository[] {
   return useMemo(
     () =>
       repos.filter(
         (repository) =>
           activeSource !== "local" &&
-          repository.provider === activeSource &&
+          (activeSource
+            ? repository.provider === activeSource
+            : providerIds.includes(repository.provider)) &&
           matchesRepositoryQuery(repository, query),
       ),
-    [repos, activeSource, query],
-  );
-}
-
-function RepositorySourceTabs({
-  activeSource,
-  providerIds,
-  onSelect,
-}: {
-  activeSource: RepositorySource;
-  providerIds: RemoteRepositoryProvider[];
-  onSelect: (source: RepositorySource) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      role="tablist"
-      aria-label={t("task:repositorySources")}
-      data-testid="task-repository-source-tabs"
-      className="flex min-h-11 shrink-0 gap-0 overflow-x-auto border-b border-border/60 bg-muted/20 p-0 sm:min-h-9"
-    >
-      <SourceTab
-        active={activeSource === "local"}
-        label={t("task:repositorySourceLocal")}
-        onClick={() => onSelect("local")}
-        testId="task-repository-source-local"
-      />
-      {providerIds.map((provider) => (
-        <RemoteSourceTab
-          key={provider}
-          provider={provider}
-          active={activeSource === provider}
-          onClick={() => onSelect(provider)}
-        />
-      ))}
-    </div>
+    [repos, activeSource, query, providerIds],
   );
 }
 
 function RepositoryPickerSearch({
+  sourceFilter,
   activeSource,
   query,
   inputRef,
@@ -233,6 +249,7 @@ function RepositoryPickerSearch({
   onCreateRepository,
 }: {
   activeSource: RepositorySource;
+  sourceFilter?: React.ReactNode;
   query: string;
   inputRef: React.RefObject<HTMLInputElement | null>;
   matchesURL: (url: string) => boolean;
@@ -269,7 +286,7 @@ function RepositoryPickerSearch({
             }
           }}
           placeholder={
-            activeSource === "local"
+            !activeSource || activeSource === "local"
               ? t("task:searchRepositoriesOrPasteURL")
               : t("task:searchRepositoriesOrPasteARemote")
           }
@@ -277,6 +294,7 @@ function RepositoryPickerSearch({
           data-testid="task-repository-picker-input"
           className="h-11 min-w-0 flex-1 rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus:border-border focus:bg-muted sm:h-9"
         />
+        {sourceFilter}
         <Button
           type="button"
           variant="ghost"
@@ -289,7 +307,7 @@ function RepositoryPickerSearch({
         >
           <IconRefresh className={cn("size-3.5", isRefreshing && "animate-spin")} />
         </Button>
-        {onCreateRepository ? (
+        {onCreateRepository && !sourceFilter ? (
           <Button
             type="button"
             variant="ghost"
@@ -352,18 +370,22 @@ function RepositoryPickerResults({
       onKeyDown={(event) => moveResultFocus(event, resultsRef.current, inputRef.current)}
       className={cn(
         "p-1",
-        mobile ? "" : "min-h-[104px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
+        mobile
+          ? "max-h-[45dvh] overflow-y-auto"
+          : "min-h-[104px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
       )}
       data-testid="task-repository-picker-results"
     >
-      {activeSource === "local" ? (
+      {(activeSource === "local" || (!activeSource && localChoices.length > 0)) && (
         <LocalChoiceList
           choices={localChoices}
           cloneSourceStates={cloneSourceStates}
           remoteOriginMode={remoteOriginMode}
           onSelect={onSelectLocal}
         />
-      ) : (
+      )}
+      {activeSource !== "local" &&
+      (activeSource || remoteChoices.length || !localChoices.length || loading) ? (
         <RemoteChoiceList
           repositories={remoteChoices}
           loading={loading}
@@ -371,7 +393,7 @@ function RepositoryPickerResults({
           onPick={onSelectRemote}
           onRetry={onRefresh}
         />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -502,60 +524,6 @@ function useReadyProviderIds(accessible: UseRemoteRepositoriesResult): RemoteRep
     }
     return accessible.availableProviders;
   }, [accessible.availableProviders, accessible.providerCatalog]);
-}
-
-function RemoteSourceTab({
-  provider,
-  active,
-  onClick,
-}: {
-  provider: RemoteRepositoryProvider;
-  active: boolean;
-  onClick: () => void;
-}) {
-  const label = useRemoteRepositoryProviderLabel(provider);
-  return (
-    <SourceTab
-      active={active}
-      label={label}
-      icon={<RemoteRepositoryProviderIcon provider={provider} />}
-      onClick={onClick}
-      testId={`task-repository-source-${provider}`}
-    />
-  );
-}
-
-function SourceTab({
-  active,
-  label,
-  icon,
-  onClick,
-  testId,
-}: {
-  active: boolean;
-  label: string;
-  icon?: React.ReactNode;
-  onClick: () => void;
-  testId: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      data-testid={testId}
-      className={cn(
-        "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 border-b-2 px-3 text-xs font-medium whitespace-nowrap cursor-pointer sm:min-h-9",
-        active
-          ? "border-primary text-foreground"
-          : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
 }
 
 function filterLocalChoices(

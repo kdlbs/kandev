@@ -72,7 +72,7 @@ The reducer preserves insertion order, including local/remote/local sequences.
 Do not infer local checkout availability from provider identity. Local contains
 saved or discovered checkouts with an accessible local path. Remote-only saved
 repositories are matched to their provider results or shown as saved results
-inside the corresponding eligible provider tab. Sets can still restore them.
+under the corresponding eligible provider. Sets can still restore them.
 
 ## Provider eligibility
 
@@ -103,7 +103,7 @@ invalidation, registry change, and the shared cadence while the picker is open.
 Each result is scoped to workspace and registration generation.
 
 This callback is additive to the SDK, but absent readiness is unknown. Older
-plugins remain registered for their existing consumers but have no tab in this
+plugins remain registered for their existing consumers but have no option in this
 new picker until they adopt the callback. No list-success compatibility shortcut
 is permitted because an empty cached response does not prove connection health.
 Update the public SDK, host types, lifecycle tests, and `PLUGIN-API.md` together.
@@ -117,22 +117,20 @@ is a plugin label, not a new host provider branch. GitLab remains supported.
 ## Picker
 
 Desktop uses the existing popover/list primitives. The fixed header contains
-named tabs, then search. A single body scrolls results. The tab strip can scroll
-horizontally without clipping labels or creating page overflow.
+Repositories, Folders, and Sets tabs. Repositories opens first with a search field
+and a native source filter. A single body scrolls results.
 
-Search is source-scoped. Existing built-in search limits and plugin pagination
-remain unchanged. Query changes cannot remove a healthy tab. Empty repositories,
+Search spans local and eligible remote results by default. Local and provider filters narrow the list. Existing built-in search limits and plugin pagination
+remain unchanged. Query changes cannot remove a healthy source. Empty repositories,
 no search matches, connection loading, and list failure have distinct states.
 Late results cannot populate a different source or workspace.
 
 Selecting a result adds or replaces one row and returns focus to its trigger.
-Reopening remembers the last eligible tab in workspace-keyed browser memory.
-This is ephemeral picker navigation, not durable task-create preference storage.
-The fallback is always Local when memory names an unavailable provider.
+Reopening Add resets the filter to All sources. Standalone pickers retain
+their workspace-scoped source tabs.
 
-Keep a visible `Paste repository URL` action in the picker footer. It enters a
-URL input subview in the same surface, preserving existing inspect/Enter behavior.
-This entry remains available with no provider tabs. Existing anonymous built-in
+Accept repository URLs directly in the search input with the existing inspect/Enter behavior.
+This entry remains available with no eligible providers. Existing anonymous built-in
 reads continue, while plugin inspection still requires the active owner.
 Pasted URLs never manufacture authenticated browse eligibility.
 
@@ -200,9 +198,8 @@ needed rather than importing task-session business state into task creation.
 
 The form shows stacked contents on phones and wrapping chips on desktop. Add uses
 `+ Add Repository/Folder` when empty and `+ Add` otherwise. On phones it opens one
-bottom drawer containing the three-choice menu; repository, folder, set, branch,
-and URL views navigate within that drawer through Back. Desktop uses an anchored
-menu replaced by the selected picker. Folder browsing reuses the existing host
+bottom drawer containing the same tabs as the desktop popover. Back returns to
+existing selections. Sets filters saved names before applying a selection. Folder browsing reuses the existing host
 filesystem service and native desktop folder dialog where available.
 
 The header, tabs, and search remain fixed. One list owns vertical scrolling.
@@ -218,8 +215,8 @@ Keep unavailable remote rows, their branches, and bounded recovery actions.
 Recheck on retry. Do not silently change a remote row into a local checkout.
 If the active provider disappears, show a source-unavailable notice and Local.
 
-A list transport error retains a separately eligible tab and shows Retry.
-A failed connection check removes the tab. An unknown initial check hides it.
+A list transport error retains a separately eligible provider and shows Retry.
+A failed connection check removes the option. An unknown initial check hides it.
 Retained connection-dependent rows block submission until recovery or removal.
 Anonymous URL rows use their existing anonymous access rules instead.
 
@@ -311,7 +308,7 @@ markers and fail closed on conflicting entries.
 
 Host folders remain Local/Worktree-only, consistent with attachment capability.
 Keep repository-count constraints separate from total source count. Container and
-remote execution cannot accept folders: show Local Folder disabled with a reason
+remote execution cannot accept folders: show Folders disabled with a reason
 in the creation menu and reject forged requests. A draft retains incompatible
 rows when the executor changes. No host-to-remote copying or new Local multi-repo
 capability is introduced.

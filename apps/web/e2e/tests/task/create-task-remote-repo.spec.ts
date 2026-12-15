@@ -442,7 +442,6 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     // (e.g. "github.com/pas…ner/paste-repo"), so assert on the trailing
     // repo name.
     await testPage.getByTestId("add-repository").click();
-    await testPage.getByTestId("workspace-source-menu-repository").click();
     await pasteUrlInChip(testPage, "https://github.com/paste-owner/paste-repo", 1);
     await expect(testPage.getByTestId("remote-repo-chip-trigger").nth(1)).toContainText(
       "paste-repo",
@@ -451,7 +450,6 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
 
     // Add row 2 and paste a PR URL.
     await testPage.getByTestId("add-repository").click();
-    await testPage.getByTestId("workspace-source-menu-repository").click();
     await pasteUrlInChip(testPage, "https://github.com/pr-owner/pr-repo/pull/42", 2);
     await expect(testPage.getByTestId("remote-repo-chip-trigger").nth(2)).toContainText("pull/42", {
       timeout: 5_000,
@@ -544,7 +542,7 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     const kanban = new KanbanPage(testPage);
     await openCreateDialog(testPage, kanban);
     await clickRemoteMode(testPage);
-    await expect(testPage.getByTestId("task-repository-source-github")).toBeVisible();
+    await expect(testPage.getByTestId("task-repository-source-github")).toHaveCount(1);
     await expect(testPage.getByText(/Could not load repositories/i)).toBeVisible();
 
     // The paste input is still rendered and usable — paste a URL.
@@ -594,7 +592,6 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
 
     await pickRepoInChip(testPage, "mock-user/alpha", 0);
     await testPage.getByTestId("add-repository").click();
-    await testPage.getByTestId("workspace-source-menu-repository").click();
     await pasteUrlInChip(testPage, "https://github.com/paste-owner/paste-repo", 1);
 
     await expect(testPage.getByTestId("remote-repo-chip")).toHaveCount(2);

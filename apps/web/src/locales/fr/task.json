@@ -1755,6 +1755,8 @@
   "repository": "dépôt",
   "repository2": "Dépôt",
   "repositoryWithPath": "Dépôt · {{path}}",
+  "allRepositorySources": "Toutes les sources",
+  "searchRepositorySets": "Rechercher des ensembles de dépôts",
   "repositorySetsTrigger": "Ensembles",
   "repositorySetsSaveTitle": "Enregistrer comme ensemble de dépôts",
   "repositorySetsSaveDescription": "Réutilisez cette sélection de dépôts et ses branches de base enregistrées pour vos prochaines tâches. Les branches de travail restent propres à chaque tâche.",

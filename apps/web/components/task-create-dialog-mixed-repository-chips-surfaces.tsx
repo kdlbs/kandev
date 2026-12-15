@@ -8,7 +8,6 @@ import {
   DesktopWorkspaceSourceMenu,
   WorkspaceSourceMenuContent,
   type WorkspaceSourceMenuProps,
-  type WorkspaceSourceMenuView,
 } from "@/components/task-create-dialog-workspace-source-menu";
 import { useTranslation } from "react-i18next";
 
@@ -31,18 +30,18 @@ export function MobileMixedRepositoryChips({
 }: MobileMixedRepositoryChipsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"manage" | WorkspaceSourceMenuView>(
-    selectionsCount > 0 ? "manage" : "menu",
-  );
+  const [view, setView] = useState<"manage" | "add">(selectionsCount > 0 ? "manage" : "add");
   const hasManagement = selectionsCount > 0;
   const close = () => {
     setOpen(false);
-    setView(hasManagement ? "manage" : "menu");
+    setView(hasManagement ? "manage" : "add");
   };
   const openSheet = () => {
-    sourceProps.accessible.refresh?.();
-    sourceProps.onRefreshRepositories?.();
-    setView(hasManagement ? "manage" : "menu");
+    if (!hasManagement) {
+      sourceProps.onOpenRepositoryPicker?.();
+      sourceProps.onRefreshRepositories?.();
+    }
+    setView(hasManagement ? "manage" : "add");
     setOpen(true);
   };
   return (
@@ -94,7 +93,7 @@ function MobileRepositorySheet({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  view: "manage" | WorkspaceSourceMenuView;
+  view: "manage" | "add";
   hasManagement: boolean;
   selectionsCount: number;
   selectionRows: React.ReactNode;
@@ -104,17 +103,17 @@ function MobileRepositorySheet({
   repositoryCreationOpen?: boolean;
   sourceProps: WorkspaceSourceMenuProps;
   onClose: () => void;
-  onViewChange: (view: "manage" | WorkspaceSourceMenuView) => void;
+  onViewChange: (view: "manage" | "add") => void;
 }) {
   const { t } = useTranslation();
-  const sourceView = view === "manage" ? "menu" : view;
+
   return (
     <MobilePickerSheet
       open={open}
       onOpenChange={onOpenChange}
       title={mobileSourceTitle(t, view, selectionsCount)}
       headerAction={
-        view === "manage" || (!hasManagement && view === "menu") ? (
+        view === "manage" || !hasManagement ? (
           <Button
             type="button"
             variant="ghost"
@@ -128,7 +127,7 @@ function MobileRepositorySheet({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => onViewChange(view === "menu" ? "manage" : "menu")}
+            onClick={() => onViewChange("manage")}
             data-testid="mobile-repository-back"
             className="min-h-11 cursor-pointer px-2 text-xs"
           >
@@ -157,19 +156,13 @@ function MobileRepositorySheet({
           repositoryLocked={repositoryLocked}
           selectionsCount={selectionsCount}
           onAdd={() => {
-            sourceProps.accessible.refresh?.();
+            sourceProps.onOpenRepositoryPicker?.();
             sourceProps.onRefreshRepositories?.();
-            onViewChange("menu");
+            onViewChange("add");
           }}
         />
       ) : (
-        <WorkspaceSourceMenuContent
-          {...sourceProps}
-          view={sourceView}
-          showHeader={false}
-          onViewChange={onViewChange}
-          onClose={onClose}
-        />
+        <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} />
       )}
     </MobilePickerSheet>
   );
@@ -235,14 +228,11 @@ export function DesktopMixedRepositoryChips({
 
 function mobileSourceTitle(
   t: (key: string, options?: { count: number }) => string,
-  view: "manage" | WorkspaceSourceMenuView,
+  view: "manage" | "add",
   count: number,
 ) {
   if (view === "manage") return t("task:repositoriesSelected", { count });
-  if (view === "menu") return t("task:addToWorkspace");
-  if (view === "repository") return t("task:addRepositorySource");
-  if (view === "folder") return t("task:addLocalFolder");
-  return t("task:addRepositorySet");
+  return t("task:addToWorkspace");
 }
 
 function sourceAddLabel(t: (key: string, options?: { count: number }) => string, count: number) {

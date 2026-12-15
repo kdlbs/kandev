@@ -1658,6 +1658,8 @@
   "repository": "리포지토리",
   "repository2": "리포지토리",
   "repositoryWithPath": "리포지토리 · {{path}}",
+  "allRepositorySources": "모든 소스",
+  "searchRepositorySets": "저장소 세트 검색",
   "repositorySetsTrigger": "세트",
   "repositorySetsSaveTitle": "리포지토리 세트로 저장",
   "repositorySetsSaveDescription": "이 리포지토리 선택과 저장된 기본 브랜치를 향후 작업에서 재사용합니다. 체크아웃 브랜치는 작업별로 유지됩니다.",

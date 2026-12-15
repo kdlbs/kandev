@@ -95,12 +95,22 @@ test.describe("Create task mixed repository selection on mobile", () => {
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
 
-    await openTaskRepositoryPicker(testPage, { mobile: true, provider: "github" });
+    await openTaskRepositoryPicker(testPage, { mobile: true });
     const remoteOption = testPage
       .getByTestId("task-repository-remote-option")
       .filter({ hasText: "mock-user/mobile-mixed-alpha" });
     await expect(remoteOption).toBeVisible({ timeout: 15_000 });
-    await remoteOption.dispatchEvent("click");
+    await expect(testPage.getByTestId("task-repository-source-filter")).toHaveValue("");
+    await expect(
+      testPage
+        .getByTestId("task-repository-local-option")
+        .filter({ hasText: "Mixed Local Target" }),
+    ).toBeVisible();
+    await waitForFiniteAnimations(testPage.getByTestId("mobile-repository-sheet-content"));
+    await prCapture.screenshot("mobile-repository-picker", {
+      caption: "Mobile repository picker with local and remote results in one list.",
+    });
+    await remoteOption.tap();
 
     await openTaskRepositoryPicker(testPage, { mobile: true, provider: "local" });
     const localOption = testPage

@@ -1713,6 +1713,8 @@
   "repository": "リポジトリ",
   "repository2": "リポジトリ",
   "repositoryWithPath": "リポジトリ · {{path}}",
+  "allRepositorySources": "すべてのソース",
+  "searchRepositorySets": "リポジトリセットを検索",
   "repositorySetsTrigger": "セット",
   "repositorySetsSaveTitle": "リポジトリセットとして保存",
   "repositorySetsSaveDescription": "このリポジトリ選択と保存済みベースブランチを今後のタスクで再利用。チェックアウトブランチはタスクごとのまま。",

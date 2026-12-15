@@ -347,24 +347,13 @@ test.describe("Create task Remote repo picker on mobile", () => {
     await apiClient.configureGitLab(seedData.workspaceId);
 
     await openRemotePicker(testPage);
-    const providerTabs = testPage.getByTestId("task-repository-source-tabs");
-    await expect(providerTabs).toBeVisible();
-    await expect(providerTabs.getByRole("tab", { name: "GitHub" })).toBeVisible();
-    const gitLabTab = providerTabs.getByRole("tab", { name: "GitLab" });
-    await expect(gitLabTab).toBeVisible();
+    const filter = testPage.getByTestId("task-repository-source-filter");
+    await expect(filter).toHaveValue("");
+    await expect(filter.getByRole("option", { name: "GitHub" })).toHaveCount(1);
     const sheet = testPage.getByTestId("mobile-repository-sheet-content");
     await waitForFiniteAnimations(sheet);
-    const githubTab = providerTabs.getByRole("tab", { name: "GitHub" });
-    const tabBoxes = await Promise.all([githubTab.boundingBox(), gitLabTab.boundingBox()]);
-    for (const tabBox of tabBoxes) {
-      expect(tabBox).not.toBeNull();
-      expect(tabBox!.height).toBeGreaterThanOrEqual(44);
-    }
-    const tabOverflow = await providerTabs.evaluate(
-      (element) => getComputedStyle(element).overflowX,
-    );
-    expect(["auto", "scroll"]).toContain(tabOverflow);
-    await gitLabTab.tap();
+    expect((await filter.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await filter.selectOption("gitlab");
     const option = testPage
       .getByTestId("task-repository-remote-option")
       .filter({ hasText: "kandev/sample" });

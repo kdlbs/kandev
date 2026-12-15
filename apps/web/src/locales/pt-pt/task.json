@@ -1615,6 +1615,8 @@
   "repository2": "Repositório",
   "repositoryLocked": "O repositório está bloqueado",
   "repositoryWithPath": "Repositório · {{path}}",
+  "allRepositorySources": "Todas as origens",
+  "searchRepositorySets": "Pesquisar conjuntos de repositórios",
   "repositorySetsTrigger": "Conjuntos",
   "repositorySetsSaveTitle": "Guardar como conjunto de repositórios",
   "repositorySetsSaveDescription": "Reutilize esta seleção de repositórios e os seus ramos base guardados em tarefas futuras. Os ramos de checkout continuam específicos de cada tarefa.",

@@ -94,6 +94,10 @@ test.describe("Task creation with repository sets", () => {
     await openRepositorySetPicker(testPage, dialog);
     const options = testPage.getByTestId(SET_OPTION);
     await expect(options).toHaveCount(1);
+    const search = testPage.getByRole("searchbox", { name: "Search repository sets" });
+    await search.fill("missing set");
+    await expect(options).toHaveCount(0);
+    await search.fill(SET_NAME.toLowerCase());
     await expect(options.first()).toContainText(SET_NAME);
     await expect(options.first()).toHaveCSS("font-size", "12px");
     await expect(options.first()).toHaveCSS("min-height", "28px");
@@ -101,11 +105,10 @@ test.describe("Task creation with repository sets", () => {
       "font-size",
       "12px",
     );
-    await expect(
-      testPage
-        .getByTestId("workspace-source-view-set")
-        .getByText("Repository Set", { exact: true }),
-    ).toHaveCSS("font-size", "12px");
+    await expect(testPage.getByRole("tab", { name: "Sets", selected: true })).toHaveCSS(
+      "font-size",
+      "12px",
+    );
     await options.first().click();
 
     // One row per member, in set order.

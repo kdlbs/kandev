@@ -1017,7 +1017,7 @@ test.describe("Task creation from GitHub URL", () => {
     await expect(testPage.getByTestId("source-mode-workspace")).toHaveCount(0);
     await expect(testPage.getByTestId("add-repository")).toBeVisible();
     await openTaskRepositoryPicker(testPage);
-    await expect(testPage.getByTestId("task-repository-source-local")).toBeVisible();
+    await expect(testPage.getByTestId("task-repository-source-local")).toHaveCount(1);
     await testPage.keyboard.press("Escape");
   });
 });

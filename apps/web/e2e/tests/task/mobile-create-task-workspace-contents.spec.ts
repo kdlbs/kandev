@@ -37,12 +37,8 @@ test("mobile task creation adds a folder through one contents sheet", async ({
   }
 
   const options = sheet.getByTestId("workspace-source-menu-options");
-  const labels = await options
-    .locator("button")
-    .evaluateAll((buttons) =>
-      buttons.map((button) => button.querySelector("span.font-medium")?.textContent?.trim()),
-    );
-  expect(labels).toEqual(["Repository", "Local Folder", "Repository Set"]);
+  await expect(options.getByRole("tab")).toHaveText(["Repositories", "Folders", "Sets"]);
+  await expect(testPage.getByTestId("task-repository-picker-input")).toBeVisible();
   for (const option of await options.locator("button").all()) {
     await expect(option).toBeVisible();
     expect((await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);

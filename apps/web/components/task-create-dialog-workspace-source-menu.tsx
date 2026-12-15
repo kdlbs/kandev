@@ -1,14 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  IconArrowLeft,
-  IconChevronRight,
-  IconFolder,
-  IconPlus,
-  IconStack2,
-} from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
+import { IconCode, IconFolder, IconPlus, IconStack2 } from "@tabler/icons-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
 
@@ -26,9 +20,8 @@ import type {
   UseRemoteRepositoriesResult,
 } from "@/hooks/domains/integrations/use-remote-repositories";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
-import { cn } from "@/lib/utils";
 
-export type WorkspaceSourceMenuView = "menu" | "repository" | "folder" | "set";
+type WorkspaceSourceMenuView = "repository" | "folder" | "set";
 
 export type WorkspaceSourceMenuProps = {
   repositories: Repository[];
@@ -57,22 +50,18 @@ export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
   const { t } = useTranslation();
   const portalContainer = useTaskCreateDialogPopoverContainer();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<WorkspaceSourceMenuView>("menu");
-  const close = () => {
-    setOpen(false);
-    setView("menu");
-  };
-  const openMenu = () => {
-    refreshRepositories(props);
-    setView("menu");
-    setOpen(true);
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      props.onOpenRepositoryPicker?.();
+      props.onRefreshRepositories?.();
+    }
+    setOpen(next);
   };
   return (
-    <Popover open={open} onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          onClick={openMenu}
           aria-haspopup="dialog"
           aria-label={sourceMenuLabel(t, props.selectionsCount ?? 0)}
           data-testid="add-repository"
@@ -84,7 +73,7 @@ export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[440px] max-w-[calc(100vw-2rem)] overflow-hidden p-0"
+        className="w-[506px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto max-w-[calc(100vw-2rem)] p-0"
         data-testid="workspace-source-menu"
         portalContainer={portalContainer}
         onEscapeKeyDown={(event) => {
@@ -94,136 +83,56 @@ export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
           props.repositoryCreationOpen ? (event) => event.preventDefault() : undefined
         }
       >
-        <WorkspaceSourceMenuContent {...props} view={view} onViewChange={setView} onClose={close} />
+        <WorkspaceSourceMenuContent {...props} onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );
 }
 
-export function WorkspaceSourceMenuContent({
-  view,
-  onViewChange,
-  onClose,
-  showHeader = true,
-  ...props
-}: WorkspaceSourceMenuProps & {
-  view: WorkspaceSourceMenuView;
-  onViewChange: (view: WorkspaceSourceMenuView) => void;
-  onClose: () => void;
-  showHeader?: boolean;
-}) {
+export function WorkspaceSourceMenuContent(
+  props: WorkspaceSourceMenuProps & { onClose: () => void },
+) {
   const { t } = useTranslation();
-  if (view === "menu") {
-    return (
-      <WorkspaceSourceMenuOptions
-        {...props}
-        onViewChange={(next) => {
-          if (next === "repository") props.onOpenRepositoryPicker?.();
-          onViewChange(next);
-        }}
-      />
-    );
-  }
+  const tabs = [
+    { value: "repository", label: t("workspaces:repositories"), Icon: IconCode },
+    { value: "folder", label: t("common:folders"), Icon: IconFolder },
+    { value: "set", label: t("task:repositorySetsTrigger"), Icon: IconStack2 },
+  ] as const;
+  const reason = props.folderAvailable
+    ? undefined
+    : (props.folderDisabledReason ?? t("task:addFolderExecutorUnknown"));
   return (
-    <div className="flex min-w-0 flex-col" data-testid={`workspace-source-view-${view}`}>
-      {showHeader ? (
-        <SourceViewHeader title={sourceViewTitle(t, view)} onBack={() => onViewChange("menu")} />
-      ) : null}
-      <SourceViewBody view={view} {...props} onClose={onClose} />
-    </div>
-  );
-}
-
-function WorkspaceSourceMenuOptions({
-  folderAvailable,
-  folderDisabledReason,
-  onViewChange,
-}: Pick<WorkspaceSourceMenuProps, "folderAvailable" | "folderDisabledReason"> & {
-  onViewChange: (view: WorkspaceSourceMenuView) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col p-1" data-testid="workspace-source-menu-options">
-      <SourceMenuOption
-        icon={<IconFolder className="size-4" aria-hidden="true" />}
-        label={t("task:addRepositorySource")}
-        testId="workspace-source-menu-repository"
-        onClick={() => onViewChange("repository")}
-      />
-      <SourceMenuOption
-        icon={<IconFolder className="size-4" aria-hidden="true" />}
-        label={t("task:addLocalFolder")}
-        testId="workspace-source-menu-folder"
-        disabled={!folderAvailable}
-        description={
-          folderAvailable ? undefined : (folderDisabledReason ?? t("task:addFolderExecutorUnknown"))
-        }
-        onClick={() => onViewChange("folder")}
-      />
-      <SourceMenuOption
-        icon={<IconStack2 className="size-4" aria-hidden="true" />}
-        label={t("task:addRepositorySet")}
-        testId="workspace-source-menu-set"
-        onClick={() => onViewChange("set")}
-      />
-    </div>
-  );
-}
-
-function SourceMenuOption({
-  icon,
-  label,
-  testId,
-  description,
-  disabled = false,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  testId: string;
-  description?: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-left text-xs sm:min-h-7 sm:gap-2 sm:px-2 sm:py-1 [@media(pointer:coarse)]:!min-h-11",
-        disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
-      )}
-      data-testid={testId}
-    >
-      <span className="shrink-0 text-muted-foreground">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium">{label}</span>
-        {description ? (
-          <span className="block text-xs text-muted-foreground">{description}</span>
-        ) : null}
-      </span>
-      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-    </button>
-  );
-}
-
-function SourceViewHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-h-11 items-center gap-2 border-b border-border px-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onBack}
-        data-testid="workspace-source-back"
+    <Tabs defaultValue="repository" className="min-w-0 gap-0" activationMode="manual">
+      <TabsList
+        aria-label={t("task:addToWorkspace")}
+        data-testid="workspace-source-menu-options"
+        className="w-full shrink-0 rounded-none border-b bg-transparent p-1.5 group-data-horizontal/tabs:h-auto"
       >
-        <IconArrowLeft className="mr-1 size-4" aria-hidden="true" />
-        {t("common:back")}
-      </Button>
-      <span className="min-w-0 truncate text-xs font-medium">{title}</span>
-    </div>
+        {tabs.map(({ value, label, Icon }) => (
+          <TabsTrigger
+            key={value}
+            value={value}
+            disabled={value === "folder" && !props.folderAvailable}
+            className="min-h-11 min-w-0 cursor-pointer sm:min-h-7 [@media(pointer:coarse)]:!min-h-11 data-[state=active]:bg-muted"
+            data-testid={`workspace-source-menu-${value}`}
+          >
+            <Icon className="hidden size-4 sm:block" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {reason && <p className="px-3 pt-2 text-xs text-muted-foreground">{reason}</p>}
+      {tabs.map(({ value }) => (
+        <TabsContent
+          key={value}
+          value={value}
+          className="min-w-0"
+          data-testid={`workspace-source-view-${value}`}
+        >
+          <SourceViewBody {...props} view={value} />
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }
 
@@ -232,10 +141,11 @@ function SourceViewBody({
   onClose,
   ...props
 }: Omit<WorkspaceSourceMenuProps, "selectionsCount" | "repositoryLocked"> & {
-  view: Exclude<WorkspaceSourceMenuView, "menu">;
+  view: WorkspaceSourceMenuView;
   onClose: () => void;
   repositoryLocked?: boolean;
 }) {
+  const { t } = useTranslation();
   if (view === "repository") {
     return (
       <RepositoryPicker
@@ -245,7 +155,7 @@ function SourceViewBody({
         accessible={props.accessible}
         workspaceId={props.workspaceId}
         remoteOriginMode={props.remoteOriginMode}
-        scopeKey={props.workspaceId ?? ""}
+        combinedSources
         onSelectLocal={(choice) => {
           props.onSelectLocal(choice);
           onClose();
@@ -277,7 +187,7 @@ function SourceViewBody({
         value=""
         autoOpen
         allowScratch={false}
-        placeholder={useFolderPlaceholder()}
+        placeholder={t("task:folderPathPlaceholder")}
         onChange={(path) => {
           if (path) props.onSelectFolder(path);
           onClose();
@@ -287,11 +197,6 @@ function SourceViewBody({
   }
   if (!props.repositorySets) return <EmptySourceView />;
   return <RepositorySetPickerView config={props.repositorySets} onApply={onClose} />;
-}
-
-function useFolderPlaceholder() {
-  const { t } = useTranslation();
-  return t("task:folderPathPlaceholder");
 }
 
 function EmptySourceView() {
@@ -307,15 +212,32 @@ export function RepositorySetPickerView({
   onApply: () => void;
 }) {
   const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const matches = config.sets.filter((set) =>
+    set.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
     <div
       className="flex max-h-[min(360px,calc(100vh-16rem))] flex-col overflow-y-auto p-1"
       data-testid="workspace-source-set-picker"
     >
-      {config.sets.length === 0 ? (
-        <p className="p-3 text-xs text-muted-foreground">{t("task:repositorySetsEmpty")}</p>
+      {config.sets.length > 0 && (
+        <input
+          autoFocus
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={t("task:searchRepositorySets")}
+          placeholder={t("task:searchRepositorySets")}
+          className="m-1 h-11 shrink-0 rounded-md border bg-muted/30 px-2 text-xs sm:h-9"
+        />
+      )}
+      {matches.length === 0 ? (
+        <p className="p-3 text-xs text-muted-foreground">
+          {config.sets.length ? t("task:noResultsFound") : t("task:repositorySetsEmpty")}
+        </p>
       ) : (
-        config.sets.map((set) => (
+        matches.map((set) => (
           <RepositorySetOption key={set.id} set={set} config={config} onApply={onApply} />
         ))
       )}
@@ -398,15 +320,6 @@ export function sourceMenuLabel(
   count: number,
 ) {
   return count === 0 ? t("task:addRepositoryFolder") : t("task:add");
-}
-
-function sourceViewTitle(
-  t: (key: string) => string,
-  view: Exclude<WorkspaceSourceMenuView, "menu">,
-) {
-  if (view === "repository") return t("task:addRepositorySource");
-  if (view === "folder") return t("task:addLocalFolder");
-  return t("task:addRepositorySet");
 }
 
 function refreshRepositories({ accessible, onRefreshRepositories }: WorkspaceSourceMenuProps) {

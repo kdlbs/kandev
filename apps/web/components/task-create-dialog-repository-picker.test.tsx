@@ -6,6 +6,7 @@ import type { Repository } from "@/lib/types/http";
 import { RepositoryPicker } from "./task-create-dialog-repository-picker";
 
 const inspectRepositoryCloneSource = vi.hoisted(() => vi.fn());
+const REMOTE_OPTION_TEST_ID = "task-repository-remote-option";
 const LOCAL_OPTION_TEST_ID = "task-repository-local-option";
 
 vi.mock("@/lib/api/domains/workspace-api", () => ({ inspectRepositoryCloneSource }));
@@ -77,6 +78,39 @@ function renderPicker(scopeKey?: string, provider: "github" | "gitlab" = "github
   );
 }
 
+it("lists local and eligible plugin repositories together and filters without losing the query", () => {
+  const data = accessible();
+  data.providerCatalog = [{ provider: "bitbucket", readiness: "ready" }];
+  data.repos.push({
+    ...data.repos[0],
+    provider: "bitbucket",
+    url: "https://bitbucket.org/acme/remote-app",
+  });
+  render(
+    <RepositoryPicker
+      combinedSources
+      repositories={[workspaceRepository]}
+      discoveredRepositories={[]}
+      accessible={data}
+      onSelectLocal={vi.fn()}
+      onSelectRemote={vi.fn()}
+      onPasteRemote={vi.fn()}
+      onRefresh={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId(LOCAL_OPTION_TEST_ID)).toBeTruthy();
+  expect(screen.getByTestId(REMOTE_OPTION_TEST_ID).textContent).toContain("Bitbucket");
+  const input = screen.getByTestId("task-repository-picker-input");
+  fireEvent.change(input, { target: { value: "app" } });
+  const filter = screen.getByRole("combobox");
+  fireEvent.change(filter, { target: { value: "bitbucket" } });
+  expect(screen.queryByTestId(LOCAL_OPTION_TEST_ID)).toBeNull();
+  expect(screen.getByTestId(REMOTE_OPTION_TEST_ID)).toBeTruthy();
+  fireEvent.change(filter, { target: { value: "local" } });
+  expect(screen.queryByTestId(REMOTE_OPTION_TEST_ID)).toBeNull();
+  expect(screen.getByDisplayValue("app")).toBe(input);
+});
+
 describe("RepositoryPicker", () => {
   it("renders named source tabs before the search field", () => {
     renderPicker();
@@ -105,7 +139,7 @@ describe("RepositoryPicker", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "GitHub" }));
-    fireEvent.click(screen.getByTestId("task-repository-remote-option"));
+    fireEvent.click(screen.getByTestId(REMOTE_OPTION_TEST_ID));
     expect(onSelectRemote).toHaveBeenCalledWith(
       expect.objectContaining({ fullName: "acme/remote-app" }),
     );

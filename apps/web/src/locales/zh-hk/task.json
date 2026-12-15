@@ -1614,6 +1614,8 @@
   "repository2": "儲存庫",
   "repositoryLocked": "儲存庫已鎖定",
   "repositoryWithPath": "儲存庫 · {{path}}",
+  "allRepositorySources": "所有來源",
+  "searchRepositorySets": "搜尋儲存庫集",
   "repositorySetsTrigger": "儲存庫集",
   "repositorySetsSaveTitle": "另存為儲存庫集",
   "repositorySetsSaveDescription": "在後續任務中複用此儲存庫選擇及其儲存的基礎分支。檢出分支仍按任務單獨設定。",

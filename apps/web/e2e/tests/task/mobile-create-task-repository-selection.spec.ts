@@ -68,7 +68,6 @@ test.describe("Create task workspace repository picker on mobile", () => {
     await management.getByTestId("mobile-repository-add").tap();
     const sourceOptions = testPage.getByTestId("workspace-source-menu-options");
     await expect(sourceOptions).toBeVisible();
-    await sourceOptions.getByTestId("workspace-source-menu-repository").tap();
     const selectedElsewhere = testPage
       .getByTestId("task-repository-local-option")
       .filter({ hasText: "E2E Repo" });

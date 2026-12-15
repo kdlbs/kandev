@@ -1267,7 +1267,7 @@ test.describe("Subtask dialog feature parity", () => {
     await expect(titleInput).toBeVisible({ timeout: 5_000 });
 
     await openTaskRepositoryPicker(testPage);
-    await testPage.getByTestId("task-repository-source-local").click();
+    await testPage.getByTestId("task-repository-source-filter").selectOption("local");
     const localOption = testPage
       .getByTestId("task-repository-local-option")
       .filter({ hasText: otherRepoName });

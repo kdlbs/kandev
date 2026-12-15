@@ -34,7 +34,7 @@ export async function exerciseMultiRowCreation(
   }
   const repositorySource = page.getByTestId("workspace-source-menu-repository");
   await expect(repositorySource).toBeVisible();
-  await activate(repositorySource);
+  await expect(repositorySource).toHaveAttribute("aria-selected", "true");
   const secondRow = page.getByTestId("repo-chip").nth(1);
   const refresh = page.getByTestId("task-repository-picker-refresh");
   const create = page.getByTestId("create-local-repository-button");

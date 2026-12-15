@@ -6,16 +6,6 @@ export type TaskRepositoryPickerOptions = {
   provider?: string;
 };
 
-async function chooseRepositorySource(page: Page, mobile: boolean): Promise<void> {
-  const options = page.getByTestId("workspace-source-menu-options");
-  await expect(options).toBeVisible();
-  const repository = options.getByTestId("workspace-source-menu-repository");
-  if (mobile) {
-    await waitForFiniteAnimations(options);
-    await repository.dispatchEvent("click");
-  } else await repository.click();
-}
-
 /** Opens the shared task repository picker in the current responsive layout. */
 export async function openTaskRepositoryPicker(
   page: Page,
@@ -41,15 +31,15 @@ export async function openTaskRepositoryPicker(
     await page.getByTestId("add-repository").click();
   }
 
-  await chooseRepositorySource(page, mobile);
+  await expect(page.getByTestId("workspace-source-menu-repository")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(page.getByTestId("task-repository-picker")).toBeVisible();
   if (provider) {
-    const sourceTab = page.getByTestId(`task-repository-source-${provider}`);
-    await expect(sourceTab).toBeVisible({ timeout: 15_000 });
-    if (mobile) {
-      await waitForFiniteAnimations(page.getByTestId("task-repository-picker"));
-      await sourceTab.dispatchEvent("click");
-    } else await sourceTab.click();
+    await page
+      .getByTestId("task-repository-source-filter")
+      .selectOption(provider, { timeout: 15_000 });
   }
 }
 

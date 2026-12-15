@@ -1,10 +1,17 @@
 import { AlreadyAddedMarker } from "@/components/picker-controls";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
-import type { RemoteRepository } from "@/hooks/domains/integrations/use-remote-repositories";
+import type {
+  RemoteRepository,
+  RemoteRepositorySourceError,
+} from "@/hooks/domains/integrations/use-remote-repositories";
 import type { LocalRepositoryChoice } from "@/components/task-create-dialog-repository-picker";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
-import { RemoteRepositoryProviderIcon } from "@/components/task-create-dialog-remote-repo-provider-tabs";
+import { IconDeviceDesktop } from "@tabler/icons-react";
+import {
+  RemoteRepositoryProviderIcon,
+  useRemoteRepositoryProviderLabel,
+} from "@/components/task-create-dialog-remote-repo-provider-tabs";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
@@ -80,10 +87,12 @@ function LocalChoiceButton({
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
       )}
     >
-      <span className="flex min-w-0 flex-col">
+      <IconDeviceDesktop className="size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{choice.label}</span>
         {localChoiceDescription(t, choice, state, remoteOriginMode)}
       </span>
+      <span className="text-[11px] text-muted-foreground">{t("task:repositorySourceLocal")}</span>
       {choice.alreadyAdded ? <AlreadyAddedMarker /> : null}
     </button>
   );
@@ -137,26 +146,7 @@ export function RemoteChoiceList({
       </div>
     );
   }
-  if (error) {
-    return (
-      <div
-        className="flex items-center justify-between gap-2 px-2 py-3 text-xs text-destructive"
-        role="alert"
-      >
-        <span className="min-w-0 break-words">
-          {t("task:couldNotLoadRepositories", { message: error.message })}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onRetry}
-          className="min-h-11 shrink-0 cursor-pointer sm:min-h-8"
-        >
-          {t("task:retry")}
-        </Button>
-      </div>
-    );
-  }
+  if (error) return <SourceError error={error} onRetry={onRetry} />;
   if (repositories.length === 0) {
     return <EmptyPickerMessage message={t("task:noRepositoriesFound")} />;
   }
@@ -171,13 +161,63 @@ export function RemoteChoiceList({
           className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8"
         >
           <RemoteRepositoryProviderIcon provider={repository.provider} />
-          <span className="truncate">{repository.fullName}</span>
+          <RemoteChoiceDetails repository={repository} />
         </button>
       ))}
     </div>
   );
 }
 
+function RemoteChoiceDetails({ repository }: { repository: RemoteRepository }) {
+  const label = useRemoteRepositoryProviderLabel(repository.provider);
+  const host = repository.providerHost || URL.parse(repository.url)?.host;
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{repository.fullName}</span>
+        {host && <span className="truncate text-[10px] text-muted-foreground">{host}</span>}
+      </span>
+      <span className="max-w-[35%] truncate text-[11px] text-muted-foreground">{label}</span>
+    </>
+  );
+}
+
 function EmptyPickerMessage({ message }: { message: string }) {
   return <div className="px-2 py-3 text-xs text-muted-foreground">{message}</div>;
+}
+
+export function SourceErrors({
+  errors,
+  providers,
+  onRetry,
+}: {
+  errors?: RemoteRepositorySourceError[];
+  providers: string[];
+  onRetry: () => void;
+}) {
+  return errors
+    ?.filter((entry) => providers.includes(entry.provider))
+    .map((entry) => <SourceError key={entry.provider} error={entry.error} onRetry={onRetry} />);
+}
+
+function SourceError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="flex items-center justify-between gap-2 px-2 py-3 text-xs text-destructive"
+      role="alert"
+    >
+      <span className="min-w-0 break-words">
+        {t("task:couldNotLoadRepositories", { message: error.message })}
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={onRetry}
+        className="min-h-11 shrink-0 cursor-pointer sm:min-h-8"
+      >
+        {t("task:retry")}
+      </Button>
+    </div>
+  );
 }
