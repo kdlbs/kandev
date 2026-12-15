@@ -16,6 +16,12 @@ export type WorkflowMoveStepSettingsDraft = {
   planMode?: boolean;
   autoStart?: boolean;
   setAsOriginal: boolean;
+  /**
+   * The predicted model and options when the model was last changed. The
+   * model picker owns `model` and `configOptions`, so values equal to this
+   * baseline are dropped when the payload is built, not while editing.
+   */
+  modelBaseline?: WorkflowMovePreviewModelValue;
 };
 
 export const EMPTY_STEP_SETTINGS: WorkflowMoveStepSettingsDraft = {
@@ -26,9 +32,18 @@ export const EMPTY_STEP_SETTINGS: WorkflowMoveStepSettingsDraft = {
   setAsOriginal: false,
 };
 
+/** The model and options that differ from the baseline. */
+function modelChanges(draft: WorkflowMoveStepSettingsDraft) {
+  return stepSettingsModelPatch(
+    { model: draft.model.trim(), config_options: draft.configOptions },
+    draft.modelBaseline,
+  );
+}
+
 /** Reports whether the draft changes the recipient's model or options. */
 export function stepSettingsChangesModel(draft: WorkflowMoveStepSettingsDraft): boolean {
-  return Boolean(draft.model.trim()) || Object.keys(draft.configOptions).length > 0;
+  const { model, configOptions } = modelChanges(draft);
+  return Boolean(model) || Object.keys(configOptions).length > 0;
 }
 
 /** Converts drafted step settings into entry-option fields, omitting defaults. */
@@ -37,8 +52,9 @@ export function stepSettingsPayload(
 ): WorkflowMoveEntryOptions {
   const payload: WorkflowMoveEntryOptions = {};
   if (draft.agentProfileId) payload.agent_profile_id = draft.agentProfileId;
-  if (draft.model.trim()) payload.model = draft.model.trim();
-  if (Object.keys(draft.configOptions).length > 0) payload.config_options = draft.configOptions;
+  const { model, configOptions } = modelChanges(draft);
+  if (model) payload.model = model;
+  if (Object.keys(configOptions).length > 0) payload.config_options = configOptions;
   if (draft.sessionMode) payload.session_mode = draft.sessionMode;
   if (draft.planMode !== undefined) payload.plan_mode = draft.planMode;
   if (draft.autoStart !== undefined) payload.auto_start = draft.autoStart;
@@ -94,5 +110,12 @@ export function stepSettingsProfilePatch(
   const keepsSettings =
     !next?.cli_passthrough && next?.agent_name === profileOf(current.agentProfileId)?.agent_name;
   if (keepsSettings) return { agentProfileId };
-  return { agentProfileId, model: "", configOptions: {}, sessionMode: "", setAsOriginal: false };
+  return {
+    agentProfileId,
+    model: "",
+    configOptions: {},
+    sessionMode: "",
+    setAsOriginal: false,
+    modelBaseline: undefined,
+  };
 }

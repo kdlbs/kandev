@@ -74,3 +74,14 @@ export async function sessionRuntimeModel(
   const overrides = metadata?.runtime_config_overrides as { model?: string } | undefined;
   return overrides?.model;
 }
+
+/** Model the session records as its original configuration. */
+export async function sessionOriginalModel(
+  apiClient: ApiClient,
+  sessionId: string,
+): Promise<string | undefined> {
+  const { session } = await apiClient.getTaskSession(sessionId);
+  const metadata = (session as { metadata?: Record<string, unknown> }).metadata;
+  const original = metadata?.original_effective_config as { model?: string } | undefined;
+  return original?.model;
+}

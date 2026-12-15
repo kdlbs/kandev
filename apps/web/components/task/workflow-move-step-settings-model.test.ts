@@ -3,6 +3,7 @@ import {
   EMPTY_STEP_SETTINGS,
   stepSettingsModelPatch,
   stepSettingsOverrideCount,
+  stepSettingsPayload,
   stepSettingsToggleValue,
 } from "./workflow-move-step-settings-model";
 
@@ -22,6 +23,26 @@ describe("step settings defaults", () => {
     expect(
       stepSettingsModelPatch({ model: "sonnet", config_options: { effort: "low" } }, fallback),
     ).toEqual({ model: "sonnet", configOptions: { effort: "low" } });
+  });
+
+  it("sends only the picker's values that differ from the baseline", () => {
+    const modelBaseline = { known: true, id: "opus", config_options: { effort: "high" } };
+    expect(
+      stepSettingsPayload({
+        ...EMPTY_STEP_SETTINGS,
+        model: "opus",
+        configOptions: { effort: "high" },
+        modelBaseline,
+      }),
+    ).toEqual({});
+    expect(
+      stepSettingsPayload({
+        ...EMPTY_STEP_SETTINGS,
+        model: "opus",
+        configOptions: { effort: "low" },
+        modelBaseline,
+      }),
+    ).toEqual({ config_options: { effort: "low" } });
   });
 
   it("does not count Make this the original model as an override", () => {

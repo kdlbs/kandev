@@ -1204,8 +1204,13 @@ func LoadOriginalSessionEffectiveConfiguration(metadata map[string]interface{}) 
 	if metadata == nil {
 		return SessionOriginalEffectiveConfiguration{}, false
 	}
-	raw, ok := metadata[SessionMetaKeyOriginalEffectiveConfig]
-	if !ok || raw == nil {
+	return DecodeOriginalSessionEffectiveConfiguration(metadata[SessionMetaKeyOriginalEffectiveConfig])
+}
+
+// DecodeOriginalSessionEffectiveConfiguration decodes one typed or
+// JSON-rehydrated original configuration value.
+func DecodeOriginalSessionEffectiveConfiguration(raw interface{}) (SessionOriginalEffectiveConfiguration, bool) {
+	if raw == nil {
 		return SessionOriginalEffectiveConfiguration{}, false
 	}
 	if config, ok := raw.(SessionOriginalEffectiveConfiguration); ok {

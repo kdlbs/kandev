@@ -49,13 +49,7 @@ func (s *Service) restoreDeferredMoveOptions(ctx context.Context, taskID string,
 	if _, newer := task.Metadata[models.MetaKeyWorkflowMovePending]; newer {
 		return
 	}
-	setter, ok := s.repo.(interface {
-		SetTaskMetadataKey(context.Context, string, string, interface{}) error
-	})
-	if !ok {
-		return
-	}
-	if err := setter.SetTaskMetadataKey(ctx, taskID, models.MetaKeyWorkflowMovePending, marker); err != nil {
+	if err := s.repo.SetTaskMetadataKey(ctx, taskID, models.MetaKeyWorkflowMovePending, marker); err != nil {
 		s.logger.Warn("failed to restore workflow move options after a failed deferred start",
 			zap.String("task_id", taskID), zap.Error(err))
 	}

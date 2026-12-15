@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { useHandoffProfiles } from "./handoff-profile-menu-items";
 import {
   stepSettingsChangesModel,
-  stepSettingsModelPatch,
   stepSettingsOverrideCount,
   stepSettingsProfilePatch,
   stepSettingsToggleValue,
@@ -290,18 +289,21 @@ function ModelField({
   const { t } = useTranslation();
   const fallback = defaults?.model.known ? defaults.model : undefined;
   const model = settings.model || fallback?.id;
-  const configOptions = { ...fallback?.config_options, ...settings.configOptions };
   const rule: Extract<ConfigureSessionRule, { operation: "set" }> = {
     agent_name: recipient.agent_name,
     operation: "set",
     ...(model ? { model } : {}),
-    ...(Object.keys(configOptions).length > 0 ? { config_options: configOptions } : {}),
+    ...(Object.keys(settings.configOptions).length > 0
+      ? { config_options: settings.configOptions }
+      : {}),
   };
   const reset = stepSettingsChangesModel(settings) && (
     <UseDefaultButton
       isTouchSurface={isTouchSurface}
       testId="workflow-move-model-reset"
-      onClick={() => onChange({ model: "", configOptions: {}, setAsOriginal: false })}
+      onClick={() =>
+        onChange({ model: "", configOptions: {}, setAsOriginal: false, modelBaseline: undefined })
+      }
     />
   );
   return (
@@ -309,6 +311,7 @@ function ModelField({
       {(labelId) => (
         <div role="group" aria-labelledby={labelId} data-testid="workflow-move-model">
           <SessionConfigSetRuleSettings
+            key={fallback?.id ?? ""}
             rule={rule}
             index={0}
             availableAgents={availableAgents}
@@ -317,7 +320,12 @@ function ModelField({
             className="space-y-2"
             onResolutionPendingChange={noopPendingChange}
             onChange={(next) =>
-              next.operation === "set" && onChange(stepSettingsModelPatch(next, fallback))
+              next.operation === "set" &&
+              onChange({
+                model: next.model ?? "",
+                configOptions: next.config_options ?? {},
+                modelBaseline: fallback,
+              })
             }
           />
         </div>
@@ -459,20 +467,22 @@ function ToggleField({
   onChange: (value: boolean | undefined) => void;
 }) {
   const { t } = useTranslation();
-  const action =
-    value === undefined ? (
-      !fallback?.known && (
-        <span className="text-muted-foreground text-xs">{t("task:workflowMoveStepDefault")}</span>
-      )
-    ) : (
+  let action: ReactNode;
+  if (value !== undefined) {
+    action = (
       <UseDefaultButton
         isTouchSurface={isTouchSurface}
         testId={`${testId}-reset`}
         onClick={() => onChange(undefined)}
       />
     );
+  } else if (!fallback?.known) {
+    action = (
+      <span className="text-muted-foreground text-xs">{t("task:workflowMoveStepDefault")}</span>
+    );
+  }
   return (
-    <Field label={label} action={action || undefined}>
+    <Field label={label} action={action}>
       {(labelId) => (
         <ToggleGroup
           type="single"

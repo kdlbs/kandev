@@ -52,7 +52,9 @@ func (s *Service) mergePendingOriginalOverride(
 	if err != nil || session == nil {
 		return captured
 	}
-	pending, ok := loadPendingOriginalOverride(session.Metadata)
+	pending, ok := models.DecodeOriginalSessionEffectiveConfiguration(
+		session.Metadata[models.SessionMetaKeyOriginalConfigMoveOverride],
+	)
 	if !ok {
 		return captured
 	}
@@ -63,16 +65,6 @@ func (s *Service) mergePendingOriginalOverride(
 			zap.String("session_id", sessionID), zap.Error(err))
 	}
 	return merged
-}
-
-func loadPendingOriginalOverride(metadata map[string]interface{}) (models.SessionOriginalEffectiveConfiguration, bool) {
-	raw, ok := metadata[models.SessionMetaKeyOriginalConfigMoveOverride]
-	if !ok || raw == nil {
-		return models.SessionOriginalEffectiveConfiguration{}, false
-	}
-	return models.LoadOriginalSessionEffectiveConfiguration(map[string]interface{}{
-		models.SessionMetaKeyOriginalEffectiveConfig: raw,
-	})
 }
 
 func (s *Service) writeOriginalSessionConfiguration(
