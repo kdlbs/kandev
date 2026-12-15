@@ -783,12 +783,9 @@ Background Work stays reachable without the chip. On desktop, open it from the
 appears in History with its actual **Unknown** status and never implies
 completion. Unknown work can return to Active when new evidence arrives.
 
-Background inspection is standard behavior in the shipped profiles. Operators
-can disable it with the `features.agentBackgroundWork` runtime toggle
-(`KANDEV_FEATURES_AGENT_BACKGROUND_WORK`); when it is off, the chip, entries,
-reads, and job controls are unavailable, and existing chat behavior is
-unchanged. The toggle is separate from the Claude background prompt handoff
-experiment.
+Background Work is available in all managed sessions. Each provider determines
+which jobs and controls are available. Observation-only jobs have no controls.
+The Claude background prompt handoff experiment remains independent.
 
 The chip never changes how a prompt is admitted. A foreground that is still
 generating keeps its normal **Queue** behavior. An idle foreground accepts an

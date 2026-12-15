@@ -121,7 +121,7 @@ acceptance and the recorded wire tests in Task 02. A changed proposal requires
 this design and its consumer fixtures to change together.
 
 - Client initialize metadata requests opencode/background-continuity version 1
-  only when Kandev's shared background-work feature is enabled.
+  when the launch contract enables inspection.
 - Agent capability metadata acknowledges that version and identifies the
   supported lifecycle, output, and attach-snapshot surfaces.
 - Job changes use ordinary session/update tool notifications with the existing
@@ -395,22 +395,11 @@ background poller in React or a timer that sends diagnostic user prompts.
 
 ## Rollout and compatibility
 
-Reuse features.agentBackgroundWork and KANDEV_FEATURES_AGENT_BACKGROUND_WORK.
-The package's final rollout work order changes prod/dev/e2e defaults to true.
-Retain the existing restart requirement and operator off switch during rollout.
-Existing explicit false overrides remain effective. Keep the browser fallback
-false until the backend supplies feature state.
-
-Carry the effective typed value through the existing launch/configure DTO chain
-into an additive adapter option. Older agentctl peers omit the option and remain
-off. Do not read ambient public environment values as another configuration tier.
-
-When disabled, do not request producer continuity, instantiate its readers,
-publish new OpenCode background capabilities, or write inspection projections.
-Preserve ordinary ACP prompts, messages, output, and existing provider behavior.
-Do not enable the Claude background-handoff or native Codex feature flags.
-Default-on background inspection does not advertise unproven producer support
-or steering. Remove this shared flag only through a later retirement change.
+Managed launches enable inspection through the typed startup payload.
+Older peers sending false or omitting the field retain ordinary ACP behavior.
+Never read an ambient variable to override that contract. Producer continuity
+still requires negotiated support. Steering, Claude background handoff and
+native Codex settings remain independent.
 
 | Provider | Scope in this package | Negative case |
 | --- | --- | --- |

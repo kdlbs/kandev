@@ -3,13 +3,13 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -70,18 +70,22 @@ func (s *Service) checkExistingActionReceipt(ctx context.Context, sessionID, wor
 	}, nil
 }
 
-func (s *Service) validateWorkloadTarget(ctx context.Context, sessionID, workID string) (*models.BackgroundWorkload, error) {
+func (s *Service) validateWorkloadTarget(ctx context.Context, sessionID, workID string, action streams.WorkloadActionKind) error {
 	if s.backgroundWork == nil {
-		return nil, errors.New("background work repository not available")
+		return errors.New("background work repository not available")
 	}
 	workload, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
 	if err != nil || workload == nil {
-		return nil, repoerrors.ErrTaskNotFound
+		return repoerrors.ErrTaskNotFound
 	}
-	if workload.State != string(streams.RunStateRunning) && workload.State != string(streams.RunStateWaiting) {
-		return nil, errors.New("workload is not running")
+	if !streams.WorkloadActionableState(streams.RunState(workload.State)) {
+		return errors.New("workload is not running")
 	}
-	return workload, nil
+	caps, _ := streams.DecodeWorkloadCapabilities(workload.Capabilities)
+	if capability := caps.Actions[action]; !capability.Supported || !capability.Available {
+		return errors.New("action unavailable for this workload")
+	}
+	return nil
 }
 
 func (s *Service) validateRunTarget(ctx context.Context, sessionID, workID, runID string) error {
@@ -89,8 +93,14 @@ func (s *Service) validateRunTarget(ctx context.Context, sessionID, workID, runI
 		return nil
 	}
 	run, err := s.backgroundWork.GetBackgroundRun(ctx, sessionID, runID)
-	if err == nil && run != nil && run.WorkloadID != workID {
+	if err != nil {
+		return err
+	}
+	if run == nil || run.WorkloadID != workID {
 		return errors.New("run does not belong to workload")
+	}
+	if !streams.WorkloadActionableState(streams.RunState(run.State)) {
+		return errors.New("run is no longer active")
 	}
 	return nil
 }
@@ -204,7 +214,7 @@ func (s *Service) ExecuteBackgroundWorkAction(
 	if err := s.validateActionRequest(sessionID, workID, req); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	}
-	if err := s.AuthorizeSessionAccess(ctx, sessionID); err != nil {
+	if err := s.AuthorizeSessionScope(ctx, sessionID, authz.ScopeSessionExec); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: "access denied"}, err
 	}
 	if receiptResp, err := s.checkExistingActionReceipt(ctx, sessionID, workID, req); err != nil {
@@ -213,15 +223,9 @@ func (s *Service) ExecuteBackgroundWorkAction(
 		return *receiptResp, nil
 	}
 
-	workload, err := s.validateWorkloadTarget(ctx, sessionID, workID)
-	if err != nil {
-		errMsg := err.Error()
-		if workload != nil {
-			errMsg = fmt.Sprintf("workload is not running (state=%s)", workload.State)
-		}
-		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: errMsg}, err
+	if err := s.validateWorkloadTarget(ctx, sessionID, workID, req.Action); err != nil {
+		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	}
-
 	if err := s.validateRunTarget(ctx, sessionID, workID, req.RunID); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	}

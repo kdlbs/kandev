@@ -58,7 +58,6 @@ type TaskHandlers struct {
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
 	officeTaskPolicy              OfficeTaskPolicy
-	backgroundWorkEnabled         bool
 	externalAgents                ExternalAgentAgentLister
 	externalProjects              ExternalAgentProjectLister
 	externalSessions              *externalsessions.Service
@@ -108,14 +107,6 @@ type OfficeTaskPolicy interface {
 // task-completion approval requirements at create time.
 func (h *TaskHandlers) SetOfficeTaskPolicy(policy OfficeTaskPolicy) {
 	h.officeTaskPolicy = policy
-}
-
-func (h *TaskHandlers) SetBackgroundWorkEnabled(enabled bool) {
-	h.backgroundWorkEnabled = enabled
-}
-
-func (h *TaskHandlers) isBackgroundWorkEnabled() bool {
-	return h.backgroundWorkEnabled
 }
 
 const defaultUnarchiveRecoveryTimeout = 30 * time.Second

@@ -10,10 +10,13 @@ test.describe("Mobile Feature Toggles restart action", () => {
     await saveAcpV2RestartOverride(testPage, true);
   });
 
-  test("describes OpenCode plugin compatibility", async ({ testPage }) => {
+  test("describes OpenCode plugin compatibility", async ({ testPage, prCapture }) => {
     const settings = await gotoFeatureToggles(testPage);
     const card = settings.getByTestId("feature-toggle-features.opencodePlugin");
 
+    await expect(settings.getByTestId("feature-toggle-features.agentBackgroundWork")).toHaveCount(
+      0,
+    );
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
     await expect(
@@ -24,6 +27,9 @@ test.describe("Mobile Feature Toggles restart action", () => {
     ).toBeVisible();
     await expect(card.getByText(/Enable it only for OpenCode v2 2\.2\.0/)).toHaveCount(0);
 
+    await prCapture.screenshot("mobile-provider-toggles", {
+      caption: "Phone settings retain the independent OpenCode plugin control",
+    });
     expect(await testPage.evaluate(() => document.documentElement.scrollWidth)).toBe(
       await testPage.evaluate(() => document.documentElement.clientWidth),
     );
