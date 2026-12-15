@@ -41,7 +41,7 @@ func TestResumedDeliveryBootstrapWaitsForFirstGeneration(t *testing.T) {
 	repo := &retentionBootstrapRepository{firstRead: make(chan struct{})}
 	execution, event := retentionBootstrapOwner()
 	execution.deliveryBootstrap.Store(false)
-	execution.ACPSessionID = "bootstrap-native"
+	execution.setACPSessionID("bootstrap-native")
 	execution.agentctl = client
 	processed := make(chan error, 1)
 	manager := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
