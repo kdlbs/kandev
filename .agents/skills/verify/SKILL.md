@@ -13,6 +13,10 @@ last successfully verified SHA when available.
 
 ## What to do
 
+[Independent feature review](../feature-workflow/references/review.md)
+uses targeted QA. An instruction to verify a scenario authorizes its
+focused checks. Apply the broad audit only under the entry rules above.
+
 Use [selection and rechecks](../qa/references/ui-review.md#select-and-recheck) to explain coverage, investigate failures and preserve the original evidence.
 Include the [rendered UI review](../qa/references/ui-review.md) in the audit.
 Report simplicity and visual quality separately alongside technical results.

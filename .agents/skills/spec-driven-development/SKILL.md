@@ -166,16 +166,20 @@ If work needs a new architecture, public contract, persistence boundary, or
 high-impact security decision, stop and request a strong-model design pass. Use
 `/record` for a durable decision.
 
+For an assigned implementation phase, finish with the
+[evidence handoff](../feature-workflow/references/evidence-handoff.md).
+If independent review is configured, wait for the reviewer's verdict
+before delivery. A completed plan alone cannot pass Review.
+
 ## Phase 6: Open the PR
 
-After all work-order checks pass, request explicit user authorization before
-running `/commit`, `/push`, or `/pr`. Run only the operations the user authorizes.
-Do not add automatic local simplify, QA, broad review, security review, or
-`/verify` work.
+After all work-order checks pass, confirm explicit user authorization for
+`/commit`, `/push`, or `/pr`. Request only missing permissions.
+Do not repeat a completed Review or add generic local gates during delivery.
 
-The configured PR reviewers are the semantic-review gate. Use `/pr-fixup` only
-for a CI error or an actionable reviewer finding. Run the affected work-order
-checks after a correction.
+Follow [feature delivery](../feature-workflow/references/delivery.md) when
+assigned. Use `/pr-fixup` for authorized monitoring and remediation.
+Run the affected work-order checks after a correction.
 
 ## Stop conditions
 

@@ -310,8 +310,10 @@ preflight when one is available; `list-docs` and specification lint alone do
 not prove this cross-reference coverage.
 
 Do not add generic QA, review, simplify, security, or full-verification tasks.
-Task checks provide pre-PR evidence. Configured PR reviewers provide semantic
-review after the PR opens.
+For [feature analysis](../feature-workflow/references/analysis.md),
+identify the highest-risk journey, a plausible failure and expected proof
+in the owning order's Verification section. Keep reviewer judgments separate
+from the implementer's Results.
 
 ### 5. End the design turn
 

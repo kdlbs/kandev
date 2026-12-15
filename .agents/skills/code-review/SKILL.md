@@ -1,15 +1,16 @@
 ---
 name: code-review
-description: Review changed code for quality, security, and architecture compliance. Use only when the user explicitly requests local review or a PR finding requires it.
+description: Review code quality, security and architecture for assigned independent feature reviews, direct review requests or actionable PR/CI findings.
 ---
 
 # Code Review
 
 ## Planner Entry
 
-Run this local review only when the user explicitly asks or an actionable PR/CI
-finding requires it. Do not use it automatically before opening a PR: the two
-configured PR AI reviewers are the semantic-review gate.
+An assigned [independent feature review](../feature-workflow/references/review.md)
+includes this read-only code review. Before publication use the local diff
+and skip PR-only reporting steps. Otherwise run only on direct request
+or for actionable PR/CI findings.
 
 Review the current changes in the codebase (Go backend + Vite/React SPA monorepo). Every finding needs a `file_path:line_number` reference, an explanation of *why* it matters, and a concrete fix.
 
