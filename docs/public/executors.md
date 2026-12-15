@@ -14,6 +14,16 @@ An executor determines where Kandev creates a task environment and runs `agentct
 3. Choose Docker, Kubernetes, SSH, or Sprites when the host boundary or remote location is part of the requirement.
 4. Review credentials, scripts, mounts, and network policy as part of the executor trust boundary.
 
+## Quick Chat executor selection
+
+For a new Quick Chat with repositories, an explicit Kubernetes executor takes precedence. When no executor is supplied, a Kubernetes workspace default is honored. Any other explicit executor or non-Kubernetes default retains the built-in Worktree fallback. This preserves isolated host checkouts for existing host workflows. The Quick Chat setup has no executor/profile selector; API callers can use the existing `executor_id` field.
+
+Kubernetes repository chats require exactly one profile visible to the requesting user. A missing profile directs the user to **Settings > Executors**; multiple profiles require **New Task** to choose one. These checks reject a new submission before task or session creation, retaining its draft and attachments. Kubernetes can run these chats when Local and Worktree are disabled.
+
+Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
+
+Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+
 ## Stable remote helpers
 
 Stable standard installs include a manifest for remote helpers. They do not include the helper

@@ -36,18 +36,42 @@ func isPluginExecutorID(executorID string) bool {
 	return strings.HasPrefix(executorID, models.ExecutorProviderIDPrefix)
 }
 
-// applyQuickChatExecutorProfile resolves and records the sole usable profile
-// for any executor. Repository context selects the Worktree executor, which
-// has no profile to resolve, and an empty effective executor has none either.
-// A built-in executor without a usable profile keeps the host preparation
-// path; recorded selections are left untouched.
+// resolveNewQuickChatExecutor retains host worktree isolation unless the
+// requested or default executor is Kubernetes. Existing chats keep their binding.
+func (h *TaskHandlers) resolveNewQuickChatExecutor(ctx context.Context, params *quickChatParams) error {
+	if len(params.repos) > 0 {
+		kubernetes := false
+		switch params.executorID {
+		case "", models.ExecutorIDLocal, models.ExecutorIDWorktree,
+			string(models.ExecutorTypeLocal), string(models.ExecutorTypeLocalPC),
+			string(models.ExecutorTypeWorktree), string(models.ExecutorTypeMockRemote):
+		default:
+			if isPluginExecutorID(params.executorID) {
+				break
+			}
+			executor, err := h.service.GetExecutor(ctx, params.executorID)
+			if err != nil {
+				return err
+			}
+			kubernetes = executor.Type == models.ExecutorTypeKubernetes
+		}
+		if !kubernetes {
+			params.executorID = models.ExecutorIDWorktree
+			params.metadata[models.MetaKeyExecutorID] = params.executorID
+		}
+	}
+	return h.applyQuickChatExecutorProfile(ctx, params)
+}
+
+// applyQuickChatExecutorProfile resolves the sole usable profile while leaving
+// recorded selections intact. Repository Worktree isolation needs no profile.
 func (h *TaskHandlers) applyQuickChatExecutorProfile(ctx context.Context, params *quickChatParams) error {
-	if params == nil || params.executorProfileID != "" || params.executorID == "" || len(params.repos) > 0 {
+	if params == nil || params.executorProfileID != "" || params.executorID == "" || (len(params.repos) > 0 && params.executorID == models.ExecutorIDWorktree) {
 		return nil
 	}
 	profileID, err := h.resolveQuickChatExecutorProfile(ctx, params.executorID)
 	if err != nil {
-		if !isPluginExecutorID(params.executorID) && isMissingQuickChatExecutorProfile(err) {
+		if len(params.repos) == 0 && !isPluginExecutorID(params.executorID) && isMissingQuickChatExecutorProfile(err) {
 			return nil
 		}
 		return err
@@ -106,14 +130,13 @@ func (h *TaskHandlers) respondQuickChatExecutorProfileError(c *gin.Context, err 
 // prepareExistingQuickChatProfile keeps an incomplete creation's identity when
 // an older task has no saved profile. The sole usable profile of any executor
 // is resolved and persisted so a later retry keeps the same binding.
-// Repository context makes the Worktree executor authoritative, so a stored
-// executor profile is cleared before preparation reloads task metadata.
+// Unbound legacy repository tasks retain their historical Worktree fallback.
 func (h *TaskHandlers) prepareExistingQuickChatProfile(
 	ctx context.Context,
 	task *models.Task,
 	params *quickChatParams,
 ) error {
-	if len(params.repos) > 0 {
+	if len(params.repos) > 0 && models.StringFromAny(task.Metadata[models.MetaKeyExecutorID]) == "" && params.executorProfileID == "" {
 		return h.persistQuickChatWorktreeBinding(ctx, task)
 	}
 	if params.executorProfileID != "" {

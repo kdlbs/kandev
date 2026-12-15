@@ -29,7 +29,7 @@ describe("Quick Chat repository action", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
     expect(screen.getByTestId("quick-chat-repository-context-help").textContent).toContain(
-      "Kandev host",
+      "Kubernetes chats clone selected branches",
     );
     expect(onSelect).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("option", { name: /Alpha/ }));

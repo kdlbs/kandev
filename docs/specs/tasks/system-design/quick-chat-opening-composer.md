@@ -111,16 +111,22 @@ runtime policy and provider-native attachment limits to the established adapter.
 
 ## Executor selection for ordinary Quick Chat
 
-On `POST /api/v1/workspaces/:id/quick-chat`, resolve the effective executor
-before looking up profiles. Repository context selects Worktree per
-[ADR 0038](../../../decisions/0038-quick-chat-repository-isolation.md).
-Otherwise, use the explicit `executor_id` or the workspace default. Skip
-profile resolution when that effective executor is empty. Otherwise resolve
-the sole usable profile for that effective executor regardless of the
-host-owned `models.ExecutorProviderIDPrefix`. A built-in executor with no
-usable profile continues on the existing preparation path, while a plugin
-executor with no usable profile keeps the missing-profile rejection. More than
-one usable profile on any executor uses the ambiguous-profile rejection.
+On `POST /api/v1/workspaces/:id/quick-chat`, resolve the explicit `executor_id`
+first, otherwise the workspace default. For a new repository chat, retain this
+executor only when its native type is Kubernetes; all other selections retain
+Worktree fallback. An explicit host selection therefore still uses Worktree when
+the workspace default is Kubernetes. Repository-free selection is unchanged.
+See the [Kubernetes repository isolation decision](../../../decisions/2026-12-15-quick-chat-kubernetes-repositories.md).
+
+Skip profile resolution when the effective executor is empty or repository context
+uses Worktree. Otherwise resolve the sole visible profile through the native task
+service regardless of the host-owned `models.ExecutorProviderIDPrefix`. Repository
+Kubernetes and repository-free plugin executors reject zero visible profiles;
+repository-free built-in executors retain their existing zero-profile preparation
+path. More than one visible profile uses the ambiguous-profile rejection.
+Kubernetes selection does not depend on Local or Worktree being enabled. Runtime
+admission remains responsible for executor policy, profile ownership, agent
+compatibility, and credentials.
 
 For a new chat, call `ListExecutorProfiles` in the task service before
 `CreateTask`. Check task-write scope before the lookup for requests without
@@ -131,34 +137,39 @@ task metadata (`models.MetaKeyExecutorProfileID`) and to
 start uses the resulting session. The existing launch path checks current
 eligibility and loads provider configuration and credentials.
 
-When repository context selects Worktree for an existing incomplete chat,
-persist the Worktree executor and an empty executor profile before the first
-preparation. Preparation and start must not reload a recorded plugin profile
-that belongs to another executor. If the binding cannot be persisted, keep the
-incomplete receipt instead of preparing an in-memory selection.
+Resolve existing identities before validating new executor selection. Reuse an
+allocated session and its recorded executor/profile without applying current
+workspace defaults or repository fallback. For an incomplete task, preserve its
+recorded executor and profile. If a recorded Kubernetes executor lacks a profile,
+resolve exactly one visible profile and persist the repaired binding before
+preparation. A save failure must leave the receipt incomplete and allocate nothing.
+Legacy repository tasks lacking both executor and profile retain historical Worktree recovery;
+they do not migrate to today's workspace default. Preserve valid recorded bindings.
 
-Zero or multiple results for a new chat return HTTP 400 with
+Missing or ambiguous profile rejections for a new chat return HTTP 400 with
 `error_code: quick_chat_creation_rejected`. Use a separate `code` of
 `quick_chat_executor_profile_missing` or `quick_chat_executor_profile_ambiguous`
 for localized setup copy. Keep lookup failures distinct from empty results.
 The existing definitive rejection path clears the pending creation receipt
 and keeps the editor draft and staged attachments.
 
-Resolve existing identities before validating a new submission. Reuse an
-allocated session and its binding. For an incomplete task with a saved
-profile ID, `quickChatParamsForExisting` supplies that ID for preparation.
-An older task with neither a session nor a saved profile can resolve the sole
-usable profile for its stored executor on first preparation. If it cannot
-resolve one, return the existing incomplete receipt so the user retains
-access to its recovery controls. Status reads only describe stored identity.
+Status reads only describe stored identity. Existing replay and resume paths retain
+the recorded executor/profile even if a default changes or another profile becomes
+visible. Current authorization or policy failures block execution without rebinding.
+Repository context reuses ordinary remote task cloning, branch selection,
+credentials, failure retention, and cleanup. Do not add a Quick Chat clone path or
+copy dirty source files. A host-only repository without a cloneable origin fails
+ordinary Kubernetes preparation without falling back to the host.
 
 Use the existing inline setup error below the composer. For the repository
 note, reuse `chat:repositoryContextHelp` inside the shared repository picker.
 The desktop popover and the phone sheet both show it before the list of
 repositories. Use their existing scroll, keyboard, and focus behavior.
-Translate the error variants and note in the `chat` catalogs.
+The note explains host worktrees, Kubernetes clones, and committed branch state.
+Translate the error variants and note in all `chat` catalogs.
 
-Delivery is tracked in the [Quick Chat plugin executor fix plan](../../../plans/quick-chat-plugin-executor-profile/plan.md).
+Profile resolution delivery is tracked in the [Quick Chat plugin executor fix plan](../../../plans/quick-chat-plugin-executor-profile/plan.md).
+The repository Kubernetes extension is tracked in the [Kubernetes repository Quick Chat plan](../../../plans/quick-chat-kubernetes-repositories/plan.md).
 
 ## Startup acceptance amendment
 
@@ -460,7 +471,7 @@ existing request/session diagnostics without logging prompts or attachment data.
 
 ## Related contracts and decisions
 
-- [Repository isolation ADR](../../../decisions/0038-quick-chat-repository-isolation.md).
+- [Kubernetes repository isolation ADR](../../../decisions/2026-12-15-quick-chat-kubernetes-repositories.md), superseding [ADR0038](../../../decisions/0038-quick-chat-repository-isolation.md).
 - [Attachment ADR](../../../decisions/2026-08-04-file-backed-prompt-attachments.md).
 - [Attachment design](prompt-attachments.md).
 - [Saved prompt delivery](saved-prompt-delivery.md).

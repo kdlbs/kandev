@@ -684,6 +684,7 @@ test.describe("Quick Chat", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const sourceRepo = path.join(backend.tmpDir, "repos", "e2e-repo");
     const contextBranch = "quick-chat-context-branch";
@@ -702,8 +703,11 @@ test.describe("Quick Chat", () => {
 
       await dialog.getByTestId("add-repository").click();
       await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
-        "Kandev host",
+        "Kubernetes chats clone selected branches",
       );
+      await prCapture.screenshot("repository-help-desktop", {
+        caption: "Quick Chat repository isolation guidance",
+      });
       await testPage.locator(`[role="option"][data-value="${seedData.repositoryId}"]`).click();
       await dialog.getByTestId("branch-chip-trigger").click();
       await testPage.locator(`[role="option"][data-value="${contextBranch}"]`).click();
