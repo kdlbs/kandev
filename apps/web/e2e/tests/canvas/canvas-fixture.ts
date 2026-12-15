@@ -610,7 +610,7 @@ export async function seedTaskCanvas(
     throw new CanvasFixtureUnavailable("Canvas fixture skipped: task session was not created.");
   }
 
-  const returnUrl = page.url();
+  const returnUrl = submit === "api" ? page.url() : null;
   await page.goto(`/t/${encodeURIComponent(task.id)}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -627,7 +627,7 @@ export async function seedTaskCanvas(
     45_000,
   );
 
-  if (submit === "api") await page.goto(returnUrl);
+  if (returnUrl !== null) await page.goto(returnUrl);
 
   const publishedCanvas = await publishTaskCanvas({
     apiClient,
