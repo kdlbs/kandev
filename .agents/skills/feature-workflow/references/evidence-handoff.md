@@ -5,6 +5,24 @@ Keep durable implementation results in the existing
 Use the workflow's handoff channel for a concise pointer. Keep recordings
 and raw captures private and out of Git.
 
+## Requirement changes
+
+When an authorized decision changes a criterion, the package owner appends
+a dated entry under **Decisions** in the shared plan before handing off.
+Record the decision source and authority, affected criterion and scenario
+IDs, previous and current expectations, reason and checks to repeat.
+Update the linked requirements, design and orders where affected. Keep
+earlier results and artifacts under distinct attempt paths. Recheck changed
+expectations with fresh evidence.
+
+Include a pointer to the entry in the handoff. A different session may
+never have seen the message. Compare the entry with available instructions
+and the actual diff. If authority is unclear, clarify before weakening a
+check or asking someone to restore a superseded assertion. A failing
+test or a changed plan alone cannot authorize a new expectation.
+
+## Implementation check
+
 For a complete feature package replace the example path and comparison
 ref with the reviewed scope. Run from the repository root.
 
