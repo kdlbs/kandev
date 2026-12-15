@@ -4,7 +4,6 @@ title: "Protect pending selections during active CI"
 status: done
 wave: 1
 depends_on: []
-finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001
