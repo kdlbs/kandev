@@ -46,11 +46,13 @@ contents of any runtime image. The Pi CLI stays an image responsibility per
 ## Regression coverage
 
 - `TestHTTPStartQuickChatBuiltInExecutorProfile` covers a built-in Docker
-  executor with one visible profile, no profile, and two profiles.
+  executor with one visible profile, no profile, two profiles, and a workspace
+  with no default executor.
 - `TestHTTPStartQuickChatPluginExecutorProfile/built-in_executor_without_profiles_keeps_the_normal_preparation_path`
   replaces the former plugin-only lookup case.
 - `TestQuickChatCreationIdentity/older_incomplete_built-in_task_resolves_its_profile_on_first_preparation`
-  covers persistence for an existing incomplete task.
+  covers persistence for an existing incomplete task, and the sibling
+  no-recorded-executor case covers the empty effective executor.
 
 ## Verification
 

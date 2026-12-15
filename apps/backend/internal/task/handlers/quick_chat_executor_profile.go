@@ -38,10 +38,11 @@ func isPluginExecutorID(executorID string) bool {
 
 // applyQuickChatExecutorProfile resolves and records the sole usable profile
 // for any executor. Repository context selects the Worktree executor, which
-// has no profile to resolve. A built-in executor without a usable profile
-// keeps the host preparation path; recorded selections are left untouched.
+// has no profile to resolve, and an empty effective executor has none either.
+// A built-in executor without a usable profile keeps the host preparation
+// path; recorded selections are left untouched.
 func (h *TaskHandlers) applyQuickChatExecutorProfile(ctx context.Context, params *quickChatParams) error {
-	if params == nil || params.executorProfileID != "" || len(params.repos) > 0 {
+	if params == nil || params.executorProfileID != "" || params.executorID == "" || len(params.repos) > 0 {
 		return nil
 	}
 	profileID, err := h.resolveQuickChatExecutorProfile(ctx, params.executorID)

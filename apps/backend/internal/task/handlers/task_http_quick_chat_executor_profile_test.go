@@ -381,6 +381,29 @@ func TestHTTPStartQuickChatBuiltInExecutorProfile(t *testing.T) {
 		require.Empty(t, quickChatPrepareRequests(orch))
 	})
 
+	t.Run("chat without a configured executor keeps the normal preparation path", func(t *testing.T) {
+		h, orch, repo := newBuiltInQuickChatHandlerForTest(t)
+		repo.noDefaultExecutor = true
+		orch.startCreatedCalled = make(chan struct{}, 1)
+
+		c, rec := quickChatCreationContext(t, http.MethodPost, "/workspaces/ws-1/quick-chat",
+			`{"agent_profile_id":"profile-1","prompt":"hello"}`, "user-a")
+		h.httpStartQuickChat(c)
+
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NotNil(t, repo.task)
+		_, hasExecutor := repo.task.Metadata[models.MetaKeyExecutorID]
+		require.False(t, hasExecutor)
+		_, hasProfile := repo.task.Metadata[models.MetaKeyExecutorProfileID]
+		require.False(t, hasProfile)
+		require.Empty(t, repo.listProfilesCalls)
+		prepare := quickChatPrepareRequests(orch)
+		require.Len(t, prepare, 1)
+		require.Empty(t, prepare[0].ExecutorID)
+		require.Empty(t, prepare[0].ExecutorProfileID)
+		waitForQuickChatStartDispatch(t, orch)
+	})
+
 	t.Run("repository selection uses Worktree without resolving a profile", func(t *testing.T) {
 		h, orch, repo := newBuiltInQuickChatHandlerForTest(t,
 			&models.ExecutorProfile{ID: "profile-1", Name: "Sole", OwnerUserID: "user-a"},

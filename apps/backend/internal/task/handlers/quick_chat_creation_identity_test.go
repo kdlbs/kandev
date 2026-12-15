@@ -304,6 +304,41 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 		waitForQuickChatStartDispatch(t, orch)
 	})
 
+	t.Run("older incomplete task without a recorded executor keeps the normal preparation path", func(t *testing.T) {
+		h, orch, repo := newBuiltInQuickChatHandlerForTest(t)
+		repo.noDefaultExecutor = true
+		externalID, err := service.NewQuickChatCreationExternalID("user-a", quickChatCreationTestID)
+		require.NoError(t, err)
+		repo.task = &models.Task{
+			ID:          "task-no-executor",
+			WorkspaceID: "ws-1",
+			IsEphemeral: true,
+			ExternalID:  externalID,
+			Metadata: map[string]interface{}{
+				models.MetaKeyAgentProfileID: "profile-1",
+			},
+		}
+		orch.startCreatedCalled = make(chan struct{}, 1)
+
+		retry, rec := quickChatCreationContext(t, http.MethodPost, "/workspaces/ws-1/quick-chat",
+			`{"creation_id":"`+quickChatCreationTestID+`","agent_profile_id":"profile-1"}`, "user-a")
+		h.httpStartQuickChat(retry)
+
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var recovered httpStartQuickChatResponse
+		require.NoError(t, jsonUnmarshal(rec.Body.Bytes(), &recovered))
+		require.True(t, *recovered.CreationComplete)
+		require.Equal(t, "task-no-executor", recovered.TaskID)
+		require.Zero(t, repo.createTaskCalls)
+		require.Empty(t, repo.listProfilesCalls)
+		require.Empty(t, repo.mergedMetadata)
+		prepare := quickChatPrepareRequests(orch)
+		require.Len(t, prepare, 1)
+		require.Empty(t, prepare[0].ExecutorID)
+		require.Empty(t, prepare[0].ExecutorProfileID)
+		waitForQuickChatStartDispatch(t, orch)
+	})
+
 	t.Run("older incomplete task without a resolvable profile keeps its receipt", func(t *testing.T) {
 		h, orch, repo, executorID := newPluginQuickChatHandlerForTest(t)
 		externalID, err := service.NewQuickChatCreationExternalID("user-a", quickChatCreationTestID)

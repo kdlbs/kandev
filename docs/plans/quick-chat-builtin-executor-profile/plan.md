@@ -54,12 +54,13 @@ Out of scope:
 ## Technical approach
 
 Change `applyQuickChatExecutorProfile` to resolve whenever the profile ID is
-empty. A missing-profile selection on a built-in executor returns `nil` so the
-host preparation path continues unchanged. A missing profile on a plugin
-executor and multiple profiles on any executor still return the existing
-`quickChatExecutorProfileSelectionError`, which the HTTP layer maps to
-`quick_chat_creation_rejected` with the existing `code` values. Lookup failures
-still propagate to the lookup-failure response.
+empty and the effective executor is concrete. An empty effective executor and
+repository context are not looked up. A missing-profile selection on a
+built-in executor returns `nil` so the host preparation path continues
+unchanged. A missing profile on a plugin executor and multiple profiles on any
+executor still return the existing `quickChatExecutorProfileSelectionError`,
+which the HTTP layer maps to `quick_chat_creation_rejected` with the existing
+`code` values. Lookup failures still propagate to the lookup-failure response.
 
 Remove the plugin-only guard from `prepareExistingQuickChatProfile`. It keeps
 the repository/Worktree early return, applies the same resolution for an older
@@ -77,6 +78,7 @@ the binding. When no profile resolves, it returns without a metadata write.
 | Plugin, no repository | none | HTTP 400 with `quick_chat_executor_profile_missing` |
 | Plugin, no repository | more than one | HTTP 400 with `quick_chat_executor_profile_ambiguous` |
 | Any executor with repository context | not resolved | Worktree executor, empty executor profile |
+| No executor configured | not resolved | Continue on the existing preparation path |
 
 ## Delivery order
 
