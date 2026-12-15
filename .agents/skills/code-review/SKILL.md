@@ -8,8 +8,8 @@ description: Review code quality, security and architecture for assigned indepen
 ## Planner Entry
 
 An assigned [independent feature review](../feature-workflow/references/review.md)
-includes this read-only code review. Before publication use the local diff
-and skip PR-only reporting steps. Otherwise run only on direct request
+includes this read-only code review. Before publication inspect the branch
+and working tree together. Skip PR-only steps. Otherwise run on direct request
 or for actionable PR/CI findings.
 
 Review the current changes in the codebase (Go backend + Vite/React SPA monorepo). Every finding needs a `file_path:line_number` reference, an explanation of *why* it matters, and a concrete fix.
@@ -35,6 +35,7 @@ change and a small diff because this limits risk and maintainer burden.
 ### 1. Identify changed files and check scope
 
 Determine the right diff scope:
+- **Local feature branch**: confirm the intended base ref and record its SHA and the reviewed HEAD SHA. Inspect `git diff <base-ref>...HEAD` from the merge base, even on a clean checkout. If the base is unknown, report the scope gap.
 - **Local changes**: `git diff --name-only` (unstaged) and `git diff --cached --name-only` (staged)
 - **Untracked changes**: `git ls-files --others --exclude-standard`; read any in-scope source or tests before drawing conclusions
 - **PR review**: `git diff origin/<base_branch>...HEAD --name-only` to diff against the base branch
@@ -53,7 +54,7 @@ A Kandev task worktree may hold none of the work: a clean checkout can be an old
 base while the reviewable code lives on the PR's branch, and prior-session claims
 that local changes exist may be stale. Before reporting “no changes”, confirm
 that `git log "$(git merge-base <base-remote>/<base-ref> HEAD)"..HEAD` is
-non-empty. If it is empty, resolve the PR branch with
+non-empty. If it is empty and a PR exists, resolve the PR branch with
 `gh pr view <N> --json headRefName,headRefOid`, fetch that ref, and review its
 immutable head, stating why it is not the local branch.
 

@@ -2,8 +2,13 @@
 
 Read the original request, design, acceptance criteria and
 [evidence handoff](evidence-handoff.md). Revalidate the package and compare
-the actual changes with the intended behavior. Include local and untracked
-work. Keep the review read-only apart from isolated fixtures and evidence.
+the actual changes with the intended behavior. Record the base and reviewed
+HEAD SHAs. Inspect commits since the merge base plus staged, unstaged and
+untracked changes, even when the working tree is clean.
+
+Keep the review checkout read-only. Run checks that can write files in an
+isolated disposable checkout matching the reviewed inputs, including local
+changes. If isolation or input parity is unavailable, block that check.
 
 Run [`/code-review`](../../code-review/SKILL.md) and [`/qa`](../../qa/SKILL.md)
 as one review. Reuse valid evidence for unchanged behavior. Independently
@@ -14,14 +19,17 @@ to classify changed paths. Combine applicable rows.
 | Risk | Independent probe |
 |---|---|
 | Instructions or documentation | Check links, commands, a representative example and an invalid or blocked case. |
+| CLI | Check exit status, output and effects in a disposable environment. Exercise an invalid invocation without changing the host. |
 | API, persistence or integration | Exercise the boundary, read back the effect independently and check invalid input or dependency failure. |
 | Rendered UI | Walk primary and recovery paths with [isolated controls](../../control-kandev/SKILL.md). Inspect actual desktop and applicable phone views with the [UI guide](../../qa/references/ui-review.md). |
 | Mobile interaction | Check touch targets, keyboard, focus, navigation and layout using [mobile parity](../../mobile-parity/SKILL.md). |
 | Lifecycle, streaming or isolation | Interrupt and resume. Check persisted state, duplicate delivery, stale events and workspace isolation. |
 | Shared architecture or tooling | Probe affected consumers. Name uncovered risks and recommend [broad verification](../../verify/SKILL.md) when focused checks cannot establish compatibility. |
 
-Run `/verify` only with explicit authorization or when PR/CI
-remediation requires it. Block any required outcome that remains unproven.
+Run `/verify` only with explicit authorization or when PR/CI remediation
+requires it. Its formatter requires isolation. Report failures and formatting
+diffs to the implementer without fixing or committing them. Block any
+required outcome that remains unproven.
 
 ## Verdict and correction loop
 

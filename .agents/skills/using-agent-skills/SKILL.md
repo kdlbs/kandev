@@ -54,8 +54,8 @@ Use the smallest covering set and state the order.
 4. Skills are workflows, not suggestions. Follow required verification and stop conditions.
 5. Surface assumptions before building on them. If requirements, specs, and code disagree, stop and name the conflict.
 6. Keep scope tight. Do not refactor adjacent systems or add "useful" features that are not in the request/spec.
-7. Verify with evidence: targeted task-defined tests and browser/E2E proof for
-   user-facing flows. The two PR AI reviewers provide semantic review after PR
+7. Verify at the affected boundary using the work-order checks. Include
+   browser proof for rendered flows. PR reviewers provide semantic review after PR
    creation; do not add broad local gates by default.
 8. Use the existing session assigned to the current step. Keep work in the
    primary conversation by default. Use durable specs, plans and work orders

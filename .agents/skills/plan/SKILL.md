@@ -309,7 +309,7 @@ plan's system-design list. Run the repository's PR-documentation coverage
 preflight when one is available; `list-docs` and specification lint alone do
 not prove this cross-reference coverage.
 
-Do not add generic QA, review, simplify, security, or full-verification tasks.
+Do not add generic QA, review, simplify, security or full verification as work orders.
 For [feature analysis](../feature-workflow/references/analysis.md),
 identify the highest-risk journey, a plausible failure and expected proof
 in the owning order's Verification section. Keep reviewer judgments separate
