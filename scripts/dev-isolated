@@ -198,6 +198,10 @@ fi
 
 # --- Create the isolated home / data dir ---
 TMPDIR_ISO="$(mktemp -d "/tmp/kandev-iso-${BACKEND_PORT}-XXXXXX")"
+if [[ -n "${KDEV_CONTROL_DIR:-}" ]]; then
+  printf '%s\n' "${KDEV_CONTROL_OWNER:?}" >"$TMPDIR_ISO/.control-owner"
+  printf '%s\n' "$TMPDIR_ISO" "$BACKEND_PORT" "$WEB_PORT" >"$KDEV_CONTROL_DIR/instance"
+fi
 HOME_ISO="$TMPDIR_ISO/home"
 KHOME="$HOME_ISO/.kandev"
 DATA_DIR="$KHOME/data"
@@ -228,6 +232,10 @@ BACKEND_LOG="$TMPDIR_ISO/backend.log"
 WEB_LOG="$TMPDIR_ISO/web.log"
 PIDFILE="/tmp/kandev-dev-isolated-${BACKEND_PORT}.pid"
 WEB_PIDFILE="/tmp/kandev-dev-isolated-${BACKEND_PORT}.web.pid"
+if [[ -n "${KDEV_CONTROL_DIR:-}" ]]; then
+  PIDFILE="$KDEV_CONTROL_DIR/backend.pid"
+  WEB_PIDFILE="$KDEV_CONTROL_DIR/web.pid"
+fi
 
 # --- Launch the backend (detached process-group leader, logs to file) ---
 # KANDEV_DEBUG_DEV_MODE=true selects the `dev` profile (mock agent, pprof,
@@ -235,6 +243,7 @@ WEB_PIDFILE="/tmp/kandev-dev-isolated-${BACKEND_PORT}.web.pid"
 # isolated instance needs no real GitHub/agents.
 echo "dev-isolated: starting backend on :$BACKEND_PORT ..."
 env -i \
+  KDEV_CONTROL_OWNER="${KDEV_CONTROL_OWNER:-}" \
   PATH="$PATH" \
   HOME="$HOME_ISO" \
   KANDEV_HOME_DIR="$KHOME" \

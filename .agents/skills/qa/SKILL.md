@@ -68,6 +68,9 @@ Mark task 2 as completed.
 
 ## Phase 3: Test the happy path
 
+Apply the [rendered UI review](references/ui-review.md) during this walk
+and again for affected recovery states in phase 4.
+
 Mark task 3 as in_progress.
 
 Run the feature as a user would. For backend changes, call the API. For frontend changes, trace the UI flow. For both, follow the full path:
@@ -80,6 +83,19 @@ Mark task 3 as completed.
 ---
 
 ## Phase 4: Try to break it
+
+Select probes from the changed boundaries. For task or session changes
+use [lifecycle evidence](../tdd/references/lifecycle-evidence.md). Probe
+reconnection and stale events on live updates, reload and independent
+readback for writes, and workspace switches for isolation. Exercise the
+highest-impact plausible failure first. Use [control-kandev](../control-kandev/SKILL.md)
+for isolated reproduction and the mapped journeys.
+
+Preserve the first failure. Recheck readiness and confirm the observation
+method before attributing the issue. Distinguish product, environment,
+harness and documentation failures. After remediation repeat the failing
+path and adjacent affected behavior. Report unexplained intermittency as
+unresolved even if a retry passes.
 
 Mark task 4 as in_progress.
 
@@ -140,6 +156,10 @@ Summarize what was tested and what was found:
 **Missing test coverage:**
 - Behaviors that work but have no automated test
 
-**Verdict:** Feature complete / Has issues — fix before merge
+**Experience:** Include the separate simplicity and visual quality judgments
+and evidence, or give the reason they do not apply.
+
+**Verdict:** Complete only when all required checks pass. Distinguish
+confirmed issues from blocked checks and list both when applicable.
 
 Mark task 6 as completed.
