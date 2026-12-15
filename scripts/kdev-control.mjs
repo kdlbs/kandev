@@ -728,6 +728,31 @@ async function controlSmoke(controls) {
   }
 }
 
+export function completeMedia(projects, media) {
+  return (
+    projects.length === journeys.length &&
+    media.length > 0 &&
+    media.every((m) => m.state === "available") &&
+    projects.every(
+      (p) =>
+        p.missing.length === 0 &&
+        p.attempts.length > 0 &&
+        p.attempts.every(
+          (a) =>
+            a.evidence.length > 0 &&
+            a.evidence.length === a.statuses.length &&
+            a.evidence.every(
+              (e) =>
+                e.missing?.length === 0 &&
+                [".png", ".webm"].every((ext) =>
+                  e.media.some((m) => m.name.endsWith(ext)),
+                ),
+            ),
+        ),
+    )
+  );
+}
+
 async function verification(args) {
   const { audit, changed, compare, maintain, decision, visual } =
     await import("./kdev-verification.mjs");
@@ -766,14 +791,7 @@ async function verification(args) {
       return {
         summary,
         media,
-        mediaVerified:
-          media.length > 0 &&
-          media.every((m) => m.state === "available") &&
-          summary.projects.every((p) =>
-            p.attempts.every((a) =>
-              a.evidence.every((e) => e.missing?.length === 0),
-            ),
-          ),
+        mediaVerified: completeMedia(summary.projects, media),
       };
     }
     case "map":

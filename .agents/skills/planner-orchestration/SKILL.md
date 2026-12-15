@@ -154,12 +154,13 @@ For every declared viewport inspect actual captures and use the
 example for each viewport. Omit review only for nonvisual scenarios.
 
 ```json
-[{"id":"reload","attempt":1,"revision":"abc1234","digest":"<current digest>","observed":"One persisted card after refresh","evidence":["run/summary.json"],"verdict":"pass","review":{"desktop":{"capture":"run/board.png","simplicity_verdict":"pass","simplicity":"Reload keeps the board selection without extra steps","visual_verdict":"pass","visual":"The title remains clear without clipping"}}}]
+[{"id":"reload","attempt":1,"revision":"abc1234","digest":"<current digest>","observed":"One persisted card after refresh","evidence":["run/summary.json"],"sha256":{"run/summary.json":"<report hash>","run/board.png":"<capture hash>"},"verdict":"pass","review":{"desktop":{"capture":"run/board.png","simplicity_verdict":"pass","simplicity":"Reload keeps the board selection without extra steps","visual_verdict":"pass","visual":"The title remains clear without clipping"}}}]
 ```
 
 Before pausing put one fenced JSON object under Resume with nonempty text
 fields `progress`, `files`, `evidence`, `remaining`, `next` and set
 `pause_reason` in frontmatter. On resume recheck evidence and authority.
+Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under `~/.cache/kdev-control/runs/`.
 Treat missing, expired or unreviewed captures and uncertain impact as gaps.
 Only mark version 1 done when can_finish is true and the actual evidence
 supports each claim. Update the checklist together with status, validate

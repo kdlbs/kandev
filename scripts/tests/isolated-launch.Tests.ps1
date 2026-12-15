@@ -314,9 +314,9 @@ try {
       $exitCode = @(Complete-TestLauncher $run)[-1]
       Assert-Launch ($exitCode -eq 0) 'Identity guard positive control must launch.'
       $instance = Get-Content -LiteralPath (Join-Path $script:testRoot 'instance') -Encoding UTF8
-      Assert-Launch ($instance[0] -eq $script:homeDir) 'Control must record the isolated home.'
+      Assert-Launch ([IO.Path]::GetFullPath($instance[0]) -eq [IO.Path]::GetFullPath($script:homeDir)) 'Control must record the isolated home.'
       Assert-Launch ($instance[1] -eq $script:backendPort -and $instance[2] -eq $script:webPort) 'Control ports must match.'
-      Assert-Launch ($instance[3] -eq $script:pidfile) 'Control must use the guarded teardown file.'
+      Assert-Launch ([IO.Path]::GetFullPath($instance[3]) -eq [IO.Path]::GetFullPath($script:pidfile)) 'Control must use the guarded teardown file.'
       Assert-Launch ((Get-Content -LiteralPath (Join-Path $script:homeDir '.control-owner')) -eq 'fixture-owner') 'Missing control owner.'
       $startedFile = $script:pidfile -replace '\.pid$', $(if ($role -eq 'web') { '.web.started' } else { '.backend.started' })
       $recorded = Get-Content -LiteralPath $startedFile -Raw

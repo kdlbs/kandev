@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -206,26 +207,22 @@ export function compare({ before, after, baseline, current, limit }) {
     status: deltaMs <= limit ? "pass" : "fail",
   };
 }
-export function maintain(folder, full, smoke) {
+const cleanCheckout = () => !git("status", "--porcelain");
+export function maintain(folder, full, smoke, isClean = cleanCheckout) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const lock = join(folder, "lease"),
-    cursor = join(folder, "cursor");
+  const cursor = join(folder, "cursor");
+  // SQLite releases the exclusive lock even when a sweep exits abruptly.
+  const lease = new DatabaseSync(join(folder, "lease.sqlite"));
   try {
-    writeFileSync(lock, String(process.pid), { flag: "wx" });
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    const pid = Number(readFileSync(lock, "utf8"));
     try {
-      process.kill(pid, 0);
-    } catch (e) {
-      if (e.code !== "ESRCH") throw e;
-      rmSync(lock);
-      return maintain(folder, full, smoke);
+      lease.exec("BEGIN EXCLUSIVE");
+    } catch (error) {
+      if (error.errcode === 5)
+        return { ok: false, blocked: "maintenance already running" };
+      throw error;
     }
-    return { ok: false, blocked: "maintenance already running" };
-  }
-  try {
     const revision = git("rev-parse", "HEAD").trim();
+    if (!isClean()) return { ok: false, revision, gaps: ["dirty checkout"] };
     const check = audit();
     const selection =
       !full && existsSync(cursor)
@@ -242,7 +239,7 @@ export function maintain(folder, full, smoke) {
           ? "fixture unavailable"
           : "journey failed, classify before repair",
       );
-    if (git("status", "--porcelain")) gaps.push("dirty checkout");
+    if (!isClean()) gaps.push("dirty checkout");
     if (revision !== git("rev-parse", "HEAD").trim())
       gaps.push("revision changed during sweep");
     const result = {
@@ -266,7 +263,7 @@ export function maintain(folder, full, smoke) {
     }
     return result;
   } finally {
-    rmSync(lock, { force: true });
+    lease.close();
   }
 }
 

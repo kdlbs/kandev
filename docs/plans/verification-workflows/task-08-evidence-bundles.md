@@ -66,3 +66,5 @@ Sequential by default.
 ## Results
 
 The first maintenance sweep retained screenshots but revealed that the custom context bypassed default Playwright video capture. The fixture now attaches recordings explicitly, and the runner checks for both formats. The synthetic report test preserved a failed attempt and success media with digests after cleanup and withheld private error detail. Performance fixtures distinguish mismatches and slowdowns. Local Chromium compared two equal capture regions. Automated results leave both UX judgments unverified for review.
+
+The full Linux sweep at 5fe2dce75180 passed nine cases without retries. The report verified all nine screenshot and video pairs. Regression cases reject missing captures and modified proof files.

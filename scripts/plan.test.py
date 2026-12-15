@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -50,6 +51,12 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
+    def proof(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
     def test_scenario_evidence(self):
         scenario = dict(id="reload", ac=["AC-TEST-001.1"], owner="qa", setup="seed",
                         action="reload", expected="one card", check="browser", surfaces=["phone"])
@@ -66,10 +73,17 @@ class PlanTest(unittest.TestCase):
                       verdict="pass", revision="1234567", digest=order["digest"])
         self.edit(self.first, "Observed.", "```json\n" + json.dumps([result]) + "\n```")
         self.query(False)
+        result["sha256"] = {name: self.proof(name) for name in ["run/1", "phone.png"]}
         result["review"] = {"phone": dict(capture="phone.png", simplicity="single step",
                                           visual="clear spacing", simplicity_verdict="pass", visual_verdict="pass")}
         self.edit(self.first, self.first.read_text().split("```json\n")[-1].split("\n")[0], json.dumps([result]))
         self.assertEqual(self.query()["eligible"], ["02-work-orders"])
+        (self.root / "phone.png").unlink()
+        self.assertIn("missing proof", str(self.query(False)))
+        self.proof("phone.png")
+        (self.root / "run/1").write_text("changed")
+        self.assertIn("changed proof", str(self.query(False)))
+        self.proof("run/1")
         source.write_text("after")
         self.assertIn("stale", str(self.query(False)))
 
@@ -115,7 +129,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(order["state"], "resumable")
         failure = dict(id="read", attempt=1, observed="missing", evidence=["run/1"],
                        verdict="fail", revision="1234567", digest=order["digest"])
-        result = dict(failure, attempt=2, observed="one", verdict="pass", evidence=["run/2"])
+        result = dict(failure, attempt=2, observed="one", verdict="pass", evidence=["run/2"],
+                      sha256={"run/2": self.proof("run/2")})
         self.edit(self.first, "Observed.", "```json\n" + json.dumps([failure, result]) + "\n```")
         self.assertIn("resolution", str(self.query(False)))
         self.edit(self.first, '"attempt": 2', '"attempt": 2, "resolution": "fixed seed"')

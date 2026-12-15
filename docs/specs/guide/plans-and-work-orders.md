@@ -48,7 +48,9 @@ created. Missing inputs block completion. Use a single fenced JSON block
 per Scenarios, Results or paused Resume section. See the [result format
 and continuation rules](../../../.agents/skills/planner-orchestration/SKILL.md#continue-an-authorized-package).
 Legacy orders remain readable with unknown evidence. A versioned order
-requires verified prerequisites. Validate the selected package again
+requires verified prerequisites. The latest passing attempt must provide a
+`sha256` map keyed by each evidence and capture path. Use nonempty files
+inside the repository or `~/.cache/kdev-control/runs/` without symlinks. Validate the selected package again
 after updating proof, scope or dependencies.
 
 Assign each required scenario once to the order that can observe the effect.

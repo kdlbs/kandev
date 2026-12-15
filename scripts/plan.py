@@ -84,6 +84,28 @@ def require_text(obj, fields):
             raise ValueError(f"missing {field}")
 
 
+def file_digest(path):
+    content = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(65536), b""):
+            content.update(chunk)
+    return content.digest()
+
+
+def proof_gap(name, hashes):
+    path = Path(name).expanduser().absolute()
+    roots = (Path.cwd(), Path.home() / ".cache/kdev-control/runs")
+    if ".." in path.parts or not any(path.is_relative_to(root) for root in roots):
+        return f"unsafe proof {name}"
+    try:
+        if path.resolve() != path or not path.is_file() or not path.stat().st_size:
+            return f"missing proof {name}"
+        if not isinstance(hashes, dict) or hashes.get(name) != file_digest(path).hex():
+            return f"changed proof or missing hash {name}"
+    except OSError:
+        return f"unreadable proof {name}"
+
+
 def fingerprint(config):
     digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
     missing = []
@@ -96,11 +118,7 @@ def fingerprint(config):
             continue
         if not path.is_file():
             raise ValueError(f"invalid input {name}")
-        with path.open("rb") as stream:
-            content = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(65536), b""):
-                content.update(chunk)
-            digest.update(content.digest())
+        digest.update(file_digest(path))
     return digest.hexdigest(), missing
 
 
@@ -151,12 +169,18 @@ def evidence(task, content):
         elif result["digest"] != digest:
             gaps.append(key + ": stale")
         else:
+            proof = set(result["evidence"])
             for surface in strings(scenario, "surfaces"):
                 review = result.get("review", {}).get(surface, {})
                 if review.get("simplicity_verdict") != "pass" or review.get("visual_verdict") != "pass":
                     gaps.append(key + ": review " + surface)
                 else:
                     require_text(review, "capture simplicity visual")
+                    proof.add(review["capture"])
+            for name in sorted(proof):
+                gap = proof_gap(name, result.get("sha256"))
+                if gap:
+                    gaps.append(key + ": " + gap)
     return digest, gaps
 
 

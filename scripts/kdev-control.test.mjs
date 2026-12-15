@@ -12,7 +12,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { owned, ready, summarize, validateMap } from "./kdev-control.mjs";
+import {
+  completeMedia,
+  owned,
+  ready,
+  summarize,
+  validateMap,
+} from "./kdev-control.mjs";
 
 test("preserves unsuccessful attempts without retaining payloads or credentials", (t) => {
   const output = mkdtempSync(join(tmpdir(), "proof-"));
@@ -236,18 +242,57 @@ test("selection requires review for unknown impact and includes adjacent recover
   });
 });
 
+test("media verification covers every attempt in every project", () => {
+  const shot = { name: "a.png", state: "available" };
+  const video = { name: "a.webm", state: "available" };
+  const evidence = [{ missing: [], media: [shot, video] }];
+  const project = {
+    missing: [],
+    attempts: [{ statuses: ["passed"], evidence }],
+  };
+  const projects = [project, structuredClone(project)];
+  assert.ok(completeMedia(projects, [shot, video]));
+  evidence[0].media = [];
+  assert.equal(completeMedia(projects, [shot, video]), false);
+});
+
 test("maintenance skips a live lease and keeps the last successful cursor", async (t) => {
   const { maintain } = await import("./kdev-verification.mjs");
   const dir = mkdtempSync(join(tmpdir(), "maintain-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "lease"), String(process.pid));
+  const { DatabaseSync } = await import("node:sqlite");
+  const lease = new DatabaseSync(join(dir, "lease.sqlite"));
+  lease.exec("BEGIN EXCLUSIVE");
   writeFileSync(join(dir, "cursor"), "previous");
   assert.match(maintain(dir, true, () => assert.fail()).blocked, /running/);
-  rmSync(join(dir, "lease"));
-  const run = maintain(dir, true, () => ({
-    ok: false,
-    projects: [{ blocked: "unavailable" }],
-  }));
+  lease.close();
+  const dirty = maintain(
+    dir,
+    true,
+    () => assert.fail(),
+    () => false,
+  );
+  assert.deepEqual(dirty.gaps, ["dirty checkout"]);
+  let clean = true;
+  const changed = maintain(
+    dir,
+    true,
+    () => {
+      clean = false;
+      return { ok: true };
+    },
+    () => clean,
+  );
+  assert.deepEqual(changed.gaps, ["dirty checkout"]);
+  const run = maintain(
+    dir,
+    true,
+    () => ({
+      ok: false,
+      projects: [{ blocked: "unavailable" }],
+    }),
+    () => true,
+  );
   assert.ok(run.gaps.includes("fixture unavailable"));
   assert.equal(readFileSync(join(dir, "cursor"), "utf8"), "previous");
 });

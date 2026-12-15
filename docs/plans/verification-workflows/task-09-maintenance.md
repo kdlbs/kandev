@@ -67,3 +67,5 @@ Sequential by default.
 ## Results
 
 The maintenance test refused an overlapping lease and retained the previous cursor on a blocked fixture. The scheduled entry returned disabled without explicit opt-in. No scheduler was installed.
+
+The full sweep passed on a clean checkout. Regression tests exercise the SQLite exclusive lease, refusal before launching on a dirty checkout and refusal to advance the cursor after a mid-run edit.
