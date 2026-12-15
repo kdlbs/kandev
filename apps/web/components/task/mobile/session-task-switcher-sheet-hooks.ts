@@ -2,8 +2,10 @@
 "use client";
 
 import { reconcileTaskWorkflowCoverage } from "@/lib/state/slices/task-workflow-coverage";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { useToast } from "@/components/toast-provider";
+import { taskRemovalFailureTitleKey } from "@/lib/tasks/task-removal-error";
 import { linkToTask } from "@/lib/links";
 import { useRouter } from "@/lib/routing/client-router";
 import { mapWorkflowItem } from "@/lib/routing/route-bootstrap";
@@ -16,11 +18,7 @@ import {
 } from "@/hooks/use-task-actions";
 import { useTaskDetachDialog } from "@/hooks/use-detach-task";
 import { useNestTaskByDrag } from "@/hooks/use-nest-task";
-import {
-  usePendingTaskRemovalIds,
-  useTaskRemoval,
-  useTaskRemovalSuccessNotifier,
-} from "@/hooks/use-task-removal";
+import { usePendingTaskRemovalIds, useTaskRemoval } from "@/hooks/use-task-removal";
 import { workspaceModeFromMetadata } from "@/lib/kanban/map-task";
 import { type Repository, type SidebarTaskPageResponse, type Task } from "@/lib/types/http";
 import type { KanbanState } from "@/lib/state/slices";
@@ -573,12 +571,20 @@ function useWorkspaceAndTaskCreatedActions(opts: SheetNavOptions) {
   return { handleWorkspaceChange, handleTaskCreated };
 }
 
+type SheetActionErrorHandlers = {
+  onStart?: () => void;
+  onError?: (message: string) => void;
+};
+
 function useSheetDeleteActions(
   store: ReturnType<typeof useAppStoreApi>,
   runTaskRemoval: ReturnType<typeof useTaskRemoval>["runTaskRemoval"],
+  handlers?: SheetActionErrorHandlers,
 ) {
   const { t } = useTranslation();
   const { deleteTaskById } = useTaskActions();
+  const onStart = handlers?.onStart;
+  const onError = handlers?.onError;
   const [deletingTask, setDeletingTask] = useState<{
     id: string;
     title: string;
@@ -588,6 +594,7 @@ function useSheetDeleteActions(
 
   const handleDeleteTask = useCallback(
     (taskId: string) => {
+      onStart?.();
       const state = store.getState();
       const task = findSheetTask(state, taskId);
       setDeletingTask({
@@ -596,7 +603,7 @@ function useSheetDeleteActions(
         executorType: task?.primaryExecutorType,
       });
     },
-    [store, t],
+    [store, t, onStart],
   );
 
   const handleDeleteConfirm = useCallback(
@@ -612,12 +619,14 @@ function useSheetDeleteActions(
         );
       } catch (error) {
         console.error("Failed to delete task:", error);
+        const titleKey = taskRemovalFailureTitleKey("delete", error);
+        if (titleKey) onError?.(t(titleKey));
       } finally {
         setIsDeleting(false);
         setDeletingTask(null);
       }
     },
-    [deletingTask, isDeleting, deleteTaskById, runTaskRemoval],
+    [deletingTask, isDeleting, deleteTaskById, runTaskRemoval, onError, t],
   );
 
   const deletingTaskId = isDeleting ? (deletingTask?.id ?? null) : null;
@@ -644,8 +653,11 @@ export function useSheetArchiveActions(
   store: ReturnType<typeof useAppStoreApi>,
   archiveAndSwitch: ReturnType<typeof useArchiveAndSwitchTask>,
   workspaceId: string | null,
+  handlers?: SheetActionErrorHandlers,
 ) {
   const { t } = useTranslation();
+  const onStart = handlers?.onStart;
+  const onError = handlers?.onError;
   const [archivingTask, setArchivingTask] = useState<{
     id: string;
     title: string;
@@ -662,15 +674,18 @@ export function useSheetArchiveActions(
         await archiveAndSwitch(taskId, opts);
       } catch (error) {
         console.error("Failed to archive task:", error);
+        const titleKey = taskRemovalFailureTitleKey("archive", error);
+        if (titleKey) onError?.(t(titleKey));
       } finally {
         setArchivingTask((current) => (current?.id === taskId ? null : current));
       }
     },
-    [archiveAndSwitch],
+    [archiveAndSwitch, onError, t],
   );
 
   const handleArchiveTask = useCallback(
     (taskId: string, opts?: TaskActionOptions) => {
+      onStart?.();
       if (opts) {
         void runArchive(taskId, opts);
         return;
@@ -682,7 +697,7 @@ export function useSheetArchiveActions(
         executorType: task?.primaryExecutorType,
       });
     },
-    [runArchive, store, t],
+    [runArchive, store, t, onStart],
   );
 
   const handleArchiveConfirm = useCallback(
@@ -702,14 +717,52 @@ export function useSheetArchiveActions(
   };
 }
 
+function useSheetActionError(surfaceOpen: boolean) {
+  const { toast } = useToast();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const surfaceOpenRef = useRef(surfaceOpen);
+  const clearActionError = useCallback(() => setActionError(null), []);
+  const reportActionError = useCallback(
+    (message: string) => {
+      if (surfaceOpenRef.current) {
+        setActionError(message);
+        return;
+      }
+      toast({ title: message, variant: "error" });
+    },
+    [toast],
+  );
+  useEffect(() => {
+    surfaceOpenRef.current = surfaceOpen;
+    if (!surfaceOpen) setActionError(null);
+    return () => {
+      surfaceOpenRef.current = false;
+    };
+  }, [surfaceOpen]);
+  const handlers = useMemo(
+    () => ({ onStart: clearActionError, onError: reportActionError }),
+    [clearActionError, reportActionError],
+  );
+  return { actionError, clearActionError, handlers };
+}
+
 export function useSheetActions(
   workspaceId: string | null,
   onOpenChange: (open: boolean) => void,
   selection: TaskSheetSelectionController,
-  navigate?: (taskId: string, sessionId?: string) => void,
-  pageTasks: readonly TaskSwitcherItem[] = [],
+  options: {
+    navigate?: (taskId: string, sessionId?: string) => void;
+    pageTasks?: readonly TaskSwitcherItem[];
+    surfaceOpen?: boolean;
+  } = {},
 ) {
+  const { navigate, pageTasks = [], surfaceOpen = true } = options;
   const router = useRouter();
+  const {
+    actionError,
+    clearActionError,
+    handlers: actionErrorHandlers,
+  } = useSheetActionError(surfaceOpen);
   const navigateTask = useCallback(
     (taskId: string, sessionId?: string) => {
       if (navigate) {
@@ -724,13 +777,14 @@ export function useSheetActions(
   const setActiveSession = useAppStore((state) => state.setActiveSession);
   const store = useAppStoreApi();
   const archiveAndSwitch = useArchiveAndSwitchTask();
-  const archiveActions = useSheetArchiveActions(store, archiveAndSwitch, workspaceId);
-  const notifySuccess = useTaskRemovalSuccessNotifier();
-  const { runTaskRemoval, loadTaskSessionsForTask } = useTaskRemoval({
+  const archiveActions = useSheetArchiveActions(
     store,
-    notifySuccess,
-  });
-  const deleteActions = useSheetDeleteActions(store, runTaskRemoval);
+    archiveAndSwitch,
+    workspaceId,
+    actionErrorHandlers,
+  );
+  const { runTaskRemoval, loadTaskSessionsForTask } = useTaskRemoval({ store });
+  const deleteActions = useSheetDeleteActions(store, runTaskRemoval, actionErrorHandlers);
   const detachActions = useTaskDetachDialog(store, pageTasks);
   const handleNestTask = useSheetNestTask(pageTasks);
   const handleSelectTask = useCallback(
@@ -785,5 +839,7 @@ export function useSheetActions(
     handleNestTask,
     ...deleteActions,
     ...detachActions,
+    actionError,
+    clearActionError,
   };
 }

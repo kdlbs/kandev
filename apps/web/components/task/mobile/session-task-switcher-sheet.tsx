@@ -34,6 +34,7 @@ import { SessionTaskSwitcherDialogHost } from "./session-task-switcher-sheet-dia
 import { flagFallbackSelector, useFlagDrawerHandoff } from "./use-flag-drawer-handoff";
 import { TaskFlagEditorProvider } from "../task-flag-editor-provider";
 import { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
+import { MobileTaskActionError } from "./mobile-task-action-error";
 export { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
 type SessionTaskSwitcherSheetProps = {
   open: boolean;
@@ -304,6 +305,11 @@ function TaskSwitcherSurfaceContent({
           onNewTask={onNewTask}
         />
       )}
+      <MobileTaskActionError
+        show={inline}
+        message={actions.actionError}
+        onDismiss={actions.clearActionError}
+      />
       <div
         id={inline ? "mobile-navigation-task-body" : undefined}
         hidden={inline && !expanded}
@@ -321,6 +327,11 @@ function TaskSwitcherSurfaceContent({
             showViewManagementActions={showViewManagementActions}
           />
         </div>
+        <MobileTaskActionError
+          show={!inline}
+          message={actions.actionError}
+          onDismiss={actions.clearActionError}
+        />
         <div
           className={inline ? "p-2" : "flex-1 min-h-0 overflow-y-auto p-2"}
           data-testid="mobile-task-switcher-list"
@@ -458,13 +469,11 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     [onOpenChange, selectionController],
   );
   const flagDrawer = useFlagDrawerHandoff(handleOpenChange, onCloseAutoFocus);
-  const actions = useSheetActions(
-    workspaceId,
-    handleOpenChange,
-    selectionController,
+  const actions = useSheetActions(workspaceId, handleOpenChange, selectionController, {
     navigate,
-    data.tasksWithRepositories,
-  );
+    pageTasks: data.tasksWithRepositories,
+    surfaceOpen: open,
+  });
   const rename = useMobileTaskRename();
   const edit = useSidebarTaskEdit(data.allTasks);
   const linking = useMobileTaskLinking(workspaceId, data.allTasks);
