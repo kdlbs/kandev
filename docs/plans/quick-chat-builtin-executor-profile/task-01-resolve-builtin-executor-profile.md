@@ -61,9 +61,19 @@ cd apps/backend
 go test -trimpath -tags fts5 -count=1 ./internal/task/handlers
 go test -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/orchestrator
 cd ../..
-bash scripts/lint-go-changed
+bash scripts/lint-go-changed apps/backend/internal/task/handlers/quick_chat_creation_identity_test.go apps/backend/internal/task/handlers/quick_chat_executor_profile.go apps/backend/internal/task/handlers/task_http_handlers_test.go apps/backend/internal/task/handlers/task_http_quick_chat_executor_profile_test.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node scripts/validate-public-docs.mjs
 git diff --check
 ```
+
+## Verification results for the empty-executor follow-up
+
+- The handler package passed.
+- The task service package passed. The combined service and orchestrator command timed out after 10 minutes in `TestWorkflowAsyncStartFailure_PreservesPromptThroughRecovery`. The test passed alone with `-timeout=90s`.
+- Changed-Go lint passed with 0 issues.
+- Documentation validation passed. It validated 498 decisions and 2,285 specifications.
+- Specification lint passed for all specification files.
+- Public documentation validation passed. It validated 59 published pages.
+- `git diff --check` passed after this verification record was added.

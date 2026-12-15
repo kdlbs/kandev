@@ -86,13 +86,13 @@ the binding. When no profile resolves, it returns without a metadata write.
 
 ## Verification
 
-- `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/handlers`
-- `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/orchestrator`
-- `bash scripts/lint-go-changed`
-- `python3 scripts/list-docs.py validate`
-- `python3 scripts/lint-spec-files.py --all`
-- `node scripts/validate-public-docs.mjs`
-- `git diff --check`
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/handlers` passed.
+- The service package passed. The combined service and orchestrator command timed out after 10 minutes in `TestWorkflowAsyncStartFailure_PreservesPromptThroughRecovery`. The test passed alone with `-timeout=90s`.
+- `bash scripts/lint-go-changed` with all four changed Go files passed with 0 issues.
+- `python3 scripts/list-docs.py validate` passed. It validated 498 decisions and 2,285 specifications.
+- `python3 scripts/lint-spec-files.py --all` passed. All specification files passed.
+- `node scripts/validate-public-docs.mjs` passed. It validated 59 published documentation pages.
+- `git diff --check` passed after the verification record was added.
 
 ## References
 
