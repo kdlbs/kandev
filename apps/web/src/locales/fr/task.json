@@ -1,4 +1,6 @@
 {
+  "views": "Vues",
+  "planUpdated": "Plan mis à jour",
   "postMessageTool": "Kandev : message publié",
   "workspaceSourcePlacementUnchanged": "Le répertoire de travail, la session d'agent et les processus en cours restent inchangés.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} ligne supplémentaire n'est pas incluse. Seule la première ligne de chaque dépôt est enregistrée, y compris son choix de base.",
