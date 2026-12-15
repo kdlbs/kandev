@@ -3661,6 +3661,6 @@
   "removeRepositoryNamed": "Retirer le dépôt {{name}}",
   "repositoryLocked": "Le dépôt est verrouillé",
   "branchLocked": "La branche est verrouillée",
-  "searchRepositoriesOrPasteURL": "Rechercher ou coller l’URL d’un dépôt…",
+  "searchRepositoriesOrPasteURL": "Chercher ou coller une URL",
   "humanApproval": "Approbation humaine"
 }

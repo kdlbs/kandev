@@ -1761,7 +1761,7 @@
   "searchProfiles": "搜索配置…",
   "searchProjects": "搜索项目…",
   "searchRepositories": "搜索仓库…",
-  "searchRepositoriesOrPasteURL": "搜索或粘贴仓库 URL…",
+  "searchRepositoriesOrPasteURL": "搜索或粘贴 URL",
   "searchRepositoriesOrPasteARemote": "搜索仓库或粘贴远程 URL",
   "searchTasks": "搜索任务…",
   "searchTasksOrChangeRequest": "搜索任务或 PR/MR 编号…",

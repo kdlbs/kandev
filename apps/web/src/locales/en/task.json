@@ -1861,7 +1861,7 @@
   "searchProfiles": "Search profiles...",
   "searchProjects": "Search projects...",
   "searchRepositories": "Search repositories...",
-  "searchRepositoriesOrPasteURL": "Search or paste a repository URL...",
+  "searchRepositoriesOrPasteURL": "Search or paste URL",
   "searchRepositoriesOrPasteARemote": "Search repositories or paste a remote URL",
   "searchTasks": "Search tasks...",
   "searchTasksOrChangeRequest": "Search tasks or #PR/MR number...",

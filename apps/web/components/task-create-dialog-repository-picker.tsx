@@ -286,13 +286,13 @@ function RepositoryPickerSearch({
             }
           }}
           placeholder={
-            !activeSource || activeSource === "local"
+            sourceFilter || activeSource === "local"
               ? t("task:searchRepositoriesOrPasteURL")
               : t("task:searchRepositoriesOrPasteARemote")
           }
           aria-label={t("task:repositoryPickerSearch")}
           data-testid="task-repository-picker-input"
-          className="h-11 min-w-0 flex-1 rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus:border-border focus:bg-muted sm:h-9"
+          className="h-11 min-w-0 flex-1 text-ellipsis rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus:border-border focus:bg-muted sm:h-9"
         />
         {sourceFilter}
         <Button

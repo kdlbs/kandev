@@ -1761,7 +1761,7 @@
   "searchProfiles": "搜尋設定…",
   "searchProjects": "搜尋項目…",
   "searchRepositories": "搜尋儲存庫…",
-  "searchRepositoriesOrPasteURL": "搜尋或貼上儲存庫 URL…",
+  "searchRepositoriesOrPasteURL": "搜尋或貼上 URL",
   "searchRepositoriesOrPasteARemote": "搜尋儲存庫或貼上遠端 URL",
   "searchTasks": "搜尋任務…",
   "searchTasksOrChangeRequest": "搜尋任務或 PR/MR 編號…",

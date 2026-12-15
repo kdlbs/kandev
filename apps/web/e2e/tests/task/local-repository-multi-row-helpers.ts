@@ -87,7 +87,7 @@ export async function exerciseMultiRowCreation(
     await page.unroute(`**${repositoriesPath}`);
   }
   if (!options.mobile) await expect(firstRow).toHaveAttribute("data-repository-id", firstId!);
-  await page.getByPlaceholder("Search or paste a repository URL...").fill("no-matching-option");
+  await page.getByTestId("task-repository-picker-input").fill("no-matching-option");
   await expect(refresh).toBeVisible();
   await expect(create).toBeVisible();
   for (const control of [refresh, create]) {
@@ -95,6 +95,9 @@ export async function exerciseMultiRowCreation(
     if (options.mobile) {
       expect(box!.height).toBeGreaterThanOrEqual(44);
       expect(box!.width).toBeGreaterThanOrEqual(44);
+    } else if (control === create) {
+      expect(box!.height).toBeGreaterThanOrEqual(36);
+      expect(box!.width).toBeGreaterThan(200);
     } else {
       expect(box!.height).toBeCloseTo(28, 0);
       expect(box!.width).toBeCloseTo(28, 0);

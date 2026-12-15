@@ -1804,7 +1804,7 @@
   "searchProfiles": "프로필 검색...",
   "searchProjects": "프로젝트 검색...",
   "searchRepositories": "리포지토리 검색...",
-  "searchRepositoriesOrPasteURL": "검색하거나 리포지토리 URL을 붙여넣으세요...",
+  "searchRepositoriesOrPasteURL": "검색 또는 URL 붙여넣기",
   "searchRepositoriesOrPasteARemote": "리포지토리를 검색하거나 원격 URL을 붙여넣으세요",
   "searchTasks": "작업 검색...",
   "searchTasksOrChangeRequest": "작업 또는 #PR/MR 번호 검색...",

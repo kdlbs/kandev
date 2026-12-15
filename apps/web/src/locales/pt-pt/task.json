@@ -1762,7 +1762,7 @@
   "searchProfiles": "Pesquisar perfis...",
   "searchProjects": "Pesquisar projetos...",
   "searchRepositories": "Pesquisar repositórios...",
-  "searchRepositoriesOrPasteURL": "Pesquisar ou colar um URL de repositório...",
+  "searchRepositoriesOrPasteURL": "Pesquisar ou colar URL",
   "searchRepositoriesOrPasteARemote": "Pesquise repositórios ou cole um URL remoto",
   "searchTasks": "Pesquisar tarefas...",
   "searchTasksOrChangeRequest": "Pesquisar tarefas ou número de PR/MR...",

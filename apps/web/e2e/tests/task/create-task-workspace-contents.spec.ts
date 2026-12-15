@@ -152,6 +152,7 @@ test.describe("Task creation workspace contents", () => {
     await addFolderFromMenu(testPage, folderPath);
     await expect(dialog.getByTestId("workspace-folder-selection")).toContainText("task-assets");
 
+    await expect(add).toHaveAccessibleName("Add");
     await add.click();
     const localRepository = testPage
       .getByTestId("task-repository-local-option")

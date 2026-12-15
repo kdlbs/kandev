@@ -162,6 +162,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
 
   return (
     <DesktopMixedRepositoryChips
+      selectionsCount={selections.length}
       repositories={props.repositories}
       discoveredRepositories={props.fs.discoveredRepositories}
       accessible={accessible}

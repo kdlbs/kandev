@@ -1859,7 +1859,7 @@
   "searchProfiles": "プロファイルを検索...",
   "searchProjects": "プロジェクトを検索...",
   "searchRepositories": "リポジトリを検索...",
-  "searchRepositoriesOrPasteURL": "検索するか、リポジトリ URL を貼り付け...",
+  "searchRepositoriesOrPasteURL": "検索またはURL貼り付け",
   "searchRepositoriesOrPasteARemote": "リポジトリを検索するか、リモート URL を貼り付けてください",
   "searchTasks": "タスクを検索...",
   "searchTasksOrChangeRequest": "タスクまたは #PR/MR 番号を検索...",
