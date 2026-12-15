@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -53,6 +54,7 @@ func runArchiveGuard(t *testing.T, database *sqlx.DB) {
 		require.NoError(t, store.CreateWorkflow(ctx, &models.Workflow{ID: wf, WorkspaceID: "ws", Name: wf}))
 	}
 	t.Run("edit before conditional write", func(t *testing.T) { checkArchiveEditConflict(t, store) })
+	t.Run("retry after child failure", func(t *testing.T) { checkArchiveRetry(t, store) })
 	for _, tc := range []struct {
 		name, workflow, stamp string
 		want                  int
@@ -144,4 +146,56 @@ func checkArchiveEditConflict(t *testing.T, store *sqlite.Repository) {
 	require.NoError(t, err)
 	require.Equal(t, "Concurrent edit", saved.Title)
 	require.Nil(t, saved.ArchivedAt)
+}
+
+type failingArchiveChildRepo struct {
+	*sqlite.Repository
+	childID string
+}
+
+func (r *failingArchiveChildRepo) ArchiveTaskIfActiveWithVacatedStep(
+	ctx context.Context, id, cascadeID string,
+) (string, bool, error) {
+	if id == r.childID {
+		return "", false, errors.New("child archive failed")
+	}
+	return r.Repository.ArchiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID)
+}
+
+func checkArchiveRetry(t *testing.T, store *sqlite.Repository) {
+	t.Helper()
+	ctx := context.Background()
+	root := &models.Task{WorkspaceID: "ws", WorkflowID: "old", Title: "root"}
+	require.NoError(t, store.CreateTask(ctx, root))
+	child := &models.Task{WorkspaceID: "ws", WorkflowID: "old", Title: "child", ParentID: root.ID}
+	require.NoError(t, store.CreateTask(ctx, child))
+	root, err := store.GetTask(ctx, root.ID)
+	require.NoError(t, err)
+	guard := service.ArchiveTaskCurrentGuard{
+		TaskID: root.ID, WorkspaceID: root.WorkspaceID, WorkflowID: root.WorkflowID, UpdatedAt: root.UpdatedAt,
+	}
+	repo := &failingArchiveChildRepo{Repository: store, childID: child.ID}
+	first := service.NewHandoffService(repo, nil, nil, nil, nil, newTestLogger(t))
+	out, err := first.ArchiveTaskTreeIfCurrent(ctx, root.ID, true, guard)
+	require.ErrorContains(t, err, "child archive failed")
+	require.True(t, isCascadePostCommitError(err))
+	require.NotEmpty(t, out.CascadeID)
+	archived, err := store.GetTask(ctx, root.ID)
+	require.NoError(t, err)
+	require.Equal(t, out.CascadeID, archived.ArchivedByCascadeID)
+	pending, err := store.GetTask(ctx, child.ID)
+	require.NoError(t, err)
+	require.Nil(t, pending.ArchivedAt)
+
+	// A fresh service must recover the cascade from the stored root alone.
+	retry := service.NewHandoffService(store, nil, nil, nil, nil, newTestLogger(t))
+	_, err = retry.ArchiveTaskTreeIfCurrent(ctx, root.ID, true, guard)
+	require.ErrorIs(t, err, repoerrors.ErrTaskVersionConflict)
+	resumed, err := retry.ArchiveTaskTree(ctx, root.ID, true)
+	require.NoError(t, err)
+	require.Equal(t, out.CascadeID, resumed.CascadeID)
+	saved, err := store.GetTask(ctx, child.ID)
+	require.NoError(t, err)
+	require.NotNil(t, saved.ArchivedAt)
+	require.Equal(t, out.CascadeID, saved.ArchivedByCascadeID)
 }

@@ -80,6 +80,5 @@ Verification: `go build ./...` passed; `go test ./internal/workflowsync
 `go test ./internal/persistence/storeconformance` passed.
 
 The local full backend run stopped because the build cache lacked imported
-packages. The [backend CI gate](https://github.com/kdlbs/kandev/actions/runs/49378013780/job/151989935366)
-passed for implementation commit `444168cc3f5e`. Subsequent changes require
-fresh CI results.
+packages. The [backend CI gate](https://github.com/kdlbs/kandev/actions/runs/49423442282/job/152142338687)
+passed on `12e662008e24`, including the guarded archive changes.

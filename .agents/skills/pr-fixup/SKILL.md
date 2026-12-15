@@ -12,17 +12,11 @@ to wait for or monitor PR updates. For a cost-controlled workflow, the user may
 switch the same conversation to the lower-cost implementation/test model before
 starting CI remediation.
 
-Use `gh` by default; auth or transport errors leave state unknown, never clean.
-If `gh` returns an authentication error such as 401, use the structured GitHub
-connector/API fallback for PR, check, and review data. Avoid dumping full
-HTML/diffs. Map GraphQL thread IDs to REST comment IDs before replies, and
-refresh current-head state after pushes and review aggregation.
-If `gh auth status` reports a stale or invalid credential while `gh auth token`
-returns a usable token, propagate it explicitly to the affected command, for
-example `GH_TOKEN="$(gh auth token)" scripts/pr-await <PR>`; use the same
-prefix for `scripts/pr-state` and `gh run` calls. Keep the token out of command
-output and logs. If token retrieval fails, use the structured connector
-fallback instead.
+Use `gh` by default. For authentication or transport failures, follow the
+[GitHub access fallback](references/review-evidence.md#github-access).
+Treat missing evidence as unknown. Avoid dumping full HTML or diffs.
+Map GraphQL thread IDs to REST comment IDs before replies. Refresh the
+current head after pushes and review aggregation.
 
 ## Pipeline
 

@@ -147,3 +147,8 @@ variants passed as part of the following command from `apps/backend`.
 ```bash
 go test -trimpath -tags fts5 ./internal/task/handlers ./internal/task/service -run 'Archive|Cascade' -count=1 -v
 ```
+
+The guarded archive retry case passed on SQLite and PostgreSQL 16 with
+`go test -trimpath -tags fts5 ./internal/task/handlers -run TestHTTPArchiveGuard -count=1 -v`.
+After a child write fails, a fresh service rejects the stale guard and an
+unguarded retry archives the child under the original root cascade ID.
