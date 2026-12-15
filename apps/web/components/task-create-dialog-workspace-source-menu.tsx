@@ -1,5 +1,6 @@
 "use client";
 
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useMemo, useState } from "react";
 import { IconCode, IconFolder, IconPlus, IconStack2 } from "@tabler/icons-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
@@ -229,7 +230,10 @@ export function RepositorySetPickerView({
           onChange={(event) => setQuery(event.target.value)}
           aria-label={t("task:searchRepositorySets")}
           placeholder={t("task:searchRepositorySets")}
-          className="m-1 h-11 shrink-0 rounded-md border bg-muted/30 px-2 text-xs sm:h-9"
+          className={controlSizingClassName(
+            "standard",
+            "m-1 shrink-0 rounded-md border border-border/60 bg-muted/30 px-2 text-xs",
+          )}
         />
       )}
       {matches.length === 0 ? (

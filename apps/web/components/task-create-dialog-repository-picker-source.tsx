@@ -1,5 +1,7 @@
 "use client";
 
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { IconChevronDown } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   RemoteRepositoryProviderIcon,
@@ -132,21 +134,30 @@ export function SourceFilter({
 }) {
   const { t } = useTranslation();
   return (
-    <select
-      value={source}
-      onChange={(event) => onSelect(event.target.value)}
-      aria-label={t("task:repositorySources")}
-      data-testid="task-repository-source-filter"
-      className="h-11 max-w-[32%] cursor-pointer truncate rounded-md border bg-background px-1 text-xs sm:h-9 [@media(pointer:coarse)]:!h-11"
-    >
-      <option value="">{t("task:allRepositorySources")}</option>
-      <option value="local" data-testid="task-repository-source-local">
-        {t("task:repositorySourceLocal")}
-      </option>
-      {providers.map((provider) => (
-        <ProviderOption key={provider} provider={provider} />
-      ))}
-    </select>
+    <div className="relative max-w-[40%] shrink-0 md:max-w-[32%]">
+      <select
+        value={source}
+        onChange={(event) => onSelect(event.target.value)}
+        aria-label={t("task:repositorySources")}
+        data-testid="task-repository-source-filter"
+        className={controlSizingClassName(
+          "standard",
+          "block max-w-full cursor-pointer appearance-none truncate rounded-md border border-border/60 bg-muted/30 ps-2 pe-7 text-xs hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35",
+        )}
+      >
+        <option value="">{t("task:allRepositorySources")}</option>
+        <option value="local" data-testid="task-repository-source-local">
+          {t("task:repositorySourceLocal")}
+        </option>
+        {providers.map((provider) => (
+          <ProviderOption key={provider} provider={provider} />
+        ))}
+      </select>
+      <IconChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute end-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
   );
 }
 

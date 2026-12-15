@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import { expectControlHeight } from "../../helpers/control-sizing";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
@@ -176,9 +177,18 @@ test.describe("Create task mixed repository selection", () => {
     await add.click();
     const sourceOptions = testPage.getByTestId("workspace-source-menu-options");
     await expect(sourceOptions).toBeVisible();
+    for (const id of [
+      "task-repository-picker-input",
+      "task-repository-source-filter",
+      "task-repository-picker-refresh",
+    ]) {
+      await expectControlHeight(testPage.getByTestId(id), 28);
+    }
     // Worktree can host a folder directly, including after the last repository
     // is removed and the draft returns to its explicit empty state.
-    await expect(sourceOptions.getByTestId("workspace-source-menu-folder")).toBeEnabled();
+    await sourceOptions.getByTestId("workspace-source-menu-folder").click();
+    await expectControlHeight(testPage.getByTestId("folder-picker-path-input"), 28);
+    await expectControlHeight(testPage.getByTestId("folder-picker-path-go"), 28);
     await testPage.keyboard.press("Escape");
   });
 });

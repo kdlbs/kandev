@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
@@ -38,7 +39,9 @@ test("mobile task creation adds a folder through one contents sheet", async ({
 
   const options = sheet.getByTestId("workspace-source-menu-options");
   await expect(options.getByRole("tab")).toHaveText(["Repositories", "Folders", "Sets"]);
-  await expect(testPage.getByTestId("task-repository-picker-input")).toBeVisible();
+  await expectTouchControl(sheet.getByTestId("task-repository-picker-input"));
+  await expectTouchControl(sheet.getByTestId("task-repository-source-filter"));
+  await expectTouchSquareControl(sheet.getByTestId("task-repository-picker-refresh"));
   for (const option of await options.locator("button").all()) {
     await expect(option).toBeVisible();
     expect((await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -47,6 +50,8 @@ test("mobile task creation adds a folder through one contents sheet", async ({
 
   const picker = sheet.getByTestId("folder-picker-inline");
   await expect(picker).toBeVisible();
+  await expectTouchControl(picker.getByTestId("folder-picker-path-input"));
+  await expectTouchSquareControl(picker.getByTestId("folder-picker-path-go"));
   await picker.getByTestId("folder-picker-path-input").fill(folderPath);
   await picker.getByTestId("folder-picker-path-go").tap();
   await expect(picker.getByTestId("folder-picker-choose")).toBeEnabled({ timeout: 15_000 });

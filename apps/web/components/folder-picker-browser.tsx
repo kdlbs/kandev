@@ -167,15 +167,15 @@ export function FolderPathInput({
         placeholder={t("task:folderPathPlaceholder")}
         aria-label={t("task:folderPath")}
         data-testid="folder-picker-path-input"
-        className="h-9 min-w-0 flex-1 font-mono text-xs"
+        className="flex-1 border-border/60 bg-muted/30 font-mono text-xs"
       />
       <Button
         type="button"
         variant="outline"
-        size="sm"
         onClick={onNavigate}
         disabled={disabled || !value.trim()}
         data-testid="folder-picker-path-go"
+        className="max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-w-[44px]"
       >
         {t("common:go")}
       </Button>

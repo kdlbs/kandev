@@ -1,5 +1,6 @@
 "use client";
 
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconFolderPlus, IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -292,7 +293,10 @@ function RepositoryPickerSearch({
           }
           aria-label={t("task:repositoryPickerSearch")}
           data-testid="task-repository-picker-input"
-          className="h-11 min-w-0 flex-1 text-ellipsis rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus:border-border focus:bg-muted sm:h-9"
+          className={controlSizingClassName(
+            "standard",
+            "min-w-0 flex-1 text-ellipsis rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35",
+          )}
         />
         {sourceFilter}
         <Button
@@ -303,7 +307,6 @@ function RepositoryPickerSearch({
           disabled={isRefreshing}
           aria-label={t("task:refreshRepositories")}
           data-testid="task-repository-picker-refresh"
-          className="size-11 shrink-0 cursor-pointer sm:size-7"
         >
           <IconRefresh className={cn("size-3.5", isRefreshing && "animate-spin")} />
         </Button>
@@ -315,7 +318,6 @@ function RepositoryPickerSearch({
             onClick={onCreateRepository}
             aria-label={t("task:createNewRepository")}
             data-testid="create-local-repository-button"
-            className="size-11 shrink-0 cursor-pointer sm:size-7"
           >
             <IconFolderPlus className="size-3.5" />
           </Button>
