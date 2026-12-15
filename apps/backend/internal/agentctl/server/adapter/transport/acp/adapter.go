@@ -145,7 +145,7 @@ type Adapter struct {
 	copilotNativeActive atomic.Bool
 
 	// pendingCopilotWarningEcho is the one paired assistant chunk expected
-	// after a native skill budget warning. Guarded by mu.
+	// after an eligible native Copilot warning. Guarded by mu.
 	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
 
 	// pendingCopilotNative buffers bounded vendor events that arrive while the
@@ -163,6 +163,11 @@ type Adapter struct {
 	// bindingCopilotNative holds vendor events while a session/new response is
 	// establishing the native conversation identity.
 	bindingCopilotNative bool
+	// bindingStartupNoticeOrigin is the host attachment attempt that owns
+	// recognized startup model notices staged during the current native
+	// session start, load, or resume. It is never derived from provider
+	// fields and is cleared when the binding barrier settles.
+	bindingStartupNoticeOrigin string
 	// onNativeBindingInstalled is a test hook that runs on the update worker
 	// after the binding is published and before buffered events drain.
 	onNativeBindingInstalled func()

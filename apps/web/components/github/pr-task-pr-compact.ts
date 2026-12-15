@@ -1,21 +1,44 @@
 import type { useTranslation } from "react-i18next";
 import type { TaskPRInfo } from "./pr-task-automation";
 import type { TaskPR } from "@/lib/types/github";
-import { getPRCIStateAccessibleLabel, getTaskPRCornerProgress } from "./pr-ci-state";
+import {
+  conflictHasFailure,
+  getPRCIStateAccessibleLabel,
+  getTaskPRCornerProgress,
+} from "./pr-ci-state";
 
 /**
  * Progress layer for the selected corner. A newer compact summary owns both
  * layers; otherwise the full records select their own conflict or CI PR.
  */
-export function getTaskPRIconCornerHasProgress(
+export function getTaskPRIconCorner(
   prs: TaskPR[],
   prInfo: TaskPRInfo | undefined,
   compactSummaryAuthoritative: boolean,
-): boolean {
-  if (prs.length === 0) return prInfo?.cornerHasProgress === true;
-  if (!prInfo) return getTaskPRCornerProgress(prs);
-  if (compactSummaryAuthoritative) return prInfo.cornerHasProgress === true;
-  return getTaskPRCornerProgress(prs);
+) {
+  if (!prs.length || (prInfo && compactSummaryAuthoritative)) {
+    return {
+      cornerHasProgress: prInfo?.cornerHasProgress === true,
+      cornerHasFailure: compactConflictHasFailure(prInfo),
+    };
+  }
+  return {
+    cornerHasProgress: getTaskPRCornerProgress(prs),
+    cornerHasFailure: conflictHasFailure(prs),
+  };
+}
+
+export function compactConflictHasFailure(info?: TaskPRInfo): boolean {
+  if (!info?.cornerHasProgress || !info.hasMergeConflicts) return false;
+  if (info.cornerHasFailure) return true;
+  return (
+    info.ciState === "failed_in_progress" &&
+    !!info.ciPRNumber &&
+    info.ciPRNumber === info.mergeConflictPRNumber &&
+    !!info.ciRepository?.trim() &&
+    normalizeCompactRepository(info.ciRepository) ===
+      normalizeCompactRepository(info.mergeConflictRepository)
+  );
 }
 
 export function compactProgressRowMissing(prInfo: TaskPRInfo): boolean {

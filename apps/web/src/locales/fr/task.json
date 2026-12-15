@@ -3636,5 +3636,6 @@
   "commentRunTurnRecorded": "Réponse de l'agent enregistrée",
   "commentRunWaitingForWorkspace": "En attente de l'espace de travail",
   "commentRunView": "Voir l'exécution",
+  "humanApproval": "Approbation humaine",
   "changeWorkflowMoveIdle": "Déplacer sans démarrer l'agent"
 }

@@ -6785,16 +6785,17 @@ func (s *Service) injectAutoStartRuntimeContext(
 			)
 	}
 	options := sysprompt.KandevContextOptions{
-		BuiltinPackages:                preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
-		RequiresCompletionSignal:       requiresSignal,
-		IncludeCoordinatorTaskControls: !configMode,
-		IncludeTaskTitleTool:           !configMode && titleOwner,
-		IncludeCanvasGuidance:          includeCanvasGuidance,
-		IncludeWorktreeAdoption:        s.worktreeAdoptionGuidance(state.ctx, state.taskID, state.sessionID),
-		Autopilot:                      taskForPrompt != nil && taskForPrompt.Autopilot,
-		IncludeUserQuestionTool:        taskForPrompt == nil || !taskForPrompt.Autopilot,
-		IncludeParentQuestionTool:      taskForPrompt != nil && taskForPrompt.Autopilot && taskForPrompt.ParentID != "",
-		IncludePostMessageTool:         s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
+		BuiltinPackages:                  preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
+		RequiresCompletionSignal:         requiresSignal,
+		IncludeCoordinatorTaskControls:   !configMode,
+		IncludeTaskTitleTool:             !configMode && titleOwner,
+		IncludeCanvasGuidance:            includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !configMode,
+		IncludeWorktreeAdoption:          s.worktreeAdoptionGuidance(state.ctx, state.taskID, state.sessionID),
+		Autopilot:                        taskForPrompt != nil && taskForPrompt.Autopilot,
+		IncludeUserQuestionTool:          taskForPrompt == nil || !taskForPrompt.Autopilot,
+		IncludeParentQuestionTool:        taskForPrompt != nil && taskForPrompt.Autopilot && taskForPrompt.ParentID != "",
+		IncludePostMessageTool:           s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
 	}
 	return sysprompt.InjectKandevContextWithOptions(
 			state.taskID, state.sessionID, recordedPrompt, options,

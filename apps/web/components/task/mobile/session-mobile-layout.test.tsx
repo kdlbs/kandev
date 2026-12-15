@@ -311,6 +311,42 @@ describe("useMobilePanelHandlers selection state", () => {
   });
 });
 
+describe("useMobilePanelHandlers file viewer close", () => {
+  beforeEach(() => {
+    fetchAndOpenFileMock.mockReset();
+  });
+
+  it("closes a chat-opened viewer back to chat", () => {
+    const { result, handlePanelChange } = renderHandlers();
+    act(() => result.current.handleOpenFileFromChat(CHAT_LINK_PATH));
+    const openFile = fetchAndOpenFileMock.mock.calls[0]?.[2] as (file: OpenFileTab) => void;
+    act(() => openFile(MOCK_FILE));
+    expect(handlePanelChange).toHaveBeenLastCalledWith("files");
+
+    act(() => result.current.handleCloseFileViewer());
+
+    expect(result.current.selectedFile).toBeNull();
+    expect(handlePanelChange).toHaveBeenLastCalledWith("chat");
+  });
+
+  it("closes a Files viewer back to Files", () => {
+    const handlePanelChange = vi.fn();
+    const { result } = renderHook(() =>
+      useMobilePanelHandlers({
+        effectiveSessionId: "s1",
+        handlePanelChange,
+        activePanel: "files",
+      }),
+    );
+    act(() => result.current.handleOpenFile(MOCK_FILE));
+
+    act(() => result.current.handleCloseFileViewer());
+
+    expect(result.current.selectedFile).toBeNull();
+    expect(handlePanelChange).toHaveBeenLastCalledWith("files");
+  });
+});
+
 describe("useMobilePanelHandlers request cancellation", () => {
   beforeEach(() => {
     fetchAndOpenFileMock.mockReset();

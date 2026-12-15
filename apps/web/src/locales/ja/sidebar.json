@@ -218,5 +218,21 @@
   "controlCircuits.lastRecorded": "最終記録: {{time}}",
   "integratedControl.readDenied": "この一覧を読む権限がありません。",
   "controlRestore.contractUnavailable": "このビルドはこの概要を提供していません。値は未確認です。",
-  "controlRefresh.retainedAt": "更新失敗 · {{time}} の値を表示"
+  "controlRefresh.retainedAt": "更新失敗 · {{time}} の値を表示",
+  "workspaceOverview.title": "ワークスペース概要",
+  "workspaceOverview.partial": "一部のみ",
+  "workspaceOverview.minimum": "ワークスペース概要には 2 つ以上のワークスペースへのアクセスが必要です。",
+  "workspaceOverview.waitingInput": "入力待ちのタスク",
+  "workspaceOverview.wipQueue_one": "WIP 枠待ちのタスク {{count}} 件",
+  "workspaceOverview.wipQueue_other": "WIP 枠待ちのタスク {{count}} 件",
+  "workspaceOverview.tasksUnavailable": "待機中のタスクを読み込めませんでした。",
+  "workspaceOverview.more_one": "ほか {{count}} 件",
+  "workspaceOverview.more_other": "ほか {{count}} 件",
+  "workspaceOverview.reason.failed": "前回のセッションが失敗",
+  "workspaceOverview.reason.hold": "保留中",
+  "workspaceOverview.reason.approval": "承認待ち",
+  "workspaceOverview.reason.blocked": "ブロック中",
+  "workspaceOverview.reason.wip_queue": "WIP 枠待ち",
+  "workspaceOverview.reason.waiting_input": "入力待ち",
+  "workspaceOverview.reason.queued_messages": "メッセージ待機中"
 }

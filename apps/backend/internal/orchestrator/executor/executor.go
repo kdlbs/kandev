@@ -924,6 +924,8 @@ type LaunchContext struct {
 	Attachments          []v1.MessageAttachment
 	Env                  map[string]string
 	AdditionalSkillSlugs []string
+	// TargetSessionID pins an Office wake to the exact admitted session.
+	TargetSessionID string
 }
 
 // LaunchAgentResponse contains the result of launching an agent

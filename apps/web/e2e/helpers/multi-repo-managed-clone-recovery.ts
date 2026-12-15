@@ -260,7 +260,7 @@ export async function seedMultiRepoManagedCloneRelocationFixture(
   for (let index = 0; index < repoNames.length; index += 1) {
     const source = index === 0 ? seedData.repositoryPath : extraSeedPath;
     fs.mkdirSync(path.dirname(sourceClonePaths[index]), { recursive: true });
-    execFileSync("git", ["clone", "--local", source, sourceClonePaths[index]], {
+    execFileSync("git", ["clone", "--local", "--branch", "main", source, sourceClonePaths[index]], {
       env: gitEnv,
       stdio: "pipe",
     });
@@ -335,7 +335,14 @@ export async function seedMultiRepoManagedCloneRelocationFixture(
       fs.mkdirSync(path.dirname(destinationClonePaths[index]), { recursive: true });
       execFileSync(
         "git",
-        ["clone", "--local", sourceClonePaths[index], destinationClonePaths[index]],
+        [
+          "clone",
+          "--local",
+          "--branch",
+          "main",
+          sourceClonePaths[index],
+          destinationClonePaths[index],
+        ],
         {
           env: gitEnv,
           stdio: "pipe",

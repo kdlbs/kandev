@@ -452,6 +452,9 @@ func handlePrompt(e *emitter, prompt, model string) {
 
 	// Extract the user-facing content for command routing.
 	cmd := stripKandevSystem(prompt)
+	if command, ok := plainScenarioPrompt(cmd); ok {
+		cmd = command
+	}
 	if script := ciAutomationScript(prompt, cmd); script != "" {
 		cmd = script
 	}

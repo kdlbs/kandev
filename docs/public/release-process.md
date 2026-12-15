@@ -201,11 +201,22 @@ GHCR images are built before the GitHub Release. npm, Homebrew, and Scoop start 
 ## Preview and recover Stable changelog notes
 
 Run **Release** with **dry_run** to generate the changelog for the selected
-source revision. Stable uses git-cliff categories and credits. It includes
-only entries that authors committed with their PRs. Each entry links to its
-Stable release. PRs without an entry remain available under **View commits**
-in What's New. GitHub and the in-app changelog read the signed-tag section.
+source revision. Check the highlights for significant capabilities, important
+fixes, performance improvements and upgrade instructions. In **All merged PRs**,
+expand a category such as **Bug Fixes** to review every merged PR in it.
+PRs without highlights still appear there. In What's New, use **View commits**
+for the separate commit history. GitHub and the app read the signed-tag section.
 GitHub can add platform signing warnings above that section.
+
+For the first Stable release after v0.108.0, review the additional curated
+entries in `scripts/release/notes/v0.108.0.json`. Each entry must match its
+original merge SHA and PR number. Update the selection through a reviewed
+PR if needed. Before the first normal Stable bump, verify that the production
+deployment of [kandev.ai](https://kandev.ai/changelog) includes
+[the reader for highlights and expandable PR categories](https://github.com/kdlbs/landing/pull/199).
+Check the deployed revision against the merge commit or a descendant. The
+older reader truncates the lists. The **backfill_tag** option reuses an
+existing tag and skips changelog generation.
 
 A malformed fragment stops generation and identifies the commit and PR.
 Before the next release, fully revert the offending change and include valid
@@ -421,7 +432,7 @@ reviewing the conflict.
 
 ## Announce a release on Discord
 
-Normal Stable releases automatically post one compact announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and `stable-complete` passes. The message shows up to three user-facing notes, grouped commit highlights with contributor credits, whole-release commit counts, and the exact GitHub release link. A release without authored notes still shows commit highlights. The announcement uses one message without attachments.
+Normal Stable releases automatically post one compact announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and `stable-complete` passes. The message shows up to three user-facing notes, grouped commit highlights with contributor credits, whole-release PR counts (commit counts for older releases), and the exact GitHub release link. A release without authored notes still shows commit highlights. The announcement uses one message without attachments.
 
 Store the general-channel webhook URL as `DISCORD_GENERAL_WEBHOOK_URL` in **Settings > Environments > release > Environment secrets**. The existing environment must permit `main`. To enter the URL through an interactive prompt:
 
@@ -459,7 +470,7 @@ Use the separate workflow to post notices, preview them, or recover after a part
 9. Select **Run workflow**.
 10. Read the run summary for the result of each PR.
 
-Notices target merged PRs from this repository that appear in the release notes. The workflow skips bot accounts and maintainers listed in `cliff.toml`. It posts as `github-actions[bot]`. Only notices posted by that bot or a listed maintainer count as already sent.
+Notices target merged PRs from this repository linked in the release notes outside the expandable PR index. The workflow skips bot accounts and maintainers listed in `cliff.toml`. It posts as `github-actions[bot]`. Only notices posted by that bot or a listed maintainer count as already sent.
 
 If a notification run stops after publication succeeds, start a new manual run with the exact release tag. The workflow skips confirmed notices and tries the remaining PRs. It also recognizes the unmarked notices posted for `v0.97.0`. If GitHub applies a rate limit, wait for it to clear before the next run.
 

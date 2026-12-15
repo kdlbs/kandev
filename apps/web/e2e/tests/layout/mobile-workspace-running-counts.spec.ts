@@ -1,5 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
+import { expectRunningCountPulse } from "../../helpers/workspace-running-count-pulse";
 
 async function openNavigation(page: Page): Promise<Locator> {
   await page.getByTestId("app-nav-trigger").click();
@@ -54,6 +55,13 @@ test.describe("Phone workspace running counts", () => {
           .getByTestId("mobile-navigation-tasks-toggle")
           .getByTestId("workspace-running-task-count-dot"),
       ).toBeVisible();
+      await testPage.emulateMedia({ colorScheme: "light" });
+      await expect(testPage.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
+      await expectRunningCountPulse(tasksBadge);
+      await testPage.emulateMedia({ colorScheme: "dark" });
+      await expect(testPage.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+      await expectRunningCountPulse(tasksBadge);
+      await testPage.emulateMedia({ colorScheme: "light" });
       await secondSheet.getByTestId("mobile-workspace-trigger").tap();
       await expect(secondBadge).toHaveText("1");
       const noHorizontalOverflow = await testPage.evaluate(

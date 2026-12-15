@@ -25,7 +25,7 @@ function note(value) {
   return trimmed;
 }
 
-function rejectDuplicateKeys(text) {
+export function rejectDuplicateKeys(text) {
   const objects = [];
   for (const match of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"(\s*:)?|[{}]/g)) {
     if (match[0] === "{") objects.push(new Set());

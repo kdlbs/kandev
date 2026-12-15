@@ -3497,5 +3497,6 @@
   "commentRunTurnRecorded": "Agent reply recorded",
   "commentRunWaitingForWorkspace": "Waiting for workspace",
   "commentRunView": "View run",
+  "humanApproval": "Human approval",
   "changeWorkflowMoveIdle": "Move without starting the agent"
 }

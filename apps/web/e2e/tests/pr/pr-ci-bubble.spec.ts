@@ -4,7 +4,7 @@ import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import {
-  expectCenteredPRCross,
+  expectFailingPRRing,
   expectConflictCornerGeometry,
   expectPRAutomationDotGeometry,
   expectPRCornerGeometry,
@@ -168,7 +168,8 @@ test.describe("PR CI bubble", () => {
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     await expectPRProgressRing(icon, "static");
-    await expectCenteredPRCross(icon.getByTestId(mixedBadge));
+    await expectFailingPRRing(icon.getByTestId(mixedBadge));
+    await expectPRCornerGeometry(icon, mixedBadge, 14);
     await icon.focus();
     const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
     const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
@@ -185,11 +186,13 @@ test.describe("PR CI bubble", () => {
     const composer = session.prStatusChip();
     const prLabel = `#${pr.pr_number}`;
     await expectTopbarPRCornerGeometry(topbar, mixedBadge, prLabel);
+    const label = topbar.getByText(prLabel, { exact: true });
+    const labelX = await label.evaluate((node) => node.getBoundingClientRect().x);
     await expectPRProgressRing(topbar, "static");
-    await expectCenteredPRCross(topbar.getByTestId(mixedBadge));
+    await expectFailingPRRing(topbar.getByTestId(mixedBadge));
     const composerMark = composer.getByTestId(mixedBadge);
     await expectPRProgressRing(composerMark, "static");
-    await expectCenteredPRCross(composerMark);
+    await expectFailingPRRing(composerMark);
     await expect(composer).toHaveAttribute(
       "aria-label",
       /Checks failed\. CI is still in progress\./,
@@ -201,7 +204,7 @@ test.describe("PR CI bubble", () => {
     }
     await capture.screenshot("desktop-combined-ci", {
       caption:
-        "The desktop task row and composer show a red cross inside an amber CI ring, with both CI states in the task row tooltip.",
+        "The desktop task row and composer show a red CI spinner, with both CI states in the task row tooltip.",
     });
     capture.flush();
 
@@ -217,6 +220,7 @@ test.describe("PR CI bubble", () => {
     await expect(composer.getByTestId(mixedBadge)).toBeVisible();
     await publish([{ ...mixedPRChecks[0], conclusion: "success" }, mixedPRChecks[1]]);
     await expectTopbarPRCornerGeometry(topbar, "pr-ci-bubble-in-progress", prLabel);
+    expect(await label.evaluate((node) => node.getBoundingClientRect().x)).toBeCloseTo(labelX, 1);
     await expectPRProgressRing(topbar, "animated");
     await expect(composer).toHaveAttribute("data-status", "in_progress");
   });
@@ -344,7 +348,7 @@ test.describe("PR CI bubble", () => {
     const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "approval" });
     await capture.screenshot("desktop-combined-approval", {
       caption:
-        "The desktop task row and top bar show one amber arc around the approval lock with both conditions named.",
+        "The desktop task row and top bar show an amber spinner above the approval lock with both conditions named.",
     });
     capture.flush();
   });

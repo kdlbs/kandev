@@ -309,6 +309,7 @@ test.describe("Multi-PR CI popover", () => {
     const conflict = badge.getByTestId("pr-merge-conflict-warning");
     await expect(conflict).toHaveAttribute("data-combined", "true");
     await expectPRProgressRing(badge, "static");
+    await expect(badge.getByTestId("pr-ci-progress-ring")).toHaveClass(/text-red-500/);
     await expectConflictCornerGeometry(badge, 16);
     const count = badge.getByText("2 PRs", { exact: true });
     const chevron = badge.locator("svg.tabler-icon-chevron-down");

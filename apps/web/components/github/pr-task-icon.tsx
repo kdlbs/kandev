@@ -30,7 +30,7 @@ import {
   getCompactPRStatusAccessibleLabels,
   getCompactStaleWorkflowPRs,
   getTaskPRIconCIState,
-  getTaskPRIconCornerHasProgress,
+  getTaskPRIconCorner,
   getTaskPRIconDisclosureProjection,
   isCompactCIAuthoritative,
 } from "./pr-task-workflow-projection";
@@ -415,6 +415,7 @@ type TaskPRIconPresentation = {
   displayCount: number;
   ciState: PRCIState;
   cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
 };
 
@@ -504,7 +505,7 @@ function getTaskPRIconPresentation(
       compactWorkflowApprovalAuthoritative,
     ),
     ciState: getTaskPRIconCIState(prs, prInfo, compactWorkflowApprovalAuthoritative),
-    cornerHasProgress: getTaskPRIconCornerHasProgress(
+    ...getTaskPRIconCorner(
       prs,
       prInfo,
       compactWorkflowApprovalAuthoritative || compactCIAuthoritative,
@@ -657,6 +658,7 @@ function PRTaskIconView({
     hasMergeConflicts,
     ciState,
     cornerHasProgress,
+    cornerHasFailure,
     ariaLabel,
   } = viewModel;
   const disclosureProps = createPRTaskIconDisclosureProps({
@@ -678,6 +680,7 @@ function PRTaskIconView({
     hasMergeConflicts,
     ciState,
     cornerHasProgress,
+    cornerHasFailure,
     hasWorkflowApprovalRequired,
     summaries: disclosureSummaries,
     staleWorkflowPRs,

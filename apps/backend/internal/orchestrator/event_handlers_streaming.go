@@ -524,6 +524,9 @@ func (s *Service) completeTurnForStreamEvent(
 	if capturedTurnID != "" && payload.Data != nil && payload.Data.TurnID == capturedTurnID {
 		ctx = withConfigurationCommandResult(ctx, payload.Data.ConfigurationCommandResult)
 	}
+	if capturedTurnID != "" && payload.Data != nil {
+		ctx = withReplyDisposition(ctx, payload.Data.ReplyDisposition)
+	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, payload.TaskID, payload.SessionID, capturedTurnID)
 	if capturedTurnID != "" {
 		// A durable turn ID is authoritative. If the event is stale and an

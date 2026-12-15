@@ -243,6 +243,8 @@ export type TaskPR = {
   /** ID of the task repository this PR belongs to. Empty for legacy single-repo
    *  tasks persisted before multi-repo support. */
   repository_id?: string;
+  /** Write path that created the association: watch, url_link, or observation. */
+  source?: string;
   owner: string;
   repo: string;
   pr_number: number;
