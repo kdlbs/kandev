@@ -24,6 +24,8 @@ orders whose evidence the validator cannot verify.
   unstaged or untracked changes. Identify which checkout contains the work.
 - **Results** — exact commands or interactions, expected and observed behavior,
   first failures, fixes and rechecks. Link each result to its scenario.
+- **Regression protection** — include the [TDD record](../../tdd/SKILL.md#2-green--minimal-code-to-pass)
+  or the applicable exemption. Flag missing proof for the reviewer.
 - **Experience** — viewport, state, evidence location and separate simplicity
   and visual quality verdicts with user impact, or why neither applies.
 - **Review focus** — highest-risk path, exclusions, missing prerequisites

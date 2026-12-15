@@ -8,9 +8,11 @@ description: Review code quality, security and architecture for assigned indepen
 ## Planner Entry
 
 An assigned [independent feature review](../feature-workflow/references/review.md)
-includes this read-only code review. Before publication inspect the branch
-and working tree together. Skip PR-only steps. Otherwise run on direct request
-or for actionable PR/CI findings.
+includes this read-only code review. Inspect the branch and working tree
+together. Skip PR-only steps. Combine findings with [QA](../qa/SKILL.md)
+and complete the [review verdict](../feature-workflow/references/review.md#verdict-and-correction-loop)
+even when the diff has no findings. Otherwise run on direct request or for
+actionable PR/CI findings.
 
 Review the current changes in the codebase (Go backend + Vite/React SPA monorepo). Every finding needs a `file_path:line_number` reference, an explanation of *why* it matters, and a concrete fix.
 

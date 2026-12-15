@@ -13,6 +13,8 @@ changes. If isolation or input parity is unavailable, block that check.
 Run [`/code-review`](../../code-review/SKILL.md) and [`/qa`](../../qa/SKILL.md)
 as one review. Reuse valid evidence for unchanged behavior. Independently
 exercise the main outcome and the most consequential plausible failure.
+Include a reviewer-designed adversarial probe as specified in QA. Rerunning
+the implementer's suite alone leaves independent QA blocked.
 Use [selection and rechecks](../../qa/references/ui-review.md#select-and-recheck)
 to classify changed paths. Combine applicable rows.
 
@@ -33,10 +35,22 @@ required outcome that remains unproven.
 
 ## Verdict and correction loop
 
-For the tested inputs, record **pass**, **fail** or **blocked** for correctness,
-acceptance coverage, regression protection and evidence. For visible changes,
-also judge simplicity and visual quality separately per affected layout.
-Explain any inapplicable checks. Separate optional polish from defects.
+Give each judgment its own **pass**, **fail** or **blocked** verdict and
+cite the supporting observation. Missing required proof blocks approval.
+
+- **Correctness** — report the primary outcome and independent probe.
+- **Acceptance coverage** — map each criterion to observed behavior.
+- **Regression protection** — for a documented TDD exemption, assess the
+  replacement checks. Otherwise check the failing and passing case. If
+  test-first evidence is missing, disclose the gap and independently
+  demonstrate the regression test catches the defect in isolation.
+- **Evidence** — match the tested inputs, open the proof and check freshness.
+
+For visible changes, independently inspect desktop and applicable phone
+layouts, including recovery states. For each, cite a capture and give
+separate **simplicity** and **visual quality** verdicts. Explain whether
+the next action is obvious and whether hierarchy, spacing and legibility
+hold up. Explain inapplicable layouts. Separate optional polish from defects.
 
 1. For a failure, give the implementer the scenario, reproduction steps,
    expected and observed outcome, severity and evidence. For a blocker,

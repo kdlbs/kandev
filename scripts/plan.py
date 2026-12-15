@@ -106,7 +106,11 @@ def proof_gap(name, hashes):
         return f"unreadable proof {name}"
 
 
-def input_digest(path, order):
+def input_digest(path, order, linked_specs):
+    if path.absolute() in linked_specs:
+        metadata, body = read(path.absolute(), Path.cwd() / "docs/specs")
+        metadata.pop("status", None)
+        return hashlib.sha256((path.as_posix() + "\0" + yaml.safe_dump(metadata) + body).encode()).digest()
     if path.absolute() not in (order, order.with_name("plan.md")):
         return file_digest(path)
     metadata, body = read(path, order.parent)
@@ -118,10 +122,12 @@ def input_digest(path, order):
     return hashlib.sha256((yaml.safe_dump(metadata) + body.strip()).encode()).digest()
 
 
-def fingerprint(config, order):
+def fingerprint(config, order, linked_specs):
     digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
     missing = []
-    for name in sorted(strings(config, "inputs", True)):
+    inputs = set(strings(config, "inputs", True))
+    inputs.update(path.relative_to(Path.cwd()).as_posix() for path in linked_specs)
+    for name in sorted(inputs):
         path = Path(name)
         if path.is_absolute() or ".." in path.parts or path.resolve() != Path.cwd() / path:
             raise ValueError(f"unsafe input {name}")
@@ -130,11 +136,11 @@ def fingerprint(config, order):
             continue
         if not path.is_file():
             raise ValueError(f"invalid input {name}")
-        digest.update(input_digest(path, order))
+        digest.update(input_digest(path, order, linked_specs))
     return digest.hexdigest(), missing
 
 
-def evidence(task, content, order):
+def evidence(task, content, order, linked_specs):
     if "specification_version" in task and (type(task["specification_version"]) is not int or task["specification_version"] != 1):
         raise ValueError("unsupported work order version")
     if "specification_version" not in task:
@@ -144,7 +150,7 @@ def evidence(task, content, order):
     config = records(content, "Scenarios")
     if type(config["version"]) is not int or config["version"] != 1 or set(config) != {"version", "inputs", "scenarios"}:
         raise ValueError("invalid scenario contract")
-    digest, gaps = fingerprint(config, order)
+    digest, gaps = fingerprint(config, order, linked_specs)
     scenarios, covered = {}, set()
     for scenario in config["scenarios"]:
         require_text(scenario, "id owner setup action expected check")
@@ -234,7 +240,7 @@ def inspect(folder):
                 raise ValueError(f"{file.name}: unknown frontmatter field")
         if flags.get(file.name) != (task["status"] == "done"):
             errors.append(f"{file.name}: checklist disagrees with status")
-        check_links(task, package, file.parent, specs, requirements, errors)
+        linked_specs = check_links(task, package, file.parent, specs, requirements, errors)
         name = task["id"]
         if file.name != f"task-{name}.md" or task["plan"] != "plan.md":
             raise ValueError(f"{file}: expected unique ID matching filename and plan.md")
@@ -251,7 +257,7 @@ def inspect(folder):
         start, finish = (file, "start"), (file, "finish")
         graph.add(finish, start)
         order = dict(id=name, state=status, start_blockers=[], finish_blockers=[])
-        digest, gaps = evidence(task, content, file)
+        digest, gaps = evidence(task, content, file, linked_specs)
         order.update(reasons={},digest=digest, evidence_gaps=gaps, path=file.relative_to(plans).as_posix())
         if digest and gaps and status == "done":
             errors.append(f"{name}: {gaps}")
@@ -298,16 +304,19 @@ def inspect(folder):
 
 def check_links(task, manifest, folder, specs, requirements, errors):
     mapped = {}
+    linked_specs = set()
     reqs = strings(task, "requirements", True)
     for ref in strings(task, "system_design", True):
         design = (folder / ref).resolve()
         if ref not in strings(manifest, "system_design") or design.parent.name != "system-design":
             raise ValueError(f"Undeclared system design {ref}")
         header, _ = read(design, specs)
+        linked_specs.add(design)
         for req in strings(header, "requirements"):
             matches = requirements.get(req, [])
             if req in reqs and len(matches) == 1:
                 _, mapped[req] = read(matches[0], specs)
+                linked_specs.add(matches[0])
     for req in reqs:
         if req not in mapped or req not in strings(manifest, "requirements"):
             errors.append(f"{task['id']}: unmapped {req}")
@@ -316,6 +325,7 @@ def check_links(task, manifest, folder, specs, requirements, errors):
         declared = re.search(r"^[-*] \*\*" + re.escape(ac) + r"[:*]", mapped.get(owner, ""), re.M)
         if not ac.startswith("AC-") or owner not in reqs or not declared:
             errors.append(f"{task['id']}: invalid {ac}")
+    return linked_specs
 
 
 def main():

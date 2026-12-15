@@ -83,6 +83,17 @@ class PlanTest(unittest.TestCase):
                                           visual="clear spacing", simplicity_verdict="pass", visual_verdict="pass")}
         self.edit(self.first, self.first.read_text().split("```json\n")[-1].split("\n")[0], json.dumps([result]))
         self.assertEqual(self.query()["eligible"], ["02-work-orders"])
+        for kind in ("requirements", "system-design"):
+            with self.subTest(kind=kind):
+                linked = self.root / "docs/specs/platform" / kind / "example.md"
+                original = linked.read_text()
+                try:
+                    linked.write_text(original.replace("---\n", "---\nstatus: approved\n", 1))
+                    self.assertEqual(self.query()["eligible"], ["02-work-orders"])
+                    linked.write_text(original.replace("Works.", "Changed behavior."))
+                    self.assertIn("reload: stale", str(self.query(False)))
+                finally:
+                    linked.write_text(original)
         (self.root / "phone.png").unlink()
         self.assertIn("missing proof", str(self.query(False)))
         self.proof("phone.png")

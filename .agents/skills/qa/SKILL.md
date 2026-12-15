@@ -14,7 +14,13 @@ instructions or documentation, exercise examples and failure cases instead
 of launching an unrelated app. Otherwise run only on a user QA request or
 an actionable PR/CI finding.
 
-Verify that a feature works as intended after implementation. Assume bugs exist and hunt for them.
+For independent feature QA, derive at least one adversarial probe from the
+acceptance criteria that goes beyond rerunning the supplied tests. Vary an
+input, state or action sequence the tests miss. If the suite already covers
+the risk, use a different way to observe the outcome. Record the scenario,
+why it could fail, exact steps, expected and actual results and proof.
+For example, after a duration formatter passes whole-minute tests, try 65
+seconds and check for `1:05` including the leading zero.
 
 Mindset: you are not confirming it works — you are discovering where it breaks.
 

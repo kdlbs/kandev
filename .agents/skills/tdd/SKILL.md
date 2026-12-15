@@ -227,6 +227,13 @@ For bug fixes, use the Prove-It Pattern: reproduce the bug with a failing test b
 3. Run the test again and confirm it **passes**
 4. If it fails, fix the production code (not the test)
 
+For feature work, keep the command, case, expected failure and observed
+failure before the edit, then the passing result for the same case after it.
+Include this in the work order's Results prose or the implementation handoff.
+For an exemption, explain why it applies and what checks replace it. If the
+edit came first, disclose that gap. A later mutation can demonstrate test
+sensitivity but cannot establish test-first execution.
+
 ### 3. REFACTOR — Clean up
 
 1. Improve production code: extract helpers, rename, simplify — without changing behavior
