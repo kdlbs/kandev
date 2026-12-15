@@ -91,6 +91,8 @@ readback for writes, and workspace switches for isolation. Exercise the
 highest-impact plausible failure first. Use [control-kandev](../control-kandev/SKILL.md)
 for isolated reproduction and the mapped journeys.
 
+Follow [selection and rechecks](references/ui-review.md#select-and-recheck) before retrying.
+
 Preserve the first failure. Recheck readiness and confirm the observation
 method before attributing the issue. Distinguish product, environment,
 harness and documentation failures. After remediation repeat the failing

@@ -13,6 +13,7 @@ last successfully verified SHA when available.
 
 ## What to do
 
+Use [selection and rechecks](../qa/references/ui-review.md#select-and-recheck) to explain coverage, investigate failures and preserve the original evidence.
 Include the [rendered UI review](../qa/references/ui-review.md) in the audit.
 Report simplicity and visual quality separately alongside technical results.
 Carry any failed or blocked judgment into the overall verdict.

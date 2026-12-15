@@ -31,4 +31,13 @@ export async function assertComposerFocusAfterSend(
   await expect(secondSubmittedMessage).toBeVisible({ timeout: 15_000 });
   await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
   await expect(editor).toBeFocused({ timeout: 10_000 });
+
+  await page.reload();
+  await session.waitForLoad();
+  await expect(firstSubmittedMessage).toHaveCount(1);
+  await expect(secondSubmittedMessage).toHaveCount(1);
+  await expect(session.activeChat().getByTestId("user-message-bubble")).toContainText([
+    "first message after send",
+    "second message after send",
+  ]);
 }
