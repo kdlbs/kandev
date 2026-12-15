@@ -156,7 +156,9 @@ export async function checkImmediateArchive(options: {
       );
       await expect.poll(async () => (await readHistory()).messages).toEqual([]);
     } else {
-      await expect(page.getByText("Failed to archive task", { exact: true })).toBeVisible();
+      await expect(
+        page.getByTestId("toast-message").getByText("Failed to archive task", { exact: true }),
+      ).toBeVisible();
       await expect
         .poll(async () => (await readHistory()).messages)
         .toEqual(["Failed to archive task"]);
@@ -262,6 +264,69 @@ async function checkPendingWithModal(page: Page, sheet: Locator, mobile: boolean
   } else {
     await modalAction.click();
     await expect(modal).toBeHidden();
+  }
+}
+
+// @covers AC-TASKS-REMOVAL-NAVIGATION-004.2
+export async function checkLateArchiveFailureAfterNavigation(options: {
+  page: Page;
+  api: ApiClient;
+  seed: SeedData;
+}) {
+  const { page, api, seed } = options;
+  const taskOptions = { workflow_id: seed.workflowId, workflow_step_id: seed.startStepId };
+  const target = await api.seedTask(seed.workspaceId, "Late archive target", taskOptions);
+  const destination = await api.seedTask(seed.workspaceId, "Late archive destination", taskOptions);
+  const path = `**/api/v1/tasks/${target.task_id}/archive`;
+  let pending: Route | null = null;
+  const handler = (route: Route) => {
+    pending = route;
+  };
+  await page.route(path, handler);
+  let observation: Awaited<ReturnType<typeof observeToasts>> | null = null;
+  try {
+    await page.goto("/tasks?group=none");
+    await expect(page.getByTestId("mobile-tasks-list-scroll")).toBeVisible();
+    const rows = () => page.getByTestId("sidebar-task-item");
+    const targetRow = () => rows().filter({ hasText: "Late archive target" });
+    const destinationRow = () => rows().filter({ hasText: "Late archive destination" });
+    await expect(targetRow()).toBeVisible();
+    await expect(destinationRow()).toBeVisible();
+    observation = await observeToasts(page);
+
+    await targetRow().getByRole("button", { name: "Task actions" }).tap();
+    await page
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive", exact: true })
+      .tap();
+    await page.getByTestId("archive-task-confirm").tap();
+    await expect.poll(() => pending !== null).toBe(true);
+
+    await destinationRow().tap();
+    await expect(page).toHaveURL(new RegExp(`/t/${destination.task_id}(?:[?#]|$)`));
+    await expect(page.getByTestId("mobile-task-picker-trigger")).toBeVisible();
+    await expect.poll(async () => (await observation!.read()).messages).toEqual([]);
+
+    await pending!.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Archive unavailable" }),
+    });
+    pending = null;
+    await expect(
+      page.getByTestId("toast-message").getByText("Failed to archive task", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => (await observation!.read()).messages)
+      .toEqual(["Failed to archive task"]);
+    await expect
+      .poll(async () => (await observation!.read()).announcements)
+      .toContain("Failed to archive task");
+    expect((await api.getTask(target.task_id)).archived_at).toBeFalsy();
+  } finally {
+    if (observation) await observation.dispose().catch(() => undefined);
+    if (pending) await (pending as Route).abort();
+    await page.unroute(path, handler);
   }
 }
 

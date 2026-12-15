@@ -6,6 +6,74 @@ import { dwell } from "../../helpers/causal-waits";
 import { observeToasts } from "../../helpers/toast-observation";
 import { SessionPage } from "../../pages/session-page";
 
+// @covers AC-TASKS-REMOVAL-NAVIGATION-002.4
+export async function checkLateDeleteFailureAfterNavigation(options: {
+  page: Page;
+  api: ApiClient;
+  seed: SeedData;
+}) {
+  const { page, api, seed } = options;
+  const taskOptions = { workflow_id: seed.workflowId, workflow_step_id: seed.startStepId };
+  const target = await api.seedTask(seed.workspaceId, "Late delete target", taskOptions);
+  const destination = await api.seedTask(seed.workspaceId, "Late delete destination", taskOptions);
+  const path = `**/api/v1/tasks/${target.task_id}*`;
+  let pending: Route | null = null;
+  const handler = async (route: Route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    pending = route;
+  };
+  await page.route(path, handler);
+  let observation: Awaited<ReturnType<typeof observeToasts>> | null = null;
+  try {
+    await page.goto("/tasks?group=none");
+    await expect(page.getByTestId("mobile-tasks-list-scroll")).toBeVisible();
+    const rows = () => page.getByTestId("sidebar-task-item");
+    const targetRow = () => rows().filter({ hasText: "Late delete target" });
+    const destinationRow = () => rows().filter({ hasText: "Late delete destination" });
+    await expect(targetRow()).toBeVisible();
+    await expect(destinationRow()).toBeVisible();
+    observation = await observeToasts(page);
+
+    await targetRow().getByRole("button", { name: "Task actions" }).tap();
+    await page
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Delete", exact: true })
+      .tap();
+    const dialog = page.getByRole("alertdialog");
+    const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
+    await expect(confirm).toBeEnabled();
+    await confirm.tap();
+    await expect.poll(() => pending !== null).toBe(true);
+    await expect(dialog).toBeHidden();
+
+    await destinationRow().tap();
+    await expect(page).toHaveURL(new RegExp(`/t/${destination.task_id}(?:[?#]|$)`));
+    await expect(page.getByTestId("mobile-task-picker-trigger")).toBeVisible();
+    await expect.poll(async () => (await observation!.read()).messages).toEqual([]);
+
+    await pending!.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Delete unavailable" }),
+    });
+    pending = null;
+    await expect(
+      page.getByTestId("toast-message").getByText("Failed to delete task", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => (await observation!.read()).messages)
+      .toEqual(["Failed to delete task"]);
+    await expect
+      .poll(async () => (await observation!.read()).announcements)
+      .toContain("Failed to delete task");
+    expect((await api.getTask(target.task_id)).id).toBe(target.task_id);
+  } finally {
+    if (observation) await observation.dispose().catch(() => undefined);
+    if (pending) await (pending as Route).abort();
+    await page.unroute(path, handler);
+  }
+}
+
 // @covers AC-TASKS-REMOVAL-NAVIGATION-005.1, AC-TASKS-REMOVAL-NAVIGATION-005.2, AC-TASKS-REMOVAL-NAVIGATION-002.4
 export async function checkImmediateDelete(options: {
   page: Page;
@@ -128,7 +196,9 @@ export async function checkImmediateDelete(options: {
       );
       await expect.poll(async () => (await observation!.read()).messages).toEqual([]);
     } else {
-      await expect(page.getByText("Failed to delete task", { exact: true })).toBeVisible();
+      await expect(
+        page.getByTestId("toast-message").getByText("Failed to delete task", { exact: true }),
+      ).toBeVisible();
       await expect
         .poll(async () => (await observation!.read()).messages)
         .toEqual(["Failed to delete task"]);

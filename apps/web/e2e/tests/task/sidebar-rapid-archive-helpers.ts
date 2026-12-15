@@ -190,6 +190,9 @@ export async function checkRapidIndependentArchives(options: {
     const failed = targets[2];
     await releaseArchive(held.get(failed.taskId)!, "fail");
     held.delete(failed.taskId);
+    await expect
+      .poll(async () => (await observation!.read()).messages)
+      .toEqual(["Failed to archive task"]);
     await surface.openPicker();
     await expect(surface.rowFor(failed.title)).not.toHaveAttribute("aria-busy");
     await expect(surface.rowFor(failed.title)).toBeVisible();

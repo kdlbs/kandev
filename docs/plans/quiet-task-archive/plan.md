@@ -67,13 +67,21 @@ the operation and verify row state, navigation and recovery.
 
 Implemented and verified on 2026-12-15 against base `be4b7e352d4f` with uncommitted changes in the workspace checkout.
 
-Attempt 1 removed archive progress/success/toast wiring and refreshed unit, desktop, mobile and spec checks. Independent review found that rejected phone picker archive/delete actions had no visible or accessible error.
+Attempt 1 removed archive progress/success/toast wiring and refreshed unit, desktop, mobile and spec checks. Independent review found rejected phone picker archive/delete had no visible or accessible error; attempt 2 added the inline role=alert picker feedback and retry clearing.
 
-Attempt 2 correction:
+Attempt 3 fixup (PR review/CI findings):
 
-- Added a localized visible `role="alert"` error inside the open phone picker and phone Tasks list for rejected archive/delete operations, clearing on retry start or dismissal; closed-picker rejection uses the existing page error toast. Dirty-worktree delete skips the generic notice to avoid duplicate feedback.
-- Changed Vitest suites: 10 files, 98 tests passed; focused removal suites: 3 files, 49 tests passed. `typecheck`, `i18n:check` and `lint` passed.
-- Production E2E web build passed. Full desktop suite: 13 passed; full mobile suite: 11 passed. Targeted HTTP 409 archive/delete suites: desktop 5 passed, mobile 4 passed (including visible alert proof and successful retry). Bulk-select suite: 11 passed.
-- `list-docs.py validate` (498 decisions, 2305 specifications) and `lint-spec-files.py --all` passed.
+- `cd apps/web && pnpm exec vitest run hooks/use-task-actions.test.ts hooks/use-task-removal.test.ts hooks/use-sidebar-multi-select.test.ts` -> 49 passed.
+- `cd apps/web && pnpm exec vitest run components/task/mobile/session-task-switcher-sheet-archive-actions.test.ts lib/tasks/task-removal-error.test.ts hooks/use-task-menu-actions.test.ts app/threads/threads-page-archive.test.tsx hooks/use-task-actions.test.ts hooks/use-task-removal.test.ts hooks/use-sidebar-multi-select.test.ts hooks/use-task-removal-coordinator.test.ts app/tasks/tasks-page-client.archive.test.tsx app/tasks/tasks-page-client.delete.test.tsx` -> 98 passed.
+- `cd apps/web && pnpm exec vitest run hooks/use-task-actions.test.ts hooks/use-task-removal.test.ts hooks/use-sidebar-multi-select.test.ts components/task/mobile/session-task-switcher-sheet.test.tsx app/tasks/mobile-tasks-page-client.test.tsx` -> 64 passed.
+- `cd apps/web && pnpm run typecheck && pnpm run i18n:check && pnpm run lint` -> passed.
+- `cd apps && pnpm --filter @kandev/web build:e2e` -> passed.
+- `cd apps/web && pnpm e2e:run --host --no-build tests/task/sidebar-immediate-archive.spec.ts tests/task/threads-task-actions.spec.ts tests/task/sidebar-immediate-delete.spec.ts` -> 13 desktop passed.
+- `cd apps/web && pnpm e2e:run --host --no-build tests/task/sidebar-immediate-archive.spec.ts tests/task/sidebar-immediate-delete.spec.ts` -> 5 targeted HTTP 409 desktop passed.
+- `cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/task/mobile-sidebar-immediate-archive.spec.ts tests/task/mobile-threads-task-actions.spec.ts tests/task/mobile-sidebar-immediate-delete.spec.ts` -> 13 mobile passed (including late-failure-after-navigation archive/delete).
+- `cd apps/web && pnpm e2e:run --host --no-build tests/task/sidebar-multi-select.spec.ts` -> 11 passed.
+- `python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --all` -> 498 decisions and 2305 specifications validated; all specification files passed.
+
+Fixup changes: unmount-safe surfaceOpenRef fallback to toast for late failures after navigation, inline-collapsed alert moved outside hidden Tasks body, scoped toast assertions, rapid-test ordering fix, corrected public pending-spinner guidance, and complete Verification commands.
 
 Evidence, hashes and per-scenario results live in [task 01 Results](task-01-quiet-archive.md#results) and under `~/.cache/kdev-control/runs/quiet-task-archive/`.

@@ -721,7 +721,6 @@ function useSheetActionError(surfaceOpen: boolean) {
   const { toast } = useToast();
   const [actionError, setActionError] = useState<string | null>(null);
   const surfaceOpenRef = useRef(surfaceOpen);
-  surfaceOpenRef.current = surfaceOpen;
   const clearActionError = useCallback(() => setActionError(null), []);
   const reportActionError = useCallback(
     (message: string) => {
@@ -734,7 +733,11 @@ function useSheetActionError(surfaceOpen: boolean) {
     [toast],
   );
   useEffect(() => {
+    surfaceOpenRef.current = surfaceOpen;
     if (!surfaceOpen) setActionError(null);
+    return () => {
+      surfaceOpenRef.current = false;
+    };
   }, [surfaceOpen]);
   const handlers = useMemo(
     () => ({ onStart: clearActionError, onError: reportActionError }),

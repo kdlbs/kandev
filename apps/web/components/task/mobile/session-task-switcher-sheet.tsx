@@ -301,6 +301,11 @@ function TaskSwitcherSurfaceContent({
           onNewTask={onNewTask}
         />
       )}
+      <MobileTaskActionError
+        show={inline}
+        message={actions.actionError}
+        onDismiss={actions.clearActionError}
+      />
       <div
         id={inline ? "mobile-navigation-task-body" : undefined}
         hidden={inline && !expanded}
@@ -318,7 +323,11 @@ function TaskSwitcherSurfaceContent({
             showViewManagementActions={showViewManagementActions}
           />
         </div>
-        <MobileTaskActionError message={actions.actionError} onDismiss={actions.clearActionError} />
+        <MobileTaskActionError
+          show={!inline}
+          message={actions.actionError}
+          onDismiss={actions.clearActionError}
+        />
         <div
           className={inline ? "p-2" : "flex-1 min-h-0 overflow-y-auto p-2"}
           data-testid="mobile-task-switcher-list"

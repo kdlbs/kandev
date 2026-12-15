@@ -6,12 +6,14 @@ import { useTranslation } from "react-i18next";
 export function MobileTaskActionError({
   message,
   onDismiss,
+  show = true,
 }: {
   message: string | null;
   onDismiss: () => void;
+  show?: boolean;
 }) {
   const { t } = useTranslation();
-  if (!message) return null;
+  if (!show || !message) return null;
   return (
     <div
       role="alert"
