@@ -27,8 +27,12 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 		if selected {
 			require.Contains(t, text, "Screenshots: save the image in the current workspace")
 			require.Contains(t, text, "workspace-relative path to FilePreview")
+			require.Contains(t, text, "Workspace-relative [View image](./preview.png); avoid /mnt/data or sandbox URLs")
 		} else {
 			require.Contains(t, text, "![Screenshot](previews/view.png)")
+			require.NotContains(t, text, "[View image](./preview.png)")
+			require.NotContains(t, text, "/mnt/data")
+			require.NotContains(t, text, "sandbox URLs")
 		}
 		require.Contains(t, text, "supersedes earlier optional-tool guidance")
 		require.NotContains(t, text, "Selected tools from \"kandev\".")

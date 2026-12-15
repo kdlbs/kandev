@@ -332,7 +332,7 @@ describe("entry status combined clearance", () => {
       workflow_approval_repository: "org/repo",
     });
 
-  function glyphMargin(testId: string): string {
+  function glyphWidth(testId: string): string {
     const root = screen.getByTestId(testId);
     const badge = within(root).getByTestId("pr-ci-bubble-approval-required");
     return badge.parentElement?.parentElement?.className ?? "";
@@ -346,8 +346,8 @@ describe("entry status combined clearance", () => {
         <PRStatusChip taskId={TASK_ID} />
       </>,
     );
-    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[8px]");
-    expect(glyphMargin(CHIP_TESTID)).toContain("mr-[11px]");
+    expect(glyphWidth(TOPBAR_TESTID)).toContain("w-[23px]");
+    expect(glyphWidth(CHIP_TESTID)).toContain("w-[21px]");
   });
 
   it("keeps the hydrated top-bar clearance", () => {
@@ -379,7 +379,7 @@ describe("entry status combined clearance", () => {
       <PRTopbarButton taskId={TASK_ID} />,
     );
     expect(screen.getByTestId(TOPBAR_TESTID).getAttribute(ATTR_ENTRY)).toBeNull();
-    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[8px]");
+    expect(glyphWidth(TOPBAR_TESTID)).toContain("w-[23px]");
   });
 });
 

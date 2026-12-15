@@ -131,6 +131,7 @@ func derivePullRequestSummary(state *projectionState) *PullRequestSummary {
 	}
 	ciPick.apply(&summary)
 	summary.CornerHasProgress = pullRequestCornerHasProgress(conflictRepresentative, ciPick)
+	summary.CornerHasFailure = conflictRepresentative != nil && conflictRepresentative.hasMixedCI()
 	return &summary
 }
 
@@ -162,10 +163,10 @@ func (c ciSelection) apply(summary *PullRequestSummary) {
 	summary.CIStale = c.observation.workflowAttentionStale
 }
 
-// pullRequestCornerHasProgress reports whether the corner's center symbol has
+// pullRequestCornerHasProgress reports whether the corner's status symbol has
 // concurrent selected-check activity. A conflict owns the corner, so only that
 // conflict's own PR supplies the signal. Otherwise progress belongs to the
-// chosen CI observation and is meaningful alongside a non-progress center.
+// chosen CI observation and is meaningful alongside a non-progress symbol.
 func pullRequestCornerHasProgress(conflict *pullRequestObservation, ci ciSelection) bool {
 	if conflict != nil {
 		return conflict.hasCheckProgress()

@@ -218,5 +218,21 @@
   "controlCircuits.lastRecorded": "最后记录：{{time}}",
   "integratedControl.readDenied": "您无权读取此列表。",
   "controlRestore.contractUnavailable": "此版本不提供此概览。这些数值尚未确认。",
-  "controlRefresh.retainedAt": "刷新失败 · 显示 {{time}} 的值"
+  "controlRefresh.retainedAt": "刷新失败 · 显示 {{time}} 的值",
+  "workspaceOverview.title": "工作区概览",
+  "workspaceOverview.partial": "部分数据",
+  "workspaceOverview.minimum": "工作区概览需要至少可访问两个工作区。",
+  "workspaceOverview.waitingInput": "等待输入的任务",
+  "workspaceOverview.wipQueue_one": "{{count}} 个任务等待 WIP 名额",
+  "workspaceOverview.wipQueue_other": "{{count}} 个任务等待 WIP 名额",
+  "workspaceOverview.tasksUnavailable": "无法加载等待中的任务。",
+  "workspaceOverview.more_one": "还有 {{count}} 个",
+  "workspaceOverview.more_other": "还有 {{count}} 个",
+  "workspaceOverview.reason.failed": "上次会话失败",
+  "workspaceOverview.reason.hold": "已暂停",
+  "workspaceOverview.reason.approval": "等待批准",
+  "workspaceOverview.reason.blocked": "已阻塞",
+  "workspaceOverview.reason.wip_queue": "等待 WIP 名额",
+  "workspaceOverview.reason.waiting_input": "等待输入",
+  "workspaceOverview.reason.queued_messages": "消息排队中"
 }

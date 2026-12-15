@@ -347,6 +347,24 @@ func TestCIStateEventRebuildParity(t *testing.T) {
 	}
 }
 
+func TestCIStateConflictFailureIsLocal(t *testing.T) {
+	mixed := ciEventFixture{State: "open", HeadSHA: "head", CheckDisplayState: "failure",
+		CheckDisplaySource: "selected", CheckDisplayHasActiveChecks: true,
+		CheckDisplayObservedAt: "2026-12-04T12:00:00Z", CheckDisplayHeadSHA: "head"}
+	conflict := mixed
+	conflict.MergeableState = "dirty"
+	for _, failed := range []bool{true, false} {
+		if !failed {
+			conflict.CheckDisplayState = "pending"
+			conflict.CheckDisplayHasActiveChecks = false
+		}
+		got := summarizeCIEvent(t, ciEvent(1, mixed), ciEvent(2, conflict))
+		if !got.CornerHasProgress || got.CornerHasFailure != failed || got.CIPRNumber != 1 {
+			t.Fatalf("conflict failure = %t, summary = %+v", failed, got)
+		}
+	}
+}
+
 func TestCIStateCornerHasProgress(t *testing.T) {
 	tests := []struct {
 		name         string

@@ -5,6 +5,8 @@ description: Wait for CI and automated reviews on a PR, handle CI approval accor
 
 # PR Fixup
 
+If a fixup changes the user outcome, revisit the [highlight decision](../pr/references/release-highlights.md) on the same PR. Preserve human edits and validate any changed entry before pushing.
+
 Use this workflow directly in the user-started primary conversation. Do not
 launch a verifier, implementer, or other remediation subagent. A read-only
 `pr-poller` is the sole exception: launch it only when the user explicitly asks
