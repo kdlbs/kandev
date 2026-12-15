@@ -3,6 +3,7 @@ import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 import { AutomationsPage } from "../../pages/automations-page";
+import { expectControlHeight } from "../../helpers/control-sizing";
 import {
   ensureManagedConversation,
   installAndGrantManagedConversationAccess,
@@ -61,6 +62,9 @@ test.describe("managed conversation automations", () => {
 
     const automations = new AutomationsPage(testPage, seedData.workspaceId);
     await automations.goto();
+    await expectControlHeight(automations.exportButton, 28);
+    await expectControlHeight(testPage.getByTestId("import-managed-automation-button"), 28);
+    await expectControlHeight(automations.newAutomationButton, 28);
     await automations.openByName("Portable managed schedule");
     await expect(testPage.getByTestId("managed-conversation-destination-trigger")).toContainText(
       "exported-e2e-managed",

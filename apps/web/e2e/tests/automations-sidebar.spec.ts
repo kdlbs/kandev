@@ -106,6 +106,42 @@ test.describe("Automations section in the app sidebar", () => {
     await expect(all).toHaveAttribute("aria-current", "page");
   });
 
+  test("opens the active workspace editor from the sidebar and overview with one automation", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const [automation] = await seedAutomations(apiClient, seedData, ["Nightly drift"]);
+    const newHref = `/settings/workspaces/${seedData.workspaceId}/automations/new`;
+
+    await testPage.goto("/");
+    const header = automationsHeader(testPage);
+    await expect(header).toBeVisible({ timeout: 15_000 });
+    await header.click();
+    const sidebarCreate = testPage
+      .locator("#sidebar-section-automations")
+      .getByRole("link", { name: "New Automation", exact: true });
+    await expect(sidebarCreate).toBeVisible({ timeout: 15_000 });
+    await expect(sidebarCreate).toHaveAttribute("href", newHref);
+    const row = testPage.getByTestId(`sidebar-automation-${automation.id}`);
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("href", `/automations/${automation.id}`);
+    await sidebarCreate.click();
+    await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+    await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
+
+    await testPage.goto("/automations");
+    const overviewCreate = testPage.getByTestId("runs-new-automation");
+    await expect(overviewCreate).toBeVisible({ timeout: 15_000 });
+    await expect(overviewCreate).toHaveAttribute("aria-label", "New Automation");
+    await expect(overviewCreate).toHaveAttribute("href", newHref);
+    await expect(overviewCreate.getByText("New Automation", { exact: true })).toBeVisible();
+    await expect(overviewCreate.getByText("New", { exact: true })).toBeHidden();
+    await overviewCreate.click();
+    await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+    await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
+  });
+
   test("shows how long ago each automation last ran", async ({ testPage, apiClient, seedData }) => {
     const [ran, neverRan] = await seedAutomations(apiClient, seedData, [
       "Nightly drift",
@@ -180,8 +216,8 @@ test("external definitions update the mounted builtin after create, rename, and 
   const ws = watchWs(testPage);
   await testPage.goto("/");
   await automationsHeader(testPage).click();
-  await expect(testPage.getByTestId("sidebar-automations-empty")).toBeVisible();
   const section = testPage.locator("#sidebar-section-automations");
+  await expect(section.getByRole("link", { name: "New Automation", exact: true })).toBeVisible();
   const original = await section.elementHandle();
   const url = testPage.url();
   const timeOrigin = await testPage.evaluate(() => performance.timeOrigin);
@@ -219,7 +255,7 @@ test("external definitions update the mounted builtin after create, rename, and 
   await apiClient.wsRequest("automation.delete", { id: created.id });
   await deletedRead;
   await expect(row).toHaveCount(0);
-  await expect(testPage.getByTestId("sidebar-automations-empty")).toBeVisible();
+  await expect(section.getByRole("link", { name: "New Automation", exact: true })).toBeVisible();
   await expect(automationsHeader(testPage)).toHaveAttribute("aria-expanded", "true");
   expect(await section.evaluate((element, previous) => element === previous, original)).toBe(true);
   expect(await testPage.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);

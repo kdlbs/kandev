@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { expectTouchControl } from "../../helpers/control-sizing";
+import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
 import { MobileGitHubPage } from "../../pages/mobile-github-page";
 import { closeQuickTerminalTab } from "../terminal/terminal-test-helpers";
 import { watchWs } from "../../helpers/causal-waits";
@@ -38,6 +38,61 @@ test("Open automations is a child destination that dismisses the phone menu", as
   await all.tap();
   await expect(menu).toBeHidden();
   await expect(testPage).toHaveURL(/\/automations$/);
+});
+
+test("phone overview keeps compact creation and refresh targets separate", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const automation = await apiClient.seedAutomation({
+    workspaceId: seedData.workspaceId,
+    name: "Daily accessibility check",
+    workflowId: seedData.workflowId,
+    workflowStepId: seedData.startStepId,
+  });
+  await testPage.goto("/automations");
+  await expect(testPage.getByTestId(`agenda-row-${automation.id}`)).toBeVisible({
+    timeout: 15_000,
+  });
+  const create = testPage.getByRole("link", { name: "New Automation", exact: true });
+  const refresh = testPage.getByTestId("runs-refresh");
+  await expect(create).toBeVisible();
+  await expect(refresh).toBeVisible();
+
+  for (const width of [320, 393]) {
+    await testPage.setViewportSize({ width, height: 851 });
+    await expect(create.getByText("New", { exact: true })).toBeVisible();
+    await expect(create.getByText("New Automation", { exact: true })).toBeHidden();
+    const painted = testPage.getByTestId("runs-new-automation-label");
+    const paintedBox = await painted.boundingBox();
+    expect(paintedBox).not.toBeNull();
+    expect(Math.abs(paintedBox!.height - 28)).toBeLessThanOrEqual(1);
+    await expectTouchSquareControl(create);
+    await expectTouchSquareControl(refresh);
+    const createBox = (await create.boundingBox())!;
+    const refreshBox = (await refresh.boundingBox())!;
+    expect(createBox.x).toBeGreaterThanOrEqual(refreshBox.x + refreshBox.width);
+    expect(createBox.x + createBox.width).toBeLessThanOrEqual(width);
+    expect(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+
+  await testPage.setViewportSize({ width: 393, height: 851 });
+  await create.tap();
+  await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+  await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
+
+  await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/automations`);
+  await expect(testPage.getByTestId("automations-list-page")).toBeVisible({ timeout: 15_000 });
+  for (const id of [
+    "export-automations-button",
+    "import-managed-automation-button",
+    "new-automation-button",
+  ]) {
+    await expectTouchControl(testPage.getByTestId(id));
+  }
 });
 
 // @covers AC-UI-NAV-HIERARCHY-003.1 AC-UI-NAV-HIERARCHY-003.2 AC-UI-NAV-HIERARCHY-003.3 AC-UI-NAV-HIERARCHY-003.4 AC-UI-NAV-HIERARCHY-003.5 AC-UI-NAV-HIERARCHY-003.6
