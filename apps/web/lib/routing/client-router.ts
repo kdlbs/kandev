@@ -85,6 +85,19 @@ export function useTaskViewActivation(
   );
 }
 
+export function consumeTaskPortForwardingActivation(id: string): boolean {
+  const state = window.history.state;
+  const activation = state?.taskViewActivation;
+  if (activation?.id !== id || activation.destination !== "port-forwarding") return false;
+  // Keep the explicit task entry so it still suppresses automatic Canvas presentation.
+  window.history.replaceState(
+    { ...state, taskViewActivation: { ...activation, destination: null } },
+    "",
+  );
+  dispatchLocationChange();
+  return true;
+}
+
 export function useParams(): Record<string, string> {
   const { pathname } = parseLocationKey(useLocationKey());
   return useMemo(() => paramsForPath(pathname), [pathname]);

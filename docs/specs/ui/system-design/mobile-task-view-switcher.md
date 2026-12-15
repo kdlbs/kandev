@@ -25,8 +25,9 @@ destination list in both hosts. Put Chat, Plan, and Terminal at the top. List
 task Canvases by name. Group Changes, Files, Review, Status, and eligible
 tools below them. Mark the current view with a check and an accessible
 current-state indicator. Put plan and change counts or indicators on their rows.
-Keep an unseen-plan indicator on Views and keep urgent connection feedback visible
-in the header. Reuse eligibility and existing view, tool, and Status handlers.
+Keep an unseen-plan indicator on Views and urgent connection feedback in the
+header. Load the plan on Canvas for the indicator. Mark it seen when the user
+opens Plan. Reuse eligibility and existing view, tool, and Status handlers.
 
 A temporary sheet fits a choice between full-screen surfaces. It frees the
 fixed footer and puts destination rows within reach near the bottom of the
@@ -45,6 +46,9 @@ the task, workspace, and browser history entry. Reuse an available session from
 the task's authorized session list, preferring its last selected session.
 The workbench applies the requested view when its matching task mounts and
 carries the choice into the session if session data arrives later.
+Consume a Port Forwarding request when management opens. Keep the explicit task
+entry after consuming the request so reload does not reopen management or
+redirect to a Canvas.
 The entry receives no automatic Canvas redirect, so an unseen Canvas
 cannot override the choice. Ordinary task navigation uses a new history entry. Use existing view fallback behavior
 when a destination becomes unavailable. Push only when the route changes so

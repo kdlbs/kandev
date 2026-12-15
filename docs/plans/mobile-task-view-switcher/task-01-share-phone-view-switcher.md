@@ -88,4 +88,7 @@ Public Canvas routes, release permissions, and backend changes are outside scope
   and a mock-agent setup timeout required reruns.
 - The six focused unit suites passed all 93 tests. Type checking, focused
   Oxlint, localization checks, and specification validation passed.
+- Review follow-up verified that a direct Canvas link shows an unread agent
+  plan until the user opens Plan. It also verified that Port Forwarding opens
+  from Canvas and stays closed after the user dismisses it and reloads the task.
 - Heavy verification ran in systemd services with an 8 GB memory limit.

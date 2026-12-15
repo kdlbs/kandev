@@ -8,4 +8,7 @@ export type TaskViewActivation = {
   destination: TaskViewDestination;
 };
 
-export type CommittedTaskViewActivation = TaskViewActivation & { id: string };
+export type CommittedTaskViewActivation = Omit<TaskViewActivation, "destination"> & {
+  id: string;
+  destination: TaskViewDestination | null;
+};

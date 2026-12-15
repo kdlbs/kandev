@@ -139,6 +139,10 @@ vi.mock("@/hooks/domains/session/use-session-changes-count", () => ({
   useSessionChangesCount: () => 0,
 }));
 
+vi.mock("@/hooks/domains/session/use-task-plan", () => ({
+  useTaskPlan: () => ({ plan: null }),
+}));
+
 vi.mock("@/components/task/review-panel-provider", () => ({
   useNormalizedTaskReviews: () => [],
 }));

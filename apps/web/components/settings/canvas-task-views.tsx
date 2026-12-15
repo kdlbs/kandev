@@ -6,6 +6,7 @@ import { TaskPanelLayoutProvider } from "@/components/task/task-panel-context";
 import { useAppStore } from "@/components/state-provider";
 import { useTaskSessions } from "@/hooks/use-task-sessions";
 import { useSessionChangesCount } from "@/hooks/domains/session/use-session-changes-count";
+import { useTaskPlan } from "@/hooks/domains/session/use-task-plan";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import { linkToTask } from "@/lib/links";
 import { getPlanLastSeen } from "@/lib/local-storage";
@@ -27,7 +28,7 @@ export function CanvasTaskViews({
   const router = useRouter();
   const lastSessionId = useAppStore((state) => state.tasks.lastSessionByTaskId[taskId]);
   const isArchived = useAppStore((state) => state.taskOverview.byId[taskId]?.isArchived);
-  const plan = useAppStore((state) => state.taskPlans.byTaskId[taskId]);
+  const { plan } = useTaskPlan(taskId, { visible: false, markSeenOnRead: false });
   const { sessions } = useTaskSessions(taskId);
   const session =
     sessions.find((item) => item.id === lastSessionId) ??

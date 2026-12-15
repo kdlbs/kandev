@@ -14,7 +14,7 @@ import {
 } from "react";
 import { SessionMobileTopBar } from "./session-mobile-top-bar";
 import { MobileTaskViewSwitcher } from "./mobile-task-view-switcher";
-import { useMobileTaskViewActivation } from "./use-mobile-task-view-activation";
+import { useMobileTaskViewActivation } from "@/hooks/domains/task/use-mobile-task-view-activation";
 import type { CommittedTaskViewActivation } from "@/lib/routing/task-view-activation";
 import { MobileFileViewerPanel } from "./mobile-file-viewer-panel";
 import { TaskChatPanel, type PendingMessageScrollTarget } from "../task-chat-panel";
@@ -449,6 +449,13 @@ export function MobilePanelArea({
 }
 
 function MobilePlanPanel({ taskId }: { taskId: string | null }) {
+  const updatedAt = useAppStore((state) =>
+    taskId ? state.taskPlans.byTaskId[taskId]?.updated_at : null,
+  );
+  const markTaskPlanSeen = useAppStore((state) => state.markTaskPlanSeen);
+  useEffect(() => {
+    if (taskId && updatedAt) markTaskPlanSeen(taskId);
+  }, [taskId, updatedAt, markTaskPlanSeen]);
   return (
     <div className="flex-1 min-h-0 flex flex-col p-2">
       <TaskPlanPanel taskId={taskId} visible />

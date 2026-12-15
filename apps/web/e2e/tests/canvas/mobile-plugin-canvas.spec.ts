@@ -2,6 +2,7 @@ import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForSessionDone } from "../../helpers/session";
+import { planScript } from "../../helpers/seed-session-messages";
 import { waitForActiveTaskSession, waitForSessionAgentctlReady } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 import { expectTaskDescription, readTaskDescription } from "../../pages/task-description-editor";
@@ -770,6 +771,83 @@ test.describe("Plugin-backed canvases on mobile", () => {
       await directPage?.close();
       await Promise.all(canvasIds.map((id) => removeCanvas(apiClient, id)));
       if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
+      await releaseFeature();
+    }
+  });
+
+  test("shows the unread plan on a direct phone Canvas link", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    try {
+      await testPage.goto("/");
+      const { taskId, taskSessionId, canvas } = await seedTaskCanvas(
+        testPage,
+        apiClient,
+        seedData,
+        "api",
+      );
+      await apiClient.addUserMessage(
+        taskId,
+        taskSessionId,
+        planScript("## Phone navigation", "Phone plan"),
+      );
+      await waitForSessionDone(apiClient, taskId, taskSessionId, "The agent plan should be saved");
+
+      await testPage.goto(canvasHref(canvas.id));
+      const views = testPage.getByTestId("mobile-task-views-trigger");
+      await expect(views).toHaveAccessibleDescription(/Plan updated/);
+      await testPage.reload();
+      await expect(views).toHaveAccessibleDescription(/Plan updated/);
+      await switchMobileTaskView(testPage, "Plan");
+      await expect(testPage.getByTestId("plan-panel")).toContainText("Phone navigation");
+      await switchMobileTaskView(testPage, canvas.title);
+      await expect(views).not.toHaveAccessibleDescription(/Plan updated/);
+      await removeCanvas(apiClient, canvas.id);
+    } finally {
+      await releaseFeature();
+    }
+  });
+
+  // @covers AC-UI-PORT-FORWARDING-DISCOVERY-001.13
+  test("keeps Port Forwarding closed when reloading after a visit from Canvas", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    try {
+      await testPage.goto("/");
+      const { taskId, taskSessionId, canvas, session } = await seedTaskCanvas(
+        testPage,
+        apiClient,
+        seedData,
+        "api",
+      );
+      await testPage.goto(`/t/${taskId}`);
+      await expect(testPage).toHaveURL(new RegExp(`${canvasHref(canvas.id)}$`));
+      await waitForSessionAgentctlReady(testPage, taskSessionId);
+      await switchMobileTaskView(testPage, "Port Forwarding");
+      await expect(session.portForwardDialog).toBeVisible();
+      await session.portForwardDialog.getByRole("button", { name: "Close", exact: true }).tap();
+      await expect(session.portForwardDialog).toBeHidden();
+
+      await testPage.reload();
+      const views = testPage.getByTestId("mobile-task-views-trigger");
+      await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
+      await waitForSessionAgentctlReady(testPage, taskSessionId);
+      await expect(views).toBeVisible();
+      await expect(session.portForwardDialog).toBeHidden();
+      await switchMobileTaskView(testPage, "Port Forwarding");
+      await expect(session.portForwardDialog).toBeVisible();
+      await removeCanvas(apiClient, canvas.id);
+    } finally {
       await releaseFeature();
     }
   });

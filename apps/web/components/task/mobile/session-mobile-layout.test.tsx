@@ -49,6 +49,8 @@ vi.mock("@/components/state-provider", async (importOriginal) => ({
     selector({
       tasks: { activeTaskId: "task-1", activeSessionId: "session-1" },
       taskOverview: { byId: { "task-1": { workspaceId: "workspace-mobile" } } },
+      taskPlans: { byTaskId: {} },
+      markTaskPlanSeen: vi.fn(),
     }),
 }));
 
