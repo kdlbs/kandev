@@ -33,6 +33,9 @@ func (c taskChangeLinkCoordinator) ManageTaskChangeRequest(
 ) (mcp.TaskChangeLinkMutationResult, error) {
 	switch req.Operation {
 	case "", "link":
+		if req.AssociationMode == mcp.TaskChangeAssociationModeObservation {
+			return c.observeTaskChangeRequest(ctx, req)
+		}
 		return c.simpleMutation(ctx, req, c.LinkTaskChange)
 	case "unlink":
 		return c.simpleMutation(ctx, req, c.UnlinkTaskChange)
@@ -87,6 +90,16 @@ type githubChangeLinkProvider interface {
 	ListTaskPRs(context.Context, []string) (map[string][]*github.TaskPR, error)
 }
 
+type githubObservationLinkProvider interface {
+	RegisterExistingPRByURLForWorkspace(context.Context, string, string, string, string, string) (*github.TaskPR, error)
+}
+
+type githubDetailedObservationLinkProvider interface {
+	RegisterObservationPRByURLForWorkspace(
+		context.Context, string, string, string, string, string, github.ObservationTargetVerifier,
+	) (*github.TaskPR, bool, error)
+}
+
 type gitlabChangeLinkProvider interface {
 	AssociateExistingMRByURL(context.Context, string, string, string, string) (*gitlab.TaskMR, error)
 	ListTaskMRsByTask(context.Context, string) ([]*gitlab.TaskMR, error)
@@ -94,10 +107,229 @@ type gitlabChangeLinkProvider interface {
 }
 
 func (c taskChangeLinkCoordinator) LinkTaskChange(ctx context.Context, req mcp.TaskChangeLinkRequest) ([]mcp.TaskChangeLink, error) {
+	if req.AssociationMode == mcp.TaskChangeAssociationModeObservation {
+		result, err := c.observeTaskChangeRequest(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		if result.Outcome == mcp.TaskChangeLinkOutcomeLinked ||
+			result.Outcome == mcp.TaskChangeLinkOutcomeAlreadyLinked {
+			return result.Links, nil
+		}
+		return result.Links, fmt.Errorf("task change observation outcome: %s", result.Outcome)
+	}
 	if err := c.link(ctx, req.TaskID, req.Link); err != nil {
 		return nil, err
 	}
 	return c.list(ctx, req.TaskID)
+}
+
+type observationRegistrationRequest struct {
+	task       *models.Task
+	repository *models.Repository
+	identity   github.GitHubPullRequestURLIdentity
+	caller     authn.Identity
+}
+
+func (c taskChangeLinkCoordinator) observeTaskChangeRequest(
+	ctx context.Context, req mcp.TaskChangeLinkRequest,
+) (mcp.TaskChangeLinkMutationResult, error) {
+	result := mcp.TaskChangeLinkMutationResult{
+		TaskID: req.TaskID, Links: []mcp.TaskChangeLink{}, StateKnown: false,
+	}
+	if req.Operation != "" && req.Operation != "link" {
+		return result, fmt.Errorf("observation mode is only valid for link")
+	}
+	if req.Link != (mcp.TaskChangeLink{}) || strings.TrimSpace(req.URL) == "" {
+		return c.taskChangeMutationFailure(req.TaskID, fmt.Errorf("invalid observation link request"))
+	}
+	outcome := mcp.TaskChangeLinkOutcomeUnavailable
+	defer func() { c.logObservationOutcome(req.TaskID, outcome) }()
+	resolved, ok := c.resolveObservationRequest(ctx, req)
+	if !ok {
+		result.Outcome = outcome
+		result.StateKnown = c.fillObservationLinks(ctx, req.TaskID, &result)
+		return result, nil
+	}
+	row, created, err := c.registerObservation(
+		ctx, resolved.task, resolved.repository, resolved.identity, resolved.caller, c.verifyObservationTarget,
+	)
+	if err != nil {
+		result, outcome = c.observationRegistrationFailure(ctx, req.TaskID, err, result, outcome)
+		return result, nil
+	}
+	if row == nil {
+		result.Outcome = outcome
+		result.StateKnown = c.fillObservationLinks(ctx, req.TaskID, &result)
+		return result, nil
+	}
+	if created {
+		outcome = mcp.TaskChangeLinkOutcomeLinked
+	} else {
+		outcome = mcp.TaskChangeLinkOutcomeAlreadyLinked
+	}
+	result.Outcome = outcome
+	result.StateKnown = c.fillObservationLinks(ctx, req.TaskID, &result)
+	return result, nil
+}
+
+func (c taskChangeLinkCoordinator) resolveObservationRequest(
+	ctx context.Context, req mcp.TaskChangeLinkRequest,
+) (observationRegistrationRequest, bool) {
+	var zero observationRegistrationRequest
+	if c.tasks == nil || c.github == nil {
+		return zero, false
+	}
+	task, err := c.tasks.GetTask(ctx, req.TaskID)
+	if err != nil || task == nil || strings.TrimSpace(task.WorkspaceID) == "" {
+		return zero, false
+	}
+	identity, err := github.ParseGitHubPullRequestURLIdentity(req.URL)
+	if err != nil {
+		return zero, false
+	}
+	repository, err := c.resolveObservationRepository(ctx, task, identity)
+	if err != nil {
+		return zero, false
+	}
+	caller, ok := c.githubCallerIdentity(ctx)
+	if !ok {
+		return zero, false
+	}
+	return observationRegistrationRequest{
+		task: task, repository: repository, identity: identity, caller: caller,
+	}, true
+}
+
+func (c taskChangeLinkCoordinator) observationRegistrationFailure(
+	ctx context.Context, taskID string, registerErr error,
+	result mcp.TaskChangeLinkMutationResult, outcome string,
+) (mcp.TaskChangeLinkMutationResult, string) {
+	switch {
+	case errors.Is(registerErr, github.ErrTaskPRObservationSuppressed):
+		outcome = mcp.TaskChangeLinkOutcomeSuppressed
+	case errors.Is(registerErr, github.ErrTaskPRObservationUnavailable):
+		outcome = mcp.TaskChangeLinkOutcomeUnavailable
+	default:
+		result.StateKnown = false
+		result.OperationError = taskChangeMutationOperationError
+	}
+	result.Outcome = outcome
+	if outcome != mcp.TaskChangeLinkOutcomeUnavailable ||
+		errors.Is(registerErr, github.ErrTaskPRObservationUnavailable) {
+		result.StateKnown = c.fillObservationLinks(ctx, taskID, &result)
+	}
+	return result, outcome
+}
+
+func (c taskChangeLinkCoordinator) logObservationOutcome(taskID, outcome string) {
+	if c.logger == nil {
+		return
+	}
+	c.logger.Info("task change observation completed",
+		zap.String("task_id", taskID), zap.String("outcome", outcome))
+}
+
+func (c taskChangeLinkCoordinator) fillObservationLinks(
+	ctx context.Context, taskID string, result *mcp.TaskChangeLinkMutationResult,
+) bool {
+	links, err := c.list(ctx, taskID)
+	if err != nil {
+		result.Links = []mcp.TaskChangeLink{}
+		return false
+	}
+	result.Links = links
+	return true
+}
+
+func (c taskChangeLinkCoordinator) githubCallerIdentity(ctx context.Context) (authn.Identity, bool) {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok && c.singleUserIdentity != nil {
+		identity, ok = c.singleUserIdentity()
+	}
+	if !ok || strings.TrimSpace(identity.UserID) == "" {
+		return authn.Identity{}, false
+	}
+	return identity, true
+}
+
+func (c taskChangeLinkCoordinator) resolveObservationRepository(
+	ctx context.Context, task *models.Task, identity github.GitHubPullRequestURLIdentity,
+) (*models.Repository, error) {
+	repositories, err := c.tasks.ListRepositories(ctx, task.WorkspaceID)
+	if err != nil {
+		return nil, github.ErrTaskPRObservationUnavailable
+	}
+	matches := observationRepositoriesForIdentity(repositories, identity)
+	if len(matches) != 1 {
+		return nil, github.ErrTaskPRObservationUnavailable
+	}
+	return matches[0], nil
+}
+
+func observationRepositoriesForIdentity(
+	repositories []*models.Repository, identity github.GitHubPullRequestURLIdentity,
+) []*models.Repository {
+	matches := make([]*models.Repository, 0, 1)
+	for _, repository := range repositories {
+		if repository != nil && github.RepositoryMatchesGitHubPullRequest(repository, identity) {
+			matches = append(matches, repository)
+		}
+	}
+	return matches
+}
+
+func (c taskChangeLinkCoordinator) verifyObservationTarget(
+	ctx context.Context, workspaceID, taskID, repositoryID string,
+	identity github.GitHubPullRequestURLIdentity,
+) error {
+	task, err := c.tasks.GetTask(ctx, taskID)
+	if err != nil || task == nil || task.WorkspaceID != workspaceID {
+		return github.ErrTaskPRObservationUnavailable
+	}
+	repositories, err := c.tasks.ListRepositories(ctx, workspaceID)
+	if err != nil {
+		return github.ErrTaskPRObservationUnavailable
+	}
+	matches := observationRepositoriesForIdentity(repositories, identity)
+	if len(matches) != 1 || matches[0].ID != repositoryID {
+		return github.ErrTaskPRObservationUnavailable
+	}
+	return nil
+}
+
+func (c taskChangeLinkCoordinator) registerObservation(
+	ctx context.Context,
+	task *models.Task,
+	repository *models.Repository,
+	identity github.GitHubPullRequestURLIdentity,
+	caller authn.Identity,
+	verifier github.ObservationTargetVerifier,
+) (*github.TaskPR, bool, error) {
+	if detailed, ok := c.github.(githubDetailedObservationLinkProvider); ok {
+		return detailed.RegisterObservationPRByURLForWorkspace(
+			ctx, task.WorkspaceID, caller.UserID, task.ID, repository.ID, identity.URL, verifier,
+		)
+	}
+	provider, ok := c.github.(githubObservationLinkProvider)
+	if !ok {
+		return nil, false, github.ErrTaskPRObservationUnavailable
+	}
+	priorLinks, _ := c.githubLinks(ctx, task.ID)
+	previous := false
+	for _, pr := range priorLinks {
+		if pr != nil && pr.RepositoryID == repository.ID && pr.PRNumber == identity.Number {
+			previous = true
+			break
+		}
+	}
+	row, err := provider.RegisterExistingPRByURLForWorkspace(
+		ctx, task.WorkspaceID, caller.UserID, task.ID, repository.ID, identity.URL,
+	)
+	if err != nil {
+		return row, false, err
+	}
+	return row, !previous, nil
 }
 
 func (c taskChangeLinkCoordinator) UnlinkTaskChange(ctx context.Context, req mcp.TaskChangeLinkRequest) ([]mcp.TaskChangeLink, error) {

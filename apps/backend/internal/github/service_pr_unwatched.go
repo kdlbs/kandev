@@ -149,7 +149,10 @@ func (s *Service) syncUnwatchedTaskPRGroup(
 		if status == nil || status.PR == nil {
 			continue
 		}
-		effectiveTaskID := s.reconcileTaskPROwnership(ctx, "", tp.TaskID, tp.RepositoryID, tp.PRNumber)
+		effectiveTaskID := tp.TaskID
+		if !IsObservationTaskPR(tp) {
+			effectiveTaskID = s.reconcileTaskPROwnership(ctx, "", tp.TaskID, tp.RepositoryID, tp.PRNumber)
+		}
 		seenKey := fmt.Sprintf("%s\x00%s\x00%d", effectiveTaskID, tp.RepositoryID, tp.PRNumber)
 		if _, duplicate := seen[seenKey]; duplicate {
 			continue

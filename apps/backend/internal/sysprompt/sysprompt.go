@@ -220,6 +220,7 @@ func KandevContext() string {
 		"canvas_guidance_section":          "",
 		"rich_output_section":              richOutputSection,
 		"task_title_section":               "",
+		"task_change_section":              "",
 		"autopilot_section":                "",
 		"question_tool_section":            userQuestionSection,
 	}, nil)
@@ -319,14 +320,15 @@ func PendingTaskTitlePassthroughInstruction() string {
 // KandevContextOptions controls capability-dependent sections in the first-turn
 // Kandev context.
 type KandevContextOptions struct {
-	BuiltinPackages                *mcpprofile.BuiltinManifest
-	RequiresCompletionSignal       bool
-	IncludeCoordinatorTaskControls bool
-	IncludeTaskTitleTool           bool
-	IncludeCanvasGuidance          bool
-	Autopilot                      bool
-	IncludeUserQuestionTool        bool
-	IncludeParentQuestionTool      bool
+	BuiltinPackages                  *mcpprofile.BuiltinManifest
+	RequiresCompletionSignal         bool
+	IncludeCoordinatorTaskControls   bool
+	IncludeTaskTitleTool             bool
+	IncludeCanvasGuidance            bool
+	IncludeTaskChangeRequestGuidance bool
+	Autopilot                        bool
+	IncludeUserQuestionTool          bool
+	IncludeParentQuestionTool        bool
 	// IncludePostMessageTool selects question guidance that routes
 	// pre-question context through post_message_kandev. Set it only from the
 	// resolved MCP profile's post-message capability.
@@ -382,6 +384,10 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 	if options.IncludeCanvasGuidance {
 		canvasGuidance = canvasGuidanceSection
 	}
+	taskChangeRequestGuidance := ""
+	if options.IncludeTaskChangeRequestGuidance {
+		taskChangeRequestGuidance = taskChangeRequestSection
+	}
 	worktreeAdoption := ""
 	if options.IncludeWorktreeAdoption {
 		worktreeAdoption = worktreeAdoptionSection
@@ -393,12 +399,17 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		"task_title_section":               taskTitle,
 		"coordinator_task_control_section": coordinatorControls,
 		"canvas_guidance_section":          canvasGuidance,
+		"task_change_section":              taskChangeRequestGuidance,
 		"worktree_adoption_section":        worktreeAdoption,
 		"rich_output_section":              richOutputSection,
 		"autopilot_section":                autopilot,
 		"question_tool_section":            questionTool,
 	}, options.BuiltinPackages)
 }
+
+const taskChangeRequestSection = `TASK CHANGE REQUESTS:
+When both get_task_change_requests_kandev and manage_task_change_request_kandev are available, register each confirmed pull request URL for work you create, review, fix, or update for this task individually with manage_task_change_request_kandev using operation="link", association_mode="observation", and url. Ignore links that are only background context. Reconcile the task's linked change requests with get_task_change_requests_kandev before reporting completion. Report incomplete registration accurately without blocking pull request creation, and never claim a missing link succeeded. Observations do not attach repositories, grant automation, or change comparison targets.
+`
 
 // ConfigContext returns the system prompt for config-mode MCP sessions.
 // Contains a {session_id} placeholder — use [FormatConfigContext] to inject values.

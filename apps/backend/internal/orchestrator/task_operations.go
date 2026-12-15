@@ -1399,16 +1399,17 @@ func (s *Service) wrapCreatedSessionPrompt(
 		return s.wrapCoordinatorStandingInstructions(ctx, prompt, dbTask)
 	default:
 		return sysprompt.InjectKandevContextWithOptions(taskID, sessionID, prompt, sysprompt.KandevContextOptions{
-			BuiltinPackages:                preparedBuiltinPackages(ctx, taskID, sessionID),
-			RequiresCompletionSignal:       s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
-			IncludeCoordinatorTaskControls: !configMode,
-			IncludeTaskTitleTool:           !configMode && titleOwner,
-			IncludeCanvasGuidance:          includeCanvasGuidance,
-			IncludeWorktreeAdoption:        s.worktreeAdoptionGuidance(ctx, taskID, sessionID),
-			Autopilot:                      dbTask.Autopilot,
-			IncludeUserQuestionTool:        !dbTask.Autopilot && !session.IsPassthrough,
-			IncludeParentQuestionTool:      dbTask.Autopilot && dbTask.ParentID != "",
-			IncludePostMessageTool:         s.postMessageGuidance(ctx, taskID, sessionID),
+			BuiltinPackages:                  preparedBuiltinPackages(ctx, taskID, sessionID),
+			RequiresCompletionSignal:         s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
+			IncludeCoordinatorTaskControls:   !configMode,
+			IncludeTaskTitleTool:             !configMode && titleOwner,
+			IncludeCanvasGuidance:            includeCanvasGuidance,
+			IncludeTaskChangeRequestGuidance: !configMode,
+			IncludeWorktreeAdoption:          s.worktreeAdoptionGuidance(ctx, taskID, sessionID),
+			Autopilot:                        dbTask.Autopilot,
+			IncludeUserQuestionTool:          !dbTask.Autopilot && !session.IsPassthrough,
+			IncludeParentQuestionTool:        dbTask.Autopilot && dbTask.ParentID != "",
+			IncludePostMessageTool:           s.postMessageGuidance(ctx, taskID, sessionID),
 		}, referenceContext, promptReferenceContext, pullRequestTargetContext)
 	}
 }
@@ -2513,16 +2514,17 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 		)
 	}
 	return sysprompt.InjectKandevContextWithOptions(p.taskID, p.sessionID, prompt, sysprompt.KandevContextOptions{
-		BuiltinPackages:                preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
-		RequiresCompletionSignal:       s.StepRequiresCompletionSignal(ctx, p.taskID),
-		IncludeCoordinatorTaskControls: !p.configMode,
-		IncludeTaskTitleTool:           p.includeTaskTitleTool,
-		IncludeCanvasGuidance:          p.includeCanvasGuidance,
-		IncludeWorktreeAdoption:        p.includeWorktreeAdoption,
-		Autopilot:                      p.autopilot,
-		IncludeUserQuestionTool:        !p.autopilot && !p.isPassthrough,
-		IncludeParentQuestionTool:      p.autopilot && p.includeParentQuestionTool,
-		IncludePostMessageTool:         s.postMessageGuidance(ctx, p.taskID, p.sessionID),
+		BuiltinPackages:                  preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+		RequiresCompletionSignal:         s.StepRequiresCompletionSignal(ctx, p.taskID),
+		IncludeCoordinatorTaskControls:   !p.configMode,
+		IncludeTaskTitleTool:             p.includeTaskTitleTool,
+		IncludeCanvasGuidance:            p.includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !p.configMode,
+		IncludeWorktreeAdoption:          p.includeWorktreeAdoption,
+		Autopilot:                        p.autopilot,
+		IncludeUserQuestionTool:          !p.autopilot && !p.isPassthrough,
+		IncludeParentQuestionTool:        p.autopilot && p.includeParentQuestionTool,
+		IncludePostMessageTool:           s.postMessageGuidance(ctx, p.taskID, p.sessionID),
 	}, p.referenceContext, spawnContext, pullRequestTargetContext)
 }
 

@@ -556,7 +556,11 @@ func (s *Service) ListTaskPRsByTaskIDs(ctx context.Context, taskIDs []string) (m
 	if s.store == nil {
 		return map[string][]*TaskPR{}, nil
 	}
-	return s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	result, err := s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	return s.filterAuthorizedTaskPRs(ctx, result), nil
 }
 
 // ListTaskPRAutomationOptionsByTaskIDs forwards bounded per-PR automation
