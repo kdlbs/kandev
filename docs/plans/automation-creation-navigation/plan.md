@@ -83,6 +83,10 @@ Implemented and verified on 2026-12-15:
 
 Rendered geometry matches the preview intent: desktop shows `New Automation`, phones show the localized short label in a centered 28 px primary span inside a 44 px link.
 
+Review follow-up passed after adding causal E2E waits, 320 px hit-testing,
+767/768 px label breakpoint checks, matching French/Korean/Portuguese short
+labels, and fresh-checkout E2E prerequisites in the work order.
+
 ## Risks
 
 Long translations and stale workspace selection. Verify narrow widths and switch

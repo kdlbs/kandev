@@ -51,19 +51,28 @@ test("phone overview keeps compact creation and refresh targets separate", async
     workflowId: seedData.workflowId,
     workflowStepId: seedData.startStepId,
   });
-  await testPage.goto("/automations");
-  await expect(testPage.getByTestId(`agenda-row-${automation.id}`)).toBeVisible({
-    timeout: 15_000,
+  const ws = watchWs(testPage);
+  const loaded = ws.waitForResponse("automation.list", {
+    where: (rows) => Array.isArray(rows) && rows.some((row) => row.id === automation.id),
   });
+  await testPage.goto("/automations");
+  await loaded;
+  await expect(testPage.getByTestId(`agenda-row-${automation.id}`)).toBeVisible();
   const create = testPage.getByRole("link", { name: "New Automation", exact: true });
   const refresh = testPage.getByTestId("runs-refresh");
+  const shortLabel = create.getByText("New", { exact: true });
+  const fullLabel = create.getByText("New Automation", { exact: true });
   await expect(create).toBeVisible();
   await expect(refresh).toBeVisible();
 
-  for (const width of [320, 393]) {
+  for (const width of [320, 393, 767]) {
     await testPage.setViewportSize({ width, height: 851 });
-    await expect(create.getByText("New", { exact: true })).toBeVisible();
-    await expect(create.getByText("New Automation", { exact: true })).toBeHidden();
+    await expect(shortLabel).toBeVisible();
+    await expect(fullLabel).toBeHidden();
+    expect(await shortLabel.evaluate((element) => getComputedStyle(element).display)).not.toBe(
+      "none",
+    );
+    expect(await fullLabel.evaluate((element) => getComputedStyle(element).display)).toBe("none");
     const painted = testPage.getByTestId("runs-new-automation-label");
     const paintedBox = await painted.boundingBox();
     expect(paintedBox).not.toBeNull();
@@ -79,13 +88,35 @@ test("phone overview keeps compact creation and refresh targets separate", async
     );
   }
 
-  await testPage.setViewportSize({ width: 393, height: 851 });
+  await testPage.setViewportSize({ width: 768, height: 851 });
+  await expect(fullLabel).toBeVisible();
+  await expect(shortLabel).toBeHidden();
+  expect(await fullLabel.evaluate((element) => getComputedStyle(element).display)).not.toBe("none");
+  expect(await shortLabel.evaluate((element) => getComputedStyle(element).display)).toBe("none");
+
+  await testPage.setViewportSize({ width: 320, height: 851 });
+  const createBox = (await create.boundingBox())!;
+  const center = {
+    x: createBox.x + createBox.width / 2,
+    y: createBox.y + createBox.height / 2,
+  };
+  expect(
+    await testPage.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      const link = document.querySelector('[data-testid="runs-new-automation"]');
+      return Boolean(hit && link?.contains(hit));
+    }, center),
+  ).toBe(true);
   await create.tap();
-  await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+  await expect(testPage.getByTestId("automation-editor")).toBeVisible();
   await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
 
+  const settingsLoaded = ws.waitForResponse("automation.list", {
+    where: (rows) => Array.isArray(rows) && rows.some((row) => row.id === automation.id),
+  });
   await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/automations`);
-  await expect(testPage.getByTestId("automations-list-page")).toBeVisible({ timeout: 15_000 });
+  await settingsLoaded;
+  await expect(testPage.getByTestId("automations-list-page")).toBeVisible();
   for (const id of [
     "export-automations-button",
     "import-managed-automation-button",

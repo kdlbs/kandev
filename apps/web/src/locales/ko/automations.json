@@ -14,7 +14,7 @@
   "automationCreated": "자동화를 만들었습니다",
   "automations": "자동화",
   "availablePlaceholders": "사용 가능한 자리 표시자",
-  "new": "새로",
+  "new": "새",
   "showPlaceholders": "자리표시자 보기",
   "baseBranchesLabel": "기본 브랜치 (쉼표로 구분)",
   "boardMoveNoticeBody": "여기의 자동화는 실행 시 칸반에 카드를 만들곤 했습니다. 지금도 실행되지만, 보고서는 자동화와 함께 있습니다. 하나를 열어 무엇을 찾았는지 확인하세요. 이미 보드에 있는 카드는 영향을 받지 않습니다.",

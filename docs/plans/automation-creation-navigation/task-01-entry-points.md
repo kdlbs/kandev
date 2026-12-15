@@ -49,7 +49,17 @@ No shared button, routing infrastructure or server changes.
 
 ## Verification
 
-Run from apps/web.
+From a fresh checkout, install workspace dependencies and build the E2E
+prerequisites described in `apps/web/e2e/README.md`:
+
+```sh
+pnpm --dir apps install --frozen-lockfile
+make -C apps/backend build
+pnpm --dir apps/web run build:e2e
+make -C apps/backend e2e-plugin-ui e2e-plugin-package
+```
+
+Then run from apps/web.
 
 ```sh
 pnpm test components/app-sidebar/sections/automations-section.test.tsx components/runs/runs-list-page.test.tsx
@@ -111,5 +121,13 @@ Verification evidence:
 - Typecheck, oxlint, i18n check, spec validation, and `git diff --check` passed.
 - Chromium managed run: `tests/automations-sidebar.spec.ts` (7 passed) and `tests/plugins/managed-automation.spec.ts` (1 passed).
 - Mobile-chrome managed run: `tests/layout/mobile-navigation-hierarchy.spec.ts` (7 passed), including 320 px and 393 px layouts.
+
+Review remediation:
+
+- Added causal `automation.list` waits and removed custom visibility budgets in the new sidebar and overview E2E cases.
+- Extended the phone E2E to verify computed label display at 767 px and 768 px, hit-testing and creation navigation at 320 px, and awaited settings list data before sizing checks.
+- Aligned French (`Nouvelle`), Korean (`새`), and European Portuguese (`Nova`) short labels with their full accessible names.
+- Added fresh-checkout install and E2E prerequisite commands to this work order.
+- Re-ran typecheck, oxlint, i18n check, docs validation, Chromium `automations-sidebar` (7 passed), and mobile-chrome `mobile-navigation-hierarchy` (7 passed).
 
 Limitations: none known. No backend or persistence changes were required.

@@ -113,32 +113,37 @@ test.describe("Automations section in the app sidebar", () => {
   }) => {
     const [automation] = await seedAutomations(apiClient, seedData, ["Nightly drift"]);
     const newHref = `/settings/workspaces/${seedData.workspaceId}/automations/new`;
+    const ws = watchWs(testPage);
+    const definitionsLoaded = ws.waitForResponse("automation.list", {
+      where: (rows) => Array.isArray(rows) && rows.some((row) => row.id === automation.id),
+    });
 
     await testPage.goto("/");
+    await definitionsLoaded;
     const header = automationsHeader(testPage);
-    await expect(header).toBeVisible({ timeout: 15_000 });
+    await expect(header).toBeVisible();
     await header.click();
     const sidebarCreate = testPage
       .locator("#sidebar-section-automations")
       .getByRole("link", { name: "New Automation", exact: true });
-    await expect(sidebarCreate).toBeVisible({ timeout: 15_000 });
+    await expect(sidebarCreate).toBeVisible();
     await expect(sidebarCreate).toHaveAttribute("href", newHref);
     const row = testPage.getByTestId(`sidebar-automation-${automation.id}`);
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("href", `/automations/${automation.id}`);
     await sidebarCreate.click();
-    await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+    await expect(testPage.getByTestId("automation-editor")).toBeVisible();
     await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
 
     await testPage.goto("/automations");
     const overviewCreate = testPage.getByTestId("runs-new-automation");
-    await expect(overviewCreate).toBeVisible({ timeout: 15_000 });
+    await expect(overviewCreate).toBeVisible();
     await expect(overviewCreate).toHaveAttribute("aria-label", "New Automation");
     await expect(overviewCreate).toHaveAttribute("href", newHref);
     await expect(overviewCreate.getByText("New Automation", { exact: true })).toBeVisible();
     await expect(overviewCreate.getByText("New", { exact: true })).toBeHidden();
     await overviewCreate.click();
-    await expect(testPage.getByTestId("automation-editor")).toBeVisible({ timeout: 15_000 });
+    await expect(testPage.getByTestId("automation-editor")).toBeVisible();
     await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
   });
 
