@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import {
+  CHAINED_LABEL_MERMAID_MESSAGE,
+  expectChainedMermaidDiagram,
   expectMermaidMessageUnchanged,
   expectMermaidRecovery,
   expectMermaidDiagramFitsViewport,
@@ -51,6 +53,26 @@ test.describe("Mobile Mermaid diagram fit", () => {
     } finally {
       await cdp.detach();
     }
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-001.2, AC-UI-MERMAID-RENDERING-001.5
+  test("preserves chained edge labels in mobile chat", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+
+    const seeded = await seedTaskWithWideMermaidMessage(
+      testPage,
+      apiClient,
+      seedData,
+      "Mermaid Chained Labels Mobile",
+      CHAINED_LABEL_MERMAID_MESSAGE,
+    );
+
+    await expectChainedMermaidDiagram(seeded.session.activeChat().locator(".mermaid-block").last());
+    await expectMermaidMessageUnchanged(apiClient, seeded.sessionId, CHAINED_LABEL_MERMAID_MESSAGE);
   });
 
   // @covers AC-UI-MERMAID-RENDERING-002.4, AC-UI-MERMAID-RENDERING-002.5

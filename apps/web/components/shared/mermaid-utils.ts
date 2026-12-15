@@ -132,6 +132,7 @@ function escapeSequenceMessageSemicolons(code: string): string {
 
 /**
  * Index ranges of every top-level `"..."` span (start = opening `"`, end = closing `"`).
+ * Mermaid treats backslashes literally, so every quote delimits a span.
  * Scan stops at newline so an unterminated `"` on one line cannot pair with a
  * `"` on a later line and silently suppress sanitization of unrelated content.
  */
@@ -139,10 +140,10 @@ function findQuotedRanges(s: string): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   let i = 0;
   while (i < s.length) {
-    if (s[i] === '"' && s[i - 1] !== "\\") {
+    if (s[i] === '"') {
       const start = i;
       i++;
-      while (i < s.length && s[i] !== "\n" && !(s[i] === '"' && s[i - 1] !== "\\")) i++;
+      while (i < s.length && s[i] !== "\n" && s[i] !== '"') i++;
       if (i < s.length && s[i] === '"') out.push([start, i]);
     }
     i++;
@@ -180,8 +181,8 @@ export function sanitizeMermaidCode(code: string): string {
 
   // Quote edge labels: |text|
   quoted = findQuotedRanges(result);
-  result = result.replace(/\|([^|\n"]+?)\|/g, (match, text, offset) => {
-    if (inAnyRange(offset, quoted)) return match;
+  result = result.replace(/\|(?:"[^"\n]*"|([^|\n"]+?))\|/g, (match, text, offset) => {
+    if (!text || inAnyRange(offset, quoted)) return match;
     if (SPECIAL_CHARS_RE.test(text)) {
       return `|"${text}"|`;
     }

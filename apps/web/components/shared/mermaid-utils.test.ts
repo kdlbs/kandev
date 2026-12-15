@@ -322,6 +322,54 @@ describe("sanitizeMermaidCode labels", () => {
 
     expect(sanitizeMermaidCode(input)).toBe(input);
   });
+
+  // @covers AC-UI-MERMAID-RENDERING-001.5
+  it("preserves chained edge labels after a quoted label", async () => {
+    for (const secondLabel of ['"runs"', "runs"]) {
+      const input = `flowchart LR\n  A -->|"calls"| B -->|${secondLabel}| C`;
+
+      await expect(validateMermaidSource(input)).resolves.toBe(true);
+      const output = sanitizeMermaidCode(input);
+      expect(output).toBe(input);
+      await expect(validateMermaidSource(output)).resolves.toBe(true);
+    }
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-001.5
+  it("preserves quoted edge labels with pipes and quotes a later slash label", async () => {
+    const input = 'flowchart LR\n  A -->|"calls|more"| B -->|a/b| C';
+    const expected = 'flowchart LR\n  A -->|"calls|more"| B -->|"a/b"| C';
+
+    const output = sanitizeMermaidCode(input);
+    expect(output).toBe(expected);
+    await expect(validateMermaidSource(output)).resolves.toBe(true);
+    expect(sanitizeMermaidCode(output)).toBe(expected);
+  });
+});
+
+describe("sanitizeMermaidCode edge label backslashes", () => {
+  // @covers AC-UI-MERMAID-RENDERING-001.5
+  it("preserves a quoted edge label ending in a literal backslash", async () => {
+    const input = 'flowchart LR\n  A -->|"C:\\"| B -->|runs| C';
+
+    await expect(validateMermaidSource(input)).resolves.toBe(true);
+    const output = sanitizeMermaidCode(input);
+    expect(output).toBe(input);
+    await expect(validateMermaidSource(output)).resolves.toBe(true);
+    expect(sanitizeMermaidCode(output)).toBe(input);
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-001.5
+  it("quotes a later slash label after a quoted label with a literal trailing backslash", async () => {
+    const input = 'flowchart LR\n  A -->|"calls"| B -->|"C:\\"| C -->|a/b| D -->|"done"| E';
+    const expected = 'flowchart LR\n  A -->|"calls"| B -->|"C:\\"| C -->|"a/b"| D -->|"done"| E';
+
+    await expect(validateMermaidSource(input)).resolves.toBe(true);
+    const output = sanitizeMermaidCode(input);
+    expect(output).toBe(expected);
+    await expect(validateMermaidSource(output)).resolves.toBe(true);
+    expect(sanitizeMermaidCode(output)).toBe(expected);
+  });
 });
 
 describe("reportMermaidRenderFailure", () => {
