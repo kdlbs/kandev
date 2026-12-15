@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { expectTouchControl } from "../../helpers/control-sizing";
+import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
 import { MobileGitHubPage } from "../../pages/mobile-github-page";
 import { closeQuickTerminalTab } from "../terminal/terminal-test-helpers";
 import { watchWs } from "../../helpers/causal-waits";
@@ -38,6 +38,92 @@ test("Open automations is a child destination that dismisses the phone menu", as
   await all.tap();
   await expect(menu).toBeHidden();
   await expect(testPage).toHaveURL(/\/automations$/);
+});
+
+test("phone overview keeps compact creation and refresh targets separate", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const automation = await apiClient.seedAutomation({
+    workspaceId: seedData.workspaceId,
+    name: "Daily accessibility check",
+    workflowId: seedData.workflowId,
+    workflowStepId: seedData.startStepId,
+  });
+  const ws = watchWs(testPage);
+  const loaded = ws.waitForResponse("automation.list", {
+    where: (rows) => Array.isArray(rows) && rows.some((row) => row.id === automation.id),
+  });
+  await testPage.goto("/automations");
+  await loaded;
+  await expect(testPage.getByTestId(`agenda-row-${automation.id}`)).toBeVisible();
+  const create = testPage.getByRole("link", { name: "New Automation", exact: true });
+  const refresh = testPage.getByTestId("runs-refresh");
+  const shortLabel = create.getByText("New", { exact: true });
+  const fullLabel = create.getByText("New Automation", { exact: true });
+  await expect(create).toBeVisible();
+  await expect(refresh).toBeVisible();
+
+  for (const width of [320, 393, 767]) {
+    await testPage.setViewportSize({ width, height: 851 });
+    await expect(shortLabel).toBeVisible();
+    await expect(fullLabel).toBeHidden();
+    expect(await shortLabel.evaluate((element) => getComputedStyle(element).display)).not.toBe(
+      "none",
+    );
+    expect(await fullLabel.evaluate((element) => getComputedStyle(element).display)).toBe("none");
+    const painted = testPage.getByTestId("runs-new-automation-label");
+    const paintedBox = await painted.boundingBox();
+    expect(paintedBox).not.toBeNull();
+    expect(Math.abs(paintedBox!.height - 28)).toBeLessThanOrEqual(1);
+    await expectTouchSquareControl(create);
+    await expectTouchSquareControl(refresh);
+    const createBox = (await create.boundingBox())!;
+    const refreshBox = (await refresh.boundingBox())!;
+    expect(createBox.x).toBeGreaterThanOrEqual(refreshBox.x + refreshBox.width);
+    expect(createBox.x + createBox.width).toBeLessThanOrEqual(width);
+    expect(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+
+  await testPage.setViewportSize({ width: 768, height: 851 });
+  await expect(fullLabel).toBeVisible();
+  await expect(shortLabel).toBeHidden();
+  expect(await fullLabel.evaluate((element) => getComputedStyle(element).display)).not.toBe("none");
+  expect(await shortLabel.evaluate((element) => getComputedStyle(element).display)).toBe("none");
+
+  await testPage.setViewportSize({ width: 320, height: 851 });
+  const createBox = (await create.boundingBox())!;
+  const center = {
+    x: createBox.x + createBox.width / 2,
+    y: createBox.y + createBox.height / 2,
+  };
+  expect(
+    await testPage.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      const link = document.querySelector('[data-testid="runs-new-automation"]');
+      return Boolean(hit && link?.contains(hit));
+    }, center),
+  ).toBe(true);
+  await create.tap();
+  await expect(testPage.getByTestId("automation-editor")).toBeVisible();
+  await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
+
+  const settingsLoaded = ws.waitForResponse("automation.list", {
+    where: (rows) => Array.isArray(rows) && rows.some((row) => row.id === automation.id),
+  });
+  await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/automations`);
+  await settingsLoaded;
+  await expect(testPage.getByTestId("automations-list-page")).toBeVisible();
+  for (const id of [
+    "export-automations-button",
+    "import-managed-automation-button",
+    "new-automation-button",
+  ]) {
+    await expectTouchControl(testPage.getByTestId(id));
+  }
 });
 
 // @covers AC-UI-NAV-HIERARCHY-003.1 AC-UI-NAV-HIERARCHY-003.2 AC-UI-NAV-HIERARCHY-003.3 AC-UI-NAV-HIERARCHY-003.4 AC-UI-NAV-HIERARCHY-003.5 AC-UI-NAV-HIERARCHY-003.6

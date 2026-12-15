@@ -162,12 +162,7 @@ export function ManagedAutomationImportDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          data-testid="import-managed-automation-button"
-          className="min-h-11"
-        >
+        <Button type="button" variant="outline" data-testid="import-managed-automation-button">
           <IconUpload className="mr-2 size-4" aria-hidden />
           {t("automations:importAutomations")}
         </Button>
