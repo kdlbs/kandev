@@ -1599,7 +1599,7 @@
     "components/task/mobile/mobile-terminal-keybar.test.tsx",
     "components/task/mobile/mobile-terminal-row.test.tsx",
     "components/task/mobile/plugin-panel-picker.test.tsx",
-    "components/task/mobile/session-mobile-bottom-nav.test.tsx",
+    "components/task/mobile/mobile-task-view-switcher.test.tsx",
     "components/task/mobile/session-mobile-layout.test.tsx",
     "components/task/mobile/session-mobile-top-bar-repository.test.tsx",
     "components/task/mobile/session-mobile-top-bar.test.tsx",

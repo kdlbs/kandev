@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so this runs under the mobile-chrome project.
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -51,7 +52,7 @@ async function seedMobileTaskWithPlan(testPage: Page, apiClient: ApiClient, seed
 
 async function openMobilePlanPanel(testPage: Page, session: SessionPage) {
   await session.togglePlanMode();
-  await testPage.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Plan");
   await expect(session.planPanel).toBeVisible({ timeout: 10_000 });
 }
 

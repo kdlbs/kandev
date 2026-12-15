@@ -5,9 +5,11 @@ import { useMemo, useSyncExternalStore } from "react";
 import { LOCATION_CHANGE_EVENT } from "./navigation-event";
 import { pushNavigationState, replaceNavigationState } from "./navigation-guard";
 import { generateUUID } from "@/lib/uuid";
+import type { CommittedTaskViewActivation, TaskViewActivation } from "./task-view-activation";
 
 type NavigateOptions = {
   scroll?: boolean;
+  taskViewActivation?: TaskViewActivation;
   taskSessionActivation?: { taskId: string; sessionId: string };
   /**
    * Runs only once the navigation has actually committed. The unsaved-changes
@@ -66,6 +68,23 @@ export function useTaskSessionActivation(taskId: string, sessionId?: string): st
   );
 }
 
+/** The explicit view is scoped to the task and history entry that received it. */
+export function useTaskViewActivation(
+  taskId: string | null,
+  workspaceId: string | null,
+): CommittedTaskViewActivation | null {
+  return useSyncExternalStore(
+    subscribeLocation,
+    () => {
+      const activation = window.history.state?.taskViewActivation;
+      return activation?.taskId === taskId && activation?.workspaceId === workspaceId
+        ? (activation as CommittedTaskViewActivation)
+        : null;
+    },
+    () => null,
+  );
+}
+
 export function useParams(): Record<string, string> {
   const { pathname } = parseLocationKey(useLocationKey());
   return useMemo(() => paramsForPath(pathname), [pathname]);
@@ -78,9 +97,24 @@ function nextActivation(mode: "push" | "replace", options?: NavigateOptions) {
   return mode === "replace" ? window.history.state?.taskSessionActivation : undefined;
 }
 
+function nextTaskViewActivation(mode: "push" | "replace", href: string, options?: NavigateOptions) {
+  if (options?.taskViewActivation) return { ...options.taskViewActivation, id: generateUUID() };
+  if (
+    mode === "replace" &&
+    new URL(href, window.location.href).pathname === window.location.pathname
+  ) {
+    return window.history.state?.taskViewActivation;
+  }
+  return undefined;
+}
+
 function navigate(mode: "push" | "replace", href: string, options?: NavigateOptions): void {
   const activation = nextActivation(mode, options);
-  const state = activation ? { taskSessionActivation: activation } : {};
+  const viewActivation = nextTaskViewActivation(mode, href, options);
+  const state = {
+    ...(activation && { taskSessionActivation: activation }),
+    ...(viewActivation && { taskViewActivation: viewActivation }),
+  };
   if (mode === "push") {
     pushNavigationState(state, "", href, () => finishNavigation(options));
   } else {

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import {
   IconArrowLeft,
@@ -37,6 +37,7 @@ import type { TaskTopbarRepository } from "../task-page-content-helpers";
 import { useMobileTopBarOverflow } from "./use-mobile-top-bar-overflow";
 
 type SessionMobileTopBarProps = {
+  views?: ReactNode;
   taskId?: string | null;
   workspaceId?: string | null;
   taskTitle?: string;
@@ -306,7 +307,7 @@ type MobileTopBarActionsProps = {
 
 /**
  * The MR control and port-forward shortcut; both leave the header while
- * compact. Port forwarding keeps its Panels entry.
+ * compact. Port forwarding remains available in Views.
  */
 function MobileOptionalHeaderActions({
   compact,
@@ -510,6 +511,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
           taskPickerOpen={props.taskPickerOpen}
         />
       </div>
+      {props.views}
       <MobileTopBarActions
         taskId={props.taskId}
         workspaceId={props.workspaceId}

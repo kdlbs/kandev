@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -43,10 +44,7 @@ test.describe("HTML diff preview on mobile", () => {
       entryContent: nativeHtmlDocument("Mobile diff preview"),
     });
 
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
     const row = testPage.getByTestId(`file-row-${filePath.replace(/[/\\]/g, "-")}`);
     await expect(row).toBeVisible({ timeout: 20_000 });
@@ -121,10 +119,7 @@ test.describe("HTML diff preview on mobile", () => {
       entryContent: nativeHtmlDocument("Mobile review dialog preview"),
     });
 
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changesPanel = testPage.getByTestId("mobile-changes-panel");
     await expect(changesPanel).toBeVisible();
     await expect(testPage.getByTestId(`file-row-${filePath.replace(/[/\\]/g, "-")}`)).toBeVisible({

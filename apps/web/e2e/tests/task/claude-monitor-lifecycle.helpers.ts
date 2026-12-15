@@ -120,7 +120,7 @@ function agentSessionAddPanelButton(page: Page, sessionID: string) {
 
 async function openHistory(page: Page, sessionID: string): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByTestId("mobile-session-nav-panels").tap();
+    await page.getByTestId("mobile-task-views-trigger").tap();
     await page.getByTestId("mobile-background-work-open").tap();
     await expect(page.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {
@@ -302,7 +302,7 @@ export async function expectClaudeMonitorLifecycle(
 
   await page.reload();
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await expect(page.getByTestId("mobile-session-nav-panels")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("mobile-task-views-trigger")).toBeVisible({ timeout: 30_000 });
   } else {
     const addPanelButton = agentSessionAddPanelButton(page, sessionId);
     await expect(addPanelButton).toHaveCount(1, { timeout: 30_000 });

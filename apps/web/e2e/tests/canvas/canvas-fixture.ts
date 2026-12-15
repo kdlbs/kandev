@@ -584,7 +584,7 @@ export async function seedTaskCanvas(
   page: Page,
   apiClient: ApiClient,
   seedData: SeedData,
-  useMobileSubmit = false,
+  submit: "api" | boolean = false,
   sourceOptions?: CanvasSourceOptions,
 ): Promise<SeededCanvas> {
   const title = "E2E Plugin Canvas";
@@ -610,6 +610,7 @@ export async function seedTaskCanvas(
     throw new CanvasFixtureUnavailable("Canvas fixture skipped: task session was not created.");
   }
 
+  const returnUrl = page.url();
   await page.goto(`/t/${encodeURIComponent(task.id)}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -626,13 +627,15 @@ export async function seedTaskCanvas(
     45_000,
   );
 
+  if (submit === "api") await page.goto(returnUrl);
+
   const publishedCanvas = await publishTaskCanvas({
     apiClient,
     taskId: task.id,
     taskSessionId: task.session_id,
     session,
     canvas,
-    useMobileSubmit,
+    useMobileSubmit: submit,
     sourceOptions,
   });
 
@@ -683,7 +686,7 @@ type PublishTaskCanvasOptions = {
   taskSessionId: string;
   session: SessionPage;
   canvas: CanvasRecord;
-  useMobileSubmit?: boolean;
+  useMobileSubmit?: "api" | boolean;
   sourceOptions?: CanvasSourceOptions;
 };
 
@@ -693,7 +696,7 @@ export async function publishTaskCanvas({
   taskSessionId,
   session,
   canvas,
-  useMobileSubmit = false,
+  useMobileSubmit: submit = false,
   sourceOptions,
 }: PublishTaskCanvasOptions): Promise<CanvasRecord> {
   const workspacePath = await waitForSessionWorkspace(apiClient, taskId, taskSessionId);
@@ -704,7 +707,9 @@ export async function publishTaskCanvas({
       canvas_id: canvas.id,
       source_path: sourcePath,
     })})`;
-    if (useMobileSubmit) {
+    if (submit === "api") {
+      await apiClient.addUserMessage(taskId, taskSessionId, publishScript);
+    } else if (submit) {
       await session.sendMessageViaButton(publishScript);
     } else {
       await session.sendMessage(publishScript);

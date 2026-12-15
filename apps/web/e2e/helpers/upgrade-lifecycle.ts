@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import { expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -185,7 +186,7 @@ export async function browserUpgradeFollowup(
   );
   expect((await backend.api.getTaskPlan(task.id))?.content).toBe("Preserved waiting plan");
   if (backend.info.project.name === "upgrade-mobile") {
-    await page.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+    await switchMobileTaskView(page, "Plan");
   } else {
     await session.activeChat().getByTestId("plan-mode-toggle-button").click();
   }

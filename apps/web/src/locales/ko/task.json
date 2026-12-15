@@ -1,4 +1,6 @@
 {
+  "views": "보기",
+  "planUpdated": "계획이 업데이트됨",
   "kandevProposeTask": "Kandev: 작업 제안",
   "postMessageTool": "Kandev: 게시한 메시지",
   "repositorySetsSaveDuplicateRows_one": "{{count}}개의 추가 행이 포함되지 않습니다. 각 리포지토리의 첫 행만 기본 선택과 함께 저장됩니다.",
