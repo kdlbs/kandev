@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Chat messages now show inline GitHub PR chips with live status colors, keyboard and touch details, and stable layout while metadata loads."
+}

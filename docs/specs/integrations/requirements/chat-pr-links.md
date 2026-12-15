@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: integrations
 created: 2026-12-14
 owners:
@@ -23,8 +23,11 @@ task association for work the agent undertook.
 
 #### Acceptance criteria
 
-- **AC-INTEGRATIONS-CHAT-PR-001.1:** Live and historical user and assistant messages shall show one compact card per distinct GitHub PR URL identity in message order, including bare URLs and named Markdown links. Code, tool output, unrelated hosts, and ambiguous bare numbers shall produce no cards. Rendering shall preserve prose and never change task associations.
-- **AC-INTEGRATIONS-CHAT-PR-001.2:** Each card shall open the PR by keyboard or touch, identify owner, repository and number, and show title, state and checks when available to the viewer. Missing data shall leave a usable link without invented status. Long names shall wrap on phones.
+- **AC-INTEGRATIONS-CHAT-PR-001.1:** Live and replayed user and assistant prose shall show a compact inline PR icon and number at each recognized GitHub PR link, including bare URLs, named and reference links. Preserve meaningful custom labels and original destinations. No trailing cards shall appear. Exclude raw views, code, hidden content, tools, unrelated hosts and ambiguous bare numbers. Rendering shall never change task associations.
+- **AC-INTEGRATIONS-CHAT-PR-001.2:** Hover or keyboard focus shall reveal owner, repository, number and available title, state and checks. Click or Enter shall open the original link. On touch, tapping the chip shall reveal the same details with an explicit link to GitHub. Details shall wrap within the viewport, dismiss without navigating and leave the reader at the same message. While a lookup is pending, details shall show the PR identity and a loading label when no title is available. Failed lookups shall clear that label and leave a usable link.
+- **AC-INTEGRATIONS-CHAT-PR-001.3:** On desktop and phone, each linked PR icon shall follow the corresponding Kandev PR status color as data changes. Merged and closed mentions shall show purple and red respectively even with only provider state. The icon shall be gray while status is unknown or unavailable. The number shall stay readable and vertically centered with the icon.
+- **AC-INTEGRATIONS-CHAT-PR-001.4:** Details shall retain localized state and checks text in both themes. When known, running, passed and failed checks shall have distinct yellow, green and red accents independent of the PR outcome. Details shall never infer checks from an open or merged state.
+- **AC-INTEGRATIONS-CHAT-PR-001.5:** Once a link is recognized, loading, failure, late metadata, changing checks and opening or closing details shall not change chip dimensions, rewrap prose, change message height or move the reading position. This shall hold both at the latest message and when reading earlier messages on desktop and phone.
 
 ### REQ-INTEGRATIONS-CHAT-PR-002: Register task work
 
@@ -34,7 +37,7 @@ task association for work the agent undertook.
 
 - **AC-INTEGRATIONS-CHAT-PR-002.1:** An equipped agent shall register each confirmed PR it creates, reviews, fixes or updates for the task, skip background examples, verify the linked set before completion and disclose failures or unavailable tools.
 - **AC-INTEGRATIONS-CHAT-PR-002.2:** Registration shall accept a unique authorized workspace repository, including one outside the task checkout. Replays, concurrent branch discovery and reload shall preserve one entry per repository and number. Unknown, ambiguous, inaccessible or explicitly detached targets shall stay unlinked.
-- **AC-INTEGRATIONS-CHAT-PR-002.3:** New observations shall appear in task reads and the PR menu without attaching repositories, changing comparisons, granting mutations or triggering automation. Existing active links shall retain their settings. Unlink shall remove only the chosen association and preserve chat cards.
+- **AC-INTEGRATIONS-CHAT-PR-002.3:** New observations shall appear in task reads and the PR menu without attaching repositories, changing comparisons, granting mutations or triggering automation. Existing active links shall retain their settings. Unlink shall remove only the chosen association and preserve inline PR mentions.
 
 ## Out of scope
 
@@ -44,3 +47,5 @@ and adding repositories to the workspace.
 ## Implementation Plans
 
 - [Chat PR links](../../../plans/chat-pr-links/plan.md)
+- [Chat PR status colors](../../../plans/chat-pr-status-colors/plan.md)
+- [Inline PR mentions](../../../plans/inline-chat-pr-mentions/plan.md)
