@@ -2,6 +2,7 @@ import { usesSavedSidebarDisclosure } from "@/lib/sidebar/sidebar-disclosure-que
 import type { BuiltinMCPInitialPreferences } from "@/lib/types/builtin-mcp";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
 import { fetchJson, type ApiRequestOptions } from "../client";
+import { normalizeWorkflowMoveSessionOverrides } from "./workflow-move-session-overrides";
 import { getBackendConfig } from "@/lib/config";
 import type {
   WorkflowSnapshot,
@@ -377,6 +378,14 @@ export type WorkflowMoveEntryOptions = {
   reset_context?: boolean;
   instructions?: string;
   skip_step_prompt?: boolean;
+  /** One-off session overrides; accepted only from human move surfaces. */
+  agent_profile_id?: string;
+  model?: string;
+  config_options?: Record<string, string>;
+  session_mode?: string;
+  /** Tri-state: omitted keeps the step default, false suppresses it. */
+  plan_mode?: boolean;
+  auto_start?: boolean;
 };
 
 export type WorkflowChangePayload = {
@@ -477,6 +486,7 @@ export function normalizeWorkflowMoveEntryOptions(
 
   const instructions = options.instructions?.trim();
   if (instructions) normalized.instructions = instructions;
+  Object.assign(normalized, normalizeWorkflowMoveSessionOverrides(options));
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }

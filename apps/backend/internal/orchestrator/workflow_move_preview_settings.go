@@ -20,6 +20,20 @@ func applyPreviewConfigureSession(
 	if input == nil || input.Destination == nil {
 		return
 	}
+	if override := input.Destination.EntryOverride(); override.HasSessionConfig() {
+		if outcome == WorkflowMovePreviewOutcomeUnknown || outcome == WorkflowMovePreviewOutcomeNoSession {
+			return
+		}
+		if (target != nil && target.IsPassthrough) || input.TargetPassthrough {
+			input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("session_configuration_skipped", nil))
+			return
+		}
+		applyPreviewConfigurationTarget(after, afterKnown, afterSource, sessionConfigurationTarget{
+			model: override.Model, configOptions: cleanSessionConfigOptions(override.ConfigOptions),
+		}, wfmodels.ConfigureSessionSet)
+		*afterSource = previewSourceMoveOverride
+		return
+	}
 	action, ok := configureSessionAction(input.Destination)
 	if !ok {
 		return

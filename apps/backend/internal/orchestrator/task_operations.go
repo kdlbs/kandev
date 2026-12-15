@@ -2215,7 +2215,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// startup. The ACP manager applies this durable runtime layer after the
 	// selected profile and before the first prompt, preserving the original
 	// session tab.
-	s.applyWorkflowSessionConfigBeforeLaunchForStep(ctx, taskID, sessionID, workflowSessionConfigStepID)
+	s.applyWorkflowSessionConfigBeforeLaunchForStep(ctx, taskID, sessionID, workflowSessionConfigStepID, opts.EntryOptions)
 	// Surface the newly created session before LaunchPreparedSession performs
 	// potentially slow environment setup (for example, a Docker health check).
 	// The frontend adopts this CREATED session and can render
@@ -2439,6 +2439,7 @@ func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(
 	taskID string,
 	sessionID string,
 	workflowStepID string,
+	entryOptions *workflowmove.EntryOptions,
 ) {
 	if s.workflowStepGetter == nil || workflowStepID == "" {
 		return
@@ -2458,6 +2459,9 @@ func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(
 			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
 		return
 	}
+	// A one-off move override replaces the step's configure_session rule for
+	// this entry; the overlay carries it on a transient step copy.
+	workflowStep = workflowmove.OverlayStep(workflowStep, entryOptions)
 	s.applyWorkflowSessionConfigBeforeLaunch(ctx, taskID, preparedSession, workflowStep)
 }
 
@@ -3150,6 +3154,9 @@ type workflowPromptOptions struct {
 	promptReferencesPrepared bool
 	preserveDirectPrompt     bool
 	moveInstructions         string
+	// planModeOverride replaces the durable step's enable_plan_mode for one
+	// move entry; nil keeps the step default.
+	planModeOverride *bool
 }
 
 func (s *Service) prepareFreshTaskPrompt(
@@ -3167,6 +3174,7 @@ func (s *Service) prepareFreshTaskPrompt(
 		workflowPromptOptions{
 			skipStepPrompt:   entryOptions.SkipStepPrompt,
 			moveInstructions: workflowmove.WrapInstructions(entryOptions.Instructions),
+			planModeOverride: entryOptions.PlanMode,
 		},
 	)
 }
@@ -3262,7 +3270,13 @@ func (s *Service) applyWorkflowAndPlanModeWithPromptContextOptions(
 				zap.Error(err))
 		} else if step != nil {
 			workflowPromptComposed = true
+			// A plan-mode step supplies its own planning prompt. A one-off plan
+			// mode on any other step needs the default planning prefix instead.
 			stepHasPlanMode = step.HasOnEnterAction(wfmodels.OnEnterEnablePlanMode)
+			if options.planModeOverride != nil {
+				planMode = *options.planModeOverride
+				stepHasPlanMode = stepHasPlanMode && planMode
+			}
 			effectivePrompt, promptReferenceContext = s.buildWorkflowPromptWithTrustedContextOptions(
 				ctx, effectivePrompt, step, taskID, sessionID, isPassthrough, options,
 			)

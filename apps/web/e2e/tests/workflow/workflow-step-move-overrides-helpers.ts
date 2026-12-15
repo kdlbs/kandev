@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { dwell } from "../../helpers/causal-waits";
 import { expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -207,4 +208,21 @@ export async function expectMoveInstructionsDelivered(session: SessionPage): Pro
   await expect(toggle).toBeVisible({ timeout: 30_000 });
   await toggle.click();
   await expect(chat.getByText(MOVE_INSTRUCTIONS, { exact: false }).first()).toBeVisible();
+}
+
+/** Touch long-press that opens the mobile move-options Drawer. */
+export async function longPress(page: Page, target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const bounds = await target.boundingBox();
+  if (!bounds) throw new Error("next-step button has no bounding box");
+
+  const cdp = await page.context().newCDPSession(page);
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  await dwell(page, 600, "library-timer", "workflow move long-press threshold settles");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }

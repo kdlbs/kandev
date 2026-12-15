@@ -20,6 +20,7 @@ import { IconAdjustments, IconArrowRight } from "@tabler/icons-react";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import {
   WorkflowMoveOptionsFields,
+  workflowMoveStepSettingsContext,
   useWorkflowMoveOptionsForm,
   workflowMoveOptionsPayload,
 } from "./workflow-move-options";
@@ -448,6 +449,7 @@ function StepMoveControls({
         >
           <WorkflowMoveOptionsFields
             draft={draft}
+            stepSettingsContext={workflowMoveStepSettingsContext(taskId, previewState)}
             onDraftChange={patchDraft}
             isTouchSurface={false}
             instructionsRows={3}

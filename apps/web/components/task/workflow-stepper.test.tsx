@@ -68,6 +68,7 @@ vi.mock("./workflow-move-options", () => ({
   }),
   WorkflowMoveOptionsFields: () => null,
   workflowMoveOptionsPayload: () => undefined,
+  workflowMoveStepSettingsContext: () => undefined,
 }));
 
 vi.mock("@/hooks/use-compact-task-chrome", () => ({

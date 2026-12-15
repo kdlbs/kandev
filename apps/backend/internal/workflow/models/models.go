@@ -268,6 +268,49 @@ type WorkflowStep struct {
 	OrderRevision int64     `json:"order_revision"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// entryOverride is set only on a transient step copy built for one move
+	// entry. It is unexported so it is never persisted, published, exported,
+	// or returned by the API.
+	entryOverride *StepEntryOverride
+}
+
+// EntryOverride returns the one-shot move overrides carried by a transient
+// step copy, or nil for a durable step.
+func (s *WorkflowStep) EntryOverride() *StepEntryOverride {
+	if s == nil {
+		return nil
+	}
+	return s.entryOverride
+}
+
+// SetEntryOverride attaches one-shot move overrides to a transient step copy.
+func (s *WorkflowStep) SetEntryOverride(override *StepEntryOverride) {
+	s.entryOverride = override
+}
+
+// StepEntryOverride carries one-shot move session overrides on a transient
+// step copy. Profile reports that AgentProfileID came from the move rather
+// than from the durable step, so it outranks the task's workflow agent
+// replacement. Model and ConfigOptions are applied to the recipient session
+// before the entry prompt.
+type StepEntryOverride struct {
+	Profile       bool
+	Model         string
+	ConfigOptions map[string]string
+	// NoAutoStart forbids every agent start for this entry, including the
+	// implicit launch that follows a profile switch.
+	NoAutoStart bool
+}
+
+// SuppressesAutoStart reports whether the entry explicitly turned off agent start.
+func (o *StepEntryOverride) SuppressesAutoStart() bool {
+	return o != nil && o.NoAutoStart
+}
+
+// HasSessionConfig reports whether the override carries a model or agent
+// option to apply to the recipient session.
+func (o *StepEntryOverride) HasSessionConfig() bool {
+	return o != nil && (o.Model != "" || len(o.ConfigOptions) > 0)
 }
 
 // HasOnEnterAction checks if the step has a specific on_enter action type.

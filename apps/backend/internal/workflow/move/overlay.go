@@ -16,10 +16,23 @@ const (
 // session, and skip_step_prompt without instructions removes the only turn
 // that could be started for a new session.
 func ShouldAutoStartAgent(step *models.WorkflowStep, opts *EntryOptions) bool {
-	if step == nil || !step.HasOnEnterAction(models.OnEnterAutoStartAgent) {
+	if !EffectiveAutoStart(step, opts) {
 		return false
 	}
 	return opts == nil || !opts.SkipStepPrompt || strings.TrimSpace(opts.Instructions) != ""
+}
+
+// EffectiveAutoStart reports whether the step auto-starts an agent for this
+// entry after an explicit auto_start override, before skip_step_prompt
+// suppression. A nil step never auto-starts.
+func EffectiveAutoStart(step *models.WorkflowStep, opts *EntryOptions) bool {
+	if step == nil {
+		return false
+	}
+	if opts != nil && opts.AutoStart != nil {
+		return *opts.AutoStart
+	}
+	return step.HasOnEnterAction(models.OnEnterAutoStartAgent)
 }
 
 // OverlayStep returns a copy of step with one-shot move-entry options applied.
@@ -42,6 +55,7 @@ func OverlayStep(step *models.WorkflowStep, opts *EntryOptions) *models.Workflow
 		return &copy
 	}
 
+	applySessionOverrides(&copy, opts)
 	wrapped := wrapMoveInstructions(opts.Instructions)
 	switch {
 	case opts.SkipStepPrompt && wrapped != "":
@@ -70,6 +84,58 @@ func OverlayStep(step *models.WorkflowStep, opts *EntryOptions) *models.Workflow
 		})
 	}
 	return &copy
+}
+
+// applySessionOverrides applies the human-only session overrides to a step
+// copy. It runs before the prompt and skip handling so skip_step_prompt
+// without instructions still removes a forced auto_start_agent.
+func applySessionOverrides(copy *models.WorkflowStep, opts *EntryOptions) {
+	if profile := strings.TrimSpace(opts.AgentProfileID); profile != "" {
+		copy.AgentProfileID = profile
+		copy.SessionTarget = nil
+		copy.SetEntryOverride(&models.StepEntryOverride{Profile: true})
+		copy.Events.OnEnter = withoutOnEnterAction(copy.Events.OnEnter, models.OnEnterConfigureSession)
+	}
+	model := strings.TrimSpace(opts.Model)
+	configOptions := cleanConfigOptions(opts.ConfigOptions)
+	if model != "" || len(configOptions) > 0 {
+		override := copy.EntryOverride()
+		if override == nil {
+			override = &models.StepEntryOverride{}
+		}
+		override.Model = model
+		override.ConfigOptions = configOptions
+		copy.SetEntryOverride(override)
+		copy.Events.OnEnter = withoutOnEnterAction(copy.Events.OnEnter, models.OnEnterConfigureSession)
+	}
+	if mode := strings.TrimSpace(opts.SessionMode); mode != "" {
+		copy.Events.OnEnter = append(
+			withoutOnEnterAction(copy.Events.OnEnter, models.OnEnterSetSessionMode),
+			models.OnEnterAction{Type: models.OnEnterSetSessionMode, Config: map[string]interface{}{"mode": mode}},
+		)
+	}
+	setOnEnterAction(copy, models.OnEnterEnablePlanMode, opts.PlanMode)
+	setOnEnterAction(copy, models.OnEnterAutoStartAgent, opts.AutoStart)
+	if opts.AutoStart != nil && !*opts.AutoStart {
+		override := copy.EntryOverride()
+		if override == nil {
+			override = &models.StepEntryOverride{}
+		}
+		override.NoAutoStart = true
+		copy.SetEntryOverride(override)
+	}
+}
+
+// setOnEnterAction adds (true) or removes (false) one on_enter action. A nil
+// override keeps the step default.
+func setOnEnterAction(copy *models.WorkflowStep, kind models.OnEnterActionType, enabled *bool) {
+	switch {
+	case enabled == nil:
+	case *enabled && !copy.HasOnEnterAction(kind):
+		copy.Events.OnEnter = append(copy.Events.OnEnter, models.OnEnterAction{Type: kind})
+	case !*enabled:
+		copy.Events.OnEnter = withoutOnEnterAction(copy.Events.OnEnter, kind)
+	}
 }
 
 // withoutOnEnterAction returns actions with every entry of the given type

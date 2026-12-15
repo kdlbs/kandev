@@ -124,5 +124,5 @@ The existing task move authorization and MCP session authorization remain unchan
 - Persisting move overrides as workflow defaults or user preferences.
 - Bypassing existing target reachability, authorization, WIP, archive, workspace, or active-session checks.
 - A new transition endpoint separate from the existing move APIs.
-- Selecting a different agent profile or model for one entry.
+- Selecting a different agent profile or model for one entry. Human move surfaces now add these through [One-off step setting overrides on advance](../tasks/requirements/workflow-move-step-overrides.md).
 - Arbitrary executor, credential, MCP, permission-mode, or provider configuration overrides.

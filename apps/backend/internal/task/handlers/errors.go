@@ -375,6 +375,7 @@ func moveEntryOptionsWSError(err error) (string, string, bool) {
 	case errors.Is(err, workflowmove.ErrConflictingInstructions),
 		errors.Is(err, workflowmove.ErrEntryOptionsRequireStepChange),
 		errors.Is(err, workflowmove.ErrEntryOptionsUnsupported),
+		errors.Is(err, workflowmove.ErrEntryProfileUnavailable),
 		errors.Is(err, workflowmove.ErrEntryTargetUnavailable):
 		return ws.ErrorCodeValidation, err.Error(), true
 	default:
@@ -438,6 +439,7 @@ func isValidationError(err error) bool {
 	if errors.Is(err, workflowmove.ErrConflictingInstructions) ||
 		errors.Is(err, workflowmove.ErrEntryOptionsRequireStepChange) ||
 		errors.Is(err, workflowmove.ErrEntryOptionsUnsupported) ||
+		errors.Is(err, workflowmove.ErrEntryProfileUnavailable) ||
 		errors.Is(err, workflowmove.ErrEntryTargetUnavailable) {
 		return true
 	}

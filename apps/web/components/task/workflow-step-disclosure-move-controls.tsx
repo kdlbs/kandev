@@ -5,6 +5,7 @@ import { useWorkflowMoveSubmit } from "./use-workflow-move-submit";
 import { StepDisclosureRowActions } from "./workflow-step-disclosure-actions";
 import {
   WorkflowMoveOptionsFields,
+  workflowMoveStepSettingsContext,
   useWorkflowMoveOptionsForm,
   workflowMoveOptionsPayload,
 } from "./workflow-move-options";
@@ -79,6 +80,7 @@ export function StepDisclosureMoveControls({
         >
           <WorkflowMoveOptionsFields
             draft={draft}
+            stepSettingsContext={workflowMoveStepSettingsContext(taskId, previewState)}
             onDraftChange={patchDraft}
             isTouchSurface={isTouchSurface}
             instructionsRows={3}

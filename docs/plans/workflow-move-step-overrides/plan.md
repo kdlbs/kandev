@@ -1,0 +1,160 @@
+---
+status: implemented
+created: 2026-12-14
+requirements:
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
+system_design:
+  - ../../specs/tasks/system-design/workflow-move-step-overrides.md
+decision: ../../decisions/2026-12-14-workflow-move-session-overrides.md
+---
+
+# One-Off Step Setting Overrides on Advance
+
+## Overview
+
+This plan extends the existing move `entry_options` with an agent profile,
+model, agent options, session mode, plan mode, and auto-start. The fields are
+applied through the existing `OverlayStep` copy and the existing
+session-configuration seams. They are accepted from human surfaces only.
+
+Delivery is layered. Each wave leaves a working product:
+
+1. The backend contract and overlay: profile, mode, plan mode, and auto-start.
+   HTTP and WebSocket accept the fields, and MCP rejects them.
+2. The backend model and agent-option application, plus the preview
+   prediction.
+3. The frontend Step settings section in the shared move options form.
+4. Desktop and mobile E2E tests, public docs, and spec promotion.
+
+No schema, migration, endpoint, or event change is needed.
+
+## Work orders
+
+| Wave | Work order | Depends on |
+| --- | --- | --- |
+| 1 | [task-01-entry-options-contract-and-overlay](task-01-entry-options-contract-and-overlay.md) | none |
+| 2 | [task-02-model-config-application-and-preview](task-02-model-config-application-and-preview.md) | 01 |
+| 3 | [task-03-step-settings-form](task-03-step-settings-form.md) | 01, 02 |
+| 4 | [task-04-e2e-docs-and-promotion](task-04-e2e-docs-and-promotion.md) | 03 |
+
+The work orders run in sequence. Work orders 02 and 03 could overlap only
+after 01's contract lands. The frontend needs 02's preview source value, so
+running them in sequence is simpler.
+
+## ASCII UI preview
+
+### UI-01: Stepper target options, desktop, Step settings expanded
+
+Entry point: hover or focus a reachable step in the workflow stepper. The
+existing anchored options surface opens. The **Step settings** section is
+collapsed by default. The drawing below shows it expanded.
+
+```text
++------------------------------------------------------+
+| Move to: Implement                       [Move here] |
+|------------------------------------------------------|
+| [ ] Reset agent context                              |
+| [ ] Skip step prompt                                 |
+| Instructions                                         |
+| +--------------------------------------------------+ |
+| | Use the smaller model; scope is tiny.            | |
+| +--------------------------------------------------+ |
+|                                                      |
+| v Step settings                       2 overridden   |
+|   Agent profile   [ Step default (Codex Sol)   v ]   |
+|   Model           [ gpt-5.6-luna * effort: low v ]   |
+|   Mode            [ Step default               v ]   |
+|   Plan mode       ( Default | On | Off )             |
+|   Start agent     ( Default | On | Off )             |
+|   Model changes stay on the session after this step. |
+|                                                      |
+| Preview: Same session * Model gpt-5.6-luna (override)|
+|          Starts a turn                               |
+|------------------------------------------------------|
+|                         [Cancel]  [Move with options]|
++------------------------------------------------------+
+```
+
+- Required: the section is collapsed by default, controls appear in this
+  order, every control starts at **Step default**, the persistence hint is
+  present, and the preview updates as values change.
+- Illustrative: exact spacing, the badge wording ("2 overridden"), and the
+  hint wording, which comes from localized copy.
+- Model, Mode, and the hint are hidden for passthrough recipients and Office
+  tasks (AC-006.6).
+- Maps to AC-006.1 through AC-006.4.
+
+### UI-02: Phone, touch Drawer
+
+Entry point: tap the step's options affordance. The existing Drawer opens. The
+footer is fixed. The body is the only vertical scroll region.
+
+```text
++------------------------------+
+| Move to: Implement       [x] |
+|------------------------------|
+| [ ] Reset agent context      |
+| [ ] Skip step prompt         |
+| Instructions                 |
+| [__________________________] |
+|                              |
+| v Step settings              |
+| Agent profile                |
+| [ Step default           v ] |
+| Model                        |
+| [ gpt-5.6-luna         v ]   |
+| Mode                         |
+| [ Step default           v ] |
+| Plan mode                    |
+| ( Default | On | Off )       |
+| Start agent                  |
+| ( Default | On | Off )       |
+| Model changes stay on the    |
+| session after this step.     |
+| Preview: Same session ...    |
+|------------------------------|  <- fixed footer, safe-area padded
+| [   Move with options      ] |
++------------------------------+
+```
+
+- Required: one column with a label above each control, 44-pixel targets, no
+  horizontal overflow, and the same draft state and payload as desktop
+  (AC-006.5).
+
+## Risks
+
+- Profile precedence over task replacements touches shared routing
+  (`resolveStepAgentProfileForTask`). The transient `EntryOverride` marker keeps
+  durable fixed profiles behaving as they do today. Work order 01 adds a
+  regression test for the replacement-without-override case.
+- `EntryOptions` stops being comparable once it has a map field. Every
+  `== (EntryOptions{})` comparison must change. Work order 01 runs a grep
+  check.
+- Model capability data for a profile that is not yet running may be
+  incomplete. The selector falls back to the profile's cached capability data.
+  Kandev reports unsupported values at entry as a session-configuration
+  warning instead of blocking the move.
+- The browser E2E for the previous move-overrides plan was environment-gated
+  (agentctl listener `EPERM`). Work order 04 may hit the same gate. It records
+  that rather than marking itself done.
+
+## Exclusions
+
+These are listed under Out of scope in the requirements: agent surfaces,
+prompt text replacement, session target and lifecycle policies, executor and
+permission overrides, revert on exit, and saved preferences.
+
+## Verification
+
+Each work order lists exact commands. After all work orders, run the spec
+checks:
+
+```bash
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+```

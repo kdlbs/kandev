@@ -3,6 +3,7 @@ package move
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func TestNormalizeEntryOptions_TrimsFieldsAndDoesNotMutateInput(t *testing.T) {
 		Instructions:   "reproduce the checkout failure",
 		SkipStepPrompt: true,
 	}
-	if *got != want {
+	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("normalized options = %+v, want %+v", *got, want)
 	}
 	if input.Instructions != "  reproduce the checkout failure  " {

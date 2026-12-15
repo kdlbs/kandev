@@ -119,6 +119,8 @@ function modelSummaryParts(t: Translation, preview: WorkflowMovePreviewResponse)
     });
   } else if (preview.model.after_source === "override") {
     label = t("task:workflowMovePreviewModelRetainedOverride", { model: after.label });
+  } else if (preview.model.after_source === "move_override") {
+    label = t("task:workflowMovePreviewModelMoveOverride", { model: after.label });
   } else {
     label = t("task:workflowMovePreviewModel", { model: after.label });
   }

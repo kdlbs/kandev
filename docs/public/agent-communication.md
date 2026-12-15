@@ -590,6 +590,8 @@ Kandev normalizes the object, omits empty optional strings, and validates the de
 | `instructions` | Adds one instruction block after the normal destination prompt. |
 | `skip_step_prompt` | Suppresses the destination prompt and task-description fallback. With instructions, the agent starts a turn with them. Without instructions, the task moves without starting a turn and remains idle. |
 
+The step overrides in the Kandev UI and the HTTP and WebSocket move APIs (`agent_profile_id`, `model`, `config_options`, `session_mode`, `plan_mode`, and `auto_start`) are for people only. `move_task_kandev` rejects them with a validation error that names each field to remove.
+
 - `disposition: "deferred"` means the source session is `RUNNING` or `STARTING` and a step change waits for the turn to end. Deferred options persist through the turn boundary, WIP promotion, and backend restart.
 - `disposition: "applied"` means a step change committed immediately, or the task was already at the requested workflow and step with no entry options. In that same-step case, Kandev returns the stored task without retrying or changing its position.
 - Every result includes `task`. An optioned step change also returns `move_id` and the accepted `entry_options`.

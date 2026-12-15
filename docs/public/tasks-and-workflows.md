@@ -136,9 +136,21 @@ Normal **Move here** and next-step actions use the destination step's saved defa
 | **Instructions**     | Adds one instruction block after the destination prompt.                                                                       |
 | **Skip step prompt** | Suppresses the destination prompt and task-description fallback. Without instructions, the task moves without starting a turn. |
 
+Expand **Step settings** to override the destination step's own settings for this entry only. Each control starts at the step default, and the step definition never changes.
+
+| Step setting      | Effect                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Agent profile** | Routes the entry to another agent profile, ahead of the step's profile and the task's replacement profile.                   |
+| **Model**         | Sets the model and agent options on the session that receives the entry. Choosing a profile of another agent clears them.    |
+| **Mode**          | Sets the agent mode on an existing session, replacing the step's own mode action.                                            |
+| **Plan mode**     | Turns plan mode on or off for this entry.                                                                                    |
+| **Start agent**   | Starts the agent on a step that normally waits, or keeps a step that normally auto-starts idle.                              |
+
+With **Start agent** off, the step prompt is not sent, but instructions still reach an existing session as their own turn. A model, agent options, or mode chosen here stays on the session after the move, like a choice in the chat model picker. Passthrough profiles hide the model and mode controls. Office tasks do not show Step settings. The move preview labels a model chosen this way as set for this move.
+
 For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
 
-Moves keep the normal reachability, authorization, WIP, archive, workspace, and active-session rules. A move waits for a running agent to finish, and its options survive queueing and backend restarts. Instructions require an active target session or a destination that auto-starts an agent. Pull-request draft and review status use the PR step's automation. For the agent tool contract, see [Automation and MCP](automation-and-mcp.md#task-mcp).
+Moves keep the normal reachability, authorization, WIP, archive, workspace, and active-session rules. A move waits for a running agent to finish, and its options survive queueing and backend restarts. Instructions require an active target session or an entry that starts an agent, from the step or from **Start agent**. Pull-request draft and review status use the PR step's automation. For the agent tool contract, see [Automation and MCP](automation-and-mcp.md#task-mcp).
 
 Moving an all-ended task into a step without agent auto-start does not select a
 new conversation. A conversation search you opened while that move was pending

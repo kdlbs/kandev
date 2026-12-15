@@ -1,0 +1,96 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/kandev/kandev/internal/task/models"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowmove "github.com/kandev/kandev/internal/workflow/move"
+)
+
+// validateMoveEntryOptions checks normalized one-shot entry options before a
+// move changes the task. Entry options need a recipient: a step that does not
+// auto-start for this entry can still receive them through a task session,
+// but a session-less move would otherwise accept and permanently drop them.
+// Session overrides must also name a usable profile and a recipient that can
+// accept model, option, and mode changes.
+func (s *Service) validateMoveEntryOptions(
+	ctx context.Context, task *models.Task, targetStep *wfmodels.WorkflowStep, options *workflowmove.EntryOptions,
+) error {
+	if options == nil || targetStep == nil {
+		return nil
+	}
+	session := s.resolvePrimaryOrActiveSession(ctx, task.ID)
+	if !workflowmove.EffectiveAutoStart(targetStep, options) && session == nil {
+		return workflowmove.ErrEntryTargetUnavailable
+	}
+	if !options.HasSessionOverrides() {
+		return nil
+	}
+	if task.IsFromOffice {
+		return fmt.Errorf("%w: Office tasks take their agent and settings from the assignee",
+			workflowmove.ErrEntryOptionsUnsupported)
+	}
+	recipientPassthrough, err := s.moveRecipientPassthrough(ctx, task, targetStep, options, session)
+	if err != nil {
+		return err
+	}
+	if entryOptionsConfigureSession(options) && recipientPassthrough {
+		return fmt.Errorf("%w: model, config_options, and session_mode need an ACP session",
+			workflowmove.ErrEntryOptionsUnsupported)
+	}
+	return nil
+}
+
+// moveRecipientPassthrough reports whether the session that will receive the
+// entry runs as a CLI passthrough. The recipient profile follows the routing
+// order: the one-off profile override, the task's fixed-step replacement, the
+// step's own profile, then the current session. An unloadable step or
+// replacement profile falls back to the current session because routing, not
+// this check, owns that failure.
+func (s *Service) moveRecipientPassthrough(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+	options *workflowmove.EntryOptions, session *models.TaskSession,
+) (bool, error) {
+	if options.AgentProfileID != "" {
+		return s.moveOverrideProfilePassthrough(ctx, options.AgentProfileID)
+	}
+	if profileID := routedStepProfileID(task, step); profileID != "" {
+		if passthrough, err := s.moveOverrideProfilePassthrough(ctx, profileID); err == nil {
+			return passthrough, nil
+		}
+	}
+	return session != nil && session.IsPassthrough, nil
+}
+
+// routedStepProfileID returns the profile a step entry routes to without a
+// one-off override. An explicit session target keeps its own session.
+func routedStepProfileID(task *models.Task, step *wfmodels.WorkflowStep) string {
+	if step.SessionTarget != nil {
+		return ""
+	}
+	if task.WorkflowID == step.WorkflowID {
+		if replacement, ok := task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID); ok {
+			return replacement
+		}
+	}
+	return step.AgentProfileID
+}
+
+// moveOverrideProfilePassthrough loads a recipient profile and reports
+// whether it runs as a CLI passthrough session.
+func (s *Service) moveOverrideProfilePassthrough(ctx context.Context, profileID string) (bool, error) {
+	if s.agentProfiles == nil {
+		return false, workflowmove.ErrEntryProfileUnavailable
+	}
+	profile, err := s.agentProfiles.GetAgentProfile(ctx, profileID)
+	if err != nil || profile == nil || !profile.Enabled {
+		return false, workflowmove.ErrEntryProfileUnavailable
+	}
+	return profile.CLIPassthrough, nil
+}
+
+func entryOptionsConfigureSession(options *workflowmove.EntryOptions) bool {
+	return options.Model != "" || len(options.ConfigOptions) > 0 || options.SessionMode != ""
+}

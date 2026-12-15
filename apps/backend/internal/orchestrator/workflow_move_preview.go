@@ -45,6 +45,8 @@ const (
 	previewSettingReasoningEffort = "reasoning_effort"
 	previewSettingVerbosity       = "verbosity"
 	previewSourceOverride         = "override"
+	// previewSourceMoveOverride marks settings supplied by a one-off move.
+	previewSourceMoveOverride = "move_override"
 )
 
 type WorkflowMovePreviewSourceDisposition string
@@ -203,11 +205,24 @@ func (s *Service) PreviewWorkflowMove(ctx context.Context, request WorkflowMoveP
 		return nil, fmt.Errorf("target workflow step does not belong to target workflow")
 	}
 
-	input, err := s.resolveWorkflowMovePreviewInput(ctx, request, task, destination)
+	input, err := s.resolveWorkflowMovePreviewInput(ctx, request, task, previewMoveDestination(destination, request.EntryOptions))
 	if err != nil {
 		return nil, err
 	}
 	return buildWorkflowMovePreview(input), nil
+}
+
+// previewMoveDestination overlays a move's session overrides (profile, model,
+// options, mode, plan mode, auto-start) onto the destination. Prompt, skip,
+// and reset options stay off the copy because the preview projects them from
+// EntryOptions directly.
+func previewMoveDestination(destination *wfmodels.WorkflowStep, options *workflowmove.EntryOptions) *wfmodels.WorkflowStep {
+	if options == nil || !options.HasSessionOverrides() {
+		return destination
+	}
+	sessionOnly := *options
+	sessionOnly.ResetContext, sessionOnly.Instructions, sessionOnly.SkipStepPrompt = false, "", false
+	return workflowmove.OverlayStep(destination, &sessionOnly)
 }
 
 func (s *Service) resolveWorkflowMovePreviewInput(
@@ -305,6 +320,9 @@ func (s *Service) resolveWorkflowMovePreviewRecipient(
 }
 
 func (s *Service) previewStepAgentProfile(ctx context.Context, step *wfmodels.WorkflowStep, task *models.Task, sessionless bool) (string, error) {
+	if stepHasMoveProfileOverride(step) {
+		return step.AgentProfileID, nil
+	}
 	if step == nil || step.SessionTarget != nil {
 		return "", nil
 	}

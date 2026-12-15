@@ -82,6 +82,26 @@ func (s *Service) applyWorkflowSessionConfig(
 	}
 }
 
+// moveSessionConfigTarget returns a one-off move's model and agent options.
+// Unlike a configure_session rule, it applies to whichever session receives
+// the entry after profile routing, not only the task's original session.
+func (s *Service) moveSessionConfigTarget(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+	step *wfmodels.WorkflowStep,
+) (sessionConfigurationTarget, bool) {
+	if session.IsPassthrough {
+		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
+			"The one-time model and agent settings were not applied because this agent uses passthrough mode.")
+		return sessionConfigurationTarget{}, false
+	}
+	return sessionConfigurationTarget{
+		model:         step.EntryOverride().Model,
+		configOptions: cleanSessionConfigOptions(step.EntryOverride().ConfigOptions),
+	}, true
+}
+
 func (s *Service) latestSession(ctx context.Context, session *models.TaskSession) *models.TaskSession {
 	if session == nil || s.repo == nil {
 		return session
@@ -99,6 +119,9 @@ func (s *Service) resolveWorkflowSessionConfigTarget(
 	session *models.TaskSession,
 	step *wfmodels.WorkflowStep,
 ) (sessionConfigurationTarget, bool) {
+	if step.EntryOverride().HasSessionConfig() {
+		return s.moveSessionConfigTarget(ctx, taskID, session, step)
+	}
 	action, ok := configureSessionAction(step)
 	if !ok {
 		return sessionConfigurationTarget{}, false

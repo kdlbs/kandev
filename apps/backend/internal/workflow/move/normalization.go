@@ -25,7 +25,7 @@ func NormalizeEntryOptions(options *EntryOptions, legacyPrompt string) (*EntryOp
 	if normalized.Instructions == "" {
 		normalized.Instructions = legacyPrompt
 	}
-	if *normalized == (EntryOptions{}) {
+	if normalized.isEmpty() {
 		return nil, nil
 	}
 	return normalized, nil

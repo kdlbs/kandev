@@ -744,14 +744,8 @@ func (s *Service) MoveTaskWithOptions(
 			return nil, workflowmove.ErrMoveConflict
 		}
 	}
-	// Entry options need a recipient. A step without auto-start can still
-	// receive a one-shot hand-off through an active task session, but a
-	// session-less move would otherwise accept and permanently drop the
-	// instructions/profile after the task update is committed.
-	if entryOptions != nil && targetStep != nil &&
-		!targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) &&
-		s.resolvePrimaryOrActiveSession(ctx, id) == nil {
-		return nil, workflowmove.ErrEntryTargetUnavailable
+	if err := s.validateMoveEntryOptions(ctx, task, targetStep, entryOptions); err != nil {
+		return nil, err
 	}
 	moveID, optionsJSON, err := prepareWorkflowMoveMarker(entryOptions)
 	if err != nil {
@@ -759,6 +753,9 @@ func (s *Service) MoveTaskWithOptions(
 	}
 
 	if stepChanged && targetStep != nil && s.workflowMovePreflight != nil {
+		// Preflight the step the entry will actually run, so a one-off profile
+		// override is checked instead of the durable step profile.
+		targetStep := workflowmove.OverlayStep(targetStep, entryOptions)
 		currentSession := s.resolvePrimaryOrActiveSession(ctx, id)
 		var preflightErr error
 		if opts.WorkflowChange != nil {

@@ -1,0 +1,59 @@
+import { expect, test } from "../../fixtures/test-base";
+import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { dwell } from "../../helpers/causal-waits";
+import {
+  longPress,
+  seedMoveOverrideFixture,
+  TARGET_STEP_MESSAGE,
+  waitForMoveRequest,
+} from "./workflow-step-move-overrides-helpers";
+import { expandStepSettings } from "./workflow-step-settings-move-helpers";
+
+/** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5 */
+test("advances from the mobile Drawer without starting the agent", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const fixture = await seedMoveOverrideFixture(
+    testPage,
+    apiClient,
+    seedData,
+    "Mobile Step Settings",
+  );
+  const nextStepButton = testPage.getByTestId("proceed-next-step");
+  await expect(nextStepButton).toBeVisible({ timeout: 15_000 });
+  await longPress(testPage, nextStepButton);
+  await expect(testPage.getByTestId("workflow-move-options")).toBeVisible();
+
+  await expandStepSettings(testPage);
+  const startAgentOff = testPage.getByTestId("workflow-move-start-agent-off");
+  await startAgentOff.scrollIntoViewIfNeeded();
+  expect((await startAgentOff.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await startAgentOff.tap();
+  await expect(startAgentOff).toHaveAttribute("data-state", "on");
+  await assertNoDocumentHorizontalOverflow(testPage);
+
+  const moveRequest = waitForMoveRequest(testPage, fixture.taskId);
+  await testPage.getByTestId("workflow-move-submit").tap();
+  expect((await moveRequest).postDataJSON()).toMatchObject({
+    workflow_step_id: fixture.targetStepId,
+    entry_options: { auto_start: false },
+  });
+  await expect
+    .poll(async () => (await apiClient.getTask(fixture.taskId)).workflow_step_id, {
+      timeout: 15_000,
+    })
+    .toBe(fixture.targetStepId);
+
+  await dwell(
+    testPage,
+    3_000,
+    "negative-assertion",
+    "the target step would auto-start within this window; Start agent Off must keep it idle",
+  );
+  const { messages } = await apiClient.listSessionMessages(fixture.primarySessionId);
+  expect(messages.filter((message) => message.content.includes(TARGET_STEP_MESSAGE))).toHaveLength(
+    0,
+  );
+});

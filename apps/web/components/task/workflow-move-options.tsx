@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
@@ -24,30 +24,42 @@ import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
+import type { WorkflowMovePreviewState } from "@/hooks/domains/kanban/use-workflow-move-preview";
 
 import { useWorkflowMoveSubmit, workflowMoveShortcutLabel } from "./use-workflow-move-submit";
 import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 import {
-  WorkflowMovePreviewFooter,
+  EMPTY_STEP_SETTINGS,
+  stepSettingsPayload,
+  type WorkflowMoveStepSettingsDraft,
+} from "./workflow-move-step-settings-model";
+import {
+  useWorkflowMovePreviewForTarget,
   type WorkflowMovePreviewTarget,
 } from "./workflow-move-preview-footer";
+import { WorkflowMovePreviewDisclosure } from "./workflow-move-preview";
+import { WorkflowMoveStepSettings } from "./workflow-move-step-settings";
 
 export type WorkflowMoveOptionsDraft = {
   resetContext: boolean;
   instructions: string;
   skipStepPrompt: boolean;
+  stepSettings?: WorkflowMoveStepSettingsDraft;
 };
 
 const EMPTY_DRAFT: WorkflowMoveOptionsDraft = {
   resetContext: false,
   instructions: "",
   skipStepPrompt: false,
+  stepSettings: EMPTY_STEP_SETTINGS,
 };
 
 export function workflowMoveOptionsPayload(
   draft: WorkflowMoveOptionsDraft,
 ): WorkflowMoveEntryOptions | undefined {
-  const payload: WorkflowMoveEntryOptions = {};
+  const payload: WorkflowMoveEntryOptions = draft.stepSettings
+    ? stepSettingsPayload(draft.stepSettings)
+    : {};
   if (draft.resetContext) payload.reset_context = true;
   if (draft.skipStepPrompt) payload.skip_step_prompt = true;
   if (draft.instructions.trim()) payload.instructions = draft.instructions.trim();
@@ -73,8 +85,16 @@ export function useWorkflowMoveOptionsForm() {
   };
 }
 
+/** Task and predicted recipient that scope the one-off step settings. */
+export type WorkflowMoveStepSettingsContext = {
+  taskId: string;
+  recipientProfileId?: string;
+  recipientPending: boolean;
+};
+
 type WorkflowMoveOptionsFieldsProps = {
   draft: WorkflowMoveOptionsDraft;
+  stepSettingsContext?: WorkflowMoveStepSettingsContext;
   onDraftChange: (patch: Partial<WorkflowMoveOptionsDraft>) => void;
   isTouchSurface: boolean;
   instructionsRows?: number;
@@ -87,6 +107,7 @@ type WorkflowMoveOptionsFieldsProps = {
  */
 export function WorkflowMoveOptionsFields({
   draft,
+  stepSettingsContext,
   onDraftChange,
   isTouchSurface,
   instructionsRows = 4,
@@ -165,8 +186,35 @@ export function WorkflowMoveOptionsFields({
           }}
         />
       </div>
+      {stepSettingsContext && (
+        <WorkflowMoveStepSettings
+          taskId={stepSettingsContext.taskId}
+          recipientProfileId={stepSettingsContext.recipientProfileId}
+          recipientPending={stepSettingsContext.recipientPending}
+          settings={draft.stepSettings ?? EMPTY_STEP_SETTINGS}
+          onChange={(patch) =>
+            onDraftChange({
+              stepSettings: { ...(draft.stepSettings ?? EMPTY_STEP_SETTINGS), ...patch },
+            })
+          }
+          isTouchSurface={isTouchSurface}
+        />
+      )}
     </div>
   );
+}
+
+/** Step settings need a task; the preview supplies the default recipient. */
+export function workflowMoveStepSettingsContext(
+  taskId: string | null | undefined,
+  state: Pick<WorkflowMovePreviewState, "status" | "preview">,
+): WorkflowMoveStepSettingsContext | undefined {
+  if (!taskId) return undefined;
+  return {
+    taskId,
+    recipientProfileId: state.preview?.recipient?.profile_id || undefined,
+    recipientPending: state.status !== "success",
+  };
 }
 
 /** Result contract for move-options submits: `false` keeps the form open. */
@@ -261,10 +309,11 @@ export function WorkflowMoveOptionsForm({
     onSubmit,
     isMoving,
   });
-  return (
+  const layout = (stepSettingsContext?: WorkflowMoveStepSettingsContext, preview?: ReactNode) => (
     <div className="grid gap-4" onKeyDownCapture={onKeyDown}>
       <WorkflowMoveOptionsFields
         draft={draft}
+        stepSettingsContext={stepSettingsContext}
         onDraftChange={patchDraft}
         isTouchSurface={isTouchSurface}
         instructionsRows={instructionsRows}
@@ -276,14 +325,36 @@ export function WorkflowMoveOptionsForm({
         onCancel={onCancel}
         onSubmit={() => void submit()}
       />
-      {previewTarget && (
-        <WorkflowMovePreviewFooter
-          target={previewTarget}
-          entryOptions={workflowMoveOptionsPayload(draft)}
-          isTouchSurface={isTouchSurface}
-        />
-      )}
+      {preview}
     </div>
+  );
+  if (!previewTarget) return layout();
+  return (
+    <PreviewedMoveOptions
+      target={previewTarget}
+      entryOptions={workflowMoveOptionsPayload(draft)}
+      isTouchSurface={isTouchSurface}
+      render={layout}
+    />
+  );
+}
+
+/** Live preview for a known target; its recipient scopes the step settings. */
+function PreviewedMoveOptions({
+  target,
+  entryOptions,
+  isTouchSurface,
+  render,
+}: {
+  target: WorkflowMovePreviewTarget;
+  entryOptions?: WorkflowMoveEntryOptions;
+  isTouchSurface: boolean;
+  render: (stepSettingsContext?: WorkflowMoveStepSettingsContext, preview?: ReactNode) => ReactNode;
+}) {
+  const state = useWorkflowMovePreviewForTarget(target, entryOptions);
+  return render(
+    workflowMoveStepSettingsContext(target.taskId, state),
+    <WorkflowMovePreviewDisclosure state={state} isTouchSurface={isTouchSurface} />,
   );
 }
 

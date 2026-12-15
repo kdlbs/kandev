@@ -2214,7 +2214,8 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 	if !retainDeferredStart && s.launchDeferredTask(ctx, task, eventName, restoreQueuePromotion, autoStartOnCreateClaimed) {
 		return
 	}
-	if !workflowmove.ShouldAutoStartAgent(step, nil) {
+	if !workflowmove.EffectiveAutoStart(step, s.workflowMovePendingOptions(task)) &&
+		!step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
 		s.logger.Debug(eventName+": target step has no auto-start",
 			zap.String("task_id", task.ID),
 			zap.String("to_step_id", step.ID))
@@ -2244,12 +2245,13 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		s.clearWorkflowMovePending(ctx, task.ID)
 	}
 	if !workflowmove.ShouldAutoStartAgent(step, moveOptions) {
-		// skip_step_prompt with no instructions suppresses the turn entirely.
+		// skip_step_prompt with no instructions, or an explicit auto_start
+		// false, suppresses the turn entirely.
 		// For a task with no session that means preparing nothing: leave it idle
 		// exactly as a step without auto_start_agent would, so the user starts
 		// the agent manually. This covers the office path too, which is why the
 		// suppression check precedes the office branch.
-		s.logger.Info(eventName+": skip_step_prompt with no instructions; leaving task idle without auto-start",
+		s.logger.Info(eventName+": move entry options suppress auto-start; leaving task idle",
 			zap.String("task_id", task.ID),
 			zap.String("to_step_id", step.ID))
 		if restoreAutoStartOnCreate {
@@ -2263,6 +2265,9 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		return
 	}
 
+	// Resolve the profile and plan mode from the entry the move asked for, so
+	// a one-off profile, plan-mode, or forced auto-start override applies.
+	step = workflowmove.OverlayStep(step, moveOptions)
 	workflowAgentProfileID := s.resolveStepAgentProfileForTask(ctx, task, step)
 	agentProfileID := workflowAgentProfileID
 	if agentProfileID == "" {
@@ -2300,12 +2305,14 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		}
 
 		startAgentProfileID := agentProfileID
-		if workflowAgentProfileID != "" {
+		profileExplicit := stepHasMoveProfileOverride(step)
+		if workflowAgentProfileID != "" && !profileExplicit {
 			startAgentProfileID = ""
 		}
 		_, err := s.startTask(asyncCtx, task.ID, startAgentProfileID, executorID, executorProfileID, "", task.Description, step.ID, planMode, true, nil, startTaskOptions{
 			EntryOptions:    moveOptions,
 			WorkflowEntryID: stepTransitionID,
+			ProfileExplicit: profileExplicit,
 		})
 		if errors.Is(err, ErrCeilingLaunchDeferred) {
 			// The sweep already persisted a replay record and owns retrying
@@ -3229,10 +3236,20 @@ func (s *Service) workflowDefaultProfile(ctx context.Context, step *wfmodels.Wor
 	return meta.AgentProfileID
 }
 
+// stepHasMoveProfileOverride reports whether a transient move-entry step copy
+// carries a one-off agent profile. That profile outranks the task's workflow
+// agent replacement, the step's session target, and the workflow default.
+func stepHasMoveProfileOverride(step *wfmodels.WorkflowStep) bool {
+	return step != nil && step.EntryOverride() != nil && step.EntryOverride().Profile && step.AgentProfileID != ""
+}
+
 // stepProfileInputs returns the task's fixed-step replacement and the step's
 // own agent profile. replaced reports whether the task carries a replacement
 // for the step at all, which an empty replacement still settles.
 func (s *Service) stepProfileInputs(task *models.Task, step *wfmodels.WorkflowStep) (replacement string, replaced bool, own string) {
+	if stepHasMoveProfileOverride(step) {
+		return "", false, step.AgentProfileID
+	}
 	if task != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
 		replacement, replaced = task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID)
 	}
@@ -3281,6 +3298,9 @@ func (s *Service) workflowStepCompletesTaskOnEnter(
 // before the ordinary workflow profile resolution. Explicit session targets
 // remain authoritative and therefore never consult this map.
 func (s *Service) resolveStepAgentProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
+	if stepHasMoveProfileOverride(step) {
+		return step.AgentProfileID
+	}
 	if task != nil && step != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
 		if replacement, ok := task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID); ok {
 			return replacement
@@ -4839,6 +4859,9 @@ func (s *Service) processOnEnterWithCompletion(
 	hasPlanMode := s.resolveStepPlanMode(ctx, session, step, isPassthrough)
 
 	if len(step.Events.OnEnter) == 0 && !sessionSwitched {
+		// A one-off move model override is the only session configuration a
+		// step without on_enter actions can carry.
+		s.applyWorkflowSessionConfigOnEnter(ctx, taskID, session, step)
 		// Active-turn case (e.g. move_task_kandev mid-turn): the agent is still
 		// running and will fire agent.ready when the turn ends. Don't flip state
 		// to WAITING here — handleAgentReady's RUNNING/STARTING guard would then
@@ -4941,7 +4964,10 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 	// than silently lost to a second, always-empty DB attempt.
 	handoffOnce := newStepHandoffOnce()
 	var effectivePrompt, promptReferenceContext string
-	if hasAutoStart || (sessionSwitched && step.Prompt != "") {
+	// A profile switch launches the new agent on a step prompt unless the
+	// move explicitly turned agent start off.
+	implicitSwitchLaunch := sessionSwitched && step.Prompt != "" && !step.EntryOverride().SuppressesAutoStart()
+	if hasAutoStart || implicitSwitchLaunch {
 		var err error
 		effectivePrompt, promptReferenceContext, err = s.buildWorkflowEntryPrompt(
 			ctx, taskDescription, step, taskID, sessionID, session.QueueIncarnationID, isPassthrough,
@@ -5022,9 +5048,7 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 		// When the session was just switched (agent profile change) but the step
 		// has no auto_start_agent, launch the agent anyway — the profile override
 		// implies the user wants this agent to run on this step.
-		if sessionSwitched && step.Prompt != "" {
-			planMode := hasPlanMode
-			stepID := step.ID
+		if implicitSwitchLaunch {
 			s.logger.Info("auto-launching agent after profile switch (no explicit auto_start)",
 				zap.String("task_id", taskID),
 				zap.String("session_id", sessionID),
@@ -5032,121 +5056,14 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 			// Launch asynchronously because processOnEnter may also be called
 			// synchronously from finalizeStepEnter (manual task move). In that path,
 			// autoStartStepPrompt would block the caller's goroutine.
-			//
-			// Before dispatching, reload the session under the cancel-in-flight guard
-			// to atomically detect concurrent terminalization. If the session is
-			// already terminal, create a replacement directly for automatic recovery states instead of attempting
-			// an auto-start that will fail and lose the hand-off. An explicit cancellation remains terminal.
 			deferred = true
+			launch := implicitSwitchLaunchRequest{
+				taskID: taskID, taskDescription: taskDescription, session: session, step: step,
+				isPassthrough: isPassthrough, planMode: hasPlanMode, handoffOnce: handoffOnce,
+				prompt: effectivePrompt, promptReferenceContext: promptReferenceContext,
+			}
 			go func() {
-				asyncCompleted := false
-				defer func() { complete(asyncCompleted) }()
-				asyncCtx := context.WithoutCancel(ctx)
-				lock, release := s.acquireCancelInFlightGuard(sessionID)
-				lock.Lock()
-				fresh, reloadErr := s.repo.GetTaskSession(asyncCtx, sessionID)
-				if reloadErr != nil || fresh == nil || isTerminalSessionState(fresh.State) {
-					lock.Unlock()
-					release()
-					if reloadErr != nil {
-						s.logger.Error("implicit profile switch: failed to reload session before dispatch",
-							zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(reloadErr))
-						return
-					}
-					if fresh != nil && fresh.State == models.TaskSessionStateCancelled {
-						s.logger.Info("implicit profile switch cancelled before dispatch; not creating replacement",
-							zap.String("task_id", taskID), zap.String("session_id", sessionID))
-						return
-					}
-					s.logger.Info("implicit profile switch: reused session terminalized before dispatch, creating replacement",
-						zap.String("task_id", taskID), zap.String("session_id", sessionID))
-					replacementRoute := s.workflowReplacementRoute(asyncCtx, taskID, step.ID, sessionID)
-					replacement, replacementErr := s.createNewSessionForStepWithEndPolicyAndRoute(
-						asyncCtx, taskID, session, session.AgentProfileID,
-						models.WorkflowProfileSessionEndPolicyComplete, replacementRoute,
-					)
-					if replacementErr != nil {
-						s.logger.Error("failed to create replacement after terminalized profile switch",
-							zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(replacementErr))
-						return
-					}
-					replacementCtx := withCeilingEntryBindingForSession(asyncCtx, replacement.ID)
-					replacementPrompt, replacementReferenceContext, promptErr := s.buildWorkflowEntryPrompt(
-						replacementCtx, taskDescription, step, taskID, replacement.ID, replacement.QueueIncarnationID, isPassthrough,
-					)
-					if promptErr != nil {
-						s.handleWorkflowEntryPromptError(replacementCtx, taskID, replacement, step, promptErr)
-						return
-					}
-					if replacementErr = s.autoStartStepPromptWithPromptContext(
-						replacementCtx, taskID, replacement, step, replacementPrompt, planMode, true, handoffOnce,
-						replacementReferenceContext,
-					); replacementErr != nil {
-						s.logger.Error("failed to auto-start replacement after terminalized profile switch",
-							zap.String("task_id", taskID), zap.String("session_id", replacement.ID), zap.Error(replacementErr))
-						s.setSessionWaitingForInput(asyncCtx, taskID, replacement.ID, replacement)
-						s.publishSessionWaitingEvent(asyncCtx, taskID, replacement.ID, stepID, replacement)
-					} else {
-						asyncCompleted = true
-					}
-					return
-				}
-				lock.Unlock()
-				release()
-
-				err := s.autoStartStepPromptWithPromptContext(
-					asyncCtx, taskID, fresh, step, effectivePrompt, planMode, true, handoffOnce, promptReferenceContext,
-				)
-				if err != nil {
-					if errors.Is(err, errWorkflowAutoStartSessionTerminalized) {
-						if workflowAutoStartWasCancelled(err) {
-							s.logger.Info("implicit profile switch cancelled during dispatch; not creating replacement",
-								zap.String("task_id", taskID), zap.String("session_id", sessionID))
-							return
-						}
-						s.logger.Info("implicit profile switch: reused session terminalized during dispatch, creating replacement",
-							zap.String("task_id", taskID), zap.String("session_id", sessionID))
-						replacementRoute := s.workflowReplacementRoute(asyncCtx, taskID, step.ID, sessionID)
-						replacement, replacementErr := s.createNewSessionForStepWithEndPolicyAndRoute(
-							asyncCtx, taskID, fresh, fresh.AgentProfileID,
-							models.WorkflowProfileSessionEndPolicyComplete, replacementRoute,
-						)
-						if replacementErr != nil {
-							s.logger.Error("failed to create replacement after terminalized dispatch",
-								zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(replacementErr))
-							return
-						}
-						replacementCtx := withCeilingEntryBindingForSession(asyncCtx, replacement.ID)
-						replacementPrompt, replacementReferenceContext, promptErr := s.buildWorkflowEntryPrompt(
-							replacementCtx, taskDescription, step, taskID, replacement.ID, replacement.QueueIncarnationID, isPassthrough,
-						)
-						if promptErr != nil {
-							s.handleWorkflowEntryPromptError(replacementCtx, taskID, replacement, step, promptErr)
-							return
-						}
-						if replacementErr = s.autoStartStepPromptWithPromptContext(
-							replacementCtx, taskID, replacement, step, replacementPrompt, planMode, true, handoffOnce,
-							replacementReferenceContext,
-						); replacementErr != nil {
-							s.logger.Error("failed to auto-start replacement after terminalized dispatch",
-								zap.String("task_id", taskID), zap.String("session_id", replacement.ID), zap.Error(replacementErr))
-							s.setSessionWaitingForInput(asyncCtx, taskID, replacement.ID, replacement)
-							s.publishSessionWaitingEvent(asyncCtx, taskID, replacement.ID, stepID, replacement)
-						} else {
-							asyncCompleted = true
-						}
-						return
-					}
-					s.logger.Error("failed to launch agent after profile switch",
-						zap.String("task_id", taskID),
-						zap.String("session_id", sessionID),
-						zap.Error(err))
-					s.setSessionWaitingForInput(asyncCtx, taskID, sessionID, fresh)
-					s.publishSessionWaitingEvent(asyncCtx, taskID, sessionID, stepID, fresh)
-					s.drainQueuedMessageForPromptableSessionWithHandoff(asyncCtx, taskID, sessionID, stepID, handoffOnce)
-					return
-				}
-				asyncCompleted = true
+				complete(s.launchAfterImplicitProfileSwitch(context.WithoutCancel(ctx), launch))
 			}()
 			return
 		}
@@ -5170,6 +5087,66 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 		completed = true
 	}
 
+}
+
+// implicitSwitchLaunchRequest carries a step entry whose profile switch
+// launches the step prompt without an auto_start_agent action.
+type implicitSwitchLaunchRequest struct {
+	taskID                 string
+	taskDescription        string
+	session                *models.TaskSession
+	step                   *wfmodels.WorkflowStep
+	isPassthrough          bool
+	planMode               bool
+	handoffOnce            *stepHandoffOnce
+	prompt                 string
+	promptReferenceContext string
+}
+
+// launchAfterImplicitProfileSwitch dispatches the step prompt to the switched
+// session and reports whether the entry completed. The session is reloaded
+// under the cancel-in-flight guard first, so a concurrent terminalization is
+// seen before dispatch: an automatic recovery state gets a replacement session
+// that keeps the hand-off, and an explicit cancellation stays terminal.
+func (s *Service) launchAfterImplicitProfileSwitch(ctx context.Context, req implicitSwitchLaunchRequest) bool {
+	taskID, sessionID := req.taskID, req.session.ID
+	lock, release := s.acquireCancelInFlightGuard(sessionID)
+	lock.Lock()
+	fresh, reloadErr := s.repo.GetTaskSession(ctx, sessionID)
+	lock.Unlock()
+	release()
+	if reloadErr != nil {
+		s.logger.Error("implicit profile switch: failed to reload session before dispatch",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(reloadErr))
+		return false
+	}
+	if fresh == nil || isTerminalSessionState(fresh.State) {
+		if fresh != nil && fresh.State == models.TaskSessionStateCancelled {
+			s.logger.Info("implicit profile switch cancelled before dispatch; not creating replacement",
+				zap.String("task_id", taskID), zap.String("session_id", sessionID))
+			return false
+		}
+		return s.replaceTerminalizedAutoStartSession(
+			ctx, taskID, req.taskDescription, req.session, req.step, req.isPassthrough, req.planMode, req.handoffOnce, nil,
+		)
+	}
+	err := s.autoStartStepPromptWithPromptContext(
+		ctx, taskID, fresh, req.step, req.prompt, req.planMode, true, req.handoffOnce, req.promptReferenceContext,
+	)
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, errWorkflowAutoStartSessionTerminalized) {
+		return s.replaceTerminalizedAutoStartSession(
+			ctx, taskID, req.taskDescription, fresh, req.step, req.isPassthrough, req.planMode, req.handoffOnce, err,
+		)
+	}
+	s.logger.Error("failed to launch agent after profile switch",
+		zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+	s.setSessionWaitingForInput(ctx, taskID, sessionID, fresh)
+	s.publishSessionWaitingEvent(ctx, taskID, sessionID, req.step.ID, fresh)
+	s.drainQueuedMessageForPromptableSessionWithHandoff(ctx, taskID, sessionID, req.step.ID, req.handoffOnce)
+	return false
 }
 
 // replaceTerminalizedAutoStartSession handles the ACP auto-start path's
