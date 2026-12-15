@@ -6,11 +6,12 @@ import "github.com/kandev/kandev/internal/agentctl/envfile"
 const (
 	// EnvFileKindWorktree is a regular file inside the task workspace.
 	EnvFileKindWorktree = "worktree"
-	// EnvFileKindShared is a symlink into a workspace source root outside
-	// the repository worktree, such as the repository's main checkout.
+	// EnvFileKindShared is an env file in the worktree whose path, through a
+	// symlinked file or directory, resolves outside the worktree, such as
+	// into the repository's main checkout. Edits change the link target.
 	EnvFileKindShared = "shared"
-	// EnvFileKindExternal is a broken symlink or one that leaves every
-	// permitted root. Its contents are never read.
+	// EnvFileKindExternal is a symlink that does not resolve to a regular
+	// file. It is never read or edited.
 	EnvFileKindExternal = "external"
 )
 
@@ -36,10 +37,14 @@ type EnvFileListing struct {
 // EnvFileEditRequest edits one env file when its content still matches
 // ExpectedSHA256.
 type EnvFileEditRequest struct {
-	RepositoryName string       `json:"repository_name,omitempty"`
-	Path           string       `json:"path"`
-	ExpectedSHA256 string       `json:"expected_sha256"`
-	Ops            []envfile.Op `json:"ops"`
+	RepositoryName string `json:"repository_name,omitempty"`
+	Path           string `json:"path"`
+	ExpectedSHA256 string `json:"expected_sha256"`
+	// ExpectedKind and ExpectedLinkTarget bind the edit to the file the user
+	// reviewed: a path that now resolves to another kind or target conflicts.
+	ExpectedKind       string       `json:"expected_kind"`
+	ExpectedLinkTarget string       `json:"expected_link_target,omitempty"`
+	Ops                []envfile.Op `json:"ops"`
 }
 
 // EnvFileEditResponse returns the edited file, or a stable error code.
@@ -54,6 +59,7 @@ const (
 	EnvFileCodeConflict    = "conflict"
 	EnvFileCodeNotEditable = "not_editable"
 	EnvFileCodeInvalidKey  = "invalid_key"
+	EnvFileCodeKeyExists   = "key_exists"
 	EnvFileCodeInvalid     = "invalid_request"
 	EnvFileCodeUnavailable = "unavailable"
 )

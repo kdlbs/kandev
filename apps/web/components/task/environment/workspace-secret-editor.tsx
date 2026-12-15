@@ -25,8 +25,30 @@ type WorkspaceSecretEditorProps = {
   onSaved: () => void;
 };
 
-function ReferenceSummary({ references }: { references: SecretReference[] | null }) {
+function ReferenceSummary({
+  references,
+  failed,
+  onRetry,
+}: {
+  references: SecretReference[] | null;
+  failed: boolean;
+  onRetry: () => void;
+}) {
   const { t } = useTranslation();
+  if (failed) {
+    return (
+      <div
+        className="flex flex-wrap items-center gap-2 text-xs text-destructive"
+        role="alert"
+        data-testid="env-secret-references-failed"
+      >
+        <span>{t("task:envPanelSecretReferencesFailed")}</span>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          {t("task:retry")}
+        </Button>
+      </div>
+    );
+  }
   if (references === null) {
     return <p className="text-xs text-muted-foreground">{t("task:envPanelLoading")}</p>;
   }
@@ -183,7 +205,13 @@ export function WorkspaceSecretEditor(props: WorkspaceSecretEditorProps) {
         }
         onUsePolicyChange={editor.setUsePolicy}
       />
-      {secret && <ReferenceSummary references={editor.references} />}
+      {secret && (
+        <ReferenceSummary
+          references={editor.references}
+          failed={editor.referencesFailed}
+          onRetry={editor.retryReferences}
+        />
+      )}
       <ConfirmationText kind={editor.confirming} />
       {editor.error && (
         <p className="text-xs text-destructive" role="alert">

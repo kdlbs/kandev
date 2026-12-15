@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
+import { useDockviewStore } from "@/lib/state/dockview-store";
 import { EnvironmentApplyNotice } from "./environment-apply-notice";
 import { RepositoryBindingsGroup } from "./environment-binding-group";
 import { useEnvironmentEditors } from "./environment-editors";
@@ -32,7 +34,11 @@ function ConflictNotice({ sources }: { sources: TaskEnvironmentSources }) {
       data-testid="env-conflict-notice"
     >
       <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>{t("task:envPanelConflictNotice")}</span>
+      <span>
+        {t("task:envPanelConflictNoticeKeys", {
+          keys: sources.conflicts.map((conflict) => conflict.key).join(", "),
+        })}
+      </span>
     </div>
   );
 }
@@ -75,9 +81,23 @@ function EnvironmentGroups({ sources }: { sources: TaskEnvironmentSources }) {
   );
 }
 
-function EnvironmentPanelBody({ sessionId }: { sessionId: string }) {
+/** Reloads when the panel's dockview tab becomes active, so a revisit never shows stale sources. */
+function useReloadOnPanelActive(panelId: string | undefined, reload: () => void) {
+  const dockviewApi = useDockviewStore((state) => state.api);
+  useEffect(() => {
+    const panel = panelId ? dockviewApi?.getPanel(panelId) : undefined;
+    if (!panel) return;
+    const disposable = panel.api.onDidActiveChange((event) => {
+      if (event.isActive) reload();
+    });
+    return () => disposable.dispose();
+  }, [dockviewApi, panelId, reload]);
+}
+
+function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panelId?: string }) {
   const { t } = useTranslation();
   const sources = useTaskEnvironmentSources(sessionId);
+  useReloadOnPanelActive(panelId, sources.reload);
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="environment-panel">
       <div className="flex items-center justify-end border-b border-border/70 px-2 py-1">
@@ -107,7 +127,7 @@ function EnvironmentPanelBody({ sessionId }: { sessionId: string }) {
 }
 
 /** Task Environment panel: every environment source of the active session. */
-export function EnvironmentPanel() {
+export function EnvironmentPanel({ panelId }: { panelId?: string }) {
   const { t } = useTranslation();
   const sessionId = useAppStore((state) => state.tasks.activeSessionId);
   if (!sessionId) {
@@ -120,7 +140,7 @@ export function EnvironmentPanel() {
       </div>
     );
   }
-  return <EnvironmentPanelBody key={sessionId} sessionId={sessionId} />;
+  return <EnvironmentPanelBody key={sessionId} sessionId={sessionId} panelId={panelId} />;
 }
 
 /** Phone composition: the panel fills the area above the bottom navigation. */

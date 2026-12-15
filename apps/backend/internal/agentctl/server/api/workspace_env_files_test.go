@@ -29,7 +29,7 @@ func TestEnvFileRoutesListAndEdit(t *testing.T) {
 	}
 
 	edit := agentctltypes.EnvFileEditRequest{
-		Path: ".env", ExpectedSHA256: listing.Files[0].SHA256,
+		Path: ".env", ExpectedSHA256: listing.Files[0].SHA256, ExpectedKind: listing.Files[0].Kind,
 		Ops: []envfile.Op{{Op: envfile.OpSet, Key: "A", Value: "2"}},
 	}
 	edited := workspaceRequest(t, server, http.MethodPost, "/api/v1/workspace/env-files/edit", edit)

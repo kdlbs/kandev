@@ -8,7 +8,7 @@ import type { EnvFilesState } from "./environment-remote";
 import { EnvironmentGroup, EnvironmentGroupNote } from "./environment-group";
 import { EnvironmentRow, MaskedValue } from "./environment-row";
 import { AddRowButton, EditRowButton } from "./environment-row-actions";
-import { envFileImpact, type EnvFileGroup } from "./environment-sources-model";
+import { canPromoteValue, envFileImpact, type EnvFileGroup } from "./environment-sources-model";
 
 const KIND_LABEL: Record<EnvFileKind, string> = {
   worktree: "task:envPanelFileKindWorktree",
@@ -16,7 +16,8 @@ const KIND_LABEL: Record<EnvFileKind, string> = {
   external: "task:envPanelFileKindExternal",
 };
 
-export function EnvFileImpactText({ file }: { file: EnvFile }) {
+/** The impact statements for editing a file, as one sentence run. */
+export function useEnvFileImpact(file: EnvFile): string {
   const { t } = useTranslation();
   const impact = envFileImpact(file);
   const statements: string[] = [];
@@ -26,7 +27,11 @@ export function EnvFileImpactText({ file }: { file: EnvFile }) {
   }
   if (impact.kind === "external") statements.push(t("task:envPanelImpactExternalFile"));
   if (impact.tracked) statements.push(t("task:envPanelImpactTrackedFile"));
-  return <p className="text-xs text-muted-foreground">{statements.join(" ")}</p>;
+  return statements.join(" ");
+}
+
+function EnvFileImpactText({ file }: { file: EnvFile }) {
+  return <p className="text-xs text-muted-foreground">{useEnvFileImpact(file)}</p>;
 }
 
 export type EnvFileEditActions = {
@@ -51,13 +56,15 @@ function EnvFileEntryRow({
 }) {
   const { t } = useTranslation();
   const editable = actions.canEdit && entry.editable && group.file.kind !== "external";
-  const promotable = editable && actions.canPromote && group.repositoryId !== null;
+  const promotable =
+    editable && actions.canPromote && group.repositoryId !== null && canPromoteValue(entry.value);
+  const multiline = entry.reason === "multiline";
   return (
     <EnvironmentRow
       name={entry.key}
       testId={`env-file-entry-${fileId}-${entry.key}`}
-      detail={entry.reason === "multiline" ? t("task:envPanelMultiline") : undefined}
-      value={<MaskedValue />}
+      detail={multiline ? t("task:envPanelMultiline") : undefined}
+      value={!multiline && entry.value === "" ? t("task:envPanelEmptyValue") : <MaskedValue />}
       actions={
         <>
           {editable && (
@@ -147,11 +154,11 @@ function EnvFilesBody({
   if (state.status === "unavailable") {
     return <EnvironmentGroupNote>{t("task:envPanelEnvFilesUnavailable")}</EnvironmentGroupNote>;
   }
-  if (groups.length === 0) {
-    return <EnvironmentGroupNote>{t("task:envPanelEnvFilesEmpty")}</EnvironmentGroupNote>;
-  }
   return (
     <>
+      {groups.length === 0 && !state.truncated && (
+        <EnvironmentGroupNote>{t("task:envPanelEnvFilesEmpty")}</EnvironmentGroupNote>
+      )}
       {groups.map((group) => (
         <EnvFileView key={fileTestId(group)} group={group} actions={actions} />
       ))}

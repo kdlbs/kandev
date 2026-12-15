@@ -1,39 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconEye, IconEyeOff } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { revealSecret } from "@/lib/api/domains/secrets-api";
+import { useSecretReveal } from "@/components/settings/use-secret-reveal";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { EnvironmentGroup, EnvironmentGroupNote } from "./environment-group";
 import { EnvironmentRow, MaskedValue } from "./environment-row";
 import { AddRowButton, EditRowButton } from "./environment-row-actions";
 import type { SecretListState } from "./use-task-environment-sources";
-
-type RevealState = { value: string | null; failed: boolean; busy: boolean };
-
-function useSecretReveal(secret: SecretListItem, workspaceId: string | null) {
-  const [state, setState] = useState<RevealState>({ value: null, failed: false, busy: false });
-  const toggle = async () => {
-    if (state.value !== null) {
-      setState({ value: null, failed: false, busy: false });
-      return;
-    }
-    setState((current) => ({ ...current, busy: true }));
-    try {
-      const response = await revealSecret(secret.id, {
-        cache: "no-store",
-        ...(secret.scope === "workspace" && workspaceId ? { workspaceId } : {}),
-      });
-      setState({ value: response.value, failed: false, busy: false });
-    } catch {
-      setState({ value: null, failed: true, busy: false });
-    }
-  };
-  return { ...state, toggle };
-}
 
 export function SecretValue({
   secret,
@@ -43,7 +19,7 @@ export function SecretValue({
   workspaceId: string | null;
 }) {
   const { t } = useTranslation();
-  const reveal = useSecretReveal(secret, workspaceId);
+  const reveal = useSecretReveal(secret.id, secret.scope === "workspace" ? workspaceId : null);
   const revealed = reveal.value !== null;
   const Icon = revealed ? IconEyeOff : IconEye;
   return (

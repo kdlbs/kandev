@@ -106,7 +106,7 @@ func TestApplyRejectsInvalidOps(t *testing.T) {
 		want error
 	}{
 		{"invalid key", Op{Op: OpSet, Key: "1BAD", Value: "x"}, ErrInvalidKey},
-		{"unknown op", Op{Op: "rename", Key: "A"}, ErrInvalidOp},
+		{"unknown op", Op{Op: "replace", Key: "A"}, ErrInvalidOp},
 		{"multiline set", Op{Op: OpSet, Key: "CERT", Value: "x"}, ErrNotEditable},
 		{"nul value", Op{Op: OpSet, Key: "A", Value: "a\x00b"}, ErrInvalidValue},
 		{"remove missing", Op{Op: OpRemove, Key: "MISSING"}, ErrKeyNotFound},

@@ -43,13 +43,20 @@ func parseDefinition(lines []string, i int) (parsedEntry, bool) {
 	if !ValidKey(key) {
 		return parsedEntry{}, false
 	}
-	raw := strings.TrimLeft(rest[eq+1:], " \t")
+	afterEq := rest[eq+1:]
+	raw := strings.TrimLeft(afterEq, " \t")
 	entry := parsedEntry{
 		Entry:  Entry{Key: key, Line: i + 1, Editable: true},
 		start:  i,
 		end:    i,
 		prefix: body[:len(body)-len(raw)],
 		ending: ending,
+	}
+	if len(raw) < len(afterEq) && strings.HasPrefix(raw, "#") {
+		// "KEY= # note" is an empty value followed by a comment.
+		entry.prefix = body[:len(body)-len(afterEq)]
+		entry.suffix = afterEq
+		return entry, true
 	}
 	if raw == "" || (raw[0] != '"' && raw[0] != '\'') {
 		entry.Value, entry.suffix = splitUnquoted(raw)

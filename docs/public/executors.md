@@ -225,7 +225,7 @@ Open a task, choose **Add panel**, then **Environment**. On a phone, open **Pane
 
 - **Repository bindings**: add, change, or remove bindings for each repository attached to the task. A change applies to every task using that repository, for every user, at its next launch or environment reset. The panel shows how many active sessions use the repository.
 - **Workspace secrets**: create, edit, or delete secrets in the task's workspace. A secret reaches a task only through a binding. Saving or deleting a Shared secret asks for a second confirmation, and a secret that is still referenced cannot be deleted until its references are removed.
-- **Env files**: edit entries in `.env`-style files found in the task workspace. A worktree copy changes only this task, and **Reset Environment** discards the edit. A file linked from the main checkout changes that checkout and every task linked to it. A tracked file shows the edit in **Changes**. Values stay masked in the list; the entry editor can show the value you are editing.
+- **Env files**: edit entries in `.env`-style files found in the task workspace. A worktree copy changes only this task, and **Reset Environment** discards the edit. A linked file, such as one linked from the main checkout, changes the link target and every other place linked to it. A tracked file shows the edit in **Changes**. Values stay masked in the list; the entry editor can show the value you are editing.
 - **Executor profile**, **Agent profile**, and **Global secrets**: shown read-only, with an **Edit in Settings** link.
 
 Keys that would collide at launch are marked as conflicts. The panel warns before you save a binding that creates one, because the next launch or reset fails until the conflict is removed.

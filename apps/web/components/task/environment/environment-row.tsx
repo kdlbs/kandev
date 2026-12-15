@@ -61,6 +61,7 @@ function useOriginLabel() {
       return t("task:envPanelOriginRepository", { name: origin.name ?? "" });
     }
     if (origin.kind === "executor_profile") return t("task:envPanelOriginExecutorProfile");
+    if (origin.kind === "agent_profile") return t("task:envPanelOriginAgentProfile");
     return t("task:envPanelOriginOther");
   };
 }

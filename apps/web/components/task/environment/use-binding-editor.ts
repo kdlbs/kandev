@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { repositorySecretInvalidReason } from "@/components/settings/repository-card";
+import { validateRepositorySecretBindings } from "@/components/settings/repository-secret-bindings";
 import { getRepositoryAction, updateRepositoryAction } from "@/app/actions/workspaces";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { requestTaskEnvironmentConflicts } from "@/lib/ws/task-environment";
@@ -69,11 +70,19 @@ export function useBindingEditor({
       const result = await saveRepositoryBindings(
         {
           readLatest: getRepositoryAction,
-          update: (id, bindings) => updateRepositoryAction(id, { secret_bindings: bindings }),
+          update: (id, bindings, expectedUpdatedAt) =>
+            updateRepositoryAction(id, {
+              secret_bindings: bindings,
+              expected_updated_at: expectedUpdatedAt,
+            }),
         },
         target.repositoryId,
         change,
       );
+      if ("stale" in result) {
+        setError(t("task:envPanelRepositoryStale", { repository: target.repositoryName }));
+        return;
+      }
       if (!result.ok) {
         setError(repositorySecretInvalidReason(t, result.validation) ?? null);
         return;
@@ -96,6 +105,11 @@ export function useBindingEditor({
   };
 
   const save = async () => {
+    const invalid = validateRepositorySecretBindings(applyBindingChange(target.bindings, change));
+    if (invalid) {
+      setError(repositorySecretInvalidReason(t, invalid) ?? null);
+      return;
+    }
     if (conflict === null) {
       const origins = await conflictOriginsFor(sessionId, target, change).catch(() => []);
       if (origins.length > 0) {

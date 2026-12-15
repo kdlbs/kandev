@@ -45,6 +45,7 @@ describe("task environment client", () => {
       repository_name: "api",
       path: ".env",
       expected_sha256: "a",
+      expected_kind: "worktree" as const,
       ops: [{ op: "set" as const, key: "A", value: "1" }],
     };
     await expect(editEnvFile(ok.client, "session-1", edit)).resolves.toEqual({ ok: true, file });

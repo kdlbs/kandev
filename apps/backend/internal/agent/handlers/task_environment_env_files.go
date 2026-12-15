@@ -64,6 +64,10 @@ func (h *TaskEnvironmentHandlers) wsEditEnvFile(ctx context.Context, msg *ws.Mes
 // envFileClient resolves the session's agentctl client, or returns the error
 // message to send when it is unavailable.
 func (h *TaskEnvironmentHandlers) envFileClient(ctx context.Context, msg *ws.Message, sessionID string) (*agentruntime.AgentCtlClient, func(), *ws.Message) {
+	if session, err := h.reader.GetTaskSession(ctx, sessionID); err != nil || session == nil {
+		failure, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Session not found", nil)
+		return nil, nil, failure
+	}
 	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, sessionID)
 	if err != nil {
 		failure, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session", nil)

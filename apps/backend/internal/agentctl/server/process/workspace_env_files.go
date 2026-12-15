@@ -3,6 +3,7 @@ package process
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/kandev/kandev/internal/agentctl/envfile"
 	"github.com/kandev/kandev/internal/agentctl/types"
@@ -31,6 +33,10 @@ type envFileLimits struct {
 }
 
 var defaultEnvFileLimits = envFileLimits{maxFiles: 100, maxBytes: 256 << 10, maxDepth: 6}
+
+// envFileWriteMu serializes env file edits across every instance this process
+// serves, so two saves against one hash cannot both succeed.
+var envFileWriteMu sync.Mutex
 
 var envFileSkippedDirs = map[string]bool{
 	".git": true, "node_modules": true, "vendor": true, ".venv": true, "venv": true,
@@ -56,75 +62,108 @@ func (m *Manager) envFileTrackers() []*WorkspaceTracker {
 
 // ListEnvFiles discovers env files in every repository of the workspace.
 func (m *Manager) ListEnvFiles(ctx context.Context) types.EnvFileListing {
-	return listEnvFiles(ctx, m.envFileTrackers(), m.currentWorkspaceSourceRoots(), defaultEnvFileLimits)
+	return listEnvFiles(ctx, m.envFileTrackers(), defaultEnvFileLimits)
 }
 
 // EditEnvFile applies req to one discovered env file.
 func (m *Manager) EditEnvFile(ctx context.Context, req types.EnvFileEditRequest) (types.EnvFile, error) {
-	return editEnvFile(ctx, m.envFileTrackers(), m.currentWorkspaceSourceRoots(), req)
+	return editEnvFile(ctx, m.envFileTrackers(), req)
 }
 
-func listEnvFiles(ctx context.Context, trackers []*WorkspaceTracker, sourceRoots []string, limits envFileLimits) types.EnvFileListing {
+func listEnvFiles(ctx context.Context, trackers []*WorkspaceTracker, limits envFileLimits) types.EnvFileListing {
 	listing := types.EnvFileListing{Files: []types.EnvFile{}}
 	for _, wt := range trackers {
 		if wt == nil {
 			continue
 		}
 		remaining := limits.maxFiles - len(listing.Files)
-		files, truncated := discoverRepositoryEnvFiles(ctx, wt, sourceRoots, limits, remaining)
+		files, truncated := discoverRepositoryEnvFiles(ctx, wt, limits, remaining)
 		listing.Files = append(listing.Files, files...)
-		if truncated {
-			listing.Truncated = true
-			break
-		}
+		listing.Truncated = listing.Truncated || truncated
 	}
 	return listing
 }
 
-func discoverRepositoryEnvFiles(ctx context.Context, wt *WorkspaceTracker, sourceRoots []string, limits envFileLimits, remaining int) ([]types.EnvFile, bool) {
+// discoverRepositoryEnvFiles lists the env files of one repository worktree,
+// following symlinked files and directories.
+func discoverRepositoryEnvFiles(ctx context.Context, wt *WorkspaceTracker, limits envFileLimits, remaining int) ([]types.EnvFile, bool) {
 	root := wt.resolvedWorkDir()
-	var paths []string
-	truncated := false
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || ctx.Err() != nil {
-			return skipWalkEntry(d)
-		}
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if rel != "." && (envFileSkippedDirs[d.Name()] || envFileDepth(rel) > limits.maxDepth) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !isEnvFileName(d.Name()) {
-			return nil
-		}
-		if len(paths) >= remaining {
-			truncated = true
-			return filepath.SkipAll
-		}
-		paths = append(paths, rel)
-		return nil
-	})
-	tracked := trackedEnvFiles(ctx, wt, paths)
-	files := make([]types.EnvFile, 0, len(paths))
-	for _, rel := range paths {
-		file := readEnvFile(root, rel, sourceRoots, limits.maxBytes)
+	walk := envFileWalk{ctx: ctx, limits: limits, remaining: remaining, visited: map[string]bool{}}
+	walk.dir(root, "", 0)
+	tracked := trackedEnvFiles(ctx, wt, walk.paths)
+	files := make([]types.EnvFile, 0, len(walk.paths))
+	for _, rel := range walk.paths {
+		file := readEnvFile(root, rel, limits.maxBytes)
 		file.RepositoryName = wt.RepositoryName()
 		file.Tracked = tracked[filepath.ToSlash(rel)]
 		files = append(files, file)
 	}
-	return files, truncated
+	return files, walk.truncated
 }
 
-func skipWalkEntry(d fs.DirEntry) error {
-	if d != nil && d.IsDir() {
-		return filepath.SkipDir
+// envFileWalk collects env file paths in lexical order. Each resolved
+// directory is visited once, so symlink cycles terminate.
+type envFileWalk struct {
+	ctx       context.Context
+	limits    envFileLimits
+	remaining int
+	visited   map[string]bool
+	paths     []string
+	truncated bool
+}
+
+// dir walks one directory at depth; it returns false once the walk must stop.
+func (w *envFileWalk) dir(abs, rel string, depth int) bool {
+	if w.ctx.Err() != nil {
+		return false
 	}
-	return nil
+	canonical := canonicalPath(abs)
+	if w.visited[canonical] {
+		return true
+	}
+	w.visited[canonical] = true
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		return true
+	}
+	for _, entry := range entries {
+		if !w.entry(abs, rel, depth, entry) {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *envFileWalk) entry(abs, rel string, depth int, entry fs.DirEntry) bool {
+	childAbs, childRel := filepath.Join(abs, entry.Name()), filepath.Join(rel, entry.Name())
+	if entryIsDir(childAbs, entry) {
+		if envFileSkippedDirs[entry.Name()] {
+			return true
+		}
+		if depth+1 > w.limits.maxDepth {
+			w.truncated = true
+			return true
+		}
+		return w.dir(childAbs, childRel, depth+1)
+	}
+	if !isEnvFileName(entry.Name()) {
+		return true
+	}
+	if len(w.paths) >= w.remaining {
+		w.truncated = true
+		return false
+	}
+	w.paths = append(w.paths, childRel)
+	return true
+}
+
+// entryIsDir reports whether entry is a directory or a symlink to one.
+func entryIsDir(path string, entry fs.DirEntry) bool {
+	if entry.Type()&fs.ModeSymlink == 0 {
+		return entry.IsDir()
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // envFileDepth counts the directory segments of rel, a path to a directory.
@@ -154,9 +193,9 @@ func trackedEnvFiles(ctx context.Context, wt *WorkspaceTracker, paths []string) 
 }
 
 // readEnvFile classifies and, unless external, reads one env file.
-func readEnvFile(root, rel string, sourceRoots []string, maxBytes int64) types.EnvFile {
+func readEnvFile(root, rel string, maxBytes int64) types.EnvFile {
 	file := types.EnvFile{Path: filepath.ToSlash(rel), Entries: []envfile.Entry{}}
-	kind, target := classifyEnvFile(root, filepath.Join(root, rel), sourceRoots)
+	kind, target := classifyEnvFile(root, filepath.Join(root, rel))
 	file.Kind = kind
 	if kind == types.EnvFileKindExternal {
 		return file
@@ -184,19 +223,11 @@ func readEnvFile(root, rel string, sourceRoots []string, maxBytes int64) types.E
 }
 
 // classifyEnvFile returns the file kind and the canonical path an edit
-// writes. Symlink targets are accepted only inside the repository root or a
-// workspace source root, which includes each repository's main checkout.
-func classifyEnvFile(root, path string, sourceRoots []string) (string, string) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return types.EnvFileKindExternal, ""
-	}
-	if info.Mode().IsRegular() {
-		return types.EnvFileKindWorktree, path
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return types.EnvFileKindExternal, ""
-	}
+// writes. Every symlink on the path, including linked parent directories, is
+// resolved first: a file resolving inside the repository root is a worktree
+// file, any other regular file is shared through a link, and a link that does
+// not resolve to a regular file is external.
+func classifyEnvFile(root, path string) (string, string) {
 	target, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return types.EnvFileKindExternal, ""
@@ -204,15 +235,10 @@ func classifyEnvFile(root, path string, sourceRoots []string) (string, string) {
 	if st, statErr := os.Stat(target); statErr != nil || !st.Mode().IsRegular() {
 		return types.EnvFileKindExternal, ""
 	}
-	if pathWithin(root, target) {
+	if pathWithin(canonicalPath(root), target) {
 		return types.EnvFileKindWorktree, target
 	}
-	for _, sourceRoot := range sourceRoots {
-		if pathWithin(canonicalPath(sourceRoot), target) {
-			return types.EnvFileKindShared, target
-		}
-	}
-	return types.EnvFileKindExternal, ""
+	return types.EnvFileKindShared, target
 }
 
 func canonicalPath(path string) string {
@@ -232,31 +258,25 @@ func contentSHA256(content []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func editEnvFile(ctx context.Context, trackers []*WorkspaceTracker, sourceRoots []string, req types.EnvFileEditRequest) (types.EnvFile, error) {
+func editEnvFile(ctx context.Context, trackers []*WorkspaceTracker, req types.EnvFileEditRequest) (types.EnvFile, error) {
 	wt, rel, err := resolveEnvFileRequest(trackers, req, defaultEnvFileLimits)
 	if err != nil {
 		return types.EnvFile{}, err
 	}
 	root := wt.resolvedWorkDir()
-	kind, target := classifyEnvFile(root, filepath.Join(root, rel), sourceRoots)
+	envFileWriteMu.Lock()
+	defer envFileWriteMu.Unlock()
+	kind, target := classifyEnvFile(root, filepath.Join(root, rel))
 	if kind == types.EnvFileKindExternal {
 		return types.EnvFile{}, fmt.Errorf("%w: %s", ErrEnvFileNotEditable, req.Path)
 	}
-	content, err := os.ReadFile(target)
-	if err != nil {
-		return types.EnvFile{}, fmt.Errorf("read env file: %w", err)
-	}
-	if contentSHA256(content) != req.ExpectedSHA256 {
+	if kind != req.ExpectedKind || (kind == types.EnvFileKindShared && target != req.ExpectedLinkTarget) {
 		return types.EnvFile{}, ErrEnvFileConflict
 	}
-	updated, err := envfile.Apply(content, req.Ops)
-	if err != nil {
+	if err := replaceEnvFile(target, req.ExpectedSHA256, req.Ops, defaultEnvFileLimits.maxBytes); err != nil {
 		return types.EnvFile{}, err
 	}
-	if err := writeFileAtomically(target, updated); err != nil {
-		return types.EnvFile{}, err
-	}
-	file := readEnvFile(root, rel, sourceRoots, defaultEnvFileLimits.maxBytes)
+	file := readEnvFile(root, rel, defaultEnvFileLimits.maxBytes)
 	file.RepositoryName = wt.RepositoryName()
 	file.Tracked = trackedEnvFiles(ctx, wt, []string{rel})[filepath.ToSlash(rel)]
 	return file, nil
@@ -286,19 +306,48 @@ func resolveEnvFileRequest(trackers []*WorkspaceTracker, req types.EnvFileEditRe
 	return wt, rel, nil
 }
 
-// writeFileAtomically replaces target through a sibling temporary file so a
-// symlink that points at target keeps pointing at the new content.
-func writeFileAtomically(target string, content []byte) error {
-	info, err := os.Stat(target)
+// replaceEnvFile edits target through a handle on its directory: the file is
+// read, checked against expectedSHA, and replaced by renaming a sibling
+// temporary file, so a later swap of a parent directory cannot redirect the
+// write. Callers hold envFileWriteMu.
+func replaceEnvFile(target, expectedSHA string, ops []envfile.Op, maxBytes int64) error {
+	dir, err := os.OpenRoot(filepath.Dir(target))
 	if err != nil {
-		return fmt.Errorf("stat env file: %w", err)
+		return fmt.Errorf("open env file directory: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(target), ".kandev-env-*")
+	defer func() { _ = dir.Close() }()
+	name := filepath.Base(target)
+	info, err := dir.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return ErrEnvFileConflict
+	}
+	if info.Size() > maxBytes {
+		return fmt.Errorf("%w: file is too large", ErrEnvFileNotEditable)
+	}
+	content, err := dir.ReadFile(name)
+	if err != nil {
+		return fmt.Errorf("read env file: %w", err)
+	}
+	if contentSHA256(content) != expectedSHA {
+		return ErrEnvFileConflict
+	}
+	updated, err := envfile.Apply(content, ops)
+	if err != nil {
+		return err
+	}
+	if int64(len(updated)) > maxBytes {
+		return fmt.Errorf("%w: edited file is too large", envfile.ErrInvalidValue)
+	}
+	return renameIntoPlace(dir, name, updated, info.Mode().Perm())
+}
+
+func renameIntoPlace(dir *os.Root, name string, content []byte, perm os.FileMode) error {
+	tmpName := ".kandev-env-" + rand.Text()
+	tmp, err := dir.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return fmt.Errorf("create env file temp: %w", err)
 	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
+	defer func() { _ = dir.Remove(tmpName) }()
 	if _, err := tmp.Write(content); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("write env file temp: %w", err)
@@ -306,10 +355,10 @@ func writeFileAtomically(target string, content []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close env file temp: %w", err)
 	}
-	if err := os.Chmod(tmpName, info.Mode().Perm()); err != nil {
+	if err := dir.Chmod(tmpName, perm); err != nil {
 		return fmt.Errorf("chmod env file temp: %w", err)
 	}
-	if err := os.Rename(tmpName, target); err != nil {
+	if err := dir.Rename(tmpName, name); err != nil {
 		return fmt.Errorf("replace env file: %w", err)
 	}
 	return nil

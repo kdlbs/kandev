@@ -8,13 +8,14 @@ import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import type { EnvFile, EnvFileErrorCode } from "@/lib/types/task-environment";
 import { EditorSurface } from "./environment-editor-surface";
-import { EnvFileImpactText } from "./environment-env-file-group";
+import { useEnvFileImpact } from "./environment-env-file-group";
 import { useEnvFileEditor, type EnvFileEditorTarget } from "./use-env-file-editor";
 
 const ERROR_COPY: Record<EnvFileErrorCode, string> = {
   conflict: "task:envPanelFileChanged",
   not_editable: "task:envPanelFileNotEditable",
   invalid_key: "task:envPanelInvalidKey",
+  key_exists: "task:envPanelFileKeyExists",
   invalid_request: "task:envPanelSaveFailed",
   unavailable: "task:envPanelSaveFailed",
 };
@@ -79,6 +80,7 @@ export function EnvFileEntryEditor({
 }: EnvFileEntryEditorProps) {
   const { t } = useTranslation();
   const editor = useEnvFileEditor(sessionId, target, onSaved);
+  const impact = useEnvFileImpact(target.file);
   const footer = (
     <>
       {target.entry && (
@@ -103,7 +105,7 @@ export function EnvFileEntryEditor({
       </Button>
       <Button
         type="button"
-        onClick={() => void editor.save()}
+        onClick={() => void (editor.confirming ? editor.confirm() : editor.save())}
         disabled={editor.busy || editor.key.trim() === ""}
         data-testid="env-file-save"
       >
@@ -116,7 +118,7 @@ export function EnvFileEntryEditor({
       open
       onOpenChange={(open) => !open && onClose()}
       title={t(target.entry ? "task:envPanelEditEntry" : "task:envPanelAddKey")}
-      description={<EnvFileImpactText file={target.file} />}
+      description={impact}
       footer={footer}
       testId="env-file-editor"
     >

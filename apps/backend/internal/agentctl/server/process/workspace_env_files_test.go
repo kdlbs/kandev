@@ -13,11 +13,10 @@ import (
 )
 
 type envFileFixture struct {
-	repo      string
-	source    string
-	outside   string
-	trackers  []*WorkspaceTracker
-	sourceDir []string
+	repo     string
+	source   string
+	outside  string
+	trackers []*WorkspaceTracker
 }
 
 func newEnvFileFixture(t *testing.T) envFileFixture {
@@ -47,7 +46,6 @@ func newEnvFileFixture(t *testing.T) envFileFixture {
 	runGit(t, f.repo, "add", ".gitignore", ".env.example")
 	runGit(t, f.repo, "commit", "-m", "env example")
 	f.trackers = []*WorkspaceTracker{NewWorkspaceTracker(f.repo, newTestLogger(t))}
-	f.sourceDir = []string{f.source}
 	return f
 }
 
@@ -75,7 +73,7 @@ func envFilesByPath(listing types.EnvFileListing) map[string]types.EnvFile {
 
 func TestListEnvFilesDiscoversAndClassifies(t *testing.T) {
 	f := newEnvFileFixture(t)
-	listing := listEnvFiles(context.Background(), f.trackers, f.sourceDir, defaultEnvFileLimits)
+	listing := listEnvFiles(context.Background(), f.trackers, defaultEnvFileLimits)
 	files := envFilesByPath(listing)
 
 	want := map[string]struct {
@@ -87,7 +85,7 @@ func TestListEnvFilesDiscoversAndClassifies(t *testing.T) {
 		".env.example":        {types.EnvFileKindWorktree, true, 1},
 		"apps/web/.env.local": {types.EnvFileKindWorktree, false, 1},
 		"config/.env":         {types.EnvFileKindShared, false, 1},
-		".env.external":       {types.EnvFileKindExternal, false, 0},
+		".env.external":       {types.EnvFileKindShared, false, 1},
 		".env.broken":         {types.EnvFileKindExternal, false, 0},
 	}
 	if len(files) != len(want) {
@@ -105,8 +103,8 @@ func TestListEnvFilesDiscoversAndClassifies(t *testing.T) {
 			t.Errorf("%s exposes a hash for an external target", path)
 		}
 	}
-	if listing.Truncated {
-		t.Fatal("listing unexpectedly truncated")
+	if !listing.Truncated {
+		t.Fatal("a directory beyond the depth limit must mark the listing truncated")
 	}
 	if got := files["config/.env"].LinkTarget; got != canonicalPath(filepath.Join(f.source, ".env")) {
 		t.Fatalf("shared link target = %q", got)
@@ -115,7 +113,7 @@ func TestListEnvFilesDiscoversAndClassifies(t *testing.T) {
 
 func TestListEnvFilesHonorsLimits(t *testing.T) {
 	f := newEnvFileFixture(t)
-	listing := listEnvFiles(context.Background(), f.trackers, f.sourceDir, envFileLimits{maxFiles: 2, maxBytes: 8, maxDepth: 6})
+	listing := listEnvFiles(context.Background(), f.trackers, envFileLimits{maxFiles: 2, maxBytes: 8, maxDepth: 6})
 	if !listing.Truncated || len(listing.Files) != 2 {
 		t.Fatalf("truncated=%v files=%d, want truncated with 2 files", listing.Truncated, len(listing.Files))
 	}
@@ -135,7 +133,7 @@ func TestListEnvFilesLabelsRepositories(t *testing.T) {
 		NewWorkspaceTrackerForRepo(f.repo, "api", newTestLogger(t)),
 		NewWorkspaceTrackerForRepo(other, "web", newTestLogger(t)),
 	}
-	listing := listEnvFiles(context.Background(), trackers, f.sourceDir, defaultEnvFileLimits)
+	listing := listEnvFiles(context.Background(), trackers, defaultEnvFileLimits)
 	seen := map[string]bool{}
 	for _, file := range listing.Files {
 		seen[file.RepositoryName+":"+file.Path] = true
@@ -147,9 +145,9 @@ func TestListEnvFilesLabelsRepositories(t *testing.T) {
 
 func TestEditEnvFileUpdatesWorktreeFile(t *testing.T) {
 	f := newEnvFileFixture(t)
-	file := envFilesByPath(listEnvFiles(context.Background(), f.trackers, f.sourceDir, defaultEnvFileLimits))[".env"]
-	edited, err := editEnvFile(context.Background(), f.trackers, f.sourceDir, types.EnvFileEditRequest{
-		Path: ".env", ExpectedSHA256: file.SHA256,
+	file := envFilesByPath(listEnvFiles(context.Background(), f.trackers, defaultEnvFileLimits))[".env"]
+	edited, err := editEnvFile(context.Background(), f.trackers, types.EnvFileEditRequest{
+		Path: ".env", ExpectedSHA256: file.SHA256, ExpectedKind: types.EnvFileKindWorktree,
 		Ops: []envfile.Op{{Op: envfile.OpSet, Key: "API_URL", Value: "http://new"}, {Op: envfile.OpSet, Key: "ADDED", Value: "x"}},
 	})
 	if err != nil {
@@ -166,9 +164,10 @@ func TestEditEnvFileUpdatesWorktreeFile(t *testing.T) {
 
 func TestEditEnvFileWritesSharedTargetAndKeepsLink(t *testing.T) {
 	f := newEnvFileFixture(t)
-	file := envFilesByPath(listEnvFiles(context.Background(), f.trackers, f.sourceDir, defaultEnvFileLimits))["config/.env"]
-	_, err := editEnvFile(context.Background(), f.trackers, f.sourceDir, types.EnvFileEditRequest{
+	file := envFilesByPath(listEnvFiles(context.Background(), f.trackers, defaultEnvFileLimits))["config/.env"]
+	_, err := editEnvFile(context.Background(), f.trackers, types.EnvFileEditRequest{
 		Path: "config/.env", ExpectedSHA256: file.SHA256,
+		ExpectedKind: types.EnvFileKindShared, ExpectedLinkTarget: file.LinkTarget,
 		Ops: []envfile.Op{{Op: envfile.OpRemove, Key: "SHARED"}},
 	})
 	if err != nil {
@@ -185,26 +184,27 @@ func TestEditEnvFileWritesSharedTargetAndKeepsLink(t *testing.T) {
 
 func TestEditEnvFileRejectsUnsafeRequests(t *testing.T) {
 	f := newEnvFileFixture(t)
-	files := envFilesByPath(listEnvFiles(context.Background(), f.trackers, f.sourceDir, defaultEnvFileLimits))
+	files := envFilesByPath(listEnvFiles(context.Background(), f.trackers, defaultEnvFileLimits))
 	setOp := []envfile.Op{{Op: envfile.OpSet, Key: "X", Value: "1"}}
 	cases := []struct {
 		name string
 		req  types.EnvFileEditRequest
 		want error
 	}{
-		{"stale hash", types.EnvFileEditRequest{Path: ".env", ExpectedSHA256: "stale", Ops: setOp}, ErrEnvFileConflict},
-		{"external", types.EnvFileEditRequest{Path: ".env.external", Ops: setOp}, ErrEnvFileNotEditable},
+		{"stale hash", types.EnvFileEditRequest{Path: ".env", ExpectedSHA256: "stale", ExpectedKind: types.EnvFileKindWorktree, Ops: setOp}, ErrEnvFileConflict},
+		{"kind changed", types.EnvFileEditRequest{Path: "config/.env", ExpectedSHA256: files["config/.env"].SHA256, ExpectedKind: types.EnvFileKindWorktree, Ops: setOp}, ErrEnvFileConflict},
+		{"link target changed", types.EnvFileEditRequest{Path: "config/.env", ExpectedSHA256: files["config/.env"].SHA256, ExpectedKind: types.EnvFileKindShared, ExpectedLinkTarget: "/elsewhere/.env", Ops: setOp}, ErrEnvFileConflict},
 		{"broken", types.EnvFileEditRequest{Path: ".env.broken", Ops: setOp}, ErrEnvFileNotEditable},
 		{"not an env file", types.EnvFileEditRequest{Path: ".gitignore", Ops: setOp}, ErrEnvFileNotEditable},
 		{"traversal", types.EnvFileEditRequest{Path: "../outside/.env", Ops: setOp}, ErrEnvFileNotEditable},
 		{"absolute", types.EnvFileEditRequest{Path: filepath.Join(f.outside, ".env"), Ops: setOp}, ErrEnvFileNotEditable},
 		{"skipped dir", types.EnvFileEditRequest{Path: "node_modules/pkg/.env", Ops: setOp}, ErrEnvFileNotEditable},
 		{"unknown repo", types.EnvFileEditRequest{RepositoryName: "nope", Path: ".env", Ops: setOp}, ErrEnvFileNotEditable},
-		{"invalid key", types.EnvFileEditRequest{Path: ".env", ExpectedSHA256: files[".env"].SHA256, Ops: []envfile.Op{{Op: envfile.OpSet, Key: "1X"}}}, envfile.ErrInvalidKey},
+		{"invalid key", types.EnvFileEditRequest{Path: ".env", ExpectedSHA256: files[".env"].SHA256, ExpectedKind: types.EnvFileKindWorktree, Ops: []envfile.Op{{Op: envfile.OpSet, Key: "1X"}}}, envfile.ErrInvalidKey},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := editEnvFile(context.Background(), f.trackers, f.sourceDir, tc.req)
+			_, err := editEnvFile(context.Background(), f.trackers, tc.req)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -27,7 +28,9 @@ func newConflictReader() *recoveryEnvironmentReader {
 
 func TestTaskEnvironmentConflictsUsesExecutorProfileAndRepositories(t *testing.T) {
 	m := &Manager{executorProfileReader: newConflictReader()}
-	conflicts, err := m.TaskEnvironmentConflicts(context.Background(), "task-1", "ws-1", "exec-1", nil)
+	conflicts, err := m.TaskEnvironmentConflicts(context.Background(), TaskEnvironmentConflictRequest{
+		TaskID: "task-1", WorkspaceID: "ws-1", ExecutorProfileID: "exec-1",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,9 +40,12 @@ func TestTaskEnvironmentConflictsUsesExecutorProfileAndRepositories(t *testing.T
 }
 
 func TestTaskEnvironmentConflictsAppliesDraftToOneRepository(t *testing.T) {
-	m := &Manager{executorProfileReader: newConflictReader()}
+	reader := newConflictReader()
+	m := &Manager{executorProfileReader: reader}
 	draft := &RepositoryBindingDraft{RepositoryID: "repo-web", Bindings: []models.RepositorySecretBinding{{Key: "NPM_TOKEN", SecretID: "s9"}}}
-	conflicts, err := m.TaskEnvironmentConflicts(context.Background(), "task-1", "ws-1", "", draft)
+	conflicts, err := m.TaskEnvironmentConflicts(context.Background(), TaskEnvironmentConflictRequest{
+		TaskID: "task-1", WorkspaceID: "ws-1", Draft: draft,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +58,7 @@ func TestTaskEnvironmentConflictsAppliesDraftToOneRepository(t *testing.T) {
 			t.Fatalf("unexpected origin %q", origin)
 		}
 	}
-	if got := newConflictReader().repositories["repo-web"].SecretBindings[0].SecretID; got != "s1" {
+	if got := reader.repositories["repo-web"].SecretBindings[0].SecretID; got != "s1" {
 		t.Fatalf("draft mutated stored bindings: %s", got)
 	}
 }
@@ -60,7 +66,34 @@ func TestTaskEnvironmentConflictsAppliesDraftToOneRepository(t *testing.T) {
 func TestTaskEnvironmentConflictsRejectsDraftForUnattachedRepository(t *testing.T) {
 	m := &Manager{executorProfileReader: newConflictReader()}
 	draft := &RepositoryBindingDraft{RepositoryID: "repo-other"}
-	if _, err := m.TaskEnvironmentConflicts(context.Background(), "task-1", "ws-1", "", draft); err == nil {
+	if _, err := m.TaskEnvironmentConflicts(context.Background(), TaskEnvironmentConflictRequest{
+		TaskID: "task-1", WorkspaceID: "ws-1", Draft: draft,
+	}); err == nil {
 		t.Fatal("expected error for a draft repository that is not attached")
+	}
+}
+
+func TestTaskEnvironmentConflictsIncludesAgentProfileLikeLaunch(t *testing.T) {
+	m := &Manager{
+		executorProfileReader: newConflictReader(),
+		profileResolver: automationCredentialProfileResolver{info: &AgentProfileInfo{
+			EnvVars: []settingsmodels.ProfileEnvVar{{Key: "NPM_TOKEN", Value: "agent-literal"}},
+		}},
+	}
+	conflicts, err := m.TaskEnvironmentConflicts(context.Background(), TaskEnvironmentConflictRequest{
+		TaskID: "task-1", WorkspaceID: "ws-1", AgentProfileID: "agent-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conflicts) != 1 || conflicts[0].Key != "NPM_TOKEN" {
+		t.Fatalf("conflicts = %+v, want NPM_TOKEN from the secret veto", conflicts)
+	}
+	found := false
+	for _, origin := range conflicts[0].Origins {
+		found = found || origin == runtimeenv.OriginAgentProfile
+	}
+	if !found {
+		t.Fatalf("origins %v do not name the agent profile", conflicts[0].Origins)
 	}
 }

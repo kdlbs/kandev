@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { editEnvFile } from "@/lib/ws/task-environment";
+import { envFileEntryOps, envFileKeyTaken } from "./env-file-ops";
 import type {
   EnvFile,
   EnvFileEntry,
@@ -31,6 +32,8 @@ export async function submitEnvFileOps(
       ...(file.repository_name ? { repository_name: file.repository_name } : {}),
       path: file.path,
       expected_sha256: file.sha256 ?? "",
+      expected_kind: file.kind,
+      ...(file.link_target ? { expected_link_target: file.link_target } : {}),
       ops,
     });
     return result.ok ? null : result.code;
@@ -47,21 +50,18 @@ export function useEnvFileEditor(
 ) {
   const [key, setKey] = useState(target.entry?.key ?? "");
   const [value, setValue] = useState(target.entry?.value ?? "");
-  const [confirming, setConfirming] = useState(false);
+  // Ops awaiting confirmation on a shared file; Confirm sends exactly these.
+  const [pendingOps, setPendingOps] = useState<EnvFileOp[] | null>(null);
   const [errorCode, setErrorCode] = useState<EnvFileErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
   const shared = target.file.kind === "shared";
 
-  const submit = async (ops: EnvFileOp[]) => {
-    if (shared && !confirming) {
-      setConfirming(true);
-      return;
-    }
+  const send = async (ops: EnvFileOp[]) => {
     setBusy(true);
     setErrorCode(null);
     const code = await submitEnvFileOps(sessionId, target.file, ops);
     setBusy(false);
-    setConfirming(false);
+    setPendingOps(null);
     if (code) {
       setErrorCode(code);
       return;
@@ -69,31 +69,39 @@ export function useEnvFileEditor(
     onSaved(target.file);
   };
 
+  const submit = (ops: EnvFileOp[]) => {
+    if (!shared) return send(ops);
+    setPendingOps(ops);
+    return undefined;
+  };
+
   const trimmedKey = key.trim();
   const keyValid = POSIX_KEY.test(trimmedKey);
-  const ops = (): EnvFileOp[] => {
-    const set: EnvFileOp = { op: "set", key: trimmedKey, value };
-    const previous = target.entry?.key;
-    return previous && previous !== trimmedKey ? [{ op: "remove", key: previous }, set] : [set];
+  const previousKey = target.entry?.key;
+  const save = () => {
+    if (!keyValid) return setErrorCode("invalid_key");
+    if (envFileKeyTaken(target.file, previousKey, trimmedKey)) return setErrorCode("key_exists");
+    return submit(envFileEntryOps(previousKey, trimmedKey, value));
   };
 
   return {
     key,
     value,
-    confirming,
+    confirming: pendingOps !== null,
     errorCode,
     busy,
     keyValid,
     setKey: (next: string) => {
       setKey(next);
-      setConfirming(false);
+      setPendingOps(null);
     },
     setValue: (next: string) => {
       setValue(next);
-      setConfirming(false);
+      setPendingOps(null);
     },
-    cancelConfirm: () => setConfirming(false),
-    save: () => (keyValid ? submit(ops()) : setErrorCode("invalid_key")),
+    cancelConfirm: () => setPendingOps(null),
+    confirm: () => (pendingOps ? send(pendingOps) : undefined),
+    save,
     remove: () => (target.entry ? submit([{ op: "remove", key: target.entry.key }]) : undefined),
   };
 }

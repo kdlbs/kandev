@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
+import { canEditRepositorySecretBindings } from "@/lib/auth/workspace-resource-management";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import type { EnvFile } from "@/lib/types/task-environment";
 import type { BindingEditActions } from "./environment-binding-group";
@@ -41,8 +42,12 @@ function boundToTask(sources: TaskEnvironmentSources, secretId: string | undefin
 function usePermissions(sources: TaskEnvironmentSources): Permissions {
   const access = useWorkspaceResourceManagement(sources.workspaceId ?? undefined);
   const authDisabled = useAppStore((store) => store.auth.mode === "disabled");
+  const scopes = useAppStore(
+    (store) => store.workspaces.items.find((item) => item.id === sources.workspaceId)?.scopes,
+  );
   return {
-    canEditBindings: Boolean(sources.sessionId) && access.canCreate,
+    canEditBindings:
+      Boolean(sources.sessionId) && canEditRepositorySecretBindings(authDisabled, scopes),
     canCreatePersonal: access.canManageProtected(),
     canCreateShared: !authDisabled && access.canCreate,
     canManage: (secret) => access.canManage(secret),
@@ -86,6 +91,11 @@ function buildActions(
           entry,
           repositoryId: group.repositoryId,
           repositoryName: group.repositoryName,
+          boundKeys:
+            sources.bindingGroups
+              .find((binding) => binding.repositoryId === group.repositoryId)
+              ?.bindings.map((binding) => binding.key) ?? [],
+          secretNames: sources.workspaceSecrets.items.map((secret) => secret.name),
         },
       }),
   };
@@ -96,7 +106,7 @@ function renderEditor(
   state: EditorState,
   sources: TaskEnvironmentSources,
   permissions: Permissions,
-  handlers: { close: () => void; saved: () => void; fileSaved: (file: EnvFile) => void },
+  handlers: { close: () => void; closeAndReload: () => void; fileSaved: (file: EnvFile) => void },
 ): ReactNode {
   const sessionId = sources.sessionId;
   const workspaceId = sources.workspaceId;
@@ -115,7 +125,7 @@ function renderEditor(
       return (
         <RepositoryBindingEditor
           {...common}
-          onSaved={handlers.saved}
+          onSaved={handlers.closeAndReload}
           workspaceId={workspaceId}
           target={state.target}
           activeSessions={sources.activeSessionCounts[state.target.repositoryId]}
@@ -126,7 +136,7 @@ function renderEditor(
         <WorkspaceSecretEditor
           {...common}
           {...ownership}
-          onSaved={handlers.saved}
+          onSaved={handlers.closeAndReload}
           workspaceId={workspaceId}
           secret={state.secret}
           boundToTask={boundToTask(sources, state.secret?.id)}
@@ -139,7 +149,7 @@ function renderEditor(
           target={state.target}
           onClose={handlers.close}
           onSaved={handlers.fileSaved}
-          onReload={sources.reload}
+          onReload={handlers.closeAndReload}
         />
       );
     case "promote":
@@ -149,7 +159,7 @@ function renderEditor(
           {...ownership}
           workspaceId={workspaceId}
           target={state.target}
-          onDone={handlers.saved}
+          onDone={handlers.closeAndReload}
         />
       ) : null;
   }
@@ -162,7 +172,7 @@ export function useEnvironmentEditors(sources: TaskEnvironmentSources) {
   const permissions = usePermissions(sources);
   const handlers = {
     close: () => setState(null),
-    saved: () => {
+    closeAndReload: () => {
       setState(null);
       sources.reload();
     },

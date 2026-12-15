@@ -51,6 +51,8 @@ func envFileErrorStatus(err error) (int, string) {
 		return http.StatusForbidden, types.EnvFileCodeNotEditable
 	case errors.Is(err, envfile.ErrInvalidKey):
 		return http.StatusBadRequest, types.EnvFileCodeInvalidKey
+	case errors.Is(err, envfile.ErrKeyExists):
+		return http.StatusConflict, types.EnvFileCodeKeyExists
 	case errors.Is(err, envfile.ErrInvalidValue), errors.Is(err, envfile.ErrInvalidOp), errors.Is(err, envfile.ErrKeyNotFound):
 		return http.StatusBadRequest, types.EnvFileCodeInvalid
 	default:

@@ -129,4 +129,19 @@ describe("buildProfileRows", () => {
       { key: "SLOT", source: "workspace_slot" },
     ]);
   });
+
+  it("marks agent profile rows only for conflicts that name the agent profile", () => {
+    const agentConflicts = [
+      {
+        key: "DB_URL",
+        origins: [{ kind: "agent_profile" as const }, { kind: "repository" as const, name: "api" }],
+      },
+    ];
+    expect(
+      buildProfileRows([{ key: "DB_URL", value: "x" }], secrets, agentConflicts, "agent_profile"),
+    ).toEqual([{ key: "DB_URL", source: "literal", conflict: agentConflicts[0].origins }]);
+    expect(
+      buildProfileRows([{ key: "DB_URL", value: "x" }], secrets, conflicts, "agent_profile"),
+    ).toEqual([{ key: "DB_URL", source: "literal" }]);
+  });
 });

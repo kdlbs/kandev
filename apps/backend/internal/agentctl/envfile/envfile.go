@@ -13,6 +13,7 @@ import (
 const (
 	OpSet    = "set"
 	OpRemove = "remove"
+	OpRename = "rename"
 )
 
 // ReasonMultiline marks a quoted value that spans several lines. Such values
@@ -28,6 +29,7 @@ var (
 	ErrInvalidOp    = errors.New("invalid env file operation")
 	ErrNotEditable  = errors.New("entry is not editable")
 	ErrKeyNotFound  = errors.New("key not found")
+	ErrKeyExists    = errors.New("key already defined")
 )
 
 // Entry is one definition found in a dotenv file. Line is 1-based and names
@@ -40,11 +42,12 @@ type Entry struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// Op is one edit applied by Apply.
+// Op is one edit applied by Apply. NewKey is used only by rename.
 type Op struct {
-	Op    string `json:"op"`
-	Key   string `json:"key"`
-	Value string `json:"value,omitempty"`
+	Op     string `json:"op"`
+	Key    string `json:"key"`
+	Value  string `json:"value,omitempty"`
+	NewKey string `json:"new_key,omitempty"`
 }
 
 // ValidKey reports whether key is a POSIX environment identifier within the
@@ -102,6 +105,8 @@ func Apply(content []byte, ops []Op) ([]byte, error) {
 			lines, err = applySet(lines, op.Key, op.Value)
 		case OpRemove:
 			lines, err = applyRemove(lines, op.Key)
+		case OpRename:
+			lines, err = applyRename(lines, op.Key, op.NewKey)
 		default:
 			err = fmt.Errorf("%w: %q", ErrInvalidOp, op.Op)
 		}
@@ -128,10 +133,57 @@ func applySet(lines []string, key, value string) ([]string, error) {
 		replacement := entry.prefix + renderValue(value, entry.quote) + entry.suffix + entry.ending
 		return replaceSpan(lines, entry.start, entry.end, []string{replacement}), nil
 	}
+	ending := lineEnding(lines)
 	if n := len(lines); n > 0 && !strings.HasSuffix(lines[n-1], "\n") {
-		lines[n-1] += "\n"
+		lines[n-1] += ending
 	}
-	return append(lines, key+"="+renderValue(value, 0)+"\n"), nil
+	return append(lines, key+"="+renderValue(value, 0)+ending), nil
+}
+
+// applyRename changes the key of every definition in place, keeping each
+// line's position, export prefix, spacing, quoting, and line ending.
+func applyRename(lines []string, key, newKey string) ([]string, error) {
+	if !ValidKey(newKey) {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidKey, newKey)
+	}
+	if newKey == key {
+		return lines, nil
+	}
+	parsed := parse(lines)
+	renamed := false
+	for _, entry := range parsed {
+		if entry.Key == newKey {
+			return nil, fmt.Errorf("%w: %s", ErrKeyExists, newKey)
+		}
+	}
+	out := append([]string(nil), lines...)
+	for _, entry := range parsed {
+		if entry.Key != key {
+			continue
+		}
+		head := strings.TrimRight(entry.prefix[:strings.LastIndexByte(entry.prefix, '=')], " \t")
+		keyAt := len(head) - len(key)
+		out[entry.start] = out[entry.start][:keyAt] + newKey + out[entry.start][len(head):]
+		renamed = true
+	}
+	if !renamed {
+		return nil, fmt.Errorf("%w: %s", ErrKeyNotFound, key)
+	}
+	return out, nil
+}
+
+// lineEnding returns the file's line ending, preferring CRLF when the first
+// terminated line uses it.
+func lineEnding(lines []string) string {
+	for _, line := range lines {
+		if strings.HasSuffix(line, "\r\n") {
+			return "\r\n"
+		}
+		if strings.HasSuffix(line, "\n") {
+			return "\n"
+		}
+	}
+	return "\n"
 }
 
 func applyRemove(lines []string, key string) ([]string, error) {

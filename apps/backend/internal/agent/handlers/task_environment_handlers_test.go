@@ -17,12 +17,14 @@ import (
 type fakeConflictChecker struct {
 	taskID, workspaceID, executorProfileID string
 	draft                                  *agentruntime.RepositoryBindingDraft
+	agentProfileID                         string
 	conflicts                              []*runtimeenv.ConflictError
 	err                                    error
 }
 
-func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, taskID, workspaceID, executorProfileID string, draft *agentruntime.RepositoryBindingDraft) ([]*runtimeenv.ConflictError, error) {
-	f.taskID, f.workspaceID, f.executorProfileID, f.draft = taskID, workspaceID, executorProfileID, draft
+func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req agentruntime.TaskEnvironmentConflictRequest) ([]*runtimeenv.ConflictError, error) {
+	f.taskID, f.workspaceID, f.executorProfileID, f.draft = req.TaskID, req.WorkspaceID, req.ExecutorProfileID, req.Draft
+	f.agentProfileID = req.AgentProfileID
 	return f.conflicts, f.err
 }
 
@@ -32,7 +34,7 @@ func (fakeTaskEnvironmentReader) GetTaskSession(_ context.Context, id string) (*
 	if id != "session-1" {
 		return nil, errors.New("not found")
 	}
-	return &models.TaskSession{ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1"}, nil
+	return &models.TaskSession{ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1", AgentProfileID: "agent-1"}, nil
 }
 
 func (fakeTaskEnvironmentReader) GetTask(_ context.Context, id string) (*models.Task, error) {
@@ -40,7 +42,7 @@ func (fakeTaskEnvironmentReader) GetTask(_ context.Context, id string) (*models.
 }
 
 func TestTaskEnvironmentConflictsReturnsKeysAndOrigins(t *testing.T) {
-	checker := &fakeConflictChecker{conflicts: []*runtimeenv.ConflictError{{Key: "NPM_TOKEN", Origins: []string{"repository api", runtimeenv.OriginExecutorProfile}}}}
+	checker := &fakeConflictChecker{conflicts: []*runtimeenv.ConflictError{{Key: "NPM_TOKEN", Origins: []string{"repository api", runtimeenv.OriginExecutorProfile, runtimeenv.OriginAgentProfile}}}}
 	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{}, newTestLogger())
 	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentConflicts, map[string]any{
 		"session_id": "session-1",
@@ -57,11 +59,11 @@ func TestTaskEnvironmentConflictsReturnsKeysAndOrigins(t *testing.T) {
 	if len(body.Conflicts) != 1 || body.Conflicts[0].Key != "NPM_TOKEN" {
 		t.Fatalf("body = %+v", body)
 	}
-	wantOrigins := []taskEnvironmentConflictOrigin{{Kind: "repository", Name: "api"}, {Kind: "executor_profile"}}
+	wantOrigins := []taskEnvironmentConflictOrigin{{Kind: "repository", Name: "api"}, {Kind: "executor_profile"}, {Kind: "agent_profile"}}
 	if !reflect.DeepEqual(body.Conflicts[0].Origins, wantOrigins) {
 		t.Fatalf("origins = %+v, want %+v", body.Conflicts[0].Origins, wantOrigins)
 	}
-	if checker.taskID != "task-1" || checker.workspaceID != "ws-1" || checker.executorProfileID != "exec-1" {
+	if checker.taskID != "task-1" || checker.workspaceID != "ws-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
 		t.Fatalf("checker inputs = %+v", checker)
 	}
 	if checker.draft == nil || checker.draft.RepositoryID != "repo-web" || checker.draft.Bindings[0].SecretID != "s9" {

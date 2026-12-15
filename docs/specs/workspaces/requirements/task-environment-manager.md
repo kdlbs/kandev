@@ -39,12 +39,12 @@ deletion references, and environment resolution.
 - **Env file:** A file in an attached repository named `.env` or `.env.<suffix>`.
 - **Worktree env file:** An env file that is a regular file inside the task
   workspace.
-- **Shared env file:** An env file that is a symbolic link whose target is in
-  the repository's main checkout, such as a file created by a `:symlink`
-  Copy files entry.
-- **External env file:** An env file that is a symbolic link whose target is
-  missing or is outside both the task workspace and the repository's main
-  checkout.
+- **Shared env file:** An env file in the task workspace whose path, through a
+  symbolic link to the file or to a parent directory, resolves to a regular
+  file outside the task workspace, such as a file in the repository's main
+  checkout created by a `:symlink` Copy files entry.
+- **External env file:** An env file that is a symbolic link that does not
+  resolve to a regular file.
 - **Tracked env file:** An env file that Git tracks, such as `.env.example`.
 - **Environment snapshot:** The environment a running execution received when
   it was provisioned. See
@@ -112,8 +112,8 @@ so that a fix for my task does not break other tasks or colleagues.
     count.
   - Worktree env file: changes only this task's workspace copy and is removed
     by Reset Environment.
-  - Shared env file: changes the main checkout and every task workspace that
-    links to the same file.
+  - Shared env file: changes the link target and every place that links to
+    it, such as the main checkout and other task workspaces.
   - Tracked env file: the change appears in Changes and can be committed and
     pushed.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-002.2:** Before saving a changed value or
@@ -231,8 +231,7 @@ plain-text value into a secret.
 - Editing Global secrets, executor profile environment, or agent profile
   environment in the panel.
 - Per-task or per-session secret overrides.
-- Env files outside attached repositories, and editing an external env file's
-  target.
+- Env files outside attached repositories, and editing an external env file.
 - Loading env files into the process environment.
 - Variable interpolation, multiline value editing, or a full dotenv editor.
 - Forced secret deletion from the panel.

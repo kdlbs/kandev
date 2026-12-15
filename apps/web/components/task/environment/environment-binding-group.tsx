@@ -26,11 +26,10 @@ export function BindingImpact({
 function BindingScopeBadge({ row }: { row: BindingRow }) {
   const { t } = useTranslation();
   if (row.missing) return <Badge variant="destructive">{t("task:envPanelMissingSecret")}</Badge>;
-  return (
-    <Badge variant="outline">
-      {t(row.scope === "workspace" ? "task:envPanelScopeWorkspace" : "task:envPanelScopeGlobal")}
-    </Badge>
-  );
+  let label = "task:envPanelScopeGlobal";
+  if (row.ownerKind === "org") label = "settings:orgSecretOwner";
+  else if (row.scope === "workspace") label = "task:envPanelScopeWorkspace";
+  return <Badge variant="outline">{t(label)}</Badge>;
 }
 
 export type BindingEditActions = {

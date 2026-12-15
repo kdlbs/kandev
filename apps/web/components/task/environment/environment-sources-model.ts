@@ -156,10 +156,7 @@ export function buildProfileRows(
 ): ProfileRow[] {
   const secretsById = new Map(secrets.map((secret) => [secret.id, secret]));
   return envVars.map((envVar): ProfileRow => {
-    const conflict =
-      origin === "executor_profile"
-        ? conflictFor(conflicts, envVar.key, (candidate) => candidate.kind === "executor_profile")
-        : undefined;
+    const conflict = conflictFor(conflicts, envVar.key, (candidate) => candidate.kind === origin);
     const base = conflict ? { key: envVar.key, conflict } : { key: envVar.key };
     if (envVar.secret_id) {
       const secretName = secretsById.get(envVar.secret_id)?.name;
@@ -168,4 +165,11 @@ export function buildProfileRows(
     if (envVar.workspace_secret_slot_id) return { ...base, source: "workspace_slot" };
     return { ...base, source: "literal" };
   });
+}
+
+/** Secret values must be 1 to 10,000 characters, so only such entries can be promoted. */
+export const SECRET_VALUE_MAX_LENGTH = 10_000;
+
+export function canPromoteValue(value: string): boolean {
+  return value.length > 0 && value.length <= SECRET_VALUE_MAX_LENGTH;
 }

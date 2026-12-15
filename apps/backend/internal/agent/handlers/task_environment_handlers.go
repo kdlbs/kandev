@@ -14,7 +14,7 @@ import (
 
 // TaskEnvironmentConflictChecker reports environment keys a launch rejects.
 type TaskEnvironmentConflictChecker interface {
-	TaskEnvironmentConflicts(ctx context.Context, taskID, workspaceID, executorProfileID string, draft *agentruntime.RepositoryBindingDraft) ([]*runtimeenv.ConflictError, error)
+	TaskEnvironmentConflicts(ctx context.Context, req agentruntime.TaskEnvironmentConflictRequest) ([]*runtimeenv.ConflictError, error)
 }
 
 // TaskEnvironmentReader resolves a session's task, workspace, and executor profile.
@@ -53,6 +53,7 @@ func (h *TaskEnvironmentHandlers) RegisterHandlers(d *ws.Dispatcher) {
 const (
 	conflictOriginRepository      = "repository"
 	conflictOriginExecutorProfile = "executor_profile"
+	conflictOriginAgentProfile    = "agent_profile"
 	conflictOriginOther           = "other"
 )
 
@@ -70,6 +71,8 @@ func conflictOrigin(origin string) taskEnvironmentConflictOrigin {
 	switch {
 	case origin == runtimeenv.OriginExecutorProfile:
 		return taskEnvironmentConflictOrigin{Kind: conflictOriginExecutorProfile}
+	case origin == runtimeenv.OriginAgentProfile:
+		return taskEnvironmentConflictOrigin{Kind: conflictOriginAgentProfile}
 	case runtimeenv.IsRepositoryOrigin(origin):
 		name := strings.TrimSpace(strings.TrimPrefix(origin, runtimeenv.OriginRepositoryPrefix))
 		return taskEnvironmentConflictOrigin{Kind: conflictOriginRepository, Name: name}
@@ -110,7 +113,13 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentConflicts(ctx context.Context
 	if req.Draft != nil {
 		draft = &agentruntime.RepositoryBindingDraft{RepositoryID: req.Draft.RepositoryID, Bindings: req.Draft.SecretBindings}
 	}
-	conflicts, err := h.checker.TaskEnvironmentConflicts(ctx, task.ID, task.WorkspaceID, session.ExecutorProfileID, draft)
+	conflicts, err := h.checker.TaskEnvironmentConflicts(ctx, agentruntime.TaskEnvironmentConflictRequest{
+		TaskID:            task.ID,
+		WorkspaceID:       task.WorkspaceID,
+		ExecutorProfileID: session.ExecutorProfileID,
+		AgentProfileID:    session.AgentProfileID,
+		Draft:             draft,
+	})
 	if err != nil {
 		h.logger.Warn("task environment conflict check failed", zap.String("session_id", req.SessionID), zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment conflicts could not be checked", nil)

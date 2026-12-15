@@ -63,24 +63,22 @@ tracker root; the workspace root for a single-repository task).
 - **Match:** basename `.env` or `.env.<suffix>`.
 - **Walk:** depth at most 6 below the repository root. Skip `.git`,
   `node_modules`, `vendor`, `.venv`, `venv`, `dist`, `build`, `target`, `.next`,
-  and `__pycache__`. Do not follow directory symlinks.
+  and `__pycache__`. Follow directory symlinks, visiting each resolved
+  directory once so link cycles terminate.
 - **Limits:** 100 files per task; 256 KiB per file. A file above the size
   limit is listed with `too_large` and no entries. Truncation sets
   `truncated: true`.
-- **Classification:** `Lstat` the match.
-  - Regular file: `kind: "worktree"`.
-  - Symlink whose target resolves inside the repository root: `kind: "worktree"`.
-  - Symlink whose `EvalSymlinks` target is a regular file inside a workspace
-    source root: `kind: "shared"`, with its canonical `link_target`.
+- **Classification:** `EvalSymlinks` the full path, resolving linked files and
+  linked parent directories.
+  - A regular file inside the repository root: `kind: "worktree"`.
+  - A regular file anywhere else: `kind: "shared"`, with its canonical
+    `link_target`. A link in the worktree is the user's own choice of target.
   - Anything else, including broken links: `kind: "external"`. The service
     returns no content for external files.
 - **Tracked:** one `git ls-files -z -- <paths>` per repository root.
-- **Shared roots:** the service reuses agentctl's live workspace source roots
-  (`currentWorkspaceSourceRoots`). Lifecycle already includes each attached
-  repository's main checkout (`RepositoryPath`, the Copy files source) there,
-  and refreshes the set on rebind and rescan; `resolveSafePath` already admits
-  the same roots for workspace file operations. Remote executors receive file
-  copies, so their matches are `worktree` or `external`.
+- **Scope:** only paths inside a repository worktree are listed or edited;
+  other workspace source folders are not scanned. Remote executors receive
+  file copies, so their matches are normally `worktree`.
 - **Repository identity:** agentctl names files by `repository_name` (empty for
   a single-repository workspace). The web client maps the name to the attached
   repository.
@@ -110,15 +108,22 @@ channel already used by `workspace.file.get`):
 ```
 
 Edit request. The service rejects the edit when the file's current SHA-256
-differs from `expected_sha256` (`conflict`), when the path is not a discovered
-`worktree` or `shared` file (`not_editable`), or when a key is invalid.
+differs from `expected_sha256`, when its kind differs from `expected_kind`, or
+when a shared file's link target differs from `expected_link_target`
+(`conflict`). It also rejects a path that is not a discovered `worktree` or
+`shared` file (`not_editable`), an invalid key (`invalid_key`), a rename onto a
+key the file already defines (`key_exists`), and a result above the file size
+limit.
 
 ```json
 {
   "repository_name": "api",
   "path": ".env",
   "expected_sha256": "…",
+  "expected_kind": "shared",
+  "expected_link_target": "/home/me/src/api/.env",
   "ops": [
+    { "op": "rename", "key": "API_HOST", "new_key": "API_URL" },
     { "op": "set", "key": "API_URL", "value": "https://new" },
     { "op": "remove", "key": "OLD" }
   ]
@@ -127,9 +132,15 @@ differs from `expected_sha256` (`conflict`), when the path is not a discovered
 
 `set` replaces the value of the last definition of an existing key in place
 and keeps `export` and the original quote style when the new value permits it.
-Otherwise it quotes with double quotes. `set` on a new key appends one line.
-`remove` deletes every definition line of the key. The service writes to the
-resolved target through a temporary file in the target's directory and a
+Otherwise it quotes with double quotes. `set` on a new key appends one line
+with the file's line ending. `rename` changes the key of every definition in
+place and keeps each line's prefix, spacing, quotes, and line ending.
+`remove` deletes every definition line of the key. Edits are serialized within
+one agentctl process and re-check the hash under that lock. Edits from two
+agentctl processes to one shared target are not serialized with each other;
+the hash recheck narrows but does not close that window. The service resolves the full
+path, including linked parent directories, opens the target's directory as an
+`os.Root`, and writes through an exclusively created temporary file and a
 rename, preserving the file mode, so a shared symlink stays a symlink. The
 response returns the new `sha256` and entries.
 
@@ -141,16 +152,17 @@ Keys use the POSIX identifier rule of repository bindings.
 same selection rules as `Validate` but returns every conflicting key instead of
 the first error. `Validate` keeps its behavior.
 
-`Manager.TaskEnvironmentConflicts(ctx, taskID, workspaceID, executorProfileID,
-draft *RepositoryBindingDraft)` collects `executorProfileEnvironmentDefinitions`
-and `repositoryEnvironmentDefinitions`, replaces one repository's bindings with
-`draft` when supplied, and returns `Conflicts`. It does not reveal secrets and
-does not include agent-profile definitions, which only fill missing keys.
+`Manager.TaskEnvironmentConflicts(ctx, TaskEnvironmentConflictRequest)` takes
+the task, workspace, executor profile, agent profile, and optional
+`*RepositoryBindingDraft`. It collects executor-profile, agent-profile, and
+repository definitions as launch does, replaces one repository's bindings with
+the draft when supplied, and returns `Conflicts`. It does not reveal secrets.
+The handler reads the session and task through the caller-scoped task service.
 
 WS `task.environment.conflicts` request: `session_id`, optional
 `draft: { repository_id, secret_bindings }`. Response:
 `{ "conflicts": [{ "key": "NPM_TOKEN", "origins": [{ "kind": "executor_profile" }, { "kind": "repository", "name": "api" }] }] }`.
-Origin kinds are `repository`, `executor_profile`, or `other`; the web client
+Origin kinds are `repository`, `executor_profile`, `agent_profile`, or `other`; the web client
 localizes them.
 No secret IDs or values cross this boundary.
 
@@ -167,8 +179,9 @@ No secret IDs or values cross this boundary.
 | Agent profile | Session agent profile `env_vars` | No |
 | Global secrets | `listSecrets()` | No |
 
-Secret names for bindings resolve from the combined Global and Workspace
-lists. An ID absent from both renders as a missing reference.
+Secret names for bindings resolve from the secrets a binding may reference:
+Workspace, Global, and Org secrets usable in the workspace. An ID absent from
+all of them renders as a missing reference.
 
 ### Impact model
 
@@ -194,7 +207,10 @@ Confirmation is required for Shared secrets and shared env files
    existing reference check and `SecretsDeleteDialog` conflict view.
 3. Binding: the editor builds the repository's complete binding set from the
    latest repository data, runs `task.environment.conflicts` with that draft,
-   shows any warning, then calls `updateRepositoryAction(id, { secret_bindings })`.
+   shows any warning, then calls `updateRepositoryAction(id, { secret_bindings,
+   expected_updated_at })` with the `updated_at` of that read. The repository
+   PATCH returns 409 with `error_code: repository_version_conflict` when the
+   repository changed since, and the editor asks the user to refresh.
 4. On success the panel marks the session's apply notice pending.
 
 ### Apply notice
@@ -211,14 +227,22 @@ before the dialog opens.
 
 Frontend orchestration in `promote-env-entry.ts`:
 
-1. Reject when the repository already binds the key.
-2. `createSecret({ scope: "workspace", workspace_id, name, value })`.
-3. `updateRepositoryAction` with the binding added. On failure call
-   `deleteSecret` for the new secret and report the binding error.
-4. When "remove from file" is selected, `workspace.env_files.edit` with
+1. Reject when the repository already binds the key or the binding set is
+   invalid.
+2. Run `task.environment.conflicts` with the binding added. When the key
+   conflicts, stop before any write and require **Promote anyway**.
+3. `createSecret({ scope: "workspace", workspace_id, name, value })`.
+4. `updateRepositoryAction` with the binding added and `expected_updated_at`.
+   On a version conflict, or when a fresh read shows the binding absent, call
+   `deleteSecret` for the new secret and report the binding error, a changed
+   repository, or a secret the rollback could not delete. When the fresh read
+   shows the binding, continue as saved. When the fresh read fails, keep the
+   secret and report that the outcome is unconfirmed.
+5. When "remove from file" is selected, `workspace.env_files.edit` with
    `remove`. On failure report partial success and keep the secret and
-   binding.
-5. Mark the apply notice pending.
+   binding. Removing from a shared file requires confirmation naming the
+   link target.
+6. Mark the apply notice pending.
 
 ## Frontend panel
 
@@ -230,7 +254,9 @@ Frontend orchestration in `promote-env-entry.ts`:
 - Rows: key or name, masked value, state badges (missing, conflict, multiline,
   read-only reason), and actions: reveal (secrets only), edit, remove,
   promote (env file entries).
-- Reload on panel visibility, after own mutations, and from refresh.
+- Reload on document visibility, dockview tab activation, after own
+  mutations, and from refresh. Refresh also re-reads Global secrets; a change
+  to an attached repository's bindings re-runs the conflict check.
 - All copy uses i18next in every supported locale.
 
 ## Phone composition
@@ -260,9 +286,10 @@ file edits change files on disk only. The apply notice is in-memory UI state.
 
 - Env file values cross only the authorized session workspace channel used by
   file reads; routine logs record paths and counts, never values.
-- The env file service writes only discovered `worktree` and `shared` files.
-  Shared writes require a canonical target inside a workspace source root,
-  re-resolved at edit time to reject a link changed after listing.
+- The env file service writes only `worktree` and `shared` files reached from
+  a repository worktree path. The kind and canonical target are re-resolved at
+  edit time and must match the listing, which rejects a link changed after
+  listing. Writes go through a handle on the target's directory.
 - External targets are never read.
 - Secret reveal, edit, and delete keep their existing authorization. Profile
   literal values are masked without a reveal action.

@@ -372,7 +372,11 @@ export async function getRepositoryAction(id: string) {
   return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`);
 }
 
-export async function updateRepositoryAction(id: string, payload: Partial<Repository>) {
+/** `expected_updated_at` rejects the update with a repository version conflict if the repository changed since that read. */
+export async function updateRepositoryAction(
+  id: string,
+  payload: Partial<Repository> & { expected_updated_at?: string },
+) {
   return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),

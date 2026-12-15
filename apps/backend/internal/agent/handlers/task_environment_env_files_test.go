@@ -21,10 +21,10 @@ func envFileHandlers(t *testing.T, handler http.HandlerFunc) *TaskEnvironmentHan
 	t.Cleanup(server.Close)
 	u, _ := url.Parse(server.URL)
 	port, _ := strconv.Atoi(u.Port())
-	execution := &lifecycle.AgentExecution{SessionID: "s"}
+	execution := &lifecycle.AgentExecution{SessionID: "session-1"}
 	execution.SetAgentCtlClientForTesting(agentctl.NewClient(u.Hostname(), port, newTestLogger()))
-	lookup := &mockExecutionLookup{executions: map[string]*lifecycle.AgentExecution{"s": execution}}
-	return NewTaskEnvironmentHandlers(lookup, nil, nil, newTestLogger())
+	lookup := &mockExecutionLookup{executions: map[string]*lifecycle.AgentExecution{"session-1": execution}}
+	return NewTaskEnvironmentHandlers(lookup, nil, fakeTaskEnvironmentReader{}, newTestLogger())
 }
 
 func TestEnvFilesListProxiesAgentctl(t *testing.T) {
@@ -34,7 +34,7 @@ func TestEnvFilesListProxiesAgentctl(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"truncated":false,"files":[{"path":".env","kind":"worktree","entries":[]}]}`))
 	})
-	msg, _ := ws.NewRequest("id", ws.ActionWorkspaceEnvFilesList, map[string]any{"session_id": "s"})
+	msg, _ := ws.NewRequest("id", ws.ActionWorkspaceEnvFilesList, map[string]any{"session_id": "session-1"})
 	response, err := h.wsListEnvFiles(context.Background(), msg)
 	if err != nil || response.Type != ws.MessageTypeResponse {
 		t.Fatalf("response = %+v, %v", response, err)
@@ -53,7 +53,7 @@ func TestEnvFilesEditForwardsRequestAndCodedRejection(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":"conflict","error":"changed"}`))
 	})
 	msg, _ := ws.NewRequest("id", ws.ActionWorkspaceEnvFilesEdit, map[string]any{
-		"session_id": "s", "repository_name": "api", "path": ".env", "expected_sha256": "a",
+		"session_id": "session-1", "repository_name": "api", "path": ".env", "expected_sha256": "a",
 		"ops": []map[string]string{{"op": "set", "key": "A", "value": "1"}},
 	})
 	response, err := h.wsEditEnvFile(context.Background(), msg)
@@ -71,7 +71,7 @@ func TestEnvFilesEditForwardsRequestAndCodedRejection(t *testing.T) {
 
 func TestEnvFilesValidateBeforeLookup(t *testing.T) {
 	lookup := &countingWorkspaceExecutionLookup{}
-	h := NewTaskEnvironmentHandlers(lookup, nil, nil, newTestLogger())
+	h := NewTaskEnvironmentHandlers(lookup, nil, fakeTaskEnvironmentReader{}, newTestLogger())
 	cases := []struct {
 		name    string
 		action  string
@@ -91,5 +91,19 @@ func TestEnvFilesValidateBeforeLookup(t *testing.T) {
 	}
 	if lookup.calls != 0 {
 		t.Fatalf("lookup called %d times before validation", lookup.calls)
+	}
+}
+
+func TestEnvFilesRejectUnauthorizedSessionBeforeLookup(t *testing.T) {
+	lookup := &countingWorkspaceExecutionLookup{}
+	h := NewTaskEnvironmentHandlers(lookup, nil, fakeTaskEnvironmentReader{}, newTestLogger())
+	list, _ := ws.NewRequest("id", ws.ActionWorkspaceEnvFilesList, map[string]any{"session_id": "other"})
+	response, _ := h.wsListEnvFiles(context.Background(), list)
+	assertWorkspaceContentSearchErrorCode(t, response, ws.ErrorCodeNotFound)
+	edit, _ := ws.NewRequest("id", ws.ActionWorkspaceEnvFilesEdit, map[string]any{"session_id": "other", "path": ".env"})
+	response, _ = h.wsEditEnvFile(context.Background(), edit)
+	assertWorkspaceContentSearchErrorCode(t, response, ws.ErrorCodeNotFound)
+	if lookup.calls != 0 {
+		t.Fatalf("lookup called %d times for an unauthorized session", lookup.calls)
 	}
 }

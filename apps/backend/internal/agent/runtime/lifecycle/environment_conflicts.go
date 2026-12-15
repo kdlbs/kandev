@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"fmt"
 
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/task/models"
@@ -14,22 +15,36 @@ type RepositoryBindingDraft struct {
 	Bindings     []models.RepositorySecretBinding
 }
 
+// TaskEnvironmentConflictRequest names the launch inputs of one task session.
+// Draft, when set, replaces one attached repository's stored bindings.
+type TaskEnvironmentConflictRequest struct {
+	TaskID            string
+	WorkspaceID       string
+	ExecutorProfileID string
+	AgentProfileID    string
+	Draft             *RepositoryBindingDraft
+}
+
 // TaskEnvironmentConflicts reports the environment keys that the next launch
-// of this task would reject. It considers the executor profile and every
-// attached repository's bindings, never reveals a secret, and leaves agent
-// profile entries out because they only fill missing keys.
-func (m *Manager) TaskEnvironmentConflicts(
-	ctx context.Context,
-	taskID, workspaceID, executorProfileID string,
-	draft *RepositoryBindingDraft,
-) ([]*runtimeenv.ConflictError, error) {
-	definitions, err := m.repositoryEnvironmentDefinitionsWithDraft(ctx, taskID, workspaceID, draft)
+// of this task would reject. It evaluates the same repository, executor
+// profile, and agent profile definitions a launch resolves, and never reveals
+// a secret.
+func (m *Manager) TaskEnvironmentConflicts(ctx context.Context, req TaskEnvironmentConflictRequest) ([]*runtimeenv.ConflictError, error) {
+	definitions, err := m.repositoryEnvironmentDefinitionsWithDraft(ctx, req.TaskID, req.WorkspaceID, req.Draft)
 	if err != nil {
 		return nil, err
 	}
-	executorDefinitions, err := m.executorProfileEnvironmentDefinitions(ctx, executorProfileID)
+	executorDefinitions, err := m.executorProfileEnvironmentDefinitions(ctx, req.ExecutorProfileID)
 	if err != nil {
 		return nil, err
 	}
-	return runtimeenv.Conflicts(append(definitions, executorDefinitions...)), nil
+	definitions = append(definitions, executorDefinitions...)
+	if m.profileResolver != nil && req.AgentProfileID != "" {
+		profileInfo, err := m.profileResolver.ResolveProfile(ctx, req.AgentProfileID)
+		if err != nil {
+			return nil, fmt.Errorf("load agent profile: %w", err)
+		}
+		appendAgentProfileDefinitions(&definitions, profileInfo)
+	}
+	return runtimeenv.Conflicts(definitions), nil
 }

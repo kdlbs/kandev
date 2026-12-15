@@ -61,7 +61,11 @@ const UNAVAILABLE_REMOTE: RemoteEnvironment = {
 };
 
 /** Resolves after each reload token; ignores results of superseded loads. */
-function useReloadableLoad<T>(initial: T, load: (() => Promise<T>) | null, reloadToken: number): T {
+function useReloadableLoad<T>(
+  initial: T,
+  load: (() => Promise<T>) | null,
+  reloadToken: number | string,
+): T {
   const [value, setValue] = useState<T>(initial);
   useEffect(() => {
     if (!load) return;
@@ -90,6 +94,25 @@ function useWorkspaceSecrets(workspaceId: string | null, reloadToken: number): S
     [workspaceId],
   );
   return useReloadableLoad<SecretListState>({ items: [], status: "loading" }, load, reloadToken);
+}
+
+/** Every secret a repository binding may reference, including Org secrets the workspace can use. */
+function useBindableSecrets(workspaceId: string | null, reloadToken: number): SecretListItem[] {
+  const load = useMemo(
+    () =>
+      workspaceId
+        ? () =>
+            listSecrets({
+              scope: "workspace",
+              workspaceId,
+              includeGlobal: true,
+              includeOrg: true,
+              cache: "no-store",
+            }).then((items) => items ?? [])
+        : null,
+    [workspaceId],
+  );
+  return useReloadableLoad<SecretListItem[]>([], load, reloadToken);
 }
 
 function useActiveSessionCounts(
@@ -132,6 +155,29 @@ function useEnvironmentRoots(sessionId: string | null): EnvironmentRepositoryRoo
   );
 }
 
+/** Re-reads the shared Global secret inventory into the store. */
+function useRefreshGlobalSecrets() {
+  const setSecrets = useAppStore((state) => state.setSecrets);
+  return useCallback(() => {
+    listSecrets({ cache: "no-store" })
+      .then((items) => setSecrets(items ?? []))
+      .catch(() => undefined);
+  }, [setSecrets]);
+}
+
+/** Changes whenever a binding of a task repository changes, so derived conflicts re-run. */
+function attachedBindingsKey(
+  roots: EnvironmentRepositoryRoot[],
+  repositories: { id: string; secret_bindings?: { key: string; secret_id: string }[] | null }[],
+): string {
+  const ids = new Set(roots.map((root) => root.repositoryId));
+  return JSON.stringify(
+    repositories
+      .filter((repository) => ids.has(repository.id))
+      .map((repository) => [repository.id, repository.secret_bindings ?? []]),
+  );
+}
+
 function useReloadOnVisible(reload: () => void) {
   useEffect(() => {
     const onVisibility = () => {
@@ -164,14 +210,17 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
     Boolean(workspaceId),
   );
   const global = useSecrets("global");
+  const refreshGlobalSecrets = useRefreshGlobalSecrets();
   const [reloadToken, setReloadToken] = useState(0);
   const reload = useCallback(() => {
     setReloadToken((token) => token + 1);
     void refreshRepositories();
-  }, [refreshRepositories]);
+    refreshGlobalSecrets();
+  }, [refreshRepositories, refreshGlobalSecrets]);
   useReloadOnVisible(reload);
 
   const workspaceSecrets = useWorkspaceSecrets(workspaceId, reloadToken);
+  const bindableSecrets = useBindableSecrets(workspaceId, reloadToken);
   const loadRemote = useMemo(
     () =>
       sessionId
@@ -184,7 +233,8 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
         : null,
     [sessionId],
   );
-  const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, reloadToken);
+  const bindingsKey = attachedBindingsKey(roots, repositories);
+  const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, `${reloadToken}:${bindingsKey}`);
   const executorProfileId = session?.executor_profile_id;
   const agentProfileId = session?.agent_profile_id;
   const loadProfiles = useMemo(
@@ -204,10 +254,17 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
       buildRepositoryBindingGroups(
         roots,
         repositories,
-        [...globalSecrets.items, ...workspaceSecrets.items],
+        [...bindableSecrets, ...globalSecrets.items, ...workspaceSecrets.items],
         remote.conflicts,
       ),
-    [roots, repositories, globalSecrets.items, workspaceSecrets.items, remote.conflicts],
+    [
+      roots,
+      repositories,
+      bindableSecrets,
+      globalSecrets.items,
+      workspaceSecrets.items,
+      remote.conflicts,
+    ],
   );
   const envFileGroups = useMemo(
     () => buildEnvFileGroups(remote.envFiles.files, roots),
