@@ -134,6 +134,81 @@ test.describe("PR CI bubble", () => {
     });
   });
 
+  test("fits the PR count inside the task glyph", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    await testPage.setViewportSize({ width: 1280, height: 960 });
+    const title = "Reduce required PR approvals";
+    const { task, workflow, inboxStep } = await seedCITest(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    const idleTitle = "Update release notes";
+    const rows = [
+      { title: idleTitle, count: 2 },
+      { title: "Refresh project docs", count: 1 },
+      { title: "Review dependency updates", count: 10 },
+    ];
+    let number = 609;
+    const link = async (id: string, count: number) => {
+      for (let i = 0; i < count; i++) {
+        number++;
+        await apiClient.mockGitHubAssociateTaskPR({
+          ...basePR(id, seedData.workspaceId, seedData.repositoryId, number),
+          head_branch: `feat/change-${number}`,
+          checks_state: id === task.id && i === 0 ? "pending" : "success",
+          mergeable_state: "clean",
+        });
+      }
+    };
+    await link(task.id, 2);
+    const indicators = [];
+    for (const row of rows) {
+      const item = await apiClient.createTask(seedData.workspaceId, row.title, {
+        workflow_id: workflow.id,
+        workflow_step_id: inboxStep.id,
+        agent_profile_id: seedData.agentProfileId,
+        repository_ids: [seedData.repositoryId],
+      });
+      await link(item.id, row.count);
+      const indicator = sidebarIcon(testPage, item.id, row.title);
+      indicators.push({ indicator, count: row.count });
+    }
+    await testPage.goto("/tasks");
+    const icon = sidebarIcon(testPage, task.id, title);
+    await expect(icon).toHaveAttribute("data-pr-count", "2");
+    await expect(icon).toHaveCSS("width", "21px");
+    await expect(icon.getByText("2", { exact: true })).toBeVisible();
+    for (const { indicator, count } of indicators) {
+      await expect(indicator).toHaveAttribute("data-pr-count", String(count));
+      await expect(indicator).toHaveCSS("width", "21px");
+      await expect(indicator).toHaveText(count === 2 ? "2" : "");
+    }
+    const ring = icon.getByTestId("pr-ci-bubble-in-progress");
+    await expect(ring).toBeVisible();
+    const halo = await ring.boundingBox();
+    const digit = await icon.getByText("2", { exact: true }).boundingBox();
+    expect(digit!.y).toBeGreaterThanOrEqual(halo!.y + halo!.height);
+    expect(digit!.x + digit!.width / 2).toBeCloseTo(halo!.x + halo!.width / 2, 0);
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "count" });
+    await capture.screenshot("compact-pr-count", {
+      caption: "Two linked PRs share the existing task icon width.",
+    });
+    capture.flush();
+    await icon.focus();
+    await expect(icon).toHaveAttribute("aria-label", /2 pull request statuses/);
+    await expect(testPage.getByTestId("pr-task-summary-scroll-body")).toContainText(
+      "2 pull requests",
+    );
+    await expect(icon).toHaveCSS("width", "21px");
+  });
+
   test("shows failed checks while CI runs and updates both signals", async ({
     testPage,
     apiClient,
