@@ -87,9 +87,12 @@ session and clear both records; a replayed move starts nothing further.
 Review remediation also confirmed that a workspace-only prepared primary on a
 blocked pending deferred start stays gated, preserves both records, and later
 reuses the prepared primary with the saved deferred request. A real block with
-no saved launch request settles the entry without launching, while read errors
-retain it for retry. Feeder replay claims use the pinned transition identity so
-a newer promotion marker survives a stale recovery.
+no saved launch request settles the entry without launching and clears its
+one-shot move options, while read errors retain it for retry. Feeder replay
+claims use the pinned transition identity so a newer promotion marker survives
+a stale recovery. Feeder promotion events that carry a workspace-only prepared
+primary still pass the dependency gate and resume clear entries through the
+saved deferred request and prepared-primary reuse.
 
 Focused race coverage in `./internal/orchestrator` passed for the extended
 feeder promotion cases, prepared-primary dependency reuse, adjacent move,

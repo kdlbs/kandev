@@ -893,7 +893,11 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		// later move must not re-run the older destination lifecycle.
 		return
 	}
-	if s.sessionlessFeederPromotionBlocked(ctx, task, data, queued, manualBarrier, prerequisites) {
+	preparedAwaitingStart := prerequisites != nil && prerequisites.session != nil &&
+		s.isWorkspaceOnlyPreparedPrimary(ctx, prerequisites.session)
+	if s.queuePromotionBlockedByDependencies(
+		ctx, task, data, queued, manualBarrier, prerequisites, preparedAwaitingStart,
+	) {
 		return
 	}
 	queuePromotionToken := queuePromotionLifecycleToken(task)
@@ -905,29 +909,13 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		s.processParentChildrenCompletedForTerminalStepMove(ctx, data.TaskID, data.ToStepID)
 	}
 
-	// No session yet — check if we need to create one via auto-start
-	if data.SessionID == "" {
-		if queued {
-			// A task without a session has no source-session side effect to
-			// run. Persist the completed no-op so promotion is not blocked by
-			// the queued-move barrier.
-			if s.persistQueuedMoveExitCompletion(ctx, task.ID) {
-				s.clearManualMoveLifecyclePending(ctx, task.ID)
-				s.continueQueuedMoveLifecycle(ctx, task.ID, data.FromStepID)
-			}
-			return
-		}
-		if manualBarrier {
-			if s.persistManualMoveLifecycleCompletion(ctx, task.ID) {
-				s.continueManualMoveLifecycle(ctx, task.ID)
-			}
-			return
-		}
-		if prerequisites != nil && prerequisites.targetStep != nil {
-			s.autoStartTaskForLoadedStep(ctx, task, prerequisites.targetStep, "task.moved", data.QueuePromotion, data.StepTransitionID, false)
-		} else {
-			s.handleTaskMovedNoSession(ctx, data)
-		}
+	sessionlessEntry := data.SessionID == "" ||
+		(preparedAwaitingStart && models.HasStartWhenUnblockedIntent(task))
+	// No session yet — check if we need to create one via auto-start. A
+	// workspace-only prepared primary on a pending deferred start still awaits
+	// its first start and follows the same deferred-launch route.
+	if sessionlessEntry {
+		s.handleTaskMovedWithoutLoadedSession(ctx, data, task, prerequisites, queued, manualBarrier)
 		return
 	}
 
@@ -950,21 +938,64 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 	s.handleTaskMovedWithBarrier(ctx, data, manualBarrier, queuePromotionToken)
 }
 
-// sessionlessFeederPromotionBlocked reports whether a sessionless feeder
-// promotion into an agent-start step must wait for task dependencies. The gate
-// runs before the promotion marker is claimed so a blocked or unreadable
+func (s *Service) handleTaskMovedWithoutLoadedSession(
+	ctx context.Context,
+	data watcher.TaskMovedEventData,
+	task *models.Task,
+	prerequisites *taskMovedLifecyclePrerequisites,
+	queued, manualBarrier bool,
+) {
+	if queued {
+		// A task without a session has no source-session side effect to
+		// run. Persist the completed no-op so promotion is not blocked by
+		// the queued-move barrier.
+		if s.persistQueuedMoveExitCompletion(ctx, task.ID) {
+			s.clearManualMoveLifecyclePending(ctx, task.ID)
+			s.continueQueuedMoveLifecycle(ctx, task.ID, data.FromStepID)
+		}
+		return
+	}
+	if manualBarrier {
+		if s.persistManualMoveLifecycleCompletion(ctx, task.ID) {
+			if err := s.continueManualMoveLifecycle(ctx, task.ID); err != nil {
+				s.logger.Warn("manual move lifecycle continuation failed",
+					zap.String("task_id", task.ID), zap.Error(err))
+			}
+		}
+		return
+	}
+	if prerequisites != nil && prerequisites.targetStep != nil {
+		s.autoStartTaskForLoadedStep(ctx, task, prerequisites.targetStep, "task.moved", data.QueuePromotion, data.StepTransitionID, false)
+		return
+	}
+	s.handleTaskMovedNoSession(ctx, data)
+}
+
+// queuePromotionBlockedByDependencies reports whether a move or feeder
+// promotion into an agent-start step must wait for task dependencies. The
+// gate runs before the promotion marker is claimed so a blocked or unreadable
 // dependency read preserves admission, the promotion descriptor, and the
 // deferred launch request for replay once resolution can proceed. A genuine
 // block with no saved launch request settles the current entry without
-// launching so a later lifecycle sweep cannot replay it into a start.
-func (s *Service) sessionlessFeederPromotionBlocked(
+// launching so a later lifecycle sweep cannot replay it into a start. Ordinary
+// active sessions keep their existing routing; a workspace-only prepared
+// primary still passes this gate before its first start.
+func (s *Service) queuePromotionBlockedByDependencies(
 	ctx context.Context,
 	task *models.Task,
 	data watcher.TaskMovedEventData,
 	queued, manualBarrier bool,
 	prerequisites *taskMovedLifecyclePrerequisites,
+	preparedAwaitingStart bool,
 ) bool {
-	if task == nil || !data.QueuePromotion || queued || manualBarrier || data.SessionID != "" {
+	if task == nil || queued || manualBarrier {
+		return false
+	}
+	if data.QueuePromotion {
+		if data.SessionID != "" && !preparedAwaitingStart {
+			return false
+		}
+	} else if !preparedAwaitingStart {
 		return false
 	}
 	if prerequisites == nil || prerequisites.targetStep == nil ||
@@ -1070,6 +1101,10 @@ func (s *Service) settleBlockedQueuePromotionWithoutDeferredStart(
 		return
 	}
 	if s.claimQueuePromotionMarker(ctx, task, deliveredEntryID) {
+		// One-shot move options belong to the settled entry; leaving the marker
+		// behind would reject the next optioned move after recovery has nothing
+		// left to dispatch.
+		s.clearWorkflowMovePending(ctx, task.ID)
 		s.logger.Debug("blocked queue promotion settled without launch",
 			zap.String("task_id", task.ID))
 	}

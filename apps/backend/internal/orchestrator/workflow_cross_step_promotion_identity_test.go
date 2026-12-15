@@ -346,6 +346,68 @@ func TestHandleTaskMovedFeederPromotionWaitsForDependencies(t *testing.T) {
 			"resolved launch must use the saved deferred prompt")
 	})
 
+	t.Run("prepared workspace primary on feeder event waits then reuses saved launch", func(t *testing.T) {
+		dependencies := &launchDependencyReader{blocked: true}
+		f := newFeederPromotionPreparedFixture(t, dependencies)
+
+		resp, err := f.svc.EnsureSession(f.ctx, deferredChainTaskID)
+		require.NoError(t, err)
+		require.True(t, resp.NewlyCreated)
+		require.Equal(t, string(models.TaskSessionStateCreated), resp.State)
+		select {
+		case <-f.prepared:
+		case <-time.After(2 * time.Second):
+			t.Fatal("prepared workspace session did not launch workspace-only")
+		}
+		f.event.SessionID = resp.SessionID
+
+		f.svc.handleTaskMoved(f.ctx, f.event)
+		stored, err := f.repo.GetTask(f.ctx, deferredChainTaskID)
+		require.NoError(t, err)
+		require.True(t, stored.WIPAdmitted)
+		require.Equal(t, f.descriptor, stored.Metadata[models.MetaKeyQueuePromotionPending],
+			"blocked feeder event must keep its promotion descriptor intact")
+		require.Equal(t, f.deferred, stored.Metadata[models.MetaKeyDeferredLaunch],
+			"blocked feeder event must keep its deferred launch request intact")
+		require.Equal(t, int32(0), f.starts.Load(), "blocked feeder event must not start the agent")
+		sessions, err := f.repo.ListTaskSessions(f.ctx, deferredChainTaskID)
+		require.NoError(t, err)
+		require.Len(t, sessions, 1)
+		require.Equal(t, resp.SessionID, sessions[0].ID)
+		require.Equal(t, models.TaskSessionStateCreated, sessions[0].State)
+		turns, err := f.repo.ListTurnsBySession(f.ctx, resp.SessionID)
+		require.NoError(t, err)
+		require.Empty(t, turns)
+		messages, err := f.repo.ListMessages(f.ctx, resp.SessionID)
+		require.NoError(t, err)
+		require.Empty(t, messages)
+
+		dependencies.blocked = false
+		f.svc.handleTaskMoved(f.ctx, f.event)
+		select {
+		case <-f.started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("clear feeder event did not start the prepared primary")
+		}
+		started, err := f.repo.GetTask(f.ctx, deferredChainTaskID)
+		require.NoError(t, err)
+		_, promotionPending := started.Metadata[models.MetaKeyQueuePromotionPending]
+		require.False(t, promotionPending)
+		_, launchPending := started.Metadata[models.MetaKeyDeferredLaunch]
+		require.False(t, launchPending)
+		sessions, err = f.repo.ListTaskSessions(f.ctx, deferredChainTaskID)
+		require.NoError(t, err)
+		require.Len(t, sessions, 1, "prepared primary must be reused")
+		require.Equal(t, resp.SessionID, sessions[0].ID)
+		require.Equal(t, int32(1), f.starts.Load(), "clear feeder event must start exactly once")
+		f.mgr.mu.Lock()
+		descriptions := append([]promptCall(nil), f.mgr.setExecutionDescriptionCalls...)
+		f.mgr.mu.Unlock()
+		require.NotEmpty(t, descriptions)
+		require.Contains(t, descriptions[0].Prompt, deferredStalePrompt,
+			"clear feeder event must use the saved deferred prompt")
+	})
+
 	t.Run("blocked promotion without saved request settles without launching", func(t *testing.T) {
 		dependencies := &launchDependencyReader{blocked: true}
 		f := newFeederPromotionWaitFixture(t, dependencies)
@@ -353,6 +415,9 @@ func TestHandleTaskMovedFeederPromotionWaitsForDependencies(t *testing.T) {
 			models.MetaKeyDeferredLaunch)
 		require.NoError(t, err)
 		require.True(t, removed)
+		require.NoError(t, f.repo.SetTaskMetadataKey(f.ctx, deferredChainTaskID,
+			models.MetaKeyWorkflowMovePending,
+			encodeMoveMarker(t, feederPromotionSourceStep, "move-settled", nil)))
 
 		f.svc.handleTaskMoved(f.ctx, f.event)
 		stored, err := f.repo.GetTask(f.ctx, deferredChainTaskID)
@@ -363,11 +428,17 @@ func TestHandleTaskMovedFeederPromotionWaitsForDependencies(t *testing.T) {
 			"real block without a saved launch request must settle the promotion entry")
 		_, launchPending := stored.Metadata[models.MetaKeyDeferredLaunch]
 		require.False(t, launchPending)
+		_, movePending := stored.Metadata[models.MetaKeyWorkflowMovePending]
+		require.False(t, movePending,
+			"settled promotion must clear one-shot move options")
 		require.Equal(t, 0, sessionCount(t, f.repo, deferredChainTaskID))
 		require.Zero(t, f.counter.count())
 
 		require.NoError(t, f.repo.SetTaskMetadataKey(f.ctx, deferredChainTaskID,
 			models.MetaKeyQueuePromotionPending, f.descriptor))
+		require.NoError(t, f.repo.SetTaskMetadataKey(f.ctx, deferredChainTaskID,
+			models.MetaKeyWorkflowMovePending,
+			encodeMoveMarker(t, feederPromotionSourceStep, "move-recovery", nil)))
 		recovery := newDeferredLaunchTestService(t, f.repo, f.counter)
 		recovery.SetWorkflowStepGetter(f.steps)
 		recovery.SetTaskDependencyReader(dependencies)
@@ -377,6 +448,9 @@ func TestHandleTaskMovedFeederPromotionWaitsForDependencies(t *testing.T) {
 		_, promotionPending = stored.Metadata[models.MetaKeyQueuePromotionPending]
 		require.False(t, promotionPending,
 			"blocked recovery without a saved launch request must settle the promotion entry")
+		_, movePending = stored.Metadata[models.MetaKeyWorkflowMovePending]
+		require.False(t, movePending,
+			"blocked recovery settlement must clear one-shot move options")
 		require.Zero(t, f.counter.count())
 
 		resolved := newDeferredLaunchTestService(t, f.repo, f.counter)

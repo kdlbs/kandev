@@ -118,15 +118,20 @@ saved deferred request or an unreadable gate returns before the claim,
 preserving WIP admission, the pinned promotion descriptor and the deferred
 launch request. A genuine block with no saved launch request settles the
 current promotion entry without launching. The existing transition-specific
-claim remains for ready promotions.
+claim remains for ready promotions. A feeder event carrying a workspace-only
+prepared primary is gated the same way and, when ready, resumes through the
+saved deferred request and prepared-primary reuse. Settling an entry without a
+launch clears its one-shot move options marker so later optioned moves are not
+blocked.
 
 `TestHandleTaskMovedFeederPromotionWaitsForDependencies` covers the blocked
 verdict, dependency read error, fresh-service resolution, duplicate move
 replay and clear-gate retry. It also covers a workspace-only prepared primary
-that stays gated through recovery while blocked and later reuses the prepared
-primary with the saved deferred request, a promotion without a saved request
-that settles before predecessor completion and startup recovery, and a stale
-feeder replay that preserves a newer promotion entry. Before the fix it failed
+that stays gated through recovery or a feeder promotion event while blocked and
+later reuses the prepared primary with the saved deferred request, a promotion
+without a saved request that settles before predecessor completion and startup
+recovery and clears one-shot move options, and a stale feeder replay that
+preserves a newer promotion entry. Before the fix it failed
 because the descriptor was gone after the blocked return; after the fix it
 passed. The focused race command passed, changed-file Go lint reported 0
 issues, and `git diff --check` passed. The race run also covers stale entry
