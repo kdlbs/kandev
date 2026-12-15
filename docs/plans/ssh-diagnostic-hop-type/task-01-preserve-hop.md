@@ -1,7 +1,7 @@
 ---
 id: "01-preserve-hop"
 title: "Preserve the validated SSH diagnostic hop"
-status: completed
+status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -62,6 +62,8 @@ generates the JSON inputs required by the classic check.
 (cd apps/web && pnpm run typecheck)
 NODE_OPTIONS=--max-old-space-size=8192 make typecheck-web
 (cd apps/web && pnpm exec vitest run components/settings/ssh-connections/diagnostic-presentation.test.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
@@ -99,4 +101,5 @@ in `diagnostic-presentation.ts`. Missing and unexpected values still map to
 Baseline classic `make typecheck-web` failed with TS2345 at
 `diagnostic-issues.tsx(103,43)`. After the change, `pnpm run typecheck`,
 `make typecheck-web`, the 11 existing tests in
-`diagnostic-presentation.test.ts`, and `git diff --check` all passed.
+`diagnostic-presentation.test.ts`, `python3 scripts/list-docs.py validate`,
+`python3 scripts/lint-spec-files.py --all`, and `git diff --check` all passed.

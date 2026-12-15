@@ -1,6 +1,6 @@
 ---
 created: 2026-12-15
-status: completed
+status: implemented
 requirements:
   - REQ-EXECUTORS-SSH-CONNECTIONS-004
 system_design:
@@ -60,7 +60,8 @@ Implemented the `diagnosticHop` helper in `diagnostic-presentation.ts`.
 Before the change, classic TypeScript 5.9.3 reported TS2345 at
 `diagnostic-issues.tsx(103,43)` after web generation. After the change,
 `pnpm run typecheck`, `make typecheck-web`, all 11 presenter tests in
-`diagnostic-presentation.test.ts`, and `git diff --check` passed.
+`diagnostic-presentation.test.ts`, `python3 scripts/list-docs.py validate`,
+`python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
 
 ## Risks
 
