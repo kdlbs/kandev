@@ -49,9 +49,10 @@ func TestNativeResumeSettlesIncompleteSQLHistory(t *testing.T) {
 			if condition == "SQL repository missing" {
 				manager.streamManager.setAgentDeliveryRepository(nil)
 			}
-			execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native",
+			execution := &AgentExecution{ID: "execution", SessionID: "session",
 				DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream",
 				agentctl: nativeResumeJournalPeer(t, store, false)}
+			execution.setACPSessionID("native")
 			execution.setSessionInitialized(true)
 			require.NoError(t, manager.executionStore.Add(execution))
 			err = manager.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID)
@@ -109,9 +110,10 @@ func TestNativeResumeAllowsHistoricalSettledTurns(t *testing.T) {
 			}}
 			manager := newTestManager(t)
 			manager.SetAgentDeliveryRepository(repository)
-			execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native",
+			execution := &AgentExecution{ID: "execution", SessionID: "session",
 				DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream",
 				agentctl: nativeResumeJournalPeer(t, store, false)}
+			execution.setACPSessionID("native")
 			execution.setSessionInitialized(true)
 			require.NoError(t, manager.executionStore.Add(execution))
 			require.NoError(t, manager.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID))
@@ -144,9 +146,10 @@ func TestNativeResumeTerminalSQLHistoryRequiresProof(t *testing.T) {
 	}}
 	manager := newTestManager(t)
 	manager.SetAgentDeliveryRepository(repository)
-	execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native",
+	execution := &AgentExecution{ID: "execution", SessionID: "session",
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream",
 		agentctl: nativeResumeJournalPeer(t, store, false)}
+	execution.setACPSessionID("native")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 	err = manager.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID)

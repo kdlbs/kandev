@@ -170,7 +170,7 @@ func (m *Manager) commitTrackedRemoteRefresh(
 	commitErr := refresh.Commit(func() {
 		execution.replaceAgentctlClientLocked(refresh.Instance.Client)
 		if newACPSessionID != "" {
-			execution.ACPSessionID = newACPSessionID
+			execution.setACPSessionID(newACPSessionID)
 			execution.setSessionInitialized(true)
 		}
 		published = true
@@ -281,15 +281,16 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 			}
 		}()
 	}
+	acpSessionID := execution.ACPSessionID()
 	result, err := m.sessionManager.InitializeSession(
-		ctx, execution, client, refresh.AgentConfig, execution.ACPSessionID,
+		ctx, execution, client, refresh.AgentConfig, acpSessionID,
 		execution.WorkspacePath, kubernetesRefreshMcpServers(refresh.McpServers),
 		RestoreIdentity{
 			SessionID:            execution.SessionID,
-			NativeSessionID:      execution.ACPSessionID,
+			NativeSessionID:      acpSessionID,
 			OriginalWorkspace:    execution.OriginalWorkspacePath,
 			TargetWorkspace:      execution.WorkspacePath,
-			NativeStateReference: execution.ACPSessionID,
+			NativeStateReference: acpSessionID,
 		},
 	)
 	if err != nil {

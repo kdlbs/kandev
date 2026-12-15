@@ -72,12 +72,14 @@ func historyDeliveryFixture(t *testing.T, submissions []journal.Submission) (*Ma
 	manager := newAdoptionManager(nil)
 	manager.executionStore = NewExecutionStore()
 	workspace := t.TempDir()
-	require.NoError(t, manager.executionStore.Add(&AgentExecution{
-		ID: "execution", SessionID: status.SessionID, ACPSessionID: "native", WorkspacePath: workspace,
+	execution := &AgentExecution{
+		ID: "execution", SessionID: status.SessionID, WorkspacePath: workspace,
 		DeliveryIncarnationID: status.IncarnationID, DeliveryHarnessGeneration: status.HarnessGeneration,
 		DeliveryStreamID: status.StreamID, sessionInitialized: true,
 		agentctl: agentctl.NewClient(endpoint.Hostname(), port, newTestLogger()),
-	}))
+	}
+	execution.setACPSessionID("native")
+	require.NoError(t, manager.executionStore.Add(execution))
 	return manager, &models.HarnessSessionGeneration{
 		SessionID: status.SessionID, IncarnationID: status.IncarnationID, Generation: 2,
 		NativeSessionID: "native", CurrentWorkspace: workspace,

@@ -76,7 +76,7 @@ closed Zod property schemas. It must not import React components or app state.
 | Text | `text` (1 to 500 code points) | None |
 | Chart | Catalog chart properties, with inline data or a CSV source | None |
 | Metrics | Current `items` property | None |
-| FilePreview | `path`, optional `repo`, `title`, `caption` | None |
+| FilePreview | `path`, optional `repo`, `title`, `caption`, `sandboxUri` | None |
 
 The catalog has no agent-callable actions, functions, styling properties,
 remote resources, forms, or dynamic bindings. Local preview and chart controls
@@ -529,7 +529,7 @@ pass its relative path to `FilePreview`. Give a complete image example in the
 [authoring guide](../../../public/automation-and-mcp.md#native-rich-output).
 Task instructions without the binding show `![Screenshot](previews/view.png)`.
 Both forms use session-authorized file reads. The Markdown URL policy treats
-`sandbox:` as an unsupported scheme.
+unmatched `sandbox:` as an unsupported scheme.
 
 Add deterministic integration/E2E evidence for composition, empty states,
 source deletion plus reload, invalid snapshot binding, phone row labels,

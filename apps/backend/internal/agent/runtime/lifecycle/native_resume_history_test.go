@@ -43,7 +43,8 @@ func TestContextContinuedHistoryClassifiesBeforeReplayAdvancesCursor(t *testing.
 			StreamID: "stream-2", ReceivedSequence: 3, ProjectedSequence: 2},
 		continued: []string{"predecessor", "dispatching-predecessor"},
 	}
-	execution := &AgentExecution{SessionID: "session-1", ACPSessionID: "native-2"}
+	execution := &AgentExecution{SessionID: "session-1"}
+	execution.setACPSessionID("native-2")
 	predecessor := &models.AgentDeliverySubmission{ID: "predecessor", IncarnationID: "inc-1", HarnessGeneration: 1,
 		State: models.DeliverySubmissionInterruptedUnknown}
 	dispatchingPredecessor := &models.AgentDeliverySubmission{ID: "dispatching-predecessor", IncarnationID: "inc-1", HarnessGeneration: 1,

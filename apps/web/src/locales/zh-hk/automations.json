@@ -14,6 +14,7 @@
   "automationCreated": "自動化已建立",
   "automations": "自動化",
   "availablePlaceholders": "可用佔位符",
+  "new": "新建",
   "showPlaceholders": "顯示佔位符",
   "baseBranchesLabel": "基礎分支（逗號分隔）",
   "boardMoveNoticeBody": "此處的自動化過去會在執行時在看板上建立卡片。它們仍會執行，但報告現在歸屬於自動化本身；開啟即可查看結果。已在看板上的卡片不受影響。",

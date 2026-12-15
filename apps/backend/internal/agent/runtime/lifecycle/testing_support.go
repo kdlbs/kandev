@@ -18,6 +18,13 @@ func (ae *AgentExecution) SetAgentCtlClientForTesting(client *agentctl.Client) {
 	ae.agentctl = client
 }
 
+// SetACPSessionIDForTesting seeds the native conversation ID on a synthetic
+// execution built by a test in a dependent package. Production access stays
+// behind the execution's synchronization helpers.
+func (ae *AgentExecution) SetACPSessionIDForTesting(id string) {
+	ae.setACPSessionID(id)
+}
+
 // SetMetadataForTesting seeds metadata on a synthetic execution built by a test
 // in a dependent package. The metadata map itself is unexported so that all
 // production access stays behind the metadataMu helpers.

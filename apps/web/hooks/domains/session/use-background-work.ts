@@ -166,9 +166,17 @@ function preserveLiveWorkloads(
   current: WorkloadRunObservation[],
 ): WorkloadRunObservation[] {
   const beforeRead = new Map(baseline.map((work) => [work.work_id, work]));
+  const currentById = new Map(current.map((work) => [work.work_id, work]));
   const snapshotIds = new Set(snapshot.map((work) => work.work_id));
+  const accepted = snapshot.map((work) => {
+    const live = currentById.get(work.work_id);
+    if (!live || live === beforeRead.get(work.work_id)) return work;
+    // Output chunks advance retained output without a durable revision, so an
+    // equal-revision live row carries data the earlier snapshot cannot.
+    return live.revision >= work.revision ? live : work;
+  });
   return [
-    ...snapshot,
+    ...accepted,
     ...current.filter(
       (work) => !snapshotIds.has(work.work_id) && beforeRead.get(work.work_id) !== work,
     ),

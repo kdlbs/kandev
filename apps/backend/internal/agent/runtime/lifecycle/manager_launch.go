@@ -2415,8 +2415,8 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if profileInfo != nil {
 			execution.CopilotSelectedPlugins = append([]string{}, profileInfo.CopilotSelectedPlugins...)
 		}
-		if req.ACPSessionID != "" && execution.ACPSessionID == "" {
-			execution.ACPSessionID = req.ACPSessionID
+		if req.ACPSessionID != "" {
+			execution.setACPSessionIDIfEmpty(req.ACPSessionID)
 		}
 		// The admitted launch owns resume intent. A workspace restored from a
 		// predecessor must not suppress a fresh successor's initial prompt.
@@ -3018,7 +3018,7 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.OfficeAgentProfileID = req.Owner.AgentProfileID
 	}
 	if req.ACPSessionID != "" {
-		execution.ACPSessionID = req.ACPSessionID
+		execution.setACPSessionID(req.ACPSessionID)
 	}
 	execution.PrepareResult = prepResult
 	if req.resumesSession() {
@@ -3505,7 +3505,7 @@ func (m *Manager) SetInitialDeliverySubmissionID(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	if execution.isSessionInitialized() || execution.ACPSessionID != "" {
+	if execution.isSessionInitialized() || execution.ACPSessionID() != "" {
 		return fmt.Errorf("execution %q already has an initialized agent session", executionID)
 	}
 	execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, submissionID)
@@ -3658,7 +3658,7 @@ func (m *Manager) createBootMessage(ctx context.Context, execution *AgentExecuti
 			"agent_name":  agentDisplayName,
 			"command":     bootCommand,
 			"status":      "running",
-			"is_resuming": execution.ACPSessionID != "",
+			"is_resuming": execution.ACPSessionID() != "",
 			"started_at":  time.Now().UTC().Format(time.RFC3339Nano),
 		},
 	})

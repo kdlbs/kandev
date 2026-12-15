@@ -84,11 +84,12 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 	manager.SetExecutorRunningWriter(writer)
 	execution := &AgentExecution{
 		ID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
-		RuntimeName: record.Runtime, WorkspacePath: "/remote/task", ACPSessionID: "native-conversation-ssh",
+		RuntimeName: record.Runtime, WorkspacePath: "/remote/task",
 		agentctl: prior.Client, DeliveryMode: DurableDeliveryV1,
 		DeliveryIncarnationID: "incarnation-ssh", DeliveryHarnessGeneration: 1,
 		DeliveryStreamID: "stream-ssh", promptGeneration: 1,
 	}
+	execution.setACPSessionID("native-conversation-ssh")
 	execution.metadata = cloneSSHMetadata(prior.Metadata)
 	execution.setMetadataValue(MetadataKeyAuthTokenSecret, kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind))
 	execution.setDeliverySubmissionID("prompt-ssh")
