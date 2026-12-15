@@ -32,42 +32,31 @@ const GROUP_COPY: Record<ProfileKind, { title: string; none: string; rank: 1 | 2
   },
 };
 
-function ProfileValue({ row }: { row: ProfileRow }) {
+function useReferenceLabel(row: ProfileRow): string {
   const { t } = useTranslation();
-  if (row.source === "secret") {
-    const label = row.secretName
-      ? t("task:envPanelSourceSecret", { name: row.secretName })
-      : t("task:envPanelSourceSecretUnknown");
-    return (
-      <SecretReference
-        name={row.secretName ?? ""}
-        icon={
-          <EnvironmentHint
-            label={label}
-            className="-mx-0.5 text-muted-foreground pointer-coarse:-mx-3.5"
-          >
-            <IconKey aria-hidden />
-          </EnvironmentHint>
-        }
-      />
-    );
-  }
-  if (row.source === "workspace_slot") {
-    return (
-      <SecretReference
-        name=""
-        icon={
-          <EnvironmentHint
-            label={t("task:envPanelSourceWorkspaceSlot")}
-            className="-mx-0.5 text-muted-foreground pointer-coarse:-mx-3.5"
-          >
-            <IconSquareKey aria-hidden />
-          </EnvironmentHint>
-        }
-      />
-    );
-  }
-  return <MaskedValue />;
+  if (row.source === "workspace_slot") return t("task:envPanelSourceWorkspaceSlot");
+  return row.secretName
+    ? t("task:envPanelSourceSecret", { name: row.secretName })
+    : t("task:envPanelSourceSecretUnknown");
+}
+
+function ProfileValue({ row }: { row: ProfileRow }) {
+  const label = useReferenceLabel(row);
+  if (row.source === "literal") return <MaskedValue />;
+  const Icon = row.source === "workspace_slot" ? IconSquareKey : IconKey;
+  return (
+    <SecretReference
+      name={row.source === "secret" ? (row.secretName ?? "") : ""}
+      icon={
+        <EnvironmentHint
+          label={label}
+          className="-mx-0.5 text-muted-foreground pointer-coarse:-mx-3.5"
+        >
+          <Icon aria-hidden />
+        </EnvironmentHint>
+      }
+    />
+  );
 }
 
 function ProfileRows({

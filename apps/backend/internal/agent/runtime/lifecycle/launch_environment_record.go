@@ -77,7 +77,7 @@ func (m *Manager) secretValueRevisions(ctx context.Context, definitions []runtim
 // failed write is logged; the launch proceeds and the session keeps its
 // previous record.
 func (m *Manager) persistLaunchEnvironmentRecord(ctx context.Context, sessionID string, record *runtimeenv.LaunchRecord) {
-	if m.launchEnvironmentStore == nil || record == nil || sessionID == "" {
+	if record == nil {
 		return
 	}
 	encoded, err := json.Marshal(record)

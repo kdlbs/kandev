@@ -107,11 +107,9 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentConflicts(ctx context.Context
 	if errMsg != nil {
 		return errMsg, nil
 	}
-	var draft *agentruntime.RepositoryBindingDraft
 	if req.Draft != nil {
-		draft = &agentruntime.RepositoryBindingDraft{RepositoryID: req.Draft.RepositoryID, Bindings: req.Draft.SecretBindings}
+		envReq.Draft = &agentruntime.RepositoryBindingDraft{RepositoryID: req.Draft.RepositoryID, Bindings: req.Draft.SecretBindings}
 	}
-	envReq.Draft = draft
 	conflicts, err := h.checker.TaskEnvironmentConflicts(ctx, envReq)
 	if err != nil {
 		h.logger.Warn("task environment conflict check failed", zap.String("session_id", req.SessionID), zap.Error(err))

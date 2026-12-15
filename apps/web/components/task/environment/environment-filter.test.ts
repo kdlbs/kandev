@@ -5,7 +5,6 @@ import {
   countEnvironmentStates,
   envFileGitWarning,
   filterGroupRows,
-  nextFilter,
 } from "./environment-filter";
 
 type Row = { key: string; pending?: boolean; conflict?: boolean };
@@ -79,14 +78,8 @@ describe("countEnvironmentStates", () => {
   });
 });
 
-describe("nextFilter", () => {
+describe("activeFilter", () => {
   const counts = { pending: 2, conflict: 1, missing: 0, git: 1 };
-
-  it("selects, replaces, and clears with the same chip", () => {
-    expect(nextFilter(null, "pending")).toBe("pending");
-    expect(nextFilter("pending", "git")).toBe("git");
-    expect(nextFilter("git", "git")).toBeNull();
-  });
 
   it("drops a filter whose count reached zero", () => {
     expect(activeFilter("missing", counts)).toBeNull();

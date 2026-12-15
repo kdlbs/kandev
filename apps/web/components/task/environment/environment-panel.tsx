@@ -12,12 +12,11 @@ import { EnvFileGroups } from "./environment-env-file-group";
 import {
   activeFilter,
   countEnvironmentStates,
-  nextFilter,
   type EnvironmentFilter,
   type EnvironmentStateCounts,
 } from "./environment-filter";
 import { EnvironmentSection } from "./environment-group";
-import { markedPendingKeys, pendingSecretIds } from "./environment-pending";
+import { hasRecord, markedPendingKeys, pendingSecretIds } from "./environment-pending";
 import { ProfileGroup } from "./environment-profile-group";
 import type { ProfileSource } from "./environment-profiles";
 import { GlobalSecretsGroup, WorkspaceSecretsGroup } from "./environment-secret-groups";
@@ -130,10 +129,7 @@ function useStateCounts(sources: TaskEnvironmentSources): EnvironmentStateCounts
   return useMemo(
     () =>
       countEnvironmentStates({
-        pendingKeys:
-          sources.pending.status === "ready" && sources.pending.recorded
-            ? sources.pending.keys.length
-            : 0,
+        pendingKeys: hasRecord(sources.pending) ? sources.pending.keys.length : 0,
         conflictKeys: sources.conflicts.length,
         missingReferences: sources.bindingGroups.reduce(
           (total, group) => total + group.rows.filter((row) => row.missing).length,
@@ -188,7 +184,7 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
       <EnvironmentToolbar
         counts={counts}
         filter={filter}
-        onSelect={(key) => setSelected(nextFilter(filter, key))}
+        onSelect={(key) => setSelected(filter === key ? null : key)}
         onRefresh={sources.reload}
       />
       {filter && <EnvironmentFilterStatus filter={filter} onClear={() => setSelected(null)} />}

@@ -186,7 +186,6 @@ func applyEnvFileGitStatus(ctx context.Context, wt *WorkspaceTracker, files []ty
 	candidates := make([]string, 0, len(files))
 	for i := range files {
 		files[i].Tracked = tracked[files[i].Path]
-		files[i].IgnoreStatus = types.EnvFileIgnoreNotApplicable
 		if files[i].Kind == types.EnvFileKindWorktree && !files[i].Tracked {
 			candidates = append(candidates, files[i].Path)
 		}
@@ -194,6 +193,7 @@ func applyEnvFileGitStatus(ctx context.Context, wt *WorkspaceTracker, files []ty
 	ignored, ok := ignoredEnvFiles(ctx, wt, candidates)
 	for i := range files {
 		if files[i].Kind != types.EnvFileKindWorktree || files[i].Tracked {
+			files[i].IgnoreStatus = types.EnvFileIgnoreNotApplicable
 			continue
 		}
 		switch isIgnored, known := ignored[files[i].Path]; {

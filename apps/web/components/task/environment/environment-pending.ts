@@ -19,7 +19,8 @@ export type ApplyNoticeMode =
   | { kind: "keys"; keys: TaskEnvironmentKeyChange[] }
   | { kind: "fallback" };
 
-function hasRecord(state: PendingState): boolean {
+/** The check succeeded and the session has a launch record to compare against. */
+export function hasRecord(state: PendingState): boolean {
   return state.status === "ready" && state.recorded;
 }
 

@@ -58,14 +58,6 @@ export function countEnvironmentStates(input: {
   };
 }
 
-/** Selecting the active count clears the filter; another count replaces it. */
-export function nextFilter(
-  current: EnvironmentFilter | null,
-  selected: EnvironmentFilter,
-): EnvironmentFilter | null {
-  return current === selected ? null : selected;
-}
-
 /** A filter whose count dropped to zero no longer applies. */
 export function activeFilter(
   filter: EnvironmentFilter | null,

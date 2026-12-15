@@ -56,7 +56,7 @@ export function EnvironmentSection({
 }
 
 /** A precedence rank badge whose hint explains how ranks resolve a key. */
-export function RankBadge({ rank }: { rank: 1 | 2 }) {
+function RankBadge({ rank }: { rank: 1 | 2 }) {
   const { t } = useTranslation();
   return (
     <EnvironmentHint
@@ -103,7 +103,7 @@ export function SettingsLink({ href, name }: { href: string; name: string }) {
 }
 
 /** Reset-needed count for a group header. */
-export function PendingCount({ count }: { count: number }) {
+function PendingCount({ count }: { count: number }) {
   const { t } = useTranslation();
   if (count === 0) return null;
   return (
@@ -119,7 +119,7 @@ export function PendingCount({ count }: { count: number }) {
   );
 }
 
-export type GroupCount = { matched: number; total: number };
+type GroupCount = { matched: number; total: number };
 
 type EnvironmentGroupProps = {
   id: string;
