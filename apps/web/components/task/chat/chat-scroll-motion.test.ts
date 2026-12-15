@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createChatScrollMotion } from "./chat-scroll-motion";
+import { createChatScrollMotion, listenForScrollIntent } from "./chat-scroll-motion";
 let frames: Map<number, FrameRequestCallback>;
 let now: number;
 function advance(ms = 16) {
@@ -325,4 +325,224 @@ it("leaves a prevented scroll key with its existing handler", () => {
   expect(interrupt).not.toHaveBeenCalled();
   expect(motion.isRunning()).toBe(true);
   motion.dispose();
+});
+
+function nestedScrollFixture(options: { motionEnabled: boolean; transcriptScrollTop?: number }) {
+  const { el } = fixture();
+  el.scrollTop = options.transcriptScrollTop ?? 0;
+  document.body.append(el);
+  const inner = document.createElement("div");
+  const content = document.createElement("span");
+  inner.append(content);
+  el.append(inner);
+  const state = {
+    scrollTop: 120,
+    scrollHeight: 600,
+    clientHeight: 200,
+    overscroll: "auto",
+  };
+  inner.style.overflowY = "auto";
+  Object.defineProperties(inner, {
+    scrollTop: {
+      configurable: true,
+      get: () => state.scrollTop,
+      set: (value: number) => {
+        state.scrollTop = Math.max(0, Math.min(value, state.scrollHeight - state.clientHeight));
+      },
+    },
+    scrollHeight: { configurable: true, get: () => state.scrollHeight },
+    clientHeight: { configurable: true, get: () => state.clientHeight },
+  });
+  const interrupt = vi.fn();
+  if (options.motionEnabled) {
+    const motion = createChatScrollMotion(el, () => true, interrupt);
+    motion.request();
+    return {
+      el,
+      inner,
+      content,
+      state,
+      interrupt,
+      isFollowing: () => motion.isRunning(),
+      dispose: () => {
+        motion.dispose();
+        el.remove();
+      },
+    };
+  }
+  const removeListeners = listenForScrollIntent(el, interrupt);
+  return {
+    el,
+    inner,
+    content,
+    state,
+    interrupt,
+    isFollowing: () => interrupt.mock.calls.length === 0,
+    dispose: () => {
+      removeListeners();
+      el.remove();
+    },
+  };
+}
+
+function setOverscrollBehavior(element: HTMLElement, value: string) {
+  element.style.setProperty("overscroll-behavior-y", value);
+  Object.defineProperty(element, "overscrollBehaviorY", { configurable: true, value });
+  const original = window.getComputedStyle.bind(window);
+  const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) => {
+    const style = original(target, pseudo);
+    if (target === element) {
+      return new Proxy(style, {
+        get: (object, property) => {
+          if (property === "overscrollBehaviorY" || property === "overscrollBehavior") {
+            return value;
+          }
+          return Reflect.get(object, property);
+        },
+      });
+    }
+    return style;
+  });
+  return () => spy.mockRestore();
+}
+
+describe("nested transcript wheel input — inner-input", () => {
+  it.each([true, false])(
+    "keeps follow state while a nested scrollable consumes upward wheel input (motion=%s)",
+    (motionEnabled) => {
+      const fixture = nestedScrollFixture({ motionEnabled, transcriptScrollTop: 800 });
+      try {
+        fixture.content.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: -80, bubbles: true, cancelable: true }),
+        );
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        expect(fixture.isFollowing()).toBe(true);
+
+        fixture.state.scrollTop = 0;
+        fixture.content.dispatchEvent(new WheelEvent("wheel", { deltaY: -80, bubbles: true }));
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        fixture.el.scrollTop = 720;
+        fixture.content.dispatchEvent(new WheelEvent("wheel", { deltaY: -80, bubbles: true }));
+        expect(fixture.interrupt).toHaveBeenCalledOnce();
+        expect(fixture.isFollowing()).toBe(false);
+      } finally {
+        fixture.dispose();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "preserves follow when a passive wheel observes the nested surface at its top after consuming the final step (motion=%s)",
+    (motionEnabled) => {
+      const fixture = nestedScrollFixture({ motionEnabled, transcriptScrollTop: 700 });
+      try {
+        fixture.state.scrollTop = 0;
+        fixture.inner.dispatchEvent(new Event("scroll"));
+        fixture.content.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: -60, bubbles: true, cancelable: true }),
+        );
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        advance();
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        expect(fixture.isFollowing()).toBe(true);
+      } finally {
+        fixture.dispose();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "pauses when the chained transcript scroll arrives after an edge wheel (motion=%s)",
+    (motionEnabled) => {
+      const fixture = nestedScrollFixture({ motionEnabled, transcriptScrollTop: 800 });
+      try {
+        fixture.state.scrollTop = 0;
+        fixture.content.dispatchEvent(new WheelEvent("wheel", { deltaY: -80, bubbles: true }));
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        fixture.el.scrollTop = 720;
+        fixture.el.dispatchEvent(new Event("scroll"));
+        expect(fixture.interrupt).toHaveBeenCalledOnce();
+        expect(fixture.isFollowing()).toBe(false);
+      } finally {
+        fixture.dispose();
+      }
+    },
+  );
+
+  it("respects contained overscroll at the nested boundary", () => {
+    const fixture = nestedScrollFixture({ motionEnabled: false });
+    const restore = setOverscrollBehavior(fixture.inner, "contain");
+    try {
+      fixture.state.scrollTop = 0;
+      fixture.content.dispatchEvent(new WheelEvent("wheel", { deltaY: -80, bubbles: true }));
+      expect(fixture.interrupt).not.toHaveBeenCalled();
+      expect(fixture.isFollowing()).toBe(true);
+    } finally {
+      restore();
+      fixture.dispose();
+    }
+  });
+});
+
+describe("nested transcript touch input — inner-input", () => {
+  it.each([true, false])(
+    "re-evaluates each touch move and pauses once the chained transcript moves at the nested edge (motion=%s)",
+    (motionEnabled) => {
+      const fixture = nestedScrollFixture({ motionEnabled, transcriptScrollTop: 800 });
+      try {
+        const touch = (type: "touchstart" | "touchmove" | "touchend", y: number) => {
+          const event = new Event(type, { bubbles: true }) as TouchEvent;
+          Object.defineProperty(event, "touches", {
+            value: type === "touchend" ? [] : [{ clientY: y, target: fixture.content }],
+          });
+          fixture.content.dispatchEvent(event);
+        };
+        touch("touchstart", 100);
+        touch("touchmove", 120);
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        fixture.state.scrollTop = 0;
+        touch("touchmove", 140);
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        fixture.el.scrollTop = 740;
+        fixture.el.dispatchEvent(new Event("scroll"));
+        expect(fixture.interrupt).toHaveBeenCalledOnce();
+        expect(fixture.isFollowing()).toBe(false);
+      } finally {
+        fixture.dispose();
+      }
+    },
+  );
+
+  it("keeps follow while a containing nested boundary blocks chained touch input", () => {
+    const fixture = nestedScrollFixture({ motionEnabled: false });
+    const restore = setOverscrollBehavior(fixture.inner, "contain");
+    try {
+      fixture.state.scrollTop = 0;
+      const touch = (type: "touchstart" | "touchmove", y: number) => {
+        const event = new Event(type, { bubbles: true }) as TouchEvent;
+        Object.defineProperty(event, "touches", { value: [{ clientY: y }] });
+        fixture.content.dispatchEvent(event);
+      };
+      touch("touchstart", 100);
+      touch("touchmove", 130);
+      touch("touchmove", 200);
+      expect(fixture.interrupt).not.toHaveBeenCalled();
+      expect(fixture.isFollowing()).toBe(true);
+    } finally {
+      restore();
+      fixture.dispose();
+    }
+  });
+
+  it("ignores non-scrollable descendants and targets the transcript normally", () => {
+    const fixture = nestedScrollFixture({ motionEnabled: false });
+    try {
+      const plain = document.createElement("span");
+      fixture.el.append(plain);
+      plain.dispatchEvent(new WheelEvent("wheel", { deltaY: -80, bubbles: true }));
+      expect(fixture.interrupt).toHaveBeenCalledOnce();
+    } finally {
+      fixture.dispose();
+    }
+  });
 });

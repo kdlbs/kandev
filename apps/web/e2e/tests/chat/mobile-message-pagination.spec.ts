@@ -126,6 +126,7 @@ test.describe("Mobile chat message pagination", () => {
     await expect(chat.getByTestId("load-older-messages")).toHaveCount(0);
   });
 
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
   test("loads one visible page per upward reach without cascading", async ({
     testPage,
     apiClient,

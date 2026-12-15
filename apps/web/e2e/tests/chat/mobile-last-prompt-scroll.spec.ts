@@ -1,6 +1,9 @@
 // Mobile always shows both scroll buttons (scroll-to-last-prompt and
 // scroll-to-start); the anchored bar is a desktop-only affordance and never
 // renders on mobile, even when "Show anchored prompt bar" is enabled.
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import {
   FIRST_PROMPT_MARKER,
@@ -9,6 +12,14 @@ import {
   persistedLastPromptId,
   seedScrolledPastLastPrompt,
 } from "./last-prompt-scroll-helpers";
+import {
+  multilineHeldPrompt,
+  promptRowGeometry,
+  seedPreparedHistoryTask,
+  stabilizeTranscriptLayout,
+  waitForAgentReply,
+  waitForTranscriptEnd,
+} from "./reading-stability-helpers";
 
 test.afterEach(async ({ apiClient }) => {
   await apiClient.saveUserSettings({
@@ -51,6 +62,40 @@ test("mobile falls back to the scroll buttons even with the anchored bar configu
   await expect(startButton).toBeVisible();
   await startButton.click();
   await expect(firstMarker).toBeInViewport({ timeout: 10_000 });
+});
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22
+test("send-lines: phone multiline prompt stays visible and follows a delayed reply", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(120_000);
+  const { session, chat, list } = await seedPreparedHistoryTask(
+    testPage,
+    apiClient,
+    seedData,
+    "Mobile last prompt send lines",
+  );
+  await waitForTranscriptEnd(list, 10);
+  const marker = "MOBILE-LAST-SEND-LINES";
+  const releaseFile = path.join(backend.tmpDir, `mobile-last-send-lines-${randomUUID()}.release`);
+  await session.sendMessageViaButton(multilineHeldPrompt(releaseFile, 9, marker));
+  const lastLine = `${marker.toLowerCase()}-last-line`;
+  await expect(chat.locator("[id^='msg-']").filter({ hasText: lastLine })).toBeVisible({
+    timeout: 15_000,
+  });
+  await stabilizeTranscriptLayout(testPage, list);
+  const geometry = await promptRowGeometry(list, marker, lastLine);
+  expect(geometry.lastLineTop).not.toBeNull();
+  expect(geometry.lastLineBottom).not.toBeNull();
+  expect(geometry.lastLineTop!).toBeGreaterThanOrEqual(geometry.listTop - 1);
+  expect(geometry.lastLineBottom!).toBeLessThanOrEqual(geometry.listBottom + 1);
+  await writeFile(releaseFile, "release");
+  await waitForAgentReply(chat, marker, 15_000);
+  await session.waitForChatIdle({ timeout: 30_000 });
+  await waitForTranscriptEnd(list);
 });
 
 test("phone reaches an unloaded last prompt without rendering the desktop bar", async ({

@@ -32,6 +32,10 @@ export function useChatScrollMotion(options: ChatScrollMotionOptions) {
     if (driver.current) driver.current.request();
     else latest.current.instant(element);
   }, [canFollow]);
+  const requestResizeFollow = useCallback(() => {
+    pendingResize.current = true;
+    followPendingResize();
+  }, [followPendingResize]);
   // Loading can release its scroll guard without another content resize.
   useLayoutEffect(followPendingResize);
   useLayoutEffect(() => {
@@ -85,5 +89,5 @@ export function useChatScrollMotion(options: ChatScrollMotionOptions) {
   }, []);
   const cancel = useCallback(() => driver.current?.cancel(), []);
   const isAnimating = useCallback(() => driver.current?.isRunning() ?? false, []);
-  return { followBottom, cancel, isAnimating, userReading };
+  return { followBottom, requestResizeFollow, cancel, isAnimating, userReading };
 }
