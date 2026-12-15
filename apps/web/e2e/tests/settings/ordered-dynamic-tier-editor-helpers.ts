@@ -145,6 +145,9 @@ async function verifyDormantAndUnknownActivation(
   await expect(activateButton).toBeVisible();
   await expect(rows.getByRole("button", { name: joinLabel })).toHaveCount(0);
   await expect(rows.nth(0).getByLabel("Tier selection", { exact: true })).toHaveCount(0);
+  if (prCapture.capturing) {
+    await testPage.getByTestId("dynamic-profile-dormant-tiers-alert").scrollIntoViewIfNeeded();
+  }
   await prCapture.screenshot(touch ? "tier-dormant-phone" : "tier-dormant-desktop", {
     caption: "Dormant saved tier policy protected until explicit activation",
   });

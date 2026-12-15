@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
@@ -55,6 +55,9 @@ export function CoordinatorLevelSetting({
     kind: "select" | "reset";
     level: CoordinatorLevel;
   } | null>(null);
+  const selector = useRef<HTMLSelectElement>(null);
+  const reset = useRef<HTMLButtonElement>(null);
+  const returnToReset = useRef(false);
   const requestedLevel = draftLevel;
   const locked = levelState.env_locked;
   const disabled = saving || locked;
@@ -63,6 +66,7 @@ export function CoordinatorLevelSetting({
   const chooseLevel = (next: CoordinatorLevel) => {
     if (next === requestedLevel) return;
     if (requiresCoordinatorConfirmation(requestedLevel, next)) {
+      returnToReset.current = false;
       setPendingAction({ kind: "select", level: next });
       return;
     }
@@ -74,6 +78,7 @@ export function CoordinatorLevelSetting({
       defaultLevel !== requestedLevel &&
       requiresCoordinatorConfirmation(requestedLevel, defaultLevel)
     ) {
+      returnToReset.current = true;
       setPendingAction({ kind: "reset", level: defaultLevel });
       return;
     }
@@ -87,23 +92,22 @@ export function CoordinatorLevelSetting({
         <p className="text-sm text-muted-foreground">{t("system:coordinatorLevelDescription")}</p>
       </CardHeader>
       <CardContent className="space-y-3">
-        <label className="grid min-w-0 gap-1.5 text-sm" htmlFor="coordinator-level-select">
-          <span className="font-medium">{t("system:coordinatorLevelLabel")}</span>
-          <select
-            id="coordinator-level-select"
-            aria-label={t("system:coordinatorLevelLabel")}
-            className={settingsControlClassName("w-full min-w-0")}
-            value={requestedLevel}
-            disabled={disabled}
-            onChange={(event) => chooseLevel(event.target.value as CoordinatorLevel)}
-          >
-            {COORDINATOR_LEVELS.map((level) => (
-              <option key={level} value={level}>
-                {levelLabel(level, t)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <select
+          ref={selector}
+          aria-label={t("system:coordinatorLevelLabel")}
+          className={settingsControlClassName(
+            "w-full min-w-0 cursor-pointer rounded-md border border-input bg-background px-2 disabled:cursor-not-allowed",
+          )}
+          value={requestedLevel}
+          disabled={disabled}
+          onChange={(event) => chooseLevel(event.target.value as CoordinatorLevel)}
+        >
+          {COORDINATOR_LEVELS.map((level) => (
+            <option key={level} value={level}>
+              {levelLabel(level, t)}
+            </option>
+          ))}
+        </select>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t("system:coordinatorLevelTopDescription")}
         </p>
@@ -114,7 +118,10 @@ export function CoordinatorLevelSetting({
             })}
           </span>
           {showPending && (
-            <span className="text-amber-700" data-testid="coordinator-level-pending">
+            <span
+              className="text-amber-700 dark:text-amber-400"
+              data-testid="coordinator-level-pending"
+            >
               {t("system:coordinatorLevelPending", {
                 level: levelLabel(requestedLevel, t),
               })}
@@ -144,6 +151,7 @@ export function CoordinatorLevelSetting({
             type="button"
             variant="outline"
             disabled={disabled || !hasOverride || resetDraft}
+            ref={reset}
             onClick={chooseReset}
             className={settingsActionClassName("cursor-pointer disabled:cursor-not-allowed")}
           >
@@ -154,6 +162,10 @@ export function CoordinatorLevelSetting({
       </CardContent>
       <CoordinatorLevelConfirmDialog
         pendingLevel={pendingAction?.level ?? null}
+        onRestoreFocus={() => {
+          const target = returnToReset.current && !reset.current?.disabled ? reset : selector;
+          target.current?.focus({ preventScroll: true });
+        }}
         onClose={() => setPendingAction(null)}
         onConfirm={(level) => {
           if (pendingAction?.kind === "reset") {
@@ -170,17 +182,25 @@ export function CoordinatorLevelSetting({
 
 function CoordinatorLevelConfirmDialog({
   pendingLevel,
+  onRestoreFocus,
   onClose,
   onConfirm,
 }: {
   pendingLevel: CoordinatorLevel | null;
+  onRestoreFocus: () => void;
   onClose: () => void;
   onConfirm: (level: CoordinatorLevel) => void;
 }) {
   const { t } = useTranslation();
   return (
     <AlertDialog open={pendingLevel !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent data-testid="coordinator-level-confirm-dialog">
+      <AlertDialogContent
+        data-testid="coordinator-level-confirm-dialog"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{t("system:coordinatorLevelConfirmTitle")}</AlertDialogTitle>
           <AlertDialogDescription className="text-left">

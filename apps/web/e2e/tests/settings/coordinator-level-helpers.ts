@@ -94,6 +94,17 @@ export async function verifyCoordinatorLevelFlow(fixtures: FlowFixtures, touch: 
     }
     await expect(selector.locator("option")).toHaveCount(5);
 
+    if (!touch) {
+      await selector.focus();
+      await selector.press("ArrowDown");
+      const confirmation = testPage.getByTestId("coordinator-level-confirm-dialog");
+      await expect(confirmation).toBeVisible();
+      await testPage.keyboard.press("Escape");
+      await expect(confirmation).toHaveCount(0);
+      await expect(selector).toBeFocused();
+      await expect(selector).toHaveValue("autonomy");
+    }
+
     // Save a lower level through the real API and verify the running process
     // keeps the old level until restart.
     await selector.selectOption("control");
