@@ -38,7 +38,9 @@ routing owns its failover decision; this design only waits for its outcome.
   deferred failures.
 - `office/service/agent_error_session_verdict.go` holds the always-on Office
   verdict guard and startup reconciliation; it is subscribed only by Office
-  startup (not the disabled-Office global scheduler).
+  startup (not the disabled-Office global scheduler). Deferred and superseded
+  marker writes serialize through one lock, and a pending entry records whether
+  its durable deferred marker has been persisted.
 - `office/service/retry.go` classifies launch failures for retry or escalation.
 - `orchestrator/handoff_inheritance.go` resolves the inherited environment.
 
@@ -201,12 +203,20 @@ claim transition makes the replacement dispatch at-most-once.
   place and a new bounded re-check is scheduled, so neither a failure nor a
   successor is inferred from an unreadable session. A claimed-run lookup error
   while consuming a parked failure also keeps the entry parked and reschedules.
+- A deferred marker write failure keeps the entry parked and retries on the
+  next bounded re-check. Marker writes share a lock and skip writing a deferred
+  marker once another taker consumed the entry, so a superseded transition
+  cannot be overtaken by a late deferred marker. Startup reconciliation only
+  acts while the entry still owns its marker state.
 - Across restart, startup reconciliation settles a persisted terminal failure
   only for a genuinely pending marked run, a successor keeps the claim, and a
   claim or session read error stays pending for retry. A pending-marker read
   error returns from reconciliation so startup fails and retries on the next
-  launch instead of abandoning the run. No duplicate dispatch occurs when
-  reconciliation runs again or a late duplicate event arrives.
+  launch instead of abandoning the run. A terminal failure transition error
+  returns from reconciliation so startup retries, and an in-process failure
+  application error re-parks the pending entry for bounded retry. No duplicate
+  dispatch occurs when reconciliation runs again or a late duplicate event
+  arrives.
 
 ## Persistence
 

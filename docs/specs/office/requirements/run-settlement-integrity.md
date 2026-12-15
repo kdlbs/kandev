@@ -169,7 +169,11 @@ competing with an `on_agent_error` replacement run.
   the claim, and an unreadable session or claimed-run lookup keeps the failure
   pending for bounded retry. A pending-marker read error shall fail startup
   reconciliation so the next startup retries instead of abandoning pending
-  work. A late terminal session event without a genuine pending marker shall
+  work. Deferred marker writes shall be durable, retried when persistence
+  fails, and ordered with pending-entry consumption so a superseded failure
+  cannot regain a pending marker. Startup reconciliation shall return an error
+  when it cannot apply a terminal failure transition so the next startup
+  retries. A late terminal session event without a genuine pending marker shall
   not race the AgentFailed fallback. Reconciliation is idempotent and converges
   a missed event.
 

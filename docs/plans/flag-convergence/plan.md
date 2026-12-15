@@ -135,7 +135,9 @@ test, locale and documentation changes. No candidate graduation was made.
   verdict and current ownership before the conditional failure transition, keep
   claim-lookup errors pending, preserve successor claims, and dispatch at most
   one replacement; tests cover restart while still pending and missed-event
-  convergence.
+  convergence. Follow-up review made deferred marker writes strict and retried,
+  serialized marker ordering with entry consumption, and propagated settlement
+  write errors so startup retries instead of dropping a pending failure.
 - **QA and tests.** Review remediation reopened [task 04](task-04-qa.md) and
   the incomplete verification claims, then reran every check on the final dirty
   working tree. The focused Go command from 04 passed across all seven packages;

@@ -39,16 +39,18 @@ const (
 // agent repeating the work. The guard is installed only inside Office startup;
 // the global run scheduler remains unchanged while Office is disabled.
 type agentErrorVerdictState struct {
-	timeout time.Duration
-	pending sync.Map // session ID -> *pendingAgentFailure
+	timeout  time.Duration
+	pending  sync.Map // session ID -> *pendingAgentFailure
+	markerMu sync.Mutex
 }
 
 type pendingAgentFailure struct {
-	runID    string
-	data     AgentLifecycleData
-	failedAt time.Time
-	mu       sync.Mutex
-	timer    *time.Timer
+	runID         string
+	data          AgentLifecycleData
+	failedAt      time.Time
+	mu            sync.Mutex
+	timer         *time.Timer
+	markerWritten bool
 }
 
 // SetAgentErrorVerdictTimeout overrides the re-check delay for a deferred
@@ -99,8 +101,11 @@ func (s *Service) parkPendingAgentFailure(
 	runID string,
 	data AgentLifecycleData,
 	failedAt time.Time,
+	markerWritten bool,
 ) *pendingAgentFailure {
-	pending := &pendingAgentFailure{runID: runID, data: data, failedAt: failedAt}
+	pending := &pendingAgentFailure{
+		runID: runID, data: data, failedAt: failedAt, markerWritten: markerWritten,
+	}
 	// The timer is armed before the entry is published so no taker ever
 	// observes a partially initialized entry.
 	pending.mu.Lock()
@@ -114,10 +119,59 @@ func (s *Service) parkPendingAgentFailure(
 	return pending
 }
 
-func (s *Service) markAgentFailureDeferred(ctx context.Context, runID, sessionID string) {
-	s.AppendRunEvent(ctx, runID, runEventAgentErrorDeferred, "info", map[string]interface{}{
-		"session_id": sessionID,
-	})
+// persistPendingDeferredMarker records the durable pending-failure marker and
+// reschedules a bounded retry when persistence fails. The marker must exist
+// before a restart can reconcile the parked failure.
+func (s *Service) persistPendingDeferredMarker(
+	ctx context.Context, sessionID string, pending *pendingAgentFailure,
+) {
+	if err := s.writePendingDeferredMarker(ctx, sessionID, pending); err != nil {
+		s.logger.Warn("deferred Office run failure: pending marker write failed; keeping pending and re-checking",
+			zap.String("run_id", pending.runID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		if s.isCurrentPendingAgentFailure(sessionID, pending) {
+			s.armPendingTimeout(sessionID, pending)
+		}
+	}
+}
+
+// writePendingDeferredMarker serializes deferred marker writes with superseded
+// marker writes and skips writing when another taker already consumed the
+// pending entry. That prevents a late deferred marker from overtaking a
+// superseded marker and reviving a discarded failure after a restart.
+func (s *Service) writePendingDeferredMarker(
+	ctx context.Context, sessionID string, pending *pendingAgentFailure,
+) error {
+	s.agentErrorVerdict.markerMu.Lock()
+	defer s.agentErrorVerdict.markerMu.Unlock()
+	if !s.isCurrentPendingAgentFailure(sessionID, pending) {
+		return nil
+	}
+	pending.mu.Lock()
+	written := pending.markerWritten
+	pending.mu.Unlock()
+	if written {
+		return nil
+	}
+	if err := s.appendRunEventStrict(ctx, pending.runID, runEventAgentErrorDeferred, "info",
+		map[string]interface{}{"session_id": sessionID}); err != nil {
+		return err
+	}
+	pending.mu.Lock()
+	pending.markerWritten = true
+	pending.mu.Unlock()
+	return nil
+}
+
+func (s *Service) appendSupersededMarker(ctx context.Context, runID, sessionID string) {
+	s.agentErrorVerdict.markerMu.Lock()
+	defer s.agentErrorVerdict.markerMu.Unlock()
+	if err := s.appendRunEventStrict(ctx, runID, runEventAgentErrorSuperseded, "info",
+		map[string]interface{}{"session_id": sessionID}); err != nil {
+		s.logger.Warn("deferred Office run failure: superseded marker write failed",
+			zap.String("run_id", runID), zap.String("session_id", sessionID), zap.Error(err))
+	}
 }
 
 // deferAgentFailureUntilSessionVerdict parks the failure while the session has
@@ -132,12 +186,12 @@ func (s *Service) deferAgentFailureUntilSessionVerdict(
 	if data.SessionID == "" || run == nil {
 		return false
 	}
-	pending := s.parkPendingAgentFailure(run.ID, data, failedAt)
+	pending := s.parkPendingAgentFailure(run.ID, data, failedAt, false)
 	state, errorMessage, err := s.repo.GetTaskSessionState(ctx, data.SessionID)
 	if err != nil {
 		s.logger.Warn("deferred Office run failure: session verdict read failed; keeping pending and re-checking",
 			zap.String("run_id", run.ID), zap.String("session_id", data.SessionID), zap.Error(err))
-		s.markAgentFailureDeferred(ctx, run.ID, data.SessionID)
+		s.persistPendingDeferredMarker(ctx, data.SessionID, pending)
 		return true
 	}
 	verdict := classifySessionVerdict(state, errorMessage)
@@ -159,7 +213,7 @@ func (s *Service) deferAgentFailureUntilSessionVerdict(
 	}
 	s.logger.Info("deferring Office run failure until the session records its verdict",
 		zap.String("run_id", run.ID), zap.String("session_id", data.SessionID))
-	s.markAgentFailureDeferred(ctx, run.ID, data.SessionID)
+	s.persistPendingDeferredMarker(ctx, data.SessionID, pending)
 	return true
 }
 
@@ -251,30 +305,42 @@ func (s *Service) reconcileLateSessionStateFailure(ctx context.Context, data Tas
 		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
 			RunID: run.ID, TaskID: data.TaskID, SessionID: data.SessionID,
 			AgentProfileID: run.AgentProfileID, ErrorMessage: data.ErrorMessage,
-		}, time.Now().UTC())
+		}, time.Now().UTC(), true)
 		s.logger.Warn("deferred Office run failure: session verdict read failed; re-check rescheduled",
 			zap.String("run_id", run.ID), zap.String("session_id", data.SessionID), zap.Error(err))
 		return
 	}
+	s.settleLateSessionVerdict(ctx, run, data, state, errorMessage)
+}
+
+func (s *Service) settleLateSessionVerdict(
+	ctx context.Context,
+	run *runmodels.Run,
+	data TaskSessionStateData,
+	state, errorMessage string,
+) {
 	switch classifySessionVerdict(state, errorMessage) {
 	case sessionVerdictFailed:
 		message := errorMessage
 		if message == "" {
 			message = data.ErrorMessage
 		}
-		s.applyDeferredFailure(ctx, run, AgentLifecycleData{
+		failureData := AgentLifecycleData{
 			RunID: run.ID, TaskID: data.TaskID, SessionID: data.SessionID,
 			AgentProfileID: run.AgentProfileID, ErrorMessage: message,
-		})
+		}
+		if err := s.applyDeferredFailure(ctx, run, failureData); err != nil {
+			s.logger.Warn("deferred Office run failure could not be applied; re-check rescheduled",
+				zap.String("run_id", run.ID), zap.Error(err))
+			s.parkPendingAgentFailure(run.ID, failureData, time.Now().UTC(), true)
+		}
 	case sessionVerdictPending:
 		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
 			RunID: run.ID, TaskID: data.TaskID, SessionID: data.SessionID,
 			AgentProfileID: run.AgentProfileID, ErrorMessage: data.ErrorMessage,
-		}, time.Now().UTC())
+		}, time.Now().UTC(), true)
 	case sessionVerdictSuperseded:
-		s.AppendRunEvent(ctx, run.ID, runEventAgentErrorSuperseded, "info", map[string]interface{}{
-			"session_id": data.SessionID,
-		})
+		s.appendSupersededMarker(ctx, run.ID, data.SessionID)
 	}
 }
 
@@ -306,63 +372,67 @@ func (s *Service) ReconcileAgentErrorSessionVerdicts(ctx context.Context) error 
 		if !genuine {
 			continue
 		}
-		current, err := s.repo.GetClaimedRunByTaskAndSession(ctx, taskID, run.SessionID)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
-				RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
-				AgentProfileID: run.AgentProfileID,
-			}, time.Now().UTC())
-			s.logger.Warn("Office session verdict reconciliation: claimed run lookup failed; re-check rescheduled",
-				zap.String("run_id", run.ID), zap.String("session_id", run.SessionID), zap.Error(err))
-			continue
-		}
-		if current.ID != run.ID {
-			continue
-		}
-		state, errorMessage, err := s.repo.GetTaskSessionState(ctx, run.SessionID)
-		if err != nil {
-			s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
-				RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
-				AgentProfileID: run.AgentProfileID,
-			}, time.Now().UTC())
-			s.logger.Warn("Office session verdict reconciliation: session read failed; re-check rescheduled",
-				zap.String("run_id", run.ID), zap.String("session_id", run.SessionID), zap.Error(err))
-			continue
-		}
-		switch classifySessionVerdict(state, errorMessage) {
-		case sessionVerdictFailed:
-			s.applyDeferredFailure(ctx, current, AgentLifecycleData{
-				RunID: current.ID, TaskID: taskID, SessionID: run.SessionID,
-				AgentProfileID: current.AgentProfileID, ErrorMessage: errorMessage,
-			})
-		case sessionVerdictPending:
-			s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
-				RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
-				AgentProfileID: run.AgentProfileID,
-			}, time.Now().UTC())
-		case sessionVerdictSuperseded:
-			s.AppendRunEvent(ctx, run.ID, runEventAgentErrorSuperseded, "info", map[string]interface{}{
-				"session_id": run.SessionID,
-			})
+		if err := s.reconcilePendingRun(ctx, run, taskID); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) applyDeferredFailure(ctx context.Context, run *runmodels.Run, data AgentLifecycleData) {
+func (s *Service) reconcilePendingRun(ctx context.Context, run *runmodels.Run, taskID string) error {
+	current, err := s.repo.GetClaimedRunByTaskAndSession(ctx, taskID, run.SessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+			RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
+			AgentProfileID: run.AgentProfileID,
+		}, time.Now().UTC(), true)
+		s.logger.Warn("Office session verdict reconciliation: claimed run lookup failed; re-check rescheduled",
+			zap.String("run_id", run.ID), zap.String("session_id", run.SessionID), zap.Error(err))
+		return nil
+	}
+	if current.ID != run.ID {
+		return nil
+	}
+	state, errorMessage, err := s.repo.GetTaskSessionState(ctx, run.SessionID)
+	if err != nil {
+		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+			RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
+			AgentProfileID: run.AgentProfileID,
+		}, time.Now().UTC(), true)
+		s.logger.Warn("Office session verdict reconciliation: session read failed; re-check rescheduled",
+			zap.String("run_id", run.ID), zap.String("session_id", run.SessionID), zap.Error(err))
+		return nil
+	}
+	switch classifySessionVerdict(state, errorMessage) {
+	case sessionVerdictFailed:
+		if err := s.applyDeferredFailure(ctx, current, AgentLifecycleData{
+			RunID: current.ID, TaskID: taskID, SessionID: run.SessionID,
+			AgentProfileID: current.AgentProfileID, ErrorMessage: errorMessage,
+		}); err != nil {
+			return fmt.Errorf("apply deferred failure for run %s: %w", current.ID, err)
+		}
+	case sessionVerdictPending:
+		s.parkPendingAgentFailure(run.ID, AgentLifecycleData{
+			RunID: run.ID, TaskID: taskID, SessionID: run.SessionID,
+			AgentProfileID: run.AgentProfileID,
+		}, time.Now().UTC(), true)
+	case sessionVerdictSuperseded:
+		s.appendSupersededMarker(ctx, run.ID, run.SessionID)
+	}
+	return nil
+}
+
+func (s *Service) applyDeferredFailure(ctx context.Context, run *runmodels.Run, data AgentLifecycleData) error {
 	if data.RunID == "" {
 		data.RunID = run.ID
 	}
 	if data.AgentProfileID == "" {
 		data.AgentProfileID = run.AgentProfileID
 	}
-	if err := s.failClaimedTaskRun(ctx, run, data); err != nil {
-		s.logger.Warn("deferred Office run failure could not be applied",
-			zap.String("run_id", run.ID), zap.Error(err))
-	}
+	return s.failClaimedTaskRun(ctx, run, data)
 }
 
 // agentErrorVerdictTimeout is the effective re-check delay.
@@ -374,13 +444,28 @@ func (s *Service) agentErrorVerdictTimeout() time.Duration {
 }
 
 // recheckPendingAgentFailure reads the session again when no state event
-// arrived in time. A still-live or already-superseded session keeps the run
-// claimed for its current execution; a recorded failure applies the deferred
-// failure. A read error is not a verdict: the parked failure and its run
-// identity stay in place and a new bounded re-check is scheduled, so an
-// unreadable session is neither applied as a failure nor discarded as a
-// successor.
+// arrived in time. A recorded failure applies the deferred failure; a
+// still-live or already-superseded session is consumed as superseded after the
+// bounded wait so the run stays claimed for its current execution instead of
+// remaining parked forever. A read error is not a verdict: the parked failure
+// and its run identity stay in place and a new bounded re-check is scheduled,
+// so an unreadable session is neither applied as a failure nor discarded as a
+// successor. A failed durable marker write keeps the entry parked and retries
+// on the next bounded tick.
 func (s *Service) recheckPendingAgentFailure(ctx context.Context, sessionID string, pending *pendingAgentFailure) {
+	if !s.isCurrentPendingAgentFailure(sessionID, pending) {
+		return
+	}
+	if err := s.writePendingDeferredMarker(ctx, sessionID, pending); err != nil {
+		if s.isCurrentPendingAgentFailure(sessionID, pending) {
+			s.armPendingTimeout(sessionID, pending)
+			s.logger.Warn("deferred Office run failure: pending marker write failed; re-check rescheduled",
+				zap.String("run_id", pending.runID),
+				zap.String("session_id", sessionID),
+				zap.Error(err))
+		}
+		return
+	}
 	if !s.isCurrentPendingAgentFailure(sessionID, pending) {
 		return
 	}
@@ -455,9 +540,7 @@ func (s *Service) takePendingAgentFailure(
 		stopPendingTimer(pending)
 		s.logger.Info("Office run failure superseded by a successor in the same session",
 			zap.String("run_id", pending.runID), zap.String("session_id", sessionID))
-		s.AppendRunEvent(ctx, pending.runID, runEventAgentErrorSuperseded, "info", map[string]interface{}{
-			"session_id": sessionID,
-		})
+		s.appendSupersededMarker(ctx, pending.runID, sessionID)
 		return
 	}
 	// Verify the claimed run and session ownership before consuming the parked
@@ -507,7 +590,18 @@ func (s *Service) takePendingAgentFailure(
 	if data.ErrorMessage == "" {
 		data.ErrorMessage = fallbackMessage
 	}
-	s.applyDeferredFailure(ctx, run, data)
+	if err := s.applyDeferredFailure(ctx, run, data); err != nil {
+		s.logger.Warn("deferred Office run failure could not be applied; keeping pending",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID), zap.Error(err))
+		s.requeuePendingFailure(sessionID, pending)
+	}
+}
+
+func (s *Service) requeuePendingFailure(sessionID string, pending *pendingAgentFailure) {
+	if _, loaded := s.agentErrorVerdict.pending.LoadOrStore(sessionID, pending); loaded {
+		return
+	}
+	s.armPendingTimeout(sessionID, pending)
 }
 
 func (s *Service) pendingFailureStillOwnsClaim(
