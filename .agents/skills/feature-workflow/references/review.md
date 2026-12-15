@@ -72,8 +72,8 @@ hold up. Explain inapplicable layouts. Separate optional polish from defects.
 4. Only the assigned reviewer may pass Review. Validate the private
    [review report](review-report.md) for a versioned package before
    approval or a completion signal. Require exit zero, `action=approved`
-   and every applicable judgment to pass. Send the verdict, tested inputs, evidence pointers
-   and nonblocking limitations to delivery.
+   and every applicable judgment to pass. Send the verdict, tested inputs,
+   evidence pointers and nonblocking limitations to delivery.
 
 For example, a required phone capture that cannot be opened blocks the
 visual verdict even when the browser test passed. Inspect a fresh capture

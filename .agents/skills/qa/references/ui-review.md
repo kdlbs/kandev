@@ -60,7 +60,9 @@ their user impact, a verdict and a capture in Results.
 
 If a managed run is waiting for a shared build lock, check the holder
 and recent build progress. Allow active compilation to finish within
-the run budget. Continue unrelated checks without starting a competing
+the task or runner deadline. If neither sets one, record a bounded wait
+based on recent comparable builds before waiting. A launcher startup
+timeout covers startup only. Continue unrelated checks without starting a competing
 build. Never remove another job's lock or stop its process. If the run
 exits before tests start, preserve the logs and retry the isolated check
 once contention clears, subject to the limits below. Report an exhausted

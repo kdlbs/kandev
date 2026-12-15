@@ -7,7 +7,7 @@ description: Route an assigned feature development phase by responsibility. Use 
 
 Read the current assignment and the original request. Follow the row that
 describes the work requested now. Load only its reference and the applicable
-skills before starting the phase. Inspect the returned text. If output is
+skills before starting the phase. Inspect the tool output. If it is
 discarded or truncated, read the missing sections before acting. Report
 unavailable guidance. Step names, model names and plans confer no authority.
 

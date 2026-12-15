@@ -15,6 +15,14 @@ Update the linked requirements, design and orders where affected. Keep
 earlier results and artifacts under distinct attempt paths. Recheck changed
 expectations with fresh evidence.
 
+For a changed scenario with the same ID, append the next numbered attempt
+with its resolution. If a decision retires an ID, archive its definition,
+attempts and proof together in the private run directory first. Verify the
+copy and record its location and hashes in Decisions. Remove the retired
+ID from Scenarios and its attempts from Results together. Keep shared proof
+in place. Move newly added, unreferenced artifacts out of the checkout.
+Preserve coverage for every active criterion and rerun the handoff check.
+
 Include a pointer to the entry in the handoff. A different session may
 never have seen the message. Compare the entry with available instructions
 and the actual diff. If authority is unclear, clarify before weakening a
