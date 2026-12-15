@@ -27,7 +27,7 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 		if selected {
 			require.Contains(t, text, "Screenshots: save the image in the current workspace")
 			require.Contains(t, text, "workspace-relative path to FilePreview")
-			require.Contains(t, text, "Workspace-relative [View image](./preview.png); avoid /mnt/data or sandbox URLs")
+			require.Contains(t, text, "Workspace-relative [View image](./preview.png); avoid /mnt/data exports; sandboxUri declares exact alias")
 		} else {
 			require.Contains(t, text, "![Screenshot](previews/view.png)")
 			require.NotContains(t, text, "[View image](./preview.png)")
