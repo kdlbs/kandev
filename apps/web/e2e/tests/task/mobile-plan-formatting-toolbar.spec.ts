@@ -83,7 +83,7 @@ test.describe("mobile: Plan formatting toolbar", () => {
     await expect(toolbar).toBeVisible({ timeout: 10_000 });
     if (prCapture.capturing) {
       await prCapture.screenshot("mobile-plan-formatting-toolbar", {
-        caption: "Mobile Plan formatting controls docked above the task navigation.",
+        caption: "Mobile Plan formatting controls docked at the bottom of the view.",
       });
     }
 
@@ -172,7 +172,7 @@ test.describe("mobile: Plan formatting toolbar", () => {
       .toBe("auto");
     await expect
       .poll(() => editor.evaluate((element) => getComputedStyle(element, "::after").height))
-      .toBe("296px");
+      .toBe(`${keyboardHeight + 48}px`);
 
     const finalLine = editor.getByText(FINAL_LINE, { exact: true });
     const editorScrollContainer = testPage.getByTestId("plan-editor-scroll-container");
