@@ -169,6 +169,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		})
 	}
 	services.SSHConnections = newSSHConnections(cfg, repos)
+	services.RemoteMachines = newRemoteMachines(cfg, repos, eventBus, log)
 	repos.Task.SetExecutorBindingGuard(sshconnections.NewService(cfg.Features.SSHConnectionManager, repos.SSHConnections, repos.SSHIdentityVault))
 	if services.SSHConnections != nil {
 		if err := services.SSHConnections.RecoverEnrollments(ctx); err != nil {

@@ -1,0 +1,45 @@
+#!/bin/sh
+# Kandev remote machine bootstrap. It downloads the agentctl helper for this
+# platform, verifies its SHA-256 digest, and runs it in the foreground. The
+# helper asks for the enrollment secret itself; nothing secret is in this file.
+set -u
+KANDEV_URL={{.PairingURL}}
+KANDEV_CODE={{.Code}}
+fail() { echo "kandev: $*" >&2; exit 1; }
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  *) os=$(uname -s | tr '[:upper:]' '[:lower:]') ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=amd64 ;;
+  aarch64|arm64) arch=arm64 ;;
+  *) arch=$(uname -m) ;;
+esac
+case "$os/$arch" in
+{{- range .Helpers}}
+  {{.Platform}}) want={{.SHA256}} ;;
+{{- end}}
+  *) fail "unsupported platform $os/$arch; supported: {{.Supported}}" ;;
+esac
+command -v curl >/dev/null 2>&1 || fail "curl is required"
+dir=$(mktemp -d 2>/dev/null || mktemp -d -t kandev) || fail "cannot create a temporary directory"
+trap 'rm -rf "$dir"' EXIT
+trap 'exit 130' INT TERM
+curl -fsS -o "$dir/agentctl" "$KANDEV_URL/api/v1/remote-machines/helpers/$os-$arch" || fail "helper download failed"
+if command -v sha256sum >/dev/null 2>&1; then
+  got=$(sha256sum "$dir/agentctl" | cut -d' ' -f1)
+elif command -v shasum >/dev/null 2>&1; then
+  got=$(shasum -a 256 "$dir/agentctl" | cut -d' ' -f1)
+else
+  fail "sha256sum or shasum is required"
+fi
+[ "$got" = "$want" ] || fail "helper checksum mismatch for $os/$arch"
+chmod 700 "$dir/agentctl"
+status=0
+if (exec </dev/tty) 2>/dev/null; then
+  "$dir/agentctl" connect "$KANDEV_URL/m/$KANDEV_CODE" </dev/tty || status=$?
+else
+  "$dir/agentctl" connect "$KANDEV_URL/m/$KANDEV_CODE" || status=$?
+fi
+exit "$status"

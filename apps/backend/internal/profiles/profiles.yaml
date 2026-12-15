@@ -57,6 +57,13 @@ features:
     dev: "true"
     e2e: "true"
 
+  # Off in prod until batch 2 of #5892 makes machines usable; on in dev and e2e
+  # by explicit maintainer decision so enrollment can be exercised end to end.
+  KANDEV_FEATURES_REMOTE_MACHINES:
+    prod: "false"
+    dev: "true"
+    e2e: "true"
+
   # Office (autonomous agent surface). Off in prod until the feature
   # is user-ready; on in dev/e2e so contributors and tests exercise it.
   KANDEV_FEATURES_OFFICE:

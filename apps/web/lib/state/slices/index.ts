@@ -129,6 +129,12 @@ export type {
   FailedInboxReadStatus,
 } from "./failed-inbox/types";
 export { createPreviewFeedbackSlice, defaultPreviewFeedbackState } from "./preview-feedback";
+export { createRemoteMachinesSlice, defaultRemoteMachinesState } from "./remote-machines";
+export type {
+  RemoteMachinesSlice,
+  RemoteMachinesSliceActions,
+  RemoteMachinesSliceState,
+} from "./remote-machines";
 export type {
   PreviewFeedbackSlice,
   PreviewFeedbackSliceActions,

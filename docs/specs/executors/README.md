@@ -17,7 +17,7 @@ including local, container, and SSH execution boundaries.
 ## Ownership
 
 This system owns executor profiles, environment construction, SSH lifecycle,
-runtime resource admission, plugin-provided remote environments, process and port safety, control-credential containment at executor proxies, agent process lifetime
+runtime resource admission, plugin-provided remote environments, outbound-enrolled remote machines, process and port safety, control-credential containment at executor proxies, agent process lifetime
 across a backend restart, and executor-specific failure and recovery contracts.
 
 Required runtime admission and observed execution identity belong here. The
@@ -59,6 +59,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Docker container network selection](requirements/docker-container-networks.md)
 - [Docker server dependency extensions](requirements/docker-server-extensions.md)
 - [Task MCP executor discovery](requirements/task-mcp-discovery.md)
+- [Remote machine enrollment](requirements/remote-machine-enrollment.md)
 
 ### System design
 
@@ -88,6 +89,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Docker container network selection](system-design/docker-container-networks.md)
 - [Docker server dependency extensions](system-design/docker-server-extensions.md)
 - [Task MCP executor discovery](system-design/task-mcp-discovery.md)
+- [Remote machine enrollment](system-design/remote-machine-enrollment.md)
 
 ## Migration record
 

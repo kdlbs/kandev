@@ -56,6 +56,7 @@ import {
   defaultNeedsYouInboxState,
   defaultFailedInboxState,
   defaultPreviewFeedbackState,
+  defaultRemoteMachinesState,
   defaultInboxHistoryState,
 } from "./slices";
 import type {
@@ -261,6 +262,9 @@ export type AppState = KanbanSlice & {
 
   // Task-owned pending feedback captured from rendered previews.
   previewFeedback: (typeof defaultPreviewFeedbackState)["previewFeedback"];
+
+  // Remote machine enrollment links and machines for the settings page.
+  remoteMachines: (typeof defaultRemoteMachinesState)["remoteMachines"];
 
   // Inbox History slice (actions merged via InboxHistorySliceActions
   // intersection on AppState)

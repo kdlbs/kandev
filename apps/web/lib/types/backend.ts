@@ -604,6 +604,8 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "secrets.deleted": BackendMessage<"secrets.deleted", { id: string }>;
     "secret.changed": BackendMessage<"secret.changed", { workspace_id?: string }>;
 
+    "remote_machines.changed": BackendMessage<"remote_machines.changed", Record<string, never>>;
+
     "github.task_pr.updated": BackendMessage<"github.task_pr.updated", TaskPR>;
     "github.task_pr.deleted": BackendMessage<"github.task_pr.deleted", TaskPRDeletedEvent>;
     "github.task_ci_options.updated": BackendMessage<

@@ -16,6 +16,7 @@ import type {
   NeedsYouInboxSliceActions,
   FailedInboxSliceActions,
   PreviewFeedbackSliceActions,
+  RemoteMachinesSliceActions,
   InboxHistorySliceActions,
 } from "./slices";
 
@@ -45,4 +46,5 @@ export type AppStateExtraActions = Pick<
   PRAttentionSliceActions &
   FailedInboxSliceActions &
   InboxHistorySliceActions &
-  PreviewFeedbackSliceActions;
+  PreviewFeedbackSliceActions &
+  RemoteMachinesSliceActions;

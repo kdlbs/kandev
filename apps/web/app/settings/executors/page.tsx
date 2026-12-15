@@ -38,6 +38,7 @@ import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { ExecutorProfilesCard } from "@/components/settings/executor-profiles-card";
+import { RemoteMachinesEntry } from "@/components/settings/remote-machines/remote-machines-entry";
 
 type ProfileWithExecutor = ExecutorProfile & {
   executor_type: string;
@@ -314,6 +315,7 @@ export default function ExecutorsHubPage() {
       <ExecutorsHeader />
       <Separator />
       <SSHConnectionsEntry />
+      <RemoteMachinesEntry />
       {!canManageKubernetes && <KubernetesReadOnlyNotice />}
       {builtInProfiles.length > 0 && (
         <SettingsGroup title={t("executors:profiles")} contentClassName="space-y-4 divide-y-0">

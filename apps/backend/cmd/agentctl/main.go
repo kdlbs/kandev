@@ -77,6 +77,12 @@ func runMain() int {
 		return runSSHReconcile(context.Background(), os.Stdin, os.Stdout)
 	}
 
+	// Remote machine enrollment runs in the foreground until the person exits
+	// or Kandev ends the registration; it never starts the HTTP server.
+	if len(os.Args) > 1 && os.Args[1] == "connect" {
+		return runConnectCommand(os.Args[2:])
+	}
+
 	// The Kubernetes exec transport runs one stdio bridge per forwarded
 	// connection; it dials only Pod loopback and never starts the server.
 	if len(os.Args) > 1 && os.Args[1] == tcpstdio.Subcommand {

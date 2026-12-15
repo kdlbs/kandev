@@ -21,6 +21,7 @@ export type SettingsDiscoveryDefinition = {
     | "workspace"
     | "organizations"
     | "sshConnections"
+    | "remoteMachines"
     | "office"
     | "executor-policy"
     | "sso";
@@ -55,6 +56,7 @@ export type SettingsDiscoveryContext = {
   /** Gates the per-workspace Coordinators entry. Defaults to false (flag off). */
   coordinatorEnabled?: boolean;
   showSSHConnections?: boolean;
+  showRemoteMachines?: boolean;
   officeEnabled?: boolean;
   workspaces: Array<{ id: string; name: string }>;
   /** Installed plugin records the viewer can open under Settings > Plugins. */

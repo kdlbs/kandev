@@ -567,6 +567,9 @@ type FeaturesConfig struct {
 	IntegratedControl bool `mapstructure:"integrated_control" json:"integratedControl"`
 
 	SSHConnectionManager bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
+	// RemoteMachines gates outbound machine enrollment: links, claims, the
+	// control connection, and the settings page.
+	RemoteMachines bool `mapstructure:"remote_machines" json:"remoteMachines"`
 	// Office gates the autonomous-agent feature: backend service construction,
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`

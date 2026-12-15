@@ -645,6 +645,28 @@
       ]
     },
     {
+      "id": "remote-machine-enrollment",
+      "audiences": ["user", "operator"],
+      "stability": "experimental",
+      "docs": ["remote-machines"],
+      "sources": [
+        "apps/backend/internal/remotemachines/service.go",
+        "apps/backend/internal/remotemachines/claim.go",
+        "apps/backend/internal/remotemachines/connect.go",
+        "apps/backend/internal/remotemachines/wire/address.go",
+        "apps/backend/cmd/agentctl/connect.go",
+        "apps/web/components/settings/remote-machines/remote-machines-settings.tsx"
+      ],
+      "tests": [
+        "apps/backend/internal/remotemachines/claim_test.go",
+        "apps/backend/internal/remotemachines/connect_test.go",
+        "apps/backend/cmd/agentctl/connect_test.go",
+        "apps/web/e2e/tests/remote-machines/enrollment.spec.ts",
+        "apps/web/e2e/tests/remote-machines/mobile-enrollment.spec.ts"
+      ],
+      "settingsRoutes": ["/settings/executors/remote-machines"]
+    },
+    {
       "id": "provider-integrations",
       "audiences": [
         "user",

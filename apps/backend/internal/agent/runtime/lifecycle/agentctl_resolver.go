@@ -173,6 +173,13 @@ func (r *AgentctlResolver) bundleRoot() string {
 	return filepath.Dir(binDir)
 }
 
+// ExpectedRemoteHelperSHA256 returns the digest that a release manifest or an
+// explicit path override pins for a helper. ok is false for unpinned
+// development bundles, whose digest must be computed from the resolved file.
+func (r *AgentctlResolver) ExpectedRemoteHelperSHA256(platform SSHRemotePlatform) (string, bool, error) {
+	return r.expectedRemoteHelperSHA256(platform)
+}
+
 func (r *AgentctlResolver) expectedRemoteHelperSHA256(platform SSHRemotePlatform) (string, bool, error) {
 	if err := requireRemoteHelperPlatform(platform); err != nil {
 		return "", false, err

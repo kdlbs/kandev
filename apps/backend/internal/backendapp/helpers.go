@@ -2334,6 +2334,8 @@ func registerSecondaryRoutes(
 		p.log.Debug("Registered remote Docker handlers (HTTP)")
 	}
 
+	registerRemoteMachineRoutes(p)
+
 	if p.services.GitHub != nil {
 		github.RegisterRoutes(p.router, p.gateway.Dispatcher, p.services.GitHub, p.log)
 		github.RegisterMockRoutes(p.router, p.services.GitHub, p.log)
@@ -2554,6 +2556,23 @@ func newSSHAgentctlResolver(p routeParams) *lifecycle.AgentctlResolver {
 		BundleDir: os.Getenv("KANDEV_BUNDLE_DIR"),
 		HomeDir:   p.homeDir,
 	})
+}
+
+// agentctlHelperSource serves the same verified agentctl helpers that SSH
+// executors upload.
+type agentctlHelperSource struct{ resolver *lifecycle.AgentctlResolver }
+
+func helperPlatform(platform string) lifecycle.SSHRemotePlatform {
+	goos, goarch, _ := strings.Cut(platform, "/")
+	return lifecycle.SSHRemotePlatform{GOOS: goos, GOARCH: goarch}
+}
+
+func (s agentctlHelperSource) ResolveHelper(ctx context.Context, platform string) (string, error) {
+	return s.resolver.ResolveRemoteBinaryContext(ctx, helperPlatform(platform), nil)
+}
+
+func (s agentctlHelperSource) PinnedHelperDigest(platform string) (string, bool, error) {
+	return s.resolver.ExpectedRemoteHelperSHA256(helperPlatform(platform))
 }
 
 // integrationWorkspacePrefixes are the workspace-scoped third-party

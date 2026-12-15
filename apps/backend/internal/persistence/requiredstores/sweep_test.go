@@ -33,8 +33,8 @@ func TestCatalogSweepAssignmentIsCompleteAndNonOverlapping(t *testing.T) {
 	if total := repositories + services; total != len(catalog) {
 		t.Fatalf("sweep-claimed entries = %d, want %d (every catalog entry claimed exactly once)", total, len(catalog))
 	}
-	if repositories != 20 {
-		t.Errorf("stores.repositories claims %d catalog entries, want 20", repositories)
+	if repositories != 21 {
+		t.Errorf("stores.repositories claims %d catalog entries, want 21", repositories)
 	}
 	if services != 25 {
 		t.Errorf("stores.services claims %d catalog entries, want 25", services)

@@ -400,6 +400,11 @@ func isPublicPath(method, path string) bool {
 		return method == http.MethodGet || method == http.MethodPost
 	case "/api/v1/git/credentials/reissue":
 		return method == http.MethodPost
+	case "/api/v1/remote-machines/claims":
+		// Remote machine enrollment: the link's shared secret in the body is
+		// the credential, checked in constant time and rate limited by the
+		// handler. A valid claim only creates a pending machine.
+		return method == http.MethodPost
 	}
 	switch {
 	case strings.HasPrefix(path, "/api/v1/automations/webhook-bindings/"):
@@ -423,6 +428,10 @@ func isPublicPath(method, path string) bool {
 		// GitHub App webhook delivery; HMAC (X-Hub-Signature-256) verified by
 		// the handler, not request identity.
 		return true
+	case strings.HasPrefix(path, "/api/v1/remote-machines/helpers/"):
+		// Published, checksum-pinned agentctl helpers fetched by the
+		// unauthenticated bootstrap script. One path segment only.
+		return method == http.MethodGet && !strings.Contains(strings.TrimPrefix(path, "/api/v1/remote-machines/helpers/"), "/")
 	case strings.HasPrefix(path, "/api/v1/e2e") || strings.HasPrefix(path, "/api/v1/_test/"):
 		// Test-harness routes; only mounted under KANDEV_E2E_MOCK. Never
 		// registered on production binaries.
@@ -441,7 +450,7 @@ func isPublicSSORoute(path string) bool {
 // surfaces that cannot be challenged here.
 func isDeferredPath(c *gin.Context, path string) bool {
 	switch {
-	case path == "/ws",
+	case path == "/ws", path == "/api/v1/remote-machines/connect",
 		strings.HasPrefix(path, "/api/v1/plugins/web-apps/runtime/"),
 		strings.HasPrefix(path, "/terminal/"),
 		strings.HasPrefix(path, "/lsp/"),
@@ -449,7 +458,8 @@ func isDeferredPath(c *gin.Context, path string) bool {
 		strings.HasPrefix(path, "/port-proxy/"):
 		// WebSocket upgrades and iframe-embedded proxies authenticate inside
 		// the gateway handlers (cookie or ?token=PAT) — a JSON 401 mid-upgrade
-		// would surface as an opaque connection error.
+		// would surface as an opaque connection error. The remote machine
+		// connection authenticates with the machine key's signature instead.
 		return true
 	case strings.HasPrefix(path, "/mcp"):
 		// External MCP enforces PAT auth in its own group middleware

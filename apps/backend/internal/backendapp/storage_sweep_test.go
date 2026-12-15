@@ -98,8 +98,8 @@ func TestProvideRepositoriesReportsStoresRepositoriesSweep(t *testing.T) {
 	if snap.Step.Total == nil || *snap.Step.Total != wantServicesTotal {
 		t.Fatalf("Step.Total = %v, want %d", snap.Step.Total, wantServicesTotal)
 	}
-	if wantRepositoriesTotal != 20 {
-		t.Fatalf("stores.repositories catalog total = %d, want 20 (sanity check on the fixture)", wantRepositoriesTotal)
+	if wantRepositoriesTotal != 21 {
+		t.Fatalf("stores.repositories catalog total = %d, want 21 (sanity check on the fixture)", wantRepositoriesTotal)
 	}
 }
 

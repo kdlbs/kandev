@@ -43,6 +43,8 @@ import { NotificationsSettings } from "@/components/settings/notifications-setti
 import { LayoutSettings } from "@/components/settings/layouts/layout-settings";
 import { PromptsSettings } from "@/components/settings/prompts-settings";
 import { SSHConnectionsSettings } from "@/components/settings/ssh-connections/settings";
+import { RemoteMachinesSettings } from "@/components/settings/remote-machines/remote-machines-settings";
+import { REMOTE_MACHINES_SETTINGS_HREF } from "@/lib/settings/remote-machine-settings-routes";
 import { WorkspaceProfileCredentials } from "@/components/settings/workspaces/workspace-profile-credentials";
 import { SecretsSettings } from "@/components/settings/secrets-settings";
 import { SettingsLayoutClient } from "@/components/settings/settings-layout-client";
@@ -150,6 +152,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   "/settings/secrets": () => <SecretsSettings />,
   "/settings/ssh-connections": () => <SettingsRedirect to={SSH_CONNECTIONS_SETTINGS_HREF} />,
   "/settings/executors/ssh-connections": () => <SSHConnectionsSettings />,
+  "/settings/executors/remote-machines": () => <RemoteMachinesSettings />,
   "/settings/agents": () => <AgentsSettingsPage />,
   "/settings/agents/browse": () => <AgentsBrowsePage />,
   "/settings/automations": () => <ActiveWorkspaceSectionRedirect section="automations" />,
@@ -375,6 +378,7 @@ function renderExecutorSettingsRoute(pathname: string): ReactNode {
   if (
     profileId &&
     pathname !== SSH_CONNECTIONS_SETTINGS_HREF &&
+    pathname !== REMOTE_MACHINES_SETTINGS_HREF &&
     pathname !== EXECUTOR_POLICY_SETTINGS_HREF
   )
     return <ProfileEditPage profileId={profileId} />;

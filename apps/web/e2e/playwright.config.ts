@@ -111,6 +111,7 @@ export default defineConfig({
         /kubernetes\/.*\.spec\.ts/,
         /kubernetes-compat\/.*\.spec\.ts/,
         /git\/turn-changed-files-executors\.spec\.ts/,
+        /remote-machines\/containers\/.*\.spec\.ts/,
         /office-routing-.*\.spec\.ts/,
         // Auth specs run in the dedicated `auth` project (see above).
         /auth\/.*\.spec\.ts/,
@@ -151,6 +152,7 @@ export default defineConfig({
         /ssh\/.*\.spec\.ts/,
         /kubernetes\/.*\.spec\.ts/,
         /git\/turn-changed-files-executors\.spec\.ts/,
+        /remote-machines\/containers\/.*\.spec\.ts/,
       ],
       use: { ...devices["Desktop Chrome"] },
       timeout: 180_000,
