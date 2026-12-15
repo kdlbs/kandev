@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 )
 
 const recoveredScheduledOperationID = "opencode-scheduled:aut_1:1"
@@ -38,7 +40,7 @@ func TestDurableAdoptionRestoresScheduledTurnOwnerFromDescriptor(t *testing.T) {
 	if execution.scheduledTurnID != recoveredScheduledOperationID {
 		t.Fatalf("scheduled turn ID = %q, want %q", execution.scheduledTurnID, recoveredScheduledOperationID)
 	}
-	if execution.scheduledTurnDone == nil {
+	if execution.scheduledTurnRelease == nil {
 		t.Fatal("restored scheduled turn has no release channel")
 	}
 }
@@ -208,6 +210,126 @@ func TestRecoveredScheduledOwnerKeepsForegroundAndProjectedFences(t *testing.T) 
 		manager.restoreRecoveredScheduledTurn(execution, status)
 		require.Empty(t, execution.scheduledTurnID)
 	})
+}
+
+func TestScheduledTurnWaitReleasesOnStopAndCancellationEscalation(t *testing.T) {
+	t.Run("execution removal", func(t *testing.T) {
+		manager := newTestManager(t)
+		execution := createTestExecution("exec-scheduled-stop-wait", "task", "session")
+		execution.promptDoneCh = make(chan PromptCompletionSignal, 1)
+		require.NoError(t, manager.executionStore.Add(execution))
+		execution.promptLifecycleMu.Lock()
+		beginScheduledTurnLocked(execution, recoveredScheduledOperationID)
+		execution.promptLifecycleMu.Unlock()
+		sm := NewSessionManager(newTestLogger(), nil)
+		result := make(chan error, 1)
+		go func() {
+			result <- sm.waitForScheduledTurnRelease(context.Background(), execution, 7)
+		}()
+		select {
+		case <-time.After(20 * time.Millisecond):
+		case err := <-result:
+			t.Fatalf("wait returned early: %v", err)
+		}
+		manager.RemoveExecution(execution.ID)
+		select {
+		case err := <-result:
+			require.ErrorIs(t, err, ErrExecutionNotFound)
+		case <-time.After(2 * time.Second):
+			t.Fatal("scheduled wait did not release after execution removal")
+		}
+	})
+
+	t.Run("cancellation escalation", func(t *testing.T) {
+		execution := &AgentExecution{promptDoneCh: make(chan PromptCompletionSignal, 1)}
+		execution.promptLifecycleMu.Lock()
+		beginScheduledTurnLocked(execution, recoveredScheduledOperationID)
+		execution.promptLifecycleMu.Unlock()
+		sm := NewSessionManager(newTestLogger(), nil)
+		result := make(chan error, 1)
+		go func() {
+			result <- sm.waitForScheduledTurnRelease(context.Background(), execution, 7)
+		}()
+		execution.promptDoneCh <- PromptCompletionSignal{
+			IsError: true, Error: "stale cancellation", PromptGeneration: 6,
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("wait returned for stale prompt generation: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			IsError: true, Error: "cancel escalated", PromptGeneration: 7,
+		}
+		select {
+		case err := <-result:
+			require.ErrorIs(t, err, ErrCancelEscalated)
+		case <-time.After(2 * time.Second):
+			t.Fatal("scheduled wait did not observe cancellation escalation")
+		}
+	})
+
+	t.Run("context cancellation", func(t *testing.T) {
+		execution := &AgentExecution{promptDoneCh: make(chan PromptCompletionSignal, 1)}
+		execution.promptLifecycleMu.Lock()
+		beginScheduledTurnLocked(execution, recoveredScheduledOperationID)
+		execution.promptLifecycleMu.Unlock()
+		sm := NewSessionManager(newTestLogger(), nil)
+		ctx, cancel := context.WithCancel(context.Background())
+		result := make(chan error, 1)
+		go func() {
+			result <- sm.waitForScheduledTurnRelease(ctx, execution, 7)
+		}()
+		cancel()
+		select {
+		case err := <-result:
+			require.ErrorIs(t, err, context.Canceled)
+		case <-time.After(2 * time.Second):
+			t.Fatal("scheduled wait did not observe context cancellation")
+		}
+	})
+}
+
+func TestScheduledTurnWaitReleasesAfterReadyPublication(t *testing.T) {
+	manager := newTestManager(t)
+	execution := createTestExecution("exec-scheduled-ready-order", "task", "session")
+	execution.promptDoneCh = make(chan PromptCompletionSignal, 1)
+	require.NoError(t, manager.executionStore.Add(execution))
+	execution.promptLifecycleMu.Lock()
+	beginScheduledTurnLocked(execution, recoveredScheduledOperationID)
+	execution.promptLifecycleMu.Unlock()
+	eventBus, ok := manager.eventPublisher.eventBus.(*MockEventBus)
+	require.True(t, ok)
+	releasedDuringReady := false
+	eventBus.OnPublish = func(subject string, _ *bus.Event) {
+		if subject != events.AgentReady {
+			return
+		}
+		execution.promptLifecycleMu.Lock()
+		release := execution.scheduledTurnRelease
+		releasedDuringReady = release == nil || release.closed
+		execution.promptLifecycleMu.Unlock()
+	}
+	sm := NewSessionManager(newTestLogger(), nil)
+	waitResult := make(chan error, 1)
+	go func() {
+		waitResult <- sm.waitForScheduledTurnRelease(context.Background(), execution, 7)
+	}()
+	time.Sleep(20 * time.Millisecond)
+	manager.HandleAgentEventForTesting(execution, agentctl.AgentEvent{
+		Type: streams.EventTypeComplete, SessionID: "native-1",
+		OperationID: recoveredScheduledOperationID,
+		Data: map[string]any{
+			streams.AgentEventDataSynthetic:       true,
+			streams.AgentEventDataSyntheticReason: streams.SyntheticReasonOpencodeScheduledTurn,
+			streams.AgentEventDataScheduledTurn:   true,
+			"automation_id":                       "aut_1",
+			"automation_run":                      int64(1),
+			"stop_reason":                         "end_turn",
+		},
+	})
+	require.NoError(t, <-waitResult)
+	require.False(t, releasedDuringReady, "foreground retry must remain fenced until scheduled ready is published")
 }
 
 func scheduledReadyPayload(

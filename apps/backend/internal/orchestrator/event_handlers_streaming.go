@@ -345,6 +345,13 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 
 	case streams.EventTypeTurnStarted:
 		if streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+			if !s.scheduledTurnStartAllowed(payload.SessionID, payload.Data.OperationID) {
+				s.logger.Debug("ignoring late scheduled turn start after completion",
+					zap.String("task_id", taskID),
+					zap.String("session_id", sessionID),
+					zap.String("scheduled_turn_id", payload.Data.OperationID))
+				return
+			}
 			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
 		}
 		s.persistNativeCodexTurnID(ctx, payload)
@@ -858,6 +865,12 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
 	if created {
 		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	}
+	if payload != nil && payload.Data != nil &&
+		streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		s.recordScheduledTurnTurnID(
+			ctx, payload.SessionID, payload.Data.OperationID, turnID, created,
+		)
 	}
 	return turnID
 }

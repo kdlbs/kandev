@@ -2244,8 +2244,8 @@ func (sm *SessionManager) sendPrompt(
 		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
 			break
 		}
-		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution); waitErr != nil {
-			err = waitErr
+		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution, promptGeneration); waitErr != nil {
+			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
 			break
 		}
 	}

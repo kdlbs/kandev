@@ -89,6 +89,7 @@ After completion retain output and restore normal input. A failed or interrupted
     "apps/backend/internal/agent/runtime/lifecycle/durable_adoption.go",
     "apps/backend/internal/agent/runtime/lifecycle/event_types.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
     "apps/backend/internal/agent/runtime/lifecycle/scheduled_turn_prompt_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/scheduled_turn_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/scheduled_turn_recovery_test.go",
@@ -125,14 +126,17 @@ After completion retain output and restore normal input. A failed or interrupted
     "apps/backend/internal/agentctl/server/opencodeplugin/registry_test.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/scheduled_turns.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/scheduled_turns_test.go",
+    "apps/backend/internal/agentctl/server/process/acp_preview.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/server/process/offline_budget.go",
     "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go",
     "apps/backend/internal/agentctl/server/process/opencode_plugin_launch.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_launch_test.go",
     "apps/backend/internal/agentctl/server/process/opencode_scheduled.go",
     "apps/backend/internal/agentctl/server/process/opencode_scheduled_host_recovery_test.go",
     "apps/backend/internal/agentctl/server/process/opencode_scheduled_recovery.go",
     "apps/backend/internal/agentctl/server/process/opencode_scheduled_recovery_test.go",
+    "apps/backend/internal/agentctl/server/process/opencode_scheduled_storage_test.go",
     "apps/backend/internal/agentctl/server/process/opencode_scheduled_test.go",
     "apps/backend/internal/agentctl/server/process/opencode_scheduled_v2_test.go",
     "apps/backend/internal/agentctl/types/streams/agent.go",
@@ -141,7 +145,11 @@ After completion retain output and restore normal input. A failed or interrupted
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
     "apps/backend/internal/orchestrator/scheduled_turn_lifecycle_test.go",
+    "apps/backend/internal/orchestrator/scheduled_turn_ordering.go",
+    "apps/backend/internal/orchestrator/scheduled_turn_ordering_test.go",
+    "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/orchestrator/watcher/watcher.go",
+    "apps/backend/internal/task/models/models.go",
     "apps/web/e2e/playwright.config.ts",
     "apps/web/e2e/tests/task/opencode-scheduled-turn.spec.ts",
     "docs/public/agents-and-profiles.md",
@@ -178,7 +186,7 @@ After completion retain output and restore normal input. A failed or interrupted
       "setup": "Bind a root session, queue input and inject overlapping, mirrored, child and stale events",
       "action": "Race admission on ACP v1 fallback and ACP v2, queue input, inject unsolicited ACP frames, acknowledge event history before live terminals and before restart/rebinding or uncertainty settlement, restart mid-run with prefix replay or lost replay through the real host config and journal, and append suffixes",
       "expected": "One owner, ordered parts, no duplicate prompt, frame or completion. Partial restart restores only open verified runs, preserves finished runs and successor prompts, and marks lost replay explicitly uncertain. Bounded durable operation state survives acknowledgement pruning, compaction, reopen and idle rollover while abandoned stream state is removed; live and recovered matching terminals settle once, finished replay stays closed, and foreign or unproven terminals remain rejected. Host binding reconciliation reconstructs durable open runs, signals deterministic uncertainty before any native event, preserves queued input, accepts only matching attributed suffixes and terminals, and still rejects terminals without durable open evidence. Gaps remain uncertain. Success, failure and cancellation settle only the owning run",
-      "check": "TestScheduledTurnOwnership, TestScheduledTurnPartialRestartRestoresOwnershipAndAppendsOnce, TestScheduledTurnLossWithoutReplayRecordsExplicitUncertainty, TestScheduledTurnHostConfigRecoverySignalsAndSettlesOnce, TestScheduledTurnHostConfigRecoveryDeduplicatesPluginUncertainty, TestScheduledTurnHostConfigRejectsTerminalWithoutDurableOpenRun, TestScheduledTurnAckBeforeLiveTerminal, TestScheduledTurnAckBeforeRestartRebindingRecoversSnapshot, TestScheduledTurnAckOfUncertaintyBeforeTerminal, TestScheduledTurnFinishedReplayAfterAck, TestOperationStateSurvivesAcknowledgeAndReopen, TestOperationStateBoundsRolloverAndAbandonCleanup, TestRecoveryDescriptorRetainsBoundedScheduledOperationEvidence, TestDurableAdoptionRestoresScheduledTurnOwnerFromDescriptor, TestRestoredScheduledTurnAdmitsRecoveredActivityAndSettlesUncertain, TestRestoredScheduledTurnAdmitsUnprojectedTerminalEvidence, TestRecoveredScheduledOwnerKeepsForegroundAndProjectedFences, and TestOpenCodeACPv2ScheduledBindingSerializesPromptsAndFencesSuccessors",
+      "check": "TestScheduledTurnOwnership, TestScheduledTurnPartialRestartRestoresOwnershipAndAppendsOnce, TestScheduledTurnLossWithoutReplayRecordsExplicitUncertainty, TestScheduledTurnHostConfigRecoverySignalsAndSettlesOnce, TestScheduledTurnHostConfigRecoveryDeduplicatesPluginUncertainty, TestScheduledTurnHostConfigRejectsTerminalWithoutDurableOpenRun, TestScheduledTurnAckBeforeLiveTerminal, TestScheduledTurnAckBeforeRestartRebindingRecoversSnapshot, TestScheduledTurnAckOfUncertaintyBeforeTerminal, TestScheduledTurnFinishedReplayAfterAck, TestOperationStateSurvivesAcknowledgeAndReopen, TestOperationStateBoundsRolloverAndAbandonCleanup, TestRecoveryDescriptorRetainsBoundedScheduledOperationEvidence, TestDurableAdoptionRestoresScheduledTurnOwnerFromDescriptor, TestRestoredScheduledTurnAdmitsRecoveredActivityAndSettlesUncertain, TestRestoredScheduledTurnAdmitsUnprojectedTerminalEvidence, TestRecoveredScheduledOwnerKeepsForegroundAndProjectedFences, TestScheduledTurnWaitReleasesOnStopAndCancellationEscalation, TestScheduledTurnWaitReleasesAfterReadyPublication, TestSessionPromptScheduledWaitFailurePreservesRefusal, TestScheduledTurnReadyBeforeStartSettlesAndLateStartIsIgnored, TestScheduledTurnReadyDoesNotCompleteForegroundTurn, TestScheduledTurnReadyCompletesOwnedAutomaticTurn, TestScheduledTurnBindingRequiresDurableStorage, TestOpenCodePluginFallbackEnvironmentRestoresBaseConfiguration, and TestOpenCodeACPv2ScheduledBindingSerializesPromptsAndFencesSuccessors",
       "surfaces": []
     },
     {
@@ -252,31 +260,33 @@ Use the linked design sections on scheduled observations and automatic foregroun
   {
     "id": "native",
     "attempt": 1,
-    "observed": "Plugin typecheck, 43 unit tests including delivery-state settlement (terminal waits for pending parts, rejected part emits uncertainty before terminal, later native runs stay ordered), bounded multibyte terminal error/reason and recovered-binding uncertainty regressions, opt-in conformance against packaged OpenCode 2.2.0, and artifact verification passed. Real OpenCode 2.2.0 and 2.4.2 packaged shell-outcome tests and the 2.5.1 attributed scheduled turn through v1 fallback passed. The embedded artifact SHA-256 is 25fa0355af6bdeefa4952fdabb7027d8236769ec709aea580e548473ca541acd.",
-    "revision": "abdd81e3cb4952e5db8a04f7c1357f4deee0fbc9+uncommitted-working-tree",
-    "digest": "43180b8f2e1bcdc81bf9dc09f6a5e0f77d1831273c7a4b53ea735908a033b8cc",
+    "observed": "Plugin typecheck, 46 unit tests including delivery-state settlement (terminal waits for pending parts, rejected part emits uncertainty before terminal, later native runs stay ordered), terminal-loss uncertainty until acknowledgement, in-flight outbox protection, pending inbox retention beyond 128 items, bounded multibyte terminal error/reason and recovered-binding uncertainty regressions, opt-in conformance against packaged OpenCode 2.2.0, and artifact verification passed. Real OpenCode 2.2.0 and 2.4.2 packaged shell-outcome tests and the 2.5.1 attributed scheduled turn through v1 fallback passed. The embedded artifact SHA-256 is 6e687440d0b435fb165efb6fb502a10be1fb1c5594931f7b0ca5bc8b0cc7a13b.",
+    "revision": "61426d937ad9cbd1e6eae1204dd6670f3d888610+uncommitted-working-tree",
+    "digest": "d6d92936931257c7a92c41b1c36874c44f751038429a5c1c88ccdd2ff1362bfa",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-plugin.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-conformance.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/npm-install-2.2.0.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-e2e.log",
-      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log"
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-plugin.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-plugin.log": "0aff99a295e9815ef473fda7576ef0d7472605b055c65ee4af584429729c5028",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-conformance.log": "9b3caab2b839d66c3e9a7e2dbbbd1df3c47f2767da4368fe1dc227bd667c0c5d",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/npm-install-2.2.0.log": "d2d913138b8aa875d094017e95076e76b7658320913642e26023b422b2e2d8f9",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-e2e.log": "6a75c2e4a9730cadd585ce2c9862237048c80979306df05b6d0550954e9cde40",
-      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log": "b29b9d98325962b617361bf93c1c912077313e2652a35d52123712f9d8f80872"
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log": "b29b9d98325962b617361bf93c1c912077313e2652a35d52123712f9d8f80872",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-plugin.log": "51833489c6702d86a617635671b67c064b31b6d5b3bb97c6f91ee686155fb433"
     }
   },
   {
     "id": "ownership",
     "attempt": 1,
-    "observed": "Correction tests passed through real lifecycle, adapter, host/config and journal paths: failure and interruption outcomes persist before queued dispatch with reasons; gap and proactive uncertainty are disclosed once and preserve queued input without draining, including with no terminal; foreground prompt admission serializes before RUNNING projection and retries after release; terminals fence successors; restart replay dedupes committed identities. Bounded durable journal operation state survives ACK pruning independently of retained events, compaction, reopen, live terminals, restart/rebinding without replay, uncertainty settlement, and finished replay after ACK; state is stream-scoped, moved on idle rollover, cleaned on abandoned streams, and foreign or unproven terminals remain rejected. Recovery descriptors retain bounded scheduled operation evidence after ACK pruning, and durable adoption restores the scheduled owner from that evidence before replay, including unprojected terminals, while active foreground prompts and already projected terminals remain fenced. Host binding recovery reconstructs durable open-run snapshots and deterministic uncertainty through actual host config and journal paths, plugin uncertainty identity deduplicates, scoped ACP v2 binding is wire-tested, and the peer review partial-restart, rebound-host, ack-during-scheduled-turn, restart-after-ack, and rejected-final-part delivery-gap reproductions pass. The plugin keeps delivery state after native execution ends and settles a rejected part as uncertainty before its terminal through the real core and bridge path. Real OpenCode 2.5.1 scheduled-turn E2E passed with the updated artifact. Go lint reported 0 issues.",
-    "revision": "abdd81e3cb4952e5db8a04f7c1357f4deee0fbc9+uncommitted-working-tree",
-    "digest": "43180b8f2e1bcdc81bf9dc09f6a5e0f77d1831273c7a4b53ea735908a033b8cc",
+    "observed": "Correction tests passed through real lifecycle, adapter, host/config and journal paths: failure and interruption outcomes persist before queued dispatch with reasons; gap and proactive uncertainty are disclosed once and preserve queued input without draining, including with no terminal; foreground prompt admission serializes before RUNNING projection and retries after release; terminals fence successors; restart replay dedupes committed identities. Bounded durable journal operation state survives ACK rejection, pruning, compaction, reopen, live terminals, restart/rebinding without replay, uncertainty settlement, and finished replay after ACK; state is stream-scoped, moved on idle rollover, cleaned on abandoned streams, and foreign or unproven terminals remain rejected. Recovery descriptors retain bounded scheduled operation evidence after ACK pruning, and durable adoption restores the scheduled owner from that evidence before replay, including unprojected terminals, while active foreground prompts and already projected terminals remain fenced. Host binding recovery reconstructs durable open-run snapshots and deterministic uncertainty through actual host config and journal paths, plugin uncertainty identity deduplicates, and scoped ACP v2 binding is wire-tested. Follow-up corrections release scheduled waits on stop, removal, context loss and generation-correlated cancellation escalation while preserving refused initial delivery settlement; fence foreground until scheduled readiness publishes; preserve reserved foreground turns across scheduled completion; retain terminal delivery state and report lost terminals until uncertainty settles; prevent in-flight outbox eviction; retain pending inbox attributions; require durable scheduled storage; restore base plugin environment on fallback; avoid stop waiting on recovery persistence; and serialize scheduled completion across subscriptions. Go lint reported 0 issues.",
+    "revision": "61426d937ad9cbd1e6eae1204dd6670f3d888610+uncommitted-working-tree",
+    "digest": "d6d92936931257c7a92c41b1c36874c44f751038429a5c1c88ccdd2ff1362bfa",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-backend.log",
@@ -285,7 +295,10 @@ Use the linked design sections on scheduled observations and automatic foregroun
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-ack-during-scheduled-turn.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-lint.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/spec-validation.log",
-      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-plugin.log"
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-plugin.log",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-backend.log",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-plugin.log",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-lint.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-backend.log": "a7762ffe6d87ca7826a1baebabada6f0cfd4ecc20c907ce613b3ba1abed2d8c5",
@@ -294,15 +307,18 @@ Use the linked design sections on scheduled observations and automatic foregroun
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-ack-during-scheduled-turn.log": "0331686588d5a4394bee3032dc1478d61fc452d49580b44760af68eccb42d5f7",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-lint.log": "c962a28333ba1f000cfc8cd8969b5ad1516158d835ca1737921f8906a8484b05",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/spec-validation.log": "4513755ec784841b9c01f2aff3fb5b083b35f8f23c998f72402f270cb2d6ffd4",
-      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-plugin.log": "0aff99a295e9815ef473fda7576ef0d7472605b055c65ee4af584429729c5028"
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-recovery-fix-plugin.log": "0aff99a295e9815ef473fda7576ef0d7472605b055c65ee4af584429729c5028",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-backend.log": "c806ae0464d8e11adf022dbac3ad6b655ded92bef4a19aafe8967455b238af2d",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-plugin.log": "51833489c6702d86a617635671b67c064b31b6d5b3bb97c6f91ee686155fb433",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-lint.log": "c962a28333ba1f000cfc8cd8969b5ad1516158d835ca1737921f8906a8484b05"
     }
   },
   {
     "id": "chat",
     "attempt": 1,
     "observed": "Chromium and mobile-chrome Playwright tests passed with one live scheduled turn and tool, one terminal outcome, preserved draft, exactly one queued dispatch, retained history after reload, failure settlement and unchanged workflow placement. Desktop and phone captures reviewed: the active running state, tool, assistant output and queue chip are readable, completed output is retained and the composer restores without layout overlap. Simplicity and visual verdicts pass.",
-    "revision": "abdd81e3cb4952e5db8a04f7c1357f4deee0fbc9+uncommitted-working-tree",
-    "digest": "43180b8f2e1bcdc81bf9dc09f6a5e0f77d1831273c7a4b53ea735908a033b8cc",
+    "revision": "61426d937ad9cbd1e6eae1204dd6670f3d888610+uncommitted-working-tree",
+    "digest": "d6d92936931257c7a92c41b1c36874c44f751038429a5c1c88ccdd2ff1362bfa",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/desktop-e2e.log",

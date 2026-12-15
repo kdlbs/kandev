@@ -414,6 +414,34 @@ test("a deferred terminal keeps later native events ordered behind it", () => {
   assert.equal(h.emitted.at(-1).payload.automationId, "aut_2");
 });
 
+test("a lost terminal reports uncertainty until its delivery settles", () => {
+  const h = harness(BINDING, { autoAccept: false });
+  startAutomation(h);
+  h.accept(h.emitted[0]);
+  h.push("session.execution.succeeded", {});
+  assert.equal(h.emitted.at(-1).payload.kind, "scheduled.turn.completed");
+  const terminal = h.emitted.at(-1);
+  h.reject(terminal, "retry_exhausted");
+  assert.equal(h.emitted.at(-1).payload.kind, "scheduled.turn.uncertain");
+  assert.match(h.emitted.at(-1).payload.reason, /retry_exhausted/);
+  h.accept(h.emitted.at(-1));
+});
+
+test("pending inbox attributions survive more than 128 queued items", () => {
+  const h = harness();
+  for (let index = 0; index < 140; index += 1) {
+    automationEnqueue(h, "aut_many", index + 1, `msg_many_${index + 1}`);
+  }
+  h.push("session.execution.started", {});
+  h.push("session.inbox.delivered", { inboxID: "msg_many_1" });
+  assert.deepEqual(h.emitted.at(-1).payload, {
+    kind: "scheduled.turn.started",
+    automationId: "aut_many",
+    run: 1,
+    inboxId: "msg_many_1",
+  });
+});
+
 test("a rejected final text part reaches the host before its terminal", async () => {
   const bridge = await startFakeBridge({
     behaviorVersions: { "scheduled-turns": 1 },

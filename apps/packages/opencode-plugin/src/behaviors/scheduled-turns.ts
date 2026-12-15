@@ -2,7 +2,6 @@ import {
   MAX_SCHEDULED_BUFFER_EVENTS,
   MAX_SCHEDULED_ERROR_BYTES,
   MAX_SCHEDULED_EVENT_IDS,
-  MAX_SCHEDULED_PENDING_INBOX,
   MAX_SCHEDULED_TEXT_CHUNK_BYTES,
   MAX_SCHEDULED_TOOL_INPUT_BYTES,
   MAX_SCHEDULED_TOOL_TEXT_BYTES,
@@ -70,6 +69,7 @@ interface RunDeliveryState {
   uncertain: boolean;
   terminal: ScheduledTerminalPayload | undefined;
   terminalEmitted: boolean;
+  terminalLost: boolean;
 }
 
 interface ActiveRun {
@@ -233,9 +233,16 @@ export class ScheduledTurnsBehavior implements Behavior {
       observation.nativeGeneration,
     );
     if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    if (isTerminalPayloadKind(observation.payload.kind)) {
+      delivery.terminalLost = true;
+      this.markUncertain(delivery, reason);
+      this.dropSettledDelivery(delivery);
+      return;
+    }
     if (observation.payload.kind !== "scheduled.turn.uncertain") {
       this.markUncertain(delivery, reason);
     }
+    this.dropSettledDelivery(delivery);
     this.emitDeferredTerminal(delivery);
   }
 
@@ -249,6 +256,11 @@ export class ScheduledTurnsBehavior implements Behavior {
       observation.nativeGeneration,
     );
     if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    if (isTerminalPayloadKind(observation.payload.kind)) {
+      this.deliveryRuns.delete(delivery.key);
+      return;
+    }
+    this.dropSettledDelivery(delivery);
     this.emitDeferredTerminal(delivery);
   }
 
@@ -347,10 +359,6 @@ export class ScheduledTurnsBehavior implements Behavior {
     const automationId = stringValue(automation?.id);
     const run = positiveInteger(automation?.run);
     if (!inboxId || item?.type !== "user" || !automationId || run === undefined) return;
-    if (this.pendingInbox.size >= MAX_SCHEDULED_PENDING_INBOX) {
-      const oldest = this.pendingInbox.keys().next().value;
-      if (oldest) this.pendingInbox.delete(oldest);
-    }
     this.pendingInbox.set(inboxId, { automationId, run, inboxId });
   }
 
@@ -394,6 +402,7 @@ export class ScheduledTurnsBehavior implements Behavior {
       uncertain: false,
       terminal: undefined,
       terminalEmitted: false,
+      terminalLost: false,
     };
     this.deliveryRuns.set(delivery.key, delivery);
     this.activeRun = {
@@ -439,6 +448,12 @@ export class ScheduledTurnsBehavior implements Behavior {
     });
   }
 
+  private dropSettledDelivery(delivery: RunDeliveryState): void {
+    if (delivery.terminalLost && delivery.pending.size === 0) {
+      this.deliveryRuns.delete(delivery.key);
+    }
+  }
+
   private emitDeferredTerminal(delivery: RunDeliveryState): void {
     const terminal = delivery.terminal;
     if (
@@ -450,8 +465,13 @@ export class ScheduledTurnsBehavior implements Behavior {
     ) {
       return;
     }
+    const key = this.observationKey(
+      terminal,
+      this.binding.nativeSessionId,
+      this.binding.nativeGeneration,
+    );
+    if (key) delivery.pending.add(key);
     delivery.terminalEmitted = true;
-    this.deliveryRuns.delete(delivery.key);
     this.context.emit(terminal, this.binding.nativeSessionId, this.binding.nativeGeneration);
     this.releaseHeldEvents();
   }

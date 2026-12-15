@@ -496,14 +496,56 @@ func (m *Manager) scheduledForegroundPromptActiveLocked(execution *AgentExecutio
 		execution.dispatchedPromptPending.Load()
 }
 
-func clearScheduledTurnLocked(execution *AgentExecution) {
+type scheduledTurnRelease struct {
+	done   chan struct{}
+	err    error
+	closed bool
+}
+
+func newScheduledTurnRelease() *scheduledTurnRelease {
+	return &scheduledTurnRelease{done: make(chan struct{})}
+}
+
+func closeScheduledTurnRelease(release *scheduledTurnRelease, err error) {
+	if release == nil || release.closed {
+		return
+	}
+	release.err = err
+	release.closed = true
+	close(release.done)
+}
+
+func resetScheduledTurnOwnershipLocked(execution *AgentExecution) {
 	execution.scheduledTurnID = ""
 	execution.scheduledTurnUncertain = false
 	execution.scheduledTurnReason = ""
-	if execution.scheduledTurnDone != nil {
-		close(execution.scheduledTurnDone)
-		execution.scheduledTurnDone = nil
+}
+
+func clearScheduledTurnLocked(execution *AgentExecution) {
+	resetScheduledTurnOwnershipLocked(execution)
+	release := execution.scheduledTurnRelease
+	execution.scheduledTurnRelease = nil
+	execution.scheduledTurnPublishing = false
+	closeScheduledTurnRelease(release, nil)
+}
+
+func beginScheduledTurnLocked(execution *AgentExecution, id string) {
+	clearScheduledTurnLocked(execution)
+	execution.scheduledTurnID = id
+	execution.scheduledTurnRelease = newScheduledTurnRelease()
+}
+
+func (m *Manager) releaseExecutionScheduledTurn(execution *AgentExecution, err error) {
+	if execution == nil {
+		return
 	}
+	execution.promptLifecycleMu.Lock()
+	resetScheduledTurnOwnershipLocked(execution)
+	release := execution.scheduledTurnRelease
+	execution.scheduledTurnRelease = nil
+	execution.scheduledTurnPublishing = false
+	closeScheduledTurnRelease(release, err)
+	execution.promptLifecycleMu.Unlock()
 }
 
 func (m *Manager) noteForegroundTurnStarted(execution *AgentExecution) {
@@ -520,12 +562,14 @@ func (m *Manager) noteForegroundTurnStarted(execution *AgentExecution) {
 	execution.promptLifecycleMu.Unlock()
 }
 
-func (sm *SessionManager) waitForScheduledTurnRelease(ctx context.Context, execution *AgentExecution) error {
+func (sm *SessionManager) waitForScheduledTurnRelease(
+	ctx context.Context, execution *AgentExecution, promptGeneration uint64,
+) error {
 	if execution == nil {
 		return nil
 	}
 	execution.promptLifecycleMu.Lock()
-	if execution.scheduledTurnID == "" {
+	if execution.scheduledTurnID == "" && !execution.scheduledTurnPublishing {
 		execution.promptLifecycleMu.Unlock()
 		// The adapter can refuse admission before its scheduled start event
 		// reaches lifecycle and creates the release channel. Wait briefly before
@@ -537,18 +581,39 @@ func (sm *SessionManager) waitForScheduledTurnRelease(ctx context.Context, execu
 			return nil
 		}
 	}
-	done := execution.scheduledTurnDone
-	if done == nil {
-		done = make(chan struct{})
-		execution.scheduledTurnDone = done
+	release := execution.scheduledTurnRelease
+	if release == nil {
+		release = newScheduledTurnRelease()
+		execution.scheduledTurnRelease = release
 	}
 	execution.promptLifecycleMu.Unlock()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+	for {
+		select {
+		case <-release.done:
+			return release.err
+		case <-ctx.Done():
+			return ctx.Err()
+		case signal := <-execution.promptDoneCh:
+			if err, handled := scheduledWaitSignalError(signal, promptGeneration); handled {
+				return err
+			}
+		}
 	}
+}
+
+func scheduledWaitSignalError(
+	signal PromptCompletionSignal, promptGeneration uint64,
+) (error, bool) {
+	if signal.PromptGeneration != promptGeneration || (!signal.IsError && signal.Error == "") {
+		return nil, false
+	}
+	if signal.Error == "" {
+		return ErrCancelEscalated, true
+	}
+	if isCancelReleaseError(signal.Error) {
+		return errors.Join(ErrCancelEscalated, errors.New(signal.Error)), true
+	}
+	return errors.New(signal.Error), true
 }
 
 // admitScheduledTurnEvent claims or validates ownership for one scheduled
@@ -565,16 +630,14 @@ func (m *Manager) admitScheduledTurnEvent(execution *AgentExecution, event *agen
 	execution.promptLifecycleMu.Lock()
 	defer execution.promptLifecycleMu.Unlock()
 	if event.Type == streams.EventTypeTurnStarted {
-		if execution.scheduledTurnID != "" ||
+		if execution.scheduledTurnID != "" || execution.scheduledTurnPublishing ||
 			m.scheduledForegroundPromptActiveLocked(execution) {
 			m.logger.Debug("ignoring overlapping scheduled turn start",
 				zap.String("execution_id", execution.ID),
 				zap.String("scheduled_turn_id", id))
 			return false
 		}
-		clearScheduledTurnLocked(execution)
-		execution.scheduledTurnID = id
-		execution.scheduledTurnDone = make(chan struct{})
+		beginScheduledTurnLocked(execution, id)
 		return true
 	}
 	if execution.scheduledTurnID == "" || execution.scheduledTurnID != id {
@@ -624,15 +687,33 @@ func (m *Manager) handleScheduledTurnComplete(
 	// A prompt generation that has not been accepted by agentctl yet remains
 	// independent and keeps its Running status for its eventual dispatch.
 	pendingPrompt := scheduledTurnPendingPrompt(execution)
-	clearScheduledTurnLocked(execution)
+	release := execution.scheduledTurnRelease
+	if release == nil {
+		release = newScheduledTurnRelease()
+		execution.scheduledTurnRelease = release
+	}
+	resetScheduledTurnOwnershipLocked(execution)
+	execution.scheduledTurnPublishing = true
 	publication, err := m.settleScheduledTerminalLocked(
 		execution, &event, attemptID, id, reason, uncertain, pendingPrompt,
 	)
 	execution.promptLifecycleMu.Unlock()
-	if err != nil || publication.ready.AgentExecutionID == "" {
-		return true
+	published := false
+	if err == nil && publication.ready.AgentExecutionID != "" {
+		m.publishScheduledTerminal(execution, event, attemptID, publication)
+		published = true
 	}
-	m.publishScheduledTerminal(execution, event, attemptID, publication)
+	releaseErr := err
+	if releaseErr == nil && !published {
+		releaseErr = ErrExecutionNotFound
+	}
+	execution.promptLifecycleMu.Lock()
+	if execution.scheduledTurnRelease == release {
+		execution.scheduledTurnPublishing = false
+		execution.scheduledTurnRelease = nil
+	}
+	closeScheduledTurnRelease(release, releaseErr)
+	execution.promptLifecycleMu.Unlock()
 	return true
 }
 

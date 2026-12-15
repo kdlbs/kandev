@@ -127,8 +127,8 @@ Use the linked design sections on launch admission, negotiation and recovery.
     "id": "selection",
     "attempt": 1,
     "observed": "Local ACP task launches with the preview enabled offer v2 regardless of agent name, distribution, or release while preserving the chosen executable and excluded paths. TestLocalACPSelection and TestLocalACPV2KeepsChosenNativeExecutable passed, together with targeted lifecycle/process/acpv2/scheduled suites, public docs, and spec validation.",
-    "revision": "b7a5e61ec051b0b4b4bc2904c37664f34b70644b+uncommitted-working-tree",
-    "digest": "a1a74940be38f2f8ef2c59e64bb6332eb826c98404a588534d0887d8b1b27347",
+    "revision": "61426d937ad9cbd1e6eae1204dd6670f3d888610+uncommitted-working-tree",
+    "digest": "6ffb0bed0c8fda03f2843794dfd63bde3aed9a05672139c990562309b9c3845d",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/task01-verification.log",
@@ -146,21 +146,25 @@ Use the linked design sections on launch admission, negotiation and recovery.
   {
     "id": "fallback",
     "attempt": 1,
-    "observed": "Legacy, v1, invalid, auth and disconnected peer coverage passed. TestLegacyRestart and TestLegacyRestartReplacesLaunchScopedPluginLease prove one fresh v1 fallback, retirement of the first launch-scoped plugin lease and preserved conversation identity. The real OpenCode 2.5.1 packaged scheduled-turn test passed through the fresh v1 fallback process.",
-    "revision": "b7a5e61ec051b0b4b4bc2904c37664f34b70644b+uncommitted-working-tree",
-    "digest": "a1a74940be38f2f8ef2c59e64bb6332eb826c98404a588534d0887d8b1b27347",
+    "observed": "Legacy, v1, invalid, auth and disconnected peer coverage passed. TestLegacyRestart and TestLegacyRestartReplacesLaunchScopedPluginLease prove one fresh v1 fallback, retirement of the first launch-scoped plugin lease and preserved conversation identity. Fallback environment restoration now preserves the pre-injection user configuration and removes the retired plugin bootstrap when fresh preparation fails (TestOpenCodePluginFallbackEnvironmentRestoresBaseConfiguration). The real OpenCode 2.5.1 packaged scheduled-turn test passed through the fresh v1 fallback process.",
+    "revision": "61426d937ad9cbd1e6eae1204dd6670f3d888610+uncommitted-working-tree",
+    "digest": "6ffb0bed0c8fda03f2843794dfd63bde3aed9a05672139c990562309b9c3845d",
     "verdict": "pass",
     "evidence": [
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/task01-verification.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/backend-verification.log",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/real-opencode-e2e.log",
-      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log"
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-backend.log",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-plugin.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/task01-verification.log": "460ac8807bd35da55c316989e95eef0612c8e6b7e684759d25cf03a933603e1f",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/backend-verification.log": "4b5c0b476d496188a568a1d1580c376535253b7424075bc8a34a2153a015f0a5",
       "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/real-opencode-e2e.log": "ec74f0c4849f188cf5725b87e6873171897a12adceddd193e79283c34f83fa51",
-      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log": "b29b9d98325962b617361bf93c1c912077313e2652a35d52123712f9d8f80872"
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/public-docs.log": "b29b9d98325962b617361bf93c1c912077313e2652a35d52123712f9d8f80872",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-backend.log": "c806ae0464d8e11adf022dbac3ad6b655ded92bef4a19aafe8967455b238af2d",
+      "/root/.cache/kdev-control/runs/acp-negotiation-and-scheduled-turns/review-round3-plugin.log": "51833489c6702d86a617635671b67c064b31b6d5b3bb97c6f91ee686155fb433"
     }
   }
 ]

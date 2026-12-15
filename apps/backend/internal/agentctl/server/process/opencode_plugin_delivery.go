@@ -118,51 +118,75 @@ func (m *Manager) syncOpenCodePluginClaims(agentAdapter adapter.AgentAdapter) {
 	}
 	// Read and publish one complete snapshot under a single lock. Without this,
 	// two syncs can read different generations and the older snapshot can land
-	// after the newer one.
+	// after the newer one. Durable recovery signaling runs after releasing the
+	// lock so process stop cannot wait on journal capacity behind this mutex.
 	m.openCodePluginSyncMu.Lock()
-	defer m.openCodePluginSyncMu.Unlock()
-	if source, ok := agentAdapter.(openCodePluginClaimSource); ok {
-		claims := source.OpenCodePluginClaims()
-		for index := range claims {
-			if claims[index].SubmissionID == "" {
-				claims[index].SubmissionID = m.submissionForGeneration(claims[index].PromptGeneration)
-			}
-		}
-		raw, err := opencodeplugin.MarshalShellConfig(claims)
-		if err != nil {
-			return
-		}
-		if len(claims) == 0 {
-			host.RevokeBehaviorConfig(opencodeplugin.BehaviorShellOutcomes, raw)
+	shellRaw, revokeShell, ok := m.composeOpenCodePluginShellConfig(agentAdapter)
+	if ok {
+		if revokeShell {
+			host.RevokeBehaviorConfig(opencodeplugin.BehaviorShellOutcomes, shellRaw)
 		} else {
-			host.SetBehaviorConfig(opencodeplugin.BehaviorShellOutcomes, raw)
+			host.SetBehaviorConfig(opencodeplugin.BehaviorShellOutcomes, shellRaw)
 		}
 	}
-	m.syncOpenCodePluginScheduledBinding(host, agentAdapter)
+	binding, recovered := m.syncOpenCodePluginScheduledBindingLocked(host, agentAdapter)
+	m.openCodePluginSyncMu.Unlock()
+	m.signalRecoveredScheduledRuns(binding, recovered)
+}
+
+func (m *Manager) composeOpenCodePluginShellConfig(
+	agentAdapter adapter.AgentAdapter,
+) ([]byte, bool, bool) {
+	source, ok := agentAdapter.(openCodePluginClaimSource)
+	if !ok {
+		return nil, false, false
+	}
+	claims := source.OpenCodePluginClaims()
+	for index := range claims {
+		if claims[index].SubmissionID == "" {
+			claims[index].SubmissionID = m.submissionForGeneration(claims[index].PromptGeneration)
+		}
+	}
+	raw, err := opencodeplugin.MarshalShellConfig(claims)
+	if err != nil {
+		return nil, false, false
+	}
+	return raw, len(claims) == 0, true
 }
 
 func (m *Manager) syncOpenCodePluginScheduledBinding(
 	host *opencodeplugin.Host, agentAdapter adapter.AgentAdapter,
 ) {
+	m.openCodePluginSyncMu.Lock()
+	binding, recovered := m.syncOpenCodePluginScheduledBindingLocked(host, agentAdapter)
+	m.openCodePluginSyncMu.Unlock()
+	m.signalRecoveredScheduledRuns(binding, recovered)
+}
+
+func (m *Manager) syncOpenCodePluginScheduledBindingLocked(
+	host *opencodeplugin.Host, agentAdapter adapter.AgentAdapter,
+) (opencodeplugin.ScheduledTurnBinding, []opencodeplugin.ScheduledRecoveredRun) {
 	var binding opencodeplugin.ScheduledTurnBinding
-	if source, ok := agentAdapter.(openCodePluginScheduledBindingSource); ok {
-		if value, enabled := source.OpenCodePluginScheduledBinding(); enabled {
-			binding = value
+	if _, durable := m.deliveryJournalHandle(); durable {
+		if source, ok := agentAdapter.(openCodePluginScheduledBindingSource); ok {
+			if value, enabled := source.OpenCodePluginScheduledBinding(); enabled {
+				binding = value
+			}
 		}
 	}
 	raw, err := opencodeplugin.MarshalScheduledConfig(binding)
 	if err != nil {
-		return
+		return opencodeplugin.ScheduledTurnBinding{}, nil
 	}
 	encoded := string(raw)
 	if m.openCodePluginScheduledReady && encoded == m.openCodePluginScheduledRaw {
-		return
+		return opencodeplugin.ScheduledTurnBinding{}, nil
 	}
 	m.openCodePluginScheduledReady = true
 	m.openCodePluginScheduledRaw = encoded
 	if !binding.Enabled() {
 		host.RevokeBehaviorConfig(opencodeplugin.BehaviorScheduledTurns, raw)
-		return
+		return opencodeplugin.ScheduledTurnBinding{}, nil
 	}
 	recovered := m.recoveredScheduledRuns(context.Background(), binding)
 	configRaw := raw
@@ -174,6 +198,13 @@ func (m *Manager) syncOpenCodePluginScheduledBinding(
 		}
 	}
 	host.SetBehaviorConfig(opencodeplugin.BehaviorScheduledTurns, configRaw)
+	return binding, recovered
+}
+
+func (m *Manager) signalRecoveredScheduledRuns(
+	binding opencodeplugin.ScheduledTurnBinding,
+	recovered []opencodeplugin.ScheduledRecoveredRun,
+) {
 	for _, run := range recovered {
 		if signalErr := m.signalRecoveredScheduledUncertainty(
 			context.Background(), binding, run,

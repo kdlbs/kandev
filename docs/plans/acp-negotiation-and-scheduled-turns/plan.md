@@ -100,8 +100,15 @@ Exercise OPENCODE-PLUGIN-005.1 and .2 and BACKGROUND-WORK-008.3 in tests/task/op
   terminal fences. The plugin keeps delivery state after native completion,
   holds the terminal until earlier observations settle, emits uncertainty before
   the terminal when a part is rejected, and keeps later native runs ordered
-  behind a deferred terminal. The embedded artifact SHA-256 is
-  `25fa0355af6bdeefa4952fdabb7027d8236769ec709aea580e548473ca541acd`.
+  behind a deferred terminal. Follow-up corrections release scheduled waits on
+  stop, cancellation escalation, and context loss with refusal preservation;
+  fence foreground until scheduled readiness publishes; retain terminal
+  delivery state for uncertainty on loss; prevent in-flight outbox eviction;
+  keep pending inbox attributions; require durable scheduled storage; restore
+  base plugin configuration on failed fallback; avoid stop waiting on recovery
+  persistence; and serialize scheduled completion across subscriptions without
+  completing a foreground turn. The embedded artifact SHA-256 is
+  `6e687440d0b435fb165efb6fb502a10be1fb1c5594931f7b0ca5bc8b0cc7a13b`.
 - Binding after loss reconciles durable open runs through the real host/config
   path and journal. The behavior reconstructs bounded ordering state for open
   runs so matching attributed suffixes and terminals settle once as uncertain,

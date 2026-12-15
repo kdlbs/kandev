@@ -32,6 +32,9 @@ func (m *Manager) commitScheduledTurnObservation(
 	if admission.Scheduled == nil || strings.TrimSpace(admission.EventID) == "" {
 		return nil, opencodeplugin.ErrAdmissionRevoked
 	}
+	if _, durable := m.deliveryJournalHandle(); !durable {
+		return nil, opencodeplugin.ErrAdmissionRevoked
+	}
 	if _, found := m.deliveryEventIdentityType(ctx, admission.EventID); found {
 		return m.commitReplayedScheduledTurn(ctx, admission)
 	}

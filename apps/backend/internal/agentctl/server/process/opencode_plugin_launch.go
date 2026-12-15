@@ -132,13 +132,32 @@ func (m *Manager) startOpenCodePluginHost(
 }
 
 func (m *Manager) applyOpenCodePluginEnvironment(host *opencodeplugin.Host, artifactDir string) bool {
-	existing := processEnvValue(m.cfg.AgentEnv, openCodeConfigContentEnv)
+	existing, present := processEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv)
 	composed, err := composeOpenCodePluginConfig(existing, artifactDir, host.BootstrapPath())
 	if err != nil {
 		return false
 	}
+	if !m.openCodePluginBaseCaptured {
+		m.openCodePluginBaseCaptured = true
+		m.openCodePluginBasePresent = present
+		m.openCodePluginBaseValue = existing
+	}
 	m.cfg.AgentEnv = upsertEnvValue(m.cfg.AgentEnv, openCodeConfigContentEnv, composed)
 	return true
+}
+
+// restoreOpenCodePluginEnvironment removes the previous launch lease's plugin
+// entry before a fallback launch composes a fresh one. If preparation fails,
+// the replacement keeps only the pre-injection configuration.
+func (m *Manager) restoreOpenCodePluginEnvironment() {
+	if !m.openCodePluginBaseCaptured {
+		return
+	}
+	if m.openCodePluginBasePresent {
+		m.cfg.AgentEnv = upsertEnvValue(m.cfg.AgentEnv, openCodeConfigContentEnv, m.openCodePluginBaseValue)
+		return
+	}
+	m.cfg.AgentEnv = removeEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv)
 }
 
 // watchOpenCodePluginReadiness requires the subscription barrier before claims

@@ -936,7 +936,15 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// in-memory ExecutionStore is the source of truth and a live event implies
 	// the emitting execution is the active one for this session.
 
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+	if data.ScheduledTurnCompletion {
+		if isTerminalSessionState(session.State) {
+			s.logger.Debug("ignoring scheduled agent.ready for terminal session",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
+	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
 		s.logger.Debug("ignoring agent.ready while session is not running or starting",
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
@@ -996,7 +1004,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		}
 
 		reservation := s.reservedPromptTurn(data.SessionID)
-		if reservation == nil {
+		if reservation == nil || data.ScheduledTurnCompletion {
 			break
 		}
 		waitedForReservation = true
@@ -1080,7 +1088,15 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.Error(err))
 		return
 	}
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+	if data.ScheduledTurnCompletion {
+		if isTerminalSessionState(session.State) {
+			s.logger.Debug("stale scheduled agent.ready: session became terminal while waiting for the guard",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
+	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
 		s.logger.Debug("stale agent.ready: session no longer running/starting once the guard was held",
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
@@ -1104,7 +1120,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 	}
-	if s.turnService != nil {
+	if !data.ScheduledTurnCompletion && s.turnService != nil {
 		if turnSnapshotErr != nil {
 			s.logger.Warn("could not confirm this event's active turn before waiting for the guard; treating as stale rather than risk completing a possible successor turn",
 				zap.String("task_id", data.TaskID),
@@ -1120,6 +1136,29 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 				zap.Error(turnNowErr))
 			return
 		}
+	}
+	if data.ScheduledTurnCompletion {
+		ownTurnID, firstCompletion := s.claimScheduledTurnCompletion(
+			data.SessionID, data.ScheduledTurnID,
+		)
+		if !firstCompletion {
+			s.logger.Debug("ignoring duplicate scheduled completion",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("scheduled_turn_id", data.ScheduledTurnID))
+			return
+		}
+		activeTurnID := s.activeForegroundTurnID(ctx, data.SessionID)
+		ownsActiveTurn := activeTurnID != "" &&
+			(ownTurnID == activeTurnID ||
+				s.scheduledTurnMetadataMatches(ctx, data.SessionID, data.ScheduledTurnID, activeTurnID))
+		if !ownsActiveTurn {
+			s.finishScheduledTurnWithoutOwnedTurn(
+				ctx, data, session, activeTurnID, guardLocked,
+			)
+			return
+		}
+		turnAtEventFire = activeTurnID
 	}
 	// A native idle terminal is only authoritative for the turn that produced
 	// it. A canonical output turn may advance the workflow immediately; an
@@ -3387,6 +3426,13 @@ func (s *Service) finishScheduledTurnReady(
 			return
 		}
 	}
+	s.reconcileScheduledTurnDelivery(ctx, data, completionCtx, guardLocked)
+	s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
+}
+
+func (s *Service) reconcileScheduledTurnDelivery(
+	ctx context.Context, data watcher.AgentEventData, completionCtx context.Context, guardLocked bool,
+) {
 	settlementCtx := context.WithoutCancel(completionCtx)
 	if guardLocked {
 		settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
@@ -3398,7 +3444,6 @@ func (s *Service) finishScheduledTurnReady(
 			zap.String("session_id", data.SessionID),
 			zap.Error(err))
 	}
-	s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
 }
 
 func scheduledTurnMessageID(prefix string, data watcher.AgentEventData, turnID, content string) string {

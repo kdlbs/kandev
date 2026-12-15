@@ -9,7 +9,6 @@ var SCHEDULED_TURNS_VERSION = 1;
 var SCHEDULED_LOST_OWNERSHIP_REASON = "scheduled turn ownership was lost before replay";
 var MAX_SCHEDULED_RECOVERED_RUNS = 8;
 var MAX_SCHEDULED_BUFFER_EVENTS = 256;
-var MAX_SCHEDULED_PENDING_INBOX = 128;
 var MAX_SCHEDULED_EVENT_IDS = 2048;
 var MAX_SCHEDULED_TEXT_CHUNK_BYTES = 16 * 1024;
 var MAX_SCHEDULED_TOOL_TEXT_BYTES = 16 * 1024;
@@ -465,8 +464,9 @@ var Outbox = class {
     wake?.();
   }
   async run() {
+    let pending = [];
     while (!this.closed) {
-      if (this.queue.length === 0) {
+      if (pending.length === 0 && this.queue.length === 0) {
         await this.waitForWork();
         continue;
       }
@@ -475,19 +475,26 @@ var Outbox = class {
         await this.sleep(delay, this.abort.signal);
         continue;
       }
-      const batch = this.takeBatch();
-      if (batch.length === 0) continue;
+      if (pending.length === 0) {
+        pending = this.takeBatch();
+        if (pending.length === 0) continue;
+      }
       try {
-        const response = await this.send(batch.map((item) => item.observation));
-        const retried = this.accept(batch, response);
-        if (retried.length === 0) {
+        const response = await this.send(pending.map((item) => item.observation));
+        pending = this.accept(pending, response);
+        if (pending.length === 0) {
           this.retryAt = 0;
         } else {
-          this.scheduleBackoff(retried);
+          this.scheduleBackoff(pending);
         }
       } catch {
         if (this.closed) return;
-        this.retryLater(batch);
+        pending = this.retryBatch(pending);
+        if (pending.length === 0) {
+          this.retryAt = 0;
+        } else {
+          this.scheduleBackoff(pending);
+        }
       }
     }
   }
@@ -508,21 +515,27 @@ var Outbox = class {
   takeBatch() {
     const batch = [];
     let bytes = 0;
-    for (let index = 0; index < this.queue.length; index += 1) {
+    let index = 0;
+    while (index < this.queue.length) {
       const item = this.queue[index];
-      if (!item) continue;
-      if (batch.length > 0 && (batch.length >= MAX_EVENTS_PER_REQUEST || bytes + item.bytes > MAX_EVENT_REQUEST_BYTES - 4096)) {
-        break;
+      if (!item) {
+        index += 1;
+        continue;
       }
       if (item.bytes > MAX_EVENT_REQUEST_BYTES - 4096) {
-        this.remove(item);
-        index -= 1;
+        this.queue.splice(index, 1);
+        this.bytes -= item.bytes;
         this.log("outbox_gap", { dropped: item.observation.eventId, reason: "too_large" });
         this.notifyGap(item.observation, "too_large");
         continue;
       }
+      if (batch.length > 0 && (batch.length >= MAX_EVENTS_PER_REQUEST || bytes + item.bytes > MAX_EVENT_REQUEST_BYTES - 4096)) {
+        break;
+      }
       batch.push(item);
       bytes += item.bytes;
+      this.queue.splice(index, 1);
+      this.bytes -= item.bytes;
     }
     return batch;
   }
@@ -531,14 +544,14 @@ var Outbox = class {
     const rejected = new Map(response.rejected.map((item) => [item.eventId, item.code]));
     const retried = [];
     for (const item of batch) {
-      if (!accepted.has(item.observation.eventId) && !rejected.has(item.observation.eventId)) {
+      const eventId = item.observation.eventId;
+      const rejection = rejected.get(eventId);
+      if (!accepted.has(eventId) && rejection === void 0) {
         if (this.retryItem(item)) retried.push(item);
         continue;
       }
-      this.remove(item);
-      const rejection = rejected.get(item.observation.eventId);
       if (rejection !== void 0) {
-        this.log("observation_rejected", { eventId: item.observation.eventId, code: rejection });
+        this.log("observation_rejected", { eventId, code: rejection });
         this.notifyGap(item.observation, `rejected:${rejection}`);
       } else {
         this.notifyAccepted(item.observation);
@@ -549,10 +562,12 @@ var Outbox = class {
     }
     return retried;
   }
-  retryLater(batch) {
-    const retried = batch.filter((item) => this.retryItem(item));
-    if (retried.length === 0) return;
-    this.scheduleBackoff(retried);
+  retryBatch(batch) {
+    const retried = [];
+    for (const item of batch) {
+      if (this.retryItem(item)) retried.push(item);
+    }
+    return retried;
   }
   scheduleBackoff(items) {
     const attempts = Math.max(...items.map((item) => item.attempts), 1);
@@ -564,18 +579,11 @@ var Outbox = class {
   retryItem(item) {
     item.attempts += 1;
     if (item.attempts > 20) {
-      this.remove(item);
       this.log("observation_retry_exhausted", { eventId: item.observation.eventId });
       this.notifyGap(item.observation, "retry_exhausted");
       return false;
     }
     return true;
-  }
-  remove(item) {
-    const index = this.queue.indexOf(item);
-    if (index < 0) return;
-    this.queue.splice(index, 1);
-    this.bytes -= item.bytes;
   }
   notifyGap(observation, reason) {
     try {
@@ -1013,9 +1021,16 @@ var ScheduledTurnsBehavior = class {
       observation.nativeGeneration
     );
     if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    if (isTerminalPayloadKind(observation.payload.kind)) {
+      delivery.terminalLost = true;
+      this.markUncertain(delivery, reason);
+      this.dropSettledDelivery(delivery);
+      return;
+    }
     if (observation.payload.kind !== "scheduled.turn.uncertain") {
       this.markUncertain(delivery, reason);
     }
+    this.dropSettledDelivery(delivery);
     this.emitDeferredTerminal(delivery);
   }
   handleDeliveryAccepted(observation) {
@@ -1028,6 +1043,11 @@ var ScheduledTurnsBehavior = class {
       observation.nativeGeneration
     );
     if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    if (isTerminalPayloadKind(observation.payload.kind)) {
+      this.deliveryRuns.delete(delivery.key);
+      return;
+    }
+    this.dropSettledDelivery(delivery);
     this.emitDeferredTerminal(delivery);
   }
   dispose() {
@@ -1122,10 +1142,6 @@ var ScheduledTurnsBehavior = class {
     const automationId = stringValue(automation?.id);
     const run = positiveInteger(automation?.run);
     if (!inboxId || item?.type !== "user" || !automationId || run === void 0) return;
-    if (this.pendingInbox.size >= MAX_SCHEDULED_PENDING_INBOX) {
-      const oldest = this.pendingInbox.keys().next().value;
-      if (oldest) this.pendingInbox.delete(oldest);
-    }
     this.pendingInbox.set(inboxId, { automationId, run, inboxId });
   }
   onInboxDelivered(data) {
@@ -1164,7 +1180,8 @@ var ScheduledTurnsBehavior = class {
       pending: /* @__PURE__ */ new Set(),
       uncertain: false,
       terminal: void 0,
-      terminalEmitted: false
+      terminalEmitted: false,
+      terminalLost: false
     };
     this.deliveryRuns.set(delivery.key, delivery);
     this.activeRun = {
@@ -1206,13 +1223,23 @@ var ScheduledTurnsBehavior = class {
       reason: truncateUtf8(reason, MAX_SCHEDULED_ERROR_BYTES)
     });
   }
+  dropSettledDelivery(delivery) {
+    if (delivery.terminalLost && delivery.pending.size === 0) {
+      this.deliveryRuns.delete(delivery.key);
+    }
+  }
   emitDeferredTerminal(delivery) {
     const terminal = delivery.terminal;
     if (!terminal || delivery.terminalEmitted || delivery.pending.size > 0 || !this.binding || !this.context) {
       return;
     }
+    const key = this.observationKey(
+      terminal,
+      this.binding.nativeSessionId,
+      this.binding.nativeGeneration
+    );
+    if (key) delivery.pending.add(key);
     delivery.terminalEmitted = true;
-    this.deliveryRuns.delete(delivery.key);
     this.context.emit(terminal, this.binding.nativeSessionId, this.binding.nativeGeneration);
     this.releaseHeldEvents();
   }

@@ -43,7 +43,8 @@ func (m *Manager) restoreRecoveredScheduledTurn(
 	execution.scheduledTurnID = candidate.OperationID
 	execution.scheduledTurnUncertain = candidate.Uncertain
 	execution.scheduledTurnReason = candidate.UncertainReason
-	execution.scheduledTurnDone = make(chan struct{})
+	execution.scheduledTurnRelease = newScheduledTurnRelease()
+	execution.scheduledTurnPublishing = false
 }
 
 func recoveredScheduledOperation(

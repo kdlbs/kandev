@@ -14,7 +14,6 @@ export const SCHEDULED_LOST_OWNERSHIP_REASON = "scheduled turn ownership was los
 
 export const MAX_SCHEDULED_RECOVERED_RUNS = 8;
 export const MAX_SCHEDULED_BUFFER_EVENTS = 256;
-export const MAX_SCHEDULED_PENDING_INBOX = 128;
 export const MAX_SCHEDULED_EVENT_IDS = 2048;
 export const MAX_SCHEDULED_TEXT_CHUNK_BYTES = 16 * 1024;
 export const MAX_SCHEDULED_TOOL_TEXT_BYTES = 16 * 1024;

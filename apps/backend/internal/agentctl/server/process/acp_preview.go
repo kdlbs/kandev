@@ -94,6 +94,7 @@ func (m *Manager) restartACPWithV1(
 		return nil, current, err
 	}
 	m.closeOpenCodePlugin(ctx)
+	m.restoreOpenCodePluginEnvironment()
 	m.adapterCfg.ACPProtocolVersion = 1
 	if err := m.createAdapter(); err != nil {
 		return nil, current, err
@@ -117,7 +118,9 @@ func (m *Manager) updateFallbackCommandPluginEnv(command *exec.Cmd) {
 	}
 	if value, ok := processEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv); ok {
 		command.Env = upsertEnvValue(command.Env, openCodeConfigContentEnv, value)
+		return
 	}
+	command.Env = removeEnvEntry(command.Env, openCodeConfigContentEnv)
 }
 
 func (m *Manager) retireACPPreviewProcess(ctx context.Context) error {

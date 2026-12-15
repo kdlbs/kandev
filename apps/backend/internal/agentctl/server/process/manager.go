@@ -199,6 +199,9 @@ type Manager struct {
 	openCodePluginRetirer        openCodePluginClaimRetirer
 	openCodePluginScheduledRaw   string
 	openCodePluginScheduledReady bool
+	openCodePluginBaseCaptured   bool
+	openCodePluginBasePresent    bool
+	openCodePluginBaseValue      string
 
 	// diskSampler is the process-wide advisory capacity cache shared by every
 	// instance. Nil falls back to a direct bounded read on the advisory route.
