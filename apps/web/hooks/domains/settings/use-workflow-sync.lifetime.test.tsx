@@ -348,7 +348,7 @@ describe("current pending and presentation", () => {
   );
 
   it.each(["save", "force"] as const)(
-    "newest %s may settle before older success without ordering config",
+    "older %s success cannot overwrite a newer config",
     async (action) => {
       const hook = await mount();
       const path = action === "force" ? SYNC_PATH : undefined;
@@ -386,7 +386,7 @@ describe("current pending and presentation", () => {
       expect(action === "save" ? hook.result.current.saving : hook.result.current.syncing).toBe(
         false,
       );
-      expect(hook.result.current.config?.branch).toBe("older");
+      expect(hook.result.current.config?.branch).toBe("newer");
     },
   );
 });
@@ -569,6 +569,32 @@ describe("current mutation outcomes", () => {
     expect(hook.result.current.form.branch).toBe("in-flight-edit");
     expect(hook.result.current.config?.branch).toBe("main");
     expect(hook.result.current.saving).toBe(false);
+  });
+});
+describe("blocker actions", () => {
+  it("drops stale action results across workspace switches", async () => {
+    const hook = await mount();
+    const archive = wire.hold("POST", "/api/v1/tasks/task-1/archive");
+    let pending!: Promise<boolean>;
+    act(() => {
+      pending = hook.result.current.archiveBlocker("task-1", "wf-old");
+    });
+    hook.rerender({ id: "B" });
+    await waitFor(() => expect(hook.result.current.config?.workspace_id).toBe("B"));
+    await act(async () => {
+      archive.resolve(undefined);
+      expect(await pending).toBe(false);
+    });
+    expect(
+      wire.requests.some(
+        (request) =>
+          request.method === "POST" && request.path.startsWith("/api/v1/tasks/task-1/archive"),
+      ),
+    ).toBe(false);
+    expect(hook.result.current.config?.workspace_id).toBe("B");
+    expect(hook.result.current.pendingBlockerTaskId).toBeNull();
+    expect(hook.result.current.blockerErrorTaskId).toBeNull();
+    expect(screen.queryByText(/Task archived/)).toBeNull();
   });
 });
 

@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepository "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
 	"github.com/kandev/kandev/internal/task/statussummary"
@@ -2634,9 +2635,47 @@ func (h *TaskHandlers) httpDeleteTask(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.SuccessResponse{Success: true})
 }
 
+func parseArchiveGuard(c *gin.Context) (*service.ArchiveTaskCurrentGuard, error) {
+	workflow, hasWorkflow := c.GetQuery("expected_workflow_id")
+	stamp, hasStamp := c.GetQuery("expected_updated_at")
+	if !hasWorkflow && !hasStamp {
+		return nil, nil
+	}
+	workflow = strings.TrimSpace(workflow)
+	stamp = strings.TrimSpace(stamp)
+	if workflow == "" || stamp == "" {
+		return nil, errors.New("expected_workflow_id and expected_updated_at are required together")
+	}
+	updatedAt, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil || updatedAt.IsZero() {
+		return nil, errors.New("invalid expected_updated_at")
+	}
+	return &service.ArchiveTaskCurrentGuard{TaskID: c.Param("id"), WorkflowID: workflow, UpdatedAt: updatedAt}, nil
+}
+
+func (h *TaskHandlers) archiveRequestedTree(ctx context.Context, taskID string, cascade bool, guard *service.ArchiveTaskCurrentGuard) (*service.CascadeOutcome, error) {
+	if guard == nil {
+		return h.handoffSvc.ArchiveTaskTree(ctx, taskID, cascade)
+	}
+	task, err := h.service.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	guard.WorkspaceID = task.WorkspaceID
+	return h.handoffSvc.ArchiveTaskTreeIfCurrent(ctx, taskID, cascade, *guard)
+}
+
 func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	taskID := c.Param("id")
-	cascade := cascadeQueryParam(c)
+	guard, err := parseArchiveGuard(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if guard != nil && h.handoffSvc == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "guarded archive unavailable"})
+		return
+	}
 	// WithoutCancel, not Background: archiving cancels sessions and starts
 	// cleanup, so it must survive the client navigating away — but
 	// context.Background() also drops the request identity used by auth checks.
@@ -2647,14 +2686,13 @@ func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline.Add(archiveResponseWriteGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		h.logger.Warn("failed to set archive response write deadline", zap.Error(err))
 	}
-	// Office task-handoffs phase 6: when a HandoffService is wired,
-	// archive the whole subtree under a single cascade ID so
-	// descendants get tagged for scoped unarchive AND workspace-group
-	// memberships are released. When HandoffService is unconfigured
-	// (legacy / tests) fall back to the single-task path.
 	if h.handoffSvc != nil {
-		out, err := h.handoffSvc.ArchiveTaskTree(archiveCtx, taskID, cascade)
+		out, err := h.archiveRequestedTree(archiveCtx, taskID, cascadeQueryParam(c), guard)
 		if err != nil {
+			if errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+				c.JSON(http.StatusConflict, gin.H{"error": "task changed", "code": "task_version_conflict"})
+				return
+			}
 			if !isCascadePostCommitError(err) {
 				handleNotFound(c, h.logger, err, "task not archived")
 				return

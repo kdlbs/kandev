@@ -28,6 +28,8 @@ const FRONTMATTER_FIELDS = new Set([
   'acceptance_criteria',
   'created',
   'depends_on',
+  'finishes_after',
+  'pause_reason',
   'id',
   'legacy_specs',
   'migration',
@@ -46,6 +48,7 @@ const FRONTMATTER_FIELDS = new Set([
 const ARRAY_FIELDS = new Set([
   'acceptance_criteria',
   'depends_on',
+  'finishes_after',
   'legacy_specs',
   'owners',
   'requirements',
@@ -696,6 +699,15 @@ function validateWorkOrder(workOrderPath, fileContents, deletedPaths) {
     }
     if (!Array.isArray(workOrder.data.depends_on)) {
       throw new Error(`${workOrderPath} frontmatter field depends_on must be a list`);
+    }
+    if (workOrder.data.specification_version !== undefined && workOrder.data.specification_version !== 1) {
+      throw new Error(`${workOrderPath} unsupported work order specification_version`);
+    }
+    if (workOrder.data.finishes_after !== undefined && !Array.isArray(workOrder.data.finishes_after)) {
+      throw new Error(`${workOrderPath} frontmatter field finishes_after must be a list`);
+    }
+    if (workOrder.data.status === 'paused' || workOrder.data.pause_reason !== undefined) {
+      asNonEmptyString(workOrder.data.pause_reason, 'pause_reason', workOrderPath);
     }
     asNonEmptyStringList(workOrder.data.requirements, 'requirements', workOrderPath);
     asNonEmptyStringList(

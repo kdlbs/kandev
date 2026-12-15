@@ -122,5 +122,8 @@ func buildOrgService(
 	if lifecycle, ok := repos.Secrets.(org.SecretLifecycle); ok {
 		service.SetSecretLifecycle(lifecycle)
 	}
+	if repos.Auth != nil {
+		service.SetInviteLifecycle(repos.Auth)
+	}
 	return service, nil
 }

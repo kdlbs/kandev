@@ -22,7 +22,10 @@ var (
 	ErrSlugMismatch       = errors.New("the typed slug does not match the organization")
 	ErrCannotDeleteLast   = errors.New("the last organization cannot be deleted")
 	ErrCannotDeleteActive = errors.New("stop the organization's running work before deleting it")
-	ErrNameRequired       = errors.New("organization name is required")
+	// ErrSelfActionForbidden refuses an operator suspending or deleting the
+	// organization their own account belongs to.
+	ErrSelfActionForbidden = errors.New("cannot suspend or delete your own organization")
+	ErrNameRequired        = errors.New("organization name is required")
 )
 
 // DataMigrator assigns pre-tenancy rows to the default organization. The task
@@ -67,11 +70,18 @@ type SecretLifecycle interface {
 	DeleteOrgSecrets(context.Context, string) error
 }
 
+// InviteLifecycle moves invites minted before organizations existed into the
+// default organization so they remain listable and revocable.
+type InviteLifecycle interface {
+	AssignInvitesWithoutOrg(context.Context, string) (int64, error)
+}
+
 // Service owns organization lifecycle and the tenancy migration.
 type Service struct {
 	// First-admin creation and deletion cannot overlap.
 	lifecycleMu ctxmutex.Mutex
 	secrets     SecretLifecycle
+	invites     InviteLifecycle
 	store       *Store
 	accounts    AccountMigrator
 	data        DataMigrator
@@ -83,6 +93,10 @@ type Service struct {
 
 // SetSecretLifecycle wires central credential assignment before tenant-scoped serving.
 func (s *Service) SetSecretLifecycle(lifecycle SecretLifecycle) { s.secrets = lifecycle }
+
+// SetInviteLifecycle wires pre-organization invite assignment into the
+// tenancy migration.
+func (s *Service) SetInviteLifecycle(lifecycle InviteLifecycle) { s.invites = lifecycle }
 
 // SetUnitDeleter wires the tree-deletion seam. It is optional only because the
 // unit service is constructed after this one; when it is absent an
@@ -167,6 +181,16 @@ func (s *Service) EnsureDefaultOrg(ctx context.Context, instanceName string) (*O
 	if s.secrets != nil {
 		if _, err := s.secrets.AssignOrgSecretsWithoutOrg(ctx, existing.ID); err != nil {
 			return nil, fmt.Errorf("assign secrets to the default organization: %w", err)
+		}
+	}
+	if s.invites != nil {
+		invites, err := s.invites.AssignInvitesWithoutOrg(ctx, existing.ID)
+		if err != nil {
+			return nil, fmt.Errorf("assign invites to the default organization: %w", err)
+		}
+		if invites > 0 {
+			s.log.Info("assigned pre-organization invites to the default organization",
+				zap.Int64("invites_assigned", invites))
 		}
 	}
 	dropped, err := s.data.DropCrossOrgWorkspaceMembers(ctx)

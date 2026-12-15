@@ -3521,5 +3521,6 @@
   "commentRunTurnRecorded": "エージェントの返信を記録しました",
   "commentRunWaitingForWorkspace": "ワークスペースを待機中",
   "commentRunView": "実行を表示",
-  "humanApproval": "人間の承認"
+  "humanApproval": "人間の承認",
+  "changeWorkflowMoveIdle": "エージェントを起動せずに移動"
 }

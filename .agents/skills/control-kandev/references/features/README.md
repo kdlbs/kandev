@@ -1,5 +1,6 @@
 # Pilot journeys
 
+See [domain recipes](domains.md) and [the registration inventory](inventory.txt) for additional surfaces.
 Start with the user goal. Paths below are relative to apps/web/e2e.
 Use the regular Kanban layout and a disposable Git repository with a main
 branch and a mock-agent profile. Managed tests get these from seedData in
@@ -32,3 +33,10 @@ For [phone recovery](../../../../../apps/web/e2e/tests/session/mobile-pause-resu
 queue a message while busy, cancel, reload and confirm Auto-run stays off.
 Enable it explicitly and observe one delivery. Check the Escape preference
 and composer focus before diagnosing a shortcut failure.
+
+## Companion checks
+
+- [durable-reattachment.spec.ts](../../../../../apps/web/e2e/tests/session/durable-reattachment.spec.ts)
+- [mobile-creation-auto-focus.spec.ts](../../../../../apps/web/e2e/tests/task/mobile-creation-auto-focus.spec.ts)
+- [mobile-composer-focus-after-send.spec.ts](../../../../../apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts)
+- [mobile-repeated-native-resume.spec.ts](../../../../../apps/web/e2e/tests/session/mobile-repeated-native-resume.spec.ts)

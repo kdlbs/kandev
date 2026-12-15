@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/completion"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowmove "github.com/kandev/kandev/internal/workflow/move"
 	"github.com/kandev/kandev/internal/workflow/repository"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -268,6 +269,113 @@ func TestMoveTaskWithWorkflowChangeAllowsHumanAdmissionForNonOfficeTask(t *testi
 	if result.Task.WorkflowID != "workflow-target" || result.Task.WorkflowStepID != "target-analysis" {
 		t.Fatalf("task placement = %s/%s, want workflow-target/target-analysis", result.Task.WorkflowID, result.Task.WorkflowStepID)
 	}
+}
+
+// TestWorkflowChangeIdleEntry pins the one-shot idle transport used by
+// Workflows settings: a workflow change can ask for no auto-start, keeps a
+// valid destination placement, retains the option through a WIP queue, and
+// still enforces the same source-revision guard as an ordinary change.
+func TestWorkflowChangeIdleEntry(t *testing.T) {
+	t.Run("places the task and retains the idle option", func(t *testing.T) {
+		fixture := newWorkflowChangeFixture(t)
+		idle := &workflowmove.EntryOptions{SkipStepPrompt: true}
+		result, err := fixture.svc.MoveTaskWithOptions(
+			context.Background(), fixture.task.ID, "workflow-target", "target-analysis", 0,
+			MoveTaskOptions{
+				AllowActivePrimarySession: true,
+				WorkflowChange:            fixture.request,
+				EntryOptions:              idle,
+			},
+		)
+		if err != nil {
+			t.Fatalf("MoveTaskWithOptions idle: %v", err)
+		}
+		if result.Task.WorkflowID != "workflow-target" || result.Task.WorkflowStepID != "target-analysis" {
+			t.Fatalf("placement = %s/%s", result.Task.WorkflowID, result.Task.WorkflowStepID)
+		}
+		if result.MoveID == "" || result.EntryOptions == nil || !result.EntryOptions.SkipStepPrompt {
+			t.Fatalf("entry transport = id %q options %+v", result.MoveID, result.EntryOptions)
+		}
+		stored, err := fixture.repo.GetTask(context.Background(), fixture.task.ID)
+		if err != nil {
+			t.Fatalf("reload task: %v", err)
+		}
+		if _, ok := stored.Metadata[models.MetaKeyWorkflowMovePending]; !ok {
+			t.Fatal("idle option marker was not persisted for target entry")
+		}
+	})
+
+	t.Run("rejects a stale source revision", func(t *testing.T) {
+		fixture := newWorkflowChangeFixture(t)
+		fixture.request.ExpectedUpdatedAt = fixture.request.ExpectedUpdatedAt.Add(-time.Second)
+		_, err := fixture.svc.MoveTaskWithOptions(
+			context.Background(), fixture.task.ID, "workflow-target", "target-analysis", 0,
+			MoveTaskOptions{
+				AllowActivePrimarySession: true,
+				WorkflowChange:            fixture.request,
+				EntryOptions:              &workflowmove.EntryOptions{SkipStepPrompt: true},
+			},
+		)
+		if !errors.Is(err, ErrWorkflowChangeConflict) {
+			t.Fatalf("MoveTaskWithOptions error = %v, want conflict", err)
+		}
+	})
+
+	t.Run("accepts a lone idle option for a sessionless manual destination", func(t *testing.T) {
+		fixture := newWorkflowChangeFixture(t)
+		if err := fixture.repo.UpdateTaskSessionState(
+			context.Background(), "session-workflow-change", models.TaskSessionStateCompleted, "",
+		); err != nil {
+			t.Fatalf("complete session: %v", err)
+		}
+		result, err := fixture.svc.MoveTaskWithOptions(
+			context.Background(), fixture.task.ID, "workflow-target", "target-analysis", 0,
+			MoveTaskOptions{
+				AllowActivePrimarySession: true,
+				WorkflowChange:            fixture.request,
+				EntryOptions:              &workflowmove.EntryOptions{SkipStepPrompt: true},
+			},
+		)
+		if err != nil {
+			t.Fatalf("MoveTaskWithOptions manual destination: %v", err)
+		}
+		if result.Task.WorkflowStepID != "target-analysis" || result.MoveID == "" {
+			t.Fatalf("manual destination placement = %s, move %q", result.Task.WorkflowStepID, result.MoveID)
+		}
+	})
+
+	t.Run("retains the option while queued for WIP", func(t *testing.T) {
+		fixture := newWorkflowChangeFixture(t)
+		steps := fixture.svc.workflowStepGetter.(*fakeWorkflowStepGetter).steps
+		steps["target-analysis"].WIPLimit = 1
+		if err := fixture.repo.CreateTask(context.Background(), &models.Task{
+			ID: "task-occupant", WorkspaceID: "workspace-change",
+			WorkflowID: "workflow-target", WorkflowStepID: "target-analysis",
+			Title: "Occupant", State: "TODO", WIPAdmitted: true,
+		}); err != nil {
+			t.Fatalf("CreateTask occupant: %v", err)
+		}
+		result, err := fixture.svc.MoveTaskWithOptions(
+			context.Background(), fixture.task.ID, "workflow-target", "target-analysis", 0,
+			MoveTaskOptions{
+				AllowActivePrimarySession: true,
+				WorkflowChange:            fixture.request,
+				EntryOptions:              &workflowmove.EntryOptions{SkipStepPrompt: true},
+			},
+		)
+		if err != nil {
+			t.Fatalf("MoveTaskWithOptions queued: %v", err)
+		}
+		if result.Task.QueuedForStepID != "target-analysis" || result.Task.WIPAdmitted {
+			t.Fatalf("queued state = %q admitted=%v", result.Task.QueuedForStepID, result.Task.WIPAdmitted)
+		}
+		if result.EntryOptions == nil || !result.EntryOptions.SkipStepPrompt {
+			t.Fatalf("queued entry options = %+v", result.EntryOptions)
+		}
+		if _, ok := result.Task.Metadata[models.MetaKeyWorkflowMovePending]; !ok {
+			t.Fatal("queued idle option marker was not retained for promotion")
+		}
+	})
 }
 
 func TestMoveTaskWithWorkflowChangeAcceptsEquivalentOffsetTimestamp(t *testing.T) {
