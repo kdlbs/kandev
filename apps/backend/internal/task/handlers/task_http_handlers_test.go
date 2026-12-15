@@ -163,6 +163,7 @@ type quickChatHandlerRepo struct {
 	settleExternalIDErr error
 	deleteTaskOnSettle  bool
 	defaultExecutorID   string
+	noDefaultExecutor   bool
 	profilesByExecutor  map[string][]*models.ExecutorProfile
 	listProfilesErr     error
 	listProfilesCalls   []string
@@ -172,15 +173,19 @@ type quickChatHandlerRepo struct {
 
 func (r *quickChatHandlerRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	defaultAgent := "profile-1"
+	workspace := &models.Workspace{
+		ID:                    id,
+		DefaultAgentProfileID: &defaultAgent,
+	}
+	if r.noDefaultExecutor {
+		return workspace, nil
+	}
 	defaultExecutor := models.ExecutorIDLocal
 	if r.defaultExecutorID != "" {
 		defaultExecutor = r.defaultExecutorID
 	}
-	return &models.Workspace{
-		ID:                    id,
-		DefaultAgentProfileID: &defaultAgent,
-		DefaultExecutorID:     &defaultExecutor,
-	}, nil
+	workspace.DefaultExecutorID = &defaultExecutor
+	return workspace, nil
 }
 
 func (r *quickChatHandlerRepo) ListExecutorProfiles(_ context.Context, executorID string) ([]*models.ExecutorProfile, error) {

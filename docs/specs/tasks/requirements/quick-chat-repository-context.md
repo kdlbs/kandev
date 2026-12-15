@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-07-14
-updated: 2026-12-08
+updated: 2026-12-15
 owners:
   - kandev
 ---
@@ -47,6 +47,10 @@ Users can start an ordinary Quick Chat on their configured plugin executor.
   repository, Quick Chat shall use the built-in Worktree executor. Before
   selection, the desktop and phone pickers shall explain that Worktree runs
   on the Kandev host.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.5:** For a chat without a
+  repository on a built-in executor, Quick Chat shall use the profile when the
+  requesting user can use exactly one profile for that executor, and shall
+  stop before task or session creation when more than one profile is usable.
 
 See the [Quick Chat opening composer design](../system-design/quick-chat-opening-composer.md#executor-selection-for-ordinary-quick-chat).
 
