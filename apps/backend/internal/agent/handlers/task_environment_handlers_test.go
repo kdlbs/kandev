@@ -20,6 +20,14 @@ type fakeConflictChecker struct {
 	agentProfileID                         string
 	conflicts                              []*runtimeenv.ConflictError
 	err                                    error
+	pendingSessionID                       string
+	pending                                []runtimeenv.KeyChange
+	recorded                               bool
+}
+
+func (f *fakeConflictChecker) TaskEnvironmentPending(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
+	f.pendingSessionID, f.taskID, f.executorProfileID, f.agentProfileID = sessionID, req.TaskID, req.ExecutorProfileID, req.AgentProfileID
+	return f.pending, f.recorded, f.err
 }
 
 func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req agentruntime.TaskEnvironmentConflictRequest) ([]*runtimeenv.ConflictError, error) {
@@ -87,6 +95,48 @@ func TestTaskEnvironmentConflictsValidatesAndHidesErrors(t *testing.T) {
 			h := NewTaskEnvironmentHandlers(nil, tc.checker, fakeTaskEnvironmentReader{}, newTestLogger())
 			msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentConflicts, tc.payload)
 			response, _ := h.wsTaskEnvironmentConflicts(context.Background(), msg)
+			assertWorkspaceContentSearchErrorCode(t, response, tc.code)
+			if strings.Contains(string(response.Payload), "s1 leaked") {
+				t.Fatalf("internal error leaked: %s", response.Payload)
+			}
+		})
+	}
+}
+
+func TestTaskEnvironmentPendingReturnsKeyNamesOnly(t *testing.T) {
+	checker := &fakeConflictChecker{recorded: true, pending: []runtimeenv.KeyChange{
+		{Key: "API_URL", Change: runtimeenv.KeyChanged}, {Key: "OLD_FLAG", Change: runtimeenv.KeyRemoved},
+	}}
+	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"recorded":true,"keys":[{"key":"API_URL","change":"changed"},{"key":"OLD_FLAG","change":"removed"}]}` {
+		t.Fatalf("payload = %s", response.Payload)
+	}
+	if checker.pendingSessionID != "session-1" || checker.taskID != "task-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
+		t.Fatalf("checker inputs = %+v", checker)
+	}
+}
+
+func TestTaskEnvironmentPendingValidatesAndHidesErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload map[string]any
+		checker *fakeConflictChecker
+		code    string
+	}{
+		{"missing session", map[string]any{}, &fakeConflictChecker{}, ws.ErrorCodeValidation},
+		{"unknown session", map[string]any{"session_id": "nope"}, &fakeConflictChecker{}, ws.ErrorCodeNotFound},
+		{"checker failure", map[string]any{"session_id": "session-1"}, &fakeConflictChecker{err: errors.New("secret s1 leaked")}, ws.ErrorCodeInternalError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewTaskEnvironmentHandlers(nil, tc.checker, fakeTaskEnvironmentReader{}, newTestLogger())
+			msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, tc.payload)
+			response, _ := h.wsTaskEnvironmentPending(context.Background(), msg)
 			assertWorkspaceContentSearchErrorCode(t, response, tc.code)
 			if strings.Contains(string(response.Payload), "s1 leaked") {
 				t.Fatalf("internal error leaked: %s", response.Payload)

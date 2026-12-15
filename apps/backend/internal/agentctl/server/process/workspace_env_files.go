@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"github.com/kandev/kandev/internal/agentctl/envfile"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/subproc"
 )
 
 var (
@@ -90,14 +92,13 @@ func discoverRepositoryEnvFiles(ctx context.Context, wt *WorkspaceTracker, limit
 	root := wt.resolvedWorkDir()
 	walk := envFileWalk{ctx: ctx, limits: limits, remaining: remaining, visited: map[string]bool{}}
 	walk.dir(root, "", 0)
-	tracked := trackedEnvFiles(ctx, wt, walk.paths)
 	files := make([]types.EnvFile, 0, len(walk.paths))
 	for _, rel := range walk.paths {
 		file := readEnvFile(root, rel, limits.maxBytes)
 		file.RepositoryName = wt.RepositoryName()
-		file.Tracked = tracked[filepath.ToSlash(rel)]
 		files = append(files, file)
 	}
+	applyEnvFileGitStatus(ctx, wt, files)
 	return files, walk.truncated
 }
 
@@ -172,6 +173,70 @@ func envFileDepth(rel string) int {
 		return 0
 	}
 	return strings.Count(filepath.ToSlash(rel), "/") + 1
+}
+
+// applyEnvFileGitStatus sets Tracked and IgnoreStatus on files of one
+// repository worktree.
+func applyEnvFileGitStatus(ctx context.Context, wt *WorkspaceTracker, files []types.EnvFile) {
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		paths = append(paths, file.Path)
+	}
+	tracked := trackedEnvFiles(ctx, wt, paths)
+	candidates := make([]string, 0, len(files))
+	for i := range files {
+		files[i].Tracked = tracked[files[i].Path]
+		files[i].IgnoreStatus = types.EnvFileIgnoreNotApplicable
+		if files[i].Kind == types.EnvFileKindWorktree && !files[i].Tracked {
+			candidates = append(candidates, files[i].Path)
+		}
+	}
+	ignored, ok := ignoredEnvFiles(ctx, wt, candidates)
+	for i := range files {
+		if files[i].Kind != types.EnvFileKindWorktree || files[i].Tracked {
+			continue
+		}
+		switch isIgnored, known := ignored[files[i].Path]; {
+		case !ok || !known:
+			files[i].IgnoreStatus = types.EnvFileIgnoreUnknown
+		case isIgnored:
+			files[i].IgnoreStatus = types.EnvFileIgnored
+		default:
+			files[i].IgnoreStatus = types.EnvFileNotIgnored
+		}
+	}
+}
+
+// ignoredEnvFiles asks Git whether each path is ignored. ok is false when Git
+// is unavailable or its output cannot be read.
+func ignoredEnvFiles(ctx context.Context, wt *WorkspaceTracker, paths []string) (map[string]bool, bool) {
+	ignored := make(map[string]bool, len(paths))
+	if len(paths) == 0 {
+		return ignored, true
+	}
+	input := []byte(strings.Join(paths, "\x00") + "\x00")
+	class := gitWorkClass(ctx)
+	out, runErr, execCtxErr := subproc.RunGitOutputAfterAcquire(ctx, class, gitCommandTimeout, func(execCtx context.Context) *exec.Cmd {
+		cmd := wt.gitCommand(execCtx, class == subproc.GitBackground, "check-ignore", "-z", "--stdin", "--verbose", "--non-matching")
+		cmd.Stdin = bytes.NewReader(input)
+		return cmd
+	})
+	err := gitCommandError(runErr, execCtxErr)
+	// check-ignore exits 1 when no path is ignored; the output is still valid.
+	var exitErr *exec.ExitError
+	if err != nil && (!errors.As(err, &exitErr) || exitErr.ExitCode() != 1) {
+		return nil, false
+	}
+	// Each record is <source> NUL <line> NUL <pattern> NUL <path> NUL; a
+	// non-matching path has an empty source.
+	fields := bytes.Split(bytes.TrimSuffix(out, []byte{0}), []byte{0})
+	if len(fields)%4 != 0 {
+		return nil, false
+	}
+	for i := 0; i+3 < len(fields); i += 4 {
+		ignored[string(fields[i+3])] = len(fields[i]) > 0
+	}
+	return ignored, true
 }
 
 func trackedEnvFiles(ctx context.Context, wt *WorkspaceTracker, paths []string) map[string]bool {
@@ -278,8 +343,9 @@ func editEnvFile(ctx context.Context, trackers []*WorkspaceTracker, req types.En
 	}
 	file := readEnvFile(root, rel, defaultEnvFileLimits.maxBytes)
 	file.RepositoryName = wt.RepositoryName()
-	file.Tracked = trackedEnvFiles(ctx, wt, []string{rel})[filepath.ToSlash(rel)]
-	return file, nil
+	files := []types.EnvFile{file}
+	applyEnvFileGitStatus(ctx, wt, files)
+	return files[0], nil
 }
 
 func resolveEnvFileRequest(trackers []*WorkspaceTracker, req types.EnvFileEditRequest, limits envFileLimits) (*WorkspaceTracker, string, error) {

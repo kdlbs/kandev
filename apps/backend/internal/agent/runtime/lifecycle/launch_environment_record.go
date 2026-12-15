@@ -1,0 +1,108 @@
+package lifecycle
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"go.uber.org/zap"
+
+	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/secrets"
+)
+
+// LaunchEnvironmentRecordStore persists one launch record per session.
+type LaunchEnvironmentRecordStore interface {
+	PutSessionLaunchEnvironment(ctx context.Context, sessionID string, record []byte) error
+	GetSessionLaunchEnvironment(ctx context.Context, sessionID string) ([]byte, bool, error)
+}
+
+// SetLaunchEnvironmentRecordStore enables per-session launch records.
+func (m *Manager) SetLaunchEnvironmentRecordStore(store LaunchEnvironmentRecordStore) {
+	m.launchEnvironmentStore = store
+}
+
+// newLaunchEnvironmentRecord fingerprints the user-manageable definitions as
+// the reset-needed check collects them: repository bindings and executor
+// profile values from the launch request plus agent profile values, before
+// launch-mode filters. A failure is logged and leaves the launch unrecorded.
+func (m *Manager) newLaunchEnvironmentRecord(ctx context.Context, req *LaunchRequest, profileInfo *AgentProfileInfo) *runtimeenv.LaunchRecord {
+	if m.launchEnvironmentStore == nil || req.SessionID == "" {
+		return nil
+	}
+	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
+	if profileInfo != nil {
+		appendProfileDefinitions(&definitions, profileInfo.EnvVars, runtimeenv.OriginAgentProfile)
+	}
+	revision, err := m.secretValueRevisions(ctx, definitions)
+	if err != nil {
+		m.logger.Warn("launch environment record skipped", zap.String("session_id", req.SessionID), zap.Error(err))
+		return nil
+	}
+	record, err := runtimeenv.NewLaunchRecord(definitions, revision)
+	if err != nil {
+		m.logger.Warn("launch environment record skipped", zap.String("session_id", req.SessionID), zap.Error(err))
+		return nil
+	}
+	return &record
+}
+
+// secretValueRevisions reads the value revision of every referenced secret
+// without decrypting it. Without a revision reader, secret identities are
+// fingerprinted without value revisions.
+func (m *Manager) secretValueRevisions(ctx context.Context, definitions []runtimeenv.Definition) (runtimeenv.RevisionFunc, error) {
+	reader, ok := m.secretStore.(secrets.ValueRevisionReader)
+	if !ok {
+		return nil, nil
+	}
+	ids := make([]string, 0)
+	seen := make(map[string]struct{})
+	for _, definition := range definitions {
+		if definition.SecretID == "" || !runtimeenv.UserManageableOrigin(definition.Origin) {
+			continue
+		}
+		if _, dup := seen[definition.SecretID]; !dup {
+			seen[definition.SecretID] = struct{}{}
+			ids = append(ids, definition.SecretID)
+		}
+	}
+	revisions, err := reader.ValueRevisions(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read secret value revisions: %w", err)
+	}
+	return func(definition runtimeenv.Definition) string { return revisions[definition.SecretID] }, nil
+}
+
+// persistLaunchEnvironmentRecord stores a registered launch's record. A
+// failed write is logged; the launch proceeds and the session keeps its
+// previous record.
+func (m *Manager) persistLaunchEnvironmentRecord(ctx context.Context, sessionID string, record *runtimeenv.LaunchRecord) {
+	if m.launchEnvironmentStore == nil || record == nil || sessionID == "" {
+		return
+	}
+	encoded, err := json.Marshal(record)
+	if err == nil {
+		err = m.launchEnvironmentStore.PutSessionLaunchEnvironment(ctx, sessionID, encoded)
+	}
+	if err != nil {
+		m.logger.Warn("launch environment record not stored",
+			zap.String("session_id", sessionID), zap.Int("key_count", len(record.Keys)), zap.Error(err))
+	}
+}
+
+// readLaunchEnvironmentRecord returns the session's record, or nil when the
+// session has none or it uses another format version.
+func (m *Manager) readLaunchEnvironmentRecord(ctx context.Context, sessionID string) (*runtimeenv.LaunchRecord, error) {
+	if m.launchEnvironmentStore == nil {
+		return nil, nil
+	}
+	encoded, ok, err := m.launchEnvironmentStore.GetSessionLaunchEnvironment(ctx, sessionID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var record runtimeenv.LaunchRecord
+	if err := json.Unmarshal(encoded, &record); err != nil || record.Version != runtimeenv.LaunchRecordVersion {
+		return nil, nil
+	}
+	return &record, nil
+}

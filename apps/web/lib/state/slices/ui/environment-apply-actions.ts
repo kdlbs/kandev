@@ -4,11 +4,14 @@ export type EnvironmentApplyEntry = { taskEnvironmentId: string | null };
 export type EnvironmentApplyState = {
   /** In-memory only: a reload or a new environment identity drops the notice. */
   environmentApplyPending: Record<string, EnvironmentApplyEntry>;
+  /** In-memory only: the reset-needed key list the user dismissed, per session. */
+  environmentApplyDismissed: Record<string, string>;
 };
 
 export type EnvironmentApplyActions = {
   markEnvironmentApplyPending: (sessionId: string, taskEnvironmentId: string | null) => void;
   dismissEnvironmentApplyPending: (sessionId: string) => void;
+  dismissEnvironmentApplyKeys: (sessionId: string, signature: string) => void;
 };
 
 export type EnvironmentApplySlice = EnvironmentApplyState & EnvironmentApplyActions;
@@ -26,6 +29,10 @@ export function buildEnvironmentApplyActions(set: ImmerSet): EnvironmentApplyAct
     dismissEnvironmentApplyPending: (sessionId) =>
       set((draft) => {
         delete draft.environmentApplyPending[sessionId];
+      }),
+    dismissEnvironmentApplyKeys: (sessionId, signature) =>
+      set((draft) => {
+        draft.environmentApplyDismissed[sessionId] = signature;
       }),
   };
 }

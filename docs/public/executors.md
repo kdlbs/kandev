@@ -221,18 +221,23 @@ SSH has an additional forwarding boundary. Remote agent and terminal instances r
 
 #### Manage the environment from a task
 
-Open a task, choose **Add panel**, then **Environment**. On a phone, open **Panels**, then **Environment**. The panel lists every source that can set a variable for this task, each labeled with its scope and the effect of an edit:
+Open a task, choose **Add panel**, then **Environment**. On a phone, open **Panels**, then **Environment**. The panel lists every source that can set a variable for this task in three sections, strongest source first:
 
-- **Repository bindings**: add, change, or remove bindings for each repository attached to the task. A change applies to every task using that repository, for every user, at its next launch or environment reset. The panel shows how many active sessions use the repository.
-- **Workspace secrets**: create, edit, or delete secrets in the task's workspace. A secret reaches a task only through a binding. Saving or deleting a Shared secret asks for a second confirmation, and a secret that is still referenced cannot be deleted until its references are removed.
-- **Env files**: edit entries in `.env`-style files found in the task workspace. A worktree copy changes only this task, and **Reset Environment** discards the edit. A linked file, such as one linked from the main checkout, changes the link target and every other place linked to it. A tracked file shows the edit in **Changes**. Values stay masked in the list; the entry editor can show the value you are editing.
-- **Executor profile**, **Agent profile**, and **Global secrets**: shown read-only, with an **Edit in Settings** link.
+- **Launch environment**: one group per attached repository, then the **Executor profile** and the **Agent profile**. Each group shows its rank. Rank 1 (repository bindings and the executor profile) overrides rank 2 (the agent profile). Exception: an agent provider key set as text in the agent profile wins over the executor profile.
+  - **Repository bindings**: add, change, or remove bindings for each attached repository. A change applies to every task using that repository, for every user, at its next launch or environment reset. The group's info control shows how many active sessions use the repository.
+  - **Executor profile** and **Agent profile**: read-only, with a link to their Settings page.
+- **Workspace files**: one group per `.env`-style file found in the task workspace. Kandev does not load these files into the process environment; tools in the workspace read them. A worktree copy changes only this task, and **Reset environment** discards the edit. A linked file, such as one linked from the main checkout, changes the link target and every other place linked to it. Values stay masked in the list; the entry editor can show the value you are editing.
+- **Secret stores**: **Workspace secrets** you can create, edit, or delete, and read-only **Global secrets**. A stored secret reaches a task only through a binding or a profile. Saving or deleting a Shared secret asks for a second confirmation, and a secret that is still referenced cannot be deleted until its references are removed.
+
+Explanations sit behind icons: hover or focus an icon on desktop, or tap it on a phone. The toolbar counts rows in each state: not in this session, conflict, missing secret, and env files that Git could commit. Select a count to show only those rows; select it again, or **Show all**, to clear the filter.
 
 Keys that would collide at launch are marked as conflicts. The panel warns before you save a binding that creates one, because the next launch or reset fails until the conflict is removed.
 
-The running session keeps its existing environment. After you save a binding or secret, the panel shows a notice with a **Reset environment** action. Reset tears down the task's container, sandbox, or worktree, so uncommitted and unpushed work is lost, along with worktree env-file edits.
+The running session keeps the environment it launched with. Kandev records which definitions each launch used, without storing values. When a binding, a profile value, or the value of a secret behind a reference changes afterwards, from the panel, from Settings, or by another user, the panel shades that row and lists the key in a notice. The notice offers **Reset environment**, which tears down the task's container, sandbox, or worktree, so uncommitted and unpushed work is lost, along with worktree env-file edits. After a reset, the next launch uses the current definitions and the marks clear. Sessions launched before this feature show the notice without a key list after you save a change. Env file edits are not marked: processes that already read a file keep the old values until they restart.
 
-To move a value out of an env file, choose **Promote to secret** on its entry. Kandev creates a Workspace secret, binds the key on the file's repository, and by default removes the line from the file. If the binding fails, the new secret is deleted. After the next reset, the key comes from the process environment, so tools that read only the file no longer find it there.
+An env file in the worktree that Git neither ignores nor tracks shows a Git warning, because anything saved in it could be committed. Add it to `.gitignore`. A tracked env file shows the same icon, because saved changes appear in **Changes**.
+
+To move a value out of an env file, choose the promote action on its entry. Kandev creates a Workspace secret, binds the key on the file's repository, and by default removes the line from the file. If the binding fails, the new secret is deleted. After the next reset, the key comes from the process environment, so tools that read only the file no longer find it there.
 
 ### Portable agent configuration
 

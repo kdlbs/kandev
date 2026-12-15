@@ -15,6 +15,7 @@ import (
 // TaskEnvironmentConflictChecker reports environment keys a launch rejects.
 type TaskEnvironmentConflictChecker interface {
 	TaskEnvironmentConflicts(ctx context.Context, req agentruntime.TaskEnvironmentConflictRequest) ([]*runtimeenv.ConflictError, error)
+	TaskEnvironmentPending(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error)
 }
 
 // TaskEnvironmentReader resolves a session's task, workspace, and executor profile.
@@ -45,6 +46,7 @@ func NewTaskEnvironmentHandlers(lm ExecutionLookup, checker TaskEnvironmentConfl
 // RegisterHandlers registers task environment actions with the dispatcher.
 func (h *TaskEnvironmentHandlers) RegisterHandlers(d *ws.Dispatcher) {
 	d.RegisterFunc(ws.ActionTaskEnvironmentConflicts, h.wsTaskEnvironmentConflicts)
+	d.RegisterFunc(ws.ActionTaskEnvironmentPending, h.wsTaskEnvironmentPending)
 	d.RegisterFunc(ws.ActionWorkspaceEnvFilesList, h.wsListEnvFiles)
 	d.RegisterFunc(ws.ActionWorkspaceEnvFilesEdit, h.wsEditEnvFile)
 }
@@ -101,25 +103,16 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentConflicts(ctx context.Context
 	if req.SessionID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
 	}
-	session, err := h.reader.GetTaskSession(ctx, req.SessionID)
-	if err != nil || session == nil {
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Session not found", nil)
-	}
-	task, err := h.reader.GetTask(ctx, session.TaskID)
-	if err != nil || task == nil {
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Task not found", nil)
+	envReq, errMsg := h.sessionEnvironmentRequest(ctx, msg, req.SessionID)
+	if errMsg != nil {
+		return errMsg, nil
 	}
 	var draft *agentruntime.RepositoryBindingDraft
 	if req.Draft != nil {
 		draft = &agentruntime.RepositoryBindingDraft{RepositoryID: req.Draft.RepositoryID, Bindings: req.Draft.SecretBindings}
 	}
-	conflicts, err := h.checker.TaskEnvironmentConflicts(ctx, agentruntime.TaskEnvironmentConflictRequest{
-		TaskID:            task.ID,
-		WorkspaceID:       task.WorkspaceID,
-		ExecutorProfileID: session.ExecutorProfileID,
-		AgentProfileID:    session.AgentProfileID,
-		Draft:             draft,
-	})
+	envReq.Draft = draft
+	conflicts, err := h.checker.TaskEnvironmentConflicts(ctx, envReq)
 	if err != nil {
 		h.logger.Warn("task environment conflict check failed", zap.String("session_id", req.SessionID), zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment conflicts could not be checked", nil)
@@ -131,6 +124,65 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentConflicts(ctx context.Context
 			origins = append(origins, conflictOrigin(origin))
 		}
 		response.Conflicts = append(response.Conflicts, taskEnvironmentConflict{Key: conflict.Key, Origins: origins})
+	}
+	return ws.NewResponse(msg.ID, msg.Action, response)
+}
+
+// sessionEnvironmentRequest reads the session and task through the
+// caller-scoped reader and returns the launch inputs of that session.
+func (h *TaskEnvironmentHandlers) sessionEnvironmentRequest(ctx context.Context, msg *ws.Message, sessionID string) (agentruntime.TaskEnvironmentConflictRequest, *ws.Message) {
+	session, err := h.reader.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		errMsg, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Session not found", nil)
+		return agentruntime.TaskEnvironmentConflictRequest{}, errMsg
+	}
+	task, err := h.reader.GetTask(ctx, session.TaskID)
+	if err != nil || task == nil {
+		errMsg, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Task not found", nil)
+		return agentruntime.TaskEnvironmentConflictRequest{}, errMsg
+	}
+	return agentruntime.TaskEnvironmentConflictRequest{
+		TaskID:            task.ID,
+		WorkspaceID:       task.WorkspaceID,
+		ExecutorProfileID: session.ExecutorProfileID,
+		AgentProfileID:    session.AgentProfileID,
+	}, nil
+}
+
+type taskEnvironmentPendingKey struct {
+	Key    string `json:"key"`
+	Change string `json:"change"`
+}
+
+type taskEnvironmentPendingResponse struct {
+	Recorded bool                        `json:"recorded"`
+	Keys     []taskEnvironmentPendingKey `json:"keys"`
+}
+
+// wsTaskEnvironmentPending reports keys whose definitions changed since the
+// session's latest launch. Only key names and change kinds are returned.
+func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	var req struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := msg.ParsePayload(&req); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload", nil)
+	}
+	if req.SessionID == "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
+	}
+	envReq, errMsg := h.sessionEnvironmentRequest(ctx, msg, req.SessionID)
+	if errMsg != nil {
+		return errMsg, nil
+	}
+	changes, recorded, err := h.checker.TaskEnvironmentPending(ctx, req.SessionID, envReq)
+	if err != nil {
+		h.logger.Warn("task environment pending check failed", zap.String("session_id", req.SessionID), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
+	}
+	response := taskEnvironmentPendingResponse{Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes))}
+	for _, change := range changes {
+		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change})
 	}
 	return ws.NewResponse(msg.ID, msg.Action, response)
 }

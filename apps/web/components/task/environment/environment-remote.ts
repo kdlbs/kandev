@@ -1,6 +1,11 @@
 import type { WebSocketClient } from "@/lib/ws/client";
-import { listEnvFiles, requestTaskEnvironmentConflicts } from "@/lib/ws/task-environment";
+import {
+  listEnvFiles,
+  requestTaskEnvironmentConflicts,
+  requestTaskEnvironmentPending,
+} from "@/lib/ws/task-environment";
 import type { EnvFile, TaskEnvironmentConflict } from "@/lib/types/task-environment";
+import { UNAVAILABLE_PENDING, type PendingState } from "./environment-pending";
 
 export type EnvFilesState = {
   status: "loading" | "ready" | "unavailable";
@@ -33,4 +38,16 @@ export async function loadRemoteEnvironment(
     conflicts: conflicts.status === "fulfilled" ? conflicts.value : [],
     conflictsUnavailable: conflicts.status === "rejected",
   };
+}
+
+/** The reset-needed check; a failure leaves rows unmarked and uses the fallback notice. */
+export async function loadEnvironmentPending(
+  client: WebSocketClient,
+  sessionId: string,
+): Promise<PendingState> {
+  try {
+    return { status: "ready", ...(await requestTaskEnvironmentPending(client, sessionId)) };
+  } catch {
+    return UNAVAILABLE_PENDING;
+  }
 }

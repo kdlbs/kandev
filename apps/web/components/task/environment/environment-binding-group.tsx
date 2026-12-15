@@ -1,11 +1,25 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { Badge } from "@kandev/ui/badge";
-import { EnvironmentGroup, EnvironmentGroupNote } from "./environment-group";
+import { IconBuilding, IconGitBranch, IconKey, IconWorld } from "@tabler/icons-react";
+import { EnvironmentGroup, EnvironmentGroupNote, ReadOnlyHint } from "./environment-group";
+import { EnvironmentHint } from "./environment-hint";
 import { AddRowButton, EditRowButton } from "./environment-row-actions";
-import { ConflictBadge, EnvironmentRow, MaskedValue } from "./environment-row";
+import { ConflictHint, EnvironmentRow, MissingReference, SecretReference } from "./environment-row";
+import { filterGroupRows } from "./environment-filter";
 import type { BindingRow, RepositoryBindingGroup } from "./environment-sources-model";
+import { useEnvironmentView } from "./environment-view-context";
+
+export function useBindingImpactText(
+  repositoryName: string,
+  activeSessions: number | undefined,
+): string {
+  const { t } = useTranslation();
+  if (activeSessions === undefined) {
+    return t("task:envPanelImpactBindingNoCount", { repository: repositoryName });
+  }
+  return t("task:envPanelImpactBinding", { repository: repositoryName, count: activeSessions });
+}
 
 export function BindingImpact({
   repositoryName,
@@ -14,22 +28,33 @@ export function BindingImpact({
   repositoryName: string;
   activeSessions: number | undefined;
 }) {
-  const { t } = useTranslation();
-  if (activeSessions === undefined) {
-    return <>{t("task:envPanelImpactBindingNoCount", { repository: repositoryName })}</>;
-  }
-  return (
-    <>{t("task:envPanelImpactBinding", { repository: repositoryName, count: activeSessions })}</>
-  );
+  return <>{useBindingImpactText(repositoryName, activeSessions)}</>;
 }
 
-function BindingScopeBadge({ row }: { row: BindingRow }) {
+function scopeOf(row: BindingRow): { label: string; Icon: typeof IconKey } {
+  if (row.ownerKind === "org") return { label: "task:envPanelBoundOrg", Icon: IconBuilding };
+  if (row.scope === "workspace") return { label: "task:envPanelBoundWorkspace", Icon: IconKey };
+  return { label: "task:envPanelBoundGlobal", Icon: IconWorld };
+}
+
+function BindingTarget({ row }: { row: BindingRow }) {
   const { t } = useTranslation();
-  if (row.missing) return <Badge variant="destructive">{t("task:envPanelMissingSecret")}</Badge>;
-  let label = "task:envPanelScopeGlobal";
-  if (row.ownerKind === "org") label = "settings:orgSecretOwner";
-  else if (row.scope === "workspace") label = "task:envPanelScopeWorkspace";
-  return <Badge variant="outline">{t(label)}</Badge>;
+  if (row.missing) return <MissingReference />;
+  const { label, Icon } = scopeOf(row);
+  const name = row.secretName ?? "";
+  return (
+    <SecretReference
+      name={name}
+      icon={
+        <EnvironmentHint
+          label={t(label, { name })}
+          className="-mx-0.5 text-muted-foreground pointer-coarse:-mx-3.5"
+        >
+          <Icon aria-hidden />
+        </EnvironmentHint>
+      }
+    />
+  );
 }
 
 export type BindingEditActions = {
@@ -37,45 +62,6 @@ export type BindingEditActions = {
   onAdd: (group: RepositoryBindingGroup) => void;
   onEdit: (group: RepositoryBindingGroup, row: BindingRow) => void;
 };
-
-function BindingRowView({
-  row,
-  repositoryId,
-  onEdit,
-}: {
-  row: BindingRow;
-  repositoryId: string;
-  onEdit?: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <EnvironmentRow
-      name={row.key}
-      testId={`env-binding-${repositoryId}-${row.key}`}
-      detail={
-        row.missing
-          ? t("task:envPanelMissingSecretDetail")
-          : t("task:envPanelBoundTo", { name: row.secretName ?? "" })
-      }
-      badges={
-        <>
-          <BindingScopeBadge row={row} />
-          {row.conflict && <ConflictBadge origins={row.conflict} />}
-        </>
-      }
-      value={row.missing ? undefined : <MaskedValue />}
-      actions={
-        onEdit && (
-          <EditRowButton
-            name={row.key}
-            onClick={onEdit}
-            testId={`env-binding-edit-${repositoryId}-${row.key}`}
-          />
-        )
-      }
-    />
-  );
-}
 
 function RepositoryBindings({
   group,
@@ -87,43 +73,74 @@ function RepositoryBindings({
   actions: BindingEditActions;
 }) {
   const { t } = useTranslation();
+  const { filter, pendingKeys } = useEnvironmentView();
+  const impact = useBindingImpactText(group.repositoryName, activeSessions);
   const editable = actions.canEdit && !group.unavailable;
+  const pending = (row: BindingRow) => pendingKeys.has(row.key);
+  const visible = filterGroupRows(
+    group.rows,
+    (row) => ({
+      pending: pending(row),
+      conflict: Boolean(row.conflict),
+      missing: row.missing,
+    }),
+    filter,
+  );
+  if (visible.hidden) return null;
   return (
-    <div className="space-y-1.5" data-testid={`env-binding-repository-${group.repositoryId}`}>
-      <div className="text-xs font-medium">{group.repositoryName}</div>
-      <p className="text-xs text-muted-foreground">
-        <BindingImpact repositoryName={group.repositoryName} activeSessions={activeSessions} />
-      </p>
+    <EnvironmentGroup
+      id={`repository-${group.repositoryId}`}
+      title={group.repositoryName}
+      icon={<IconGitBranch aria-hidden />}
+      rank={1}
+      count={{ matched: visible.rows.length, total: visible.total }}
+      pendingCount={group.rows.filter(pending).length}
+      info={impact}
+      states={
+        !editable &&
+        !group.unavailable && <ReadOnlyHint description={t("task:envPanelBindingsReadOnly")} />
+      }
+      actions={
+        editable && (
+          <AddRowButton
+            label={t("task:envPanelAddBindingTo", { repository: group.repositoryName })}
+            onClick={() => actions.onAdd(group)}
+            testId={`env-binding-add-${group.repositoryId}`}
+          />
+        )
+      }
+    >
       {group.unavailable && (
         <EnvironmentGroupNote>{t("task:envPanelRepositoryUnavailable")}</EnvironmentGroupNote>
       )}
       {!group.unavailable && group.rows.length === 0 && (
         <EnvironmentGroupNote>{t("task:envPanelNoBindings")}</EnvironmentGroupNote>
       )}
-      {group.rows.map((row) => (
-        <BindingRowView
+      {visible.rows.map((row) => (
+        <EnvironmentRow
           key={row.key}
-          row={row}
-          repositoryId={group.repositoryId}
-          onEdit={editable ? () => actions.onEdit(group, row) : undefined}
+          name={row.key}
+          testId={`env-binding-${group.repositoryId}-${row.key}`}
+          pending={pending(row)}
+          value={<BindingTarget row={row} />}
+          states={row.conflict && <ConflictHint origins={row.conflict} />}
+          actions={
+            editable && (
+              <EditRowButton
+                name={row.key}
+                onClick={() => actions.onEdit(group, row)}
+                testId={`env-binding-edit-${group.repositoryId}-${row.key}`}
+              />
+            )
+          }
         />
       ))}
-      {editable ? (
-        <AddRowButton
-          label={t("task:envPanelAddBinding")}
-          onClick={() => actions.onAdd(group)}
-          testId={`env-binding-add-${group.repositoryId}`}
-        />
-      ) : (
-        !group.unavailable && (
-          <EnvironmentGroupNote>{t("task:envPanelBindingsReadOnly")}</EnvironmentGroupNote>
-        )
-      )}
-    </div>
+    </EnvironmentGroup>
   );
 }
 
-export function RepositoryBindingsGroup({
+/** One rank-1 group per attached repository. */
+export function RepositoryBindingGroups({
   groups,
   activeSessionCounts,
   actions,
@@ -133,15 +150,14 @@ export function RepositoryBindingsGroup({
   actions: BindingEditActions;
 }) {
   const { t } = useTranslation();
+  const { filter } = useEnvironmentView();
+  if (groups.length === 0) {
+    return filter ? null : (
+      <EnvironmentGroupNote sectionItem>{t("task:envPanelNoRepositories")}</EnvironmentGroupNote>
+    );
+  }
   return (
-    <EnvironmentGroup
-      id="repository-bindings"
-      title={t("task:envPanelGroupRepositoryBindings")}
-      scope={t("task:envPanelScopeRepository")}
-    >
-      {groups.length === 0 && (
-        <EnvironmentGroupNote>{t("task:envPanelNoRepositories")}</EnvironmentGroupNote>
-      )}
+    <>
       {groups.map((group) => (
         <RepositoryBindings
           key={group.repositoryId}
@@ -150,6 +166,6 @@ export function RepositoryBindingsGroup({
           actions={actions}
         />
       ))}
-    </EnvironmentGroup>
+    </>
   );
 }

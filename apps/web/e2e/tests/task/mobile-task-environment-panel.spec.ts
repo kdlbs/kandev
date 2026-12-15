@@ -31,7 +31,7 @@ test.describe("Task Environment panel on a phone", () => {
       await testPage.getByTestId("mobile-environment-open").tap();
       const panel = testPage.getByTestId("environment-panel");
       await expect(panel).toBeVisible();
-      await expect(panel.getByTestId("env-group-env-files")).toContainText(".env");
+      await expect(panel.getByTestId("env-section-files")).toContainText(".env");
       await expectNoHorizontalOverflow(testPage);
 
       await panel.getByTestId(`env-binding-add-${seedData.repositoryId}`).tap();
@@ -45,10 +45,20 @@ test.describe("Task Environment panel on a phone", () => {
       await save.tap();
 
       await expect(sheet).toHaveCount(0);
+      const row = panel.getByTestId(`env-binding-${seedData.repositoryId}-E2E_PHONE_TOKEN`);
+      await expect(row).toHaveAttribute("data-pending", "");
+      await expect(testPage.getByTestId("env-apply-notice-key")).toHaveText(["E2E_PHONE_TOKEN"]);
+
+      // Row actions stay visible without hover, and a state icon explains itself in a drawer.
       await expect(
-        panel.getByTestId(`env-binding-${seedData.repositoryId}-E2E_PHONE_TOKEN`),
+        panel.getByTestId(`env-binding-edit-${seedData.repositoryId}-E2E_PHONE_TOKEN`),
       ).toBeVisible();
-      await expect(testPage.getByTestId("env-apply-notice")).toBeVisible();
+      await row.getByTestId("env-row-pending").tap();
+      const drawer = testPage.getByTestId("env-hint-drawer");
+      await expect(drawer).toContainText("Reset environment to apply it");
+      await drawer.getByRole("button", { name: "Close" }).tap();
+      await expect(drawer).toHaveCount(0);
+      await expectNoHorizontalOverflow(testPage);
       expect(await repositoryBindingKeys(apiClient, seedData.repositoryId)).toContain(
         "E2E_PHONE_TOKEN",
       );

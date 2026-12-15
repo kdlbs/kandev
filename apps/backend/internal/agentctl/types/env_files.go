@@ -15,17 +15,30 @@ const (
 	EnvFileKindExternal = "external"
 )
 
+// Git ignore states of an env file. Only an untracked worktree file is
+// checked; a symlink commit stores only its path, so a linked file's contents
+// cannot be committed through the worktree.
+const (
+	EnvFileIgnored             = "ignored"
+	EnvFileNotIgnored          = "not_ignored"
+	EnvFileIgnoreNotApplicable = "not_applicable"
+	EnvFileIgnoreUnknown       = "unknown"
+)
+
 // EnvFile is one discovered dotenv file. Path is repository-relative and uses
 // forward slashes.
 type EnvFile struct {
-	RepositoryName string          `json:"repository_name,omitempty"`
-	Path           string          `json:"path"`
-	Kind           string          `json:"kind"`
-	LinkTarget     string          `json:"link_target,omitempty"`
-	Tracked        bool            `json:"tracked"`
-	TooLarge       bool            `json:"too_large,omitempty"`
-	SHA256         string          `json:"sha256,omitempty"`
-	Entries        []envfile.Entry `json:"entries"`
+	RepositoryName string `json:"repository_name,omitempty"`
+	Path           string `json:"path"`
+	Kind           string `json:"kind"`
+	LinkTarget     string `json:"link_target,omitempty"`
+	Tracked        bool   `json:"tracked"`
+	// IgnoreStatus is one of the EnvFileIgnore* values. An older agentctl
+	// omits it, which clients read as EnvFileIgnoreUnknown.
+	IgnoreStatus string          `json:"ignore_status,omitempty"`
+	TooLarge     bool            `json:"too_large,omitempty"`
+	SHA256       string          `json:"sha256,omitempty"`
+	Entries      []envfile.Entry `json:"entries"`
 }
 
 // EnvFileListing is the discovery result for a task workspace.

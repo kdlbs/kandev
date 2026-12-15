@@ -8,6 +8,7 @@ import {
   type EnvFileListing,
   type RepositoryBindingDraft,
   type TaskEnvironmentConflict,
+  type TaskEnvironmentPending,
 } from "@/lib/types/task-environment";
 
 /** Environment keys the session's next launch or reset would reject. */
@@ -21,6 +22,18 @@ export async function requestTaskEnvironmentConflicts(
     { session_id: sessionId, ...(draft ? { draft } : {}) },
   );
   return response.conflicts ?? [];
+}
+
+/** Keys whose definition changed since the session launched. */
+export async function requestTaskEnvironmentPending(
+  client: WebSocketClient,
+  sessionId: string,
+): Promise<TaskEnvironmentPending> {
+  const response = await client.request<Partial<TaskEnvironmentPending> | null>(
+    "task.environment.pending",
+    { session_id: sessionId },
+  );
+  return { recorded: Boolean(response?.recorded), keys: response?.keys ?? [] };
 }
 
 /** Env files discovered in every repository of the session workspace. */

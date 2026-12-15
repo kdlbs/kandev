@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
@@ -100,4 +100,90 @@ export async function expectFileContent(filePath: string, matcher: (content: str
   await expect
     .poll(() => matcher(fs.readFileSync(filePath, "utf8")), { timeout: 15_000 })
     .toBe(true);
+}
+
+const SECTION_ORDER = ["env-section-launch", "env-section-files", "env-section-stores"];
+
+async function testIds(scope: Locator, selector: string): Promise<(string | null)[]> {
+  return scope
+    .locator(selector)
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
+}
+
+/** Sections, and the groups inside them, render strongest source first. */
+export async function expectSourceOrder(panel: Locator, repositoryId: string) {
+  expect(
+    await testIds(panel, '[data-testid^="env-section-"]:not([data-testid*="-info-"])'),
+  ).toEqual(SECTION_ORDER);
+  expect(
+    await testIds(
+      panel.getByTestId("env-section-launch"),
+      '[data-testid^="env-group-"]:not([data-testid*="-info-"]):not([data-testid="env-group-pending"])',
+    ),
+  ).toEqual([
+    `env-group-repository-${repositoryId}`,
+    "env-group-executor-profile",
+    "env-group-agent-profile",
+  ]);
+  expect(
+    await testIds(
+      panel.getByTestId("env-section-stores"),
+      '[data-testid^="env-group-"]:not([data-testid*="-info-"]):not([data-testid="env-group-pending"])',
+    ),
+  ).toEqual(["env-group-workspace-secrets", "env-group-global-secrets"]);
+}
+
+/** The binding row and the Workspace secret it references carry the reset-needed mark. */
+export async function expectResetNeeded(
+  page: Page,
+  panel: Locator,
+  repositoryId: string,
+  secretId: string,
+) {
+  const row = panel.getByTestId(`env-binding-${repositoryId}-E2E_PANEL_TOKEN`);
+  await expect(row).toHaveAttribute("data-pending", "");
+  await expect(row.getByTestId("env-row-pending")).toHaveAccessibleName("Not in this session");
+  await expect(panel.getByTestId(`env-workspace-secret-${secretId}`)).toHaveAttribute(
+    "data-pending",
+    "",
+  );
+  const notice = page.getByTestId("env-apply-notice");
+  await expect(notice.getByTestId("env-apply-notice-key")).toHaveText(["E2E_PANEL_TOKEN"]);
+  await expect(notice).toContainText("Uncommitted and unpushed changes are lost");
+  await expect(panel.getByTestId("env-chip-pending")).toHaveText("1");
+}
+
+/** The reset-needed chip filters to marked rows and hides sections without one. */
+export async function expectPendingFilter(panel: Locator, repositoryId: string) {
+  const chip = panel.getByTestId("env-chip-pending");
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByTestId("env-filter-status")).toContainText("not in this session");
+  await expect(panel.getByTestId("env-section-files")).toBeHidden();
+  await expect(panel.getByTestId("env-group-agent-profile")).toHaveCount(0);
+  await expect(
+    panel.getByTestId(`env-group-repository-${repositoryId}`).locator("[data-env-count]"),
+  ).toHaveText(/^1 of \d+$/);
+  await panel.getByTestId("env-filter-show-all").click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect(panel.getByTestId("env-section-files")).toBeVisible();
+}
+
+/** The seed repository does not ignore `.env`, so its header warns that Git could commit it. */
+export async function expectGitWarning(page: Page, panel: Locator) {
+  const warning = panel.getByTestId("env-section-files").getByTestId("env-file-git-warning");
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toHaveAccessibleName("Not ignored by Git");
+  await warning.hover();
+  await expect(
+    page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])'),
+  ).toContainText("anything saved in it could be committed");
+  await page.mouse.move(0, 0);
+}
+
+/** Confirms Reset environment from the apply notice. */
+export async function resetFromNotice(page: Page) {
+  await page.getByTestId("env-apply-reset").click();
+  await page.getByText("I understand any uncommitted changes will be lost.").click();
+  await page.getByTestId("reset-env-confirm").click();
 }

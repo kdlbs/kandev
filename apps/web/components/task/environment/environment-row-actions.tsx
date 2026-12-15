@@ -1,10 +1,41 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPencil, IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 
-/** Touch-sized icon action that opens a row editor. */
+/** Icon action in a row or group header, with a localized accessible name. */
+export function IconAction({
+  label,
+  onClick,
+  testId,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  testId?: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className="size-6 text-muted-foreground hover:text-foreground pointer-coarse:size-11 [&_svg]:size-3.5"
+      data-testid={testId}
+    >
+      {children}
+    </Button>
+  );
+}
+
 export function EditRowButton({
   name,
   onClick,
@@ -16,16 +47,9 @@ export function EditRowButton({
 }) {
   const { t } = useTranslation();
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      onClick={onClick}
-      aria-label={t("task:envPanelEditNamed", { name })}
-      data-testid={testId}
-    >
+    <IconAction label={t("task:envPanelEditNamed", { name })} onClick={onClick} testId={testId}>
       <IconPencil aria-hidden />
-    </Button>
+    </IconAction>
   );
 }
 
@@ -39,16 +63,8 @@ export function AddRowButton({
   testId?: string;
 }) {
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={onClick}
-      className="pointer-coarse:min-h-11"
-      data-testid={testId}
-    >
+    <IconAction label={label} onClick={onClick} testId={testId}>
       <IconPlus aria-hidden />
-      {label}
-    </Button>
+    </IconAction>
   );
 }

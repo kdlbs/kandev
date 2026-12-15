@@ -33,6 +33,16 @@ deletion references, and environment resolution.
 - **Source group:** One origin of environment values: Workspace secrets,
   Repository bindings, Env files, Global secrets, Executor profile, or Agent
   profile.
+- **Section:** One of three panel sections that order source groups by
+  precedence: **Launch environment**, **Workspace files**, and **Secret
+  stores**.
+- **Launch record:** A per-session fingerprint of the user-manageable
+  environment that the session's latest successful launch received. It holds
+  key names and one-way digests, never values.
+- **Reset-needed key:** A key whose current user-manageable definition differs
+  from the session's launch record, so the running session does not have it
+  until the environment is reset.
+- **Git status:** Whether Git tracks an env file, ignores it, or neither.
 - **Editable source:** Workspace secrets, repository bindings, and env files.
 - **Context source:** Global secrets, executor profile environment, and agent
   profile environment. The manager shows them read-only.
@@ -69,11 +79,16 @@ value comes from without opening Settings or the file tree.
   active session, Kandev shall offer an **Environment** panel from the desktop
   add-panel menu and from the phone **Panels** navigation. The panel shall stay
   in the task page and shall not navigate to Settings.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-001.2:** The panel shall show these source
-  groups in this order: Repository bindings (one subgroup per attached
-  repository), Workspace secrets, Env files (one subgroup per file), Executor
-  profile, Agent profile, and Global secrets. Each group shall show a text
-  scope label, and each row shall show its key or secret name.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.2:** The panel shall show three
+  sections in this order, each listing its groups strongest first:
+  1. **Launch environment:** Repository bindings (one group per attached
+     repository) and Executor profile, which have equal precedence, then Agent
+     profile. Each group shall show its precedence rank.
+  2. **Workspace files:** Env files (one group per file).
+  3. **Secret stores:** Workspace secrets, then Global secrets.
+
+  Each group header shall show a source icon, its name, and its row count.
+  Each row shall show its key or secret name.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-001.3:** Secret values, env file values, and
   profile literal values shall be masked by default. A user shall reveal a
   secret value only through the existing secret reveal authorization. Profile
@@ -89,9 +104,16 @@ value comes from without opening Settings or the file tree.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-001.6:** Context sources shall be
   read-only and shall link to their Settings page. A source the user is not
   authorized to read shall show a not-visible state instead of an error.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-001.7:** The panel shall state that Kandev
-  does not load env files into the process environment, and that tools in the
-  workspace read env files themselves.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.7:** The Workspace files section shall
+  explain, through its info control, that Kandev does not load env files into
+  the process environment and that tools in the workspace read env files
+  themselves. The Secret stores section shall explain, through its info
+  control, that a stored secret reaches the process only through a binding or
+  a profile reference.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-001.8:** The Launch environment section's
+  info control shall state that a higher-ranked source overrides a
+  lower-ranked one, and that equal-ranked sources that define one key with
+  different values conflict.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-002: Change impact disclosure
 
@@ -102,8 +124,9 @@ so that a fix for my task does not break other tasks or colleagues.
 
 #### Acceptance criteria
 
-- **AC-WORKSPACES-TASK-ENV-MANAGER-002.1:** Each editable group shall show a
-  persistent impact statement:
+- **AC-WORKSPACES-TASK-ENV-MANAGER-002.1:** Each editable group shall offer
+  its impact statement from an info control in the group header, and each
+  editor shall show it as text:
   - Workspace secret: stored for this workspace; it reaches a task only through
     a repository binding; shared profiles cannot use it.
   - Repository binding: applies to every task that attaches this repository
@@ -154,26 +177,50 @@ so that a fix for my task does not break other tasks or colleagues.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-004: Applying changes to the running session
 
-**Intent:** State when a change reaches the running agent and offer the way to
-apply it now.
+**Intent:** Show which variables the running session does not have yet, and
+offer the way to apply them.
+
+**User story:** As a developer, I want each variable that changed since my
+session started to stand out, so that I know a reset is needed and what it
+will apply.
 
 #### Acceptance criteria
 
-- **AC-WORKSPACES-TASK-ENV-MANAGER-004.1:** After a saved secret or binding
-  change that can affect this task's next environment, the panel shall show a
-  notice that the running session keeps its environment snapshot until the
-  environment is reset.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.1:** While any key is reset-needed, the
+  panel shall show a notice that the running session keeps its environment
+  snapshot until the environment is reset. The notice shall show the count
+  and the key names. When the session has no launch record, such as a session
+  launched before launch records existed, the panel shall show the notice
+  without a key list after a saved secret or binding change in the panel.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.2:** The notice shall offer **Reset
   environment**, which opens the existing reset confirmation. The notice shall
   state that reset tears down the task's container, sandbox, or worktree, that
   uncommitted and unpushed changes are lost, and that worktree env file edits
   are lost.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-004.3:** The notice shall clear after the
-  environment is reset or the session ends. Dismissing it shall hide it until
-  the next saved change.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.3:** The notice and row marks shall
+  clear when a later launch records the current definitions, such as after a
+  reset, or when the user reverts the change. Dismissing the notice shall hide
+  it until the set of reset-needed keys changes; row marks remain.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-004.4:** After an env file change, the panel
   shall state that running processes that already read the file keep their old
-  values until they restart. It shall not offer reset for an env file change.
+  values until they restart. It shall not mark the entry and shall not offer
+  reset for an env file change.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.5:** At each successful launch, Kandev
+  shall store a launch record for the session that covers every key defined by
+  a repository binding, the executor profile, or the agent profile. The record
+  shall not contain secret values, literal values, or secret IDs.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.6:** The panel shall mark each row whose
+  key is reset-needed with a shaded background and a reset-needed icon, and
+  each group header shall show its reset-needed count. Only the notice is
+  outlined. A key is reset-needed when it was
+  added, removed, or changed since the launch record. Changes include a
+  binding target, a profile literal, the value of a Workspace or Global secret
+  behind a binding or profile reference, and the winning source. They count
+  whether made in the panel, in Settings, or by another user. A secret rename
+  alone shall not mark a key. The reset-needed icon shall not resemble the
+  reset action; **Reset environment** appears only in the notice.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-004.7:** A removed key has no row in its
+  source group. The notice shall list it with the other reset-needed keys.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-005: Detect, edit, and promote env files
 
@@ -188,8 +235,9 @@ plain-text value into a secret.
   shall stop at documented depth, count, and size limits. The panel shall state
   when a limit truncated the list.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-005.2:** Each env file shall show its
-  repository-relative path and one kind label: worktree, shared, or external.
-  It shall also show a tracked label when Git tracks the file.
+  repository-relative path and one kind icon: worktree, linked (shared), or
+  broken link (external). The icon's tooltip shall name the kind and, for a
+  linked file, its target.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-005.3:** For worktree and shared env files,
   the panel shall add a key, change a value, and remove a key. A save shall
   change only the edited lines and preserve comments, order, blank lines, and
@@ -211,6 +259,13 @@ plain-text value into a secret.
   binding save fails, the panel shall delete the secret it just created. When
   only the file update fails, the panel shall report that the secret and the
   binding exist and that the file still contains the key.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-005.8:** A worktree env file that Git
+  neither tracks nor ignores shall show a warning icon whose tooltip states
+  that Git does not ignore the file and that anything saved in it could be
+  committed. A tracked worktree env file shall show a warning icon whose
+  tooltip states that saved changes appear in Changes and can be committed.
+  The file editor shall show the same warning as text. Linked and broken-link
+  files, and files whose Git status is unknown, shall show no Git warning.
 
 ### REQ-WORKSPACES-TASK-ENV-MANAGER-006: Phone and accessibility
 
@@ -220,9 +275,47 @@ plain-text value into a secret.
   the same capabilities as desktop. Groups stack in one column, row actions use
   touch-sized controls, editing opens a sheet with save and cancel reachable
   without horizontal scrolling, and the panel is the single scroll owner.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-006.2:** Scope, kind, conflict, and missing
-  states shall be conveyed in text as well as color. Icon-only actions shall
-  have localized accessible labels.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-006.2:** Kind, Git, conflict, missing,
+  read-only, and reset-needed states shall each use a distinct icon shape, not
+  color alone, and shall have a localized accessible name. Icon-only actions
+  shall have localized accessible labels.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-006.3:** On a coarse pointer, tapping a
+  state icon or info control shall open its explanation, because hover
+  tooltips are not available. Row actions shall stay visible without hover.
+
+### REQ-WORKSPACES-TASK-ENV-MANAGER-007: Compact presentation
+
+**Intent:** Keep the panel scannable: hierarchy from structure and icons,
+explanations on demand.
+
+**User story:** As a developer, I want to scan keys and their states at a
+glance, so that I find the variable I need without reading paragraphs.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-TASK-ENV-MANAGER-007.1:** Each row shall use one line on
+  desktop: key, masked value, state icons, and actions. Rows shall not be
+  framed as separate cards.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-007.2:** Explanatory copy, including impact
+  statements, kind and Git status details, and precedence, shall be available
+  from tooltips or info controls and shall not be shown as standing text in
+  the panel. Read-only groups shall show a lock icon and an icon link to their
+  Settings page.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-007.3:** Copy that blocks or risks an
+  action shall stay visible as text: the reset notice, conflict and launch
+  failure warnings, save errors, truncation, unavailable states, and the
+  confirmations of REQ-002.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-007.4:** The panel toolbar shall show one
+  count per state (reset-needed, conflict, missing reference, Git warning),
+  each with its state icon, and a refresh icon button. A state with a zero
+  count shall not show.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-007.5:** Selecting a toolbar count shall
+  filter the panel to the rows in that state, or to the env files with a Git
+  warning, and show which filter is active with a way to show all rows.
+  Selecting the active count again, or a different count, shall clear or
+  replace the filter. Groups and sections without a matching row shall be
+  hidden, and group counts shall show matches of the total. The notice stays
+  visible while a filter is active.
 
 ## Out of scope
 
@@ -235,3 +328,9 @@ plain-text value into a secret.
 - Loading env files into the process environment.
 - Variable interpolation, multiline value editing, or a full dotenv editor.
 - Forced secret deletion from the panel.
+- Marking env file edits as reset-needed; tools read env files themselves.
+- Marking changes to managed sources (managed runtime, managed credentials,
+  managed agent defaults), which the user cannot edit.
+- A launch record for a session launched before launch records existed.
+- Marking a change to the secret behind a workspace secret slot; only a change
+  to the slot reference itself marks the key.

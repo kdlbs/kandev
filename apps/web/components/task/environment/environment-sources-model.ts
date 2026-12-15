@@ -43,6 +43,7 @@ export type EnvFileGroup = {
 export type ProfileRow = {
   key: string;
   source: "literal" | "secret" | "workspace_slot";
+  secretId?: string;
   secretName?: string;
   conflict?: TaskEnvironmentConflictOrigin[];
 };
@@ -160,7 +161,12 @@ export function buildProfileRows(
     const base = conflict ? { key: envVar.key, conflict } : { key: envVar.key };
     if (envVar.secret_id) {
       const secretName = secretsById.get(envVar.secret_id)?.name;
-      return { ...base, source: "secret", ...(secretName ? { secretName } : {}) };
+      return {
+        ...base,
+        source: "secret",
+        secretId: envVar.secret_id,
+        ...(secretName ? { secretName } : {}),
+      };
     }
     if (envVar.workspace_secret_slot_id) return { ...base, source: "workspace_slot" };
     return { ...base, source: "literal" };

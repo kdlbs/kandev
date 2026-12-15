@@ -9,7 +9,11 @@ import {
 
 function makeStore() {
   return create<EnvironmentApplySlice>()(
-    immer((set) => ({ environmentApplyPending: {}, ...buildEnvironmentApplyActions(set) })),
+    immer((set) => ({
+      environmentApplyPending: {},
+      environmentApplyDismissed: {},
+      ...buildEnvironmentApplyActions(set),
+    })),
   );
 }
 
@@ -29,5 +33,11 @@ describe("environment apply notice state", () => {
     expect(isEnvironmentApplyPending(entry, "env-2", true)).toBe(false);
     expect(isEnvironmentApplyPending(entry, "env-1", false)).toBe(false);
     expect(isEnvironmentApplyPending(undefined, "env-1", true)).toBe(false);
+  });
+
+  it("remembers the dismissed reset-needed key list per session", () => {
+    const store = makeStore();
+    store.getState().dismissEnvironmentApplyKeys("s-1", "API_URL:changed");
+    expect(store.getState().environmentApplyDismissed).toEqual({ "s-1": "API_URL:changed" });
   });
 });

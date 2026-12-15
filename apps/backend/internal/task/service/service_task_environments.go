@@ -97,6 +97,11 @@ type taskEnvironmentResetClaimer interface {
 	ReleaseTaskEnvironmentReset(ctx context.Context, jobID string, state models.TaskResourceCleanupState, errStr string) error
 }
 
+// taskLaunchEnvironmentClearer removes the launch records of a task's sessions.
+type taskLaunchEnvironmentClearer interface {
+	DeleteTaskLaunchEnvironments(ctx context.Context, taskID string) error
+}
+
 // ErrSessionRunning is returned by ResetTaskEnvironment when at least one session
 // on the task is still actively running and the caller must stop it first.
 var ErrSessionRunning = errors.New("active session is running on this task; stop it before resetting the environment")
@@ -414,6 +419,7 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		return err
 	} else if retained {
 		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
+		s.clearTaskLaunchEnvironments(ctx, taskID)
 		return nil
 	}
 	if err := s.teardownEnvironmentResources(cleanupCtx, env); err != nil {
@@ -426,10 +432,25 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		return fmt.Errorf("delete task environment row: %w", err)
 	}
 	releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
+	s.clearTaskLaunchEnvironments(ctx, taskID)
 	s.logger.Info("task environment reset complete",
 		zap.String("task_id", taskID),
 		zap.String("env_id", env.ID))
 	return nil
+}
+
+// clearTaskLaunchEnvironments drops the launch records of a reset task: no
+// session runs in the old environment, and the next launch records the current
+// definitions.
+func (s *Service) clearTaskLaunchEnvironments(ctx context.Context, taskID string) {
+	clearer, ok := s.taskEnvironments.(taskLaunchEnvironmentClearer)
+	if !ok {
+		return
+	}
+	if err := clearer.DeleteTaskLaunchEnvironments(context.WithoutCancel(ctx), taskID); err != nil {
+		s.logger.Warn("failed to clear launch environment records after reset",
+			zap.String("task_id", taskID), zap.Error(err))
+	}
 }
 
 // teardownEnvironmentResources destroys runtime resources (container/sandbox/worktree)

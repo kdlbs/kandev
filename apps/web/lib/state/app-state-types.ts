@@ -289,6 +289,7 @@ export type AppState = KanbanSlice & {
   acknowledgedAgentErrors: (typeof defaultUIState)["acknowledgedAgentErrors"];
   dismissedAgentErrors: (typeof defaultUIState)["dismissedAgentErrors"];
   environmentApplyPending: (typeof defaultUIState)["environmentApplyPending"];
+  environmentApplyDismissed: (typeof defaultUIState)["environmentApplyDismissed"];
 
   // Actions from all slices
   hydrate: (state: HydrationState, options?: HydrationOptions) => void;
@@ -790,6 +791,7 @@ export type AppState = KanbanSlice & {
   dismissAgentError: UIA["dismissAgentError"];
   markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
   dismissEnvironmentApplyPending: UIA["dismissEnvironmentApplyPending"];
+  dismissEnvironmentApplyKeys: UIA["dismissEnvironmentApplyKeys"];
 } & TaskOverviewSlice &
   AppStateExtraActions &
   ConfigurationFeedbackState &

@@ -358,6 +358,7 @@ const (
 	ActionWorkspaceEnvFilesList      = "workspace.env_files.list"
 	ActionWorkspaceEnvFilesEdit      = "workspace.env_files.edit"
 	ActionTaskEnvironmentConflicts   = "task.environment.conflicts"
+	ActionTaskEnvironmentPending     = "task.environment.pending"
 	ActionWorkspaceFileContentGet    = "workspace.file.get"
 	ActionWorkspaceFileContentGetRef = "workspace.file.get_at_ref"
 	ActionWorkspaceFileContentUpdate = "workspace.file.update"

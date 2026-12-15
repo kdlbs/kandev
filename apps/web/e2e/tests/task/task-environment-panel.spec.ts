@@ -5,19 +5,15 @@ import {
   cleanupEnvironmentTask,
   envFileAction,
   expectFileContent,
+  expectGitWarning,
+  expectPendingFilter,
+  expectResetNeeded,
+  expectSourceOrder,
+  resetFromNotice,
   repositoryBindingKeys,
   seedEnvironmentTask,
   type EnvironmentFixture,
 } from "./task-environment-panel-helpers";
-
-const GROUP_ORDER = [
-  "env-group-repository-bindings",
-  "env-group-workspace-secrets",
-  "env-group-env-files",
-  "env-group-executor-profile",
-  "env-group-agent-profile",
-  "env-group-global-secrets",
-];
 
 test.describe("Task Environment panel", () => {
   test("binds a Workspace secret, edits .env, and promotes an entry", async ({
@@ -38,11 +34,8 @@ test.describe("Task Environment panel", () => {
       const panel = testPage.getByTestId("environment-panel");
       await expect(panel).toBeVisible();
 
-      // Every source group renders, in the required order.
-      const groupIds = await panel
-        .locator('[data-testid^="env-group-"]')
-        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
-      expect(groupIds).toEqual(GROUP_ORDER);
+      // Sections and groups render strongest source first.
+      await expectSourceOrder(panel, seedData.repositoryId);
       await expect(panel.getByTestId(`env-workspace-secret-${fixture.secretId}`)).toContainText(
         "••••••",
       );
@@ -56,10 +49,14 @@ test.describe("Task Environment panel", () => {
       await expect(
         panel.getByTestId(`env-binding-${seedData.repositoryId}-E2E_PANEL_TOKEN`),
       ).toBeVisible();
-      await expect(testPage.getByTestId("env-apply-notice")).toBeVisible();
       expect(await repositoryBindingKeys(apiClient, seedData.repositoryId)).toContain(
         "E2E_PANEL_TOKEN",
       );
+
+      // The new binding is not in the running session: shaded row, notice lists it.
+      await expectResetNeeded(testPage, panel, seedData.repositoryId, fixture.secretId);
+      await expectPendingFilter(panel, seedData.repositoryId);
+      await expectGitWarning(testPage, panel);
 
       // Edit a worktree .env value; other lines are preserved.
       await envFileAction(testPage, "edit", "API_URL").click();
@@ -79,11 +76,20 @@ test.describe("Task Environment panel", () => {
       await expectFileContent(fixture.envFilePath, (content) => !content.includes("PROMOTE_ME"));
       expect(await repositoryBindingKeys(apiClient, seedData.repositoryId)).toContain("PROMOTE_ME");
 
-      // Bindings persist across a reload.
+      // Bindings and reset-needed marks persist across a reload.
       await testPage.reload();
-      await expect(
-        testPage.getByTestId(`env-binding-${seedData.repositoryId}-PROMOTE_ME`),
-      ).toBeVisible();
+      const promoted = testPage.getByTestId(`env-binding-${seedData.repositoryId}-PROMOTE_ME`);
+      await expect(promoted).toHaveAttribute("data-pending", "");
+      await expect(testPage.getByTestId("env-apply-notice-key")).toHaveText([
+        "E2E_PANEL_TOKEN",
+        "PROMOTE_ME",
+      ]);
+
+      // Reset environment clears the notice and every mark.
+      await resetFromNotice(testPage);
+      await expect(testPage.getByTestId("env-apply-notice")).toHaveCount(0);
+      await expect(promoted).not.toHaveAttribute("data-pending");
+      await expect(testPage.getByTestId("env-chip-pending")).toHaveCount(0);
     } finally {
       await cleanupEnvironmentTask(apiClient, seedData, fixture, [promotedName]);
     }

@@ -125,7 +125,7 @@ describe("buildProfileRows", () => {
     );
     expect(rows).toEqual([
       { key: "DB_URL", source: "literal", conflict: conflicts[0].origins },
-      { key: "TOKEN", source: "secret", secretName: "db-dev" },
+      { key: "TOKEN", source: "secret", secretId: "s-global", secretName: "db-dev" },
       { key: "SLOT", source: "workspace_slot" },
     ]);
   });

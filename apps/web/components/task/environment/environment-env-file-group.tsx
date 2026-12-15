@@ -1,19 +1,41 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { Badge } from "@kandev/ui/badge";
-import { Button } from "@kandev/ui/button";
+import {
+  IconArrowBarUp,
+  IconBrandGit,
+  IconFileText,
+  IconLink,
+  IconLinkOff,
+} from "@tabler/icons-react";
 import type { EnvFile, EnvFileEntry, EnvFileKind } from "@/lib/types/task-environment";
 import type { EnvFilesState } from "./environment-remote";
 import { EnvironmentGroup, EnvironmentGroupNote } from "./environment-group";
-import { EnvironmentRow, MaskedValue } from "./environment-row";
-import { AddRowButton, EditRowButton } from "./environment-row-actions";
+import { EnvironmentHint } from "./environment-hint";
+import { EnvironmentRow, MaskedValue, MultilineHint } from "./environment-row";
+import { AddRowButton, EditRowButton, IconAction } from "./environment-row-actions";
+import { envFileGitWarning, filterGroupRows, type EnvFileGitWarning } from "./environment-filter";
 import { canPromoteValue, envFileImpact, type EnvFileGroup } from "./environment-sources-model";
+import { useEnvironmentView } from "./environment-view-context";
 
 const KIND_LABEL: Record<EnvFileKind, string> = {
   worktree: "task:envPanelFileKindWorktree",
   shared: "task:envPanelFileKindShared",
   external: "task:envPanelFileKindExternal",
+};
+
+const KIND_ICON: Record<EnvFileKind, typeof IconFileText> = {
+  worktree: IconFileText,
+  shared: IconLink,
+  external: IconLinkOff,
+};
+
+const GIT_COPY: Record<EnvFileGitWarning, { label: string; description: string }> = {
+  not_ignored: {
+    label: "task:envPanelGitNotIgnored",
+    description: "task:envPanelImpactNotIgnoredFile",
+  },
+  tracked: { label: "task:envPanelFileTracked", description: "task:envPanelImpactTrackedFile" },
 };
 
 /** The impact statements for editing a file, as one sentence run. */
@@ -26,12 +48,42 @@ export function useEnvFileImpact(file: EnvFile): string {
     statements.push(t("task:envPanelImpactSharedFile", { target: file.link_target ?? file.path }));
   }
   if (impact.kind === "external") statements.push(t("task:envPanelImpactExternalFile"));
-  if (impact.tracked) statements.push(t("task:envPanelImpactTrackedFile"));
+  const git = envFileGitWarning(file);
+  if (git) statements.push(t(GIT_COPY[git].description));
   return statements.join(" ");
 }
 
-function EnvFileImpactText({ file }: { file: EnvFile }) {
-  return <p className="text-xs text-muted-foreground">{useEnvFileImpact(file)}</p>;
+function KindHint({ file }: { file: EnvFile }) {
+  const { t } = useTranslation();
+  const Icon = KIND_ICON[file.kind];
+  return (
+    <EnvironmentHint
+      label={t(KIND_LABEL[file.kind])}
+      description={
+        file.kind === "shared"
+          ? t("task:envPanelLinkedTo", { target: file.link_target ?? file.path })
+          : undefined
+      }
+      className={file.kind === "external" ? "text-destructive" : "text-muted-foreground"}
+      testId="env-file-kind"
+    >
+      <Icon aria-hidden />
+    </EnvironmentHint>
+  );
+}
+
+function GitWarningHint({ warning }: { warning: EnvFileGitWarning }) {
+  const { t } = useTranslation();
+  return (
+    <EnvironmentHint
+      label={t(GIT_COPY[warning].label)}
+      description={t(GIT_COPY[warning].description)}
+      className="text-warning"
+      testId="env-file-git-warning"
+    >
+      <IconBrandGit aria-hidden />
+    </EnvironmentHint>
+  );
 }
 
 export type EnvFileEditActions = {
@@ -42,6 +94,13 @@ export type EnvFileEditActions = {
   onEdit: (group: EnvFileGroup, entry: EnvFileEntry) => void;
   onPromote: (group: EnvFileGroup, entry: EnvFileEntry) => void;
 };
+
+function EntryValue({ entry }: { entry: EnvFileEntry }) {
+  const { t } = useTranslation();
+  if (entry.reason === "multiline") return null;
+  if (entry.value === "") return <span className="font-sans">{t("task:envPanelEmptyValue")}</span>;
+  return <MaskedValue />;
+}
 
 function EnvFileEntryRow({
   entry,
@@ -58,35 +117,31 @@ function EnvFileEntryRow({
   const editable = actions.canEdit && entry.editable && group.file.kind !== "external";
   const promotable =
     editable && actions.canPromote && group.repositoryId !== null && canPromoteValue(entry.value);
-  const multiline = entry.reason === "multiline";
   return (
     <EnvironmentRow
       name={entry.key}
       testId={`env-file-entry-${fileId}-${entry.key}`}
-      detail={multiline ? t("task:envPanelMultiline") : undefined}
-      value={!multiline && entry.value === "" ? t("task:envPanelEmptyValue") : <MaskedValue />}
+      value={<EntryValue entry={entry} />}
+      states={entry.reason === "multiline" && <MultilineHint />}
       actions={
-        <>
-          {editable && (
+        editable && (
+          <>
             <EditRowButton
               name={entry.key}
               onClick={() => actions.onEdit(group, entry)}
               testId={`env-file-edit-${fileId}-${entry.key}`}
             />
-          )}
-          {promotable && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => actions.onPromote(group, entry)}
-              className="pointer-coarse:min-h-11"
-              data-testid={`env-file-promote-${fileId}-${entry.key}`}
-            >
-              {t("task:envPanelPromote")}
-            </Button>
-          )}
-        </>
+            {promotable && (
+              <IconAction
+                label={t("task:envPanelPromoteNamed", { key: entry.key })}
+                onClick={() => actions.onPromote(group, entry)}
+                testId={`env-file-promote-${fileId}-${entry.key}`}
+              >
+                <IconArrowBarUp aria-hidden />
+              </IconAction>
+            )}
+          </>
+        )
       }
     />
   );
@@ -98,47 +153,58 @@ export function fileTestId(group: EnvFileGroup): string {
 
 function EnvFileView({ group, actions }: { group: EnvFileGroup; actions: EnvFileEditActions }) {
   const { t } = useTranslation();
+  const { filter } = useEnvironmentView();
   const { file } = group;
   const id = fileTestId(group);
+  const impact = useEnvFileImpact(file);
+  const git = envFileGitWarning(file);
+  const visible = filterGroupRows(file.entries, () => ({}), filter, { git: git !== null });
+  if (visible.hidden) return null;
+  const canAdd = actions.canEdit && file.kind !== "external" && !file.too_large;
   return (
-    <div className="space-y-1.5" data-testid={`env-file-${id}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <code className="break-all font-mono text-xs font-medium">
-          {group.repositoryName ? `${group.repositoryName}/${file.path}` : file.path}
-        </code>
-        <Badge variant="outline">{t(KIND_LABEL[file.kind])}</Badge>
-        {file.tracked && <Badge variant="secondary">{t("task:envPanelFileTracked")}</Badge>}
+    <EnvironmentGroup
+      id={`file-${id}`}
+      title={group.repositoryName ? `${group.repositoryName}/${file.path}` : file.path}
+      mono
+      icon={<KindHint file={file} />}
+      count={{ matched: visible.rows.length, total: visible.total }}
+      states={git && <GitWarningHint warning={git} />}
+      info={impact}
+      actions={
+        canAdd && (
+          <AddRowButton
+            label={t("task:envPanelAddKeyTo", { file: file.path })}
+            onClick={() => actions.onAdd(group)}
+            testId={`env-file-add-${id}`}
+          />
+        )
+      }
+    >
+      <div data-testid={`env-file-${id}`}>
+        {file.too_large && (
+          <EnvironmentGroupNote>{t("task:envPanelFileTooLarge")}</EnvironmentGroupNote>
+        )}
+        {visible.rows.map((entry) => (
+          <EnvFileEntryRow
+            key={`${entry.key}:${entry.line}`}
+            entry={entry}
+            group={group}
+            fileId={id}
+            actions={actions}
+          />
+        ))}
+        {actions.savedFileId === id && (
+          <p className="px-3 py-1 pl-7 text-xs text-muted-foreground" role="status">
+            {t("task:envPanelEnvFileSaved")}
+          </p>
+        )}
       </div>
-      <EnvFileImpactText file={file} />
-      {file.too_large && (
-        <EnvironmentGroupNote>{t("task:envPanelFileTooLarge")}</EnvironmentGroupNote>
-      )}
-      {file.entries.map((entry) => (
-        <EnvFileEntryRow
-          key={`${entry.key}:${entry.line}`}
-          entry={entry}
-          group={group}
-          fileId={id}
-          actions={actions}
-        />
-      ))}
-      {actions.savedFileId === id && (
-        <p className="text-xs text-muted-foreground" role="status">
-          {t("task:envPanelEnvFileSaved")}
-        </p>
-      )}
-      {actions.canEdit && file.kind !== "external" && !file.too_large && (
-        <AddRowButton
-          label={t("task:envPanelAddKey")}
-          onClick={() => actions.onAdd(group)}
-          testId={`env-file-add-${id}`}
-        />
-      )}
-    </div>
+    </EnvironmentGroup>
   );
 }
 
-function EnvFilesBody({
+/** One group per env file; loading, empty, and truncation states stay as text. */
+export function EnvFileGroups({
   state,
   groups,
   actions,
@@ -148,45 +214,27 @@ function EnvFilesBody({
   actions: EnvFileEditActions;
 }) {
   const { t } = useTranslation();
-  if (state.status === "loading") {
-    return <EnvironmentGroupNote>{t("task:envPanelLoading")}</EnvironmentGroupNote>;
-  }
-  if (state.status === "unavailable") {
-    return <EnvironmentGroupNote>{t("task:envPanelEnvFilesUnavailable")}</EnvironmentGroupNote>;
+  const { filter } = useEnvironmentView();
+  const showNotes = filter === null;
+  if (state.status !== "ready") {
+    if (!showNotes) return null;
+    const note =
+      state.status === "loading" ? "task:envPanelLoading" : "task:envPanelEnvFilesUnavailable";
+    return <EnvironmentGroupNote sectionItem>{t(note)}</EnvironmentGroupNote>;
   }
   return (
     <>
-      {groups.length === 0 && !state.truncated && (
-        <EnvironmentGroupNote>{t("task:envPanelEnvFilesEmpty")}</EnvironmentGroupNote>
+      {showNotes && groups.length === 0 && !state.truncated && (
+        <EnvironmentGroupNote sectionItem>{t("task:envPanelEnvFilesEmpty")}</EnvironmentGroupNote>
       )}
       {groups.map((group) => (
         <EnvFileView key={fileTestId(group)} group={group} actions={actions} />
       ))}
-      {state.truncated && (
-        <EnvironmentGroupNote>{t("task:envPanelEnvFilesTruncated")}</EnvironmentGroupNote>
+      {showNotes && state.truncated && (
+        <EnvironmentGroupNote sectionItem>
+          {t("task:envPanelEnvFilesTruncated")}
+        </EnvironmentGroupNote>
       )}
     </>
-  );
-}
-
-export function EnvFilesGroup({
-  state,
-  groups,
-  actions,
-}: {
-  state: EnvFilesState;
-  groups: EnvFileGroup[];
-  actions: EnvFileEditActions;
-}) {
-  const { t } = useTranslation();
-  return (
-    <EnvironmentGroup
-      id="env-files"
-      title={t("task:envPanelGroupEnvFiles")}
-      scope={t("task:envPanelScopeFiles")}
-      impact={t("task:envPanelEnvFilesNote")}
-    >
-      <EnvFilesBody state={state} groups={groups} actions={actions} />
-    </EnvironmentGroup>
   );
 }

@@ -8,6 +8,7 @@ requirements:
   - REQ-WORKSPACES-TASK-ENV-MANAGER-004
   - REQ-WORKSPACES-TASK-ENV-MANAGER-005
   - REQ-WORKSPACES-TASK-ENV-MANAGER-006
+  - REQ-WORKSPACES-TASK-ENV-MANAGER-007
 ---
 
 # Task Environment Manager System Design
@@ -17,7 +18,9 @@ requirements:
 The environment manager is a task panel that composes existing secret,
 repository, and profile contracts with one new capability: discovering and
 editing env files in the task workspace. It adds one read-only backend check
-that reports environment conflicts with the same rules launch uses.
+that reports environment conflicts with the same rules launch uses, a
+per-session launch record of the user-manageable environment, and a
+read-only check that compares that record with the current definitions.
 
 This design uses and does not change:
 
@@ -35,9 +38,10 @@ This design uses and does not change:
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-001` | [Frontend panel](#frontend-panel), [Conflict check](#conflict-check) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-002` | [Impact model](#impact-model) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-003` | [Secret and binding edits](#secret-and-binding-edits) |
-| `REQ-WORKSPACES-TASK-ENV-MANAGER-004` | [Apply notice](#apply-notice) |
-| `REQ-WORKSPACES-TASK-ENV-MANAGER-005` | [Env file service](#env-file-service), [Promotion](#promotion) |
+| `REQ-WORKSPACES-TASK-ENV-MANAGER-004` | [Launch record](#launch-record), [Reset-needed check](#reset-needed-check), [Apply notice](#apply-notice) |
+| `REQ-WORKSPACES-TASK-ENV-MANAGER-005` | [Env file service](#env-file-service), [Git status](#git-status), [Promotion](#promotion) |
 | `REQ-WORKSPACES-TASK-ENV-MANAGER-006` | [Phone composition](#phone-composition) |
+| `REQ-WORKSPACES-TASK-ENV-MANAGER-007` | [Frontend panel](#frontend-panel) |
 
 ## Components and responsibilities
 
@@ -47,9 +51,14 @@ This design uses and does not change:
 | Env file service | `apps/backend/internal/agentctl/server/process/workspace_env_files.go` | Discover, classify, read, and edit env files under repository roots. |
 | agentctl routes | `apps/backend/internal/agentctl/server/api/` | `GET /api/v1/workspace/env-files`, `POST /api/v1/workspace/env-files/edit`. |
 | agentctl client | `apps/backend/internal/agent/runtime/agentctl/client_env_files.go` | Typed calls for the two routes. |
-| WS handlers | `apps/backend/internal/agent/handlers/workspace_env_file_handlers.go` | `workspace.env_files.list`, `workspace.env_files.edit`, `task.environment.conflicts`. |
+| WS handlers | `apps/backend/internal/agent/handlers/workspace_env_file_handlers.go`, `task_environment_handlers.go` | `workspace.env_files.list`, `workspace.env_files.edit`, `task.environment.conflicts`, `task.environment.pending`. |
 | Conflict check | `environment.Conflicts` plus `lifecycle.Manager.TaskEnvironmentConflicts` | Report every conflicting key for the task's executor profile and repository bindings. |
-| Panel | `apps/web/components/task/environment/` | Groups, rows, editors, impact text, apply notice, promotion dialog. |
+| Environment fingerprint | `apps/backend/internal/agent/runtime/environment/fingerprint.go` | Pure: select user-manageable definitions per key and digest each key's winning identities. |
+| Secret value revision | `secrets.Store.ValueRevisions` | Return a digest of each secret's stored nonce, without decryption. |
+| Launch record store | `apps/backend/internal/task/repository/sqlite/session_launch_environment.go` | Persist one launch record per session. |
+| Reset-needed check | `lifecycle.Manager.TaskEnvironmentPending` plus WS `task.environment.pending` | Compare the launch record with the current definitions. |
+| Panel | `apps/web/components/task/environment/` | Sections, groups, rows, state icons, editors, apply notice, promotion dialog. |
+| State hint | `apps/web/components/task/environment/environment-hint.tsx` | One icon with a tooltip on fine pointers and a tap-to-open drawer on coarse pointers. |
 | Source model | `apps/web/components/task/environment/environment-sources-model.ts` | Pure grouping, labels, masking, and impact selection. |
 | Panel registration | `apps/web/lib/state/layout-manager/`, `apps/web/lib/state/dockview-extra-panel-actions.ts`, mobile bottom nav | Desktop add-panel entry and phone Panels entry. |
 
@@ -76,6 +85,7 @@ tracker root; the workspace root for a single-repository task).
   - Anything else, including broken links: `kind: "external"`. The service
     returns no content for external files.
 - **Tracked:** one `git ls-files -z -- <paths>` per repository root.
+- **Git status:** see [Git status](#git-status).
 - **Scope:** only paths inside a repository worktree are listed or edited;
   other workspace source folders are not scanned. Remote executors receive
   file copies, so their matches are normally `worktree`.
@@ -96,6 +106,7 @@ channel already used by `workspace.file.get`):
       "kind": "shared",
       "link_target": "/home/me/src/api/.env",
       "tracked": false,
+      "ignore_status": "not_applicable",
       "too_large": false,
       "sha256": "…",
       "entries": [
@@ -146,6 +157,24 @@ response returns the new `sha256` and entries.
 
 Keys use the POSIX identifier rule of repository bindings.
 
+### Git status
+
+Discovery adds `ignore_status` to each file:
+
+- `ignored` or `not_ignored`: a `worktree` file that Git does not track. One
+  `git check-ignore -z --stdin --non-matching --verbose` call per repository
+  root classifies all such paths; a non-matching line means `not_ignored`.
+- `not_applicable`: a tracked file, or a `shared` or `external` file. A
+  symlink commit stores only its path, so a linked file's contents cannot be
+  committed through the worktree.
+- `unknown`: Git is unavailable or the call failed. The panel shows no Git
+  warning. A response from an older agentctl omits the field, which the web
+  client reads as `unknown`.
+
+The panel derives the warning from `kind`, `tracked`, and `ignore_status`:
+`tracked` shows the tracked warning; `not_ignored` shows the not-ignored
+warning (AC-005.8).
+
 ### Conflict check
 
 `environment.Conflicts(definitions []Definition) []*ConflictError` applies the
@@ -166,18 +195,92 @@ Origin kinds are `repository`, `executor_profile`, `agent_profile`, or `other`; 
 localizes them.
 No secret IDs or values cross this boundary.
 
+### Launch record
+
+`environment.Fingerprint(definitions, revisions, salt) LaunchFingerprint`
+is pure:
+
+1. Keep definitions whose origin is `executor profile`, `agent profile`, or
+   starts with `repository `. Managed origins are excluded: the user cannot
+   edit them, and they are recomputed at every launch.
+2. Group by key and apply the selection rules of `Resolve` (tier, provider
+   literal precedence) to find the winning identity group for each key.
+   Conflicting keys record every contributing identity.
+3. For each key, build a canonical string from the sorted winning entries
+   `origin \x00 identity`, where identity is:
+   - `secret:<id>@<value revision>` for a secret reference;
+   - `slot:<workspace>:<slot>` for a workspace slot; the secret a slot
+     resolves to is not part of the identity;
+   - `literal:` plus the literal.
+4. Store `HMAC-SHA256(salt, canonical)` per key, hex encoded.
+
+The salt is 32 random bytes per record. The digest prevents offline guessing
+of short literals across records, and the record never holds a value, a
+secret ID, or a literal.
+
+`secrets.Store.ValueRevisions(ctx, ids) (map[string]string, error)` returns
+`hex(SHA-256(nonce))` for each existing ID without decrypting. Every value
+write generates a new nonce; a rename or policy change keeps it, so a rename
+alone does not change the digest (AC-004.6). A missing ID maps to `missing`.
+
+Launch flow: `resolveStrictEnvironment` computes the record from the same
+definitions it resolves, after `Resolve` succeeds, and stores it on the
+`LaunchRequest` next to `ManagedRuntimeInstallerEnvDigest`. The launch path
+persists it through a `LaunchEnvironmentRecordStore` interface after the agent
+process starts. A failed launch leaves the previous record. Persistence
+failure is logged at warn level and does not fail the launch; the session then
+reports the older record or none.
+
+Record value, stored as JSON:
+
+```json
+{ "version": 1, "salt": "base64…", "keys": { "API_URL": "hex…", "NPM_TOKEN": "hex…" } }
+```
+
+### Reset-needed check
+
+`Manager.TaskEnvironmentPending(ctx, TaskEnvironmentConflictRequest)` collects
+definitions with the same collector as `TaskEnvironmentConflicts`, reads the
+session's record, and calls `Fingerprint` with the record's salt and fresh
+`ValueRevisions`. It returns, sorted by key:
+
+- `added`: a key in the current fingerprint and not in the record;
+- `removed`: a key in the record and not in the current fingerprint;
+- `changed`: a key in both with a different digest.
+
+WS `task.environment.pending` request: `session_id`. Response:
+
+```json
+{ "recorded": true, "keys": [{ "key": "API_URL", "change": "changed" }] }
+```
+
+A successful environment reset deletes the launch records of every session of
+the task (`DeleteTaskLaunchEnvironments`): no session runs in the old
+environment, and the next launch records the current definitions. A failed
+reset keeps them. The panel reloads after its own reset.
+
+`recorded: false` means the session has no record. The handler reads the
+session and task through the caller-scoped task service, as the conflict
+check does. Only key names, which the panel already shows, cross this
+boundary.
+
 ### Frontend source model
 
 `useTaskEnvironmentSources(sessionId)` composes:
 
-| Group | Source | Editable |
-| --- | --- | --- |
-| Repository bindings | Task repositories from the store; `secret_bindings` from repository data; `repository.updated` events | Yes |
-| Workspace secrets | `listSecrets({ scope: "workspace", workspace_id })` | Yes, per existing authorization |
-| Env files | `workspace.env_files.list` | `worktree` and `shared` |
-| Executor profile | Session executor profile `env_vars` from the settings store | No |
-| Agent profile | Session agent profile `env_vars` | No |
-| Global secrets | `listSecrets()` | No |
+| Section | Group | Rank | Source | Editable |
+| --- | --- | --- | --- | --- |
+| Launch environment | Repository bindings | 1 | Task repositories from the store; `secret_bindings` from repository data; `repository.updated` events | Yes |
+| Launch environment | Executor profile | 1 | Session executor profile `env_vars` from the settings store | No |
+| Launch environment | Agent profile | 2 | Session agent profile `env_vars` | No |
+| Workspace files | Env files | none | `workspace.env_files.list` | `worktree` and `shared` |
+| Secret stores | Workspace secrets | none | `listSecrets({ scope: "workspace", workspace_id })` | Yes, per existing authorization |
+| Secret stores | Global secrets | none | `listSecrets()` | No |
+
+Ranks mirror the launch tiers in
+`apps/backend/internal/agent/runtime/environment/tier.go`. The rank tooltip
+also states the one exception: for an agent provider key, an agent profile
+literal wins over an executor profile literal (`PreferAgentProviderLiterals`).
 
 Secret names for bindings resolve from the secrets a binding may reference:
 Workspace, Global, and Org secrets usable in the workspace. An ID absent from
@@ -215,13 +318,24 @@ Confirmation is required for Shared secrets and shared env files
 
 ### Apply notice
 
-A per-session UI slice entry `environmentApplyPending[sessionId] = { taskEnvironmentId }`
-records the task environment identity at save time. The notice renders while
-the session is active and the current task environment identity equals the
-recorded one. Reset creates a new identity, which hides the notice. Dismiss
-deletes the entry. **Reset environment** opens `TaskResetEnvConfirmDialog`
-through `useTaskEnvironment`; the notice text adds the env file loss warning
-before the dialog opens.
+`useEnvironmentPending(sessionId)` calls `task.environment.pending` and maps
+`added` and `changed` keys to rows by key. A key marks every row that defines
+it in Launch environment groups, and the binding target row in Secret stores
+when the binding references it; `removed` keys appear only in the notice.
+
+- `recorded: true`: the notice renders while any key is pending and lists the
+  keys. Dismiss stores the sorted key list in
+  `environmentApplyDismissed[sessionId]`; the notice reappears when the list
+  differs.
+- `recorded: false`: the panel falls back to
+  `environmentApplyPending[sessionId] = { taskEnvironmentId }`, set by a saved
+  secret or binding change, and renders the notice without keys while the
+  task environment identity matches (AC-004.1).
+- Check failure: no marks, a non-blocking warning, and the fallback notice.
+
+**Reset environment** opens `TaskResetEnvConfirmDialog` through
+`useTaskEnvironment`; the notice text adds the env file loss warning before
+the dialog opens.
 
 ### Promotion
 
@@ -249,22 +363,61 @@ Frontend orchestration in `promote-env-entry.ts`:
 - Component id and panel id `environment`; title key `task:environmentPanel`.
 - Added to `KNOWN_PANEL_IDS`, `REUSABLE_PANEL_IDS`, renderable components, the
   panel title map, and the dockview add-panel menu. It is not structural.
-- Panel layout: header with refresh; apply notice; collapsible groups in the
-  required order; each group shows a scope badge and its impact statement.
-- Rows: key or name, masked value, state badges (missing, conflict, multiline,
-  read-only reason), and actions: reveal (secrets only), edit, remove,
-  promote (env file entries).
+- Toolbar: one row with a toggle chip per non-zero state count
+  (reset-needed, conflict, missing reference, Git warning) and a refresh icon
+  button. It replaces the refresh-only header band. Chips are `aria-pressed`
+  toggle buttons with a localized label that includes the count.
+- Filter: panel-local state `filter: null | "pending" | "conflict" |
+  "missing" | "git"`, not persisted. A pure `filterEnvironmentSources(model,
+  filter, pending)` keeps matching rows (for `git`, whole env file groups with
+  a Git warning), drops empty groups and sections, and reports `matched of
+  total` per group. An active filter shows a one-line status with **Show all**
+  under the toolbar. A refresh keeps the filter; a filter whose count drops to
+  zero clears itself.
+- Notices below the toolbar: the apply notice, conflict-check failure, and
+  load errors. These stay as text (AC-007.3).
+- Sections, in order: **Launch environment**, **Workspace files**, **Secret
+  stores**. A section heading is a small uppercase label with an info control
+  (AC-001.7, AC-001.8). Groups in **Launch environment** carry a rank badge
+  (`1` or `2`) whose tooltip explains precedence.
+- Group header, one line: chevron, source icon, name, count, state icons
+  (reset-needed count, lock for read-only, Git warning for env files), info
+  control with the impact statement, and actions (add, Settings link for
+  read-only groups). The header is the collapse target. Groups are separated
+  by a divider, not framed.
+- Row, one line on desktop: key or name, masked value in monospace, state
+  icons, then actions (reveal, edit, promote, remove). Row actions show on row
+  hover and focus on fine pointers, and always on coarse pointers. A
+  reset-needed row has a background tinted with the warning token and a
+  reset-needed icon (`IconHourglass`); it has no outline. `IconRestore` is
+used only on the notice's **Reset environment** button. The apply notice is the only outlined
+  element.
+- State icons, each with a localized accessible name and tooltip: conflict,
+  missing reference, multiline, read-only, reset-needed, linked file, broken
+  link, Git not ignored, Git tracked. Icons come from the existing icon set
+  and differ by shape (AC-006.2).
+- `EnvironmentHint` renders a state icon or info control. On a fine pointer it
+  uses the kit `Tooltip`. When `useTouchDrawer()` is true it renders a button
+  that opens a `Drawer` with the same text (AC-006.3).
+- Editors keep their inline text: impact statement, Git warning, confirmations,
+  and errors.
 - Reload on document visibility, dockview tab activation, after own
   mutations, and from refresh. Refresh also re-reads Global secrets; a change
-  to an attached repository's bindings re-runs the conflict check.
+  to an attached repository's bindings re-runs the conflict check. The
+  reset-needed check re-runs on the same triggers and when the session state
+  or task environment identity changes.
 - All copy uses i18next in every supported locale.
 
 ## Phone composition
 
 The bottom navigation **Panels** picker gains **Environment**. The panel
-renders full height with groups in one column; editors open in the existing
-bottom sheet primitive with save and cancel in its footer. The panel content
-area is the only vertical scroll owner.
+renders full height with sections and groups in one column; editors open in
+the existing bottom sheet primitive with save and cancel in its footer. The
+panel content area is the only vertical scroll owner.
+
+Rows use two lines on a phone: key and state icons, then masked value and
+actions. Icon buttons are 44px targets. State icons and info controls open a
+bottom drawer through `EnvironmentHint` instead of a tooltip.
 
 ## Failure and recovery
 
@@ -272,6 +425,9 @@ area is the only vertical scroll owner.
   unavailable state; other groups still load.
 - Conflict check failure: the panel hides conflict badges and shows a
   non-blocking warning; saves remain allowed.
+- Reset-needed check failure: see [Apply notice](#apply-notice).
+- Launch record write failure: logged; the launch proceeds.
+- Git status failure: `ignore_status: "unknown"`; no Git warning.
 - Env file `conflict`: the editor offers reload and keeps the user's draft
   value visible until reload.
 - Promotion partial failures follow [Promotion](#promotion).
@@ -279,8 +435,23 @@ area is the only vertical scroll owner.
 
 ## Persistence
 
-No schema change. Secrets and bindings persist through existing stores. Env
-file edits change files on disk only. The apply notice is in-memory UI state.
+New table in the task store, created by an additive migration on SQLite and
+PostgreSQL:
+
+```sql
+CREATE TABLE task_session_launch_environments (
+  session_id  TEXT PRIMARY KEY REFERENCES task_sessions(id) ON DELETE CASCADE,
+  record      TEXT NOT NULL,
+  recorded_at TIMESTAMP NOT NULL
+);
+```
+
+Each successful launch upserts the session's row. A separate table keeps the
+record out of the session DTO and out of `task_sessions` table-rebuild copy
+lists. The table needs a `requiredstores` descriptor and a `storeconformance`
+adapter entry with the task store. Secrets and bindings persist through
+existing stores. Env file edits change files on disk only. The no-record
+fallback notice and dismissals are in-memory UI state.
 
 ## Security
 
@@ -294,11 +465,16 @@ file edits change files on disk only. The apply notice is in-memory UI state.
 - Secret reveal, edit, and delete keep their existing authorization. Profile
   literal values are masked without a reveal action.
 - The conflict response contains keys and origin labels only.
+- The launch record holds key names, a salt, and HMAC digests. It holds no
+  value, literal, or secret ID. The pending response contains key names and
+  change kinds only.
+- `ValueRevisions` reads nonces only and never decrypts.
 
 ## Observability
 
 agentctl logs discovery counts, truncation, and edit outcomes (path, op count,
-result) at debug level. No new metrics.
+result) at debug level. Lifecycle logs launch record write failures at warn
+level with the session ID and key count. No new metrics.
 
 ## Related decisions
 

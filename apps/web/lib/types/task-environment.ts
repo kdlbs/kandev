@@ -8,12 +8,16 @@ export type EnvFileEntry = {
   reason?: "multiline";
 };
 
+/** Git ignore state of a worktree env file; `unknown` when Git could not be asked. */
+export type EnvFileIgnoreStatus = "ignored" | "not_ignored" | "not_applicable" | "unknown";
+
 export type EnvFile = {
   repository_name?: string;
   path: string;
   kind: EnvFileKind;
   link_target?: string;
   tracked: boolean;
+  ignore_status?: EnvFileIgnoreStatus;
   too_large?: boolean;
   sha256?: string;
   entries: EnvFileEntry[];
@@ -63,4 +67,16 @@ export type TaskEnvironmentConflict = {
 export type RepositoryBindingDraft = {
   repository_id: string;
   secret_bindings: { key: string; secret_id: string }[];
+};
+
+export type TaskEnvironmentKeyChange = {
+  key: string;
+  change: "added" | "removed" | "changed";
+};
+
+/** Keys whose launch definition differs from the session's launch record. */
+export type TaskEnvironmentPending = {
+  /** False when the session has no launch record. */
+  recorded: boolean;
+  keys: TaskEnvironmentKeyChange[];
 };

@@ -19,11 +19,13 @@ import {
 } from "./environment-sources-model";
 import {
   LOADING_ENV_FILES,
+  loadEnvironmentPending,
   loadRemoteEnvironment,
   type EnvFilesState,
   type RemoteEnvironment,
 } from "./environment-remote";
 import { LOADING_PROFILES, loadProfileSources, type ProfileSources } from "./environment-profiles";
+import { LOADING_PENDING, UNAVAILABLE_PENDING, type PendingState } from "./environment-pending";
 
 export type SecretListState = {
   items: SecretListItem[];
@@ -45,6 +47,8 @@ export type TaskEnvironmentSources = {
   conflicts: TaskEnvironmentConflict[];
   conflictsUnavailable: boolean;
   profiles: ProfileSources;
+  /** Reset-needed keys of the running session. */
+  pending: PendingState;
   reload: () => void;
 };
 
@@ -201,6 +205,36 @@ function useSessionIdentity(sessionId: string | null) {
   return { session, taskId, workspaceId: workspaceId ?? null };
 }
 
+/**
+ * The reset-needed check. Besides the panel's own reload triggers it re-runs
+ * when the session state or the task environment identity changes, so a reset
+ * relaunch clears the marks.
+ */
+function useEnvironmentPendingState(
+  sessionId: string | null,
+  reloadKey: string,
+  sessionState: string | undefined,
+  taskEnvironmentId: string | null,
+): PendingState {
+  const load = useMemo(
+    () =>
+      sessionId
+        ? () => {
+            const client = getWebSocketClient();
+            return client
+              ? loadEnvironmentPending(client, sessionId)
+              : Promise.resolve(UNAVAILABLE_PENDING);
+          }
+        : null,
+    [sessionId],
+  );
+  return useReloadableLoad(
+    LOADING_PENDING,
+    load,
+    `${reloadKey}:${sessionState ?? ""}:${taskEnvironmentId ?? ""}`,
+  );
+}
+
 /** Every environment source of a task session, grouped for the Environment panel. */
 export function useTaskEnvironmentSources(sessionId: string | null): TaskEnvironmentSources {
   const { session, taskId, workspaceId } = useSessionIdentity(sessionId);
@@ -235,6 +269,13 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
   );
   const bindingsKey = attachedBindingsKey(roots, repositories);
   const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, `${reloadToken}:${bindingsKey}`);
+  const taskEnvironmentId = session?.task_environment_id ?? null;
+  const pending = useEnvironmentPendingState(
+    sessionId,
+    `${reloadToken}:${bindingsKey}`,
+    session?.state,
+    taskEnvironmentId,
+  );
   const executorProfileId = session?.executor_profile_id;
   const agentProfileId = session?.agent_profile_id;
   const loadProfiles = useMemo(
@@ -275,7 +316,7 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
     sessionId,
     taskId,
     workspaceId,
-    taskEnvironmentId: session?.task_environment_id ?? null,
+    taskEnvironmentId,
     roots,
     bindingGroups,
     activeSessionCounts,
@@ -286,6 +327,7 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
     conflicts: remote.conflicts,
     conflictsUnavailable: remote.conflictsUnavailable,
     profiles,
+    pending,
     reload,
   };
 }

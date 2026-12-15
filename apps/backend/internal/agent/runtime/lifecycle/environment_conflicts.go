@@ -30,6 +30,36 @@ type TaskEnvironmentConflictRequest struct {
 // profile, and agent profile definitions a launch resolves, and never reveals
 // a secret.
 func (m *Manager) TaskEnvironmentConflicts(ctx context.Context, req TaskEnvironmentConflictRequest) ([]*runtimeenv.ConflictError, error) {
+	definitions, err := m.taskEnvironmentDefinitions(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return runtimeenv.Conflicts(definitions), nil
+}
+
+// TaskEnvironmentPending reports the keys whose current user-manageable
+// definitions differ from the session's launch record. recorded is false
+// when the session has no record. It never reveals a secret.
+func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) (changes []runtimeenv.KeyChange, recorded bool, err error) {
+	record, err := m.readLaunchEnvironmentRecord(ctx, sessionID)
+	if err != nil || record == nil {
+		return nil, false, err
+	}
+	req.Draft = nil
+	definitions, err := m.taskEnvironmentDefinitions(ctx, req)
+	if err != nil {
+		return nil, true, err
+	}
+	revision, err := m.secretValueRevisions(ctx, definitions)
+	if err != nil {
+		return nil, true, err
+	}
+	return runtimeenv.DiffLaunchRecord(*record, definitions, revision), true, nil
+}
+
+// taskEnvironmentDefinitions collects the repository, executor profile, and
+// agent profile definitions a launch of this task resolves.
+func (m *Manager) taskEnvironmentDefinitions(ctx context.Context, req TaskEnvironmentConflictRequest) ([]runtimeenv.Definition, error) {
 	definitions, err := m.repositoryEnvironmentDefinitionsWithDraft(ctx, req.TaskID, req.WorkspaceID, req.Draft)
 	if err != nil {
 		return nil, err
@@ -46,5 +76,5 @@ func (m *Manager) TaskEnvironmentConflicts(ctx context.Context, req TaskEnvironm
 		}
 		appendAgentProfileDefinitions(&definitions, profileInfo)
 	}
-	return runtimeenv.Conflicts(definitions), nil
+	return definitions, nil
 }

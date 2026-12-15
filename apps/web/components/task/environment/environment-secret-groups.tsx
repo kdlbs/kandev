@@ -1,63 +1,35 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { IconEye, IconEyeOff } from "@tabler/icons-react";
-import { Badge } from "@kandev/ui/badge";
-import { Button } from "@kandev/ui/button";
+import { IconEye, IconEyeOff, IconKey, IconUser, IconUsers, IconWorld } from "@tabler/icons-react";
 import { useSecretReveal } from "@/components/settings/use-secret-reveal";
 import type { SecretListItem } from "@/lib/types/http-secrets";
-import { EnvironmentGroup, EnvironmentGroupNote } from "./environment-group";
+import {
+  EnvironmentGroup,
+  EnvironmentGroupNote,
+  ReadOnlyHint,
+  SettingsLink,
+} from "./environment-group";
+import { EnvironmentHint } from "./environment-hint";
 import { EnvironmentRow, MaskedValue } from "./environment-row";
-import { AddRowButton, EditRowButton } from "./environment-row-actions";
+import { AddRowButton, EditRowButton, IconAction } from "./environment-row-actions";
+import { filterGroupRows } from "./environment-filter";
+import { useEnvironmentView } from "./environment-view-context";
 import type { SecretListState } from "./use-task-environment-sources";
 
-export function SecretValue({
-  secret,
-  workspaceId,
-}: {
-  secret: SecretListItem;
-  workspaceId: string | null;
-}) {
-  const { t } = useTranslation();
-  const reveal = useSecretReveal(secret.id, secret.scope === "workspace" ? workspaceId : null);
-  const revealed = reveal.value !== null;
-  const Icon = revealed ? IconEyeOff : IconEye;
-  return (
-    <>
-      {revealed ? (
-        <code className="max-w-48 truncate font-mono text-xs">{reveal.value}</code>
-      ) : (
-        <MaskedValue />
-      )}
-      {reveal.failed && (
-        <span role="status" className="text-xs text-destructive">
-          {t("task:envPanelRevealFailed")}
-        </span>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        disabled={reveal.busy}
-        onClick={() => void reveal.toggle()}
-        aria-label={t(revealed ? "task:envPanelHide" : "task:envPanelReveal", {
-          name: secret.name,
-        })}
-      >
-        <Icon aria-hidden />
-      </Button>
-    </>
-  );
-}
-
-function OwnerBadge({ secret }: { secret: SecretListItem }) {
+function OwnerHint({ secret }: { secret: SecretListItem }) {
   const { t } = useTranslation();
   if (secret.owner_kind === "org") return null;
   const shared = secret.owner_kind === "workspace";
+  const Icon = shared ? IconUsers : IconUser;
   return (
-    <Badge variant="outline">
-      {t(shared ? "task:envPanelOwnerShared" : "task:envPanelOwnerPersonal")}
-    </Badge>
+    <EnvironmentHint
+      label={t(shared ? "task:envPanelOwnerShared" : "task:envPanelOwnerPersonal")}
+      description={t(shared ? "task:envPanelOwnerSharedInfo" : "task:envPanelOwnerPersonalInfo")}
+      className="text-muted-foreground"
+    >
+      <Icon aria-hidden />
+    </EnvironmentHint>
   );
 }
 
@@ -68,70 +40,118 @@ export type SecretEditActions = {
   onEdit: (secret: SecretListItem) => void;
 };
 
-function SecretRowActions({
+function SecretRow({
   secret,
   workspaceId,
-  actions,
   prefix,
+  actions,
+  pending,
 }: {
   secret: SecretListItem;
   workspaceId: string | null;
-  actions?: SecretEditActions;
   prefix: string;
+  actions?: SecretEditActions;
+  pending: boolean;
 }) {
+  const { t } = useTranslation();
+  const reveal = useSecretReveal(secret.id, secret.scope === "workspace" ? workspaceId : null);
+  const revealed = reveal.value !== null;
+  const manageable = actions?.canManage(secret) ?? false;
   return (
-    <>
-      <SecretValue secret={secret} workspaceId={workspaceId} />
-      {actions?.canManage(secret) && (
-        <EditRowButton
-          name={secret.name}
-          onClick={() => actions.onEdit(secret)}
-          testId={`${prefix}-edit-${secret.id}`}
-        />
-      )}
-    </>
+    <EnvironmentRow
+      name={secret.name}
+      testId={`${prefix}-${secret.id}`}
+      pending={pending}
+      value={
+        <>
+          {revealed ? (
+            <span className="truncate text-foreground">{reveal.value}</span>
+          ) : (
+            <MaskedValue />
+          )}
+          {reveal.failed && (
+            <span role="status" className="truncate font-sans text-destructive">
+              {t("task:envPanelRevealFailed")}
+            </span>
+          )}
+        </>
+      }
+      states={
+        <>
+          <OwnerHint secret={secret} />
+          {actions && !manageable && (
+            <ReadOnlyHint description={t("task:envPanelSecretReadOnly")} />
+          )}
+        </>
+      }
+      actions={
+        <>
+          <IconAction
+            label={t(revealed ? "task:envPanelHide" : "task:envPanelReveal", {
+              name: secret.name,
+            })}
+            disabled={reveal.busy}
+            onClick={() => void reveal.toggle()}
+          >
+            {revealed ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
+          </IconAction>
+          {actions && manageable && (
+            <EditRowButton
+              name={secret.name}
+              onClick={() => actions.onEdit(secret)}
+              testId={`${prefix}-edit-${secret.id}`}
+            />
+          )}
+        </>
+      }
+    />
   );
 }
 
+function SecretStatusNote({ state }: { state: SecretListState }) {
+  const { t } = useTranslation();
+  if (state.status === "loading") {
+    return <EnvironmentGroupNote>{t("task:envPanelLoading")}</EnvironmentGroupNote>;
+  }
+  if (state.status === "not_visible") {
+    return <EnvironmentGroupNote>{t("task:envPanelNotVisible")}</EnvironmentGroupNote>;
+  }
+  return <EnvironmentGroupNote>{t("task:envPanelNoSecrets")}</EnvironmentGroupNote>;
+}
+
+function useVisibleSecrets(state: SecretListState) {
+  const { filter, pendingSecretIds } = useEnvironmentView();
+  const pending = (secret: SecretListItem) => pendingSecretIds.has(secret.id);
+  const visible = filterGroupRows(state.items, (secret) => ({ pending: pending(secret) }), filter);
+  return { visible, pending, pendingCount: state.items.filter(pending).length };
+}
+
 function SecretRows({
+  rows,
   state,
   workspaceId,
   prefix,
   actions,
+  pending,
 }: {
+  rows: SecretListItem[];
   state: SecretListState;
   workspaceId: string | null;
   prefix: string;
   actions?: SecretEditActions;
+  pending: (secret: SecretListItem) => boolean;
 }) {
-  const { t } = useTranslation();
-  if (state.status === "loading")
-    return <EnvironmentGroupNote>{t("task:envPanelLoading")}</EnvironmentGroupNote>;
-  if (state.status === "not_visible") {
-    return <EnvironmentGroupNote>{t("task:envPanelNotVisible")}</EnvironmentGroupNote>;
-  }
-  if (state.items.length === 0) {
-    return <EnvironmentGroupNote>{t("task:envPanelNoSecrets")}</EnvironmentGroupNote>;
-  }
+  if (rows.length === 0) return <SecretStatusNote state={state} />;
   return (
     <>
-      {state.items.map((secret) => (
-        <EnvironmentRow
+      {rows.map((secret) => (
+        <SecretRow
           key={secret.id}
-          name={secret.name}
-          testId={`${prefix}-${secret.id}`}
-          detail={
-            actions && !actions.canManage(secret) ? t("task:envPanelSecretReadOnly") : undefined
-          }
-          badges={<OwnerBadge secret={secret} />}
-          value={
-            <SecretRowActions
-              secret={secret}
-              workspaceId={workspaceId}
-              actions={actions}
-              prefix={prefix}
-            />
-          }
+          secret={secret}
+          workspaceId={workspaceId}
+          prefix={prefix}
+          actions={actions}
+          pending={pending(secret)}
         />
       ))}
     </>
@@ -148,44 +168,68 @@ export function WorkspaceSecretsGroup({
   actions: SecretEditActions;
 }) {
   const { t } = useTranslation();
+  const { visible, pending, pendingCount } = useVisibleSecrets(state);
+  if (visible.hidden) return null;
+  const title = t("task:envPanelGroupWorkspaceSecrets");
   return (
     <EnvironmentGroup
       id="workspace-secrets"
-      title={t("task:envPanelGroupWorkspaceSecrets")}
-      scope={t("task:envPanelScopeWorkspace")}
-      impact={t("task:envPanelImpactWorkspaceSecret")}
-      settingsHref={workspaceId ? `/settings/workspace/${workspaceId}/secrets` : undefined}
+      title={title}
+      icon={<IconKey aria-hidden />}
+      count={{ matched: visible.rows.length, total: visible.total }}
+      pendingCount={pendingCount}
+      info={t("task:envPanelImpactWorkspaceSecret")}
+      actions={
+        <>
+          {actions.canCreate && state.status === "ready" && (
+            <AddRowButton
+              label={t("settings:addSecret")}
+              onClick={actions.onCreate}
+              testId="env-workspace-secret-add"
+            />
+          )}
+          {workspaceId && (
+            <SettingsLink href={`/settings/workspace/${workspaceId}/secrets`} name={title} />
+          )}
+        </>
+      }
     >
       <SecretRows
+        rows={visible.rows}
         state={state}
         workspaceId={workspaceId}
         prefix="env-workspace-secret"
         actions={actions}
+        pending={pending}
       />
-      {actions.canCreate && state.status === "ready" && (
-        <AddRowButton
-          label={t("settings:addSecret")}
-          onClick={actions.onCreate}
-          testId="env-workspace-secret-add"
-        />
-      )}
     </EnvironmentGroup>
   );
 }
 
 export function GlobalSecretsGroup({ state }: { state: SecretListState }) {
   const { t } = useTranslation();
+  const { visible, pending, pendingCount } = useVisibleSecrets(state);
+  if (visible.hidden) return null;
+  const title = t("task:envPanelGroupGlobalSecrets");
   return (
     <EnvironmentGroup
       id="global-secrets"
-      title={t("task:envPanelGroupGlobalSecrets")}
-      scope={t("task:envPanelScopeGlobal")}
-      impact={t("task:envPanelImpactGlobalSecret")}
-      readOnly
-      settingsHref="/settings/secrets"
+      title={title}
+      icon={<IconWorld aria-hidden />}
+      count={{ matched: visible.rows.length, total: visible.total }}
+      pendingCount={pendingCount}
+      info={t("task:envPanelImpactGlobalSecret")}
+      states={<ReadOnlyHint description={t("task:envPanelGlobalReadOnly")} />}
+      actions={<SettingsLink href="/settings/secrets" name={title} />}
       defaultOpen={false}
     >
-      <SecretRows state={state} workspaceId={null} prefix="env-global-secret" />
+      <SecretRows
+        rows={visible.rows}
+        state={state}
+        workspaceId={null}
+        prefix="env-global-secret"
+        pending={pending}
+      />
     </EnvironmentGroup>
   );
 }

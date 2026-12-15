@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WebSocketClient } from "@/lib/ws/client";
-import { loadRemoteEnvironment } from "./environment-remote";
+import { loadEnvironmentPending, loadRemoteEnvironment } from "./environment-remote";
 
 function client(handlers: Record<string, () => Promise<unknown>>): WebSocketClient {
   return {
@@ -50,5 +50,36 @@ describe("loadRemoteEnvironment", () => {
     );
     expect(result.envFiles.status).toBe("ready");
     expect(result.conflictsUnavailable).toBe(true);
+  });
+});
+
+describe("loadEnvironmentPending", () => {
+  it("returns the reset-needed keys", async () => {
+    const result = await loadEnvironmentPending(
+      client({
+        "task.environment.pending": async () => ({
+          recorded: true,
+          keys: [{ key: "API_URL", change: "changed" }],
+        }),
+      }),
+      "s-1",
+    );
+    expect(result).toEqual({
+      status: "ready",
+      recorded: true,
+      keys: [{ key: "API_URL", change: "changed" }],
+    });
+  });
+
+  it("reports a failed check as unavailable", async () => {
+    const result = await loadEnvironmentPending(
+      client({
+        "task.environment.pending": async () => {
+          throw new Error("denied");
+        },
+      }),
+      "s-1",
+    );
+    expect(result).toEqual({ status: "unavailable", recorded: false, keys: [] });
   });
 });
