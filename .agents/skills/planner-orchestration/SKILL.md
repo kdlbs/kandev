@@ -110,7 +110,8 @@ commands. Its completed status and recorded command results are the pre-PR
 evidence; do not add a second generic validation pass here.
 
 For an assigned [feature workflow](../feature-workflow/SKILL.md), the
-implementer supplies current proof. The assigned reviewer runs independent
+implementer runs the [package check](../feature-workflow/references/evidence-handoff.md)
+and supplies current proof. The assigned reviewer runs independent
 code review and targeted QA. Only that reviewer can pass Review after fixes.
 Otherwise keep local QA, simplification, code review, security review and
 broad `/verify` opt-in or tied to an actionable PR/CI finding.

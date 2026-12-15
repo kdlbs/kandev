@@ -3,8 +3,10 @@ import argparse
 import hashlib
 from graphlib import TopologicalSorter
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 try:
@@ -70,12 +72,16 @@ def records(body, title):
     matches = re.findall(r"^```json\n(.*?)\n```$", block, re.M | re.S)
     if len(matches) != 1:
         raise ValueError(f"expected one JSON block in {title}")
+    return parse_json(matches[0], title)
+
+
+def parse_json(text, title):
     def unique(pairs):
         obj = dict(pairs)
         if len(obj) != len(pairs):
             raise ValueError(f"duplicate JSON field in {title}")
         return obj
-    return json.loads(matches[0], object_pairs_hook=unique)
+    return json.loads(text, object_pairs_hook=unique)
 
 
 def require_text(obj, fields):
@@ -125,7 +131,14 @@ def input_digest(path, order, linked_specs):
 def fingerprint(config, order, linked_specs):
     digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
     missing = []
-    inputs = set(strings(config, "inputs", True))
+    deleted = set(strings(config, "deleted"))
+    inputs = set(strings(config, "inputs", not deleted))
+    for name in deleted:
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or path.as_posix() != name or path.resolve() != Path.cwd() / path:
+            raise ValueError(f"unsafe deletion {name}")
+        if path.exists() or path.is_symlink() or name in inputs:
+            missing.append(f"expected deletion {name}")
     inputs.update(path.relative_to(Path.cwd()).as_posix() for path in linked_specs)
     for name in sorted(inputs):
         path = Path(name)
@@ -148,7 +161,8 @@ def evidence(task, content, order, linked_specs):
     if not section(content, "Scenarios"):
         raise ValueError("Missing Scenarios")
     config = records(content, "Scenarios")
-    if type(config["version"]) is not int or config["version"] != 1 or set(config) != {"version", "inputs", "scenarios"}:
+    if (type(config["version"]) is not int or config["version"] != 1
+            or set(config) - {"deleted"} != {"version", "inputs", "scenarios"}):
         raise ValueError("invalid scenario contract")
     digest, gaps = fingerprint(config, order, linked_specs)
     scenarios, covered = {}, set()
@@ -202,7 +216,13 @@ def evidence(task, content, order, linked_specs):
     return digest, gaps
 
 
-def inspect(folder):
+def has_verification_command(body):
+    blocks = re.findall(r"^```(?:bash|sh)\n(.*?)^```$", section(body, "Verification"), re.M | re.S)
+    return any(line.strip() and not line.lstrip().startswith("#")
+               for block in blocks for line in block.splitlines())
+
+
+def inspect(folder, contracts=None):
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
     if folder.is_symlink() or folder.parent != plans or plans != Path.cwd() / "docs/plans" or specs != Path.cwd() / "docs/specs":
@@ -258,6 +278,13 @@ def inspect(folder):
         graph.add(finish, start)
         order = dict(id=name, state=status, start_blockers=[], finish_blockers=[])
         digest, gaps = evidence(task, content, file, linked_specs)
+        if contracts is not None and file.parent == folder:
+            if not digest:
+                errors.append(f"{name}: add specification_version 1 and scenarios")
+            elif not has_verification_command(content):
+                errors.append(f"{name}: add a shell command under Verification")
+            else:
+                contracts[name] = (file, content, linked_specs)
         order.update(reasons={},digest=digest, evidence_gaps=gaps, path=file.relative_to(plans).as_posix())
         if digest and gaps and status == "done":
             errors.append(f"{name}: {gaps}")
@@ -328,14 +355,104 @@ def check_links(task, manifest, folder, specs, requirements, errors):
     return linked_specs
 
 
+def git(*args):
+    result = subprocess.run(["git", *args], capture_output=True)
+    if result.returncode:
+        raise ValueError(f"git {args[0]} failed: {os.fsdecode(result.stderr).strip()}")
+    return result.stdout
+
+
+def paths(*args):
+    return {os.fsdecode(p) for p in git(*args).split(b"\0") if p}
+
+
+def check_changes(base, declared, deleted):
+    if not base:
+        raise ValueError("supply --base with the reviewed branch or commit")
+    commit = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
+    start = git("merge-base", commit, "HEAD").strip().decode()
+    diff = ("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z")
+    committed = paths(*diff, start, "HEAD", "--")
+    staged = paths(*diff, "--cached", "HEAD", "--")
+    unstaged = paths(*diff, "--")
+    untracked = paths("ls-files", "-z", "--others", "--exclude-standard")
+    changed = committed | staged | unstaged | untracked
+    unknown = changed - declared - deleted
+    if unknown:
+        raise ValueError(f"declare changed inputs or isolate unrelated changes: {sorted(unknown)}")
+    if deleted:
+        absent = deleted - paths("ls-tree", "-r", "--name-only", "-z", start)
+        if absent:
+            raise ValueError(f"deletions missing from base: {sorted(absent)}")
+    partial = staged & (unstaged | untracked)
+    if partial:
+        raise ValueError(f"reconcile partial staging: {sorted(partial)}")
+    return start
+
+
+def handoff(folder, phase, base=None):
+    contracts = {}
+    orders, errors = inspect(folder, contracts)
+    if errors:
+        raise ValueError(" / ".join(errors))
+    if phase == "plan":
+        ready = [o["id"] for o in orders if o["state"] == "ready"]
+        if not ready:
+            raise ValueError("resolve dependencies or restore a ready pending order")
+        return dict(action="ready", eligible=ready)
+    if phase != "implement":
+        raise ValueError("choose --phase plan or implement")
+    incomplete = [o["id"] for o in orders if o["state"] != "done"]
+    if incomplete:
+        raise ValueError(f"finish orders and record passing evidence: {incomplete}")
+
+    manifest = folder / "plan.md"
+    declared = {manifest.relative_to(Path.cwd()).as_posix()}
+    deleted, scenarios, proof_hashes = set(), {}, set()
+    for name, (file, content, specs) in contracts.items():
+        declared.update(p.relative_to(Path.cwd()).as_posix() for p in specs | {file})
+        config = records(content, "Scenarios")
+        declared.update(config["inputs"])
+        deleted.update(config.get("deleted", []))
+        scenarios[name] = {s["id"]: s for s in config["scenarios"]}
+        latest = {r["id"]: r for r in records(content, "Results")}
+        for key, result in latest.items():
+            proofs = set(result["evidence"])
+            for surface in scenarios[name][key]["surfaces"]:
+                proofs.add(result["review"][surface]["capture"])
+            for path in proofs:
+                proof = Path(path).expanduser().absolute()
+                if proof.is_relative_to(folder / "evidence") and proof.suffix in {".png", ".jpg", ".txt", ".json", ".webm"}:
+                    declared.add(proof.relative_to(Path.cwd()).as_posix())
+                proof_hashes.add(result["sha256"][path])
+    start = check_changes(base, declared, deleted)
+    identity = hashlib.sha256(json.dumps([start, manifest.relative_to(Path.cwd()).as_posix()]).encode())
+    for order in orders:
+        identity.update(order["digest"].encode())
+    for path in [manifest, *(file for file, _, _ in contracts.values())]:
+        identity.update(file_digest(path))
+    return dict(action="complete", base=start, identity=identity.hexdigest(),
+                scenarios=scenarios, implementation_hashes=sorted(proof_hashes))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["validate", "next"])
+    parser.add_argument("command", choices=["validate", "next", "handoff"])
+    parser.add_argument("--phase", choices=["plan", "implement"])
+    parser.add_argument("--base")
     parser.add_argument("folder", type=Path)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
     args = parser.parse_args()
     try:
+        if args.command == "handoff":
+            if args.only:
+                raise ValueError("handoff requires the entire package")
+            result = handoff(args.folder.absolute(), args.phase, args.base)
+            print(json.dumps(result) if args.json else result["action"])
+            return 0
+        if args.phase or args.base:
+            raise ValueError("--phase and --base require handoff")
         orders, errors = inspect(args.folder.absolute())
     except (TypeError, AttributeError, RuntimeError, OSError, KeyError, ValueError, yaml.YAMLError) as exc:
         orders, errors = [], [str(exc)]

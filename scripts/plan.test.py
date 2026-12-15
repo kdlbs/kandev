@@ -6,9 +6,67 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from handoff_fixture import HandoffFixture
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = Path("docs/plans/example")
+
+
+class HandoffTest(HandoffFixture):
+    def test_planning_handoff(self):
+        self.config["inputs"].append("future.py")
+        self.package()
+        self.assertEqual(self.handoff("plan")["action"], "ready")
+        original = self.order.read_text()
+        for token in ("specification_version: 1", "python3 source.py", "AC-TEST-001.1",
+                      "system-design/pilot.md", "status: pending", "---"):
+            with self.subTest(token=token):
+                self.order.write_text(original.replace(token, "", 1))
+                self.handoff("plan", ok=False)
+        self.package()
+        self.order.write_text(self.order.read_text().replace("status: pending", "status: cancelled"))
+        self.handoff("plan", ok=False)
+        self.package()
+        self.manifest.unlink()
+        self.handoff("plan", ok=False)
+
+    def test_implementation_handoff(self):
+        self.handoff(ok=False)
+        self.package(done=True)
+        self.assertEqual(self.handoff()["action"], "complete")
+        helper = self.root / "helper file.py"
+        helper.write_text("check")
+        for step in ((), ("add", "."), ("commit", "-qm", "candidate")):
+            if step:
+                self.git(*step)
+            self.assertIn(helper.name, str(self.handoff(ok=False)))
+        self.config["inputs"].append(helper.name)
+        self.package(done=True)
+        self.handoff()
+        helper.write_text("staged only")
+        self.git("add", helper.name)
+        helper.write_text("check")
+        self.assertIn("partial staging", str(self.handoff(ok=False)))
+        self.git("add", helper.name)
+        helper.write_text("changed")
+        self.assertIn("stale", str(self.handoff(ok=False)))
+        self.package(done=True)
+        self.order.write_text(self.order.read_text().replace("status: done", "status: completed"))
+        self.handoff(ok=False)
+        self.base = "missing-ref"
+        self.package(done=True)
+        self.handoff(ok=False)
+
+    def test_rename_requires_declared_deletion(self):
+        self.source.rename(self.root / "new.py")
+        self.config["inputs"] = ["new.py"]
+        self.package(done=True)
+        self.assertIn("source.py", str(self.handoff(ok=False)))
+        self.config["deleted"] = ["source.py"]
+        self.package(done=True)
+        self.handoff()
+        self.source.write_text("restored")
+        self.handoff(ok=False)
 
 
 class PlanTest(unittest.TestCase):

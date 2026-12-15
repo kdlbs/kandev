@@ -5,17 +5,22 @@ Keep durable implementation results in the existing
 Use the workflow's handoff channel for a concise pointer. Keep recordings
 and raw captures private and out of Git.
 
-For a plan package, replace `<initiative>` with its directory name and run
-the following from the repository root.
+For a complete feature package replace the example path and comparison
+ref with the reviewed scope. Run from the repository root.
 
 ```sh
-python3 scripts/plan.py next "docs/plans/<initiative>" --json
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --json
 ```
 
-For a subset, repeat `--only ID` for each authorized order. Inspect the JSON.
-Only `action=complete` indicates finished orders. A zero exit code alone
-can also mean work remains. Check the actual results, including legacy
-orders whose evidence the validator cannot verify.
+Require exit zero and `action=complete`. Pass the identity and base to the
+reviewer. Reconcile all reported paths. Preserve unrelated edits in place
+and use an isolated checkout for a mixed scope. Refresh evidence after any
+input change. Keep proof in a private run directory. Referenced latest
+captures or reports under the package's evidence directory can use PNG,
+JPG, WebM, TXT or JSON. Keep executable inputs explicit.
+
+Use `next --only ID` to report partial progress. A partial selection or
+legacy order without verified evidence cannot certify the entire package.
 
 ## Handoff template
 

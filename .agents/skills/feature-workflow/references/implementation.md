@@ -19,7 +19,8 @@ the first failure while it is observable.
    and adjacent checks. Follow the guide's retry limits. Record blocked
    checks and pause when evidence or authority is missing.
 4. Update Results and the manifest. Validate the [evidence handoff](evidence-handoff.md)
-   before submitting work for review.
+   before submitting work for review or signaling completion. Include new
+   test helpers and fixtures. Use `done` and check the matching manifest item.
 
 When correcting a review finding, reproduce it first. Add regression
 coverage when appropriate, refresh the affected evidence and return it
