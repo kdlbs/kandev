@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
@@ -28,7 +29,7 @@ test.describe("Mobile large file tree virtualization", () => {
       title: "Mobile large file tree virtualization",
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const folder = session.fileTreeNode(LARGE_FILE_TREE_FOLDER);
     const viewport = session.fileTreeScrollViewport();
     await expect(folder).toBeVisible({ timeout: 15_000 });
@@ -37,9 +38,9 @@ test.describe("Mobile large file tree virtualization", () => {
     await expectContiguousVisibleFileTreeRows(viewport);
     const collapsedPaths = await visibleFileTreePaths(viewport);
 
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await expect(viewport).toBeHidden();
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     await expect(folder).toBeVisible({ timeout: 15_000 });
     await waitForFileTreeLayoutSettle(testPage);
     await expectContiguousVisibleFileTreeRows(viewport);

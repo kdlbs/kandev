@@ -1,4 +1,6 @@
 {
+  "views": "ビュー",
+  "planUpdated": "プランが更新されました",
   "postMessageTool": "Kandev: 投稿したメッセージ",
   "workspaceSourcePlacementUnchanged": "作業ディレクトリ、エージェントセッション、実行中のプロセスは変わりません。",
   "addRepositoriesOrFolders": "リポジトリまたはフォルダを追加",

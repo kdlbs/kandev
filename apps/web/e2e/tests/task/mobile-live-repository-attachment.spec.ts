@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
@@ -14,7 +15,7 @@ import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
 async function openMobilePanel(page: import("@playwright/test").Page, name: RegExp) {
-  await page.getByRole("navigation").getByRole("button", { name }).tap();
+  await switchMobileTaskView(page, name);
 }
 
 test.describe("Mobile live repository attachment", () => {

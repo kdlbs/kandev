@@ -59,7 +59,7 @@ const EMPTY_STATE: TaskCanvasesState = {
   status: "idle",
 };
 
-/** Loads the canvases that can be opened from a task's mobile Panels picker. */
+/** Loads the canvases that can be opened from a task's phone view switcher. */
 export function useTaskCanvasesState(
   taskId: string | null | undefined,
   workspaceId: string | null | undefined,

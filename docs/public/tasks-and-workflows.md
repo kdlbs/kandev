@@ -51,7 +51,7 @@ The task carries the outcome through the workflow. The repository and session pr
 
 ## Manage forwarded ports
 
-On a phone, open **Panels** in the session's bottom dock and choose **Port
+On a phone, open **Views** in the task header and choose **Port
 forwarding**. The port manager opens in a bottom drawer without changing your
 selected session panel. On desktop, enable **Port forwarding** from the task's
 `+` menu, then use the network control in the task header. Tablets retain the
@@ -59,7 +59,7 @@ Port forwarding action in the task switcher.
 
 The phone drawer's **Show in task header** switch controls an optional network
 shortcut shared by everyone viewing that task. You can always reopen the port
-manager through **Panels**, with the shortcut on or off. Changing the shortcut
+manager through **Views**, with the shortcut on or off. Changing the shortcut
 does not start or stop tunnels.
 
 **Forwarded ports** appears first with the number of active tunnels. Each row
@@ -776,8 +776,7 @@ output. Long commands truncate in the list. The detail view shows the complete
 command and wraps it inside the available width.
 
 Background Work stays reachable without the chip. On desktop, open it from the
-**+** panel menu. On a phone in a managed session, open it from **Panels**;
-passthrough terminal sessions do not expose it. A job with unknown activity
+**+** panel menu. On a phone in a managed session, choose **Views > Background Work**. A job with unknown activity
 appears in History with its actual **Unknown** status and never implies
 completion. Unknown work can return to Active when new evidence arrives.
 
@@ -1452,9 +1451,10 @@ separate right pane to hide. Kandev does not create a default sidebar in this
 state. Selecting a preset, applying a custom layout, or resetting the layout
 clears the previous hidden-pane target.
 
-On phones, use the bottom navigation to open **Chat**, **Files**, or
-**Terminal** as a full-screen surface. Phone navigation keeps its existing
-layout and does not change the wider task-panel choice.
+On a phone, tap **Views** in the task header and select **Chat**, **Plan**,
+**Terminal**, or another available view. The sheet marks the view you are
+using. A task canvas also has **Views** in its header, so you can switch
+back to the task directly.
 
 When switching tasks, available task details and cached conversations appear
 while the selected task refreshes. Loading settings or another panel does not
