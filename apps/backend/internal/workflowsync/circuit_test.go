@@ -49,7 +49,7 @@ func TestSyncDueConfigs_OpenCircuitSkipsWithoutCallingProvider(t *testing.T) {
 
 	future := time.Now().UTC().Add(time.Hour)
 	require.NoError(t, svc.store.RecordSyncStatus(
-		context.Background(), "ws-1", false, "boom", nil, "", time.Now().UTC(),
+		context.Background(), "ws-1", false, "boom", nil, nil, "", time.Now().UTC(),
 		authcircuit.State{FailureClass: authcircuit.FailureClassAuth, ConsecutiveFailures: 3, NextRetryAt: &future},
 	))
 
@@ -135,7 +135,7 @@ func TestSyncDueConfigs_EmptyFingerprintNeverResets(t *testing.T) {
 
 	future := time.Now().UTC().Add(time.Hour)
 	require.NoError(t, svc.store.RecordSyncStatus(
-		context.Background(), "ws-1", false, "boom", nil, "", time.Now().UTC(),
+		context.Background(), "ws-1", false, "boom", nil, nil, "", time.Now().UTC(),
 		authcircuit.State{FailureClass: authcircuit.FailureClassAuth, ConsecutiveFailures: 3, NextRetryAt: &future},
 	))
 
@@ -209,9 +209,9 @@ func TestWorkflowSyncCircuitSummary_AggregatesByClass(t *testing.T) {
 
 	future := time.Now().UTC().Add(time.Hour)
 	ctx := context.Background()
-	require.NoError(t, svc.store.RecordSyncStatus(ctx, "ws-auth", false, "boom", nil, "", time.Now().UTC(),
+	require.NoError(t, svc.store.RecordSyncStatus(ctx, "ws-auth", false, "boom", nil, nil, "", time.Now().UTC(),
 		authcircuit.State{FailureClass: authcircuit.FailureClassAuth, ConsecutiveFailures: 1, NextRetryAt: &future}))
-	require.NoError(t, svc.store.RecordSyncStatus(ctx, "ws-config", false, "boom", nil, "", time.Now().UTC(),
+	require.NoError(t, svc.store.RecordSyncStatus(ctx, "ws-config", false, "boom", nil, nil, "", time.Now().UTC(),
 		authcircuit.State{FailureClass: authcircuit.FailureClassConfig, ConsecutiveFailures: 1, NextRetryAt: &future}))
 
 	summary, err := svc.WorkflowSyncCircuitSummary(ctx)

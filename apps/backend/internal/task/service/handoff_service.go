@@ -326,6 +326,13 @@ type workspaceCascadeArchiveTaskRepository interface {
 	) (string, bool, error)
 }
 
+type versionedWorkspaceCascadeArchiveTaskRepository interface {
+	ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
+		ctx context.Context, id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+		expectedUpdatedAt time.Time,
+	) (string, bool, error)
+}
+
 type cascadeDeleteTaskRepository interface {
 	DeleteTaskWithVacatedStep(ctx context.Context, id string) (string, error)
 }
