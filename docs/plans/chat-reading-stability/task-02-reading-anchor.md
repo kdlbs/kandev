@@ -461,7 +461,7 @@ Verification attempts are recorded in order: initial verification, two PR review
     "id": "hold-row",
     "attempt": 4,
     "revision": "511ee7a1ecb1d6e7225f361ebc42783c89fa836d-dirty",
-    "digest": "029c87b4b96d6db128ae409c5c8442924f4adf2a37d800676c5005031a6a8e91",
+    "digest": "c4492723e9d2e8969ac7730f2f05981d0784d097ee76aa0b23154eb7bf871be3",
     "observed": "CI follow-up passed 169 task-02 unit tests; full desktop and mobile auto-scroll suites passed (10 desktop, 13 mobile including last-prompt) with synchronous probe baselines, unique row selectors, and causal start/reply waits.",
     "resolution": "CI follow-up fixed unique assistant-reply matching for grouped mock-agent bodies and added message-list-native.test.tsx to task-01 verification; full affected suites pass.",
     "commands": [
@@ -510,7 +510,7 @@ Verification attempts are recorded in order: initial verification, two PR review
     "id": "resume",
     "attempt": 4,
     "revision": "511ee7a1ecb1d6e7225f361ebc42783c89fa836d-dirty",
-    "digest": "029c87b4b96d6db128ae409c5c8442924f4adf2a37d800676c5005031a6a8e91",
+    "digest": "c4492723e9d2e8969ac7730f2f05981d0784d097ee76aa0b23154eb7bf871be3",
     "observed": "CI follow-up passed 169 task-02 unit tests; full desktop/mobile auto-scroll and mobile last-prompt E2E suites passed, including paused-reader resize eligibility and unique assistant reply assertions.",
     "resolution": "CI follow-up fixed unique assistant-reply matching for grouped mock-agent bodies and added message-list-native.test.tsx to task-01 verification; full affected suites pass.",
     "commands": [

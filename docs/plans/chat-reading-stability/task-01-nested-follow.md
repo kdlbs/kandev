@@ -467,7 +467,7 @@ Verification attempts are recorded in order: initial verification, two PR review
     "id": "inner-input",
     "attempt": 4,
     "revision": "511ee7a1ecb1d6e7225f361ebc42783c89fa836d-dirty",
-    "digest": "e4a1bd0d6ea37251105ca6c10009e662731a3c7245b4d9358447b95afb1b255e",
+    "digest": "4c0e3d9a21a52487d02919e76d5766a5643d6ba85b0b71bb6fe9b6f7d322d63a",
     "observed": "CI follow-up passed 203 task-01 unit tests and full desktop Chromium auto-scroll-toggle (10 tests) plus full mobile-chrome auto-scroll-toggle and last-prompt (13 tests), including the formerly failing bottom-disabled streaming case. Unique assistant-reply matching now accepts grouped mock-agent bodies while rejecting duplicates.",
     "resolution": "CI follow-up fixed unique assistant-reply matching for grouped mock-agent bodies and added message-list-native.test.tsx to task-01 verification; full affected suites pass.",
     "commands": [
@@ -516,7 +516,7 @@ Verification attempts are recorded in order: initial verification, two PR review
     "id": "send-lines",
     "attempt": 4,
     "revision": "511ee7a1ecb1d6e7225f361ebc42783c89fa836d-dirty",
-    "digest": "e4a1bd0d6ea37251105ca6c10009e662731a3c7245b4d9358447b95afb1b255e",
+    "digest": "4c0e3d9a21a52487d02919e76d5766a5643d6ba85b0b71bb6fe9b6f7d322d63a",
     "observed": "CI follow-up passed 203 task-01 unit tests including send-lines in message-list-native.test.tsx, and full desktop/mobile auto-scroll and mobile last-prompt E2E suites (10 desktop, 13 mobile) with the corrected unique assistant reply matcher and causal waits.",
     "resolution": "CI follow-up fixed unique assistant-reply matching for grouped mock-agent bodies and added message-list-native.test.tsx to task-01 verification; full affected suites pass.",
     "commands": [
