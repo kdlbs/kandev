@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
+import type { WsWatcher } from "../../helpers/causal-waits";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
@@ -26,12 +27,36 @@ export async function waitForTranscriptEnd(list: Locator, tolerance = 3) {
     .toBeLessThan(tolerance);
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function agentReply(chat: Locator, text: string) {
-  return chat.locator("[data-agent-message-body]").getByText(text, { exact: true }).last();
+  return chat
+    .locator("[data-agent-message-body]")
+    .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(text)}\\s*$`) });
 }
 
 export async function waitForAgentReply(chat: Locator, text: string, timeout = 15_000) {
-  await expect(agentReply(chat, text)).toBeVisible({ timeout });
+  const replies = agentReply(chat, text);
+  await expect(replies).toHaveCount(1, { timeout });
+  await expect(replies).toBeVisible({ timeout });
+}
+
+export function waitForChatMessageAdded(
+  ws: WsWatcher,
+  sessionId: string,
+  authorType: "user" | "agent",
+  marker: string,
+  exact = false,
+) {
+  return ws.waitForEvent("session.message.added", {
+    where: (payload) =>
+      payload.session_id === sessionId &&
+      payload.author_type === authorType &&
+      typeof payload.content === "string" &&
+      (exact ? payload.content === marker : payload.content.includes(marker)),
+  });
 }
 
 export async function waitForTwoFrames(page: Page) {
@@ -173,7 +198,7 @@ export async function startRowFrameProbe(list: Locator, rowId: string) {
     const row = element.querySelector<HTMLElement>(`[id="${CSS.escape(targetId)}"]`);
     if (!row) throw new Error(`Row ${targetId} is not rendered`);
     const probe = {
-      samples: [] as number[],
+      samples: [row.getBoundingClientRect().top],
       running: true,
     };
     const tick = () => {

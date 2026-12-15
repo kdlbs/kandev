@@ -12,12 +12,14 @@ import {
   persistedLastPromptId,
   seedScrolledPastLastPrompt,
 } from "./last-prompt-scroll-helpers";
+import { watchWs } from "../../helpers/causal-waits";
 import {
   multilineHeldPrompt,
   promptRowGeometry,
   seedPreparedHistoryTask,
   stabilizeTranscriptLayout,
   waitForAgentReply,
+  waitForChatMessageAdded,
   waitForTranscriptEnd,
 } from "./reading-stability-helpers";
 
@@ -72,16 +74,21 @@ test("send-lines: phone multiline prompt stays visible and follows a delayed rep
   backend,
 }) => {
   test.setTimeout(120_000);
+  const ws = watchWs(testPage);
   const { session, chat, list } = await seedPreparedHistoryTask(
     testPage,
     apiClient,
     seedData,
     "Mobile last prompt send lines",
   );
+  const sessionId = await chat.getAttribute("data-session-id");
+  if (!sessionId) throw new Error("active chat is missing data-session-id");
   await waitForTranscriptEnd(list, 10);
   const marker = "MOBILE-LAST-SEND-LINES";
   const releaseFile = path.join(backend.tmpDir, `mobile-last-send-lines-${randomUUID()}.release`);
+  const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", marker);
   await session.sendMessageViaButton(multilineHeldPrompt(releaseFile, 9, marker));
+  await promptAdded;
   const lastLine = `${marker.toLowerCase()}-last-line`;
   await expect(chat.locator("[id^='msg-']").filter({ hasText: lastLine })).toBeVisible({
     timeout: 15_000,
@@ -92,7 +99,9 @@ test("send-lines: phone multiline prompt stays visible and follows a delayed rep
   expect(geometry.lastLineBottom).not.toBeNull();
   expect(geometry.lastLineTop!).toBeGreaterThanOrEqual(geometry.listTop - 1);
   expect(geometry.lastLineBottom!).toBeLessThanOrEqual(geometry.listBottom + 1);
+  const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", marker, true);
   await writeFile(releaseFile, "release");
+  await replyAdded;
   await waitForAgentReply(chat, marker, 15_000);
   await session.waitForChatIdle({ timeout: 30_000 });
   await waitForTranscriptEnd(list);

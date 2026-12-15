@@ -58,7 +58,8 @@ and existing Jump to latest control. Labels and spacing are illustrative.
 
 ## Tests
 
-- AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22 in `chat-scroll-motion.test.ts` with cases inner-input, send-lines.
+- AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21 in `chat-scroll-motion.test.ts` with case inner-input.
+- AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22 in `message-list-native.test.tsx` with cases inner-input, send-lines.
 - AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23 in `message-list-native.test.tsx` with cases hold-row, resume.
 
 ## E2E tests
@@ -113,6 +114,14 @@ resize follow when reading is paused, hidden, or disabled while keeping the load
 path. Follow-up verification passed 44 task-01 unit tests, 167 task-02 unit tests, focused
 desktop and mobile E2E regressions after a fresh web build, typecheck, scoped lint, and
 formatting.
+
+Second review follow-up: nested-edge chaining compares against the last observed
+transcript position, records follow-frame writes, and ignores layout clamps at the bottom;
+viewport resize follows only from a pre-resize bottom state; row probes sample synchronously;
+reply/selector waits stay unique; and mobile held-turn tests use causal WebSocket waits.
+Final verification passed 46 task-01 unit tests, 169 task-02 unit tests, focused desktop
+and mobile E2E reruns, typecheck, scoped lint, and formatting; two unrelated E2E shard
+failures passed locally with retries disabled.
 
 Pre-fix observations were a 304 px gap after nested upward input and a 32 px shift when
 the preparation row disappeared. The exact clipped prompt and repeated oscillation remain

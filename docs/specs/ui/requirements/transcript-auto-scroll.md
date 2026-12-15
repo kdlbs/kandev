@@ -88,7 +88,7 @@ hand-off it is designed to protect.
 
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21:** On desktop and phone, scrolling within a nested preview or tool output that consumes the gesture shall preserve the outer transcript's follow state. When the gesture reaches the transcript, normal reading and return-to-latest behavior applies.
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22:** After sending from the latest position with follow enabled, a multiline prompt that fits shall be fully visible once layout settles and before a delayed response. For a taller prompt the last line shall be visible. The next output shall remain in view unless the reader leaves the bottom.
-- **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23:** While reading earlier messages on desktop or phone with follow paused by scrolling up, a surviving visible row shall remain within one CSS pixel of its screen position on every painted frame during text, code and tool updates and preparation status removal at turn completion. This applies when the position remains reachable and there is no intervening navigation, reader movement or viewport resize.
+- **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23:** While reading earlier messages on desktop or phone with follow paused by scrolling up, a surviving visible row shall remain within one CSS pixel of its screen position on every painted frame when preparation status above it disappears at turn completion, including while the turn's remaining text, code and tool content settles below it. This applies when the position remains reachable and there is no intervening navigation, reader movement or viewport resize.
 
 ## Migrated source detail
 

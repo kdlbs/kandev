@@ -154,7 +154,7 @@ Sequential.
 
 ## Results
 
-Initial verification passed for both scenarios on fresh desktop and mobile builds. A second verified attempt records the PR review follow-up fixes and fresh affected checks. The JSON records preserve revisions, input fingerprints, commands, observed results, rendered captures, review verdicts, evidence logs, and artifact SHA-256 values.
+Initial verification, first PR review follow-up, and CodeRabbit review follow-up are recorded in order. The JSON records preserve revisions, input fingerprints, commands, observed results, rendered captures, review verdicts, evidence logs, and artifact SHA-256 values.
 
 ```json
 [
@@ -339,6 +339,108 @@ Initial verification passed for both scenarios on fresh desktop and mobile build
       "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-desktop-e2e.log": "1c4e8c3cf775fa2184d5296774023fbb8612697fba899550c797820e17ddaa7c",
       "~/.cache/kdev-control/runs/chat-reading-stability/fixup-focused-mobile-e2e.log": "c025c150492010eff8c538ab6887590b0ccc5c4758b885cc60e6369b0366659a",
       "~/.cache/kdev-control/runs/chat-reading-stability/fixup-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
+      "~/.cache/kdev-control/runs/chat-reading-stability/desktop-send-lines.png": "fe69891fae61ade943626e5e434081511e16f6192ea8cda5a94e03fe601b3cec",
+      "~/.cache/kdev-control/runs/chat-reading-stability/phone-send-lines.png": "ae58c6ea108b9f0f5b58f5c8fc32787f5b6ef91cea87b3bdbd710d1e247c0772"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/desktop-send-lines.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The full multiline prompt and running status stay visible above the fixed composer without requiring an extra scroll step.",
+        "visual_verdict": "pass",
+        "visual": "The desktop capture shows the prompt ending above the running status and fixed composer with no clipped final line or competing chrome."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/phone-send-lines.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone users keep the final prompt line and running status reachable above the fixed composer in the same send flow.",
+        "visual_verdict": "pass",
+        "visual": "The phone capture shows the last multiline line and running status above the fixed composer and bottom navigation without clipping."
+      }
+    }
+  },
+  {
+    "id": "inner-input",
+    "attempt": 3,
+    "revision": "c15d445178d71f7f9255e6bc7bcb2d184c78e11e-dirty",
+    "digest": "7e972d8d34853d03be56d6d548d2c87d984feb19029bab43cda5c1faf3a6a8d1",
+    "observed": "CodeRabbit follow-up passed 46 task-01 unit tests including timer-expiry, layout-clamp, and follow-frame-above-baseline nested-edge cases. Focused desktop and mobile E2E after a fresh web build passed inner-input, send-lines, and hold-row cases (3 desktop, 4 mobile), and the two unrelated E2E shard failures passed locally with retries disabled.",
+    "resolution": "CodeRabbit review follow-up addressed the valid gate, resize, test-baseline, selector, annotation, and causal-wait findings; focused checks pass on the updated tree.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run components/task/chat/chat-scroll-motion.test.ts components/task/chat/message-list-native-scroll.test.ts",
+      "cd apps/web && E2E_PORT_OFFSET=16 pnpm e2e:raw --project=chromium --grep \"inner-input|send-lines|hold-row\" tests/chat/auto-scroll-toggle.spec.ts",
+      "cd apps/web && E2E_PORT_OFFSET=17 pnpm e2e:raw --project=mobile-chrome --grep \"inner-input|send-lines|hold-row\" tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-last-prompt-scroll.spec.ts",
+      "cd apps/web && pnpm run typecheck",
+      "cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings <scoped files>",
+      "cd apps/web && pnpm exec prettier --check <scoped files>"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-verification-notes.md",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-unit-task01.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-desktop-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-mobile-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-quality-checks.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-ci-failure-repro.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-verification-notes.md": "f9dc794b5b50ffe36f4d4c497fa170ae8c58fcc8dbdf54236cf9314632f36679",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-unit-task01.log": "9753d39bcdabdda1ad41b36e6db581074d02487e558de615a0620db5d740baf1",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-desktop-e2e.log": "039600c37fb2ca9977c8e078bb29e9f48c4a0ecb5c7e2378fa4c743f1095bf41",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-mobile-e2e.log": "a3e4f72056d9c9b4e353dd9794364c7687c77e19934b524f068df250c09d7419",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-ci-failure-repro.log": "1d43e122b36d47045e42bcd357a2831f5978647fc7bc3e2d9e71ee70f7c9259a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/desktop-inner-input.png": "13900b80a8c85ac993f589b3d6038c2336b3c2d56a09841889a3d00af44c7a2a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/phone-inner-input.png": "bb7755e07db8070075ed27274046e820abe27e5f14252c25700add9ffdee7670"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/desktop-inner-input.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Inner scrolling changes only transcript follow state; no extra controls, labels, or steps are added to the chat flow.",
+        "visual_verdict": "pass",
+        "visual": "The rendered desktop chat keeps transcript content, running status, and the fixed composer contained with no clipping or overlap."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/phone-inner-input.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone nested tool output consumes its own gesture without adding controls or changing the fixed composer flow.",
+        "visual_verdict": "pass",
+        "visual": "The phone capture keeps transcript content and the fixed composer and bottom navigation contained without horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "send-lines",
+    "attempt": 3,
+    "revision": "c15d445178d71f7f9255e6bc7bcb2d184c78e11e-dirty",
+    "digest": "7e972d8d34853d03be56d6d548d2c87d984feb19029bab43cda5c1faf3a6a8d1",
+    "observed": "CodeRabbit follow-up passed 46 task-01 unit tests. Multiline delayed-reply tests now arm causal WebSocket waits, require a unique exact assistant reply, assert unique selectors, and verify transcript gaps after idle; focused desktop and mobile E2E reruns passed (3 desktop, 4 mobile).",
+    "resolution": "CodeRabbit review follow-up addressed the valid gate, resize, test-baseline, selector, annotation, and causal-wait findings; focused checks pass on the updated tree.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run components/task/chat/chat-scroll-motion.test.ts components/task/chat/message-list-native-scroll.test.ts",
+      "cd apps/web && E2E_PORT_OFFSET=16 pnpm e2e:raw --project=chromium --grep \"inner-input|send-lines|hold-row\" tests/chat/auto-scroll-toggle.spec.ts",
+      "cd apps/web && E2E_PORT_OFFSET=17 pnpm e2e:raw --project=mobile-chrome --grep \"inner-input|send-lines|hold-row\" tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-last-prompt-scroll.spec.ts",
+      "cd apps/web && pnpm run typecheck",
+      "cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings <scoped files>",
+      "cd apps/web && pnpm exec prettier --check <scoped files>"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-verification-notes.md",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-unit-task01.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-desktop-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-mobile-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-quality-checks.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-ci-failure-repro.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-verification-notes.md": "f9dc794b5b50ffe36f4d4c497fa170ae8c58fcc8dbdf54236cf9314632f36679",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-unit-task01.log": "9753d39bcdabdda1ad41b36e6db581074d02487e558de615a0620db5d740baf1",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-desktop-e2e.log": "039600c37fb2ca9977c8e078bb29e9f48c4a0ecb5c7e2378fa4c743f1095bf41",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-mobile-e2e.log": "a3e4f72056d9c9b4e353dd9794364c7687c77e19934b524f068df250c09d7419",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review2-ci-failure-repro.log": "1d43e122b36d47045e42bcd357a2831f5978647fc7bc3e2d9e71ee70f7c9259a",
       "~/.cache/kdev-control/runs/chat-reading-stability/desktop-send-lines.png": "fe69891fae61ade943626e5e434081511e16f6192ea8cda5a94e03fe601b3cec",
       "~/.cache/kdev-control/runs/chat-reading-stability/phone-send-lines.png": "ae58c6ea108b9f0f5b58f5c8fc32787f5b6ef91cea87b3bdbd710d1e247c0772"
     },

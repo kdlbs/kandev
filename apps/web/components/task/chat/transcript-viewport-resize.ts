@@ -42,12 +42,14 @@ export function useTranscriptViewportResize({
       const current = readViewport(element);
       const heightChanged =
         current.height !== previous.height && previous.height > 0 && current.height > 0;
-      if (heightChanged && current.width === previous.width) {
-        if (requestFollow) {
-          requestFollow();
-        } else if (previous.atBottom && !isProgrammaticScrollLocked()) {
-          element.scrollTop = element.scrollHeight - element.clientHeight;
-        }
+      if (
+        heightChanged &&
+        current.width === previous.width &&
+        previous.atBottom &&
+        !isProgrammaticScrollLocked()
+      ) {
+        if (requestFollow) requestFollow();
+        else element.scrollTop = element.scrollHeight - element.clientHeight;
       }
       previous = readViewport(element);
     });

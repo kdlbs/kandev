@@ -11,14 +11,18 @@ function advance(ms = 16) {
 function fixture() {
   const el = document.createElement("div");
   let height = 1000;
+  let clientHeight = 200;
   Object.defineProperties(el, {
     scrollHeight: { configurable: true, get: () => height },
-    clientHeight: { value: 200 },
+    clientHeight: { configurable: true, get: () => clientHeight },
   });
   return {
     el,
     grow: (next: number) => {
       height = next;
+    },
+    setClientHeight: (next: number) => {
+      clientHeight = next;
     },
   };
 }
@@ -328,7 +332,7 @@ it("leaves a prevented scroll key with its existing handler", () => {
 });
 
 function nestedScrollFixture(options: { motionEnabled: boolean; transcriptScrollTop?: number }) {
-  const { el } = fixture();
+  const { el, setClientHeight } = fixture();
   el.scrollTop = options.transcriptScrollTop ?? 0;
   document.body.append(el);
   const inner = document.createElement("div");
@@ -363,6 +367,7 @@ function nestedScrollFixture(options: { motionEnabled: boolean; transcriptScroll
       content,
       state,
       interrupt,
+      setClientHeight,
       isFollowing: () => motion.isRunning(),
       dispose: () => {
         motion.dispose();
@@ -377,6 +382,7 @@ function nestedScrollFixture(options: { motionEnabled: boolean; transcriptScroll
     content,
     state,
     interrupt,
+    setClientHeight,
     isFollowing: () => interrupt.mock.calls.length === 0,
     dispose: () => {
       removeListeners();
@@ -433,7 +439,7 @@ describe("nested transcript wheel input — inner-input", () => {
 
   it.each([true, false])(
     "preserves follow when a passive wheel observes the nested surface at its top after consuming the final step (motion=%s)",
-    (motionEnabled) => {
+    async (motionEnabled) => {
       const fixture = nestedScrollFixture({ motionEnabled, transcriptScrollTop: 700 });
       try {
         fixture.state.scrollTop = 0;
@@ -443,6 +449,9 @@ describe("nested transcript wheel input — inner-input", () => {
         );
         expect(fixture.interrupt).not.toHaveBeenCalled();
         advance();
+        advance();
+        expect(fixture.interrupt).not.toHaveBeenCalled();
+        await new Promise((resolve) => setTimeout(resolve, 150));
         expect(fixture.interrupt).not.toHaveBeenCalled();
         expect(fixture.isFollowing()).toBe(true);
       } finally {
@@ -479,6 +488,44 @@ describe("nested transcript wheel input — inner-input", () => {
       expect(fixture.isFollowing()).toBe(true);
     } finally {
       restore();
+      fixture.dispose();
+    }
+  });
+});
+
+describe("nested transcript edge movement — inner-input", () => {
+  it("pauses when a follow frame moves the transcript before an upward chained scroll", () => {
+    const fixture = nestedScrollFixture({ motionEnabled: true, transcriptScrollTop: 700 });
+    try {
+      fixture.state.scrollTop = 0;
+      fixture.content.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, bubbles: true }));
+      expect(fixture.interrupt).not.toHaveBeenCalled();
+      advance();
+      advance();
+      const followedTop = fixture.el.scrollTop;
+      expect(followedTop).toBeGreaterThan(700);
+      fixture.el.scrollTop = 700 + (followedTop - 700) / 2;
+      fixture.el.dispatchEvent(new Event("scroll"));
+      expect(fixture.interrupt).toHaveBeenCalledOnce();
+      expect(fixture.isFollowing()).toBe(false);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it("ignores a layout clamp at the nested edge until the transcript actually moves up", async () => {
+    const fixture = nestedScrollFixture({ motionEnabled: false, transcriptScrollTop: 800 });
+    try {
+      fixture.state.scrollTop = 0;
+      fixture.content.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, bubbles: true }));
+      expect(fixture.interrupt).not.toHaveBeenCalled();
+      fixture.setClientHeight(250);
+      fixture.el.scrollTop = 750;
+      fixture.el.dispatchEvent(new Event("scroll"));
+      expect(fixture.interrupt).not.toHaveBeenCalled();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(fixture.interrupt).not.toHaveBeenCalled();
+    } finally {
       fixture.dispose();
     }
   });

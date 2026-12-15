@@ -70,45 +70,54 @@ export function isNestedVerticalScrollInput(
 }
 
 const NESTED_EDGE_SETTLE_MS = 120;
-type PendingNestedEdge = { baselineTop: number; timer: ReturnType<typeof setTimeout> | null };
+type PendingNestedEdge = { timer: ReturnType<typeof setTimeout> | null };
+type RecordProgrammaticScroll = (scrollTop: number) => void;
 
 /** Passive wheel and touch listeners can observe the nested surface after the
  * browser already applied its final scroll step. Pause only once the transcript
- * itself moves upward, not when the input stops at the nested edge. */
+ * itself moves upward, not when the input stops at the nested edge or layout
+ * clamping keeps the transcript at its bottom. */
 function createNestedEdgeChainingGate(element: HTMLElement, interrupt: () => void) {
   let lastScrollTop = element.scrollTop;
   let pending: PendingNestedEdge | null = null;
-  const movedUpFrom = (baselineTop: number) => element.scrollTop < baselineTop - SCROLL_EPSILON_PX;
+  const isAtBottom = () =>
+    element.scrollHeight - element.scrollTop - element.clientHeight <= SCROLL_EPSILON_PX;
+  const movedUpSinceLastObservation = () =>
+    element.scrollTop < lastScrollTop - SCROLL_EPSILON_PX && !isAtBottom();
   const cancelPending = () => {
     if (pending?.timer != null) clearTimeout(pending.timer);
     pending = null;
   };
-  const dispatchInterrupt = () => {
+  const interruptNow = () => {
     cancelPending();
     lastScrollTop = element.scrollTop;
     interrupt();
   };
-  const interruptNow = () => {
-    cancelPending();
-    interrupt();
+  const recordProgrammaticScroll: RecordProgrammaticScroll = (scrollTop) => {
+    lastScrollTop = scrollTop;
   };
   const onTranscriptScroll = () => {
     const current = element.scrollTop;
-    if (pending && movedUpFrom(pending.baselineTop)) dispatchInterrupt();
+    if (pending && movedUpSinceLastObservation()) interruptNow();
     lastScrollTop = current;
   };
   const handleNestedEdge = () => {
-    if (movedUpFrom(lastScrollTop)) {
-      dispatchInterrupt();
+    if (movedUpSinceLastObservation()) {
+      interruptNow();
       return true;
     }
     cancelPending();
-    const entry: PendingNestedEdge = { baselineTop: element.scrollTop, timer: null };
+    lastScrollTop = element.scrollTop;
+    const entry: PendingNestedEdge = { timer: null };
     pending = entry;
     entry.timer = setTimeout(() => {
       if (pending !== entry) return;
       pending = null;
-      if (movedUpFrom(entry.baselineTop)) dispatchInterrupt();
+      if (movedUpSinceLastObservation()) {
+        interruptNow();
+        return;
+      }
+      lastScrollTop = element.scrollTop;
     }, NESTED_EDGE_SETTLE_MS);
     return false;
   };
@@ -117,6 +126,7 @@ function createNestedEdgeChainingGate(element: HTMLElement, interrupt: () => voi
     handleNestedEdge,
     interruptNow,
     cancelPending,
+    recordProgrammaticScroll,
     dispose: cancelPending,
   };
 }
@@ -174,8 +184,13 @@ export function cancelChatScrollMotion(element: HTMLElement): void {
   activeMotions.get(element)?.cancel();
 }
 
-export function listenForScrollIntent(element: HTMLElement, interrupt: () => void): () => void {
+export function listenForScrollIntent(
+  element: HTMLElement,
+  interrupt: () => void,
+  onProgrammaticScroll?: (record: RecordProgrammaticScroll) => void,
+): () => void {
   const gate = createNestedEdgeChainingGate(element, interrupt);
+  onProgrammaticScroll?.(gate.recordProgrammaticScroll);
   const onKey = (event: KeyboardEvent) => {
     const target = event.target;
     if (
@@ -305,6 +320,7 @@ export function createChatScrollMotion(
     const next = start + (target - start) * (1 - (1 - progress) ** 3);
     element.scrollTop = Math.abs(target - next) < 0.5 ? target : next;
     const settledTop = element.scrollTop;
+    recordProgrammaticScroll?.(settledTop);
     if (Math.abs(settledTop - target) <= 1 || progress >= 1) target = -1;
     else frame = requestAnimationFrame(tick);
   };
@@ -312,7 +328,10 @@ export function createChatScrollMotion(
     cancel();
     onInterrupt();
   };
-  const removeListeners = listenForScrollIntent(element, interrupt);
+  let recordProgrammaticScroll: RecordProgrammaticScroll | undefined;
+  const removeListeners = listenForScrollIntent(element, interrupt, (record) => {
+    recordProgrammaticScroll = record;
+  });
   const motion: ScrollMotion = {
     request: () => {
       if (!disposed && frame === null && canFollow()) frame = requestAnimationFrame(tick);

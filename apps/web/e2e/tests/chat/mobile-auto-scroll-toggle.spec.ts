@@ -5,7 +5,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { waitForStableActiveSession } from "../../helpers/session-store";
@@ -25,6 +25,7 @@ import {
   stopRowFrameProbe,
   touchDrag,
   waitForAgentReply,
+  waitForChatMessageAdded,
   waitForTranscriptEnd,
 } from "./reading-stability-helpers";
 
@@ -520,7 +521,8 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       "Mobile nested tool output follow",
     );
     await chat.getByRole("button", { name: "Show command output" }).tap();
-    const output = chat.getByTestId("tool-execute-output").locator("pre").first();
+    const output = chat.getByTestId("tool-execute-output").locator("pre");
+    await expect(output).toHaveCount(1);
     await expect(output).toBeVisible();
     await expect
       .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
@@ -594,6 +596,7 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     backend,
   }) => {
     test.setTimeout(180_000);
+    const ws = watchWs(testPage);
     const session = await seedOverflowingTask(
       testPage,
       apiClient,
@@ -602,6 +605,8 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     );
     const chat = session.activeChat();
     const list = chat.locator(".chat-message-list");
+    const sessionId = await chat.getAttribute("data-session-id");
+    if (!sessionId) throw new Error("active chat is missing data-session-id");
     await waitForTranscriptEnd(list, 10);
     for (const lineCount of [4, 9, 16]) {
       const marker = `MOBILE-SEND-LINES-${lineCount}`;
@@ -609,7 +614,9 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
         backend.tmpDir,
         `mobile-send-lines-${lineCount}-${randomUUID()}.release`,
       );
+      const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", marker);
       await session.sendMessageViaButton(multilineHeldPrompt(releaseFile, lineCount, marker));
+      await promptAdded;
       const lastLine = `${marker.toLowerCase()}-last-line`;
       await expect(chat.locator("[id^='msg-']").filter({ hasText: lastLine })).toBeVisible({
         timeout: 15_000,
@@ -626,7 +633,9 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       } else {
         expect(geometry.rowTop).toBeLessThan(geometry.listTop);
       }
+      const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", marker, true);
       await writeFile(releaseFile, "release");
+      await replyAdded;
       await waitForAgentReply(chat, marker, 15_000);
       await session.waitForChatIdle({ timeout: 30_000 });
       await waitForTranscriptEnd(list);
@@ -641,7 +650,9 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       backend.tmpDir,
       `mobile-send-lines-disabled-${randomUUID()}.release`,
     );
+    const disabledPromptAdded = waitForChatMessageAdded(ws, sessionId, "user", disabledMarker);
     await session.sendMessageViaButton(multilineHeldPrompt(releaseFile, 9, disabledMarker));
+    await disabledPromptAdded;
     const disabledLastLine = `${disabledMarker.toLowerCase()}-last-line`;
     await expect(chat.locator("[id^='msg-']").filter({ hasText: disabledLastLine })).toBeVisible({
       timeout: 15_000,
@@ -650,7 +661,15 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     expect(
       Math.abs((await list.evaluate((element) => element.scrollTop)) - frozenTop),
     ).toBeLessThanOrEqual(2);
+    const disabledReplyAdded = waitForChatMessageAdded(
+      ws,
+      sessionId,
+      "agent",
+      disabledMarker,
+      true,
+    );
     await writeFile(releaseFile, "release");
+    await disabledReplyAdded;
     await waitForAgentReply(chat, disabledMarker, 15_000);
     await session.waitForChatIdle({ timeout: 30_000 });
     expect(
@@ -666,20 +685,25 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     backend,
   }) => {
     test.setTimeout(180_000);
+    const ws = watchWs(testPage);
     const { session, chat, list } = await seedPreparedHistoryTask(
       testPage,
       apiClient,
       seedData,
       "Mobile hold reading row through completion",
     );
+    const sessionId = await chat.getAttribute("data-session-id");
+    if (!sessionId) throw new Error("active chat is missing data-session-id");
     await expandPreparationStatus(chat, list);
     const releaseFile = path.join(backend.tmpDir, `mobile-hold-row-${randomUUID()}.release`);
+    const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", "HOLD-ROW-START");
+    const startAdded = waitForChatMessageAdded(ws, sessionId, "agent", "HOLD-ROW-START", true);
     await session.sendMessageViaButton(buildHeldTurnScript(releaseFile));
+    await promptAdded;
+    await startAdded;
     await waitForAgentReply(chat, "HOLD-ROW-START", 15_000);
-    const targetRow = chat
-      .locator("[id^='msg-']")
-      .filter({ hasText: HOLD_ROW_STEP_MARKER })
-      .first();
+    const targetRow = chat.locator("[id^='msg-']").filter({ hasText: HOLD_ROW_STEP_MARKER });
+    await expect(targetRow).toHaveCount(1);
     await expect(targetRow).toBeVisible({ timeout: 15_000 });
     const rowId = await targetRow.getAttribute("id");
     if (!rowId) throw new Error("history row is missing its id");
@@ -700,7 +724,9 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     await stabilizeTranscriptLayout(testPage, list);
     const beforeHeight = await list.evaluate((element) => element.scrollHeight);
     await startRowFrameProbe(list, rowId);
+    const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", "HOLD-ROW-REPLY", true);
     await writeFile(releaseFile, "release");
+    await replyAdded;
     await waitForAgentReply(chat, "HOLD-ROW-REPLY", 30_000);
     await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(0, {
       timeout: 20_000,
@@ -720,6 +746,7 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     );
   });
 
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
   test("follows a live turn from the bottom, then pauses after a small upward touch", async ({
     testPage,
     apiClient,

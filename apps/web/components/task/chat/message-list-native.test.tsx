@@ -4347,6 +4347,28 @@ it.each([
   },
 );
 
+function stubTranscriptFrameStepper() {
+  let time = 0;
+  let serial = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++serial, callback);
+    return serial;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  return () => {
+    for (let index = 0; index < 20; index += 1) {
+      const pending = [...frames.values()];
+      frames.clear();
+      if (pending.length === 0) return;
+      act(() => {
+        time += 16;
+        pending.forEach((callback) => callback(time));
+      });
+    }
+  };
+}
+
 function stubTranscriptResizeObservers() {
   const contentResizes = new Set<() => void>();
   const viewportResizes = new Set<() => void>();
@@ -4856,25 +4878,7 @@ describe("transcript follow intents — inner-input and send-lines", () => {
   it.each([false, true])(
     "send-lines: follows through composer shrink, prompt commit, indicator layout, and delayed reply growth (motion=%s)",
     (motionEnabled) => {
-      let time = 0;
-      let serial = 0;
-      const frames = new Map<number, FrameRequestCallback>();
-      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-        frames.set(++serial, callback);
-        return serial;
-      });
-      vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
-      const stepFrames = () => {
-        for (let index = 0; index < 20; index += 1) {
-          const pending = [...frames.values()];
-          frames.clear();
-          if (pending.length === 0) return;
-          act(() => {
-            time += 16;
-            pending.forEach((callback) => callback(time));
-          });
-        }
-      };
+      const stepFrames = stubTranscriptFrameStepper();
       const { contentResizes, viewportResizes } = stubTranscriptResizeObservers();
       const metrics = { scrollHeight: 1000, scrollTop: 700, clientHeight: 300 };
       const view = render(
@@ -4943,6 +4947,37 @@ describe("transcript follow intents — inner-input and send-lines", () => {
         act(() => contentResizes.forEach((resize) => resize()));
         stepFrames();
         expect(Math.abs(metrics.scrollTop - 1000)).toBeLessThanOrEqual(1);
+      } finally {
+        view.unmount();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "send-lines: viewport height shrink follows to the new bottom (motion=%s)",
+    (motionEnabled) => {
+      const stepFrames = stubTranscriptFrameStepper();
+      const { viewportResizes } = stubTranscriptResizeObservers();
+      const metrics = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+      const view = render(
+        <AutoScrollHarness
+          isWorking={false}
+          hasUnreadDivider={false}
+          metrics={metrics}
+          motionEnabled={motionEnabled}
+          sessionId="viewport-resize-follow"
+        />,
+      );
+      try {
+        const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+        installClampedScrollTop(element, metrics);
+        metrics.clientHeight = 300;
+        act(() => viewportResizes.forEach((resize) => resize()));
+        stepFrames();
+        expect(metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight).toBeLessThanOrEqual(
+          1,
+        );
       } finally {
         view.unmount();
         vi.unstubAllGlobals();
