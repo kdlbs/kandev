@@ -94,6 +94,8 @@ describe("chat file reference VS Code affordance", () => {
 
   it.each([
     ["a path outside the workspace", "see /etc/nginx/nginx.conf now"],
+    ["an absolute path under an unlisted root", "see /data/playlist-themes/HANDOFF.md now"],
+    ["inline code under an unlisted root", "`/data/wt/roon/docs/handoffs/2026-06-05-handoff.md`"],
     ["a relative plain-text path", "see catalog/docs/adr/README.md now"],
     ["a directory", `see ${ROOT}/catalog/docs/ now`],
     ["a URL", "see https://example.com/docs/a.md"],

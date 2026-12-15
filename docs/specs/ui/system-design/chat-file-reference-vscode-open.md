@@ -49,10 +49,12 @@ added.
 
 Eligibility is decided at render time, not in the plugin, because it depends
 on session context. A reference is a workspace file reference only when
-`resolveMarkdownFileTarget` (existing, with the context's workspace root,
-relative base, source prefixes and aliases) returns `{kind: "file"}` with a
-**relative** path. An absolute result means outside every workspace root, so
-it is ineligible. `looksLikeFilePath` already rejects directories, extensionless
+`resolveWorkspaceFileTarget` (with the context's workspace root, relative
+base, source prefixes and aliases) returns `{kind: "file"}` with a
+**relative** path. It wraps `resolveMarkdownFileTarget`, except that an
+absolute path resolves only inside the workspace root or a repository alias:
+the link convention that reads an unknown `/dir/file.md` as root-relative
+would open a nonexistent workspace file. Anything else is ineligible. `looksLikeFilePath` already rejects directories, extensionless
 names and web TLD extensions.
 
 Inline code is eligible when its whole trimmed content is a single token with

@@ -3,7 +3,7 @@ import { IconBrandVscode } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { VscodeFileOpener } from "@/hooks/use-chat-vscode-file-opener";
 import {
-  resolveMarkdownFileTarget,
+  resolveWorkspaceFileTarget,
   type ResolveMarkdownFileTargetOptions,
 } from "@/lib/markdown/file-link-target";
 import { parseLocationSuffix } from "@/lib/markdown/file-path-references";
@@ -21,7 +21,7 @@ function resolveVscodeTarget(
 ) {
   if (!reference) return null;
   const { path, line, column } = parseLocationSuffix(reference.trim());
-  const target = resolveMarkdownFileTarget(path, resolveOptions);
+  const target = resolveWorkspaceFileTarget(path, resolveOptions);
   // Absolute results lie outside the workspace and cannot open in VS Code.
   if (target?.kind !== "file" || target.path.startsWith("/")) return null;
   if (!opener.canOpen(target.path)) return null;
