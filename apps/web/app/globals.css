@@ -2314,7 +2314,7 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .workspace-running-task-count-halo {
-    animation: workspace-running-task-count-halo 1.6s ease-in-out infinite;
+    animation: workspace-running-task-count-halo 2s ease-in-out infinite;
   }
 }
 
