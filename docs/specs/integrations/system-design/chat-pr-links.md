@@ -64,8 +64,9 @@ For AC-INTEGRATIONS-CHAT-PR-001.2, .4 and .5, share one details body between
 a portalled Tooltip like AgentTaskReference and a phone or coarse-pointer
 bottom Drawer. Desktop keeps an external anchor with noopener noreferrer.
 Hover and focus disclose details, Escape dismisses, and Enter follows the
-link. Touch uses a button with the same chip geometry and a separate external
-link in the drawer. Restore focus without scrolling on dismissal. Constrain
+link. Touch uses a button that preserves the chip appearance with a 44px
+minimum hit height and a separate external link in the drawer. Restore focus
+without scrolling on dismissal. Constrain
 long content to the viewport. Name the trigger by repository and number
 even before hydration. Keep status text accessible independently of color.
 

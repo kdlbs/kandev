@@ -19,7 +19,7 @@ import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { getDisplayChecksState, getPRCIState } from "@/components/github/pr-ci-state";
 import { getPRStatusColor } from "@/components/github/pr-task-icon";
 import { CHANGE_REQUEST_STATUS_COLORS } from "@/components/integrations/change-request-task-status-color";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
 import { getTaskPRsForCurrentWorkspace } from "@/hooks/domains/github/use-task-pr-tooltip-hydration";
 import { useScopedTaskPRResult } from "@/hooks/domains/github/scoped-task-pr-context";
 import {
@@ -211,7 +211,8 @@ type Mention = {
   loading: boolean;
 };
 
-const Mentions = createContext<ReadonlyMap<string, Mention>>(new Map());
+const EMPTY_MENTIONS: ReadonlyMap<string, Mention> = new Map();
+const Mentions = createContext<ReadonlyMap<string, Mention>>(EMPTY_MENTIONS);
 
 function ChatPrDetails({ loading, reference, metadata }: Mention) {
   const { t } = useTranslation();
@@ -287,6 +288,7 @@ function ChatPrMention({
 }) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const touch = isMobile || !isFinePointer;
   const { reference, metadata } = mention;
   const name = `${reference.owner}/${reference.repo} #${reference.number}`;
   const content = (
@@ -313,12 +315,14 @@ function ChatPrMention({
   const trigger = {
     "data-testid": "chat-pr-card",
     "data-pr-identity": reference.identity,
-    className:
+    className: cn(
       "group/pr cursor-pointer rounded-md text-inherit! no-underline! focus-visible:outline-2 focus-visible:outline-ring",
+      touch && "inline-flex min-h-11 items-center align-middle",
+    ),
     "aria-label": name,
   };
   const link = { href, target: "_blank", rel: "noopener noreferrer" };
-  if (isMobile || !isFinePointer) {
+  if (touch) {
     return (
       <Drawer>
         <DrawerTrigger asChild>
@@ -384,7 +388,7 @@ function withPrMentions(base: Components): Components {
 const agentComponents = cacheableMarkdownComponents(withPrMentions(agentTaskReferenceComponents));
 const userComponents = cacheableMarkdownComponents(withPrMentions(markdownComponents));
 
-function ChatPrProvider({
+function ChatPrStoreProvider({
   taskId,
   references,
   children,
@@ -455,6 +459,26 @@ function ChatPrProvider({
   return <Mentions.Provider value={mentions}>{children}</Mentions.Provider>;
 }
 
+function ChatPrProvider({
+  taskId,
+  references,
+  children,
+}: {
+  taskId: string | null;
+  references: readonly ChatPullRequestLink[];
+  children: ReactNode;
+}) {
+  const store = useOptionalAppStoreApi();
+  if (!store) {
+    return <Mentions.Provider value={EMPTY_MENTIONS}>{children}</Mentions.Provider>;
+  }
+  return (
+    <ChatPrStoreProvider taskId={taskId} references={references}>
+      {children}
+    </ChatPrStoreProvider>
+  );
+}
+
 export function ChatPrMarkdown({ components, ...props }: ComponentProps<typeof MemoizedMarkdown>) {
   const references = useMemo(() => extractChatPullRequestLinks(props.content), [props.content]);
   const enhanced = useMemo(() => {
@@ -462,7 +486,6 @@ export function ChatPrMarkdown({ components, ...props }: ComponentProps<typeof M
     if (components === agentTaskReferenceComponents) return agentComponents;
     return withPrMentions(components);
   }, [components]);
-  if (!references.length) return <MemoizedMarkdown {...props} components={components} />;
   return (
     <ChatPrProvider taskId={props.taskId ?? null} references={references}>
       <MemoizedMarkdown {...props} components={enhanced} />

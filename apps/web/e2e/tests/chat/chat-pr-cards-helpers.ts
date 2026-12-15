@@ -405,7 +405,20 @@ async function expectLiveCards(session: SessionPage, coreExpectation = CORE_OPEN
   return { agentMessage, agentCore };
 }
 
-async function expectKeyboardOrTouchOpen(page: Page, card: Locator, mobile: boolean) {
+async function tabToElement(page: Page, target: Locator) {
+  for (let step = 0; step < 50; step++) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+  }
+  throw new Error("target was not reachable with Tab");
+}
+
+async function expectKeyboardOrTouchOpen(
+  page: Page,
+  agentMessage: Locator,
+  card: Locator,
+  mobile: boolean,
+) {
   await page.context().route("https://github.com/**", (route) =>
     route.fulfill({
       status: 200,
@@ -424,11 +437,12 @@ async function expectKeyboardOrTouchOpen(page: Page, card: Locator, mobile: bool
     await dismissDetails(page);
     return;
   }
-  await card.focus();
+  await agentMessage.getByText(AGENT_MARKER, { exact: true }).click();
+  await tabToElement(page, card);
   await expect(card).toBeFocused();
   await expect(page.getByTestId("chat-pr-details").first()).toBeVisible();
   const popupPromise = page.waitForEvent("popup");
-  await card.press("Enter");
+  await page.keyboard.press("Enter");
   const popup = await popupPromise;
   await popup.waitForLoadState("domcontentloaded");
   expect(popup.url()).toBe(CORE_URL);
@@ -445,6 +459,9 @@ async function expectMobileWrapping(agentMessage: Locator) {
   expect(metrics.lines).toBeGreaterThan(1);
   expect(metrics.overflow).toBe(false);
   await dismissDetails(agentMessage.page());
+  const triggerBox = await cardByIdentity(agentMessage, CORE_IDENTITY).boundingBox();
+  expect(triggerBox).not.toBeNull();
+  expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
 }
 
 async function waitForChatLayout(message: Locator) {
@@ -741,7 +758,7 @@ export async function verifyChatPrCards({
     },
   });
   await expectLiveCards(session, CORE_MERGED_FAILED);
-  await expectKeyboardOrTouchOpen(page, live.agentCore, mobile);
+  await expectKeyboardOrTouchOpen(page, live.agentMessage, live.agentCore, mobile);
 
   const replayReleaseInfo = waitForHttp(
     page,

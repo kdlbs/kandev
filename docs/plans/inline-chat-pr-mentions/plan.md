@@ -79,7 +79,7 @@ Update task-pr-observations-helpers.ts for inline links and touch disclosure. Ru
 
 ## Verification results
 
-The [work order results](task-01-inline-mentions.md#results) cover desktop and phone. The chat test suite, typecheck, localization checks, production build and four browser scenarios passed.
+The [work order results](task-01-inline-mentions.md#results) cover desktop and phone. The chat test suite, typecheck, localization checks, production build and four browser scenarios passed. Review remediation also kept focus across first-mention insertion, added a 44px touch trigger target, and verified sequential Tab activation in the desktop flow.
 
 ## Risks
 

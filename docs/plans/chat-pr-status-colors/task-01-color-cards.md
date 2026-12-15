@@ -54,6 +54,7 @@ Compare against the [plan preview](plan.md#ascii-ui-preview) in light and dark t
 ## Verification
 
 ```sh
+make install-web
 (cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages/chat-pr-cards.test.tsx)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/chat/chat-pr-cards.spec.ts)
@@ -113,3 +114,4 @@ Verification:
 - Desktop Chromium E2E: 1 passed.
 - Mobile Chrome E2E: 1 passed.
 - Documentation validation and specification lint passed.
+- Review remediation added `make install-web` to the verification block.

@@ -77,6 +77,7 @@ Compare both views with the [combined preview](plan.md#ascii-ui-preview).
 From the repository root run the [mapped scenarios](plan.md#e2e-tests).
 
 ```sh
+make install-web
 (cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run i18n:check)
@@ -128,3 +129,19 @@ message height, following text and scroll offset unchanged both at the
 bottom and 120 pixels above it on replay. The icon and number centers
 aligned within one CSS pixel. The tests also exercised keyboard activation,
 touch navigation, live state changes, theme colors and unlinking.
+
+### Review remediation
+
+Kept the message mention provider and Markdown subtree mounted for both empty
+and non-empty reference lists, so an existing prose link keeps focus when the
+first PR mention appears; added a regression test and retained the no-store
+fallback. Raised the phone and coarse-pointer trigger to a 44px minimum hit
+height while preserving the chip, and added a mobile bounding-box assertion.
+Desktop keyboard coverage now reaches the mention with sequential Tab input
+before checking details and activating with Enter. Added `make install-web` to
+the verification block.
+
+Focused chat suite passed 814 tests across 75 files. Type checking, i18n
+checks, Prettier and changed-file Oxlint passed. Desktop Chromium chat PR and
+task-observation flows passed, as did the mobile Chrome chat PR and
+task-observation flows.

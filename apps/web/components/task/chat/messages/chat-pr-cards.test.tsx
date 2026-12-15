@@ -844,6 +844,28 @@ describe("streaming and tool records", () => {
     expect(cards.map(identityOf)).toEqual([CORE_IDENTITY, SITE_IDENTITY, CORE_IDENTITY]);
   });
 
+  it("keeps an existing link focused when the first PR link appears", () => {
+    const state = makeState();
+    const view = render(
+      <Providers initialState={state}>
+        <ChatPrMarkdown taskId={TASK_ID} content="See [docs](https://example.com/docs)." />
+      </Providers>,
+    );
+    const docsLink = screen.getByRole("link", { name: "docs" });
+    act(() => docsLink.focus());
+    expect(document.activeElement).toBe(docsLink);
+    view.rerender(
+      <Providers initialState={state}>
+        <ChatPrMarkdown
+          taskId={TASK_ID}
+          content={`See [docs](https://example.com/docs) and ${CORE_URL}.`}
+        />
+      </Providers>,
+    );
+    expect(screen.getByRole("link", { name: "docs" })).toBe(docsLink);
+    expect(document.activeElement).toBe(docsLink);
+  });
+
   it("skips assistant tool records", () => {
     render(
       <Providers initialState={makeState()}>
