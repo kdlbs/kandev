@@ -3,6 +3,8 @@ import { render, screen, fireEvent, act, cleanup } from "@testing-library/react"
 import { StateProvider } from "@/components/state-provider";
 import type { TaskSession } from "@/lib/types/http";
 
+const MORE_TEST_ID = "phone-composer-more";
+const RESET_TEST_ID = "reset-context-button";
 const MODEL_SELECTOR_TEST_ID = "mock-model-selector";
 
 const responsiveMock = vi.hoisted(() => ({
@@ -236,12 +238,13 @@ function makeRunningSession(cancellationPending: boolean): TaskSession {
   } as TaskSession;
 }
 
-it("keeps phone composer controls mounted while a reset sheet is open", () => {
+it("keeps the phone model and submit controls mounted while showing secondary actions", () => {
   responsiveMock.breakpoint = "mobile";
   renderFullToolbar();
   const model = screen.getByTestId(MODEL_SELECTOR_TEST_ID);
   const submit = screen.getByTestId(SUBMIT_MESSAGE_BUTTON_TEST_ID);
-  fireEvent.click(screen.getByTestId("reset-context-button"));
+  fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+  expect(screen.getByTestId(RESET_TEST_ID).getAttribute("data-reset-presentation")).toBe("mobile");
   expect(model.isConnected).toBe(true);
   expect(submit.isConnected).toBe(true);
 });
@@ -482,9 +485,8 @@ describe("ChatInputToolbar responsive wrapper", () => {
     });
 
     for (const testId of [
-      "plan-mode-toggle-button",
+      MORE_TEST_ID,
       "chat-attachments-button",
-      "chat-context-button",
       "cancel-agent-button",
       SUBMIT_MESSAGE_BUTTON_TEST_ID,
     ]) {
@@ -494,6 +496,10 @@ describe("ChatInputToolbar responsive wrapper", () => {
       const hasMinimumTarget = classes.includes("min-h-11") && classes.includes("min-w-11");
       expect(hasSquareTarget || hasMinimumTarget).toBe(true);
     }
+    fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+    expect(screen.getByTestId("plan-mode-toggle-button")).toBeTruthy();
+    expect(screen.queryByTestId(RESET_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("enhance-prompt-button")).toBeNull();
   });
 
   it("keeps compact composer geometry on desktop", () => {
@@ -522,25 +528,14 @@ describe("ChatInputToolbar responsive wrapper", () => {
     expect(mobileToolbar).toBeTruthy();
     expect(mobileToolbar.getAttribute("data-legacy-testid")).toBe("chat-input-toolbar");
     expect(screen.getByTestId("mobile-chat-toolbar-left-actions")).toBeTruthy();
-    expect(screen.getByTestId("mobile-chat-toolbar-left-actions").className).toContain("pr-8");
-    expect(screen.getByTestId("mobile-chat-toolbar-scroll-fade").className).toContain(
-      "bg-gradient-to-l",
-    );
-    expect(screen.getByTestId("toolbar-item-mcp")).toBeTruthy();
-    expect(screen.getByTestId("toolbar-item-mode")).toBeTruthy();
-    expect(screen.getByTestId("toolbar-item-model")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-chat-toolbar-scroll-fade")).toBeNull();
     expect(screen.queryByTestId("toolbar-item-sessions")).toBeNull();
-    expect(screen.queryByTestId("mock-sessions-dropdown")).toBeNull();
-    expect(screen.getByTestId("toolbar-item-context")).toBeTruthy();
-    expect(screen.getByTestId("toolbar-item-reset-context")).toBeTruthy();
-    expect(screen.getByTestId("reset-context-button").getAttribute("data-reset-presentation")).toBe(
-      "mobile",
-    );
-    expect(screen.getByTestId("toolbar-item-enhance")).toBeTruthy();
-    expect(screen.getByTestId("mock-mode-selector").className).toContain("max-w-[46vw]");
-    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID).className).toContain("max-w-[56vw]");
-    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID).className).toContain("min-w-0");
-    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID).className).toContain("overflow-hidden");
+    expect(screen.getByTestId(MODEL_SELECTOR_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId("chat-context-button")).toBeNull();
+    fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+    expect(screen.getByTestId("chat-context-button")).toBeTruthy();
+    expect(screen.getByTestId("mcp-status-trigger")).toBeTruthy();
+    expect(screen.getByTestId(RESET_TEST_ID)).toBeTruthy();
   });
 
   it("keeps the compact sessions control on tablet layouts", () => {
@@ -568,9 +563,9 @@ describe("ChatInputToolbar responsive wrapper", () => {
       renderFullToolbar();
 
       expect(screen.getByTestId("chat-input-toolbar")).toBeTruthy();
-      expect(
-        screen.getByTestId("reset-context-button").getAttribute("data-reset-presentation"),
-      ).toBe("desktop");
+      expect(screen.getByTestId(RESET_TEST_ID).getAttribute("data-reset-presentation")).toBe(
+        "desktop",
+      );
       expect(screen.queryByTestId(MOBILE_TOOLBAR_TEST_ID)).toBeNull();
     },
   );

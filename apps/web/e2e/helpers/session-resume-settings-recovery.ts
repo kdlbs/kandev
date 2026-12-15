@@ -711,21 +711,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     await expect(modelSelector).toContainText("Mock Smart", { timeout: 15_000 });
     await closeModelConfigSheetIfOpen(page);
 
-    const modeSelector = page.getByTestId("session-mode-selector");
-    await expect(modeSelector).toBeVisible();
-    if (mobile) {
-      expect((await modeSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-    await activate(modeSelector, mobile);
-    const planMode = mobile
-      ? page.getByTestId("session-mode-option-plan-mock")
-      : page.getByRole("menuitem", { name: /Plan Mock/ });
-    await expect(planMode).toBeVisible();
-    if (mobile) {
-      expect((await planMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-    await activate(planMode, mobile);
-    await expect(modeSelector).toContainText("Plan Mock", { timeout: 15_000 });
+    await selectRecoveredPlanMode(page, modelSelector, mobile);
     await expect(firstSuccessNotice.locator("p")).toHaveText(firstSuccessNoticeText);
 
     await expect
@@ -888,4 +874,28 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     }).catch(() => undefined);
     throw error;
   }
+}
+
+async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobile: boolean) {
+  if (mobile) await modelSelector.tap();
+  const modeSelector = page.getByTestId("session-mode-selector");
+  await expect(modeSelector).toBeVisible();
+  if (mobile) {
+    expect((await modeSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await activate(modeSelector, mobile);
+  const planMode = mobile
+    ? page.getByTestId("session-mode-option-plan-mock")
+    : page.getByRole("menuitem", { name: /Plan Mock/ });
+  await expect(planMode).toBeVisible();
+  if (mobile) {
+    expect((await planMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await activate(planMode, mobile);
+  if (mobile) {
+    await expect(modeSelector).toBeHidden();
+    await modelSelector.tap();
+  }
+  await expect(modeSelector).toContainText("Plan Mock", { timeout: 15_000 });
+  if (mobile) await closeModelConfigSheetIfOpen(page);
 }

@@ -26,6 +26,8 @@ test("mobile reset context opens a sheet and preserves composer controls", async
   const contextRing = testPage.getByRole("button", { name: "Context window: 95% used" });
   await expect(contextRing).toBeVisible();
 
+  const more = testPage.getByTestId("phone-composer-more");
+  await more.tap();
   await session.resetContextButton().tap();
   const inlineConfirmation = testPage.getByTestId("mobile-action-confirmation");
   const warning = inlineConfirmation.getByText(
@@ -71,7 +73,10 @@ test("mobile reset context opens a sheet and preserves composer controls", async
   await inlineConfirmation.getByRole("button", { name: "Cancel" }).tap();
   await expect(inlineConfirmation).toHaveCount(0);
   await expect(session.resetContextButton()).toBeFocused();
+  await testPage.keyboard.press("Escape");
+  await expect(more).toBeFocused();
   await expect(contextRing).toBeVisible();
+  await more.tap();
   await expect(session.contextResetDivider()).toHaveCount(0);
 
   await session.resetContextButton().tap();

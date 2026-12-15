@@ -104,7 +104,7 @@ function EditorWithTooltip({
       <TooltipTrigger asChild>
         <div
           className={cn(
-            "flex-1 min-h-0 transition-opacity",
+            "flex-1 min-h-0 transition-opacity composer-editor-field",
             isEnhancingPrompt && "opacity-50 pointer-events-none",
             className,
           )}
@@ -572,7 +572,7 @@ export function ChatInputBody({
           ref={containerRef}
           style={{ height }}
           data-testid="chat-input-editor-shell"
-          className="flex flex-col min-h-0 overflow-hidden"
+          className="composer-editor-shell flex flex-col min-h-0 overflow-hidden"
         >
           <ChatInputEditorArea
             {...editorAreaProps}

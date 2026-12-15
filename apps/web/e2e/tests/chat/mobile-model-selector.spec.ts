@@ -221,14 +221,51 @@ test.describe("Mobile chat model selector", () => {
     await expect(testPage.getByTestId("toolbar-overflow-menu")).not.toBeVisible();
     await expect(leftActions.getByTestId("toolbar-item-sessions")).toHaveCount(0);
 
-    await expect(leftActions.getByTestId("session-mode-selector")).toBeVisible();
+    await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
+    await expect
+      .poll(() => leftActions.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
 
     const trigger = leftActions.getByTestId("model-config-trigger");
     await expect(trigger).toHaveText("Mock Fast", { timeout: 15_000 });
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
+    const originalViewport = testPage.viewportSize()!;
+    for (const width of [320, 360, 390]) {
+      await testPage.setViewportSize({ ...originalViewport, width });
+      const geometry = await leftActions.evaluate((row) => {
+        const buttons = Array.from(row.querySelectorAll("button"), (button) =>
+          button.getBoundingClientRect(),
+        );
+        const bounds = row.getBoundingClientRect();
+        return buttons.every(
+          (box) =>
+            box.left >= bounds.left - 1 &&
+            box.right <= bounds.right + 1 &&
+            box.height >= 44 &&
+            Math.abs(box.top - buttons[0].top) <= 1,
+        );
+      });
+      expect(geometry).toBe(true);
+    }
+    await testPage.setViewportSize({ width: 320, height: 760 });
+    const rootFont = await testPage.evaluate(() => document.documentElement.style.fontSize);
+    await testPage.evaluate(() => {
+      document.documentElement.style.fontSize = "20px";
+    });
+    const shell = testPage.getByTestId("chat-input-editor-shell");
+    const toolbar = testPage.getByTestId("mobile-chat-input-toolbar");
+    const shellBox = (await shell.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
+    expect(toolbarBox.y - shellBox.y).toBeGreaterThanOrEqual(44);
+    expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(shellBox.y + shellBox.height + 1);
+    await testPage.evaluate((value) => {
+      document.documentElement.style.fontSize = value;
+    }, rootFont);
+    await testPage.setViewportSize(originalViewport);
     expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await trigger.tap();
+    await expect(testPage.getByTestId("session-mode-selector")).toBeVisible();
     await expect(
       testPage.locator("[cmdk-group-heading]").getByTestId("model-provider-icon"),
     ).toBeVisible();

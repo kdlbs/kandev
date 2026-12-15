@@ -3,6 +3,7 @@
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
+import { ModeSelector } from "./mode-selector";
 import { AgentLogo } from "@/components/agent-logo";
 import { resolveModelSelectorAgentName } from "./model-selector-provider";
 
@@ -31,6 +32,7 @@ type ModelSelectorProps = {
   sessionId: string | null;
   triggerClassName?: string;
   showAgentIcon?: boolean;
+  includePhoneMode?: boolean;
 };
 
 function shouldHideModelSelector(input: {
@@ -494,6 +496,7 @@ export const ModelSelector = memo(function ModelSelector({
   sessionId,
   triggerClassName,
   showAgentIcon = false,
+  includePhoneMode = false,
 }: ModelSelectorProps) {
   const { t } = useTranslation();
   const feedback = usePickerConfigurationFeedback(sessionId, "model");
@@ -548,10 +551,18 @@ export const ModelSelector = memo(function ModelSelector({
     requiredKeys,
     willHide: hideSelector,
   });
-  if (hideSelector) return null;
+  if (hideSelector)
+    return includePhoneMode ? (
+      <ModeSelector sessionId={sessionId} triggerClassName={triggerClassName} />
+    ) : null;
 
   return (
     <ModelConfigSelector
+      renderPhoneOptions={
+        includePhoneMode
+          ? (close) => <ModeSelector sessionId={sessionId} onEmbeddedSelect={close} />
+          : undefined
+      }
       providerIcon={providerIcon}
       modelOptions={modelOptions}
       currentModel={currentModel}

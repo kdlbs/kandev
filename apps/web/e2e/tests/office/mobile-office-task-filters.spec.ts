@@ -41,6 +41,10 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   await page.goto("/office/tasks");
   await firstPage;
   const groupButton = page.getByRole("button", { name: "Group by", exact: true });
+  await page.setViewportSize({ width: 320, height: 760 });
+  await expect(groupButton).toBeVisible();
+  const board = page.getByTestId("task-view-board");
+  expect((await groupButton.boundingBox())!.y).toBe((await board.boundingBox())!.y);
   const groupBy = async (name: string) => {
     const option = page.getByRole("button", { name, exact: true });
     await groupButton.tap();

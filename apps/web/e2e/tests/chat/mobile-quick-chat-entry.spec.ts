@@ -80,6 +80,9 @@ test.describe("Quick Chat entry points on mobile", () => {
     // Submit once: replaying a successful send while awaiting completion
     // creates duplicate bulk turns and changes the layout under measurement.
     const editor = await waitForQuickChatComposerReady(dialog);
+    await testPage.setViewportSize({ width: 320, height: 760 });
+    const more = dialog.getByTestId("phone-composer-more");
+    await expect(more).toBeInViewport({ ratio: 1 });
     await editor.fill("/e2e:bulk:20");
     await dialog.getByTestId("submit-message-button").tap();
     await expect(dialog.getByText(/Done\. Emitted 20 messages/)).toBeVisible({ timeout: 30_000 });
@@ -245,7 +248,12 @@ test.describe("Quick Chat entry points on mobile", () => {
     await testPage.getByTestId("mobile-task-picker-trigger").tap();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(sheet).toBeVisible();
-    await testPage.getByTestId("mobile-sheet-quick-chat").tap();
+    const chat = testPage.getByTestId("mobile-sheet-quick-chat");
+    const create = sheet.getByRole("button", { name: "New", exact: true });
+    await expect(chat).toBeVisible();
+    expect((await chat.boundingBox())!.height).toBe(44);
+    expect((await create.boundingBox())!.height).toBe(44);
+    await chat.tap();
 
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
     await expect(dialog.getByTestId("quick-chat-setup")).toBeVisible({ timeout: 10_000 });

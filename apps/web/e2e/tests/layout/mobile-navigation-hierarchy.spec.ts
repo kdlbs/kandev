@@ -111,19 +111,35 @@ test("phone overview keeps compact creation and refresh targets separate", async
   await expect(testPage.getByTestId("automation-editor")).toBeVisible();
   await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
 
+  const save = testPage.getByTestId("settings-floating-save-surface");
+  await expect(save.getByRole("status")).toBeVisible();
+  await expect(save.getByText("Unsaved changes")).toBeHidden();
+  expect((await save.boundingBox())!.height).toBeLessThan(112);
   const settingsLoaded = ws.waitForResponse("automation.list", {
     where: (rows) => Array.isArray(rows) && rows.some((row) => row.id === automation.id),
   });
   await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/automations`);
   await settingsLoaded;
   await expect(testPage.getByTestId("automations-list-page")).toBeVisible();
-  for (const id of [
-    "export-automations-button",
-    "import-managed-automation-button",
-    "new-automation-button",
-  ]) {
-    await expectTouchControl(testPage.getByTestId(id));
-  }
+  const more = testPage.getByTestId("automation-transfer-menu");
+  const createRule = testPage.getByTestId("new-automation-button");
+  await expectTouchControl(createRule);
+  await expectTouchSquareControl(more);
+  expect((await more.boundingBox())!.y).toBe((await createRule.boundingBox())!.y);
+  const row = testPage.getByTestId(`automation-row-${automation.id}`);
+  await expect(row.getByRole("switch")).toBeInViewport({ ratio: 1 });
+  await expect(row.getByRole("button", { name: "More actions" })).toBeInViewport({ ratio: 1 });
+  await more.tap({ position: { x: 4, y: 22 } });
+  await testPage.getByTestId("import-managed-automation-button").tap();
+  const importer = testPage.getByTestId("managed-automation-import-dialog");
+  await expect(importer).toBeVisible();
+  await testPage.keyboard.press("Escape");
+  await expect(importer).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.tap();
+  const download = testPage.waitForEvent("download");
+  await testPage.getByTestId("export-automations-button").tap();
+  expect((await download).suggestedFilename()).toContain(".zip");
 });
 
 // @covers AC-UI-NAV-HIERARCHY-003.1 AC-UI-NAV-HIERARCHY-003.2 AC-UI-NAV-HIERARCHY-003.3 AC-UI-NAV-HIERARCHY-003.4 AC-UI-NAV-HIERARCHY-003.5 AC-UI-NAV-HIERARCHY-003.6

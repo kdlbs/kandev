@@ -94,7 +94,11 @@ function TaskSwitcherSurfaceHeader({
         )}
         <div className="flex items-center gap-2">
           {workspaceId && <QuickChatSheetButton workspaceId={workspaceId} onClick={onQuickChat} />}
-          <Button variant="outline" className="gap-1 cursor-pointer" onClick={onNewTask}>
+          <Button
+            variant="outline"
+            className="phone-action gap-1 cursor-pointer"
+            onClick={onNewTask}
+          >
             <IconPlus className="h-4 w-4" />
             {t("task:new")}
           </Button>

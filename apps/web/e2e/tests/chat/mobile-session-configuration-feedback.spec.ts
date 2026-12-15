@@ -53,6 +53,7 @@ test.describe("Picker feedback on phone", () => {
       .toBeLessThan(beforeReadingScroll);
     const keyboardScrollTop = await transcript.evaluate((element) => element.scrollTop);
 
+    await trigger.tap();
     await testPage.getByTestId("session-mode-selector").tap();
     const modeResponse = waitForHttp(testPage, "POST", /\/set-mode$/);
     await testPage.getByTestId("session-mode-option-plan-mock").tap();

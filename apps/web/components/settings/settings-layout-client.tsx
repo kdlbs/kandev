@@ -121,16 +121,12 @@ function SettingsShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  // A settings form floats its Save action above the fold and needs room to
-  // scroll clear of it. #2466 moved that action from the viewport to this
-  // column (`placement="content"`), which brought it closer to the bottom and
-  // so shrank the reservation. The index floats only the search field, a third
-  // of the height, and the form's padding there is dead scroll below the last
-  // row.
+  // The phone save bar occupies its own row. Reserve overlap clearance
+  // for the floating search field and the larger layouts' save bar.
   const contentBottomPadding =
     pathname === "/settings"
       ? "pb-[calc(5.25rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]"
-      : "pb-[calc(8rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] md:pb-[calc(5.5rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]";
+      : "pb-[calc(1rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] md:pb-[calc(5.5rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]";
 
   return (
     <TooltipProvider>

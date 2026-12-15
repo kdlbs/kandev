@@ -16,10 +16,12 @@ import { useTranslation } from "react-i18next";
 type ResetContextButtonProps = {
   sessionId: string;
   presentation?: "desktop" | "mobile";
+  showLabel?: boolean;
   onConfirmationOpenChange?: (open: boolean) => void;
 };
 
 type ResetContextTriggerProps = {
+  showLabel?: boolean;
   actionRef: RefObject<HTMLButtonElement | null>;
   isResetting: boolean;
   ariaLabel: string;
@@ -28,6 +30,7 @@ type ResetContextTriggerProps = {
 };
 
 function ResetContextTrigger({
+  showLabel,
   actionRef,
   isResetting,
   ariaLabel,
@@ -43,9 +46,13 @@ function ResetContextTrigger({
           ref={actionRef}
           type="button"
           variant="ghost"
-          size="icon"
+          size={showLabel ? "default" : "icon"}
           aria-label={ariaLabel}
-          className="h-7 w-7 cursor-pointer text-muted-foreground hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          className={
+            showLabel
+              ? "w-full min-h-11 h-auto whitespace-normal py-2 justify-start gap-3 text-left text-sm text-destructive"
+              : "h-7 w-7 cursor-pointer text-muted-foreground hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          }
           onClick={onOpen}
           disabled={isResetting}
           data-testid="reset-context-button"
@@ -55,6 +62,7 @@ function ResetContextTrigger({
           ) : (
             <IconRotateClockwise2 className="h-4 w-4" />
           )}
+          {showLabel && ariaLabel}
         </Button>
       </TooltipTrigger>
       <TooltipContent>{tooltip}</TooltipContent>
@@ -63,6 +71,7 @@ function ResetContextTrigger({
 }
 
 export function ResetContextButton({
+  showLabel,
   sessionId,
   presentation = "desktop",
   onConfirmationOpenChange,
@@ -105,9 +114,10 @@ export function ResetContextButton({
 
   const resetContextTrigger = (
     <ResetContextTrigger
+      showLabel={showLabel}
       actionRef={actionRef}
       isResetting={isResetting}
-      ariaLabel={resetContextAriaLabel}
+      ariaLabel={showLabel ? resetContextLabel : resetContextAriaLabel}
       tooltip={resetContextTooltip}
       onOpen={() => updateConfirmationOpen(true)}
     />
