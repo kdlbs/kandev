@@ -41,9 +41,9 @@ func TestMaterializeAnswerAttachmentsRejectsExecutionReplacement(t *testing.T) {
 	store := NewExecutionStore()
 	oldExecution := &AgentExecution{
 		ID: "execution-old", TaskID: "task-1", SessionID: "session-1",
-		ACPSessionID: "acp-session",
-		agentctl:     agentctl.NewClient(parsed.Hostname(), port, logger.Default()),
+		agentctl: agentctl.NewClient(parsed.Hostname(), port, logger.Default()),
 	}
+	oldExecution.setACPSessionID("acp-session")
 	if err := store.Add(oldExecution); err != nil {
 		t.Fatalf("add old execution: %v", err)
 	}
@@ -69,8 +69,8 @@ func TestMaterializeAnswerAttachmentsRejectsExecutionReplacement(t *testing.T) {
 	store.Remove(oldExecution.ID)
 	replacement := &AgentExecution{
 		ID: "execution-new", TaskID: "task-1", SessionID: "session-1",
-		ACPSessionID: "acp-session-2",
 	}
+	replacement.setACPSessionID("acp-session-2")
 	if err := store.Add(replacement); err != nil {
 		t.Fatalf("add replacement: %v", err)
 	}

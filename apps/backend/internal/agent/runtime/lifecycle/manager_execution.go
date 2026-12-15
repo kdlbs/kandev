@@ -752,7 +752,7 @@ func (m *Manager) GetACPSessionIDForSession(sessionID string) (string, bool) {
 	}
 	var acpSessionID string
 	if err := m.executionStore.WithRLock(execution.ID, func(exec *AgentExecution) {
-		acpSessionID = exec.ACPSessionID
+		acpSessionID = exec.ACPSessionID()
 	}); err != nil || acpSessionID == "" {
 		return "", false
 	}
@@ -1562,7 +1562,7 @@ func (m *Manager) initializeCreatedExecution(
 	applyResumeIntent(execution, preparation.request)
 
 	if info.ACPSessionID != "" {
-		execution.ACPSessionID = info.ACPSessionID
+		execution.setACPSessionID(info.ACPSessionID)
 	}
 	executorType := info.ExecutorType
 	if executorType == "" {

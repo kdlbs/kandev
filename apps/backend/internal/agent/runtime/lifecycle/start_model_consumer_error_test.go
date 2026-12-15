@@ -110,7 +110,7 @@ func initializeModelFailureSession(t *testing.T, execution *AgentExecution, resu
 	sm := NewSessionManager(log, newTestStopCh(t))
 	sm.SetDependencies(NewEventPublisher(&MockEventBusWithTracking{}, log), nil, nil, nil)
 	if resume {
-		execution.ACPSessionID = "native"
+		execution.setACPSessionID("native")
 		execution.isResumedSession = true
 	}
 	config := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{

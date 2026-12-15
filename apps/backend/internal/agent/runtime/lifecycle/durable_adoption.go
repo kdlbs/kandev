@@ -166,9 +166,7 @@ func (m *Manager) restoreRecoveredDelivery(
 	}
 
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
-	if execution.ACPSessionID == "" {
-		execution.ACPSessionID = generation.NativeSessionID
-	}
+	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
 
 	return m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client)
 }
@@ -195,9 +193,7 @@ func (m *Manager) restoreStoppedRemoteDelivery(
 		return err
 	}
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
-	if execution.ACPSessionID == "" {
-		execution.ACPSessionID = generation.NativeSessionID
-	}
+	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
 	return bindStoppedRemoteDeliverySubmission(ctx, execution, snapshot, delivery)
 }
 

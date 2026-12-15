@@ -81,7 +81,8 @@ func TestNativeResumeReconcilesJournalUnknownSQLDispatch(t *testing.T) {
 			}
 			manager := newTestManager(t)
 			manager.SetAgentDeliveryRepository(repo)
-			execution := &AgentExecution{ID: "replacement", SessionID: "session", ACPSessionID: "original-native", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, false)}
+			execution := &AgentExecution{ID: "replacement", SessionID: "session", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, false)}
+			execution.setACPSessionID("original-native")
 			execution.setSessionInitialized(true)
 			require.NoError(t, manager.executionStore.Add(execution))
 			err = manager.AcknowledgeNativeResumeDelivery(ctx, "session")
@@ -129,7 +130,7 @@ func TestNativeResumeReconcilesJournalUnknownSQLDispatch(t *testing.T) {
 				require.Equal(t, peer.TerminalSequence, stored.TerminalSequence)
 				require.Equal(t, peer.TerminalEventRetained, stored.TerminalEventRetained)
 			}
-			require.Equal(t, "original-native", execution.ACPSessionID)
+			require.Equal(t, "original-native", execution.ACPSessionID())
 		})
 	}
 }

@@ -54,7 +54,7 @@ func (m *Manager) ReadHistoryContinuationDelivery(
 }
 
 func matchesHistoryContinuationExecution(execution *AgentExecution, generation *models.HarnessSessionGeneration) bool {
-	return execution != nil && execution.ACPSessionID == generation.NativeSessionID &&
+	return execution != nil && execution.ACPSessionID() == generation.NativeSessionID &&
 		execution.SessionID == generation.SessionID && execution.WorkspacePath == generation.CurrentWorkspace &&
 		execution.DeliveryIncarnationID == generation.IncarnationID && execution.DeliveryStreamID != "" &&
 		execution.DeliveryHarnessGeneration == uint64(generation.Generation)

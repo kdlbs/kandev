@@ -292,7 +292,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 			zap.String("execution_id", executionID),
 			zap.String("task_id", execution.TaskID),
 			zap.String("agent_command", execution.AgentCommand),
-			zap.String("acp_session_id", execution.ACPSessionID))
+			zap.String("acp_session_id", execution.ACPSessionID()))
 
 		agentConfig, resolveErr := m.getAgentConfigForExecution(execution)
 		if resolveErr != nil {

@@ -101,11 +101,11 @@ func newSessionOpsHarness(t *testing.T) *sessionOpsHarness {
 		ID:                 "exec-ops",
 		TaskID:             "task-ops",
 		SessionID:          "session-ops",
-		ACPSessionID:       "acp-live",
 		Status:             v1.AgentStatusReady,
 		sessionInitialized: true,
 		agentctl:           client,
 	}
+	h.exec.setACPSessionID("acp-live")
 	require.NoError(t, h.mgr.executionStore.Add(h.exec))
 	return h
 }
@@ -148,9 +148,11 @@ func TestSetSessionModeGuardsRejectBeforeReachingAgentctl(t *testing.T) {
 
 	t.Run("no agentctl client", func(t *testing.T) {
 		h := newSessionOpsHarness(t)
-		require.NoError(t, h.mgr.executionStore.Add(&AgentExecution{
-			ID: "exec-bare", SessionID: "session-bare", ACPSessionID: "acp", sessionInitialized: true,
-		}))
+		execution := &AgentExecution{
+			ID: "exec-bare", SessionID: "session-bare", sessionInitialized: true,
+		}
+		execution.setACPSessionID("acp")
+		require.NoError(t, h.mgr.executionStore.Add(execution))
 		err := h.mgr.SetSessionMode(ctx, "exec-bare", "", "plan")
 		require.ErrorContains(t, err, "has no agentctl client")
 		require.Zero(t, h.count())
@@ -166,7 +168,7 @@ func TestSetSessionModeGuardsRejectBeforeReachingAgentctl(t *testing.T) {
 
 	t.Run("acp session id empty", func(t *testing.T) {
 		h := newSessionOpsHarness(t)
-		h.exec.ACPSessionID = ""
+		h.exec.setACPSessionID("")
 		err := h.mgr.SetSessionMode(ctx, "exec-ops", "", "plan")
 		require.ErrorContains(t, err, "ACP session is not ready")
 		require.Zero(t, h.count())
@@ -298,9 +300,10 @@ func TestExpectedModelConfigOptionSerializesAgainstModelChange(t *testing.T) {
 
 	mgr := newTestManager(t)
 	execution := &AgentExecution{
-		ID: "exec-serialized-config", SessionID: "session-serialized-config", ACPSessionID: "acp-live",
+		ID: "exec-serialized-config", SessionID: "session-serialized-config",
 		Status: v1.AgentStatusReady, sessionInitialized: true, agentctl: client,
 	}
+	execution.setACPSessionID("acp-live")
 	execution.SetModelState(&CachedModelState{CurrentModelID: "model-b"})
 	require.NoError(t, mgr.executionStore.Add(execution))
 
@@ -422,7 +425,7 @@ func TestSetSessionConfigOptionGuards(t *testing.T) {
 
 	t.Run("acp session not ready", func(t *testing.T) {
 		h := newSessionOpsHarness(t)
-		h.exec.ACPSessionID = ""
+		h.exec.setACPSessionID("")
 		require.ErrorContains(t, h.mgr.SetSessionConfigOption(ctx, "exec-ops", "c", "v"), "ACP session is not ready")
 		require.Zero(t, h.count())
 	})
