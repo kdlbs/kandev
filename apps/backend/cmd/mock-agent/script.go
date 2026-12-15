@@ -172,7 +172,7 @@ func executeMCPCommand(e *emitter, fullPrompt, line string, planVersion *string)
 	substituteScriptPlaceholders(args, fullPrompt, currentPlanVersion)
 
 	toolID := nextToolID()
-	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	e.startTool(toolID, toolName, acp.ToolKindOther, mcpToolRawInput(server, toolName, args))
 
 	// Tie scripted MCP calls to the ACP prompt context. A cancelled turn must
 	// be able to interrupt an in-flight HTTP/SSE call; otherwise the mock
@@ -189,6 +189,19 @@ func executeMCPCommand(e *emitter, fullPrompt, line string, planVersion *string)
 			}
 		}
 	}
+}
+
+// mcpToolRawInput preserves the built-in rich-output provider envelope so
+// saved tool metadata carries positive built-in identity.
+func mcpToolRawInput(server, toolName string, args map[string]any) any {
+	if server == "kandev-rich-output" && toolName == "show_rich_output_kandev" {
+		return map[string]any{
+			"providerIdentifier": "kandev",
+			"toolName":           toolName,
+			"args":               args,
+		}
+	}
+	return args
 }
 
 // executePlanCommand emits an ACP Plan update.
