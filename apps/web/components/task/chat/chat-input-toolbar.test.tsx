@@ -11,9 +11,7 @@ const responsiveMock = vi.hoisted(() => ({
   breakpoint: "desktop" as "mobile" | "tablet" | "compactDesktop" | "desktop",
 }));
 
-afterEach(() => {
-  cleanup();
-});
+afterEach(cleanup);
 
 beforeEach(() => {
   responsiveMock.breakpoint = "desktop";
@@ -583,6 +581,14 @@ describe("ChatInputToolbar plan attachment gate", () => {
         planActionDisabledReason: "Finish uploading attachments before sending.",
       });
 
+      if (breakpoint === "mobile") {
+        fireEvent.click(screen.getByTestId(MORE_TEST_ID));
+        for (const name of ["Implement", "Implement in fresh agent"]) {
+          expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+        }
+        expect(screen.getByText("Finish uploading attachments before sending.")).toBeTruthy();
+        return;
+      }
       const implement = screen.getByTestId("mock-implement-plan-button") as HTMLButtonElement;
       expect(implement.getAttribute(PRESENTATION_ATTRIBUTE)).toBe(
         breakpoint === "desktop" ? "desktop" : "mobile",

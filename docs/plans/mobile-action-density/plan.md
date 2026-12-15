@@ -129,6 +129,34 @@ below the editor. Bracketed text names icon functions. The two sheets
 open separately and scroll vertically. Additional actions are conditional.
 Keep the mode and provider labels supplied by the session.
 
+### UI-03: Task chat with attachments and plan mode
+
+```text
+Phone today                     Phone proposed
+[ Plan            x ]           [Plan  x]       [Implement][v]
+[Continue working... ]          [Continue working...          ]
+        [Implement][v]          [+] [Mock Slow v]  [...] [Send]
+[+] [Model v] [...] [Send]
+
+Phone file draft                Phone with no Plan chip
+[@ changes... pin x]            [Continue working...          ]
+[Write a message   ]            [+] [Mock Slow v]  [...] [Send]
+[+] [Model v] [...] [Send]      More > Implement
+                                     > Implement in fresh agent
+
+Desktop unchanged
+[Context chips]
+[Editor]
+[Existing toolbar ...] [Implement][v] [Send]
+```
+
+For AC-UI-PHONE-COMPOSER-001.6 and .7, the Plan chip and eligible action
+share a fixed line above the editor. Extra chips scroll vertically below
+that line. Keep one visible compact surface per chip. Spacing and labels
+are illustrative. Pending uploads disable both implementation paths.
+A failed upload retains its preview and retry. Verify with the chips and
+plan-actions scenarios before and after the change.
+
 ## Tests
 
 Use browser geometry and interaction checks. No new business logic is planned.
@@ -151,6 +179,9 @@ mobile-chrome. Task 02 lists adjacent reset, attachment and plugin checks.
 
 ## Verification results
 
+Verified compact attachment chips and both implementation paths. Plan and
+Implement share one line at 320, 360 and 390px. More keeps both commands
+available with enlarged text or after removing the Plan chip.
 See [the journey review](qa.md#follow-up-verification) for measured outcomes and the work orders for individual checks.
 
 ## Risks

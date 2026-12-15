@@ -8,6 +8,8 @@ import {
   IconDots,
   IconFileTextSpark,
   IconPlugConnected,
+  IconRocket,
+  IconPlus,
   IconSparkles,
   IconX,
 } from "@tabler/icons-react";
@@ -24,6 +26,33 @@ import {
 } from "./mcp-explorer/mcp-selection-presentation";
 
 const row = "min-h-11 h-auto w-full justify-start gap-3 whitespace-normal py-2 text-left text-sm";
+
+function PlanCommands({ toolbar, close }: { toolbar: MobileToolbarProps; close: () => void }) {
+  const { t } = useTranslation();
+  const { onImplementPlan, planActionDisabledReason: disabledReason } = toolbar;
+  if (!toolbar.planModeEnabled || toolbar.isAgentBusy || !onImplementPlan) return null;
+  return (
+    <>
+      {[false, true].map((fresh) => (
+        <Button
+          key={String(fresh)}
+          type="button"
+          variant="ghost"
+          className={row}
+          disabled={Boolean(disabledReason)}
+          onClick={() => {
+            close();
+            onImplementPlan(fresh);
+          }}
+        >
+          {fresh ? <IconPlus /> : <IconRocket />}
+          {fresh ? t("task:implementInFreshAgent") : t("task:implement")}
+        </Button>
+      ))}
+      {disabledReason && <p className="px-3 text-xs text-muted-foreground">{disabledReason}</p>}
+    </>
+  );
+}
 
 function ToolRows({
   toolbar,
@@ -61,6 +90,7 @@ function ToolRows({
           {toolbar.planModeEnabled && <IconCheck className="ml-auto" />}
         </Button>
       )}
+      <PlanCommands toolbar={toolbar} close={close} />
       <Button
         type="button"
         variant="ghost"

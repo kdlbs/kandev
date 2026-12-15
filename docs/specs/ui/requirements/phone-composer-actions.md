@@ -48,6 +48,20 @@ action before entering a message.
   preserves the unsent draft, attachments and transcript position.
   Dismissal restores focus to the opener. Session changes shall never
   apply a previous session's settings to the new one.
+- **AC-UI-PHONE-COMPOSER-001.6:** In the standard phone composer, a
+  single line of context uses at most 44px plus its divider at default
+  text size. File, image, mention and Plan chips have a 28px visible
+  background. Keep preview, unpin and remove as separate 44px targets
+  when available. Preserve full names in accessible labels and previews,
+  upload progress, failure recovery and draft contents. Wrap extra chips
+  vertically and release the space when the last one is removed.
+- **AC-UI-PHONE-COMPOSER-001.7:** At the widths in .1, place eligible
+  Implement and its fresh-agent menu beside the Plan chip above the
+  editor. Keep the primary action labelled and visible at standard
+  English text size. Never reserve a line solely for Implement. Keep both
+  choices reachable from More if the chip is absent or space is insufficient.
+  Preserve existing action eligibility, busy states and upload restrictions.
+  Sending plan feedback remains a separate action.
 
 ## Out of scope
 

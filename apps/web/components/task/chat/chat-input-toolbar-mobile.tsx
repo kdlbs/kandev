@@ -295,7 +295,7 @@ function PhoneToolbar(props: MobileToolbarProps) {
       className="phone-composer-toolbar min-w-0 shrink-0 border-t px-1 pb-0.5"
     >
       <div className="flex flex-wrap items-center justify-end gap-1 empty:hidden">
-        <SecondaryActions {...props} />
+        <SecondaryActions {...props} onImplementPlan={undefined} />
       </div>
       <div
         data-testid="mobile-chat-toolbar-left-actions"

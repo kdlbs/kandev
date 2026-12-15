@@ -26,11 +26,38 @@ fixed and truncate only the label. Follow the shared phone button sizing
 for visible faces. Keep the full label accessible. At enlarged sizes let
 the model occupy a full line before collapsing it to an unreadable fragment.
 
-Render eligible TokenUsageDisplay, ImplementPlanButton and
+Render eligible TokenUsageDisplay and
 ChatInputPluginActions in a visible wrapping group above the main row
 when they need space. No empty row or duplicate plugin mounts. Preserve
 native submit, queue and cancel state transitions, busy gates and the
 existing plugin insertion target. Keep the input mounted through resize.
+
+## Context and implementation
+
+For .6, scope the compact treatment to the standard phone ChatInputContextArea.
+Remove ContextZone vertical padding and the chip wrapper's vertical padding.
+Paint a centered 28px rounded background behind the 44px controls. Keep the
+existing text size and truncate the label before shortening a tap target.
+Use a scalable minimum for enlarged text. Keep the preview drawer, pin state
+and removal handlers on their own controls. Preserve bounded vertical scrolling
+for extra items. Shared chips in other surfaces keep their existing presentation.
+
+For .7, pass the existing implementation action through ChatInputBody to the
+context area. Render the actual PlanItem once on the left of a fixed first
+line and ImplementPlanButton on the right. Other chips wrap below it in the
+bounded scroller. Remove Implement from the phone SecondaryActions group.
+Keep ordinary tablet and desktop toolbars and the separate Plan panel intact.
+
+Use the actual available inline size. First omit the decorative rocket and
+reduce horizontal gaps. Keep separate 44px targets for the label, removal,
+primary command and menu trigger. Limit the split button's coarse-pointer
+insets to its own bounds. If the localized controls cannot fit or there is
+no Plan item, expose the two labelled actions in PhoneComposerTools instead.
+Do not infer plan mode from the presence of plan context. Use the same
+availability, busy and pending upload checks for both placements. Keep
+one action owner and pass the existing fresh flag unchanged. Preserve
+[the implementation marker](../../../decisions/0033-durable-plan-implementation-start.md).
+Removing or opening a chip must never start implementation.
 
 ## Settings and actions
 

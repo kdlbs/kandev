@@ -15,6 +15,8 @@ acceptance_criteria:
   - AC-UI-PHONE-COMPOSER-001.3
   - AC-UI-PHONE-COMPOSER-001.4
   - AC-UI-PHONE-COMPOSER-001.5
+  - AC-UI-PHONE-COMPOSER-001.6
+  - AC-UI-PHONE-COMPOSER-001.7
 system_design:
   - ../../specs/ui/system-design/phone-composer-actions.md
 ---
@@ -29,7 +31,7 @@ horizontal scrolling. Reuse the model settings sheet and session state.
 ## In scope
 
 Standard phone task and Quick Chat toolbars, localized labels, picker
-handoff, accessibility and existing Playwright journeys.
+handoff, compact context chips, plan actions and existing Playwright journeys.
 
 ## Out of scope
 
@@ -39,7 +41,7 @@ Reduced variants, tablet and desktop redesign, backend or permission changes.
 
 - The default row fits at 320px with a readable model name.
 - Model and More open the corresponding controls and preserve drafts.
-- Busy, plugin and plan actions remain reachable with no horizontal scrolling.
+- Compact chips and Implement share space without overlap or sideways scrolling. Preserve busy and plugin actions.
 
 ## ASCII UI preview
 
@@ -74,6 +76,36 @@ For AC-UI-PHONE-COMPOSER-001.1 through .5 the main controls stay visible
 below the editor. Bracketed text names icon functions. The two sheets
 open separately and scroll vertically. Additional actions are conditional.
 Keep the mode and provider labels supplied by the session.
+
+### UI-03: Task chat with attachments and plan mode
+
+```text
+Phone today                     Phone proposed
+[ Plan            x ]           [Plan  x]       [Implement][v]
+[Continue working... ]          [Continue working...          ]
+        [Implement][v]          [+] [Mock Slow v]  [...] [Send]
+[+] [Model v] [...] [Send]
+
+Phone file draft                Phone with no Plan chip
+[@ changes... pin x]            [Continue working...          ]
+[Write a message   ]            [+] [Mock Slow v]  [...] [Send]
+[+] [Model v] [...] [Send]      More > Implement
+                                     > Implement in fresh agent
+
+Desktop unchanged
+[Context chips]
+[Editor]
+[Existing toolbar ...] [Implement][v] [Send]
+```
+
+For AC-UI-PHONE-COMPOSER-001.6 and .7, the Plan chip and eligible action
+share a fixed line above the editor. Extra chips scroll vertically below
+that line. Keep one visible compact surface per chip. Spacing and labels
+are illustrative. Pending uploads disable both implementation paths.
+A failed upload retains its preview and retry. Verify with the chips and
+plan-actions scenarios before and after the change.
+
+See the [combined preview](plan.md#ui-03-task-chat-with-attachments-and-plan-mode).
 
 ## Scenarios
 
@@ -121,7 +153,22 @@ Keep the mode and provider labels supplied by the session.
     "apps/web/components/task/chat/chat-input-body.tsx",
     "apps/web/e2e/helpers/control-sizing.ts",
     "apps/web/e2e/pages/session-page.ts",
-    "apps/web/e2e/tests/task/mobile-content-confirmations.spec.ts"
+    "apps/web/e2e/tests/task/mobile-content-confirmations.spec.ts",
+    "apps/web/components/task/chat/chat-input-container.tsx",
+    "apps/web/components/task/chat/implement-plan-button.tsx",
+    "apps/web/components/task/chat/context-items/context-zone.tsx",
+    "apps/web/components/task/chat/context-items/context-chip.tsx",
+    "apps/web/components/task/chat/context-items/context-chip.test.tsx",
+    "apps/web/components/task/chat/context-items/plan-item.tsx",
+    "apps/web/components/task/chat/context-items/file-attachment-item.tsx",
+    "apps/web/components/task/chat/context-items/image-item.tsx",
+    "apps/web/e2e/tests/task/mobile-plan-toolbar-implement.spec.ts",
+    "apps/web/e2e/tests/chat/implement-plan-fresh.spec.ts",
+    "apps/web/e2e/tests/chat/composer-attachment-scope-helpers.ts",
+    "apps/web/components/task/chat/phone-composer-context.css",
+    "apps/web/components/task/chat/phone-composer-context.tsx",
+    "apps/web/components/task/chat/implement-plan-button.test.tsx",
+    "apps/web/e2e/tests/task/mobile-file-tree-chat-context.spec.ts"
   ],
   "scenarios": [
     {
@@ -169,6 +216,38 @@ Keep the mode and provider labels supplied by the session.
       "surfaces": [
         "phone"
       ]
+    },
+    {
+      "id": "chips",
+      "ac": [
+        "AC-UI-PHONE-COMPOSER-001.6"
+      ],
+      "owner": "02-composer",
+      "setup": "Seed a long pinned file, image and unsent draft at 320, 360 and 390px. Repeat in Quick Chat.",
+      "action": "Preview, unpin, retry a failed upload and remove each item. Repeat at 200% text and 768px.",
+      "expected": "28px chip face, 44px row plus divider at standard scale. Distinct targets affect only their item. Draft survives and the empty row disappears.",
+      "check": "Extend mobile-composer-attachment-scope. Capture chip bounds, painted height and edge taps before scrolling. Check desktop hover and tablet drawer.",
+      "surfaces": [
+        "phone",
+        "tablet",
+        "desktop"
+      ]
+    },
+    {
+      "id": "plan-actions",
+      "ac": [
+        "AC-UI-PHONE-COMPOSER-001.7"
+      ],
+      "owner": "02-composer",
+      "setup": "Seed an idle task with a plan and open the chat composer at the same phone widths. Include another file.",
+      "action": "Open and cancel the caret. Run current and fresh actions on separate tasks. Repeat without Plan context, with enlarged text, a pending upload and a busy agent.",
+      "expected": "No isolated action row or overlap. Exactly one intended session starts work. Removing context and sending feedback never implement. Busy and upload gates hold in More too.",
+      "check": "Extend mobile-plan-toolbar-implement in Chat view. Compare vertical centers and editor bounds, inspect target session and persisted marker after reload. Repeat desktop implement-plan-fresh and inspect tablet controls.",
+      "surfaces": [
+        "phone",
+        "tablet",
+        "desktop"
+      ]
     }
   ]
 }
@@ -176,7 +255,7 @@ Keep the mode and provider labels supplied by the session.
 
 ## Verification
 
-Record screenshots and bounds for initial, model and tools above.
+Record screenshots and bounds for all five scenarios. Compare UI-03 against the original phone captures. Check the editor at 390 by 420px with the keyboard open.
 Check the model trigger and visible edges before any locator action can
 auto-scroll them. Update old inline mode and reset locators to follow
 their new entry points. Compare 767px and 768px fine pointers. Check
@@ -184,8 +263,11 @@ Quick Chat without model options and desktop toolbar overflow separately.
 
 ```bash
 cd apps/web
+pnpm exec vitest run components/task/chat/context-items/context-chip.test.tsx components/task/chat/chat-input-toolbar.test.tsx
+pnpm run typecheck
+pnpm e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-plan-toolbar-implement.spec.ts
 pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-model-selector.spec.ts tests/chat/mobile-session-configuration-feedback.spec.ts tests/task/mobile-session-mode-mismatch.spec.ts tests/chat/mobile-reset-context-confirmation.spec.ts tests/chat/mobile-composer-attachment-scope.spec.ts tests/plugins/mobile-composer-actions.spec.ts tests/chat/mobile-quick-chat-entry.spec.ts
-pnpm e2e:run --host --shards 1 --project chromium tests/chat/toolbar-overflow.spec.ts
+pnpm e2e:run --host --shards 1 --project chromium tests/chat/toolbar-overflow.spec.ts tests/chat/implement-plan-fresh.spec.ts
 ```
 
 ## Files likely touched
@@ -199,6 +281,9 @@ locale files for any new labels and record those paths in inputs.
 The phone composer uses existing native targets. It can start independently and finishes after 01-phone-actions to verify shared styling.
 
 ## Risks
+
+Adjacent hit areas can accidentally launch implementation. Verify taps on both
+sides of each boundary with a draft and confirm the session stays unchanged.
 
 A mode subview can obscure a permission mismatch or lose focus. Exercise
 requested and effective values and confirm dismissal before sending.
@@ -423,6 +508,248 @@ Use the linked design and the existing model, attachment and plugin tests.
       "~/.cache/kdev-control/runs/mobile-action-density/review-mfdesk.log": "ce7a29a40a3a838d54319c578e3908eeda464b5a5505e0fa9a56e6828ce960f1",
       "~/.cache/kdev-control/runs/mobile-action-density/review-mfunit2": "8288e5b4b2676cbeabe9ac8a7a060e53593d1aba600c149189c7e3e5d530308c",
       "~/.cache/kdev-control/runs/mobile-action-density/review-after-density-tools.png": "43363ebd598e39672d496c2809df869bcd0e5d2265d22a66bd176bd03cc99e74"
+    }
+  },
+  {
+    "id": "chips",
+    "attempt": 1,
+    "revision": "8894ed18939a during regression testing",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "fail",
+    "observed": "The image occupied a 66px row.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestred",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpredchip.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestred": "c2abf2df8e3e0b60f436cea269a2715c1f4013fe52898ec596bdb30b581e2876",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpredchip.png": "b0cc673a4cf759b587d2a4762190d7e53384f566fac71948afc78bcdfafe2d81"
+    }
+  },
+  {
+    "id": "plan-actions",
+    "attempt": 1,
+    "revision": "8894ed18939a during regression testing",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "fail",
+    "observed": "Implement was 103px below the Plan label.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestred",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpredplan.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestred": "c2abf2df8e3e0b60f436cea269a2715c1f4013fe52898ec596bdb30b581e2876",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpredplan.png": "670d10ba7db8f2daa52c1d87c0e863b068412a6d0a9a17ffd3d2a341e720b7f1"
+    }
+  },
+  {
+    "id": "plan-actions",
+    "attempt": 2,
+    "revision": "8894ed18939a during regression testing",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "fail",
+    "observed": "Tapping inside the primary action near the caret opened the menu.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestcurrent",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestdebug"
+    ],
+    "resolution": "Moved the action beside Plan and tested the boundary between the two targets.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestcurrent": "4bc456a760e9bd84adb9d6ee0539fca6501e4970a63a3e5a88e4a5655b5044ab",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestdebug": "05b96eb42bd20a5e14ea3c10ddf130ac5435d4a299e60e17551b4be312b634b4"
+    }
+  },
+  {
+    "id": "initial",
+    "attempt": 5,
+    "revision": "8894ed18939a with phone composer changes",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "pass",
+    "observed": "Attachment retry and submission succeeded. The Quick Chat draft survived removal.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpprobelog"
+    ],
+    "resolution": "Check the toolbar with a long attachment.",
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpquick.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Attach and Send remain directly available.",
+        "visual_verdict": "pass",
+        "visual": "The long name ends before the remove control."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog": "7a35b4e969107602cd01c67e5969cd36f2b1f856a05b223171fea06fdef11f70",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog": "275f98249b45bc3820493038e6e2442f77825f1e6655e10829b2a3eacb1c950f",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpprobelog": "50e0b918520108e4ec7855bfee4ae91f507f3cc27afd306852c38769d7b7b8cd",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpquick.png": "a016c5efcdd0c0ea2fd829ed89599e61f5458f56079c32b4652fc9a9efae1f29"
+    }
+  },
+  {
+    "id": "model",
+    "attempt": 3,
+    "revision": "8894ed18939a with phone composer changes",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "pass",
+    "observed": "Model selection and session feedback passed with the updated composer.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog"
+    ],
+    "resolution": "Recheck settings and session mode changes.",
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpmodel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Mode and effort stay within model settings.",
+        "visual_verdict": "pass",
+        "visual": "The selected model has a distinct outline and checkmark."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog": "7a35b4e969107602cd01c67e5969cd36f2b1f856a05b223171fea06fdef11f70",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog": "275f98249b45bc3820493038e6e2442f77825f1e6655e10829b2a3eacb1c950f",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmodel.png": "d2816195a96ba7f75fdf23e38b929dcf47506dff5aba684aa9340ec448f63196"
+    }
+  },
+  {
+    "id": "tools",
+    "attempt": 4,
+    "revision": "8894ed18939a with phone composer changes",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "pass",
+    "observed": "Verified reset confirmation and plugin actions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog"
+    ],
+    "resolution": "Recheck secondary commands alongside the implementation fallback.",
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpmore.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Actions have visible names.",
+        "visual_verdict": "pass",
+        "visual": "The sheet separates each command into a row."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog": "7a35b4e969107602cd01c67e5969cd36f2b1f856a05b223171fea06fdef11f70",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog": "275f98249b45bc3820493038e6e2442f77825f1e6655e10829b2a3eacb1c950f",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmore.png": "0dd38d031395c1b80fcfe678fa44340d7f86cfbaf785784acba0349d5ae9acac"
+    }
+  },
+  {
+    "id": "chips",
+    "attempt": 2,
+    "revision": "8894ed18939a with phone composer changes",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "pass",
+    "observed": "The row measured 44px. Checked preview, unpin, removal and draft retention, plus image retry.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdesklog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpprobelog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdeskprobelog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpfile360.png",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpfile390.png",
+      "~/.cache/kdev-control/runs/mobile-action-density/cplargechip.png"
+    ],
+    "resolution": "Inset the painted chip by 8px above and below each target.",
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpfile320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Preview, unpin and remove have separate targets.",
+        "visual_verdict": "pass",
+        "visual": "The single line leaves room for the draft."
+      },
+      "tablet": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cptabletchip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Touch opens the file preview.",
+        "visual_verdict": "pass",
+        "visual": "The drawer keeps the file name readable."
+      },
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpdesktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Hover reveals file details.",
+        "visual_verdict": "pass",
+        "visual": "The compact desktop chip remains above the draft."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog": "7a35b4e969107602cd01c67e5969cd36f2b1f856a05b223171fea06fdef11f70",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog": "275f98249b45bc3820493038e6e2442f77825f1e6655e10829b2a3eacb1c950f",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdesklog": "9c74c3fd5b27cbd8c05e8b9e734ffb6095831e0bd4e66200736ac41ae89276b7",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpprobelog": "50e0b918520108e4ec7855bfee4ae91f507f3cc27afd306852c38769d7b7b8cd",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdeskprobelog": "fb4cea42cc00c33e983543171c12d9389fcc01ac3867f291033cf8a1ea052e7e",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpfile360.png": "31e532de1747adf2d8e416c8cc7f67c154914b09353ed613088df5b34081646d",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpfile390.png": "b08bd4f4e3af597058635c54a4179d3fd28e7d3458305febb0a854366d97540a",
+      "~/.cache/kdev-control/runs/mobile-action-density/cplargechip.png": "42faaebb63bd1b3927b1b7a81d51a8c3529cb46c11473060907c27e40c88a3d1",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpfile320.png": "cab3d2226bc2888d8e2653b12cdc3cab0dfb631cf9a881adf2b5d21f15e3dec6",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptabletchip.png": "20b7d2f8482633db63f10d563f3b0df592888adb3e2ffd21ea2928d2a72c5d52",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdesktop.png": "ca4c60857e55d7727f8407587052bd79cdaacd2f2d5bdab95a0221e71ca63e02"
+    }
+  },
+  {
+    "id": "plan-actions",
+    "attempt": 3,
+    "revision": "8894ed18939a with phone composer changes",
+    "digest": "3894871833c88bbae529d6a08ad62812b908387b449e3b946aa974c1c3abf7a4",
+    "verdict": "pass",
+    "observed": "Plan and Implement shared a 44px line at 320, 360 and 390px. Verified the persisted session for both paths and upload gating.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdesklog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpprobelog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdeskprobelog",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestthree",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptablet900.png",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpplan.png"
+    ],
+    "resolution": "Separate the targets by 8px and use More when space runs out or Plan is removed.",
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpdarkplan.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary command sits beside its context.",
+        "visual_verdict": "pass",
+        "visual": "The caret has its own divider and the editor sits above one toolbar."
+      },
+      "tablet": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cptablet768.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing split action remains accessible.",
+        "visual_verdict": "pass",
+        "visual": "Tablet controls retain their original arrangement."
+      },
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/mobile-action-density/cpdesktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop toolbar retains both paths.",
+        "visual_verdict": "pass",
+        "visual": "The split action remains beside the other controls."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-action-density/cpmoblog": "7a35b4e969107602cd01c67e5969cd36f2b1f856a05b223171fea06fdef11f70",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpunitlog": "275f98249b45bc3820493038e6e2442f77825f1e6655e10829b2a3eacb1c950f",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdesklog": "9c74c3fd5b27cbd8c05e8b9e734ffb6095831e0bd4e66200736ac41ae89276b7",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpprobelog": "50e0b918520108e4ec7855bfee4ae91f507f3cc27afd306852c38769d7b7b8cd",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdeskprobelog": "fb4cea42cc00c33e983543171c12d9389fcc01ac3867f291033cf8a1ea052e7e",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptestthree": "b9d71aa52946200973b236c97382a2721bac1abf7d727fa861b6e7696abd1fca",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptablet900.png": "310d1212f637eac040b6cbeadd984bbca80667ae3939b08d714004c3a5aecc6a",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpplan.png": "363749a08433c972acd55a4c653612a4b9f4c3738490b4858749b3d6b8d88417",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdarkplan.png": "5f1095f2f0f2bc27b0b6603ad96320d033bc7989a161db04541272ae4650a5f0",
+      "~/.cache/kdev-control/runs/mobile-action-density/cptablet768.png": "00a7345dee6379c59963c264dbb726737b9cba5db7c469ab86e1e7e3be8064c2",
+      "~/.cache/kdev-control/runs/mobile-action-density/cpdesktop.png": "ca4c60857e55d7727f8407587052bd79cdaacd2f2d5bdab95a0221e71ca63e02"
     }
   }
 ]
