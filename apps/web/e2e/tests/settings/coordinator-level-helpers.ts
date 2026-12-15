@@ -116,6 +116,9 @@ export async function verifyCoordinatorLevelFlow(fixtures: FlowFixtures, touch: 
         await toast.first().getByRole("button").click();
       }
       await expect(toast).toHaveCount(0, { timeout: 2_000 });
+      await expect(testPage.getByTestId("settings-floating-save")).toHaveCount(0, {
+        timeout: 3_000,
+      });
     }
     await prCapture.screenshot(touch ? "coordinator-level-phone" : "coordinator-level-desktop", {
       caption: "Coordinator level selector showing running and pending restart state",
