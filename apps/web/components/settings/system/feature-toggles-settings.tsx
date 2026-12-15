@@ -246,7 +246,7 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
   latestCoordinatorRevisionRef.current = coordinatorRevision;
   const savedRevision = JSON.stringify({
     flags: savedFlags.map(({ key, override_value }) => [key, override_value]),
-    coordinator: savedRequested,
+    coordinator: JSON.stringify({ reset: false, level: savedRequested ?? "disabled" }),
   });
   const isDirty = revision !== savedRevision || coordinatorDirty;
 

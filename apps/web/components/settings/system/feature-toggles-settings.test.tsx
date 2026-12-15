@@ -346,6 +346,7 @@ describe("Coordinator level control", () => {
     if (!saveContributor) throw new Error(MISSING_SAVE_CONTRIBUTOR);
     await saveContributor.save(saveContributor.revision);
     expect(updateCoordinatorLevelMock).toHaveBeenCalledWith("autonomy");
+    await waitFor(() => expect(saveContributor?.isDirty).toBe(false));
   });
 
   it("resets the level override with explicit null", async () => {

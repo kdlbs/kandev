@@ -110,6 +110,11 @@ export async function verifyCoordinatorLevelFlow(fixtures: FlowFixtures, touch: 
     );
     await expect(card.getByTestId("coordinator-level-running")).toContainText("Running: Autonomy");
     await expect(settings.getByText("Restart required", { exact: true })).toBeVisible();
+    if (prCapture.capturing) {
+      await expect(testPage.getByText("Feature toggles saved")).toHaveCount(0, {
+        timeout: 6_000,
+      });
+    }
     await prCapture.screenshot(touch ? "coordinator-level-phone" : "coordinator-level-desktop", {
       caption: "Coordinator level selector showing running and pending restart state",
     });
