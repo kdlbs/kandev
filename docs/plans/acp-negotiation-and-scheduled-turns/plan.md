@@ -94,6 +94,14 @@ Exercise OPENCODE-PLUGIN-005.1 and .2 and BACKGROUND-WORK-008.3 in tests/task/op
   verified open run, never reopening terminal runs or taking over a foreground
   successor. Missing start replay records one explicit uncertainty observation
   before settling suffixes as uncertain, including the terminal outcome.
+- Review corrections verify that backend adoption restores a scheduled owner
+  from ACK-pruned durable operation evidence before replay, including an
+  unprojected terminal, while preserving active foreground prompts and projected
+  terminal fences. The plugin keeps delivery state after native completion,
+  holds the terminal until earlier observations settle, emits uncertainty before
+  the terminal when a part is rejected, and keeps later native runs ordered
+  behind a deferred terminal. The embedded artifact SHA-256 is
+  `25fa0355af6bdeefa4952fdabb7027d8236769ec709aea580e548473ca541acd`.
 - Binding after loss reconciles durable open runs through the real host/config
   path and journal. The behavior reconstructs bounded ordering state for open
   runs so matching attributed suffixes and terminals settle once as uncertain,

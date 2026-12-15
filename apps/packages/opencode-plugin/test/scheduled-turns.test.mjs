@@ -10,15 +10,41 @@ const SESSION = "ses_root";
 const GENERATION = 3;
 const BINDING = { nativeSessionId: SESSION, nativeGeneration: GENERATION };
 
-function harness(binding = BINDING) {
+function harness(binding = BINDING, options = {}) {
   const emitted = [];
   const logs = [];
+  const pendingAuto = [];
   let eventId = 0;
+  let observationSequence = 0;
+  const autoAccept = options.autoAccept ?? true;
   const behavior = new ScheduledTurnsBehavior();
+  const observationFor = (item) => ({
+    eventId: `obs_${++observationSequence}`,
+    behaviorId: "scheduled-turns",
+    behaviorVersion: 1,
+    sequence: observationSequence,
+    nativeSessionId: item.nativeSessionId,
+    nativeGeneration: item.nativeGeneration,
+    payload: item.payload,
+  });
+  const accept = (item) => {
+    behavior.handleDeliveryAccepted?.(observationFor(item));
+  };
+  const reject = (item, reason = "rejected:invalid_observation") => {
+    behavior.handleDeliveryGap?.(observationFor(item), reason);
+  };
+  const drainAuto = () => {
+    while (pendingAuto.length > 0) {
+      const item = pendingAuto.shift();
+      if (item) accept(item);
+    }
+  };
   behavior.start({
     signal: new AbortController().signal,
     emit: (payload, nativeSessionId, nativeGeneration) => {
-      emitted.push({ payload, nativeSessionId, nativeGeneration });
+      const item = { payload, nativeSessionId, nativeGeneration };
+      emitted.push(item);
+      if (autoAccept) pendingAuto.push(item);
     },
     log: (event, fields) => logs.push({ event, fields }),
   });
@@ -27,8 +53,11 @@ function harness(binding = BINDING) {
     behavior,
     emitted,
     logs,
+    accept,
+    reject,
     push(type, data, id = `evt_${++eventId}`) {
       behavior.handleEvent({ id, type, data: { sessionID: SESSION, ...data } });
+      if (autoAccept) drainAuto();
     },
   };
 }
@@ -309,6 +338,167 @@ test("local reconciliation gaps emit one uncertainty observation without a termi
     1,
     "one active run reports uncertainty once",
   );
+});
+
+test("a completed native run keeps delivery state until pending parts settle", () => {
+  const h = harness(BINDING, { autoAccept: false });
+  startAutomation(h);
+  h.push("session.text.delta", {
+    assistantMessageID: "msg_final",
+    ordinal: 0,
+    delta: "final part",
+  });
+  h.push("session.execution.succeeded", {});
+  assert.deepEqual(
+    h.emitted.map((item) => item.payload.kind),
+    ["scheduled.turn.started", "scheduled.text.delta"],
+    "terminal waits while earlier observations remain outstanding",
+  );
+
+  const emittedBeforeRejection = h.emitted.length;
+  h.reject(h.emitted[1], "rejected:invalid_observation");
+  assert.deepEqual(
+    h.emitted.slice(emittedBeforeRejection).map((item) => item.payload.kind),
+    ["scheduled.turn.uncertain"],
+    "a rejected part marks the completed native run uncertain",
+  );
+  assert.equal(
+    h.emitted.some((item) => item.payload.kind === "scheduled.turn.completed"),
+    false,
+    "terminal must wait until the uncertainty observation settles",
+  );
+
+  h.accept(h.emitted[0]);
+  assert.equal(
+    h.emitted.some((item) => item.payload.kind === "scheduled.turn.completed"),
+    false,
+    "accepted start does not release the terminal before uncertainty",
+  );
+  h.accept(h.emitted[2]);
+  assert.deepEqual(h.emitted.at(-1).payload, {
+    kind: "scheduled.turn.completed",
+    automationId: "aut_1",
+    run: 1,
+    stopReason: "end_turn",
+  });
+});
+
+test("a deferred terminal keeps later native events ordered behind it", () => {
+  const h = harness(BINDING, { autoAccept: false });
+  startAutomation(h);
+  h.push("session.text.delta", {
+    assistantMessageID: "msg_first",
+    ordinal: 0,
+    delta: "first",
+  });
+  h.push("session.execution.succeeded", {});
+  automationEnqueue(h, "aut_2", 1, "inbox_second");
+  h.push("session.execution.started", {});
+  h.push("session.inbox.delivered", { inboxID: "inbox_second" });
+  assert.deepEqual(
+    h.emitted.map((item) => item.payload.kind),
+    ["scheduled.turn.started", "scheduled.text.delta"],
+    "next scheduled events wait behind the deferred terminal",
+  );
+  h.accept(h.emitted[1]);
+  h.accept(h.emitted[0]);
+  assert.deepEqual(
+    h.emitted.map((item) => item.payload.kind),
+    [
+      "scheduled.turn.started",
+      "scheduled.text.delta",
+      "scheduled.turn.completed",
+      "scheduled.turn.started",
+    ],
+  );
+  assert.equal(h.emitted.at(-1).payload.automationId, "aut_2");
+});
+
+test("a rejected final text part reaches the host before its terminal", async () => {
+  const bridge = await startFakeBridge({
+    behaviorVersions: { "scheduled-turns": 1 },
+    behaviorConfigs: { "scheduled-turns": BINDING },
+    eventResponse: (events) => {
+      const rejected = events
+        .filter((event) => event.payload.kind === "scheduled.text.delta")
+        .map((event) => ({ eventId: event.eventId, code: "invalid_observation" }));
+      const rejectedIds = new Set(rejected.map((item) => item.eventId));
+      return {
+        accepted: events
+          .filter((event) => !rejectedIds.has(event.eventId))
+          .map((event) => event.eventId),
+        rejected,
+      };
+    },
+  });
+  const events = makeEventSource();
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    version: "2.5.1",
+    eventSource: events.stream,
+  });
+  const cleanup = await startCore(context, [new ScheduledTurnsBehavior()]);
+  try {
+    await until(() => bridge.state.configPolls.length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    events.push({
+      id: "e1",
+      type: "session.inbox.enqueued",
+      data: {
+        sessionID: SESSION,
+        inboxID: "inbox_1",
+        item: {
+          type: "user",
+          payload: { metadata: { automation: { id: "aut_core", name: "x", run: 1 } } },
+        },
+      },
+    });
+    events.push({ id: "e2", type: "session.execution.started", data: { sessionID: SESSION } });
+    events.push({
+      id: "e3",
+      type: "session.inbox.delivered",
+      data: { sessionID: SESSION, inboxID: "inbox_1" },
+    });
+    events.push({
+      id: "e4",
+      type: "session.text.delta",
+      data: { sessionID: SESSION, assistantMessageID: "msg_final", ordinal: 0, delta: "final" },
+    });
+    events.push({
+      id: "e5",
+      type: "session.execution.succeeded",
+      data: { sessionID: SESSION },
+    });
+    await until(() =>
+      bridge.state.events.some((event) => event.payload.kind === "scheduled.turn.completed"),
+    );
+    assert.deepEqual(
+      bridge.state.events.map((event) => event.payload.kind),
+      [
+        "scheduled.turn.started",
+        "scheduled.text.delta",
+        "scheduled.turn.uncertain",
+        "scheduled.turn.completed",
+      ],
+    );
+    const uncertaintyRequest = bridge.state.eventRequests.findIndex((request) =>
+      request.some((event) => event.payload.kind === "scheduled.turn.uncertain"),
+    );
+    const terminalRequest = bridge.state.eventRequests.findIndex((request) =>
+      request.some((event) => event.payload.kind === "scheduled.turn.completed"),
+    );
+    assert.ok(uncertaintyRequest >= 0 && terminalRequest > uncertaintyRequest);
+    assert.equal(
+      bridge.state.eventRequests[terminalRequest].some(
+        (event) => event.payload.kind === "scheduled.turn.uncertain",
+      ),
+      false,
+      "terminal must follow the accepted uncertainty in a later request",
+    );
+  } finally {
+    await cleanup();
+    await bridge.close();
+  }
 });
 
 test("stable scheduled identities survive lease and native generation changes", async () => {

@@ -68,10 +68,24 @@ export async function startCore(
       log("behavior_gap_handler_failed", { behavior: observation.behaviorId });
     }
   };
+  const reportDeliveryAccepted = (observation: Observation) => {
+    const behavior = startedBehaviors.find(
+      (candidate) =>
+        candidate.id === observation.behaviorId &&
+        candidate.version === observation.behaviorVersion,
+    );
+    if (!behavior?.handleDeliveryAccepted) return;
+    try {
+      behavior.handleDeliveryAccepted(observation);
+    } catch {
+      log("behavior_accept_handler_failed", { behaviorId: observation.behaviorId });
+    }
+  };
   const outbox = new Outbox({
     signal: controller.signal,
     log,
     onGap: reportDeliveryGap,
+    onAccepted: reportDeliveryAccepted,
     send: (events) => client.events(events, controller.signal),
   });
 

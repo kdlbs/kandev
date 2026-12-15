@@ -52,6 +52,26 @@ interface TextPart {
   text: string;
 }
 
+type ScheduledTerminalPayload = Extract<
+  ScheduledTurnPayload,
+  {
+    readonly kind:
+      | "scheduled.turn.completed"
+      | "scheduled.turn.failed"
+      | "scheduled.turn.interrupted";
+  }
+>;
+
+interface RunDeliveryState {
+  readonly key: string;
+  readonly automationId: string;
+  readonly run: number;
+  readonly pending: Set<string>;
+  uncertain: boolean;
+  terminal: ScheduledTerminalPayload | undefined;
+  terminalEmitted: boolean;
+}
+
 interface ActiveRun {
   readonly automationId: string;
   readonly run: number;
@@ -61,7 +81,7 @@ interface ActiveRun {
   readonly toolNames: Map<string, string>;
   readonly openTools: Set<string>;
   readonly completedTools: Set<string>;
-  uncertain: boolean;
+  readonly delivery: RunDeliveryState;
 }
 
 interface NativeEvent {
@@ -88,8 +108,10 @@ export class ScheduledTurnsBehavior implements Behavior {
   private binding: ScheduledTurnBinding | undefined;
   private readonly pendingInbox = new Map<string, PendingAutomation>();
   private readonly buffered: NativeEvent[] = [];
+  private readonly heldAfterTerminal: NativeEvent[] = [];
   private readonly seenEventIds = new Set<string>();
   private readonly seenEventOrder: string[] = [];
+  private readonly deliveryRuns = new Map<string, RunDeliveryState>();
   private awaitingExecution = false;
   private activeRun: ActiveRun | undefined;
 
@@ -124,7 +146,7 @@ export class ScheduledTurnsBehavior implements Behavior {
       });
     }
     for (const event of replay) {
-      this.handleNativeEvent(event);
+      this.acceptNativeEvent(event);
     }
   }
 
@@ -179,18 +201,55 @@ export class ScheduledTurnsBehavior implements Behavior {
       this.buffered.push(native);
       return;
     }
-    this.handleNativeEvent(native);
+    this.acceptNativeEvent(native);
+  }
+
+  private acceptNativeEvent(event: NativeEvent): void {
+    if (this.hasDeferredTerminal()) {
+      if (this.heldAfterTerminal.length >= MAX_SCHEDULED_BUFFER_EVENTS) {
+        const dropped = this.heldAfterTerminal.shift();
+        this.context?.log("scheduled_delivery_hold_gap", { type: dropped?.type ?? "" });
+      }
+      this.heldAfterTerminal.push(event);
+      return;
+    }
+    this.handleNativeEvent(event);
+  }
+
+  private hasDeferredTerminal(): boolean {
+    for (const delivery of this.deliveryRuns.values()) {
+      if (delivery.terminal && !delivery.terminalEmitted) return true;
+    }
+    return false;
   }
 
   handleDeliveryGap(observation: Observation, reason: string): void {
-    const payload = asRecord(observation.payload);
-    const automationId = stringValue(payload?.automationId);
-    const run = positiveInteger(payload?.run);
-    const active = this.activeRun;
-    if (!active || !automationId || run === undefined) return;
-    if (active.automationId !== automationId || active.run !== run) return;
-    if (payload?.kind === "scheduled.turn.uncertain") return;
-    this.markUncertain(active, reason);
+    if (!this.binding || !isScheduledPayload(observation.payload)) return;
+    const delivery = this.deliveryRunFor(observation.payload);
+    if (!delivery) return;
+    const observationKey = this.observationKey(
+      observation.payload,
+      observation.nativeSessionId,
+      observation.nativeGeneration,
+    );
+    if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    if (observation.payload.kind !== "scheduled.turn.uncertain") {
+      this.markUncertain(delivery, reason);
+    }
+    this.emitDeferredTerminal(delivery);
+  }
+
+  handleDeliveryAccepted(observation: Observation): void {
+    if (!this.binding || !isScheduledPayload(observation.payload)) return;
+    const delivery = this.deliveryRunFor(observation.payload);
+    if (!delivery) return;
+    const observationKey = this.observationKey(
+      observation.payload,
+      observation.nativeSessionId,
+      observation.nativeGeneration,
+    );
+    if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    this.emitDeferredTerminal(delivery);
   }
 
   dispose(): void {
@@ -204,6 +263,8 @@ export class ScheduledTurnsBehavior implements Behavior {
     this.pendingInbox.clear();
     this.seenEventIds.clear();
     this.seenEventOrder.length = 0;
+    this.deliveryRuns.clear();
+    this.heldAfterTerminal.length = 0;
     this.awaitingExecution = false;
     this.activeRun = undefined;
     this.buffered.length = 0;
@@ -325,6 +386,16 @@ export class ScheduledTurnsBehavior implements Behavior {
   }
 
   private startRun(pending: PendingAutomation): void {
+    const delivery: RunDeliveryState = {
+      key: `${pending.automationId}:${pending.run}`,
+      automationId: pending.automationId,
+      run: pending.run,
+      pending: new Set(),
+      uncertain: false,
+      terminal: undefined,
+      terminalEmitted: false,
+    };
+    this.deliveryRuns.set(delivery.key, delivery);
     this.activeRun = {
       automationId: pending.automationId,
       run: pending.run,
@@ -334,9 +405,9 @@ export class ScheduledTurnsBehavior implements Behavior {
       toolNames: new Map(),
       openTools: new Set(),
       completedTools: new Set(),
-      uncertain: false,
+      delivery,
     };
-    this.emit({
+    this.emitRunObservation(delivery, {
       kind: "scheduled.turn.started",
       automationId: pending.automationId,
       run: pending.run,
@@ -344,20 +415,52 @@ export class ScheduledTurnsBehavior implements Behavior {
     });
   }
 
-  private markUncertain(run: ActiveRun, reason: string): void {
-    if (run.uncertain || !this.binding || !this.context) return;
-    run.uncertain = true;
-    const bounded = truncateUtf8(reason, MAX_SCHEDULED_ERROR_BYTES);
-    this.context.emit(
-      {
-        kind: "scheduled.turn.uncertain",
-        automationId: run.automationId,
-        run: run.run,
-        reason: bounded,
-      },
-      this.binding.nativeSessionId,
-      this.binding.nativeGeneration,
-    );
+  private deliveryRunFor(payload: ScheduledTurnPayload): RunDeliveryState | undefined {
+    return this.deliveryRuns.get(`${payload.automationId}:${payload.run}`);
+  }
+
+  private emitRunObservation(delivery: RunDeliveryState, payload: ScheduledTurnPayload): void {
+    const binding = this.binding;
+    if (!binding || !this.context) return;
+    const key = this.observationKey(payload, binding.nativeSessionId, binding.nativeGeneration);
+    if (!key) return;
+    if (!isTerminalPayloadKind(payload.kind)) delivery.pending.add(key);
+    this.context.emit(payload, binding.nativeSessionId, binding.nativeGeneration);
+  }
+
+  private markUncertain(delivery: RunDeliveryState, reason: string): void {
+    if (delivery.uncertain || !this.binding || !this.context) return;
+    delivery.uncertain = true;
+    this.emitRunObservation(delivery, {
+      kind: "scheduled.turn.uncertain",
+      automationId: delivery.automationId,
+      run: delivery.run,
+      reason: truncateUtf8(reason, MAX_SCHEDULED_ERROR_BYTES),
+    });
+  }
+
+  private emitDeferredTerminal(delivery: RunDeliveryState): void {
+    const terminal = delivery.terminal;
+    if (
+      !terminal ||
+      delivery.terminalEmitted ||
+      delivery.pending.size > 0 ||
+      !this.binding ||
+      !this.context
+    ) {
+      return;
+    }
+    delivery.terminalEmitted = true;
+    this.deliveryRuns.delete(delivery.key);
+    this.context.emit(terminal, this.binding.nativeSessionId, this.binding.nativeGeneration);
+    this.releaseHeldEvents();
+  }
+
+  private releaseHeldEvents(): void {
+    while (this.heldAfterTerminal.length > 0 && !this.hasDeferredTerminal()) {
+      const event = this.heldAfterTerminal.shift();
+      if (event) this.handleNativeEvent(event);
+    }
   }
 
   private settleActiveRun(
@@ -381,14 +484,15 @@ export class ScheduledTurnsBehavior implements Behavior {
     this.awaitingExecution = false;
     if (!run) return;
     this.activeRun = undefined;
-    this.emit({
+    run.delivery.terminal = {
       kind: terminal.kind,
       automationId: run.automationId,
       run: run.run,
       stopReason: terminal.stopReason,
       ...(terminal.kind === "scheduled.turn.failed" ? { error: terminal.error } : {}),
       ...(terminal.kind === "scheduled.turn.interrupted" ? { reason: terminal.reason } : {}),
-    });
+    };
+    this.emitDeferredTerminal(run.delivery);
   }
 
   private onTextStarted(data: Record<string, unknown>): void {
@@ -432,7 +536,7 @@ export class ScheduledTurnsBehavior implements Behavior {
           automationId: run.automationId,
           run: run.run,
         });
-        this.markUncertain(run, "scheduled text reconciliation mismatch");
+        this.markUncertain(run.delivery, "scheduled text reconciliation mismatch");
       }
     }
     run.endedTextParts.add(key);
@@ -458,7 +562,7 @@ export class ScheduledTurnsBehavior implements Behavior {
         offset: part.offset,
         delta: chunk,
       };
-      this.emit(payload);
+      this.emitRunObservation(run.delivery, payload);
       part.offset += Buffer.byteLength(chunk, "utf8");
       part.text += chunk;
     }
@@ -492,7 +596,7 @@ export class ScheduledTurnsBehavior implements Behavior {
       ...(input === undefined ? {} : { input }),
       ...(assistantMessageId ? { assistantMessageId } : {}),
     };
-    this.emit(payload);
+    this.emitRunObservation(run.delivery, payload);
   }
 
   private onToolTerminal(data: Record<string, unknown>, status: "completed" | "failed"): void {
@@ -505,7 +609,7 @@ export class ScheduledTurnsBehavior implements Behavior {
         run: run.run,
       });
       if (!run.completedTools.has(id)) {
-        this.markUncertain(run, "scheduled tool terminal without start");
+        this.markUncertain(run.delivery, "scheduled tool terminal without start");
       }
       return;
     }
@@ -530,7 +634,7 @@ export class ScheduledTurnsBehavior implements Behavior {
       ...(error ? { error } : {}),
       ...(assistantMessageId ? { assistantMessageId } : {}),
     };
-    this.emit(payload);
+    this.emitRunObservation(run.delivery, payload);
   }
 
   private emit(payload: ScheduledTurnPayload): void {
@@ -553,6 +657,14 @@ function sameBinding(left: ScheduledTurnBinding, right: ScheduledTurnBinding): b
   return (
     left.nativeSessionId === right.nativeSessionId &&
     left.nativeGeneration === right.nativeGeneration
+  );
+}
+
+function isTerminalPayloadKind(kind: string): boolean {
+  return (
+    kind === "scheduled.turn.completed" ||
+    kind === "scheduled.turn.failed" ||
+    kind === "scheduled.turn.interrupted"
   );
 }
 

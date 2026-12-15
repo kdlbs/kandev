@@ -397,6 +397,7 @@ var Outbox = class {
   sleep;
   random;
   onGap;
+  onAccepted;
   abort = new AbortController();
   queue = [];
   bytes = 0;
@@ -412,6 +413,7 @@ var Outbox = class {
     this.sleep = options.sleep ?? abortableSleep;
     this.random = options.random ?? Math.random;
     this.onGap = options.onGap;
+    this.onAccepted = options.onAccepted;
     if (options.signal.aborted) {
       this.closed = true;
       this.abort.abort();
@@ -538,6 +540,8 @@ var Outbox = class {
       if (rejection !== void 0) {
         this.log("observation_rejected", { eventId: item.observation.eventId, code: rejection });
         this.notifyGap(item.observation, `rejected:${rejection}`);
+      } else {
+        this.notifyAccepted(item.observation);
       }
     }
     if (response.rejected.length === 0) {
@@ -578,6 +582,13 @@ var Outbox = class {
       this.onGap?.(observation, reason);
     } catch {
       this.log("outbox_gap_reporter_failed", { eventId: observation.eventId });
+    }
+  }
+  notifyAccepted(observation) {
+    try {
+      this.onAccepted?.(observation);
+    } catch {
+      this.log("outbox_accept_reporter_failed", { eventId: observation.eventId });
     }
   }
 };
@@ -623,10 +634,22 @@ async function startCore(context, behaviors) {
       log("behavior_gap_handler_failed", { behavior: observation.behaviorId });
     }
   };
+  const reportDeliveryAccepted = (observation) => {
+    const behavior = startedBehaviors.find(
+      (candidate) => candidate.id === observation.behaviorId && candidate.version === observation.behaviorVersion
+    );
+    if (!behavior?.handleDeliveryAccepted) return;
+    try {
+      behavior.handleDeliveryAccepted(observation);
+    } catch {
+      log("behavior_accept_handler_failed", { behaviorId: observation.behaviorId });
+    }
+  };
   const outbox = new Outbox({
     signal: controller.signal,
     log,
     onGap: reportDeliveryGap,
+    onAccepted: reportDeliveryAccepted,
     send: (events) => client.events(events, controller.signal)
   });
   const emit = (behavior, payload, nativeSessionId, nativeGeneration) => {
@@ -880,8 +903,10 @@ var ScheduledTurnsBehavior = class {
   binding;
   pendingInbox = /* @__PURE__ */ new Map();
   buffered = [];
+  heldAfterTerminal = [];
   seenEventIds = /* @__PURE__ */ new Set();
   seenEventOrder = [];
+  deliveryRuns = /* @__PURE__ */ new Map();
   awaitingExecution = false;
   activeRun;
   start(context) {
@@ -914,7 +939,7 @@ var ScheduledTurnsBehavior = class {
       });
     }
     for (const event of replay) {
-      this.handleNativeEvent(event);
+      this.acceptNativeEvent(event);
     }
   }
   observationKey(payload, nativeSessionId, nativeGeneration) {
@@ -959,17 +984,51 @@ var ScheduledTurnsBehavior = class {
       this.buffered.push(native);
       return;
     }
-    this.handleNativeEvent(native);
+    this.acceptNativeEvent(native);
+  }
+  acceptNativeEvent(event) {
+    if (this.hasDeferredTerminal()) {
+      if (this.heldAfterTerminal.length >= MAX_SCHEDULED_BUFFER_EVENTS) {
+        const dropped = this.heldAfterTerminal.shift();
+        this.context?.log("scheduled_delivery_hold_gap", { type: dropped?.type ?? "" });
+      }
+      this.heldAfterTerminal.push(event);
+      return;
+    }
+    this.handleNativeEvent(event);
+  }
+  hasDeferredTerminal() {
+    for (const delivery of this.deliveryRuns.values()) {
+      if (delivery.terminal && !delivery.terminalEmitted) return true;
+    }
+    return false;
   }
   handleDeliveryGap(observation, reason) {
-    const payload = asRecord2(observation.payload);
-    const automationId = stringValue(payload?.automationId);
-    const run = positiveInteger(payload?.run);
-    const active = this.activeRun;
-    if (!active || !automationId || run === void 0) return;
-    if (active.automationId !== automationId || active.run !== run) return;
-    if (payload?.kind === "scheduled.turn.uncertain") return;
-    this.markUncertain(active, reason);
+    if (!this.binding || !isScheduledPayload(observation.payload)) return;
+    const delivery = this.deliveryRunFor(observation.payload);
+    if (!delivery) return;
+    const observationKey = this.observationKey(
+      observation.payload,
+      observation.nativeSessionId,
+      observation.nativeGeneration
+    );
+    if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    if (observation.payload.kind !== "scheduled.turn.uncertain") {
+      this.markUncertain(delivery, reason);
+    }
+    this.emitDeferredTerminal(delivery);
+  }
+  handleDeliveryAccepted(observation) {
+    if (!this.binding || !isScheduledPayload(observation.payload)) return;
+    const delivery = this.deliveryRunFor(observation.payload);
+    if (!delivery) return;
+    const observationKey = this.observationKey(
+      observation.payload,
+      observation.nativeSessionId,
+      observation.nativeGeneration
+    );
+    if (!observationKey || !delivery.pending.delete(observationKey)) return;
+    this.emitDeferredTerminal(delivery);
   }
   dispose() {
     this.revoke();
@@ -981,6 +1040,8 @@ var ScheduledTurnsBehavior = class {
     this.pendingInbox.clear();
     this.seenEventIds.clear();
     this.seenEventOrder.length = 0;
+    this.deliveryRuns.clear();
+    this.heldAfterTerminal.length = 0;
     this.awaitingExecution = false;
     this.activeRun = void 0;
     this.buffered.length = 0;
@@ -1024,10 +1085,7 @@ var ScheduledTurnsBehavior = class {
         this.settleActiveRun({
           kind: "scheduled.turn.interrupted",
           stopReason: "cancelled",
-          reason: truncateUtf8(
-            stringValue(data.reason) ?? "unknown",
-            MAX_SCHEDULED_VALUE_BYTES
-          )
+          reason: truncateUtf8(stringValue(data.reason) ?? "unknown", MAX_SCHEDULED_VALUE_BYTES)
         });
         break;
       case "session.text.started":
@@ -1099,6 +1157,16 @@ var ScheduledTurnsBehavior = class {
     this.awaitingExecution = true;
   }
   startRun(pending) {
+    const delivery = {
+      key: `${pending.automationId}:${pending.run}`,
+      automationId: pending.automationId,
+      run: pending.run,
+      pending: /* @__PURE__ */ new Set(),
+      uncertain: false,
+      terminal: void 0,
+      terminalEmitted: false
+    };
+    this.deliveryRuns.set(delivery.key, delivery);
     this.activeRun = {
       automationId: pending.automationId,
       run: pending.run,
@@ -1108,43 +1176,66 @@ var ScheduledTurnsBehavior = class {
       toolNames: /* @__PURE__ */ new Map(),
       openTools: /* @__PURE__ */ new Set(),
       completedTools: /* @__PURE__ */ new Set(),
-      uncertain: false
+      delivery
     };
-    this.emit({
+    this.emitRunObservation(delivery, {
       kind: "scheduled.turn.started",
       automationId: pending.automationId,
       run: pending.run,
       inboxId: pending.inboxId
     });
   }
-  markUncertain(run, reason) {
-    if (run.uncertain || !this.binding || !this.context) return;
-    run.uncertain = true;
-    const bounded = truncateUtf8(reason, MAX_SCHEDULED_ERROR_BYTES);
-    this.context.emit(
-      {
-        kind: "scheduled.turn.uncertain",
-        automationId: run.automationId,
-        run: run.run,
-        reason: bounded
-      },
-      this.binding.nativeSessionId,
-      this.binding.nativeGeneration
-    );
+  deliveryRunFor(payload) {
+    return this.deliveryRuns.get(`${payload.automationId}:${payload.run}`);
+  }
+  emitRunObservation(delivery, payload) {
+    const binding = this.binding;
+    if (!binding || !this.context) return;
+    const key = this.observationKey(payload, binding.nativeSessionId, binding.nativeGeneration);
+    if (!key) return;
+    if (!isTerminalPayloadKind(payload.kind)) delivery.pending.add(key);
+    this.context.emit(payload, binding.nativeSessionId, binding.nativeGeneration);
+  }
+  markUncertain(delivery, reason) {
+    if (delivery.uncertain || !this.binding || !this.context) return;
+    delivery.uncertain = true;
+    this.emitRunObservation(delivery, {
+      kind: "scheduled.turn.uncertain",
+      automationId: delivery.automationId,
+      run: delivery.run,
+      reason: truncateUtf8(reason, MAX_SCHEDULED_ERROR_BYTES)
+    });
+  }
+  emitDeferredTerminal(delivery) {
+    const terminal = delivery.terminal;
+    if (!terminal || delivery.terminalEmitted || delivery.pending.size > 0 || !this.binding || !this.context) {
+      return;
+    }
+    delivery.terminalEmitted = true;
+    this.deliveryRuns.delete(delivery.key);
+    this.context.emit(terminal, this.binding.nativeSessionId, this.binding.nativeGeneration);
+    this.releaseHeldEvents();
+  }
+  releaseHeldEvents() {
+    while (this.heldAfterTerminal.length > 0 && !this.hasDeferredTerminal()) {
+      const event = this.heldAfterTerminal.shift();
+      if (event) this.handleNativeEvent(event);
+    }
   }
   settleActiveRun(terminal) {
     const run = this.activeRun;
     this.awaitingExecution = false;
     if (!run) return;
     this.activeRun = void 0;
-    this.emit({
+    run.delivery.terminal = {
       kind: terminal.kind,
       automationId: run.automationId,
       run: run.run,
       stopReason: terminal.stopReason,
       ...terminal.kind === "scheduled.turn.failed" ? { error: terminal.error } : {},
       ...terminal.kind === "scheduled.turn.interrupted" ? { reason: terminal.reason } : {}
-    });
+    };
+    this.emitDeferredTerminal(run.delivery);
   }
   onTextStarted(data) {
     const run = this.activeRun;
@@ -1185,7 +1276,7 @@ var ScheduledTurnsBehavior = class {
           automationId: run.automationId,
           run: run.run
         });
-        this.markUncertain(run, "scheduled text reconciliation mismatch");
+        this.markUncertain(run.delivery, "scheduled text reconciliation mismatch");
       }
     }
     run.endedTextParts.add(key);
@@ -1204,7 +1295,7 @@ var ScheduledTurnsBehavior = class {
         offset: part.offset,
         delta: chunk
       };
-      this.emit(payload);
+      this.emitRunObservation(run.delivery, payload);
       part.offset += Buffer.byteLength(chunk, "utf8");
       part.text += chunk;
     }
@@ -1236,7 +1327,7 @@ var ScheduledTurnsBehavior = class {
       ...input === void 0 ? {} : { input },
       ...assistantMessageId ? { assistantMessageId } : {}
     };
-    this.emit(payload);
+    this.emitRunObservation(run.delivery, payload);
   }
   onToolTerminal(data, status) {
     const run = this.activeRun;
@@ -1248,7 +1339,7 @@ var ScheduledTurnsBehavior = class {
         run: run.run
       });
       if (!run.completedTools.has(id)) {
-        this.markUncertain(run, "scheduled tool terminal without start");
+        this.markUncertain(run.delivery, "scheduled tool terminal without start");
       }
       return;
     }
@@ -1270,7 +1361,7 @@ var ScheduledTurnsBehavior = class {
       ...error ? { error } : {},
       ...assistantMessageId ? { assistantMessageId } : {}
     };
-    this.emit(payload);
+    this.emitRunObservation(run.delivery, payload);
   }
   emit(payload) {
     const binding = this.binding;
@@ -1288,6 +1379,9 @@ var ScheduledTurnsBehavior = class {
 };
 function sameBinding(left, right) {
   return left.nativeSessionId === right.nativeSessionId && left.nativeGeneration === right.nativeGeneration;
+}
+function isTerminalPayloadKind(kind) {
+  return kind === "scheduled.turn.completed" || kind === "scheduled.turn.failed" || kind === "scheduled.turn.interrupted";
 }
 function isScheduledPayload(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;

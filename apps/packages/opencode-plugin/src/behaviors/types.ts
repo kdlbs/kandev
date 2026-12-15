@@ -32,5 +32,7 @@ export interface Behavior {
   ): string;
   /** Report a locally detected or delivery-level gap for this behavior. */
   handleDeliveryGap?(observation: Observation, reason: string): void;
+  /** Report that the host durably accepted one observation. */
+  handleDeliveryAccepted?(observation: Observation): void;
   dispose?(): void;
 }

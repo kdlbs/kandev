@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -21,10 +22,12 @@ const (
 	operationToolStatusOpen       = "open"
 	operationToolStatusCompleted  = "completed"
 	operationToolStatusFailed     = "failed"
+	scheduledOperationPrefix      = "opencode-scheduled:"
 	maxTrackedOperationsPerStream = 64
 	maxOperationTextParts         = 1024
 	maxOperationTools             = 128
 	maxOperationToolInputBytes    = 32 << 10
+	maxScheduledRecoveryReason    = 4 << 10
 )
 
 // OperationToolState is the bounded tool snapshot retained for one operation.
@@ -160,6 +163,54 @@ func (j *Journal) OpenOperations(ctx context.Context, streamID string) ([]Operat
 		return nil
 	})
 	return open, err
+}
+
+// recoveryScheduledOperationsTx returns bounded lifecycle evidence for the
+// most recent scheduled operations in one stream, independently of retained
+// event pruning.
+func recoveryScheduledOperationsTx(
+	tx *bolt.Tx, streamID string,
+) ([]ScheduledOperationSummary, error) {
+	if streamID == "" {
+		return nil, nil
+	}
+	records, durable, err := loadStoredOperationsTx(tx, streamID)
+	if err != nil {
+		return nil, err
+	}
+	if err := mergeRetainedOperationRecords(tx, streamID, records, durable); err != nil {
+		return nil, err
+	}
+	candidates := make([]*storedOperation, 0, len(records))
+	for _, record := range records {
+		if record == nil || !record.Started || !strings.HasPrefix(record.OperationID, scheduledOperationPrefix) {
+			continue
+		}
+		candidates = append(candidates, record)
+	}
+	sort.Slice(candidates, func(i, k int) bool {
+		if candidates[i].LastSequence != candidates[k].LastSequence {
+			return candidates[i].LastSequence > candidates[k].LastSequence
+		}
+		return candidates[i].OperationID < candidates[k].OperationID
+	})
+	if len(candidates) > MaxRecoveryScheduledOperations {
+		candidates = candidates[:MaxRecoveryScheduledOperations]
+	}
+	summaries := make([]ScheduledOperationSummary, 0, len(candidates))
+	for _, record := range candidates {
+		reason := record.UncertainReason
+		if len(reason) > maxScheduledRecoveryReason {
+			reason = reason[:maxScheduledRecoveryReason]
+		}
+		summaries = append(summaries, ScheduledOperationSummary{
+			OperationID: record.OperationID, NativeSessionID: record.NativeSessionID,
+			Started: record.Started, Terminal: record.Terminal,
+			Uncertain: record.Uncertain, UncertainReason: reason,
+			LastSequence: record.LastSequence,
+		})
+	}
+	return summaries, nil
 }
 
 func loadStoredOperationsTx(

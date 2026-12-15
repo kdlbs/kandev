@@ -22,6 +22,8 @@ export interface OutboxOptions {
   readonly random?: () => number;
   /** Reports a dropped, exhausted, or rejected observation. */
   readonly onGap?: (observation: Observation, reason: string) => void;
+  /** Reports an observation the host accepted. */
+  readonly onAccepted?: (observation: Observation) => void;
 }
 
 interface QueueItem {
@@ -43,6 +45,7 @@ export class Outbox {
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   private readonly random: () => number;
   private readonly onGap: ((observation: Observation, reason: string) => void) | undefined;
+  private readonly onAccepted: ((observation: Observation) => void) | undefined;
   private readonly abort = new AbortController();
   private readonly queue: QueueItem[] = [];
   private bytes = 0;
@@ -59,6 +62,7 @@ export class Outbox {
     this.sleep = options.sleep ?? abortableSleep;
     this.random = options.random ?? Math.random;
     this.onGap = options.onGap;
+    this.onAccepted = options.onAccepted;
     if (options.signal.aborted) {
       this.closed = true;
       this.abort.abort();
@@ -197,6 +201,8 @@ export class Outbox {
       if (rejection !== undefined) {
         this.log("observation_rejected", { eventId: item.observation.eventId, code: rejection });
         this.notifyGap(item.observation, `rejected:${rejection}`);
+      } else {
+        this.notifyAccepted(item.observation);
       }
     }
     if (response.rejected.length === 0) {
@@ -242,6 +248,14 @@ export class Outbox {
       this.onGap?.(observation, reason);
     } catch {
       this.log("outbox_gap_reporter_failed", { eventId: observation.eventId });
+    }
+  }
+
+  private notifyAccepted(observation: Observation): void {
+    try {
+      this.onAccepted?.(observation);
+    } catch {
+      this.log("outbox_accept_reporter_failed", { eventId: observation.eventId });
     }
   }
 }
