@@ -15,7 +15,8 @@ python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase impleme
 Require exit zero and `action=complete`. Pass the identity and base to the
 reviewer. Reconcile all reported paths. Preserve unrelated edits in place
 and use an isolated checkout for a mixed scope. Refresh evidence after any
-input change. Keep proof in a private run directory. Referenced latest
+input or executable permission change. Keep proof in a private run directory.
+Retain failures with their hashes. Referenced attempts with sanitized
 captures or reports under the package's evidence directory can use PNG,
 JPG, WebM, TXT or JSON. Keep executable inputs explicit.
 

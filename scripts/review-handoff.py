@@ -100,7 +100,10 @@ def validate(implementation, report):
     probe = report["probe"]
     exact(probe, ("order", "scenario", "action", "expected", "observed", "verdict", "proof"), "probe")
     observation(probe, used, "probe")
+    plan.require_text(probe, "order scenario")
     order, key = probe["order"], probe["scenario"]
+    if key not in contracts.get(order, {}):
+        raise ValueError(f"probe: unknown scenario {order}/{key}")
     actions = [contracts[order][key]["action"], report["orders"][order][key]["action"]]
     if probe["action"].strip().casefold() in {a.strip().casefold() for a in actions}:
         raise ValueError("probe: describe a different interaction, input or observation")

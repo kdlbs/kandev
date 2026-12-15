@@ -149,6 +149,8 @@ def fingerprint(config, order, linked_specs):
             continue
         if not path.is_file():
             raise ValueError(f"invalid input {name}")
+        if path.stat().st_mode & 0o100:
+            digest.update(b"executable\0")
         digest.update(input_digest(path, order, linked_specs))
     return digest.hexdigest(), missing
 
@@ -390,6 +392,20 @@ def check_changes(base, declared, deleted):
     return start
 
 
+def retained_proof(folder, result):
+    """Recognize saved artifacts without granting an exemption to their directory."""
+    proofs = set(result["evidence"])
+    for review in result.get("review", {}).values():
+        if review.get("capture"):
+            proofs.add(review["capture"])
+    for path in proofs:
+        proof = Path(path).expanduser().absolute()
+        if (proof.is_relative_to(folder / "evidence")
+                and proof.suffix in {".png", ".jpg", ".txt", ".json", ".webm"}
+                and not proof_gap(path, result.get("sha256"))):
+            yield proof.relative_to(Path.cwd()).as_posix()
+
+
 def handoff(folder, phase, base=None):
     contracts = {}
     orders, errors = inspect(folder, contracts)
@@ -415,15 +431,15 @@ def handoff(folder, phase, base=None):
         declared.update(config["inputs"])
         deleted.update(config.get("deleted", []))
         scenarios[name] = {s["id"]: s for s in config["scenarios"]}
-        latest = {r["id"]: r for r in records(content, "Results")}
+        latest = {}
+        for result in records(content, "Results"):
+            declared.update(retained_proof(folder, result))
+            latest[result["id"]] = result
         for key, result in latest.items():
             proofs = set(result["evidence"])
             for surface in scenarios[name][key]["surfaces"]:
                 proofs.add(result["review"][surface]["capture"])
             for path in proofs:
-                proof = Path(path).expanduser().absolute()
-                if proof.is_relative_to(folder / "evidence") and proof.suffix in {".png", ".jpg", ".txt", ".json", ".webm"}:
-                    declared.add(proof.relative_to(Path.cwd()).as_posix())
                 proof_hashes.add(result["sha256"][path])
     start = check_changes(base, declared, deleted)
     identity = hashlib.sha256(json.dumps([start, manifest.relative_to(Path.cwd()).as_posix()]).encode())

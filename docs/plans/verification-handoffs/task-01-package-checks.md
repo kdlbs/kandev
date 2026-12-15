@@ -112,6 +112,36 @@ Sequential.
     "digest": "85c3a7fb81d78e90311afb4aa7335f643ed67af7a72e833fab928f9d48978a93",
     "verdict": "pass",
     "revision": "337bbf63f0ec-dirty"
+  },
+  {
+    "id": "planning",
+    "attempt": 2,
+    "observed": "The plan command accepted future inputs and blocked missing or invalid package records. Discussion alone has no planning trigger.",
+    "evidence": [
+      "docs/plans/verification-handoffs/evidence/01-package-checks-2.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-handoffs/evidence/01-package-checks-2.txt": "ce321eb531c2e91a3cb7db803b8b8fd02ec0980bb0dd52865e494345f5b3eed3"
+    },
+    "digest": "055f9f5f18551cf0b53bb721a996c4f2f95bf917b38b1687094b3639ef24d056",
+    "verdict": "pass",
+    "revision": "4ae54a319c1e-dirty",
+    "resolution": "Included referenced prior attempts and executable permissions. Reran the package tests."
+  },
+  {
+    "id": "implementation",
+    "attempt": 2,
+    "observed": "Incomplete work, undeclared helper changes, partial staging and stale evidence blocked. The declared rename and deletion passed.",
+    "evidence": [
+      "docs/plans/verification-handoffs/evidence/01-package-checks-2.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-handoffs/evidence/01-package-checks-2.txt": "ce321eb531c2e91a3cb7db803b8b8fd02ec0980bb0dd52865e494345f5b3eed3"
+    },
+    "digest": "055f9f5f18551cf0b53bb721a996c4f2f95bf917b38b1687094b3639ef24d056",
+    "verdict": "pass",
+    "revision": "4ae54a319c1e-dirty",
+    "resolution": "Included referenced prior attempts and executable permissions. Reran the package tests."
   }
 ]
 ```

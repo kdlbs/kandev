@@ -68,6 +68,32 @@ class HandoffTest(HandoffFixture):
         self.source.write_text("restored")
         self.handoff(ok=False)
 
+    def test_retained_failure(self):
+        self.package(done=True)
+        first = self.proof.with_name("first.txt")
+        first.write_text("failed first run")
+        path = first.relative_to(self.root).as_posix()
+        text = self.order.read_text()
+        original = text.split("```json\n")[-1].split("\n")[0]
+        retry = json.loads(original)[0]
+        failed = dict(retry, verdict="fail", evidence=[path], observed="still open",
+                      sha256={path: hashlib.sha256(first.read_bytes()).hexdigest()})
+        retry.update(attempt=2, resolution="fixed dismissal")
+        self.order.write_text(text.replace(original, json.dumps([failed, retry])))
+        self.handoff()
+        first.with_name("unrelated.txt").write_text("unrelated")
+        self.assertIn("unrelated.txt", str(self.handoff(ok=False)))
+
+    @unittest.skipIf(sys.platform == "win32", "requires POSIX mode bits")
+    def test_executable_bit_invalidates_evidence(self):
+        self.source.chmod(0o755)
+        self.package(done=True)
+        before = self.handoff()
+        self.source.chmod(0o644)
+        self.assertIn("stale", str(self.handoff(ok=False)))
+        self.package(done=True)
+        self.assertNotEqual(before["identity"], self.handoff()["identity"])
+
 
 class PlanTest(unittest.TestCase):
     def setUp(self):

@@ -81,6 +81,11 @@ class ReviewTest(HandoffFixture):
         result = self.cli("review-handoff.py", self.folder, "--base", self.base,
                           "--report", self.report, ok=False)
         self.assertIn("duplicate JSON field", str(result))
+        self.data["probe"]["scenario"] = "missing"
+        self.report.write_text(json.dumps(self.data))
+        result = self.cli("review-handoff.py", self.folder, "--base", self.base,
+                          "--report", self.report, ok=False)
+        self.assertIn("probe: unknown scenario 01-check/missing", str(result))
 
     def test_layout_handoff(self):
         self.prepare(["desktop", "phone/overlay", "phone/resized"])
