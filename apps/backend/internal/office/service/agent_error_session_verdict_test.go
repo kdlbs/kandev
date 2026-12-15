@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ const (
 func newVerdictFixture(t *testing.T, sessionState string) verdictFixture {
 	t.Helper()
 	svc := newTestService(t, service.ServiceOptions{TaskStarter: &mockTaskStarter{}})
+	svc.RepoForTest().ReaderDB().SetMaxOpenConns(1)
 	svc.SetSyncHandlers(true)
 	eb := bus.NewMemoryEventBus(logger.Default())
 	if err := svc.RegisterEventSubscribers(eb); err != nil {
@@ -169,12 +171,7 @@ func TestAgentErrorSessionVerdict_RecheckAppliesMissedFailureVerdict(t *testing.
 	f.failExecution(t)
 	f.svc.ExecSQL(t, `UPDATE task_sessions SET state = 'FAILED', error_message = 'quota' WHERE id = ?`, verdictSessionID)
 
-	// The test database is a single in-memory connection, so the re-check
-	// must finish before the test reads the run again.
-	time.Sleep(500 * time.Millisecond)
-	if got := f.runStatus(t); got != service.RunStatusFailed {
-		t.Fatalf("run status = %q, want failed after the verdict re-check", got)
-	}
+	f.waitRunStatus(t, service.RunStatusFailed, time.Second)
 }
 
 // A re-check that cannot read the session is not a verdict. The parked failure
@@ -182,12 +179,12 @@ func TestAgentErrorSessionVerdict_RecheckAppliesMissedFailureVerdict(t *testing.
 // already belong to a successor.
 func TestAgentErrorSessionVerdict_RecheckReadErrorKeepsPendingFailure(t *testing.T) {
 	f := newVerdictFixture(t, "RUNNING")
-	f.svc.SetAgentErrorVerdictTimeout(300 * time.Millisecond)
+	f.svc.SetAgentErrorVerdictTimeout(time.Hour)
 
 	f.failExecution(t)
 	f.svc.ExecSQL(t, `ALTER TABLE task_sessions RENAME TO task_sessions_unreadable`)
 
-	time.Sleep(800 * time.Millisecond)
+	f.svc.RecheckPendingAgentFailureForTest(context.Background(), verdictSessionID)
 	if got := f.runStatus(t); got != service.RunStatusClaimed {
 		t.Fatalf("run status after re-check read errors = %q, want claimed", got)
 	}
@@ -195,7 +192,7 @@ func TestAgentErrorSessionVerdict_RecheckReadErrorKeepsPendingFailure(t *testing
 	f.svc.ExecSQL(t, `UPDATE task_sessions_unreadable SET state = 'FAILED', error_message = 'quota' WHERE id = ?`, verdictSessionID)
 	f.svc.ExecSQL(t, `ALTER TABLE task_sessions_unreadable RENAME TO task_sessions`)
 
-	time.Sleep(800 * time.Millisecond)
+	f.svc.RecheckPendingAgentFailureForTest(context.Background(), verdictSessionID)
 	if got := f.runStatus(t); got != service.RunStatusFailed {
 		t.Fatalf("run status after the recorded verdict = %q, want failed", got)
 	}
@@ -205,12 +202,46 @@ func TestAgentErrorSessionVerdict_DuplicateEventsRacingTimeoutDispatchOnce(t *te
 	f := newVerdictFixture(t, "RUNNING")
 	disp := &fakeDispatcher{}
 	f.svc.SetWorkflowEngineDispatcher(disp)
-	f.svc.SetAgentErrorVerdictTimeout(time.Millisecond)
+	// Drive the bounded re-check explicitly so it starts at the same barrier
+	// as the duplicate events instead of racing a wall-clock timer.
+	f.svc.SetAgentErrorVerdictTimeout(time.Hour)
 
 	f.failExecution(t)
-	f.sessionState(t, "RUNNING", "FAILED", "provider failed")
-	f.sessionState(t, "RUNNING", "FAILED", "provider failed")
-	time.Sleep(50 * time.Millisecond)
+	f.svc.ExecSQL(t, `UPDATE task_sessions SET state = 'FAILED', error_message = 'provider failed' WHERE id = ?`, verdictSessionID)
+	data := map[string]interface{}{
+		"task_id":          verdictTaskID,
+		"session_id":       verdictSessionID,
+		"old_state":        "RUNNING",
+		"new_state":        "FAILED",
+		"error_message":    "provider failed",
+		"agent_profile_id": verdictAgentID,
+	}
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- f.eb.Publish(context.Background(), events.TaskSessionStateChanged,
+				bus.NewEvent(events.TaskSessionStateChanged, "test", data))
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		f.svc.RecheckPendingAgentFailureForTest(context.Background(), verdictSessionID)
+	}()
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("publish state: %v", err)
+		}
+	}
 
 	if got := f.runStatus(t); got != service.RunStatusFailed {
 		t.Fatalf("run status = %q, want failed", got)
@@ -374,17 +405,17 @@ func TestAgentErrorSessionVerdict_RestartWhilePendingSettlesMissedEvent(t *testi
 	}
 
 	restarted := newRestartedVerdictService(t, f)
-	restarted.svc.SetAgentErrorVerdictTimeout(200 * time.Millisecond)
+	restarted.svc.SetAgentErrorVerdictTimeout(time.Hour)
 	if err := restarted.svc.ReconcileAgentErrorSessionVerdicts(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	time.Sleep(40 * time.Millisecond)
 	if got := restarted.runStatus(t); got != service.RunStatusClaimed {
 		t.Fatalf("run status after restart while still pending = %q, want claimed", got)
 	}
 	// Record the failure verdict without publishing the state event; the
 	// bounded retry must still converge after restart.
 	f.svc.ExecSQL(t, `UPDATE task_sessions SET state = 'FAILED', error_message = 'quota' WHERE id = ?`, verdictSessionID)
+	restarted.svc.RecheckPendingAgentFailureForTest(context.Background(), verdictSessionID)
 	restarted.waitRunStatus(t, service.RunStatusFailed, time.Second)
 }
 

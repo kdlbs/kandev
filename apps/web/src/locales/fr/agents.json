@@ -712,5 +712,5 @@
   "activateSavedTiers": "Activer les niveaux enregistrés",
   "reviewSavedTiersTitle": "Vérifier les niveaux enregistrés",
   "reviewSavedTiersDescription": "Ce profil contient des règles de niveau dont l’activation précédente n’a pas pu être déterminée. Il utilise actuellement l’ordre plat des candidats. Vérifiez et activez les niveaux enregistrés pour les utiliser.",
-  "reviewSavedTiersAction": "Vérifier les niveaux enregistrés"
+  "reviewSavedTiersAction": "Vérifier et activer les niveaux enregistrés"
 }

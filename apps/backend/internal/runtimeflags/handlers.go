@@ -99,7 +99,7 @@ func (h *Handler) patch(c *gin.Context) {
 			return
 		}
 	}
-	states, err := h.svc.SetOverride(c.Request.Context(), c.Param("key"), req.Override)
+	states, level, err := h.svc.SetOverride(c.Request.Context(), c.Param("key"), req.Override)
 	if err != nil {
 		status := http.StatusInternalServerError
 		msg := "failed to update runtime flag"
@@ -121,11 +121,6 @@ func (h *Handler) patch(c *gin.Context) {
 			return
 		}
 		c.JSON(status, gin.H{"error": msg})
-		return
-	}
-	_, level, snapshotErr := h.svc.Snapshot(c.Request.Context())
-	if snapshotErr != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read runtime flags"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"flags": states, "coordinator_level": level})

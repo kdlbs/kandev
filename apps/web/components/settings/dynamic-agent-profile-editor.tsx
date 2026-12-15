@@ -136,7 +136,7 @@ function TierActivationNotice({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 shrink-0 cursor-pointer"
+            className="shrink-0 cursor-pointer"
             onClick={onActivate}
             data-testid="activate-saved-tiers"
           >
@@ -156,7 +156,7 @@ function TierActivationNotice({
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 shrink-0 cursor-pointer"
+          className="shrink-0 cursor-pointer"
           onClick={onActivate}
           data-testid="review-saved-tiers"
         >

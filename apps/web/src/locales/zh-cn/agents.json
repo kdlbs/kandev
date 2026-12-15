@@ -693,5 +693,5 @@
   "activateSavedTiers": "激活已保存的层级",
   "reviewSavedTiersTitle": "检查已保存的层级",
   "reviewSavedTiersDescription": "此配置文件包含无法确定先前激活状态的已保存层级规则。它当前使用平面候选顺序。请检查并激活已保存的层级以使用它们。",
-  "reviewSavedTiersAction": "检查已保存的层级"
+  "reviewSavedTiersAction": "检查并激活已保存的层级"
 }

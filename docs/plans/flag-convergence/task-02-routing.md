@@ -53,7 +53,10 @@ See the [combined preview](plan.md#ascii-ui-preview). In the existing profile ed
 Run from the root after frozen install. Extend the named suites before changing behavior. Build the web and host fixtures with the managed runner before raw checks on a fresh checkout.
 
 ```sh
+make -C apps/backend build-agentctl-linux build-mock-agent-linux
 (cd apps/backend && go test -trimpath ./internal/agent/runtime/dynamic ./internal/runtimeflags)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/settings/coordinator-level.spec.ts tests/settings/candidate-flags.spec.ts)
+(cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/settings/mobile-coordinator-level.spec.ts)
 (cd apps/web && pnpm e2e:raw --project=chromium tests/settings/dynamic-agent-profile-card.spec.ts)
 (cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/settings/mobile-ordered-dynamic-tier-editor.spec.ts)
 ```
@@ -67,3 +70,4 @@ Run from the root after frozen install. Extend the named suites before changing 
 - Added resolver tests prove active tiers use the ordered no-revisit chain, dormant and unknown profiles keep legacy flat traversal, profiles without metadata keep legacy traversal, and disabled routing rejects active tier execution. Usage lookup and background refresher are gated on `features.dynamicAgentRouting`.
 - Removed `features.dynamicProfileTiers` from config, profiles, registry, backend wiring, frontend defaults/types and editor gating; exact key and environment moved to the retired identity set. Vitest dynamic tier/normalize/editor tests passed; typecheck and lint passed.
 - Desktop `tests/settings/dynamic-agent-profile-card.spec.ts` passed 3 scenarios and phone `tests/settings/mobile-ordered-dynamic-tier-editor.spec.ts` passed 1, including restored dormant/unknown upgrade, dormant protection rejection (400 with unchanged saved row), explicit activation, and restart readback.
+- Review remediation clarified the unknown-tier action as "Review and activate saved tiers" in every locale (regenerated zh-tw/zh-hk through the hant converter), removed fixed minimum heights from activation buttons, cleared staged activation once a save response is accepted during a concurrent name edit, and added resolver coverage that flat and dormant waiting routes retry after an account hold is released.

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
@@ -9,6 +9,7 @@ const fetchRuntimeFlagsMock = vi.fn();
 const updateRuntimeFlagMock = vi.fn();
 const updateCoordinatorLevelMock = vi.fn();
 const toastMock = vi.fn();
+const restartHook = vi.hoisted(() => ({ onComplete: null as (() => void) | null }));
 let saveContributor: SettingsSaveContributor | null = null;
 const DEBUG_MODE_LABEL = "Debug mode";
 const COORDINATOR_LEVEL_LABEL = "Coordinator level";
@@ -52,11 +53,25 @@ vi.mock("@/lib/api/domains/runtime-flags-api", () => ({
   updateCoordinatorLevel: (...args: unknown[]) => updateCoordinatorLevelMock(...args),
 }));
 
+vi.mock("@/hooks/domains/system/use-kandev-restart", () => ({
+  useKandevRestart: ({ onComplete }: { onComplete?: () => void }) => {
+    restartHook.onComplete = onComplete ?? null;
+    return {
+      phase: "idle",
+      errorMessage: null,
+      isRestarting: false,
+      start: vi.fn(),
+      dismiss: vi.fn(),
+    };
+  },
+}));
+
 beforeEach(() => {
   fetchRuntimeFlagsMock.mockReset();
   updateRuntimeFlagMock.mockReset();
   updateCoordinatorLevelMock.mockReset();
   toastMock.mockReset();
+  restartHook.onComplete = null;
   saveContributor = null;
 });
 
@@ -286,6 +301,83 @@ describe("Coordinator level control", () => {
     await pendingSave;
     await waitFor(() => expect(saveContributor?.isDirty).toBe(true));
     expect(selector).toHaveProperty("value", "proposals");
+  });
+
+  it("preserves a selector edit made while a reload is in flight", async () => {
+    const flags = coordinatorState([true, true, true, false]);
+    let resolveReload: (value: unknown) => void = () => {};
+    fetchRuntimeFlagsMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveReload = resolve;
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings initialFlags={flags} restartCapability={null} />
+      </TooltipProvider>,
+    );
+    const selector = screen.getByLabelText(COORDINATOR_LEVEL_LABEL);
+    if (!restartHook.onComplete) throw new Error("restart hook was not registered");
+    act(() => restartHook.onComplete?.());
+    await waitFor(() => expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(selector, { target: { value: "control" } });
+    expect(selector).toHaveProperty("value", "control");
+    await act(async () => {
+      resolveReload({
+        flags: coordinatorState([true, true, true, false]),
+        coordinator_level: {
+          running: "autonomy",
+          requested: "autonomy",
+          env_locked: false,
+          locking_env_vars: [],
+          requires_restart_to_apply: false,
+        },
+      });
+    });
+    expect(selector).toHaveProperty("value", "control");
+    await waitFor(() => expect(saveContributor?.isDirty).toBe(true));
+  });
+
+  it("clears a false dirty state after a coordinator save and an undone flag edit", async () => {
+    const flags = [...coordinatorState([true, true, true, false]), flagState()];
+    let resolveSave: (value: unknown) => void = () => {};
+    updateCoordinatorLevelMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <FeatureTogglesSettings
+          initialFlags={flags}
+          restartCapability={{ supported: true, mode: "supervisor", adapter: "supervisor" }}
+        />
+      </TooltipProvider>,
+    );
+    const selector = screen.getByLabelText(COORDINATOR_LEVEL_LABEL);
+    fireEvent.change(selector, { target: { value: "control" } });
+    if (!saveContributor) throw new Error(MISSING_SAVE_CONTRIBUTOR);
+    const pendingSave = saveContributor.save(saveContributor.revision);
+    await waitFor(() => expect(updateCoordinatorLevelMock).toHaveBeenCalledWith("control"));
+
+    const debugToggle = screen.getByRole("button", { name: `Toggle ${DEBUG_MODE_LABEL}` });
+    fireEvent.click(debugToggle);
+    resolveSave({
+      flags: [...coordinatorState([true, true, false, false]), flagState()],
+      coordinator_level: {
+        running: "autonomy",
+        requested: "control",
+        env_locked: false,
+        locking_env_vars: [],
+        requires_restart_to_apply: true,
+      },
+    });
+    await pendingSave;
+    fireEvent.click(debugToggle);
+
+    await waitFor(() => expect(saveContributor?.isDirty).toBe(false));
+    expect(screen.getByRole("button", { name: "Restart" })).toHaveProperty("disabled", false);
   });
 
   it("reloads persisted values and keeps the running level visible when save fails", async () => {

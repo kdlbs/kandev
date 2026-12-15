@@ -224,12 +224,74 @@ func TestServiceSetCoordinatorLevelLockedByAnyConstituentEnvironment(t *testing.
 func TestServiceSetOverrideRejectsIndividualCoordinatorWrites(t *testing.T) {
 	svc := NewService(&memoryStore{}, Options{})
 	value := true
-	if _, err := svc.SetOverride(context.Background(), "features.coordinatorPhase2", &value); !errors.Is(err, ErrCoordinatorLevelKey) {
+	if _, _, err := svc.SetOverride(context.Background(), "features.coordinatorPhase2", &value); !errors.Is(err, ErrCoordinatorLevelKey) {
 		t.Fatalf("SetOverride error = %v, want coordinator level guidance", err)
 	}
 	if !strings.Contains(ErrCoordinatorLevelKey.Error(), "/api/v1/runtime-flags/coordinator-level") {
 		t.Fatalf("migration guidance missing coordinator-level path: %v", ErrCoordinatorLevelKey)
 	}
+}
+
+func TestHandlersPatchReturnsCommittedSnapshotWithoutSecondRead(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := &singleSnapshotStore{
+		memoryStore: &memoryStore{},
+	}
+	svc := NewService(store, Options{DefaultValues: map[string]bool{"features.coordinator": true}})
+	_, wantLevel, err := svc.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	store.listCalls = 0
+	router := newAdminTestRouter()
+	RegisterRoutes(router, svc)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/runtime-flags/features.office", strings.NewReader(`{"override":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PATCH status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if store.listCalls != 1 {
+		t.Fatalf("override snapshot reads = %d, want 1", store.listCalls)
+	}
+	var response struct {
+		Flags            []RuntimeFlagState    `json:"flags"`
+		CoordinatorLevel CoordinatorLevelState `json:"coordinator_level"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if response.CoordinatorLevel.Running != wantLevel.Running ||
+		response.CoordinatorLevel.Requested != wantLevel.Requested ||
+		response.CoordinatorLevel.EnvLocked != wantLevel.EnvLocked ||
+		response.CoordinatorLevel.RequiresRestartToApply != wantLevel.RequiresRestartToApply ||
+		strings.Join(response.CoordinatorLevel.LockingEnvVars, ",") != strings.Join(wantLevel.LockingEnvVars, ",") {
+		t.Fatalf("coordinator level = %+v, want committed snapshot %+v", response.CoordinatorLevel, wantLevel)
+	}
+	office := false
+	for _, flag := range response.Flags {
+		if flag.Key == "features.office" && flag.OverrideValue != nil && *flag.OverrideValue {
+			office = true
+		}
+	}
+	if !office {
+		t.Fatalf("PATCH response missing committed office override: %+v", response.Flags)
+	}
+}
+
+type singleSnapshotStore struct {
+	*memoryStore
+	listCalls int
+}
+
+func (s *singleSnapshotStore) ListOverrides(ctx context.Context) (map[string]bool, error) {
+	s.listCalls++
+	if s.listCalls > 1 {
+		return nil, errors.New("unexpected second snapshot read")
+	}
+	return s.memoryStore.ListOverrides(ctx)
 }
 
 func TestHandlersPutCoordinatorLevelValidatesAndPersists(t *testing.T) {

@@ -634,15 +634,13 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 			if loadErr != nil {
 				return ProfileExecution{}, loadErr
 			}
-			if !profileConfig.LegacyFlat {
-				decision, selectErr := r.engine.SelectContextWithReason(
-					ctx, sessionID, profileConfig, expectedGeneration, "", dynamic.ReasonManualRetry,
-				)
-				if selectErr != nil {
-					return ProfileExecution{}, selectErr
-				}
-				return r.executionFromDecision(ctx, profileID, sessionID, decision)
+			decision, selectErr := r.engine.SelectContextWithReason(
+				ctx, sessionID, profileConfig, expectedGeneration, "", dynamic.ReasonManualRetry,
+			)
+			if selectErr != nil {
+				return ProfileExecution{}, selectErr
 			}
+			return r.executionFromDecision(ctx, profileID, sessionID, decision)
 		}
 		decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)
 		if resumeErr == nil {

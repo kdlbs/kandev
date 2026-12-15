@@ -93,27 +93,27 @@ func (s *Service) coordinatorLevelState(states []RuntimeFlagState, overrides map
 	return state
 }
 
-func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]RuntimeFlagState, error) {
+func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]RuntimeFlagState, CoordinatorLevelState, error) {
 	if s.store == nil {
-		return nil, ErrStoreUnset
+		return nil, CoordinatorLevelState{}, ErrStoreUnset
 	}
 	def, ok := DefinitionByKey(key)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnknownFlag, key)
+		return nil, CoordinatorLevelState{}, fmt.Errorf("%w: %s", ErrUnknownFlag, key)
 	}
 	if isCoordinatorFlagKey(key) {
-		return nil, ErrCoordinatorLevelKey
+		return nil, CoordinatorLevelState{}, ErrCoordinatorLevelKey
 	}
 	if s.isEnvLocked(def) {
-		return nil, ErrEnvLocked
+		return nil, CoordinatorLevelState{}, ErrEnvLocked
 	}
 	if value != nil && *value && !s.isAvailable(def) {
-		return nil, ErrFlagUnavailable
+		return nil, CoordinatorLevelState{}, ErrFlagUnavailable
 	}
 	if err := s.store.SetOverrideValidated(ctx, key, value, s.validateFeatureDependencies); err != nil {
-		return nil, err
+		return nil, CoordinatorLevelState{}, err
 	}
-	return s.ListStates(ctx)
+	return s.Snapshot(ctx)
 }
 
 // SetCoordinatorLevel writes the canonical compatibility prefix for one

@@ -693,5 +693,5 @@
   "activateSavedTiers": "Ativar escalões guardados",
   "reviewSavedTiersTitle": "Rever escalões guardados",
   "reviewSavedTiersDescription": "Este perfil tem regras de escalão guardadas cuja ativação anterior não pôde ser determinada. Atualmente usa a ordem simples de candidatos. Reveja e ative os escalões guardados para os usar.",
-  "reviewSavedTiersAction": "Rever escalões guardados"
+  "reviewSavedTiersAction": "Rever e ativar escalões guardados"
 }

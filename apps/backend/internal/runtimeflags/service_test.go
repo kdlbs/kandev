@@ -203,7 +203,7 @@ func TestServiceNilStoreFailsFast(t *testing.T) {
 	if _, err := svc.ListStates(context.Background()); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("ListStates error = %v, want %v", err, ErrStoreUnset)
 	}
-	if _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
+	if _, _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("SetOverride error = %v, want %v", err, ErrStoreUnset)
 	}
 }

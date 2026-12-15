@@ -54,9 +54,10 @@ See the [combined preview](plan.md#ascii-ui-preview).
 Run from the root after frozen install. Extend the named suites before changing behavior. Build the web and host fixtures with the managed runner before raw checks on a fresh checkout.
 
 ```sh
+make -C apps/backend build-agentctl-linux build-mock-agent-linux
 (cd apps/backend && go test -trimpath ./internal/runtimeflags ./internal/backendapp ./internal/coordinator -run 'Coordinator|Phase|Level')
-(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/settings/feature-toggles-restart.spec.ts tests/coordinator/turn-ledger-flag.spec.ts)
-(cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/settings/mobile-feature-toggles-restart.spec.ts)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/settings/feature-toggles-restart.spec.ts tests/settings/coordinator-level.spec.ts tests/settings/candidate-flags.spec.ts tests/coordinator/turn-ledger-flag.spec.ts)
+(cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/settings/mobile-feature-toggles-restart.spec.ts tests/settings/mobile-coordinator-level.spec.ts)
 ```
 
 ## Results
@@ -67,3 +68,4 @@ Run from the root after frozen install. Extend the named suites before changing 
 - Vitest `feature-toggles-settings.test.tsx` passed 5 new coordinator selector cases: one selector replaces four cards, five localized options, high-risk confirmation and PUT save, explicit-null reset, environment lock names, and save failure reload keeping the running level visible. The full task-04 Vitest command passed 268 tests in 37 files.
 - Observed effect: running/requested roots are resolved from separate snapshots, and API writes canonical prefix/reset transactionally; routes, tools, jobs and feature boot booleans read normalized cumulative permissions.
 - Playwright host command passed 8 tests (2 turn-ledger flag scenarios and 6 feature-toggles restart/disabled/env-lock scenarios); mobile-chrome raw passed the 3 mobile feature-toggles scenarios plus the mobile tier editor. No retries. Verdict: passed.
+- Review remediation made PATCH return the coordinator level from its own committed snapshot, excluded the four coordinator compatibility keys from agent-mutable settings catalog writes, filtered coordinator rows from Settings dirty fingerprints, and guarded reload drafts against newer selector edits. Regression tests cover the patch snapshot, catalog mutability, false dirty state after a coordinator save, and an in-flight selector edit during reload.

@@ -172,26 +172,38 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
   const [isLoadingFlags, setIsLoadingFlags] = useState(initialFlags.length === 0);
   const requestSeqRef = useRef(0);
   const attemptedEmptyInitialReloadRef = useRef(false);
+  const coordinatorRevision = JSON.stringify({
+    reset: resetDraft,
+    level: draftLevel,
+  });
+  const latestCoordinatorRevisionRef = useRef(coordinatorRevision);
+  latestCoordinatorRevisionRef.current = coordinatorRevision;
   const { toast } = useToast();
 
-  const applyPersisted = useCallback((response: RuntimeFlagsResponse) => {
-    const level = response.coordinator_level ?? deriveCoordinatorLevelState(response.flags);
-    setFlags(response.flags);
-    setSavedFlags(response.flags);
-    setCoordinatorLevel(level);
-    setSavedCoordinatorLevel(level);
-    setDraftLevel(level?.requested ?? "disabled");
-    setResetDraft(false);
-  }, []);
+  const applyPersisted = useCallback(
+    (response: RuntimeFlagsResponse, coordinatorRevisionAtStart: string) => {
+      const level = response.coordinator_level ?? deriveCoordinatorLevelState(response.flags);
+      setFlags(response.flags);
+      setSavedFlags(response.flags);
+      setCoordinatorLevel(level);
+      setSavedCoordinatorLevel(level);
+      if (latestCoordinatorRevisionRef.current === coordinatorRevisionAtStart) {
+        setDraftLevel(level?.requested ?? "disabled");
+        setResetDraft(false);
+      }
+    },
+    [],
+  );
 
   const reload = useCallback(
     async (options?: { bootstrap?: boolean }) => {
+      const coordinatorRevisionAtStart = latestCoordinatorRevisionRef.current;
       const seq = nextRequestSeq(requestSeqRef);
       setIsLoadingFlags(true);
       try {
         const res = await fetchRuntimeFlagsForReload(options?.bootstrap === true);
         if (seq === requestSeqRef.current) {
-          applyPersisted(res);
+          applyPersisted(res, coordinatorRevisionAtStart);
         }
       } catch (err) {
         toast({
@@ -243,18 +255,12 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
   const coordinatorDirty =
     savedCoordinatorLevel !== null &&
     (resetDraft || (savedRequested !== null && draftLevel !== savedRequested));
-  const coordinatorRevision = JSON.stringify({
-    reset: resetDraft,
-    level: draftLevel,
-  });
   const revision = JSON.stringify({
-    flags: flags.map(({ key, override_value }) => [key, override_value]),
+    flags: nonCoordinatorFlagFingerprint(flags),
     coordinator: coordinatorRevision,
   });
-  const latestCoordinatorRevisionRef = useRef(coordinatorRevision);
-  latestCoordinatorRevisionRef.current = coordinatorRevision;
   const savedRevision = JSON.stringify({
-    flags: savedFlags.map(({ key, override_value }) => [key, override_value]),
+    flags: nonCoordinatorFlagFingerprint(savedFlags),
     coordinator: JSON.stringify({ reset: false, level: savedRequested ?? "disabled" }),
   });
   const isDirty = revision !== savedRevision || coordinatorDirty;
@@ -399,6 +405,12 @@ async function recoverSavedStateAfterFailure(state: SavedStateRecovery): Promise
   } catch {
     return false;
   }
+}
+
+function nonCoordinatorFlagFingerprint(flags: RuntimeFlagState[]) {
+  return flags
+    .filter(({ key }) => !COORDINATOR_FLAG_KEYS.includes(key as never))
+    .map(({ key, override_value }) => [key, override_value]);
 }
 
 export function organizationDependencyMissing(flags: RuntimeFlagState[]): boolean {

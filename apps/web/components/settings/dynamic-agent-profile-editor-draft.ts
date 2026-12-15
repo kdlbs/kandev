@@ -299,6 +299,7 @@ export function useDynamicAgentProfileEditorDraft({
       }
       setSavedProfile(nextProfile);
       if (sameEditableProfile(currentProfileRef.current, submitted)) applyProfile(nextProfile);
+      setActivateTiers(false);
       setHasExternalConflict(false);
       submittedProfileRef.current = null;
     },

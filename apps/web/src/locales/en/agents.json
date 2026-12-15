@@ -693,5 +693,5 @@
   "activateSavedTiers": "Activate saved tiers",
   "reviewSavedTiersTitle": "Review saved tiers",
   "reviewSavedTiersDescription": "This profile has saved tier rules whose previous activation could not be determined. It currently uses flat candidate order. Review and activate the saved tiers to use them.",
-  "reviewSavedTiersAction": "Review saved tiers"
+  "reviewSavedTiersAction": "Review and activate saved tiers"
 }
