@@ -44,8 +44,8 @@ Run the focused command before and after the edit, then run the package and
 lint checks from the repository root. Record outcomes here and in the plan.
 
 ```bash
-(cd apps/backend && go test -tags fts5 ./internal/github -run 'Test(ChooseCheckDisplayObservationCoverage|ResolveTaskPRCheckSummaryLifecycle)$' -count=1)
-(cd apps/backend && go test -tags fts5 ./internal/github -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run 'Test(ChooseCheckDisplayObservationCoverage|ResolveTaskPRCheckSummaryLifecycle)$' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -count=1)
 bash scripts/lint-go-changed apps/backend/internal/github/check_summary.go apps/backend/internal/github/check_summary_test.go
 ```
 
