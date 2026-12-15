@@ -94,3 +94,10 @@ type Store interface {
 	// to related flags cannot combine into an invalid pair.
 	SetOverrideValidated(ctx context.Context, key string, value *bool, validate func(map[string]bool) error) error
 }
+
+// OverrideBatchStore applies several override writes atomically. The SQL
+// stores implement it in one transaction so a coordinator-level change can
+// never leave a mixed or partially updated compatibility encoding.
+type OverrideBatchStore interface {
+	ApplyOverrides(ctx context.Context, set map[string]bool, remove []string) error
+}

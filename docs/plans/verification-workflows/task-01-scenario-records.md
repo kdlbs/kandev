@@ -67,4 +67,9 @@ Sequential by default.
 
 ## Results
 
+Extended `test_scenario_evidence` to change the linked requirement and
+design independently while preserving IDs. Both changes initially left the
+order eligible for completion. After including the linked files in the
+fingerprint, both cases rejected the stale evidence and the suite passed.
+
 Plan tests reject stale proof, an absent viewport judgment, incomplete paused checkpoints, missing inputs and duplicate attempts. The PR validation suite accepts finish waits and rejects unsupported versions and empty pause reasons.

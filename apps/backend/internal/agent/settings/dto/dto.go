@@ -83,6 +83,13 @@ type DynamicAgentProfileDTO struct {
 	// mid-turn provider-capacity failure. Responses always carry it; an update
 	// that omits it keeps the stored value, and a create that omits it is off.
 	MidTurnFailoverEnabled *bool `json:"midturn_failover_enabled,omitempty"`
+	// TiersActivation is the persisted activation decision for saved tier
+	// selection rules. It is read-only on the wire; updates change it with the
+	// explicit ActivateTiers decision below.
+	TiersActivation string `json:"tiers_activation,omitempty"`
+	// ActivateTiers is an explicit editor decision to activate dormant or
+	// unreviewed saved tier rules. Omitting it preserves the stored decision.
+	ActivateTiers *bool `json:"activate_tiers,omitempty"`
 }
 
 // DynamicAgentPolicyDTO is the canonical, versioned policy document persisted

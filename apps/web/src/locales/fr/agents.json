@@ -706,5 +706,11 @@
   "tierUsageUnknownHint": "Classe uniquement selon l'utilisation observée du fournisseur. Tant qu'aucun instantané d'utilisation n'est observé, la capacité reste inconnue.",
   "tierRoundRobinDescription": "Les sélections de tâche/session, utilitaires et Office sans tâche tournent dans ce palier après le dernier choix validé. Les appels de revue ne font pas avancer cet historique.",
   "dynamicMidTurnFailoverEnabled": "Essayer le candidat suivant si une limite du fournisseur est atteinte",
-  "dynamicMidTurnFailoverDescription": "Si une limite de débit, un quota épuisé, un fournisseur surchargé ou indisponible, ou une erreur de capacité du modèle interrompt un tour qui a déjà produit du contenu ou modifié des fichiers, Kandev passe une seule fois au candidat suivant et poursuit à partir du contexte enregistré de la tâche. La requête qui a échoué n'est pas renvoyée. Cette option est désactivée par défaut. Si elle est désactivée, la session attend votre intervention."
+  "dynamicMidTurnFailoverDescription": "Si une limite de débit, un quota épuisé, un fournisseur surchargé ou indisponible, ou une erreur de capacité du modèle interrompt un tour qui a déjà produit du contenu ou modifié des fichiers, Kandev passe une seule fois au candidat suivant et poursuit à partir du contexte enregistré de la tâche. La requête qui a échoué n'est pas renvoyée. Cette option est désactivée par défaut. Si elle est désactivée, la session attend votre intervention.",
+  "dormantTiersTitle": "Les niveaux enregistrés sont inactifs",
+  "dormantTiersDescription": "Ces règles de niveau enregistrées ont été créées lorsque les niveaux étaient désactivés. Activez-les explicitement avant qu’elles puissent modifier la sélection des candidats.",
+  "activateSavedTiers": "Activer les niveaux enregistrés",
+  "reviewSavedTiersTitle": "Vérifier les niveaux enregistrés",
+  "reviewSavedTiersDescription": "Ce profil contient des règles de niveau dont l’activation précédente n’a pas pu être déterminée. Il utilise actuellement l’ordre plat des candidats. Vérifiez et activez les niveaux enregistrés pour les utiliser.",
+  "reviewSavedTiersAction": "Vérifier et activer les niveaux enregistrés"
 }

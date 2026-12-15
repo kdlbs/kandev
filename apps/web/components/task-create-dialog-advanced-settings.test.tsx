@@ -226,7 +226,7 @@ describe("TaskCreateAdvancedSettings", () => {
 
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId("current-layout").textContent).toBe("task_root"));
-    fireEvent.click(screen.getByRole("button", { name: "Remove repository" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remove repository/ }));
     await waitFor(() =>
       expect(screen.getByTestId("current-layout").textContent).toBe("repository"),
     );

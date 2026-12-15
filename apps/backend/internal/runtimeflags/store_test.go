@@ -61,3 +61,30 @@ func newTestStore(t *testing.T) *SQLiteStore {
 	}
 	return store
 }
+
+func TestSQLiteStoreApplyOverridesRollsBackAllRowsOnFailure(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	if _, err := store.writer.Exec(`CREATE TRIGGER fail_coordinator_phase31
+		BEFORE INSERT ON runtime_flag_overrides
+		WHEN NEW.key = 'features.coordinatorPhase31'
+		BEGIN SELECT RAISE(FAIL, 'injected failure'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	err := store.ApplyOverrides(ctx, map[string]bool{
+		"features.coordinator":        true,
+		"features.coordinatorPhase2":  true,
+		"features.coordinatorPhase3":  false,
+		"features.coordinatorPhase31": false,
+	}, nil)
+	if err == nil {
+		t.Fatal("ApplyOverrides succeeded despite injected failure")
+	}
+	overrides, err := store.ListOverrides(ctx)
+	if err != nil {
+		t.Fatalf("ListOverrides: %v", err)
+	}
+	if len(overrides) != 0 {
+		t.Fatalf("partial overrides remained after rollback: %v", overrides)
+	}
+}
