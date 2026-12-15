@@ -418,10 +418,13 @@ function recordTimelineAnchor<Row extends ChangesTimelineRowIdentity>(
   state: ViewportFocusState<Row>,
 ) {
   if (!scrollElement) return;
+  // This runs after every commit. Reading scrollTop here forces a full-page layout per
+  // store update (each WebSocket message), so use the offset the virtualizer already
+  // tracks from scroll events; read the element only before its first scroll event.
   state.anchorRef.current = captureChangesTimelineAnchor(
     rows,
     virtualizer.getVirtualItems(),
-    scrollElement.scrollTop,
+    virtualizer.scrollOffset ?? scrollElement.scrollTop,
   );
 }
 
