@@ -53,12 +53,27 @@ export async function startCore(
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  let sequence = 0;
+  const startedBehaviors: Behavior[] = [];
+  const reportDeliveryGap = (observation: Observation, reason: string) => {
+    const behavior = startedBehaviors.find(
+      (candidate) =>
+        candidate.id === observation.behaviorId &&
+        candidate.version === observation.behaviorVersion,
+    );
+    if (!behavior?.handleDeliveryGap) return;
+    try {
+      behavior.handleDeliveryGap(observation, reason);
+    } catch {
+      log("behavior_gap_handler_failed", { behavior: observation.behaviorId });
+    }
+  };
   const outbox = new Outbox({
     signal: controller.signal,
     log,
+    onGap: reportDeliveryGap,
     send: (events) => client.events(events, controller.signal),
   });
-  let sequence = 0;
 
   const emit = (
     behavior: Behavior,
@@ -93,7 +108,6 @@ export async function startCore(
   subscription.failed.catch(() => {
     if (!controller.signal.aborted) controller.abort();
   });
-  const startedBehaviors: Behavior[] = [];
   let negotiated: Behavior[] = [];
   try {
     await subscription.started;
@@ -312,6 +326,9 @@ function applyConfig(
 }
 
 function eventID(leaseId: string, behavior: Behavior, key: string): string {
+  if (behavior.stableEventIdentity) {
+    return `${behavior.id}:${behavior.version}:${key}`;
+  }
   return `${leaseId}:${behavior.id}:${behavior.version}:${key}`;
 }
 

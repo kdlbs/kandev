@@ -68,9 +68,13 @@ Enable **ACP v2 preview** in **Settings > System > Feature Toggles**, then
 restart Kandev. You can also set `KANDEV_FEATURES_ACP_V2=true` in the process
 environment. The preview starts off in all shipped profiles.
 
-The preview covers structured task chat on local and worktree executors.
-Use a managed Claude ACP 0.109.0 or 0.109.1 bridge, or a managed Codex ACP
-2.8.0 or 2.9.0 bridge. Sign in locally or configure the provider's API key.
+The preview covers every eligible structured ACP task chat launch on local and
+worktree executors with ordinary local credentials, including managed and
+user-installed binaries. Kandev offers v2 without changing the selected
+executable, arguments, installation policy, or optional provider features. A
+candidate that selects v1 or returns a recognizable legacy initialization
+response restarts once on a fresh v1 connection before any session operation.
+An ambiguous handshake fails the launch instead of guessing the protocol.
 
 To return to ACP v1, disable **ACP v2 preview** in Feature Toggles and restart
 Kandev. If the environment locks the toggle, set `KANDEV_FEATURES_ACP_V2` to
@@ -100,7 +104,7 @@ Agents that report background shell commands, subagents, or monitors feed the sh
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
-- **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
+- **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
 - **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
@@ -128,6 +132,18 @@ Requirements and behavior:
   only after the plugin starts its event subscription and confirms the behavior
   contract. A startup error, a missing behavior, or a version mismatch keeps
   ordinary ACP behavior for that launch.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also reports
+  attributed native scheduled executions in the bound root session over either
+  the negotiated ACP v2 connection or the fresh v1 fallback. The existing
+  conversation shows one active turn with its tool and assistant output, then
+  retains that output after completion, failure, or interruption. If a restart
+  loses scheduled ownership, committed history is retained and uncertainty is
+  disclosed even when no further native event arrives; queued input stays
+  parked until explicit evidence settles the run. Automatic observations never
+  resubmit the automation prompt, answer permission requests, or advance
+  workflow placement. Shell outcomes remain available on 2.2.0 and later;
+  unsupported scheduled observations leave ordinary chat and shell behavior
+  unchanged.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,

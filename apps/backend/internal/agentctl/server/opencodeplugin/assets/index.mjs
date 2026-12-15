@@ -4,6 +4,18 @@
 var PROTOCOL_VERSION = 1;
 var SHELL_OUTCOMES_BEHAVIOR = "shell-outcomes";
 var SHELL_OUTCOMES_VERSION = 1;
+var SCHEDULED_TURNS_BEHAVIOR = "scheduled-turns";
+var SCHEDULED_TURNS_VERSION = 1;
+var SCHEDULED_LOST_OWNERSHIP_REASON = "scheduled turn ownership was lost before replay";
+var MAX_SCHEDULED_RECOVERED_RUNS = 8;
+var MAX_SCHEDULED_BUFFER_EVENTS = 256;
+var MAX_SCHEDULED_PENDING_INBOX = 128;
+var MAX_SCHEDULED_EVENT_IDS = 2048;
+var MAX_SCHEDULED_TEXT_CHUNK_BYTES = 16 * 1024;
+var MAX_SCHEDULED_TOOL_TEXT_BYTES = 16 * 1024;
+var MAX_SCHEDULED_TOOL_INPUT_BYTES = 16 * 1024;
+var MAX_SCHEDULED_ERROR_BYTES = 4 * 1024;
+var MAX_SCHEDULED_VALUE_BYTES = 1024;
 var MAX_EVENT_REQUEST_BYTES = 64 * 1024;
 var MAX_EVENTS_PER_REQUEST = 64;
 var MAX_OUTBOX_OBSERVATIONS = 256;
@@ -135,6 +147,52 @@ function decodeClaim(value, path) {
     throw new ProtocolError("config_invalid", `${path}.nativeGeneration must be positive`);
   }
   return claim;
+}
+function decodeScheduledBinding(data) {
+  if (data === void 0 || data === null) return void 0;
+  const record = asRecord(data, "scheduled binding");
+  const sessionValue = record.nativeSessionId;
+  const generationValue = record.nativeGeneration;
+  if (sessionValue === void 0 && generationValue === void 0) return void 0;
+  const nativeSessionId = asString(sessionValue, "scheduled binding.nativeSessionId");
+  const nativeGeneration = asInteger(generationValue, "scheduled binding.nativeGeneration");
+  if (nativeGeneration <= 0) {
+    throw new ProtocolError(
+      "config_invalid",
+      "scheduled binding.nativeGeneration must be positive"
+    );
+  }
+  let recoveredRuns;
+  if (record.recoveredRuns !== void 0) {
+    if (!Array.isArray(record.recoveredRuns)) {
+      throw new ProtocolError("config_invalid", "scheduled binding.recoveredRuns must be an array");
+    }
+    if (record.recoveredRuns.length > MAX_SCHEDULED_RECOVERED_RUNS) {
+      throw new ProtocolError("config_invalid", "scheduled binding.recoveredRuns is too large");
+    }
+    const seen = /* @__PURE__ */ new Set();
+    recoveredRuns = record.recoveredRuns.map((value, index) => {
+      const recovered = asRecord(value, `scheduled binding.recoveredRuns[${index}]`);
+      const automationId = asString(
+        recovered.automationId,
+        `scheduled binding.recoveredRuns[${index}].automationId`
+      );
+      const run = asInteger(recovered.run, `scheduled binding.recoveredRuns[${index}].run`);
+      if (run <= 0) {
+        throw new ProtocolError(
+          "config_invalid",
+          `scheduled binding.recoveredRuns[${index}].run must be positive`
+        );
+      }
+      const key = `${automationId}:${run}`;
+      if (seen.has(key)) {
+        throw new ProtocolError("config_invalid", "scheduled binding.recoveredRuns is duplicated");
+      }
+      seen.add(key);
+      return { automationId, run };
+    });
+  }
+  return recoveredRuns && recoveredRuns.length > 0 ? { nativeSessionId, nativeGeneration, recoveredRuns } : { nativeSessionId, nativeGeneration };
 }
 function decodeBehaviorRefs(value, path) {
   if (!Array.isArray(value)) {
@@ -338,6 +396,7 @@ var Outbox = class {
   now;
   sleep;
   random;
+  onGap;
   abort = new AbortController();
   queue = [];
   bytes = 0;
@@ -352,6 +411,7 @@ var Outbox = class {
     this.now = options.now ?? Date.now;
     this.sleep = options.sleep ?? abortableSleep;
     this.random = options.random ?? Math.random;
+    this.onGap = options.onGap;
     if (options.signal.aborted) {
       this.closed = true;
       this.abort.abort();
@@ -393,6 +453,7 @@ var Outbox = class {
         this.gapReported = true;
         this.log("outbox_gap", { dropped: dropped.observation.eventId });
       }
+      this.notifyGap(dropped.observation, "outbox_capacity");
     }
     if (this.queue.length === 0) this.retryAt = 0;
   }
@@ -455,6 +516,7 @@ var Outbox = class {
         this.remove(item);
         index -= 1;
         this.log("outbox_gap", { dropped: item.observation.eventId, reason: "too_large" });
+        this.notifyGap(item.observation, "too_large");
         continue;
       }
       batch.push(item);
@@ -464,7 +526,7 @@ var Outbox = class {
   }
   accept(batch, response) {
     const accepted = new Set(response.accepted);
-    const rejected = new Set(response.rejected.map((item) => item.eventId));
+    const rejected = new Map(response.rejected.map((item) => [item.eventId, item.code]));
     const retried = [];
     for (const item of batch) {
       if (!accepted.has(item.observation.eventId) && !rejected.has(item.observation.eventId)) {
@@ -472,8 +534,10 @@ var Outbox = class {
         continue;
       }
       this.remove(item);
-      if (rejected.has(item.observation.eventId)) {
-        this.log("observation_rejected", { eventId: item.observation.eventId });
+      const rejection = rejected.get(item.observation.eventId);
+      if (rejection !== void 0) {
+        this.log("observation_rejected", { eventId: item.observation.eventId, code: rejection });
+        this.notifyGap(item.observation, `rejected:${rejection}`);
       }
     }
     if (response.rejected.length === 0) {
@@ -498,6 +562,7 @@ var Outbox = class {
     if (item.attempts > 20) {
       this.remove(item);
       this.log("observation_retry_exhausted", { eventId: item.observation.eventId });
+      this.notifyGap(item.observation, "retry_exhausted");
       return false;
     }
     return true;
@@ -507,6 +572,13 @@ var Outbox = class {
     if (index < 0) return;
     this.queue.splice(index, 1);
     this.bytes -= item.bytes;
+  }
+  notifyGap(observation, reason) {
+    try {
+      this.onGap?.(observation, reason);
+    } catch {
+      this.log("outbox_gap_reporter_failed", { eventId: observation.eventId });
+    }
   }
 };
 function abortableSleep(ms, signal) {
@@ -538,12 +610,25 @@ async function startCore(context, behaviors) {
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  let sequence = 0;
+  const startedBehaviors = [];
+  const reportDeliveryGap = (observation, reason) => {
+    const behavior = startedBehaviors.find(
+      (candidate) => candidate.id === observation.behaviorId && candidate.version === observation.behaviorVersion
+    );
+    if (!behavior?.handleDeliveryGap) return;
+    try {
+      behavior.handleDeliveryGap(observation, reason);
+    } catch {
+      log("behavior_gap_handler_failed", { behavior: observation.behaviorId });
+    }
+  };
   const outbox = new Outbox({
     signal: controller.signal,
     log,
+    onGap: reportDeliveryGap,
     send: (events) => client.events(events, controller.signal)
   });
-  let sequence = 0;
   const emit = (behavior, payload, nativeSessionId, nativeGeneration) => {
     if (!nativeSessionId || nativeGeneration <= 0) {
       log("observation_unattributed", { behavior: behavior.id });
@@ -571,7 +656,6 @@ async function startCore(context, behaviors) {
   subscription.failed.catch(() => {
     if (!controller.signal.aborted) controller.abort();
   });
-  const startedBehaviors = [];
   let negotiated = [];
   try {
     await subscription.started;
@@ -741,6 +825,9 @@ function applyConfig(response, behaviors, log) {
   }
 }
 function eventID(leaseId, behavior, key) {
+  if (behavior.stableEventIdentity) {
+    return `${behavior.id}:${behavior.version}:${key}`;
+  }
   return `${leaseId}:${behavior.id}:${behavior.version}:${key}`;
 }
 function deferred() {
@@ -763,6 +850,542 @@ function sleep(ms, signal) {
     }
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+// src/behaviors/scheduled-turns.ts
+var NATIVE_EVENT_TYPES = [
+  "session.inbox.enqueued",
+  "session.inbox.delivered",
+  "session.inbox.cancelled",
+  "session.execution.started",
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+  "session.text.started",
+  "session.text.delta",
+  "session.text.ended",
+  "session.tool.input.started",
+  "session.tool.input.ended",
+  "session.tool.called",
+  "session.tool.progress",
+  "session.tool.success",
+  "session.tool.failed"
+];
+var ScheduledTurnsBehavior = class {
+  id = SCHEDULED_TURNS_BEHAVIOR;
+  version = SCHEDULED_TURNS_VERSION;
+  stableEventIdentity = true;
+  eventTypes = NATIVE_EVENT_TYPES;
+  context;
+  binding;
+  pendingInbox = /* @__PURE__ */ new Map();
+  buffered = [];
+  seenEventIds = /* @__PURE__ */ new Set();
+  seenEventOrder = [];
+  awaitingExecution = false;
+  activeRun;
+  start(context) {
+    this.context = context;
+  }
+  configure(config) {
+    let binding;
+    try {
+      binding = decodeScheduledBinding(config.data);
+    } catch (error) {
+      this.revoke();
+      throw error;
+    }
+    if (binding && this.binding && sameBinding(binding, this.binding)) {
+      return;
+    }
+    if (!binding && !this.binding) {
+      return;
+    }
+    const replay = binding ? this.buffered.slice() : [];
+    this.revoke();
+    this.binding = binding;
+    if (!binding) return;
+    for (const recovered of binding.recoveredRuns ?? []) {
+      this.emit({
+        kind: "scheduled.turn.uncertain",
+        automationId: recovered.automationId,
+        run: recovered.run,
+        reason: SCHEDULED_LOST_OWNERSHIP_REASON
+      });
+    }
+    for (const event of replay) {
+      this.handleNativeEvent(event);
+    }
+  }
+  observationKey(payload, nativeSessionId, nativeGeneration) {
+    if (!isScheduledPayload(payload)) return "";
+    const prefix = [
+      SCHEDULED_TURNS_BEHAVIOR,
+      String(SCHEDULED_TURNS_VERSION),
+      nativeSessionId,
+      payload.automationId,
+      String(payload.run)
+    ];
+    switch (payload.kind) {
+      case "scheduled.turn.started":
+        return [...prefix, "turn", "started"].join(":");
+      case "scheduled.turn.completed":
+      case "scheduled.turn.failed":
+      case "scheduled.turn.interrupted":
+      case "scheduled.turn.uncertain":
+        return [...prefix, "turn", payload.kind.slice("scheduled.turn.".length)].join(":");
+      case "scheduled.text.delta":
+        return [
+          ...prefix,
+          "text",
+          payload.assistantMessageId,
+          String(payload.ordinal),
+          String(payload.offset)
+        ].join(":");
+      case "scheduled.tool.started":
+        return [...prefix, "tool", payload.toolCallId, "started"].join(":");
+      case "scheduled.tool.completed":
+      case "scheduled.tool.failed":
+        return [...prefix, "tool", payload.toolCallId, payload.status].join(":");
+    }
+  }
+  handleEvent(event) {
+    const native = event;
+    if (!this.binding) {
+      if (this.buffered.length >= MAX_SCHEDULED_BUFFER_EVENTS) {
+        const dropped = this.buffered.shift();
+        this.context?.log("scheduled_buffer_gap", { type: dropped?.type ?? "" });
+      }
+      this.buffered.push(native);
+      return;
+    }
+    this.handleNativeEvent(native);
+  }
+  handleDeliveryGap(observation, reason) {
+    const payload = asRecord2(observation.payload);
+    const automationId = stringValue(payload?.automationId);
+    const run = positiveInteger(payload?.run);
+    const active = this.activeRun;
+    if (!active || !automationId || run === void 0) return;
+    if (active.automationId !== automationId || active.run !== run) return;
+    if (payload?.kind === "scheduled.turn.uncertain") return;
+    this.markUncertain(active, reason);
+  }
+  dispose() {
+    this.revoke();
+    this.binding = void 0;
+    this.context = void 0;
+  }
+  revoke() {
+    this.binding = void 0;
+    this.pendingInbox.clear();
+    this.seenEventIds.clear();
+    this.seenEventOrder.length = 0;
+    this.awaitingExecution = false;
+    this.activeRun = void 0;
+    this.buffered.length = 0;
+  }
+  handleNativeEvent(event) {
+    const binding = this.binding;
+    if (!binding) return;
+    const data = asRecord2(event.data);
+    if (!data) return;
+    const sessionId = stringValue(data.sessionID);
+    if (!sessionId || sessionId !== binding.nativeSessionId) return;
+    const eventId = stringValue(event.id);
+    if (eventId) {
+      if (this.seenEventIds.has(eventId)) return;
+      this.rememberEventId(eventId);
+    }
+    switch (event.type) {
+      case "session.inbox.enqueued":
+        this.onInboxEnqueued(data);
+        break;
+      case "session.inbox.delivered":
+        this.onInboxDelivered(data);
+        break;
+      case "session.inbox.cancelled":
+        this.onInboxCancelled(data);
+        break;
+      case "session.execution.started":
+        this.onExecutionStarted();
+        break;
+      case "session.execution.succeeded":
+        this.settleActiveRun({ kind: "scheduled.turn.completed", stopReason: "end_turn" });
+        break;
+      case "session.execution.failed":
+        this.settleActiveRun({
+          kind: "scheduled.turn.failed",
+          stopReason: "error",
+          error: truncateUtf8(nativeErrorMessage(data.error), MAX_SCHEDULED_ERROR_BYTES)
+        });
+        break;
+      case "session.execution.interrupted":
+        this.settleActiveRun({
+          kind: "scheduled.turn.interrupted",
+          stopReason: "cancelled",
+          reason: truncateUtf8(
+            stringValue(data.reason) ?? "unknown",
+            MAX_SCHEDULED_VALUE_BYTES
+          )
+        });
+        break;
+      case "session.text.started":
+        this.onTextStarted(data);
+        break;
+      case "session.text.delta":
+        this.onTextDelta(data);
+        break;
+      case "session.text.ended":
+        this.onTextEnded(data);
+        break;
+      case "session.tool.input.started":
+        this.onToolInputStarted(data);
+        break;
+      case "session.tool.called":
+        this.onToolCalled(data);
+        break;
+      case "session.tool.success":
+        this.onToolTerminal(data, "completed");
+        break;
+      case "session.tool.failed":
+        this.onToolTerminal(data, "failed");
+        break;
+      default:
+        break;
+    }
+  }
+  onInboxEnqueued(data) {
+    const inboxId = stringValue(data.inboxID);
+    const item = asRecord2(data.item);
+    const payload = asRecord2(item?.payload);
+    const metadata = asRecord2(payload?.metadata);
+    const automation = asRecord2(metadata?.automation);
+    const automationId = stringValue(automation?.id);
+    const run = positiveInteger(automation?.run);
+    if (!inboxId || item?.type !== "user" || !automationId || run === void 0) return;
+    if (this.pendingInbox.size >= MAX_SCHEDULED_PENDING_INBOX) {
+      const oldest = this.pendingInbox.keys().next().value;
+      if (oldest) this.pendingInbox.delete(oldest);
+    }
+    this.pendingInbox.set(inboxId, { automationId, run, inboxId });
+  }
+  onInboxDelivered(data) {
+    const inboxId = stringValue(data.inboxID);
+    const pending = inboxId ? this.pendingInbox.get(inboxId) : void 0;
+    if (inboxId) this.pendingInbox.delete(inboxId);
+    const awaiting = this.awaitingExecution;
+    this.awaitingExecution = false;
+    if (!pending) return;
+    if (!awaiting || this.activeRun) {
+      this.context?.log("scheduled_inbox_consumed_by_existing_execution", {
+        automationId: pending.automationId,
+        run: pending.run
+      });
+      return;
+    }
+    this.startRun(pending);
+  }
+  onInboxCancelled(data) {
+    const inboxId = stringValue(data.inboxID);
+    if (inboxId) this.pendingInbox.delete(inboxId);
+  }
+  onExecutionStarted() {
+    if (this.activeRun) {
+      this.context?.log("scheduled_overlapping_execution");
+      this.awaitingExecution = false;
+      return;
+    }
+    this.awaitingExecution = true;
+  }
+  startRun(pending) {
+    this.activeRun = {
+      automationId: pending.automationId,
+      run: pending.run,
+      inboxId: pending.inboxId,
+      textParts: /* @__PURE__ */ new Map(),
+      endedTextParts: /* @__PURE__ */ new Set(),
+      toolNames: /* @__PURE__ */ new Map(),
+      openTools: /* @__PURE__ */ new Set(),
+      completedTools: /* @__PURE__ */ new Set(),
+      uncertain: false
+    };
+    this.emit({
+      kind: "scheduled.turn.started",
+      automationId: pending.automationId,
+      run: pending.run,
+      inboxId: pending.inboxId
+    });
+  }
+  markUncertain(run, reason) {
+    if (run.uncertain || !this.binding || !this.context) return;
+    run.uncertain = true;
+    const bounded = truncateUtf8(reason, MAX_SCHEDULED_ERROR_BYTES);
+    this.context.emit(
+      {
+        kind: "scheduled.turn.uncertain",
+        automationId: run.automationId,
+        run: run.run,
+        reason: bounded
+      },
+      this.binding.nativeSessionId,
+      this.binding.nativeGeneration
+    );
+  }
+  settleActiveRun(terminal) {
+    const run = this.activeRun;
+    this.awaitingExecution = false;
+    if (!run) return;
+    this.activeRun = void 0;
+    this.emit({
+      kind: terminal.kind,
+      automationId: run.automationId,
+      run: run.run,
+      stopReason: terminal.stopReason,
+      ...terminal.kind === "scheduled.turn.failed" ? { error: terminal.error } : {},
+      ...terminal.kind === "scheduled.turn.interrupted" ? { reason: terminal.reason } : {}
+    });
+  }
+  onTextStarted(data) {
+    const run = this.activeRun;
+    const messageId = stringValue(data.assistantMessageID);
+    const ordinal = nonNegativeInteger(data.ordinal) ?? 0;
+    if (!run || !messageId) return;
+    const key = `${messageId}:${ordinal}`;
+    if (run.endedTextParts.has(key)) return;
+    if (!run.textParts.has(key)) run.textParts.set(key, { offset: 0, text: "" });
+  }
+  onTextDelta(data) {
+    const run = this.activeRun;
+    const messageId = stringValue(data.assistantMessageID);
+    const ordinal = nonNegativeInteger(data.ordinal) ?? 0;
+    const delta = stringValueAllowEmpty(data.delta);
+    if (!run || !messageId || !delta) return;
+    const key = `${messageId}:${ordinal}`;
+    if (run.endedTextParts.has(key)) return;
+    this.emitText(run, messageId, ordinal, key, delta);
+  }
+  onTextEnded(data) {
+    const run = this.activeRun;
+    const messageId = stringValue(data.assistantMessageID);
+    const ordinal = nonNegativeInteger(data.ordinal) ?? 0;
+    if (!run || !messageId) return;
+    const key = `${messageId}:${ordinal}`;
+    if (run.endedTextParts.has(key)) return;
+    const full = stringValueAllowEmpty(data.text) ?? "";
+    const part = run.textParts.get(key) ?? { offset: 0, text: "" };
+    if (full !== "" && full !== part.text) {
+      if (full.startsWith(part.text)) {
+        const remainder = full.slice(part.text.length);
+        if (remainder) this.emitText(run, messageId, ordinal, key, remainder);
+      } else if (part.text === "") {
+        this.emitText(run, messageId, ordinal, key, full);
+      } else {
+        this.context?.log("scheduled_text_reconciliation_mismatch", {
+          automationId: run.automationId,
+          run: run.run
+        });
+        this.markUncertain(run, "scheduled text reconciliation mismatch");
+      }
+    }
+    run.endedTextParts.add(key);
+    run.textParts.delete(key);
+  }
+  emitText(run, assistantMessageId, ordinal, key, text) {
+    const part = run.textParts.get(key) ?? { offset: 0, text: "" };
+    run.textParts.set(key, part);
+    for (const chunk of splitUtf8Chunks(text, MAX_SCHEDULED_TEXT_CHUNK_BYTES)) {
+      const payload = {
+        kind: "scheduled.text.delta",
+        automationId: run.automationId,
+        run: run.run,
+        assistantMessageId,
+        ordinal,
+        offset: part.offset,
+        delta: chunk
+      };
+      this.emit(payload);
+      part.offset += Buffer.byteLength(chunk, "utf8");
+      part.text += chunk;
+    }
+  }
+  onToolInputStarted(data) {
+    const run = this.activeRun;
+    const id = stringValue(data.id);
+    const name = stringValue(data.name);
+    if (!run || !id || !name) return;
+    run.toolNames.set(id, name);
+  }
+  onToolCalled(data) {
+    const run = this.activeRun;
+    const id = stringValue(data.id);
+    if (!run || !id) return;
+    if (run.openTools.has(id) || run.completedTools.has(id)) return;
+    const name = run.toolNames.get(id) ?? "tool";
+    const input = boundedToolInput(asRecord2(data.input) ?? data.input);
+    const title = toolTitle(name, input);
+    const assistantMessageId = stringValue(data.assistantMessageID);
+    run.openTools.add(id);
+    const payload = {
+      kind: "scheduled.tool.started",
+      automationId: run.automationId,
+      run: run.run,
+      toolCallId: id,
+      name,
+      title,
+      ...input === void 0 ? {} : { input },
+      ...assistantMessageId ? { assistantMessageId } : {}
+    };
+    this.emit(payload);
+  }
+  onToolTerminal(data, status) {
+    const run = this.activeRun;
+    const id = stringValue(data.id);
+    if (!run || !id) return;
+    if (!run.openTools.has(id) || run.completedTools.has(id)) {
+      this.context?.log("scheduled_tool_terminal_without_start", {
+        automationId: run.automationId,
+        run: run.run
+      });
+      if (!run.completedTools.has(id)) {
+        this.markUncertain(run, "scheduled tool terminal without start");
+      }
+      return;
+    }
+    run.openTools.delete(id);
+    run.completedTools.add(id);
+    const assistantMessageId = stringValue(data.assistantMessageID);
+    let output;
+    if (status === "completed") {
+      output = truncateUtf8(extractToolOutput(data.content), MAX_SCHEDULED_TOOL_TEXT_BYTES);
+    }
+    const error = status === "failed" ? truncateUtf8(nativeErrorMessage(data.error), MAX_SCHEDULED_ERROR_BYTES) : void 0;
+    const payload = {
+      kind: status === "completed" ? "scheduled.tool.completed" : "scheduled.tool.failed",
+      automationId: run.automationId,
+      run: run.run,
+      toolCallId: id,
+      status,
+      ...output ? { output } : {},
+      ...error ? { error } : {},
+      ...assistantMessageId ? { assistantMessageId } : {}
+    };
+    this.emit(payload);
+  }
+  emit(payload) {
+    const binding = this.binding;
+    if (!binding || !this.context) return;
+    this.context.emit(payload, binding.nativeSessionId, binding.nativeGeneration);
+  }
+  rememberEventId(eventId) {
+    this.seenEventIds.add(eventId);
+    this.seenEventOrder.push(eventId);
+    while (this.seenEventOrder.length > MAX_SCHEDULED_EVENT_IDS) {
+      const oldest = this.seenEventOrder.shift();
+      if (oldest) this.seenEventIds.delete(oldest);
+    }
+  }
+};
+function sameBinding(left, right) {
+  return left.nativeSessionId === right.nativeSessionId && left.nativeGeneration === right.nativeGeneration;
+}
+function isScheduledPayload(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value;
+  if (typeof record.kind !== "string" || !record.kind.startsWith("scheduled.")) return false;
+  if (typeof record.automationId !== "string" || typeof record.run !== "number") return false;
+  return true;
+}
+function splitUtf8Chunks(text, maxBytes) {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return [text];
+  const chunks = [];
+  let current = "";
+  let currentBytes = 0;
+  for (const character of text) {
+    const bytes = Buffer.byteLength(character, "utf8");
+    if (current && currentBytes + bytes > maxBytes) {
+      chunks.push(current);
+      current = "";
+      currentBytes = 0;
+    }
+    current += character;
+    currentBytes += bytes;
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+function truncateUtf8(text, maxBytes) {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  let result = "";
+  let bytes = 0;
+  for (const character of text) {
+    const length = Buffer.byteLength(character, "utf8");
+    if (bytes + length > maxBytes - 3) break;
+    result += character;
+    bytes += length;
+  }
+  return `${result}...`;
+}
+function boundedToolInput(input) {
+  if (input === void 0) return void 0;
+  let encoded;
+  try {
+    encoded = JSON.stringify(input) ?? "";
+  } catch {
+    return void 0;
+  }
+  if (Buffer.byteLength(encoded, "utf8") <= MAX_SCHEDULED_TOOL_INPUT_BYTES) {
+    return input;
+  }
+  return truncateUtf8(encoded, MAX_SCHEDULED_TOOL_INPUT_BYTES);
+}
+function toolTitle(name, input) {
+  const record = asRecord2(input);
+  const description = stringValue(record?.description);
+  if (description) return truncateText(description, 160);
+  const command = stringValue(record?.command);
+  if (command) return truncateText(command, 160);
+  return truncateText(name, 160);
+}
+function truncateText(value, limit) {
+  return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;
+}
+function extractToolOutput(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const pieces = [];
+  for (const item of content) {
+    const record = asRecord2(item);
+    if (record?.type === "text") {
+      const text = stringValueAllowEmpty(record.text);
+      if (text) pieces.push(text);
+    } else if (typeof item === "string") {
+      pieces.push(item);
+    }
+  }
+  return pieces.join("");
+}
+function nativeErrorMessage(value) {
+  const direct = stringValue(value);
+  if (direct) return direct;
+  const record = asRecord2(value);
+  return stringValue(record?.message) ?? "scheduled execution failed";
+}
+function asRecord2(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return void 0;
+  return value;
+}
+function stringValue(value) {
+  return typeof value === "string" && value !== "" ? value : void 0;
+}
+function stringValueAllowEmpty(value) {
+  return typeof value === "string" ? value : void 0;
+}
+function nonNegativeInteger(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
+}
+function positiveInteger(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : void 0;
 }
 
 // src/behaviors/shell-outcomes.ts
@@ -800,7 +1423,7 @@ var ShellOutcomesBehavior = class {
     ].join(":");
   }
   handleEvent(event) {
-    const data = asRecord2(event.data);
+    const data = asRecord3(event.data);
     if (event.type === "shell.created") {
       this.observeCreated(data);
       return;
@@ -810,7 +1433,7 @@ var ShellOutcomesBehavior = class {
       return;
     }
     if (event.type === "shell.deleted") {
-      const shellId = stringValue(data?.id);
+      const shellId = stringValue2(data?.id);
       if (shellId) this.facts.delete(shellId);
     }
   }
@@ -821,10 +1444,10 @@ var ShellOutcomesBehavior = class {
     this.claims.clear();
   }
   observeCreated(data) {
-    const info = asRecord2(data?.info);
-    const shellId = stringValue(info?.id);
-    const metadata = asRecord2(info?.metadata);
-    const nativeSessionId = stringValue(metadata?.sessionID);
+    const info = asRecord3(data?.info);
+    const shellId = stringValue2(info?.id);
+    const metadata = asRecord3(info?.metadata);
+    const nativeSessionId = stringValue2(metadata?.sessionID);
     if (!shellId || !nativeSessionId) return;
     const now = Date.now();
     const startedAt = numberValue(info?.time, "started") ?? now;
@@ -843,7 +1466,7 @@ var ShellOutcomesBehavior = class {
     this.trimFacts();
   }
   observeExited(data, eventCreated) {
-    const shellId = stringValue(data?.id);
+    const shellId = stringValue2(data?.id);
     const status = terminalStatus(data?.status);
     if (!shellId || !status) return;
     const fact = this.facts.get(shellId);
@@ -925,25 +1548,42 @@ function terminalStatus(value) {
   if (value === "exited" || value === "timeout" || value === "killed") return value;
   return void 0;
 }
-function asRecord2(value) {
+function asRecord3(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return void 0;
   return value;
 }
-function stringValue(value) {
+function stringValue2(value) {
   return typeof value === "string" && value !== "" ? value : void 0;
 }
 function integerValue(value) {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : void 0;
 }
 function numberValue(value, key) {
-  const record = asRecord2(value);
+  const record = asRecord3(value);
   const raw = record?.[key];
   return typeof raw === "number" && Number.isFinite(raw) ? raw : void 0;
 }
 
 // src/behaviors/registry.ts
-function productionBehaviors() {
-  return [new ShellOutcomesBehavior()];
+var SCHEDULED_TURNS_MINIMUM_VERSION = { major: 2, minor: 5, patch: 1 };
+function supportsScheduledTurns(runtimeVersion) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/.exec(runtimeVersion);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (major !== SCHEDULED_TURNS_MINIMUM_VERSION.major) return false;
+  if (minor !== SCHEDULED_TURNS_MINIMUM_VERSION.minor) {
+    return minor > SCHEDULED_TURNS_MINIMUM_VERSION.minor;
+  }
+  return patch >= SCHEDULED_TURNS_MINIMUM_VERSION.patch;
+}
+function productionBehaviors(runtimeVersion) {
+  const behaviors = [new ShellOutcomesBehavior()];
+  if (runtimeVersion === void 0 || supportsScheduledTurns(runtimeVersion)) {
+    behaviors.push(new ScheduledTurnsBehavior());
+  }
+  return behaviors;
 }
 
 // src/index.ts
@@ -951,7 +1591,11 @@ var plugin = {
   id: "kandev",
   async setup(context) {
     try {
-      return await startCore(context, productionBehaviors());
+      const runtimeVersion = context.app?.version ?? "";
+      return await startCore(
+        context,
+        productionBehaviors(runtimeVersion)
+      );
     } catch {
       console.warn("[kandev-opencode-plugin] integration_unavailable");
       return async () => void 0;

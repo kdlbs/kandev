@@ -1203,6 +1203,10 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	}
+	if data.ScheduledTurnCompletion {
+		s.finishScheduledTurnReady(ctx, data, session, turnAtEventFire, completionCtx, guardLocked)
+		return
+	}
 	// A move_task_kandev call during this turn deferred the actual move to
 	// avoid racing on_enter against the running turn. Apply it now: the move
 	// is the explicit transition the agent requested, so skip the regular
@@ -3360,6 +3364,134 @@ func (s *Service) finishAgentCompletedTurn(
 	// Once completion has settled the session, give an enabled queue its normal
 	// promptable drain instead of leaving its head parked indefinitely.
 	s.drainQueuedMessageForPromptableSession(context.WithoutCancel(ctx), data.SessionID)
+}
+
+// finishScheduledTurnReady settles an attributed native scheduled run without
+// evaluating workflow placement. The terminal result is persisted before any
+// queue dispatch so a queued successor cannot hide it. Uncertain runs preserve
+// queued user input rather than draining it automatically.
+func (s *Service) finishScheduledTurnReady(
+	ctx context.Context,
+	data watcher.AgentEventData,
+	session *models.TaskSession,
+	turnID string,
+	completionCtx context.Context,
+	guardLocked bool,
+) {
+	s.persistScheduledTurnTerminalResult(ctx, data, turnID)
+	if data.ScheduledTurnUncertain {
+		s.persistScheduledTurnUncertainNotice(ctx, data)
+	} else {
+		drainCtx := withoutWorkflowEffect(completionCtx)
+		if s.drainQueuedBeforeWorkflowTransition(drainCtx, data.TaskID, data.SessionID, session) {
+			return
+		}
+	}
+	settlementCtx := context.WithoutCancel(completionCtx)
+	if guardLocked {
+		settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
+	}
+	settlementCtx = withSettledDeliverySessionStateConvergenceSkipped(settlementCtx)
+	if err := s.reconcileAgentDeliverySettlements(settlementCtx, data.SessionID); err != nil {
+		s.logger.Warn("failed to settle scheduled turn delivery",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.Error(err))
+	}
+	s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
+}
+
+func scheduledTurnMessageID(prefix string, data watcher.AgentEventData, turnID, content string) string {
+	owner := data.ScheduledTurnID
+	if owner == "" {
+		owner = data.AgentExecutionID + ":" + turnID
+	}
+	return uuid.NewSHA1(
+		uuid.NameSpaceOID,
+		[]byte(prefix+":"+data.SessionID+":"+owner+":"+content),
+	).String()
+}
+
+func (s *Service) persistScheduledTurnTerminalResult(
+	ctx context.Context, data watcher.AgentEventData, turnID string,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	content := ""
+	outcome := ""
+	messageType := string(v1.MessageTypeError)
+	switch {
+	case data.ScheduledTurnError != "":
+		content = data.ScheduledTurnError
+		outcome = agentEventFailed
+	case data.ScheduledTurnReason != "":
+		content = "Scheduled turn interrupted: " + data.ScheduledTurnReason
+		outcome = "interrupted"
+	default:
+		return
+	}
+	metadata := map[string]interface{}{
+		"provider":                 "opencode",
+		"scheduled_turn":           true,
+		"scheduled_turn_outcome":   outcome,
+		"scheduled_turn_id":        data.ScheduledTurnID,
+		"scheduled_turn_uncertain": data.ScheduledTurnUncertain,
+	}
+	messageID := scheduledTurnMessageID("scheduled-turn-terminal", data, turnID, outcome+":"+content)
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, data.TaskID, content, data.SessionID,
+		messageType, turnID, metadata, false,
+	); err != nil {
+		s.logger.Warn("failed to record scheduled turn terminal result",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.String("outcome", outcome),
+			zap.Error(err))
+	}
+}
+
+const scheduledTurnUncertainNotice = "Scheduled turn activity is uncertain because ordered events were lost."
+
+func (s *Service) persistScheduledTurnUncertainNotice(
+	ctx context.Context, data watcher.AgentEventData,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	metadata := map[string]interface{}{
+		"provider":                 "opencode",
+		"scheduled_turn":           true,
+		"scheduled_turn_uncertain": true,
+		"scheduled_turn_id":        data.ScheduledTurnID,
+	}
+	messageID := scheduledTurnMessageID("scheduled-turn-uncertain", data, "", scheduledTurnUncertainNotice)
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, data.TaskID, scheduledTurnUncertainNotice, data.SessionID,
+		string(v1.MessageTypeStatus), "", metadata, false,
+	); err != nil {
+		s.logger.Warn("failed to record scheduled turn uncertainty",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.Error(err))
+	}
+}
+
+func (s *Service) handleScheduledTurnUncertainStreamEvent(
+	ctx context.Context, payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || !streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		return
+	}
+	data := watcher.AgentEventData{
+		TaskID:                  payload.TaskID,
+		SessionID:               payload.SessionID,
+		AgentExecutionID:        payload.ExecutionID,
+		ScheduledTurnCompletion: false,
+		ScheduledTurnID:         payload.Data.OperationID,
+		ScheduledTurnUncertain:  true,
+	}
+	s.persistScheduledTurnUncertainNotice(ctx, data)
 }
 
 // handleAgentFailed handles agent failure events. It reports whether the

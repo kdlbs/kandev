@@ -189,6 +189,8 @@ func (m *Manager) closeOpenCodePlugin(ctx context.Context) {
 // detachOpenCodePluginHost removes the expected host and its admission binding
 // in one critical section. A nil expected value detaches whatever is attached.
 func (m *Manager) detachOpenCodePluginHost(expected *opencodeplugin.Host) *opencodeplugin.Host {
+	m.openCodePluginSyncMu.Lock()
+	defer m.openCodePluginSyncMu.Unlock()
 	m.openCodePluginMu.Lock()
 	defer m.openCodePluginMu.Unlock()
 	host := m.openCodePluginHost
@@ -198,7 +200,10 @@ func (m *Manager) detachOpenCodePluginHost(expected *opencodeplugin.Host) *openc
 	m.openCodePluginHost = nil
 	m.openCodePluginValidator = nil
 	m.openCodePluginGuard = nil
+	m.openCodePluginScheduledFence = nil
 	m.openCodePluginRetirer = nil
+	m.openCodePluginScheduledRaw = ""
+	m.openCodePluginScheduledReady = false
 	return host
 }
 

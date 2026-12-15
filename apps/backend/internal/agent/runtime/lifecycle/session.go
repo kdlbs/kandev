@@ -2235,10 +2235,20 @@ func (sm *SessionManager) sendPrompt(
 		sm.beforePromptDispatchHook()
 	}
 	transportStarted = true
-	if err := sm.triggerPrompt(
-		preparedCtx, execution, effectivePrompt, materializedAttachments,
-		promptGeneration, steer, callbacks.deliverySubmissionID,
-	); err != nil {
+	for {
+		err = sm.triggerPrompt(
+			preparedCtx, execution, effectivePrompt, materializedAttachments,
+			promptGeneration, steer, callbacks.deliverySubmissionID,
+		)
+		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
+			break
+		}
+		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution); waitErr != nil {
+			err = waitErr
+			break
+		}
+	}
+	if err != nil {
 		err = sm.settleUnsentInitialDelivery(preparedCtx, initialDelivery, err)
 		if sm.turnChangeFailed != nil {
 			sm.turnChangeFailed(preparedCtx, execution, promptGeneration, err)
@@ -2452,6 +2462,9 @@ func (sm *SessionManager) triggerPrompt(
 		sm.logger.Info("prompt trigger abandoned after cancel; requeueing",
 			zap.String("execution_id", execution.ID), zap.Error(err))
 		return fmt.Errorf("failed to trigger prompt: %w: %w", err, ErrCancelEscalated)
+	}
+	if errors.Is(err, agentctl.ErrScheduledTurnActive) {
+		return fmt.Errorf("failed to trigger prompt: %w", err)
 	}
 	sm.logger.Error("failed to trigger prompt",
 		zap.String("execution_id", execution.ID), zap.Error(err))

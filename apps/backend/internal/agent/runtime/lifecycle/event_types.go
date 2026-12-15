@@ -89,6 +89,13 @@ type AgentEventPayload struct {
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
 	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
+	// settle the conversation without evaluating workflow placement.
+	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`
+	ScheduledTurnID         string `json:"scheduled_turn_id,omitempty"`
+	ScheduledTurnError      string `json:"scheduled_turn_error,omitempty"`
+	ScheduledTurnReason     string `json:"scheduled_turn_reason,omitempty"`
+	ScheduledTurnUncertain  bool   `json:"scheduled_turn_uncertain,omitempty"`
 }
 
 // PromptAttemptEvidence is the immutable lifecycle snapshot attached to a

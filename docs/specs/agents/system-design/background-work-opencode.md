@@ -3,6 +3,7 @@ status: draft
 system: agents
 created: 2026-10-27
 requirements:
+  - REQ-AGENTS-OPENCODE-PLUGIN-005
   - REQ-AGENTS-BACKGROUND-WORK-007
   - REQ-AGENTS-BACKGROUND-WORK-008
   - REQ-AGENTS-BACKGROUND-WORK-009
@@ -99,6 +100,13 @@ has left activeToolCalls. Do not reuse the launch call as a foreground call or
 attach its result to the most recent user turn.
 
 ## Producer prerequisite
+
+The upstream gate below covers full background continuity. For scheduled
+root executions only, the [plugin behavior](opencode-kandev-plugin.md#scheduled-turn-observations)
+can supply equivalent scoped evidence over either ACP version. Shell outcomes
+remain independent. Prefer a proven complete upstream source at session bind.
+Never enable both producers for the same cycle or infer support from ACP v2.
+
 
 The upstream work must preserve the ACP identity and use the existing stdio
 connection. It must subscribe for the lifetime of an attached session. A prompt
@@ -229,6 +237,40 @@ turns, browser reloads, and quiet shells require no new polling path. The
 the work orders and incident replay.
 
 ## Automatic foreground turns
+
+For scheduled runs correlate native automation ID and run with the actual
+root execution. Registration, timer expiry and inbox enqueue alone cannot
+start a turn. Require an execution start and positive automation attribution.
+Ignore child sessions and ordinary client runs. An inbox item consumed by an
+existing execution cannot open a competing turn. Bind the source before
+content delivery and suppress mirrored events by native message, part and
+tool identity. Key durable replay by conversation, run and native event
+identity across connection changes. Validate the live generation separately.
+
+Use the same ordered turn and transcript projection on desktop and phone.
+Serialize admission with the existing user queue. Preserve an already accepted
+prompt and its terminal owner. Never send a synthetic prompt to OpenCode.
+Settle after the last ordered part on explicit success, failure or interruption.
+Do not infer success from idle or use completion as a workflow signal.
+On disconnect retain committed history, expose uncertainty and reconcile
+from authenticated replay or current provider state before releasing queued
+work. After restart, replaying a committed open run restores its scoped owner
+only with a verified live binding and durable open-run evidence; finished runs
+stay terminal and a successor prompt keeps admission. When binding after loss,
+reconcile committed open runs into a bounded ordering snapshot so matching
+suffixes and terminals remain admissible without accepting terminals for unknown
+runs. Retain bounded per-operation lifecycle and ordering evidence independently
+of acknowledged event history, scoped to the owning stream and moved with idle
+rollover; discarded successor streams remove their operation state. Record
+deterministic uncertainty immediately from durable open-run evidence even when
+no native event arrives, while leaving queued input parked. The plugin emits the
+same scoped uncertainty for recovered config without assigning unverified native
+executions to a run. If the open run's start cannot
+be replayed, record explicit uncertainty before settling any suffix instead of
+silently dropping or reopening it. If continuity cannot be proven, use existing
+recovery controls and preserve unsent input. Never replay a model request to
+reconstruct history.
+
 
 The existing adapter_async_complete.go detects unowned content and uses an idle
 timer for legacy asynchronous providers. Keep that behavior for existing peers.

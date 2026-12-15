@@ -112,7 +112,7 @@ background-liveness requirements remain authoritative in their own scope.
 
 ### REQ-AGENTS-BACKGROUND-WORK-008: OpenCode automatic follow-up delivery
 
-**Intent:** Deliver the agent response that follows a background result.
+**Intent:** Deliver job and scheduled follow-ups.
 
 - **AC-AGENTS-BACKGROUND-WORK-008.1:** When a supported OpenCode connection resumes the agent after a job result, the response shall appear once in the original conversation.
 - **AC-AGENTS-BACKGROUND-WORK-008.2:** When an automatic response starts or ends, its activity and completion shall belong to that response and preserve foreground prompt ownership.
