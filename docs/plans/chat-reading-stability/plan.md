@@ -123,6 +123,11 @@ Final verification passed 46 task-01 unit tests, 169 task-02 unit tests, focused
 and mobile E2E reruns, typecheck, scoped lint, and formatting; two unrelated E2E shard
 failures passed locally with retries disabled.
 
+Third follow-up fixed the unique assistant-reply matcher for grouped mock-agent bodies
+and added the multiline unit suite to task-01 verification. Verification passed 203
+task-01 unit tests, 169 task-02 unit tests, full desktop auto-scroll and full mobile
+auto-scroll plus last-prompt E2E suites, typecheck, scoped lint, and formatting.
+
 Pre-fix observations were a 304 px gap after nested upward input and a 32 px shift when
 the preparation row disappeared. The exact clipped prompt and repeated oscillation remain
 unconfirmed; no backend, storage, or copy changes were needed.

@@ -34,7 +34,7 @@ function escapeRegExp(value: string) {
 export function agentReply(chat: Locator, text: string) {
   return chat
     .locator("[data-agent-message-body]")
-    .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(text)}\\s*$`) });
+    .filter({ hasText: new RegExp(escapeRegExp(text)) });
 }
 
 export async function waitForAgentReply(chat: Locator, text: string, timeout = 15_000) {

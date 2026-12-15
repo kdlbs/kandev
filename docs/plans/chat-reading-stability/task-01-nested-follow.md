@@ -118,7 +118,7 @@ Run from the repository root after installing dependencies. Record each scenario
 
 ```bash
 cd apps/web
-pnpm exec vitest run components/task/chat/chat-scroll-motion.test.ts components/task/chat/message-list-native-scroll.test.ts
+pnpm exec vitest run components/task/chat/chat-scroll-motion.test.ts components/task/chat/message-list-native-scroll.test.ts components/task/chat/message-list-native.test.tsx
 pnpm e2e:run --host --shards 1 --project chromium tests/chat/last-prompt-scroll.spec.ts tests/chat/auto-scroll-toggle.spec.ts
 pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-last-prompt-scroll.spec.ts tests/chat/mobile-auto-scroll-toggle.spec.ts
 ```
@@ -131,6 +131,7 @@ pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-last-pr
 - `apps/web/components/task/chat/transcript-viewport-resize.ts`
 - `apps/web/components/task/chat/chat-scroll-motion.test.ts`
 - `apps/web/components/task/chat/message-list-native-scroll.test.ts`
+- `apps/web/components/task/chat/message-list-native.test.tsx`
 - `apps/web/e2e/tests/chat/last-prompt-scroll.spec.ts`
 - `apps/web/e2e/tests/chat/auto-scroll-toggle.spec.ts`
 - `apps/web/e2e/tests/chat/mobile-last-prompt-scroll.spec.ts`
@@ -154,7 +155,7 @@ Sequential.
 
 ## Results
 
-Initial verification, first PR review follow-up, and CodeRabbit review follow-up are recorded in order. The JSON records preserve revisions, input fingerprints, commands, observed results, rendered captures, review verdicts, evidence logs, and artifact SHA-256 values.
+Verification attempts are recorded in order: initial verification, two PR review follow-ups, and the CI failure follow-up. The JSON records preserve revisions, input fingerprints, commands, observed results, rendered captures, review verdicts, evidence logs, and artifact SHA-256 values.
 
 ```json
 [
@@ -441,6 +442,104 @@ Initial verification, first PR review follow-up, and CodeRabbit review follow-up
       "~/.cache/kdev-control/runs/chat-reading-stability/review2-focused-mobile-e2e.log": "a3e4f72056d9c9b4e353dd9794364c7687c77e19934b524f068df250c09d7419",
       "~/.cache/kdev-control/runs/chat-reading-stability/review2-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
       "~/.cache/kdev-control/runs/chat-reading-stability/review2-ci-failure-repro.log": "1d43e122b36d47045e42bcd357a2831f5978647fc7bc3e2d9e71ee70f7c9259a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/desktop-send-lines.png": "fe69891fae61ade943626e5e434081511e16f6192ea8cda5a94e03fe601b3cec",
+      "~/.cache/kdev-control/runs/chat-reading-stability/phone-send-lines.png": "ae58c6ea108b9f0f5b58f5c8fc32787f5b6ef91cea87b3bdbd710d1e247c0772"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/desktop-send-lines.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The full multiline prompt and running status stay visible above the fixed composer without requiring an extra scroll step.",
+        "visual_verdict": "pass",
+        "visual": "The desktop capture shows the prompt ending above the running status and fixed composer with no clipped final line or competing chrome."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/phone-send-lines.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone users keep the final prompt line and running status reachable above the fixed composer in the same send flow.",
+        "visual_verdict": "pass",
+        "visual": "The phone capture shows the last multiline line and running status above the fixed composer and bottom navigation without clipping."
+      }
+    }
+  },
+  {
+    "id": "inner-input",
+    "attempt": 4,
+    "revision": "511ee7a1ecb1d6e7225f361ebc42783c89fa836d-dirty",
+    "digest": "e4a1bd0d6ea37251105ca6c10009e662731a3c7245b4d9358447b95afb1b255e",
+    "observed": "CI follow-up passed 203 task-01 unit tests and full desktop Chromium auto-scroll-toggle (10 tests) plus full mobile-chrome auto-scroll-toggle and last-prompt (13 tests), including the formerly failing bottom-disabled streaming case. Unique assistant-reply matching now accepts grouped mock-agent bodies while rejecting duplicates.",
+    "resolution": "CI follow-up fixed unique assistant-reply matching for grouped mock-agent bodies and added message-list-native.test.tsx to task-01 verification; full affected suites pass.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run components/task/chat/chat-scroll-motion.test.ts components/task/chat/message-list-native-scroll.test.ts components/task/chat/message-list-native.test.tsx",
+      "cd apps/web && E2E_PORT_OFFSET=21 pnpm e2e:raw --project=chromium tests/chat/auto-scroll-toggle.spec.ts",
+      "cd apps/web && E2E_PORT_OFFSET=20 pnpm e2e:raw --project=mobile-chrome tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-last-prompt-scroll.spec.ts",
+      "cd apps/web && pnpm run typecheck",
+      "cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings <scoped files>",
+      "cd apps/web && pnpm exec prettier --check <scoped files>"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-verification-notes.md",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-unit-task01.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-desktop-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-mobile-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-quality-checks.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-verification-notes.md": "07439a070004304b62c7aaf0cfc97a60dd89d3e42e8cc3a3ffb5d38b95af74ce",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-unit-task01.log": "03a9195bc1d360aea04f62d4c378402fc17d2199879653c1caa3b417b1b3c40b",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-desktop-e2e.log": "8c8b942de97f2a4ae9f25f8b276fc5d04cf51bf9478e51f025fcaa637b6e2b44",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-mobile-e2e.log": "45a8430486fe504b435019cbc370c12e4c82a4bf6714dc231d1053f8f1676d23",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
+      "~/.cache/kdev-control/runs/chat-reading-stability/desktop-inner-input.png": "13900b80a8c85ac993f589b3d6038c2336b3c2d56a09841889a3d00af44c7a2a",
+      "~/.cache/kdev-control/runs/chat-reading-stability/phone-inner-input.png": "bb7755e07db8070075ed27274046e820abe27e5f14252c25700add9ffdee7670"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/desktop-inner-input.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Inner scrolling changes only transcript follow state; no extra controls, labels, or steps are added to the chat flow.",
+        "visual_verdict": "pass",
+        "visual": "The rendered desktop chat keeps transcript content, running status, and the fixed composer contained with no clipping or overlap."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/chat-reading-stability/phone-inner-input.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone nested tool output consumes its own gesture without adding controls or changing the fixed composer flow.",
+        "visual_verdict": "pass",
+        "visual": "The phone capture keeps transcript content and the fixed composer and bottom navigation contained without horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "send-lines",
+    "attempt": 4,
+    "revision": "511ee7a1ecb1d6e7225f361ebc42783c89fa836d-dirty",
+    "digest": "e4a1bd0d6ea37251105ca6c10009e662731a3c7245b4d9358447b95afb1b255e",
+    "observed": "CI follow-up passed 203 task-01 unit tests including send-lines in message-list-native.test.tsx, and full desktop/mobile auto-scroll and mobile last-prompt E2E suites (10 desktop, 13 mobile) with the corrected unique assistant reply matcher and causal waits.",
+    "resolution": "CI follow-up fixed unique assistant-reply matching for grouped mock-agent bodies and added message-list-native.test.tsx to task-01 verification; full affected suites pass.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run components/task/chat/chat-scroll-motion.test.ts components/task/chat/message-list-native-scroll.test.ts components/task/chat/message-list-native.test.tsx",
+      "cd apps/web && E2E_PORT_OFFSET=21 pnpm e2e:raw --project=chromium tests/chat/auto-scroll-toggle.spec.ts",
+      "cd apps/web && E2E_PORT_OFFSET=20 pnpm e2e:raw --project=mobile-chrome tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-last-prompt-scroll.spec.ts",
+      "cd apps/web && pnpm run typecheck",
+      "cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings <scoped files>",
+      "cd apps/web && pnpm exec prettier --check <scoped files>"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-verification-notes.md",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-unit-task01.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-desktop-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-mobile-e2e.log",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-quality-checks.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-verification-notes.md": "07439a070004304b62c7aaf0cfc97a60dd89d3e42e8cc3a3ffb5d38b95af74ce",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-unit-task01.log": "03a9195bc1d360aea04f62d4c378402fc17d2199879653c1caa3b417b1b3c40b",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-desktop-e2e.log": "8c8b942de97f2a4ae9f25f8b276fc5d04cf51bf9478e51f025fcaa637b6e2b44",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-full-mobile-e2e.log": "45a8430486fe504b435019cbc370c12e4c82a4bf6714dc231d1053f8f1676d23",
+      "~/.cache/kdev-control/runs/chat-reading-stability/review3-quality-checks.log": "3afa12541092fe298afb42865154ee8e1136d2270753cd270c9d05c7a16b19e4",
       "~/.cache/kdev-control/runs/chat-reading-stability/desktop-send-lines.png": "fe69891fae61ade943626e5e434081511e16f6192ea8cda5a94e03fe601b3cec",
       "~/.cache/kdev-control/runs/chat-reading-stability/phone-send-lines.png": "ae58c6ea108b9f0f5b58f5c8fc32787f5b6ef91cea87b3bdbd710d1e247c0772"
     },
