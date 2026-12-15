@@ -188,6 +188,7 @@
   "featureToggleExperimental": "実験的",
   "featureTogglePendingRestart": "再起動待ち",
   "featureToggleRequiresRestart": "再起動が必要",
+  "featureToggleOrganizationRequiresAuth": "先に「認証とユーザー」を有効にしてください。",
   "featureTogglesLoadError": "機能トグルを読み込めませんでした。",
   "featureTogglesLoadFailed": "機能トグルの読み込みに失敗しました",
   "featureTogglesLoading": "機能トグルを読み込み中...",

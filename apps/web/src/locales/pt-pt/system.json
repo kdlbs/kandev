@@ -187,6 +187,7 @@
   "featureToggleExperimental": "Experimental",
   "featureTogglePendingRestart": "Reinício pendente",
   "featureToggleRequiresRestart": "Requer reinício",
+  "featureToggleOrganizationRequiresAuth": "Ative primeiro Autenticação e utilizadores.",
   "featureTogglesLoadError": "Não foi possível carregar os interruptores de funcionalidades.",
   "featureTogglesLoadFailed": "Não foi possível carregar os interruptores de funcionalidades",
   "featureTogglesLoading": "A carregar os interruptores de funcionalidades...",

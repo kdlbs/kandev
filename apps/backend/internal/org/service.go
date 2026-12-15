@@ -22,7 +22,10 @@ var (
 	ErrSlugMismatch       = errors.New("the typed slug does not match the organization")
 	ErrCannotDeleteLast   = errors.New("the last organization cannot be deleted")
 	ErrCannotDeleteActive = errors.New("stop the organization's running work before deleting it")
-	ErrNameRequired       = errors.New("organization name is required")
+	// ErrSelfActionForbidden refuses an operator suspending or deleting the
+	// organization their own account belongs to.
+	ErrSelfActionForbidden = errors.New("cannot suspend or delete your own organization")
+	ErrNameRequired        = errors.New("organization name is required")
 )
 
 // DataMigrator assigns pre-tenancy rows to the default organization. The task

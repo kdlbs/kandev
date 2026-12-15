@@ -8,7 +8,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/org"
 )
+
+const organizationRequiresAuthCode = "organization_requires_auth"
 
 type Handler struct {
 	svc *Service
@@ -57,6 +60,11 @@ func (h *Handler) patch(c *gin.Context) {
 		} else if errors.Is(err, ErrFlagUnavailable) {
 			status = http.StatusConflict
 			msg = "runtime flag is unavailable on this host"
+		} else if errors.Is(err, org.ErrTenancyRequiresAuth) {
+			status = http.StatusConflict
+			msg = err.Error()
+			c.JSON(status, gin.H{"error": msg, "error_code": organizationRequiresAuthCode})
+			return
 		}
 		c.JSON(status, gin.H{"error": msg})
 		return

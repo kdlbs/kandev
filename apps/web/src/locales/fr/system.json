@@ -193,6 +193,7 @@
   "featureToggleExperimental": "Expérimental",
   "featureTogglePendingRestart": "Redémarrage en attente",
   "featureToggleRequiresRestart": "Redémarrage requis",
+  "featureToggleOrganizationRequiresAuth": "Activez d'abord Authentification et utilisateurs.",
   "featureTogglesLoadError": "Impossible de charger les indicateurs de fonctionnalité.",
   "featureTogglesLoadFailed": "Échec du chargement des indicateurs de fonctionnalité",
   "featureTogglesLoading": "Chargement des indicateurs de fonctionnalité...",

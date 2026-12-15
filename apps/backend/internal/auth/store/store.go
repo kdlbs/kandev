@@ -415,8 +415,35 @@ func (s *Store) ListInvites(ctx context.Context) ([]*Invite, error) {
 	return invites, err
 }
 
+// ListInvitesByOrg returns only the invites minted inside one organization.
+func (s *Store) ListInvitesByOrg(ctx context.Context, orgID string) ([]*Invite, error) {
+	invites := []*Invite{}
+	err := s.ro.SelectContext(ctx, &invites, s.ro.Rebind(`
+		SELECT * FROM auth_invites WHERE org_id = ? ORDER BY created_at DESC
+	`), orgID)
+	return invites, err
+}
+
 // DeleteInvite removes an invite.
 func (s *Store) DeleteInvite(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_invites WHERE id = ?`), id)
 	return err
+}
+
+// DeleteInviteByOrg removes an invite only when it belongs to the organization.
+// A foreign or missing invite reports ErrNotFound without deleting anything.
+func (s *Store) DeleteInviteByOrg(ctx context.Context, id, orgID string) error {
+	result, err := s.db.ExecContext(ctx,
+		s.db.Rebind(`DELETE FROM auth_invites WHERE id = ? AND org_id = ?`), id, orgID)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

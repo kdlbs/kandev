@@ -9,6 +9,11 @@ import (
 	"github.com/kandev/kandev/internal/db/dialect"
 )
 
+// runtimeFlagWriteLockID is the Postgres advisory-lock key that serializes
+// override transactions across processes. SQLite's writer connection already
+// serializes transactions (txlock=immediate).
+const runtimeFlagWriteLockID int64 = 0x5254464C4147
+
 type SQLiteStore struct {
 	writer *sqlx.DB
 	reader *sqlx.DB
@@ -108,4 +113,82 @@ func (s *SQLiteStore) DeleteOverride(ctx context.Context, key string) error {
 		return fmt.Errorf("delete runtime flag override %q: %w", key, err)
 	}
 	return nil
+}
+
+// SetOverrideValidated validates the complete override set and writes the
+// proposed change in one transaction. Postgres takes an advisory lock so two
+// concurrent writers cannot each observe the old set and commit an invalid
+// pair; SQLite's writer connection already serializes transactions.
+func (s *SQLiteStore) SetOverrideValidated(
+	ctx context.Context, key string, value *bool, validate func(map[string]bool) error,
+) error {
+	tx, err := s.writer.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin runtime flag override transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if dialect.IsPostgres(s.writer.DriverName()) {
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`SELECT pg_advisory_xact_lock(?)`), runtimeFlagWriteLockID); err != nil {
+			return fmt.Errorf("lock runtime flag overrides: %w", err)
+		}
+	}
+
+	overrides, err := listOverridesTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if value == nil {
+		delete(overrides, key)
+	} else {
+		overrides[key] = *value
+	}
+	if validate != nil {
+		if err := validate(overrides); err != nil {
+			return err
+		}
+	}
+	if value == nil {
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM runtime_flag_overrides WHERE key = ?`), key); err != nil {
+			return fmt.Errorf("delete runtime flag override %q: %w", key, err)
+		}
+	} else {
+		now := time.Now().UTC()
+		intValue := 0
+		if *value {
+			intValue = 1
+		}
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO runtime_flag_overrides (key, value, created_at, updated_at)
+			VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
+			key, intValue, now, now); err != nil {
+			return fmt.Errorf("set runtime flag override %q: %w", key, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit runtime flag override: %w", err)
+	}
+	return nil
+}
+
+func listOverridesTx(ctx context.Context, tx *sqlx.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryxContext(ctx, `SELECT key, value FROM runtime_flag_overrides`)
+	if err != nil {
+		return nil, fmt.Errorf("list runtime flag overrides: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := map[string]bool{}
+	for rows.Next() {
+		var key string
+		var value int
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, fmt.Errorf("scan runtime flag override: %w", err)
+		}
+		out[key] = value != 0
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate runtime flag overrides: %w", err)
+	}
+	return out, nil
 }
