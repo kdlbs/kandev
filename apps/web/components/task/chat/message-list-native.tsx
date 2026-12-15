@@ -3,6 +3,7 @@
 /* eslint-disable max-lines -- native transcript composition owns scrolling. */
 
 import {
+  Component,
   useCallback,
   useEffect,
   useMemo,
@@ -22,12 +23,22 @@ import { useAppStore } from "@/components/state-provider";
 import { useSessionTurnChanges } from "@/hooks/domains/session/use-turn-changes";
 import { TurnChangedFilesCard } from "./turn-changed-files-card";
 import { isTurnChangeCardVisible } from "@/lib/turn-changes/projection";
-import type { RenderItem } from "@/hooks/use-processed-messages";
+import { hasPrepareProgressItem, type RenderItem } from "@/hooks/use-processed-messages";
 import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-messages";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { MessageListFooter } from "./message-list-footer";
-import { findMessageRow, useNativeScrollManagement } from "./message-list-native-scroll";
-import { scheduleAfterPanelRestore, useActivationPending } from "./transcript-auto-scroll";
+import {
+  captureVisibleReadingAnchor,
+  findMessageRow,
+  measureReadingAnchorCorrection,
+  useNativeScrollManagement,
+  type ReadingAnchorSnapshot,
+} from "./message-list-native-scroll";
+import {
+  isPrependUpdate,
+  scheduleAfterPanelRestore,
+  useActivationPending,
+} from "./transcript-auto-scroll";
 import { useTranscriptAutoScrollEnabled } from "./use-transcript-auto-scroll-enabled";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import {
@@ -304,6 +315,67 @@ function applyInitialDividerPosition(params: {
   activationPendingRef.current = false;
 }
 
+function useCanHoldReadingPosition(params: {
+  enabled: boolean;
+  isVisible: boolean;
+  initialPlacementPending: boolean;
+  sessionId: string | null;
+  isProgrammaticScrollLocked: () => boolean;
+  isReadingPaused: () => boolean;
+}) {
+  const {
+    enabled,
+    isVisible,
+    initialPlacementPending,
+    sessionId,
+    isProgrammaticScrollLocked,
+    isReadingPaused,
+  } = params;
+  return useCallback(() => {
+    if (!enabled || !isVisible || initialPlacementPending) return false;
+    if (isProgrammaticScrollLocked()) return false;
+    const dockviewState = useDockviewStore.getState();
+    if (
+      dockviewState.pendingChatScrollTop !== null ||
+      (sessionId !== null && dockviewState.scrollTarget?.sessionId === sessionId)
+    ) {
+      return false;
+    }
+    return isReadingPaused();
+  }, [
+    enabled,
+    initialPlacementPending,
+    isProgrammaticScrollLocked,
+    isReadingPaused,
+    isVisible,
+    sessionId,
+  ]);
+}
+
+function useAnchoredBarOffset(
+  scrollRef: React.RefObject<HTMLDivElement | null>,
+  anchoredBarHeight: number | undefined,
+): number {
+  const anchoredBarOffsetPx = anchoredBarScrollOffsetPx(anchoredBarHeight);
+  useEffect(() => {
+    scrollRef.current?.style.setProperty("--anchored-bar-h", `${anchoredBarOffsetPx}px`);
+  }, [anchoredBarOffsetPx, scrollRef]);
+  return anchoredBarOffsetPx;
+}
+
+function useTranscriptHandle(
+  ref: React.ForwardedRef<MessageListHandle>,
+  scrollToMessage: MessageListHandle["scrollToMessage"],
+  scrollToLatest: MessageListHandle["scrollToLatest"],
+  claimReaderPosition: () => void,
+) {
+  useImperativeHandle(ref, () => ({ scrollToMessage, scrollToLatest, claimReaderPosition }), [
+    claimReaderPosition,
+    scrollToMessage,
+    scrollToLatest,
+  ]);
+}
+
 function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
   const {
     scrollRef,
@@ -339,6 +411,9 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     sentinelRef,
     markNotNearBottom,
     isProgrammaticScrollLocked,
+    isReadingPaused,
+    noteInternalTranscriptScroll,
+    initialPlacementPending,
     retryLoadMore,
     showRecovery,
   } = useNativeScrollManagement({
@@ -357,10 +432,7 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     loadMore,
     isVisible,
   });
-  const anchoredBarOffsetPx = anchoredBarScrollOffsetPx(anchoredBarHeight);
-  useEffect(() => {
-    scrollRef.current?.style.setProperty("--anchored-bar-h", `${anchoredBarOffsetPx}px`);
-  }, [anchoredBarOffsetPx]);
+  const anchoredBarOffsetPx = useAnchoredBarOffset(scrollRef, anchoredBarHeight);
   useScrollToDividerOrBottom(scrollRef, items.length, dividerBeforeItemKey, anchoredBarOffsetPx, {
     onDividerScroll: markNotNearBottom,
     onUserScrollIntent: claimReaderPosition,
@@ -372,15 +444,7 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     isVisible,
     historyRefreshPending,
   });
-  useImperativeHandle(
-    ref,
-    () => ({
-      scrollToMessage: handleScrollToMessage,
-      scrollToLatest: handleScrollToLatest,
-      claimReaderPosition,
-    }),
-    [claimReaderPosition, handleScrollToMessage, handleScrollToLatest],
-  );
+  useTranscriptHandle(ref, handleScrollToMessage, handleScrollToLatest, claimReaderPosition);
   useTranscriptEdgeTracking(scrollRef, {
     lastPromptMessageId,
     onLastPromptEdgeChange,
@@ -392,7 +456,109 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     hasContent: items.length > 0,
     onLatestVisibilityChange,
   });
-  return { handleScrollToMessage, sentinelRef, retryLoadMore, showRecovery };
+  const canHoldReadingPosition = useCanHoldReadingPosition({
+    enabled,
+    isVisible,
+    initialPlacementPending,
+    sessionId,
+    isProgrammaticScrollLocked,
+    isReadingPaused,
+  });
+  return {
+    handleScrollToMessage,
+    sentinelRef,
+    retryLoadMore,
+    showRecovery,
+    canHoldReadingPosition,
+    noteInternalTranscriptScroll,
+    initialPlacementPending,
+  };
+}
+
+function firstTranscriptItemKey(items: readonly RenderItem[]): string | null {
+  return items.length > 0 ? getItemKey(items[0]) : null;
+}
+
+type TranscriptReadingAnchorBoundaryProps = {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  sessionId: string | null;
+  items: RenderItem[];
+  enabled: boolean;
+  isVisible: boolean;
+  initialPlacementPending: boolean;
+  isLoadingMore: boolean;
+  canHoldReadingPosition: () => boolean;
+  onBeforeCorrection: (scrollTop: number) => void;
+  children: React.ReactNode;
+};
+
+/** Captures a visible row before a structural preparation change and restores
+ * its screen offset in the same commit, before paint. Ordinary commits do no
+ * layout reads. */
+export class TranscriptReadingAnchorBoundary extends Component<TranscriptReadingAnchorBoundaryProps> {
+  getSnapshotBeforeUpdate(prevProps: Readonly<TranscriptReadingAnchorBoundaryProps>) {
+    const nextProps = this.props;
+    if (prevProps.sessionId !== nextProps.sessionId) return null;
+    if (hasPrepareProgressItem(prevProps.items) === hasPrepareProgressItem(nextProps.items)) {
+      return null;
+    }
+    if (
+      !nextProps.enabled ||
+      !nextProps.isVisible ||
+      nextProps.initialPlacementPending ||
+      prevProps.initialPlacementPending ||
+      nextProps.isLoadingMore ||
+      prevProps.isLoadingMore
+    ) {
+      return null;
+    }
+    if (
+      isPrependUpdate({
+        prevItemCount: prevProps.items.length,
+        nextItemCount: nextProps.items.length,
+        prevFirstKey: firstTranscriptItemKey(prevProps.items),
+        nextFirstKey: firstTranscriptItemKey(nextProps.items),
+      })
+    ) {
+      return null;
+    }
+    if (!nextProps.canHoldReadingPosition()) return null;
+    const root = nextProps.scrollRef.current;
+    if (!root || prevProps.scrollRef.current !== root) return null;
+    if (!root.isConnected || root.clientHeight <= 0) return null;
+    return captureVisibleReadingAnchor(root, prevProps.items, nextProps.items);
+  }
+
+  componentDidUpdate(
+    prevProps: Readonly<TranscriptReadingAnchorBoundaryProps>,
+    _prevState: Readonly<object>,
+    snapshot?: ReadingAnchorSnapshot | null,
+  ) {
+    if (!snapshot) return;
+    const nextProps = this.props;
+    if (prevProps.sessionId !== nextProps.sessionId) return;
+    const root = nextProps.scrollRef.current;
+    if (!root || prevProps.scrollRef.current !== root) return;
+    if (
+      !root.isConnected ||
+      root.clientHeight <= 0 ||
+      !nextProps.enabled ||
+      !nextProps.isVisible ||
+      nextProps.initialPlacementPending ||
+      nextProps.isLoadingMore ||
+      !nextProps.canHoldReadingPosition()
+    ) {
+      return;
+    }
+    const nextScrollTop = measureReadingAnchorCorrection(root, snapshot);
+    if (nextScrollTop === null) return;
+    nextProps.onBeforeCorrection(nextScrollTop);
+    root.scrollTop = nextScrollTop;
+  }
+
+  render() {
+    return this.props.children;
+  }
 }
 
 type MessageRowProps = {
@@ -1096,40 +1262,47 @@ export const NativeMessageList = memo(
     const lastTurnGroupId = useMemo(() => getLastTurnGroupId(visibleItems), [visibleItems]);
     const autoScrollEnabled = useTranscriptAutoScrollEnabled(sessionId);
     const motionEnabled = useChatMotion();
-    const { handleScrollToMessage, sentinelRef, retryLoadMore, showRecovery } =
-      useNativeMessageListScroll({
-        scrollRef,
-        ref,
-        items: visibleItems,
-        messages: visibleMessages,
-        isWorking,
-        sessionId,
-        enabled: autoScrollEnabled,
-        motionEnabled,
-        dividerBeforeItemKey,
-        anchoredBarHeight,
+    const {
+      handleScrollToMessage,
+      sentinelRef,
+      retryLoadMore,
+      showRecovery,
+      canHoldReadingPosition,
+      noteInternalTranscriptScroll,
+      initialPlacementPending,
+    } = useNativeMessageListScroll({
+      scrollRef,
+      ref,
+      items: visibleItems,
+      messages: visibleMessages,
+      isWorking,
+      sessionId,
+      enabled: autoScrollEnabled,
+      motionEnabled,
+      dividerBeforeItemKey,
+      anchoredBarHeight,
+      messagesLoading,
+      historyRefreshPending,
+      hasMore,
+      isLoadingMore,
+      loadMore,
+      lastPromptMessageId,
+      lastPromptMessage,
+      lastPromptUnloaded,
+      onLastPromptEdgeChange,
+      firstMessageId,
+      onFirstMessageHiddenChange,
+      onLatestVisibilityChange,
+      scrollLayoutKey: [
         messagesLoading,
-        historyRefreshPending,
-        hasMore,
+        isInitialLoading,
+        showLoadingState,
         isLoadingMore,
-        loadMore,
-        lastPromptMessageId,
-        lastPromptMessage,
-        lastPromptUnloaded,
-        onLastPromptEdgeChange,
-        firstMessageId,
-        onFirstMessageHiddenChange,
-        onLatestVisibilityChange,
-        scrollLayoutKey: [
-          messagesLoading,
-          isInitialLoading,
-          showLoadingState,
-          isLoadingMore,
-          hasMore,
-          isWorking,
-        ].join(":"),
-        isVisible,
-      });
+        hasMore,
+        isWorking,
+      ].join(":"),
+      isVisible,
+    });
 
     return (
       <SessionPanelContent
@@ -1152,45 +1325,57 @@ export const NativeMessageList = memo(
           messages={visibleMessages}
           live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}
         >
-          <NativeMessageListBody
-            items={visibleItems}
-            messages={visibleMessages}
-            footerActionMessages={visibleFooterActionMessages}
-            permissionsByToolCallId={permissionsByToolCallId}
-            childrenByParentToolCallId={childrenByParentToolCallId}
-            taskId={taskId}
+          <TranscriptReadingAnchorBoundary
+            scrollRef={scrollRef}
             sessionId={sessionId}
-            isWorking={isWorking}
-            messagesLoading={messagesLoading}
-            sessionState={sessionState}
-            worktreePath={worktreePath}
-            onOpenFile={onOpenFile}
-            onOpenHistoricalDiff={onOpenHistoricalDiff}
-            turnChangeSummaries={turnChanges.summaries.filter((summary) =>
-              isTurnChangeCardVisible(summary),
-            )}
-            messageHistoryHasMore={hasMore}
-            showTurnChangedFiles={showTurnChangedFiles}
-            hasMore={hasMore}
+            items={visibleItems}
+            enabled={autoScrollEnabled}
+            isVisible={isVisible}
+            initialPlacementPending={initialPlacementPending}
             isLoadingMore={isLoadingMore}
-            isInitialLoading={isInitialLoading}
-            showLoadingState={showLoadingState}
-            historyStatus={historyPresentation.historyStatus}
-            historyError={historyError}
-            onRetryHistory={onRetryHistory}
-            retryLoadMore={retryLoadMore}
-            showRecovery={showRecovery}
-            sentinelRef={sentinelRef}
-            lastTurnGroupId={lastTurnGroupId}
-            activeTurnId={effectiveActiveTurnId}
-            streamingMessageId={streamingMessageId}
-            onScrollToMessage={handleScrollToMessage}
-            autoScrollEnabled={autoScrollEnabled}
-            dividerBeforeItemKey={dividerBeforeItemKey}
-            launchErrorOwned={launchErrorOwned}
-            launchErrorStamp={launchErrorStamp}
-            launchErrorOccurredAt={launchErrorOccurredAt}
-          />
+            canHoldReadingPosition={canHoldReadingPosition}
+            onBeforeCorrection={noteInternalTranscriptScroll}
+          >
+            <NativeMessageListBody
+              items={visibleItems}
+              messages={visibleMessages}
+              footerActionMessages={visibleFooterActionMessages}
+              permissionsByToolCallId={permissionsByToolCallId}
+              childrenByParentToolCallId={childrenByParentToolCallId}
+              taskId={taskId}
+              sessionId={sessionId}
+              isWorking={isWorking}
+              messagesLoading={messagesLoading}
+              sessionState={sessionState}
+              worktreePath={worktreePath}
+              onOpenFile={onOpenFile}
+              onOpenHistoricalDiff={onOpenHistoricalDiff}
+              turnChangeSummaries={turnChanges.summaries.filter((summary) =>
+                isTurnChangeCardVisible(summary),
+              )}
+              messageHistoryHasMore={hasMore}
+              showTurnChangedFiles={showTurnChangedFiles}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              isInitialLoading={isInitialLoading}
+              showLoadingState={showLoadingState}
+              historyStatus={historyPresentation.historyStatus}
+              historyError={historyError}
+              onRetryHistory={onRetryHistory}
+              retryLoadMore={retryLoadMore}
+              showRecovery={showRecovery}
+              sentinelRef={sentinelRef}
+              lastTurnGroupId={lastTurnGroupId}
+              activeTurnId={effectiveActiveTurnId}
+              streamingMessageId={streamingMessageId}
+              onScrollToMessage={handleScrollToMessage}
+              autoScrollEnabled={autoScrollEnabled}
+              dividerBeforeItemKey={dividerBeforeItemKey}
+              launchErrorOwned={launchErrorOwned}
+              launchErrorStamp={launchErrorStamp}
+              launchErrorOccurredAt={launchErrorOccurredAt}
+            />
+          </TranscriptReadingAnchorBoundary>
         </ChatMotionProvider>
       </SessionPanelContent>
     );

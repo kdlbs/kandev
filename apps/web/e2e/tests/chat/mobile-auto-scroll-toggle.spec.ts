@@ -1,14 +1,33 @@
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { type Locator, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 import { routeMainWebSocketWithMessageListResponseHold } from "../../helpers/ws-response-hold";
 import { watchOlderMessageRequests } from "./message-pagination-helpers";
 import { mockTurnGate } from "../../helpers/mock-turn-gate";
+import {
+  HOLD_ROW_STEP_MARKER,
+  buildHeldTurnScript,
+  expandPreparationStatus,
+  multilineHeldPrompt,
+  promptRowGeometry,
+  seedNestedToolOutputTask,
+  seedPreparedHistoryTask,
+  stabilizeTranscriptLayout,
+  startRowFrameProbe,
+  stopRowFrameProbe,
+  touchDrag,
+  waitForAgentReply,
+  waitForChatMessageAdded,
+  waitForTranscriptEnd,
+} from "./reading-stability-helpers";
 
 const MOBILE_END_TOLERANCE_PX = 10;
 
@@ -403,9 +422,7 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
 
     const marker = "New content while enabled on mobile";
     await session.sendMessageViaButton(`e2e:message("${marker}")`);
-    await expect(activeChat.getByText(marker, { exact: false }).last()).toBeVisible({
-      timeout: 15_000,
-    });
+    await waitForAgentReply(activeChat, marker, 15_000);
     await expect
       .poll(async () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight), {
         timeout: 5_000,
@@ -473,9 +490,7 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       await expect(markerMessages).toHaveCount(1);
       await gate.release();
       await expect(markerMessages).toHaveCount(2, { timeout: 15_000 });
-      await expect(activeChat.getByText(marker, { exact: false }).last()).toBeVisible({
-        timeout: 15_000,
-      });
+      await waitForAgentReply(activeChat, marker, 15_000);
 
       await expect
         .poll(
@@ -492,6 +507,246 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     }
   });
 
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21
+  test("inner-input: nested mobile tool output consumes touch without pausing follow until its chaining edge", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const { chat, list, sessionId } = await seedNestedToolOutputTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Mobile nested tool output follow",
+    );
+    await chat.getByRole("button", { name: "Show command output" }).tap();
+    const output = chat.getByTestId("tool-execute-output").locator("pre");
+    await expect(output).toHaveCount(1);
+    await expect(output).toBeVisible();
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(40);
+    await waitForTranscriptEnd(list, 10);
+    await stabilizeTranscriptLayout(testPage, list);
+    await output.evaluate((element) => {
+      element.scrollTop = 180;
+    });
+    const box = await output.boundingBox();
+    expect(box).not.toBeNull();
+    const centerX = box!.x + box!.width / 2;
+    const innerBefore = await output.evaluate((element) => element.scrollTop);
+    await touchDrag(
+      testPage,
+      { x: centerX, y: box!.y + box!.height / 2 - 20 },
+      { x: centerX, y: box!.y + box!.height / 2 + 30 },
+    );
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollTop))
+      .toBeLessThan(innerBefore - 5);
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: "NESTED-TOOL-MOBILE-TAIL",
+    });
+    await expect(chat.getByText("NESTED-TOOL-MOBILE-TAIL", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await waitForTranscriptEnd(list);
+    await output.scrollIntoViewIfNeeded();
+    await output.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await stabilizeTranscriptLayout(testPage, list);
+    const boxAtTop = await output.boundingBox();
+    expect(boxAtTop).not.toBeNull();
+    const outerBefore = await list.evaluate((element) => element.scrollTop);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await touchDrag(
+        testPage,
+        { x: boxAtTop!.x + boxAtTop!.width / 2, y: boxAtTop!.y + boxAtTop!.height / 2 - 20 },
+        { x: boxAtTop!.x + boxAtTop!.width / 2, y: boxAtTop!.y + boxAtTop!.height / 2 + 80 },
+      );
+      await stabilizeTranscriptLayout(testPage, list);
+      if ((await list.evaluate((element) => element.scrollTop)) < outerBefore - 5) break;
+    }
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollTop))
+      .toBeLessThan(outerBefore - 5);
+    await expect(chat.getByTestId("jump-to-latest-button")).toBeVisible({ timeout: 10_000 });
+    const chainedTop = await list.evaluate((element) => element.scrollTop);
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: "NESTED-TOOL-EDGE-TAIL",
+    });
+    await expect(chat.getByText("NESTED-TOOL-EDGE-TAIL", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(chat.getByTestId("jump-to-latest-button")).toBeVisible({ timeout: 10_000 });
+    const afterEdge = await list.evaluate((element) => element.scrollTop);
+    expect(afterEdge).toBeLessThanOrEqual(chainedTop + 1);
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22
+  test("send-lines: mobile multiline prompts stay visible and followed until a delayed reply", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(180_000);
+    const ws = watchWs(testPage);
+    const session = await seedOverflowingTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Mobile send lines multiline prompt",
+    );
+    const chat = session.activeChat();
+    const list = chat.locator(".chat-message-list");
+    const sessionId = await chat.getAttribute("data-session-id");
+    if (!sessionId) throw new Error("active chat is missing data-session-id");
+    await waitForTranscriptEnd(list, 10);
+    for (const lineCount of [4, 9, 16]) {
+      const marker = `MOBILE-SEND-LINES-${lineCount}`;
+      const releaseFile = path.join(
+        backend.tmpDir,
+        `mobile-send-lines-${lineCount}-${randomUUID()}.release`,
+      );
+      const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", marker);
+      await session.sendMessageViaButton(multilineHeldPrompt(releaseFile, lineCount, marker));
+      await promptAdded;
+      const lastLine = `${marker.toLowerCase()}-last-line`;
+      await expect(chat.locator("[id^='msg-']").filter({ hasText: lastLine })).toBeVisible({
+        timeout: 15_000,
+      });
+      await stabilizeTranscriptLayout(testPage, list);
+      const geometry = await promptRowGeometry(list, marker, lastLine);
+      expect(geometry.lastLineTop).not.toBeNull();
+      expect(geometry.lastLineBottom).not.toBeNull();
+      expect(geometry.lastLineTop!).toBeGreaterThanOrEqual(geometry.listTop - 1);
+      expect(geometry.lastLineBottom!).toBeLessThanOrEqual(geometry.listBottom + 1);
+      if (geometry.rowHeight <= geometry.listHeight - 2) {
+        expect(geometry.rowTop).toBeGreaterThanOrEqual(geometry.listTop - 1);
+        expect(geometry.rowBottom).toBeLessThanOrEqual(geometry.listBottom + 1);
+      } else {
+        expect(geometry.rowTop).toBeLessThan(geometry.listTop);
+      }
+      const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", marker, true);
+      await writeFile(releaseFile, "release");
+      await replyAdded;
+      await waitForAgentReply(chat, marker, 15_000);
+      await session.waitForChatIdle({ timeout: 30_000 });
+      await waitForTranscriptEnd(list);
+    }
+
+    const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    const frozenTop = await list.evaluate((element) => element.scrollTop);
+    const disabledMarker = "MOBILE-SEND-LINES-DISABLED";
+    const releaseFile = path.join(
+      backend.tmpDir,
+      `mobile-send-lines-disabled-${randomUUID()}.release`,
+    );
+    const disabledPromptAdded = waitForChatMessageAdded(ws, sessionId, "user", disabledMarker);
+    await session.sendMessageViaButton(multilineHeldPrompt(releaseFile, 9, disabledMarker));
+    await disabledPromptAdded;
+    const disabledLastLine = `${disabledMarker.toLowerCase()}-last-line`;
+    await expect(chat.locator("[id^='msg-']").filter({ hasText: disabledLastLine })).toBeVisible({
+      timeout: 15_000,
+    });
+    await stabilizeTranscriptLayout(testPage, list);
+    expect(
+      Math.abs((await list.evaluate((element) => element.scrollTop)) - frozenTop),
+    ).toBeLessThanOrEqual(2);
+    const disabledReplyAdded = waitForChatMessageAdded(
+      ws,
+      sessionId,
+      "agent",
+      disabledMarker,
+      true,
+    );
+    await writeFile(releaseFile, "release");
+    await disabledReplyAdded;
+    await waitForAgentReply(chat, disabledMarker, 15_000);
+    await session.waitForChatIdle({ timeout: 30_000 });
+    expect(
+      Math.abs((await list.evaluate((element) => element.scrollTop)) - frozenTop),
+    ).toBeLessThanOrEqual(2);
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
+  test("hold-row: mobile keeps a visible history row stable when the preparation row disappears", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(180_000);
+    const ws = watchWs(testPage);
+    const { session, chat, list } = await seedPreparedHistoryTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Mobile hold reading row through completion",
+    );
+    const sessionId = await chat.getAttribute("data-session-id");
+    if (!sessionId) throw new Error("active chat is missing data-session-id");
+    await expandPreparationStatus(chat, list);
+    const releaseFile = path.join(backend.tmpDir, `mobile-hold-row-${randomUUID()}.release`);
+    const promptAdded = waitForChatMessageAdded(ws, sessionId, "user", "HOLD-ROW-START");
+    const startAdded = waitForChatMessageAdded(ws, sessionId, "agent", "HOLD-ROW-START", true);
+    await session.sendMessageViaButton(buildHeldTurnScript(releaseFile));
+    await promptAdded;
+    await startAdded;
+    await waitForAgentReply(chat, "HOLD-ROW-START", 15_000);
+    const targetRow = chat.locator("[id^='msg-']").filter({ hasText: HOLD_ROW_STEP_MARKER });
+    await expect(targetRow).toHaveCount(1);
+    await expect(targetRow).toBeVisible({ timeout: 15_000 });
+    const rowId = await targetRow.getAttribute("id");
+    if (!rowId) throw new Error("history row is missing its id");
+    await list.evaluate((element, targetId) => {
+      const row = element.querySelector<HTMLElement>(`[id="${CSS.escape(targetId)}"]`);
+      if (!row) throw new Error("history row is not rendered");
+      element.scrollTop +=
+        row.getBoundingClientRect().top - element.getBoundingClientRect().top - 100;
+    }, rowId);
+    const listBox = await list.boundingBox();
+    expect(listBox).not.toBeNull();
+    await touchDrag(
+      testPage,
+      { x: listBox!.x + listBox!.width - 20, y: listBox!.y + listBox!.height / 2 },
+      { x: listBox!.x + listBox!.width - 20, y: listBox!.y + listBox!.height / 2 + 50 },
+    );
+    await expect(chat.getByTestId("jump-to-latest-button")).toBeVisible({ timeout: 10_000 });
+    await stabilizeTranscriptLayout(testPage, list);
+    const beforeHeight = await list.evaluate((element) => element.scrollHeight);
+    await startRowFrameProbe(list, rowId);
+    const replyAdded = waitForChatMessageAdded(ws, sessionId, "agent", "HOLD-ROW-REPLY", true);
+    await writeFile(releaseFile, "release");
+    await replyAdded;
+    await waitForAgentReply(chat, "HOLD-ROW-REPLY", 30_000);
+    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollHeight))
+      .toBeGreaterThan(beforeHeight);
+    const probe = await stopRowFrameProbe(testPage);
+    expect(probe.sampleCount).toBeGreaterThan(5);
+    expect(probe.maxDisplacement).toBeLessThanOrEqual(1);
+    const [rowBox, afterListBox] = await Promise.all([targetRow.boundingBox(), list.boundingBox()]);
+    expect(rowBox).not.toBeNull();
+    expect(afterListBox).not.toBeNull();
+    expect(rowBox!.y).toBeGreaterThanOrEqual(afterListBox!.y - 1);
+    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(
+      afterListBox!.y + afterListBox!.height + 1,
+    );
+  });
+
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
   test("follows a live turn from the bottom, then pauses after a small upward touch", async ({
     testPage,
     apiClient,
