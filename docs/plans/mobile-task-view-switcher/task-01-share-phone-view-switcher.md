@@ -91,4 +91,7 @@ Public Canvas routes, release permissions, and backend changes are outside scope
 - Review follow-up verified that a direct Canvas link shows an unread agent
   plan until the user opens Plan. It also verified that Port Forwarding opens
   from Canvas and stays closed after the user dismisses it and reloads the task.
+- CI follow-up exercised Views in the fine-pointer phone layout, checked the
+  actual header hit targets at 320px, and verified that tapping a file or merge
+  request menu opens it before selecting a row.
 - Heavy verification ran in systemd services with an 8 GB memory limit.

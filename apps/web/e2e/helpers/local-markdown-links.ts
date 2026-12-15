@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -240,7 +241,7 @@ export async function verifyLocalMarkdownLinks(page: Page, api: ApiClient, seed:
 
     await page.reload();
     if (isMobile) {
-      await page.getByRole("button", { name: "Chat", exact: true }).tap();
+      await switchMobileTaskView(page, "Chat");
     } else {
       await session.showSessionContext();
     }

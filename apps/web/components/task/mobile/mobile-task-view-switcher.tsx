@@ -134,7 +134,7 @@ function ViewsTrigger({
         ref={sheet.trigger}
         type="button"
         variant="ghost"
-        className="h-11 min-w-11 shrink-0 cursor-pointer gap-1 px-2"
+        className="h-11 min-w-11 shrink-0 cursor-pointer gap-1 px-2 max-[359px]:gap-0.5 max-[359px]:px-1"
         aria-haspopup="dialog"
         aria-expanded={sheet.open}
         aria-describedby={triggerDescription ? descriptionId : undefined}
@@ -143,7 +143,7 @@ function ViewsTrigger({
         onClick={() => sheet.setOpen(true)}
       >
         {t("task:views")}
-        <IconChevronDown className="size-3.5" aria-hidden="true" />
+        <IconChevronDown className="size-3.5 max-[359px]:hidden" aria-hidden="true" />
         {planUpdate && <PlanUpdateDot />}
         {connection && (
           <span className={cn("size-2 rounded-full", connection.dotClass)} aria-hidden="true" />

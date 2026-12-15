@@ -16,8 +16,10 @@ host runtime state, and first presentation.
 Reuse the existing header row in `SessionMobileLayout` and `CanvasHostFrame`.
 Put **Views ▾** before the existing trailing actions and let the title
 truncate. Keep the task picker and app navigation distinct. The data scope
-label also truncates on narrow Canvas headers. The Kandev header sits
-outside the frame and can show Views while the runtime loads or fails. Bind it to authorized task metadata from the host. A workspace
+label also truncates on narrow Canvas headers. On the narrowest screens, keep
+the Views label and reduce decorative spacing in the task header. The Kandev
+header sits outside the frame and can show Views while the runtime loads or
+fails. Bind it to authorized task metadata from the host. A workspace
 Canvas or a host that cannot resolve an authorized task keeps app navigation.
 
 Extend the shipped Panels `MobilePickerSheet` pattern to take the same
