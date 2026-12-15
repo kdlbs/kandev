@@ -33,13 +33,17 @@ type Props = {
 
 let bootstrapRuntimeFlagsRequest: ReturnType<typeof fetchRuntimeFlags> | null = null;
 
+const AUTH_FLAG_KEY = "features.auth";
+const ORGANIZATIONS_FLAG_KEY = "features.multiTenancy";
+
 export function FeatureTogglesSettings({
   initialFlags,
   restartCapability,
   browserDemoAvailable = isBrowserDemoDevRouteAvailable() && isDebugUI(),
 }: Props) {
-  const { flags, savedFlags, isLoadingFlags, isDirty, reload, setOverride } =
+  const { flags, savedFlags, isLoadingFlags, isDirty, dependencyInvalid, reload, setOverride } =
     useRuntimeFlagsDraft(initialFlags);
+  const { t } = useTranslation();
   const pendingRestart = useMemo(
     () => flags.some((flag) => flag.requires_restart_to_apply),
     [flags],
@@ -50,6 +54,9 @@ export function FeatureTogglesSettings({
   );
   const onRestartComplete = useCallback(() => void reload(), [reload]);
   const restart = useKandevRestart({ onComplete: onRestartComplete });
+  const dependencyNotice = dependencyInvalid
+    ? t("system:featureToggleOrganizationRequiresAuth")
+    : undefined;
 
   return (
     <div className="space-y-4" data-testid="feature-toggles-settings">
@@ -68,6 +75,7 @@ export function FeatureTogglesSettings({
           saving={restart.isRestarting}
           onChange={(next) => setOverride(flag, next)}
           onReset={() => setOverride(flag, null)}
+          notice={flag.key === ORGANIZATIONS_FLAG_KEY ? dependencyNotice : undefined}
           action={
             browserDemoAvailable && flag.key === "debug.devMode" ? <BrowserDemoAction /> : null
           }
@@ -145,10 +153,15 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
     savedFlags.map(({ key, override_value }) => [key, override_value]),
   );
   const isDirty = revision !== savedRevision;
+  const dependencyInvalid = organizationDependencyMissing(flags);
   useSettingsSaveContributor({
     id: "system-feature-toggles",
     revision,
     isDirty,
+    canSave: !dependencyInvalid,
+    invalidReason: dependencyInvalid
+      ? t("system:featureToggleOrganizationRequiresAuth")
+      : undefined,
     save: async () => {
       const submitted = flags;
       const changed = submitted.filter((flag) => {
@@ -156,18 +169,74 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
         return saved?.override_value !== flag.override_value;
       });
       let persisted = savedFlags;
-      for (const flag of changed) {
-        const response = await updateRuntimeFlag(flag.key, flag.override_value);
-        persisted = response.flags;
+      try {
+        for (const flag of orderChangedFlags(changed, submitted)) {
+          const response = await updateRuntimeFlag(flag.key, flag.override_value);
+          persisted = response.flags;
+        }
+        setSavedFlags(persisted);
+        setFlags((current) => (current === submitted ? persisted : current));
+        toast({ title: t("system:featureTogglesSaved"), variant: "success" });
+      } catch (error) {
+        // Publish any earlier successful writes without discarding edits the
+        // operator made while this save was in flight.
+        const recovered = await recoverSavedFlagsAfterFailure(submitted, setFlags, setSavedFlags);
+        if (!recovered) setSavedFlags(persisted);
+        toast({
+          title: t("system:featureTogglesSaveFailed"),
+          description: errorMessage(error),
+          variant: "error",
+        });
+        throw error;
       }
-      setSavedFlags(persisted);
-      setFlags((current) => (current === submitted ? persisted : current));
-      toast({ title: t("system:featureTogglesSaved"), variant: "success" });
     },
     discard: () => setFlags(savedFlags),
   });
 
-  return { flags, savedFlags, isLoadingFlags, isDirty, reload, setOverride };
+  return { flags, savedFlags, isLoadingFlags, isDirty, dependencyInvalid, reload, setOverride };
+}
+
+async function recoverSavedFlagsAfterFailure(
+  submitted: RuntimeFlagState[],
+  setFlags: (update: (current: RuntimeFlagState[]) => RuntimeFlagState[]) => void,
+  setSavedFlags: (flags: RuntimeFlagState[]) => void,
+): Promise<boolean> {
+  try {
+    const res = await fetchRuntimeFlags();
+    setSavedFlags(res.flags);
+    // Keep edits made while the save was in flight. Only replace the draft
+    // when it still matches the submitted snapshot.
+    setFlags((current) => (current === submitted ? res.flags : current));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function organizationDependencyMissing(flags: RuntimeFlagState[]): boolean {
+  const auth = flags.find((flag) => flag.key === AUTH_FLAG_KEY);
+  const organizations = flags.find((flag) => flag.key === ORGANIZATIONS_FLAG_KEY);
+  return organizations?.effective_value === true && auth?.effective_value !== true;
+}
+
+/** Authentication is enabled before organizations and disabled after them. */
+export function orderChangedFlags(
+  changed: RuntimeFlagState[],
+  flags: RuntimeFlagState[],
+): RuntimeFlagState[] {
+  const auth = changed.find((flag) => flag.key === AUTH_FLAG_KEY);
+  const organizations = changed.find((flag) => flag.key === ORGANIZATIONS_FLAG_KEY);
+  if (!auth || !organizations) return changed;
+  const enabling = flags.find((flag) => flag.key === AUTH_FLAG_KEY)?.effective_value === true;
+  const priority = (flag: RuntimeFlagState) => {
+    if (flag.key === AUTH_FLAG_KEY) return enabling ? 0 : 1;
+    if (flag.key === ORGANIZATIONS_FLAG_KEY) return enabling ? 1 : 0;
+    return 2;
+  };
+  return changed
+    .map((flag, index) => ({ flag, index }))
+    .sort((left, right) => priority(left.flag) - priority(right.flag) || left.index - right.index)
+    .map(({ flag }) => flag);
 }
 
 function BrowserDemoAction() {

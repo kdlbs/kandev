@@ -171,7 +171,7 @@ func (h *Handlers) createInvite(c *gin.Context) {
 func (h *Handlers) listInvites(c *gin.Context) {
 	invites, err := h.svc.ListInvites(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list invites"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"invites": invites})
@@ -179,7 +179,7 @@ func (h *Handlers) listInvites(c *gin.Context) {
 
 func (h *Handlers) deleteInvite(c *gin.Context) {
 	if err := h.svc.DeleteInvite(c.Request.Context(), c.Param("id")); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete invite"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -242,7 +242,7 @@ func (h *Handlers) createUser(c *gin.Context) {
 func (h *Handlers) listUsers(c *gin.Context) {
 	users, err := h.svc.ListUsers(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list users"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"users": users})

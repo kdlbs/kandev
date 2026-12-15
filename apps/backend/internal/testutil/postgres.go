@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -59,4 +60,32 @@ func PostgresDSNWithSearchPath(t testing.TB, dsn, schema string) string {
 		t.Fatal("scope PostgreSQL test connection")
 	}
 	return scopedDSN
+}
+
+// OpenRepeatableReadPostgres uses a strict session default on every connection
+// so tests can verify that reads after an advisory lock see committed writes.
+func OpenRepeatableReadPostgres(t testing.TB) *sqlx.DB {
+	t.Helper()
+	dsn := PostgresDSNFromEnv(t)
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		parsed, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal("invalid PostgreSQL connection URL")
+		}
+		query := parsed.Query()
+		query.Set("default_transaction_isolation", "repeatable read")
+		parsed.RawQuery = query.Encode()
+		dsn = parsed.String()
+	} else {
+		dsn += " default_transaction_isolation='repeatable read'"
+	}
+	db := OpenIsolatedPostgres(t, dsn)
+	var isolation string
+	if err := db.QueryRow("SHOW default_transaction_isolation").Scan(&isolation); err != nil {
+		t.Fatalf("read default transaction isolation: %v", err)
+	}
+	if isolation != "repeatable read" {
+		t.Fatalf("default transaction isolation = %q, want repeatable read", isolation)
+	}
+	return db
 }
