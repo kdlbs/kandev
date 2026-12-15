@@ -447,48 +447,68 @@ func TestAgentErrorSessionVerdict_RestartLateFailureEventSettlesMarkedPendingRun
 }
 
 func TestAgentErrorSessionVerdict_DeferredMarkerWriteFailureRetries(t *testing.T) {
-	f := newVerdictFixture(t, "RUNNING")
-	disp := &fakeDispatcher{}
-	f.svc.SetWorkflowEngineDispatcher(disp)
-	f.svc.SetAgentErrorVerdictTimeout(20 * time.Millisecond)
-	f.svc.ExecSQL(t, `CREATE TRIGGER fail_deferred_marker
-		BEFORE INSERT ON run_events
-		WHEN NEW.event_type = 'agent_error.deferred'
-		BEGIN SELECT RAISE(FAIL, 'injected marker failure'); END`)
+	for _, tc := range []struct {
+		name      string
+		readError bool
+	}{
+		{name: "ordinary pending deferral"},
+		{name: "session read error deferral", readError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newVerdictFixture(t, "RUNNING")
+			disp := &fakeDispatcher{}
+			f.svc.SetWorkflowEngineDispatcher(disp)
+			f.svc.SetAgentErrorVerdictTimeout(20 * time.Millisecond)
+			f.svc.ExecSQL(t, `CREATE TRIGGER fail_deferred_marker
+				BEFORE INSERT ON run_events
+				WHEN NEW.event_type = 'agent_error.deferred'
+				BEGIN SELECT RAISE(FAIL, 'injected marker failure'); END`)
+			if tc.readError {
+				f.svc.ExecSQL(t, `ALTER TABLE task_sessions RENAME TO task_sessions_unreadable`)
+			}
 
-	f.failExecution(t)
-	f.svc.ExecSQL(t, `UPDATE task_sessions SET state = 'FAILED', error_message = 'quota' WHERE id = ?`, verdictSessionID)
-	time.Sleep(100 * time.Millisecond)
-	if got := f.runStatus(t); got != service.RunStatusClaimed {
-		t.Fatalf("run status while marker write keeps failing = %q, want claimed", got)
-	}
-	events, err := f.svc.ListRunEventsForTest(context.Background(), verdictRunID)
-	if err != nil {
-		t.Fatalf("list run events: %v", err)
-	}
-	for _, event := range events {
-		if string(event.EventType) == "agent_error.deferred" {
-			t.Fatalf("deferred marker persisted despite injected failure: %+v", events)
-		}
-	}
+			f.failExecution(t)
+			if tc.readError {
+				f.svc.ExecSQL(t, `UPDATE task_sessions_unreadable SET state = 'FAILED', error_message = 'quota' WHERE id = ?`, verdictSessionID)
+			} else {
+				f.svc.ExecSQL(t, `UPDATE task_sessions SET state = 'FAILED', error_message = 'quota' WHERE id = ?`, verdictSessionID)
+			}
+			time.Sleep(100 * time.Millisecond)
+			if got := f.runStatus(t); got != service.RunStatusClaimed {
+				t.Fatalf("run status while marker write keeps failing = %q, want claimed", got)
+			}
+			events, err := f.svc.ListRunEventsForTest(context.Background(), verdictRunID)
+			if err != nil {
+				t.Fatalf("list run events: %v", err)
+			}
+			for _, event := range events {
+				if string(event.EventType) == "agent_error.deferred" {
+					t.Fatalf("deferred marker persisted despite injected failure: %+v", events)
+				}
+			}
 
-	f.svc.ExecSQL(t, `DROP TRIGGER fail_deferred_marker`)
-	f.waitRunStatus(t, service.RunStatusFailed, time.Second)
-	events, err = f.svc.ListRunEventsForTest(context.Background(), verdictRunID)
-	if err != nil {
-		t.Fatalf("list run events after retry: %v", err)
-	}
-	deferredCount := 0
-	for _, event := range events {
-		if string(event.EventType) == "agent_error.deferred" {
-			deferredCount++
-		}
-	}
-	if deferredCount != 1 {
-		t.Fatalf("deferred marker count after retry = %d, want 1: %+v", deferredCount, events)
-	}
-	if calls := disp.Calls(); len(calls) != 1 {
-		t.Fatalf("replacement dispatches = %d, want 1: %#v", len(calls), calls)
+			f.svc.ExecSQL(t, `DROP TRIGGER fail_deferred_marker`)
+			if tc.readError {
+				f.svc.ExecSQL(t, `ALTER TABLE task_sessions_unreadable RENAME TO task_sessions`)
+			}
+			f.waitRunStatus(t, service.RunStatusFailed, time.Second)
+			events, err = f.svc.ListRunEventsForTest(context.Background(), verdictRunID)
+			if err != nil {
+				t.Fatalf("list run events after retry: %v", err)
+			}
+			deferredCount := 0
+			for _, event := range events {
+				if string(event.EventType) == "agent_error.deferred" {
+					deferredCount++
+				}
+			}
+			if deferredCount != 1 {
+				t.Fatalf("deferred marker count after retry = %d, want 1: %+v", deferredCount, events)
+			}
+			if calls := disp.Calls(); len(calls) != 1 {
+				t.Fatalf("replacement dispatches = %d, want 1: %#v", len(calls), calls)
+			}
+		})
 	}
 }
 

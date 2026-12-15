@@ -57,6 +57,8 @@ type Config struct {
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
 	LLMProxy               LLMProxyConfig               `mapstructure:"llmProxy"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
+
+	legacyDynamicProfileTiers *bool
 }
 
 // NotificationsConfig contains process-wide notification delivery settings.
@@ -211,6 +213,16 @@ func expandTilde(p string) string {
 		return p
 	}
 	return filepath.Join(home, p[2:])
+}
+
+// LegacyDynamicProfileTiers returns the retired dynamic-profile-tiers value
+// captured from the selected YAML configuration file, if present. It exists
+// only as one-time migration input for saved tier activation state.
+func (c *Config) LegacyDynamicProfileTiers() (bool, bool) {
+	if c == nil || c.legacyDynamicProfileTiers == nil {
+		return false, false
+	}
+	return *c.legacyDynamicProfileTiers, true
 }
 
 // ResolvedHomeDir returns the Kandev root directory — the parent of data,
@@ -963,6 +975,7 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
+	cfg.legacyDynamicProfileTiers = legacyDynamicProfileTiersFromYAML(yamlConfig)
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
 	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
 		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"

@@ -84,7 +84,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	if repos == nil || repos.RequiredStores == nil {
 		return nil, nil, errors.New("required-store tracker is unavailable")
 	}
-	if err := migrateDynamicProfileTierActivations(ctx, repos, log); err != nil {
+	if err := migrateDynamicProfileTierActivations(ctx, cfg, repos, log); err != nil {
 		return nil, nil, fmt.Errorf("migrate dynamic profile tier activations: %w", err)
 	}
 	storeTracker := repos.RequiredStores

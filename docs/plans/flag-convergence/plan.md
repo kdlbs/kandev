@@ -144,7 +144,7 @@ test, locale and documentation changes. No candidate graduation was made.
   the task-01/02/03 focused commands and full `internal/office/service` and
   `internal/backendapp` suites passed, as did the full changed-package Go suites
   (runtimeflags, profiles, config, settings controller/store, dynamic and
-  runtime). The Vitest command passed 272 tests across 37 files after adding
+  runtime). The Vitest command passed 277 tests across 38 files after adding
   retired-key contract, default-autonomy reset, mixed-prefix restart and
   in-flight selector-edit tests. Typecheck, lint, i18n
   checks, specification lint/validation and `git diff --check` passed.

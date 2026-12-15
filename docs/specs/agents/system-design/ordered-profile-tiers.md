@@ -16,7 +16,8 @@ are retained. Disabled routing prevents tier editing, runtime selection and
 usage refresh. A profile's persisted `dynamic_agent_profiles.tiers_activation`
 decision is `active`, `dormant`, `unknown` or `legacy`. Upgrade startup reads the
 last effective retired tiers setting (explicit environment over the retained
-override row over the shipped profile default) and classifies only undecided
+override row over the selected YAML configuration file over the shipped profile
+default) and classifies only undecided
 rows: tier metadata with a prior on setting becomes active, prior off becomes
 dormant, and unknown prior state becomes `unknown`; profiles without tier
 metadata become legacy. The decision is stored on the existing profile and is

@@ -208,9 +208,12 @@ claim transition makes the replacement dispatch at-most-once.
   marker once another taker consumed the entry, so a superseded transition
   cannot be overtaken by a late deferred marker. Startup reconciliation only
   acts while the entry still owns its marker state.
-- Across restart, startup reconciliation settles a persisted terminal failure
-  only for a genuinely pending marked run, a successor keeps the claim, and a
-  claim or session read error stays pending for retry. A pending-marker read
+- Across restart, startup reconciliation runs after the workflow engine
+  dispatcher is wired and before scheduling workers start, so a restored
+  permanent failure can dispatch its configured `on_agent_error` trigger. It
+  settles a persisted terminal failure only for a genuinely pending marked run,
+  a successor keeps the claim, and a claim or session read error stays pending
+  for retry. A pending-marker read
   error returns from reconciliation so startup fails and retries on the next
   launch instead of abandoning the run. A terminal failure transition error
   returns from reconciliation so startup retries, and an in-process failure
