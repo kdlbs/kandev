@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -44,11 +45,111 @@ class PlanTest(unittest.TestCase):
         self.assertIn(old, file.read_text())
         file.write_text(file.read_text().replace(old, new))
 
-    def query(self, ok=True):
-        result = subprocess.run([sys.executable, ROOT / "scripts/plan.py", "next", PACKAGE, "--json"],
+    def query(self, ok=True, *extra):
+        result = subprocess.run([sys.executable, ROOT / "scripts/plan.py", "next", PACKAGE, "--json", *extra],
                                 cwd=self.root, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
         return json.loads(result.stdout)
+
+    def proof(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_legacy_prose_scenarios(self):
+        self.edit(self.first, "## Results", "## Scenarios\nManual check.\n## Results")
+        self.assertIsNone(self.query()["orders"][0]["digest"])
+
+    def test_scenario_evidence(self):
+        self.edit(self.first, "status: pending", "status: pending\nspecification_version: 1")
+        scenario = dict(id="reload", ac=["AC-TEST-001.1"], owner="qa", setup="seed",
+                        action="reload", expected="one card", check="browser", surfaces=["phone"])
+        self.edit(self.first, "## Results", "## Scenarios\n```json\n" +
+                  json.dumps(dict(version=1, inputs=["ui", str(PACKAGE / "plan.md"), str(self.first.relative_to(self.root))], scenarios=[scenario])) + "\n```\n## Results")
+        source = self.root / "ui"
+        source.write_text("before")
+        order = self.query()["orders"][0]
+        self.assertFalse(order["can_finish"])
+        self.edit(self.first, "status: pending", "status: done")
+        self.edit(self.path / "plan.md", "[ ] [01", "[x] [01")
+        self.query(False)
+        result = dict(id="reload", attempt=1, observed="one card", evidence=["run/1"],
+                      verdict="pass", revision="1234567", digest=order["digest"])
+        self.edit(self.first, "Observed.", "```json\n" + json.dumps([result]) + "\n```")
+        self.query(False)
+        result["sha256"] = {name: self.proof(name) for name in ["run/1", "phone.png"]}
+        result["review"] = {"phone": dict(capture="phone.png", simplicity="single step",
+                                          visual="clear spacing", simplicity_verdict="pass", visual_verdict="pass")}
+        self.edit(self.first, self.first.read_text().split("```json\n")[-1].split("\n")[0], json.dumps([result]))
+        self.assertEqual(self.query()["eligible"], ["02-work-orders"])
+        (self.root / "phone.png").unlink()
+        self.assertIn("missing proof", str(self.query(False)))
+        self.proof("phone.png")
+        (self.root / "run/1").write_text("changed")
+        self.assertIn("changed proof", str(self.query(False)))
+        self.proof("run/1")
+        source.write_text("after")
+        self.assertIn("stale", str(self.query(False)))
+
+    def test_transitive_gates(self):
+        other = self.path.parent / "other"
+        shutil.copytree(self.path, other)
+        self.edit(self.second, '"01-visual-review"', '"../other/task-01-visual-review.md"')
+        self.edit(other / self.first.name, "status: pending", "status: done")
+        self.assertIn("checklist", str(self.query(False)))
+
+    def test_continuation(self):
+        self.edit(self.second, "status: pending", "status: in_progress")
+        self.edit(self.second, "## Results", "## Resume\nNext: reload\n## Results")
+        self.assertEqual(self.query()["eligible"], ["01-visual-review"])
+        self.edit(self.first, "status: pending", "status: paused\npause_reason: review")
+        self.assertEqual(self.query()["eligible"], [])
+        self.assertEqual(self.query()["action"], "blocked")
+        self.edit(self.first, "status: paused", "status: done")
+        self.edit(self.path / "plan.md", "[ ] [01", "[x] [01")
+        self.assertEqual(self.query()["next"], "02-work-orders")
+        limited = self.query(True, "--only", "01-visual-review")
+        self.assertEqual(limited["action"], "complete")
+        self.assertIsNone(limited["next"])
+        self.assertEqual(self.query(False, "--only", "unknown")["action"], "invalid")
+        self.edit(self.second, "status: in_progress", "status: done")
+        self.edit(self.path / "plan.md", "[ ] [02", "[x] [02")
+        self.assertEqual(self.query()["action"], "complete")
+
+    def test_versioned_checkpoint_and_retries(self):
+        self.edit(self.first, "status: pending", "status: paused\nspecification_version: 1\npause_reason: review")
+        self.assertIn("Scenarios", str(self.query(False)))
+        scenario = dict(id="read", owner="01-visual-review", setup="seed", action="load",
+                        expected="one", check="probe", ac=["AC-TEST-001.1"], surfaces=[])
+        contract = dict(version=1, inputs=["new-file"], scenarios=[scenario])
+        self.edit(self.first, "## Results", "## Scenarios\n```json\n" + json.dumps(contract) + "\n```\n## Results")
+        self.assertIn("Resume", str(self.query(False)))
+        checkpoint = dict(progress="seed", files="new-file", evidence="failed probe", remaining="load", next="repair")
+        self.edit(self.first, "## Results", "## Resume\n```json\n" + json.dumps(checkpoint) + "\n```\n## Results")
+        self.assertIn("missing input", str(self.query()))
+        (self.root / "new-file").write_text("fixed")
+        self.edit(self.first, "status: paused", "status: in_progress")
+        order = self.query()["orders"][0]
+        self.assertEqual(order["state"], "resumable")
+        failure = dict(id="read", attempt=1, observed="missing", evidence=["run/1"],
+                       verdict="fail", revision="1234567", digest=order["digest"])
+        result = dict(failure, attempt=2, observed="one", verdict="pass", evidence=["run/2"],
+                      sha256={"run/2": self.proof("run/2")})
+        self.edit(self.first, "Observed.", "```json\n" + json.dumps([failure, result]) + "\n```")
+        self.assertIn("resolution", str(self.query(False)))
+        self.edit(self.first, '"attempt": 2', '"attempt": 2, "resolution": "fixed seed"')
+        self.assertTrue(self.query()["orders"][0]["can_finish"])
+        self.edit(self.first, '"attempt": 2', '"attempt": 1')
+        self.assertIn("duplicate", str(self.query(False)))
+
+    def test_symlink_and_query_purity(self):
+        outside = self.root / "outside.md"
+        self.first.rename(outside)
+        self.first.symlink_to(outside)
+        original = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        self.assertTrue(self.query(False)["errors"])
+        self.assertEqual(original, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
 
     def test_resolution(self):
         self.assertEqual(self.query()["orders"][1]["state"], "blocked")

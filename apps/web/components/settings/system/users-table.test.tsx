@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthUser } from "@/lib/state/slices/auth/types";
+import { ApiError } from "@/lib/api/client";
 
 const mocks = vi.hoisted(() => ({
   listUsers: vi.fn(),
@@ -212,5 +213,22 @@ describe("UsersTable mutation lifecycle", () => {
       expect.objectContaining({ variant: "error", title: "Could not update user" }),
     );
     expect(mocks.listUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes the scoped list when the target is no longer available", async () => {
+    mocks.updateUser.mockRejectedValue(
+      new ApiError("user not found", 404, { error: "user not found" }),
+    );
+    await renderUsersTable();
+
+    const row = targetRow();
+    fireEvent.click(within(row).getByTestId(STATUS_TOGGLE_TEST_ID));
+    const confirmation = await screen.findByTestId(POPOVER_TEST_ID);
+    fireEvent.click(within(confirmation).getByTestId(CONFIRM_TEST_ID));
+
+    await waitFor(() => expect(mocks.listUsers).toHaveBeenCalledTimes(2));
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "error", title: "Could not update user" }),
+    );
   });
 });

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/authcircuit"
 	"github.com/kandev/kandev/internal/reposync"
+	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 // Defaults for optional config fields.
@@ -57,9 +58,13 @@ type Config struct {
 	LastOk          bool       `json:"last_ok"`
 	LastError       string     `json:"last_error,omitempty"`
 	LastWarnings    []string   `json:"last_warnings,omitempty"`
-	LastHash        string     `json:"-"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// LastBlockedWorkflows pairs removal warnings with their workflow
+	// identity and, after hydration, the current blocking tasks. It is
+	// persisted as references only and resolved on read.
+	LastBlockedWorkflows []workflowmodels.SyncBlockerGroup `json:"last_blocked_workflows,omitempty"`
+	LastHash             string                            `json:"-"`
+	CreatedAt            time.Time                         `json:"created_at"`
+	UpdatedAt            time.Time                         `json:"updated_at"`
 
 	// FailureClass, ConsecutiveFailures, and NextRetryAt persist the
 	// generation-aware circuit-breaker state for this config (see

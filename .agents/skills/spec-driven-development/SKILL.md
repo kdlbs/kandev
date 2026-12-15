@@ -132,6 +132,8 @@ The user controls model selection. Do not infer a model change from prose.
 
 ## Phase 5: Execute work orders
 
+Follow [authorized continuation](../planner-orchestration/SKILL.md#continue-an-authorized-package) after each order, including after interruptions. Keep review and publishing boundaries intact.
+
 For each work order, in dependency order:
 
 Follow [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence).

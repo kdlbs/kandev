@@ -4129,11 +4129,55 @@ func (r *Repository) ListTasks(ctx context.Context, workflowID string) ([]*model
 // CountTasksByWorkflow returns the number of non-archived, non-ephemeral tasks in a workflow
 func (r *Repository) CountTasksByWorkflow(ctx context.Context, workflowID string) (int, error) {
 	var count int
-	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`SELECT COUNT(*) FROM tasks WHERE workflow_id = ? AND archived_at IS NULL AND is_ephemeral = 0`+andNotAutomationOrigin), workflowID).Scan(&count)
+	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`SELECT COUNT(*) FROM tasks t WHERE t.workflow_id = ? AND t.archived_at IS NULL AND t.is_ephemeral = 0`+andNotAutomationOriginT), workflowID).Scan(&count)
 	if err != nil {
 		return 0, err
 	}
 	return count, nil
+}
+
+// ListWorkflowBlockerTasks returns the live blockers for the given workflows in
+// one ordered, workspace-scoped read. It uses exactly the same predicate as
+// CountTasksByWorkflow so an empty list and a zero count always agree.
+func (r *Repository) ListWorkflowBlockerTasks(
+	ctx context.Context,
+	workspaceID string,
+	workflowIDs []string,
+) ([]models.WorkflowSyncBlockerTask, error) {
+	tasks := make([]models.WorkflowSyncBlockerTask, 0)
+	if len(workflowIDs) == 0 {
+		return tasks, nil
+	}
+	placeholders := make([]string, len(workflowIDs))
+	args := make([]interface{}, 0, len(workflowIDs)+1)
+	args = append(args, workspaceID)
+	for i, workflowID := range workflowIDs {
+		placeholders[i] = "?"
+		args = append(args, workflowID)
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT t.id, t.workflow_id, t.title
+		FROM tasks t
+		WHERE t.workspace_id = ? AND t.workflow_id IN (`+strings.Join(placeholders, ", ")+`)
+		  AND t.archived_at IS NULL
+		  AND t.is_ephemeral = 0`+andNotAutomationOriginT+`
+		ORDER BY t.created_at ASC, t.id ASC
+	`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var task models.WorkflowSyncBlockerTask
+		if err := rows.Scan(&task.ID, &task.WorkflowID, &task.Title); err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return tasks, nil
 }
 
 // CountTasksByWorkflowStep returns the number of non-archived, non-ephemeral tasks in a workflow step
@@ -5639,7 +5683,7 @@ func (r *Repository) ArchiveTaskIfActiveWithVacatedStep(
 	id string,
 	cascadeID string,
 ) (string, bool, error) {
-	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, "")
+	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, "", "", time.Time{})
 }
 
 // ArchiveTaskIfActiveWithVacatedStepInWorkspace fences an externally
@@ -5651,12 +5695,30 @@ func (r *Repository) ArchiveTaskIfActiveWithVacatedStepInWorkspace(
 	if expectedWorkspaceID == "" {
 		return "", false, errors.New("expected workspace id is required")
 	}
-	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, expectedWorkspaceID)
+	return r.archiveTaskIfActiveWithVacatedStep(ctx, id, cascadeID, expectedWorkspaceID, "", time.Time{})
+}
+
+// ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion additionally fences
+// the write to the workflow and updated_at observed by the caller. A move or
+// edit after that observation loses the conditional update instead of
+// archiving a task that no longer matches the requested blocker row.
+func (r *Repository) ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
+	ctx context.Context,
+	id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+	expectedUpdatedAt time.Time,
+) (string, bool, error) {
+	if expectedWorkspaceID == "" || expectedWorkflowID == "" || expectedUpdatedAt.IsZero() {
+		return "", false, errors.New("expected archive identity is required")
+	}
+	return r.archiveTaskIfActiveWithVacatedStep(
+		ctx, id, cascadeID, expectedWorkspaceID, expectedWorkflowID, expectedUpdatedAt,
+	)
 }
 
 func (r *Repository) archiveTaskIfActiveWithVacatedStep(
 	ctx context.Context,
-	id, cascadeID, expectedWorkspaceID string,
+	id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+	expectedUpdatedAt time.Time,
 ) (string, bool, error) {
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
@@ -5669,7 +5731,9 @@ func (r *Repository) archiveTaskIfActiveWithVacatedStep(
 	if err := r.lockTaskStepForWrite(ctx, tx, id); err != nil {
 		return "", false, err
 	}
-	vacatedStepID, archived, err := r.archiveTaskRowInTx(ctx, tx, id, cascadeID, expectedWorkspaceID)
+	vacatedStepID, archived, err := r.archiveTaskRowInTx(
+		ctx, tx, id, cascadeID, expectedWorkspaceID, expectedWorkflowID, expectedUpdatedAt,
+	)
 	if err != nil {
 		return "", false, err
 	}
@@ -5693,7 +5757,8 @@ func (r *Repository) archiveTaskIfActiveWithVacatedStep(
 func (r *Repository) archiveTaskRowInTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	id, cascadeID, expectedWorkspaceID string,
+	id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+	expectedUpdatedAt time.Time,
 ) (string, bool, error) {
 	_, vacatedStepID, found, err := r.readTaskStepInTx(ctx, tx, id)
 	if err != nil {
@@ -5711,6 +5776,14 @@ func (r *Repository) archiveTaskRowInTx(
 	if expectedWorkspaceID != "" {
 		updateQuery += taskWorkspaceFencePredicate
 		updateArgs = append(updateArgs, expectedWorkspaceID)
+	}
+	if expectedWorkflowID != "" {
+		updateQuery += " AND workflow_id = ?"
+		updateArgs = append(updateArgs, expectedWorkflowID)
+	}
+	if !expectedUpdatedAt.IsZero() {
+		updateQuery += " AND updated_at = ?"
+		updateArgs = append(updateArgs, expectedUpdatedAt)
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(updateQuery), updateArgs...)
 	if err != nil {

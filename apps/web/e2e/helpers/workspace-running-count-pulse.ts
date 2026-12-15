@@ -25,7 +25,7 @@ type PulseObservation = {
   returned: PulseSample;
 };
 
-export const RUNNING_COUNT_PULSE_DURATION_MS = 1600;
+export const RUNNING_COUNT_PULSE_DURATION_MS = 2000;
 
 function expectSameBox(actual: Box, expected: Box): void {
   expect(actual.x).toBeCloseTo(expected.x, 1);

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"github.com/kandev/kandev/internal/org"
 )
 
 var (
@@ -64,14 +66,27 @@ func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]R
 	if value != nil && *value && !s.isAvailable(def) {
 		return nil, ErrFlagUnavailable
 	}
-	if value == nil {
-		if err := s.store.DeleteOverride(ctx, key); err != nil {
-			return nil, err
-		}
-	} else if err := s.store.SetOverride(ctx, key, *value); err != nil {
+	if err := s.store.SetOverrideValidated(ctx, key, value, s.validateFeatureDependencies); err != nil {
 		return nil, err
 	}
 	return s.ListStates(ctx)
+}
+
+// validateFeatureDependencies resolves the proposed override set through the
+// same state logic reads use, so environment locks, profile defaults and
+// persisted overrides keep their documented precedence.
+func (s *Service) validateFeatureDependencies(overrides map[string]bool) error {
+	authDef, ok := DefinitionByKey("features.auth")
+	if !ok {
+		return nil
+	}
+	orgsDef, ok := DefinitionByKey("features.multiTenancy")
+	if !ok {
+		return nil
+	}
+	authEnabled := s.stateFor(authDef, overrides).EffectiveValue
+	orgsEnabled := s.stateFor(orgsDef, overrides).EffectiveValue
+	return org.ValidateStartup(orgsEnabled, authEnabled)
 }
 
 func (s *Service) stateFor(def RuntimeFlagDefinition, overrides map[string]bool) RuntimeFlagState {
