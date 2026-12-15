@@ -1,14 +1,14 @@
 ---
 name: pr-fixup
-description: Wait for CI and automated reviews on a PR, handle CI approval according to repository permissions, fix valid failures and comments, disposition every review thread, verify, and push in the primary conversation.
+description: Wait for CI and automated reviews on a PR, handle CI approval according to repository permissions, fix valid failures and comments, disposition every review thread, verify, and push.
 ---
 
 # PR Fixup
 
 If a fixup changes the user outcome, revisit the [highlight decision](../pr/references/release-highlights.md) on the same PR. Preserve human edits and validate any changed entry before pushing.
 
-Use this workflow directly in the user-started primary conversation. Do not
-launch a verifier, implementer, or other remediation subagent. A read-only
+Use the assigned delivery session or the primary conversation by default.
+Do not launch a verifier, implementer or remediation subagent. A read-only
 `pr-poller` is the sole exception: launch it only when the user explicitly asks
 to wait for or monitor PR updates. For a cost-controlled workflow, the user may
 switch the same conversation to the lower-cost implementation/test model before
@@ -317,8 +317,11 @@ the legal minimum width. Verify the actual hit target (for example,
 ## 4. Commit, Verify, Push
 
 Commit through `/commit`, then rerun only the unit, integration, or E2E command
-affected by the remediation. Push when that targeted check passes for the exact
-current `HEAD`. For a cross-repository PR, push the exact current `HEAD` to the
+affected by the remediation. Require passing checks for the exact current
+`HEAD`. If a fix changes independently reviewed behavior, pause before any
+push until the assigned reviewer passes the corrected inputs under
+[feature delivery](../feature-workflow/references/delivery.md).
+For a cross-repository PR, push the exact current `HEAD` to the
 summary's authoritative head repository and ref.
 The authenticated head-repository owner can push their own fork directly.
 For maintainer edits to another owner's fork, require
