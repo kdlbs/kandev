@@ -162,7 +162,7 @@ function MobileRepositorySheet({
           }}
         />
       ) : (
-        <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} />
+        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} />
       )}
     </MobilePickerSheet>
   );

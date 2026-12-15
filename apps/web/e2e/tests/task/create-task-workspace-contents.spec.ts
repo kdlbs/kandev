@@ -111,7 +111,7 @@ test.describe("Task creation workspace contents", () => {
     await expect(dialog).not.toBeVisible();
   });
 
-  test("appends a folder from the unified menu and persists an explicit empty state", async ({
+  test("adds a folder and repository, then returns to scratch when both are removed", async ({
     testPage,
     apiClient,
     backend,
@@ -187,11 +187,11 @@ test.describe("Task creation workspace contents", () => {
     ]);
 
     await kanban.createTaskButton.first().click();
-    const emptyDialog = testPage.getByTestId("create-task-dialog");
-    await expect(emptyDialog).toBeVisible();
-    await expect(emptyDialog.getByTestId("add-repository")).toHaveAttribute(
-      "aria-label",
-      "Add Repository/Folder",
-    );
+    await expect(dialog).toBeVisible();
+    await expect(add).toHaveAccessibleName("Add");
+    await removeRepository.click();
+    await removeFolder.click();
+    await expect(add).toHaveAccessibleName("Add Repository/Folder");
+    await expect(dialog.getByText("An empty scratch workspace will be created.")).toBeVisible();
   });
 });

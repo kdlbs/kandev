@@ -83,7 +83,7 @@ export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
           props.repositoryCreationOpen ? (event) => event.preventDefault() : undefined
         }
       >
-        <WorkspaceSourceMenuContent {...props} onClose={() => setOpen(false)} />
+        {open && <WorkspaceSourceMenuContent {...props} onClose={() => setOpen(false)} />}
       </PopoverContent>
     </Popover>
   );
