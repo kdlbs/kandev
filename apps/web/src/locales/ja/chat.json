@@ -148,6 +148,7 @@
   "quickChatDialogIntro": "正式なタスクを作成せずに、エージェントと手軽に会話を始められます。",
   "quickChatExecutorProfileAmbiguous": "Quick Chat には 1 つのエグゼキュータープロファイルが必要です。新規タスクでプロファイルを選択してください。",
   "quickChatExecutorProfileMissing": "このエグゼキューターのプロファイルを設定 > エグゼキューターで追加してください。",
+  "quickChatExecutorUnavailable": "選択したエグゼキューターを使用できません。ワークスペースの設定を確認するか、別のエグゼキューターを選択してください。",
   "quickChatIntro": "アイデア、質問、コードベースについてエージェントとチャットできます。",
   "quickChatIntroSecondary": "クイックチャットはタスクボードの外に保持されます。",
   "quickChatTabActions": "{{name}} のアクション",

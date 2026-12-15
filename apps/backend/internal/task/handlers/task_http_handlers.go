@@ -3041,7 +3041,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			return
 		}
 		if err := h.resolveNewQuickChatExecutor(ctx, &params); err != nil {
-			h.respondQuickChatExecutorProfileError(c, err)
+			h.respondQuickChatExecutorSelectionError(c, err)
 			return
 		}
 	} else {

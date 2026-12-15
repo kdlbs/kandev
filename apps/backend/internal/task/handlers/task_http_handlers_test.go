@@ -164,11 +164,19 @@ type quickChatHandlerRepo struct {
 	deleteTaskOnSettle  bool
 	defaultExecutorID   string
 	noDefaultExecutor   bool
+	executorLookupErr   error
 	profilesByExecutor  map[string][]*models.ExecutorProfile
 	listProfilesErr     error
 	listProfilesCalls   []string
 	mergedMetadata      []map[string]interface{}
 	mergeMetadataErr    error
+}
+
+func (r *quickChatHandlerRepo) GetExecutor(ctx context.Context, id string) (*models.Executor, error) {
+	if r.executorLookupErr != nil {
+		return nil, r.executorLookupErr
+	}
+	return r.mockRepository.GetExecutor(ctx, id)
 }
 
 func (r *quickChatHandlerRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {

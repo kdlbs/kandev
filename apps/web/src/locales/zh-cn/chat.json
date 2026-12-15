@@ -148,6 +148,7 @@
   "quickChatDialogIntro": "与智能体开始快速对话，无需创建正式任务。",
   "quickChatExecutorProfileAmbiguous": "快速聊天需要一个执行器配置。请使用新建任务选择一个配置。",
   "quickChatExecutorProfileMissing": "在设置 > 执行器中为此执行器添加一个配置。",
+  "quickChatExecutorUnavailable": "所选执行器不可用。请检查工作区设置或选择其他执行器。",
   "quickChatIntro": "就想法、问题或代码库与智能体聊天。",
   "quickChatIntroSecondary": "快速聊天独立于任务看板。",
   "quickChatTabActions": "{{name}} 的操作",

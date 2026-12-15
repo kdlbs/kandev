@@ -298,3 +298,16 @@ passing scoped/native acceptance and unresolved broader-check limits.
 Upstream write access is absent; the public SanderKnape/kandev fork is the verified
 head target. Fresh desktop/phone evidence uses commit-pinned images on a separate
 fork media branch. Publication does not mark the paused verification work complete.
+
+## Maintainer PR fix-up
+
+The current-main merge had locale conflicts in the Traditional Chinese repository
+help strings. The resolution preserves the PR wording for both host Worktree and
+Kubernetes cloning. The review fix maps a missing or inaccessible selected
+executor to a localized request rejection before task allocation. Other executor
+and profile lookup errors remain retryable server errors.
+
+Focused checks passed on 2026-12-15. The backend handler test covered missing
+explicit and workspace-default executors, plus an unexpected storage error. The
+frontend setup-error test and locale validation passed. The full paused acceptance
+scope remains unchanged.

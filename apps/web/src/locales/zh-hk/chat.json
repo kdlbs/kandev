@@ -148,6 +148,7 @@
   "quickChatDialogIntro": "與代理程式開始快速對話，無需建立正式任務。",
   "quickChatExecutorProfileAmbiguous": "快速聊天需要一個執行器設定檔。請使用新建任務選擇一個設定。",
   "quickChatExecutorProfileMissing": "在設定 > 執行器中為此執行器新增一個設定。",
+  "quickChatExecutorUnavailable": "所選執行器無法使用。請檢查工作區設定或選擇其他執行器。",
   "quickChatIntro": "就想法、問題或程式碼庫與代理程式聊天。",
   "quickChatIntroSecondary": "快速聊天獨立於任務看板。",
   "quickChatTabActions": "{{name}} 的操作",

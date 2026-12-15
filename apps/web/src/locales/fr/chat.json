@@ -154,6 +154,7 @@
   "quickChatDialogIntro": "Démarrez une conversation rapide avec un agent sans créer de tâche formelle.",
   "quickChatExecutorProfileAmbiguous": "La discussion rapide nécessite un profil d'exécuteur. Utilisez Nouvelle tâche pour choisir un profil.",
   "quickChatExecutorProfileMissing": "Ajoutez un profil pour cet exécuteur dans Paramètres > Exécuteurs.",
+  "quickChatExecutorUnavailable": "L’exécuteur sélectionné n’est pas disponible. Vérifiez les paramètres de l’espace ou choisissez un autre exécuteur.",
   "quickChatIntro": "Discutez avec un agent d'une idée, d'une question ou d'une base de code.",
   "quickChatIntroSecondary": "Les discussions rapides restent en dehors de votre tableau de tâches.",
   "quickChatTabActions": "Actions pour {{name}}",

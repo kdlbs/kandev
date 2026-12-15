@@ -14,26 +14,38 @@ import (
 
 const (
 	quickChatCreationRejectedCode          = "quick_chat_creation_rejected"
+	quickChatExecutorUnavailableCode       = "quick_chat_executor_unavailable"
 	quickChatExecutorProfileMissingCode    = "quick_chat_executor_profile_missing"
 	quickChatExecutorProfileAmbiguousCode  = "quick_chat_executor_profile_ambiguous"
 	quickChatExecutorProfileLookupFailCode = "quick_chat_executor_profile_lookup_failed"
 )
 
-// quickChatExecutorProfileSelectionError reports an executor that cannot
-// supply exactly one usable profile for a new Quick Chat.
-type quickChatExecutorProfileSelectionError struct {
+// quickChatExecutorSelectionError reports a new Quick Chat executor selection
+// that is unavailable or cannot supply exactly one usable profile.
+type quickChatExecutorSelectionError struct {
 	code string
 }
 
-func (e *quickChatExecutorProfileSelectionError) Error() string {
-	if e.code == quickChatExecutorProfileAmbiguousCode {
+func (e *quickChatExecutorSelectionError) Error() string {
+	switch e.code {
+	case quickChatExecutorUnavailableCode:
+		return "quick chat executor is unavailable"
+	case quickChatExecutorProfileAmbiguousCode:
 		return "quick chat requires one executor profile for this executor"
+	default:
+		return "quick chat requires an executor profile for this executor"
 	}
-	return "quick chat requires an executor profile for this executor"
 }
 
 func isPluginExecutorID(executorID string) bool {
 	return strings.HasPrefix(executorID, models.ExecutorProviderIDPrefix)
+}
+
+func quickChatExecutorResolutionError(err error) error {
+	if errors.Is(err, models.ErrExecutorNotFound) {
+		return &quickChatExecutorSelectionError{code: quickChatExecutorUnavailableCode}
+	}
+	return err
 }
 
 // resolveNewQuickChatExecutor retains host worktree isolation unless the
@@ -51,7 +63,7 @@ func (h *TaskHandlers) resolveNewQuickChatExecutor(ctx context.Context, params *
 			}
 			executor, err := h.service.GetExecutor(ctx, params.executorID)
 			if err != nil {
-				return err
+				return quickChatExecutorResolutionError(err)
 			}
 			kubernetes = executor.Type == models.ExecutorTypeKubernetes
 		}
@@ -94,24 +106,24 @@ func (h *TaskHandlers) resolveQuickChatExecutorProfile(
 	}
 	switch len(profiles) {
 	case 0:
-		return "", &quickChatExecutorProfileSelectionError{code: quickChatExecutorProfileMissingCode}
+		return "", &quickChatExecutorSelectionError{code: quickChatExecutorProfileMissingCode}
 	case 1:
 		if profiles[0] == nil || profiles[0].ID == "" {
 			return "", errors.New("executor profile has no identity")
 		}
 		return profiles[0].ID, nil
 	default:
-		return "", &quickChatExecutorProfileSelectionError{code: quickChatExecutorProfileAmbiguousCode}
+		return "", &quickChatExecutorSelectionError{code: quickChatExecutorProfileAmbiguousCode}
 	}
 }
 
 func isMissingQuickChatExecutorProfile(err error) bool {
-	var selectionErr *quickChatExecutorProfileSelectionError
+	var selectionErr *quickChatExecutorSelectionError
 	return errors.As(err, &selectionErr) && selectionErr.code == quickChatExecutorProfileMissingCode
 }
 
-func (h *TaskHandlers) respondQuickChatExecutorProfileError(c *gin.Context, err error) {
-	var selectionErr *quickChatExecutorProfileSelectionError
+func (h *TaskHandlers) respondQuickChatExecutorSelectionError(c *gin.Context, err error) {
+	var selectionErr *quickChatExecutorSelectionError
 	if errors.As(err, &selectionErr) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error":      selectionErr.Error(),

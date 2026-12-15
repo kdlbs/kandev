@@ -430,3 +430,20 @@ passing scoped/native acceptance and unresolved broader-check limits.
 Upstream write access is absent; the public SanderKnape/kandev fork is the verified
 head target. Fresh desktop/phone evidence uses commit-pinned images on a separate
 fork media branch. Publication does not mark the paused verification work complete.
+
+## Maintainer PR fix-up
+
+The current-main merge had locale conflicts in the Traditional Chinese repository
+help strings. The resolution preserves the PR wording for both host Worktree and
+Kubernetes cloning. Missing or inaccessible executor selections now fail before
+task allocation with a localized client error. Unexpected lookup errors remain
+retryable server errors.
+
+Focused verification passed on 2026-12-15:
+
+- `(cd apps/backend && go test ./internal/task/handlers -run '^(TestQuickChatRepositoryUnavailableExecutorIsRejected|TestQuickChatKubernetesRepositorySelection|TestQuickChatKubernetesRepositoryProfileRejection)$' -count=1)`
+- `pnpm --filter @kandev/web test -- --run components/quick-chat/quick-chat-setup-errors.test.ts`
+- `pnpm run i18n:check` from `apps/web`
+- `git diff --check`
+
+Broader acceptance remains paused for the previously recorded unrelated failures.

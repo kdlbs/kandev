@@ -34,7 +34,9 @@ changing source checkouts or moving an accepted conversation to another executor
 - **AC-TASKS-QUICK-CHAT-KUBERNETES-001.2:** Kubernetes selection shall bind the sole profile usable by the
   requesting user before allocation. No usable profile or multiple usable
   profiles shall reject a new creation clearly without allocating a task/session
-  or falling back to host execution. Lookup failures shall remain retryable errors.
+  or falling back to host execution. A missing or inaccessible selected
+  executor shall reject the request before allocation. Other lookup failures
+  shall remain retryable errors.
 - **AC-TASKS-QUICK-CHAT-KUBERNETES-001.3:** Same-creation retry and session resume shall retain the recorded
   executor/profile despite changed request fields, defaults, or profile inventory.
   A missing profile on an incomplete Kubernetes task without a session may be
@@ -51,9 +53,10 @@ changing source checkouts or moving an accepted conversation to another executor
   payload delivery, permission, and resource lifecycle contracts. Repeated POST
   shall not allocate duplicate conversations or replay an opening message.
 - **AC-TASKS-QUICK-CHAT-KUBERNETES-001.6:** Before repository selection, desktop and phone shall describe both
-  host Worktree isolation and Kubernetes cloning accurately. Profile failures
-  shall retain the editable draft and attachments and use existing localized
-  error presentation. No executor/profile picker is required.
+  host Worktree isolation and Kubernetes cloning accurately. Executor and
+  profile selection failures shall retain the editable draft and attachments
+  and use existing localized error presentation. No executor/profile picker is
+  required.
 
 ## Exclusions
 

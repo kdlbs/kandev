@@ -53,6 +53,9 @@ Kubernetes executor requires exactly one usable profile, including a strict
 zero-profile rejection rather than #5906's built-in host fallback. Persist
 executor_id and executor_profile_id together in initial task metadata and pass
 both into IntentPrepare. Do not add a request field, migration, or new registry.
+Treat a missing or inaccessible selected executor as a definitive request
+rejection before task allocation. Keep unexpected executor or profile lookup
+failures retryable.
 Native admission remains authoritative for enabled policy, profile ownership,
 agent compatibility, and credentials. Verify those boundaries rather than
 adding a second authorization implementation.

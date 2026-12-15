@@ -148,6 +148,7 @@
   "quickChatDialogIntro": "Inicie uma conversa rápida com um agente sem criar uma tarefa formal.",
   "quickChatExecutorProfileAmbiguous": "O Quick Chat precisa de um perfil de executor. Use Nova Tarefa para escolher um perfil.",
   "quickChatExecutorProfileMissing": "Adicione um perfil para este executor em Definições > Executores.",
+  "quickChatExecutorUnavailable": "O executor selecionado não está disponível. Verifique as definições do espaço de trabalho ou escolha outro executor.",
   "quickChatIntro": "Converse com um agente sobre uma ideia, uma dúvida ou uma base de código.",
   "quickChatIntroSecondary": "Os chats rápidos ficam fora do seu quadro de tarefas.",
   "quickChatTabActions": "Ações para {{name}}",

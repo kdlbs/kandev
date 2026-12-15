@@ -83,6 +83,66 @@ func TestQuickChatKubernetesRepositoryProfileRejection(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-QUICK-CHAT-KUBERNETES-001.1
+// @covers AC-TASKS-QUICK-CHAT-KUBERNETES-001.2
+func TestQuickChatRepositoryUnavailableExecutorIsRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		explicitID    string
+		defaultID     string
+		lookupErr     error
+		wantStatus    int
+		wantErrorCode string
+		wantCode      string
+	}{
+		{
+			name:          "missing explicit executor",
+			explicitID:    "executor-missing",
+			lookupErr:     models.ErrExecutorNotFound,
+			wantStatus:    http.StatusBadRequest,
+			wantErrorCode: quickChatCreationRejectedCode,
+			wantCode:      quickChatExecutorUnavailableCode,
+		},
+		{
+			name:          "missing workspace default",
+			defaultID:     "executor-missing",
+			lookupErr:     models.ErrExecutorNotFound,
+			wantStatus:    http.StatusBadRequest,
+			wantErrorCode: quickChatCreationRejectedCode,
+			wantCode:      quickChatExecutorUnavailableCode,
+		},
+		{
+			name:       "executor lookup failure",
+			explicitID: "executor-cluster",
+			lookupErr:  errors.New("executor storage unavailable"),
+			wantStatus: http.StatusInternalServerError,
+			wantCode:   quickChatExecutorProfileLookupFailCode,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, orch, repo := newKubernetesQuickChatHandler(t, &models.ExecutorProfile{ID: "cluster-profile", Name: "Cluster"})
+			repo.executorLookupErr = tc.lookupErr
+			if tc.defaultID != "" {
+				repo.defaultExecutorID = tc.defaultID
+			}
+			c, rec := quickChatCreationContext(t, http.MethodPost, "/workspaces/ws-1/quick-chat", fmt.Sprintf(
+				`{"executor_id":%q,"repositories":[{"repository_id":"repo-1","base_branch":"main"}],"prompt":"read context"}`,
+				tc.explicitID,
+			), "user-a")
+			h.httpStartQuickChat(c)
+
+			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
+			body := decodeQuickChatErrorBody(t, rec.Body.Bytes())
+			if tc.wantErrorCode != "" {
+				require.Equal(t, tc.wantErrorCode, body[errorDetailKeyErrorCode])
+			}
+			require.Equal(t, tc.wantCode, body["code"])
+			require.Zero(t, repo.createTaskCalls)
+			require.Empty(t, quickChatPrepareRequests(orch))
+		})
+	}
+}
+
 // @covers AC-TASKS-QUICK-CHAT-KUBERNETES-001.3
 // @covers AC-TASKS-QUICK-CHAT-KUBERNETES-001.5
 func TestQuickChatKubernetesIncompleteCreationKeepsBinding(t *testing.T) {
