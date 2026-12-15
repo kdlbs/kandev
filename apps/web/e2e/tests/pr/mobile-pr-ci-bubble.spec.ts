@@ -70,6 +70,49 @@ async function seedMobileCI(
 }
 
 test.describe("Mobile PR CI bubble", () => {
+  test("fits the PR count inside the task glyph", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const { navigationTaskId, targetTaskId } = await seedMobileCI(apiClient, seedData, false);
+    await apiClient.mockGitHubAssociateTaskPR({
+      task_id: targetTaskId,
+      workspace_id: seedData.workspaceId,
+      repository_id: seedData.repositoryId,
+      owner: OWNER,
+      repo: REPO,
+      pr_number: 612,
+      pr_url: "https://github.com/testorg/testrepo/pull/612",
+      pr_title: "Release notes",
+      head_branch: "feat/notes",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+      checks_state: "success",
+      mergeable_state: "clean",
+    });
+    await testPage.goto(`/t/${navigationTaskId}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const icon = testPage
+      .getByRole("dialog", { name: "Tasks" })
+      .getByTestId(`pr-task-icon-${targetTaskId}`);
+    await expect(icon).toHaveAttribute("data-pr-count", "2");
+    await expect(icon).toHaveCSS("width", "21px");
+    await expect(icon.getByText("2", { exact: true })).toBeVisible();
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "count" });
+    await capture.screenshot("compact-pr-count", {
+      caption: "Two linked PRs share the existing task icon width.",
+    });
+    capture.flush();
+    await icon.tap();
+    await expect(testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`)).toContainText(
+      "2 pull requests",
+    );
+  });
+
   test("shows failed checks while CI runs in the task picker and composer", async ({
     testPage,
     apiClient,

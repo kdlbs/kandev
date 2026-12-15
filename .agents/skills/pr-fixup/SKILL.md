@@ -14,17 +14,11 @@ to wait for or monitor PR updates. For a cost-controlled workflow, the user may
 switch the same conversation to the lower-cost implementation/test model before
 starting CI remediation.
 
-Use `gh` by default; auth or transport errors leave state unknown, never clean.
-If `gh` returns an authentication error such as 401, use the structured GitHub
-connector/API fallback for PR, check, and review data. Avoid dumping full
-HTML/diffs. Map GraphQL thread IDs to REST comment IDs before replies, and
-refresh current-head state after pushes and review aggregation.
-If `gh auth status` reports a stale or invalid credential while `gh auth token`
-returns a usable token, propagate it explicitly to the affected command, for
-example `GH_TOKEN="$(gh auth token)" scripts/pr-await <PR>`; use the same
-prefix for `scripts/pr-state` and `gh run` calls. Keep the token out of command
-output and logs. If token retrieval fails, use the structured connector
-fallback instead.
+Use `gh` by default. For authentication or transport failures, follow the
+[GitHub access fallback](references/review-evidence.md#github-access).
+Treat missing evidence as unknown. Avoid dumping full HTML or diffs.
+Map GraphQL thread IDs to REST comment IDs before replies. Refresh the
+current head after pushes and review aggregation.
 
 ## Pipeline
 
@@ -33,7 +27,7 @@ Create a visible checklist:
 1. Gather PR state and handle CI authorization
 2. Resolve an authorized PR merge conflict
 3. Fix failing CI checks
-4. Triage every review thread
+4. Read new and edited PR conversation comments, reviews, and every open thread
 5. Apply valid fixes and record every disposition
 6. Commit, rerun affected checks, and push
 7. Re-check the new head
@@ -45,12 +39,15 @@ Before the first GitHub call, obtain any network approval required by the
 runtime. If the runtime denies access, stop until the user authorizes access.
 
 Run `scripts/pr-state --compact <PR>` and `scripts/pr-resolve list <PR>`.
-Load [review-evidence.md](references/review-evidence.md) for snapshot fields,
-review classification, hidden threads, and access fallbacks.
 Capture each helper's stdout, stderr, and exit code once per evidence round,
 then inspect that bounded snapshot. Do not fan out repeated `pr-state` calls
 while diagnosing one head; repeated API reads can consume the available rate
 budget and turn a usable snapshot into transport blockage.
+At intake, after each push and after the final wait, read the full text of
+all new or edited top-level PR comments using the
+[discussion pass](references/review-evidence.md#discussion-pass). This includes
+Claude and other bots even when no review threads or actionable counts appear.
+Carry unresolved findings across commits until verified against current code.
 For cross-repository PRs, use the snapshot's delivery fields as the push target.
 
 Then run `gh pr view <PR> --json state,baseRefName,headRefOid,mergeable,mergeStateStatus,reviewDecision`.
@@ -393,8 +390,8 @@ assertion that is already present or reply to a resolved or stale thread.
 Treat each fresh summary as a new review-evidence snapshot: inspect every
 non-empty body in `review_evidence.exact_current_head_reviews[]`, even when
 `unresolved_review_thread_count=0` and `scripts/pr-resolve list` is empty.
-Classify current-head review bodies and top-level bot/issue comments before
-declaring the PR clean; empty thread and issue-comment counts are insufficient.
+Repeat the [discussion pass](references/review-evidence.md#discussion-pass).
+Verify every new or edited comment before declaring the PR clean.
 Treat a non-empty `hidden_unresolved_threads` value in that fresh snapshot as a
 mandatory hidden-thread gate: expand and disposition each hidden thread, then
 run `scripts/pr-resolve list <PR>` again after the refresh and immediately

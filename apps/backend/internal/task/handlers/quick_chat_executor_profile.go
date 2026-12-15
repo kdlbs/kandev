@@ -19,7 +19,7 @@ const (
 	quickChatExecutorProfileLookupFailCode = "quick_chat_executor_profile_lookup_failed"
 )
 
-// quickChatExecutorProfileSelectionError reports a plugin executor that cannot
+// quickChatExecutorProfileSelectionError reports an executor that cannot
 // supply exactly one usable profile for a new Quick Chat.
 type quickChatExecutorProfileSelectionError struct {
 	code string
@@ -27,9 +27,9 @@ type quickChatExecutorProfileSelectionError struct {
 
 func (e *quickChatExecutorProfileSelectionError) Error() string {
 	if e.code == quickChatExecutorProfileAmbiguousCode {
-		return "quick chat requires one executor profile for this plugin executor"
+		return "quick chat requires one executor profile for this executor"
 	}
-	return "quick chat requires an executor profile for this plugin executor"
+	return "quick chat requires an executor profile for this executor"
 }
 
 func isPluginExecutorID(executorID string) bool {
@@ -37,14 +37,19 @@ func isPluginExecutorID(executorID string) bool {
 }
 
 // applyQuickChatExecutorProfile resolves and records the sole usable profile
-// for a plugin executor. Built-in executors and recorded selections are left
-// untouched.
+// for any executor. Repository context selects the Worktree executor, which
+// has no profile to resolve, and an empty effective executor has none either.
+// A built-in executor without a usable profile keeps the host preparation
+// path; recorded selections are left untouched.
 func (h *TaskHandlers) applyQuickChatExecutorProfile(ctx context.Context, params *quickChatParams) error {
-	if params == nil || params.executorProfileID != "" || !isPluginExecutorID(params.executorID) {
+	if params == nil || params.executorProfileID != "" || params.executorID == "" || len(params.repos) > 0 {
 		return nil
 	}
 	profileID, err := h.resolveQuickChatExecutorProfile(ctx, params.executorID)
 	if err != nil {
+		if !isPluginExecutorID(params.executorID) && isMissingQuickChatExecutorProfile(err) {
+			return nil
+		}
 		return err
 	}
 	params.executorProfileID = profileID
@@ -76,6 +81,11 @@ func (h *TaskHandlers) resolveQuickChatExecutorProfile(
 	}
 }
 
+func isMissingQuickChatExecutorProfile(err error) bool {
+	var selectionErr *quickChatExecutorProfileSelectionError
+	return errors.As(err, &selectionErr) && selectionErr.code == quickChatExecutorProfileMissingCode
+}
+
 func (h *TaskHandlers) respondQuickChatExecutorProfileError(c *gin.Context, err error) {
 	var selectionErr *quickChatExecutorProfileSelectionError
 	if errors.As(err, &selectionErr) {
@@ -94,10 +104,10 @@ func (h *TaskHandlers) respondQuickChatExecutorProfileError(c *gin.Context, err 
 }
 
 // prepareExistingQuickChatProfile keeps an incomplete creation's identity when
-// an older task has no saved profile. The resolved profile is persisted so a
-// later retry keeps the same binding. Repository context makes the Worktree
-// executor authoritative, so a stored plugin profile is cleared before
-// preparation reloads task metadata.
+// an older task has no saved profile. The sole usable profile of any executor
+// is resolved and persisted so a later retry keeps the same binding.
+// Repository context makes the Worktree executor authoritative, so a stored
+// executor profile is cleared before preparation reloads task metadata.
 func (h *TaskHandlers) prepareExistingQuickChatProfile(
 	ctx context.Context,
 	task *models.Task,
@@ -106,11 +116,14 @@ func (h *TaskHandlers) prepareExistingQuickChatProfile(
 	if len(params.repos) > 0 {
 		return h.persistQuickChatWorktreeBinding(ctx, task)
 	}
-	if params.executorProfileID != "" || !isPluginExecutorID(params.executorID) {
+	if params.executorProfileID != "" {
 		return nil
 	}
 	if err := h.applyQuickChatExecutorProfile(ctx, params); err != nil {
 		return err
+	}
+	if params.executorProfileID == "" {
+		return nil
 	}
 	if task == nil || task.ID == "" {
 		return nil

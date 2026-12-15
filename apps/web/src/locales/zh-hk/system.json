@@ -188,6 +188,8 @@
   "featureToggleExperimental": "實驗性",
   "featureTogglePendingRestart": "待重啓",
   "featureToggleRequiresRestart": "需要重啓",
+  "featureToggleOrganizationRequiresAuth": "請先啟用驗證和使用者。",
+  "featureTogglesSaveFailed": "功能開關儲存失敗",
   "featureTogglesLoadError": "無法載入功能開關。",
   "featureTogglesLoadFailed": "載入功能開關失敗",
   "featureTogglesLoading": "正在載入功能開關…",
@@ -981,6 +983,5 @@
   "coordinatorLevelConfirmTitle": "啟用此協調器層級？",
   "coordinatorLevelConfirmAutonomy": "自主允許協調器在支出上限內無人值守執行，並自動決定已設定的提案類別。現有的個別協調器權限和限制仍然適用。",
   "coordinatorLevelConfirmMeasured": "度量自主包含自主的全部功能，還包括暫停協調器、專案範圍以及存取協調器的輪次歷史。現有的個別協調器權限和限制仍然適用。",
-  "coordinatorLevelConfirmAction": "啟用層級",
-  "featureTogglesSaveFailed": "儲存功能開關失敗"
+  "coordinatorLevelConfirmAction": "啟用層級"
 }

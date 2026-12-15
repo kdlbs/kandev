@@ -360,14 +360,6 @@ func setBuildInfo(build BuildInfo) {
 
 // run initializes all services and runs the server. Returns false on fatal startup error.
 func run(cfg *config.Config, log *logger.Logger, cleanups *[]func() error, runCleanups func()) bool {
-	// Organizations without authentication is the one configuration that
-	// cannot work: a tenant boundary needs identities to belong to it. Refuse
-	// at startup rather than booting an instance whose boundary is decorative.
-	if err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth); err != nil {
-		log.Error("Invalid feature configuration", zap.Error(err))
-		return false
-	}
-
 	addCleanup := func(fn func() error) { *cleanups = append(*cleanups, fn) }
 
 	// 3. Create context with cancellation
@@ -419,6 +411,26 @@ func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Re
 	return true
 }
 
+const featurePairRecovery = "Block remote access before restarting. Temporarily set KANDEV_FEATURES_MULTI_TENANCY=false " +
+	"and unset KANDEV_FEATURES_AUTH. Enable Authentication & users in Settings > System > Feature Toggles, " +
+	"restart and verify sign-in. Restore the Organizations setting, restart and verify sign-in before reopening access."
+
+// validateResolvedFeaturePair refuses organizations without authentication
+// after every source has been resolved. Booting would create a tenant boundary
+// with no identity behind it, so the process stops before serving or migrating.
+func validateResolvedFeaturePair(cfg *config.Config, log *logger.Logger) bool {
+	err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth)
+	if err == nil {
+		return true
+	}
+	log.Error("Invalid feature configuration: Organizations require Authentication & users",
+		zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
+		zap.Bool("features.auth", cfg.Features.Auth),
+		zap.String("recovery", featurePairRecovery),
+		zap.Error(err))
+	return false
+}
+
 // startServices initializes task-level services and all downstream infrastructure.
 func startServices( //nolint:cyclop
 	ctx context.Context,
@@ -450,6 +462,12 @@ func startServices( //nolint:cyclop
 	}
 	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
+		return false
+	}
+	// Validate the resolved pair after persisted overrides are applied: an
+	// explicit Organizations environment value can be satisfied by an
+	// authentication override stored in the database.
+	if !validateResolvedFeaturePair(cfg, log) {
 		return false
 	}
 

@@ -18,7 +18,7 @@ import {
   MESSAGE_PREVIEW_MAX_LINES,
 } from "@/lib/utils/message-preview";
 import { splitMessageSegments } from "@/lib/utils/workflow-instructions";
-import { ChatPrCards } from "./chat-pr-cards";
+import { ChatPrMarkdown } from "./chat-pr-cards";
 
 type UserMessageBodyOptions = {
   hasContent: boolean;
@@ -100,6 +100,7 @@ function CoordinatorAboutTag({ id }: { id: string }) {
 
 function UserMessageMarkdown({
   content,
+  prose = false,
   promptMentionComponents,
   taskMentions,
   taskId,
@@ -107,6 +108,7 @@ function UserMessageMarkdown({
   onOpenFile,
 }: {
   content: string;
+  prose?: boolean;
   promptMentionComponents?: Components;
   taskMentions?: readonly TaskMentionReference[];
   taskId: string;
@@ -121,9 +123,10 @@ function UserMessageMarkdown({
     () => withTaskMentionTokens(promptMentionComponents, prepared.tokens),
     [promptMentionComponents, prepared.tokens],
   );
+  const Markdown = prose ? ChatPrMarkdown : MemoizedMarkdown;
   return (
     <div className="markdown-body markdown-body-user max-w-none">
-      <MemoizedMarkdown
+      <Markdown
         content={prepared.content}
         taskId={taskId}
         components={components}
@@ -232,6 +235,7 @@ function MessageSegments({
               preview={preview}
               renderContent={(previewContent) => (
                 <UserMessageMarkdown
+                  prose
                   content={previewContent}
                   promptMentionComponents={promptMentionComponents}
                   taskMentions={taskMentions}
@@ -313,14 +317,6 @@ function hideCommentAttachmentMarkers(
   );
 }
 
-function visibleProseSource(content: string): string {
-  const textSegments: string[] = [];
-  for (const segment of splitMessageSegments(content)) {
-    if (segment.type === "text") textSegments.push(segment.content);
-  }
-  return textSegments.join("\n\n");
-}
-
 export function renderUserMessageBody({
   hasContent,
   showRaw,
@@ -338,19 +334,13 @@ export function renderUserMessageBody({
   if (hasContent && showRaw) {
     const raw = rawContent || storedContent;
     return (
-      <>
-        <BoundedMessagePreview
-          source={raw}
-          fileName="kandev-message.txt"
-          renderContent={(preview) => (
-            <pre className="whitespace-pre-wrap font-mono text-xs">{preview}</pre>
-          )}
-        />
-        <ChatPrCards
-          taskId={taskId}
-          source={visibleProseSource(hideCommentAttachmentMarkers(raw, attachments))}
-        />
-      </>
+      <BoundedMessagePreview
+        source={raw}
+        fileName="kandev-message.txt"
+        renderContent={(preview) => (
+          <pre className="whitespace-pre-wrap font-mono text-xs">{preview}</pre>
+        )}
+      />
     );
   }
   if (hasContent) {
@@ -359,24 +349,9 @@ export function renderUserMessageBody({
       taskOrigin === "coordinator" ? parseCoordinatorAboutPrefix(content) : null;
     if (coordinatorPrefix) {
       return (
-        <>
-          <CoordinatorAboutMessage
-            id={coordinatorPrefix.id}
-            remainder={coordinatorPrefix.remainder}
-            content={content}
-            promptMentionComponents={promptMentionComponents}
-            taskMentions={taskMentions}
-            taskId={taskId}
-            worktreePath={worktreePath}
-            onOpenFile={onOpenFile}
-          />
-          <ChatPrCards taskId={taskId} source={visibleProseSource(coordinatorPrefix.remainder)} />
-        </>
-      );
-    }
-    return (
-      <>
-        <MessageSegments
+        <CoordinatorAboutMessage
+          id={coordinatorPrefix.id}
+          remainder={coordinatorPrefix.remainder}
           content={content}
           promptMentionComponents={promptMentionComponents}
           taskMentions={taskMentions}
@@ -384,8 +359,17 @@ export function renderUserMessageBody({
           worktreePath={worktreePath}
           onOpenFile={onOpenFile}
         />
-        <ChatPrCards taskId={taskId} source={visibleProseSource(content)} />
-      </>
+      );
+    }
+    return (
+      <MessageSegments
+        content={content}
+        promptMentionComponents={promptMentionComponents}
+        taskMentions={taskMentions}
+        taskId={taskId}
+        worktreePath={worktreePath}
+        onOpenFile={onOpenFile}
+      />
     );
   }
   if (!hasAttachments) {

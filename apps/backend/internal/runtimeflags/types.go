@@ -88,6 +88,11 @@ type Store interface {
 	ListOverrides(ctx context.Context) (map[string]bool, error)
 	SetOverride(ctx context.Context, key string, value bool) error
 	DeleteOverride(ctx context.Context, key string) error
+	// SetOverrideValidated applies a set (non-nil value) or reset (nil value)
+	// only after validate accepts the complete proposed override set. The
+	// read, validation and write share one transaction so concurrent changes
+	// to related flags cannot combine into an invalid pair.
+	SetOverrideValidated(ctx context.Context, key string, value *bool, validate func(map[string]bool) error) error
 }
 
 // OverrideBatchStore applies several override writes atomically. The SQL

@@ -177,7 +177,7 @@ export function useChatPRProviderMetadata(args: {
     for (const target of pendingTargets) {
       void ensureChatPRProviderMetadata({ workspaceId, scopeIdentity, accessKey, target }).then(
         (metadata) => {
-          if (cancelled || !metadata) return;
+          if (cancelled) return;
           const currentState = store.getState();
           if (!isChatPRLookupScopeCurrent(currentState, scope)) return;
           const currentRepositories = currentState.repositories.itemsByWorkspaceId[workspaceId];
@@ -189,7 +189,7 @@ export function useChatPRProviderMetadata(args: {
             scopeKey,
             metadataByIdentity: {
               ...(previous.scopeKey === scopeKey ? previous.metadataByIdentity : {}),
-              [target.identity]: metadata,
+              [target.identity]: metadata ?? {},
             },
           }));
         },

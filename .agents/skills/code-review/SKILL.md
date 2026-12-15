@@ -93,6 +93,11 @@ current-head signal; timestamps are only collection order. If `pr-state`
 reports hidden unresolved threads, use `pr-resolve list` to inspect them rather
 than assuming the filtered list is complete.
 
+Read new and edited top-level PR conversation comments from every author,
+including bots, using the [discussion pass](../pr-fixup/references/review-evidence.md#discussion-pass).
+Verify any remaining findings from older commits against the current code.
+An empty thread list or zero automated findings cannot replace this step.
+
 Compare the PR description, checklist, and claimed manual validation with that
 exact head, especially after a major refactor. Treat unchecked static template
 boxes preserved by `/pr` as intentional; flag only prose or checklist claims

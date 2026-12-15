@@ -47,6 +47,27 @@ func (m *memoryStore) ApplyOverrides(_ context.Context, set map[string]bool, rem
 	return nil
 }
 
+func (m *memoryStore) SetOverrideValidated(
+	_ context.Context, key string, value *bool, validate func(map[string]bool) error,
+) error {
+	proposed := make(map[string]bool, len(m.values)+1)
+	for k, v := range m.values {
+		proposed[k] = v
+	}
+	if value == nil {
+		delete(proposed, key)
+	} else {
+		proposed[key] = *value
+	}
+	if validate != nil {
+		if err := validate(proposed); err != nil {
+			return err
+		}
+	}
+	m.values = proposed
+	return nil
+}
+
 func TestServiceOverrideWinsOverProfileDefault(t *testing.T) {
 	svc := NewService(&memoryStore{values: map[string]bool{"features.office": true}}, Options{
 		DefaultValues: map[string]bool{"features.office": false},

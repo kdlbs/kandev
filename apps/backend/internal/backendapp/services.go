@@ -1741,6 +1741,9 @@ func initWorkflowSyncServiceRequired(
 		return nil, nil, fmt.Errorf("workflow-sync store: %w", err)
 	}
 	svc.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
+	if workflowSvc != nil {
+		svc.SetBlockerResolver(workflowSvc)
+	}
 	return svc, cleanup, nil
 }
 

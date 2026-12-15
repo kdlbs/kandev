@@ -188,6 +188,8 @@
   "featureToggleExperimental": "Ēxƥēŕĩḿēńţàĺ",
   "featureTogglePendingRestart": "Ƥēńďĩńĝ ŕēśţàŕţ",
   "featureToggleRequiresRestart": "Ŕēqũĩŕēś ŕēśţàŕţ",
+  "featureToggleOrganizationRequiresAuth": "Ēńàƀĺē Àũţĥēńţĩćàţĩōń & ũśēŕś ƒĩŕśţ.",
+  "featureTogglesSaveFailed": "Ƒēàţũŕē ţōĝĝĺēś ćōũĺď ńōţ ƀē śàvēď",
   "featureTogglesLoadError": "Ƒēàţũŕē ţōĝĝĺēś ćōũĺď ńōţ ƀē ĺōàďēď.",
   "featureTogglesLoadFailed": "Ƒàĩĺēď ţō ĺōàď ƒēàţũŕē ţōĝĝĺēś",
   "featureTogglesLoading": "Ĺōàďĩńĝ ƒēàţũŕē ţōĝĝĺēś...",
@@ -981,6 +983,5 @@
   "coordinatorLevelConfirmTitle": "Ēńàƀĺē ţĥĩś ćōōŕďĩńàţōŕ ĺēvēĺ?",
   "coordinatorLevelConfirmAutonomy": "Àũţōńōḿŷ ĺēţś ćōōŕďĩńàţōŕś ŕũń ũńàţţēńďēď ŵĩţĥĩń ţĥēĩŕ śƥēńď ćēĩĺĩńĝ àńď ďēćĩďē ćōńƒĩĝũŕēď ƥŕōƥōśàĺ ćĺàśśēś àũţōḿàţĩćàĺĺŷ. Ēxĩśţĩńĝ ƥēŕ-ćōōŕďĩńàţōŕ ƥēŕḿĩśśĩōńś àńď ĺĩḿĩţś śţĩĺĺ àƥƥĺŷ.",
   "coordinatorLevelConfirmMeasured": "Ḿēàśũŕēď àũţōńōḿŷ ĩńćĺũďēś ēvēŕŷţĥĩńĝ ĩń Àũţōńōḿŷ, ƥĺũś ƥàũśĩńĝ à ćōōŕďĩńàţōŕ, ţĥē Ƥŕōĵēćţś śćōƥē, àńď àććēśś ţō ţĥē ćōōŕďĩńàţōŕ'ś ţũŕń ĥĩśţōŕŷ. Ēxĩśţĩńĝ ƥēŕ-ćōōŕďĩńàţōŕ ƥēŕḿĩśśĩōńś àńď ĺĩḿĩţś śţĩĺĺ àƥƥĺŷ.",
-  "coordinatorLevelConfirmAction": "Ēńàƀĺē ĺēvēĺ",
-  "featureTogglesSaveFailed": "Ƒàĩĺēď ţō śàvē ƒēàţũŕē ţōĝĝĺēś"
+  "coordinatorLevelConfirmAction": "Ēńàƀĺē ĺēvēĺ"
 }

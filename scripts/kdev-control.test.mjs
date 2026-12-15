@@ -12,7 +12,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { owned, ready, summarize, validateMap } from "./kdev-control.mjs";
+import {
+  completeMedia,
+  owned,
+  ready,
+  summarize,
+  validateMap,
+} from "./kdev-control.mjs";
 
 test("preserves unsuccessful attempts without retaining payloads or credentials", (t) => {
   const output = mkdtempSync(join(tmpdir(), "proof-"));
@@ -21,6 +27,8 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
   mkdirSync(captures);
   const shot = join(captures, "failed.png");
   writeFileSync(shot, "fixture");
+  const video = join(captures, "passed.webm");
+  writeFileSync(video, "synthetic");
   const report = {
     suites: [
       {
@@ -53,7 +61,16 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
                           },
                         ],
                       },
-                      { status: "passed", attachments: ["secret"] },
+                      {
+                        status: "passed",
+                        attachments: [
+                          {
+                            name: "video",
+                            contentType: "video/webm",
+                            path: video,
+                          },
+                        ],
+                      },
                     ],
                   },
                 ],
@@ -76,6 +93,12 @@ test("preserves unsuccessful attempts without retaining payloads or credentials"
   const [failure] = result.attempts[0].failures;
   assert.match(failure.reason, /toBeVisible/);
   rmSync(captures, { recursive: true });
+  assert.deepEqual(result.attempts[0].evidence[0].missing, ["video"]);
+  assert.deepEqual(result.attempts[0].evidence[1].missing, ["screenshot"]);
+  const media = result.attempts[0].evidence[1].media;
+  assert.equal(media.length, 1);
+  assert.match(media[0].sha256, /^[a-f0-9]{64}$/);
+  assert.equal(readFileSync(join(output, media[0].name), "utf8"), "synthetic");
   assert.equal(failure.artifacts.length, 1);
   assert.equal(
     readFileSync(join(output, failure.artifacts[0]), "utf8"),
@@ -180,4 +203,183 @@ test("readiness requires a workspace and usable mock provider", () => {
   assert.equal(ready([], [agent]), false);
   assert.equal(ready([{ id: "w" }], []), false);
   assert.equal(ready([{ id: "w" }], [agent]), true);
+});
+
+test("capabilities and invalid instance names require no running app", () => {
+  const cli = import.meta.dirname + "/kdev-control.mjs";
+  const run = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  assert.equal(
+    JSON.parse(run("doctor", "--capabilities", "--json").stdout).platform,
+    process.platform,
+  );
+  assert.match(run("stop", "--instance", "../other").stderr, /instance name/);
+});
+
+test("selection requires review for unknown impact and includes adjacent recovery", async () => {
+  const { select, decision, compare, reconcile } =
+    await import("./kdev-verification.mjs");
+  assert.deepEqual(select([".agents/skills/plan/SKILL.md"]).review, [
+    ".agents/skills/plan/SKILL.md",
+  ]);
+  const result = select(["apps/web/components/chat/input.tsx", "unknown"]);
+  assert.deepEqual(result.review, ["unknown"]);
+  assert.ok(result.selected.includes("recovery"));
+  assert.equal(decision(["timeout", "timeout"], true), "pause");
+  assert.equal(decision(["timeout"], false), "pause");
+  assert.equal(decision(["timeout"], true), "repair");
+  assert.equal(compare({ before: [1], after: [2] }).status, "unverified");
+  const samples = {
+    before: [9, 10, 11],
+    after: [15, 14, 13],
+    baseline: "cold",
+    current: "cold",
+    limit: 1,
+  };
+  assert.equal(compare(samples).status, "fail");
+  assert.equal(compare({ ...samples, current: "warm" }).status, "unverified");
+  assert.deepEqual(reconcile(["route:a", "route:a", "panel:b"], ["route:c"]), {
+    duplicates: ["route:a"],
+    missing: ["panel:b", "route:a"],
+    stale: ["route:c"],
+  });
+});
+
+test("media verification covers every attempt in every project", () => {
+  const shot = { name: "a.png", state: "available" };
+  const video = { name: "a.webm", state: "available" };
+  const evidence = [{ missing: [], media: [shot, video] }];
+  const project = {
+    missing: [],
+    attempts: [{ statuses: ["passed"], evidence }],
+  };
+  const projects = [project, structuredClone(project)];
+  assert.ok(completeMedia(projects, [shot, video]));
+  evidence[0].media = [];
+  assert.equal(completeMedia(projects, [shot, video]), false);
+});
+
+test("maintenance skips a live lease and keeps the last successful cursor", async (t) => {
+  const { maintain } = await import("./kdev-verification.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "maintain-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { DatabaseSync } = await import("node:sqlite");
+  const lease = new DatabaseSync(join(dir, "lease.sqlite"));
+  lease.exec("BEGIN EXCLUSIVE");
+  writeFileSync(join(dir, "cursor"), "previous");
+  assert.match(maintain(dir, true, () => assert.fail()).blocked, /running/);
+  lease.close();
+  const dirty = maintain(
+    dir,
+    true,
+    () => assert.fail(),
+    () => false,
+  );
+  assert.deepEqual(dirty.gaps, ["dirty checkout"]);
+  let clean = true;
+  const changed = maintain(
+    dir,
+    true,
+    () => {
+      clean = false;
+      return { ok: true };
+    },
+    () => clean,
+  );
+  assert.deepEqual(changed.gaps, ["dirty checkout"]);
+  const run = maintain(
+    dir,
+    true,
+    () => ({
+      ok: false,
+      projects: [{ blocked: "unavailable" }],
+    }),
+    () => true,
+  );
+  assert.ok(run.gaps.includes("fixture unavailable"));
+  assert.equal(readFileSync(join(dir, "cursor"), "utf8"), "previous");
+});
+
+test("an abandoned browser request stays fenced while its service is live", async (t) => {
+  const { request } = await import("./kdev-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "browser-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, "browser.ready"),
+    JSON.stringify({ session: "running", pid: process.pid }),
+  );
+  writeFileSync(
+    join(dir, "request"),
+    JSON.stringify({ session: "running", id: "original" }),
+  );
+  await assert.rejects(request(dir, ["new-task"], "test"), /in progress/);
+  assert.equal(JSON.parse(readFileSync(join(dir, "request"))).id, "original");
+});
+test("maintenance retains a sanitized failure when smoke throws", async (t) => {
+  const { maintain } = await import("./kdev-verification.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "maintain-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const result = maintain(
+    dir,
+    true,
+    () => {
+      throw Error("secret");
+    },
+    () => true,
+  );
+  assert.equal(result.ok, false);
+  const record = readFileSync(
+    join(
+      dir,
+      readdirSync(dir).find((f) => f.endsWith(".json")),
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(record, /secret/);
+  assert.deepEqual(JSON.parse(record).gaps, ["journey sweep threw"]);
+});
+test("inventory includes parameterized routes", async () => {
+  const { inventory } = await import("./kdev-verification.mjs");
+  assert.ok(inventory().includes("route:/canvases/:id"));
+});
+
+test("selection includes a staged path absent from the working tree", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "selection-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    GIT_DIR: join(temp, ".git"),
+    GIT_WORK_TREE: temp,
+    GIT_INDEX_FILE: join(temp, ".git/index"),
+  };
+  const git = (...args) => {
+    const run = spawnSync("git", args, { cwd: temp, env, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+  };
+  git("init", "-q");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.invalid",
+    "-c",
+    "commit.gpgSign=false",
+    "-c",
+    "core.hooksPath=" + join(temp, "no-hooks"),
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "fixture",
+  );
+  const file = "staged-only-fixture";
+  writeFileSync(join(temp, file), "fixture");
+  git("add", file);
+  rmSync(join(temp, file));
+  const run = spawnSync(
+    process.execPath,
+    ["scripts/kdev-control.mjs", "select"],
+    { env, encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(JSON.parse(run.stdout).review.includes(file));
 });

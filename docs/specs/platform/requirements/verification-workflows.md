@@ -1,0 +1,113 @@
+---
+status: draft
+system: platform
+created: 2026-12-15
+owners:
+  - kandev
+---
+
+# Verification workflows requirements
+
+## Overview
+
+Platform owns shared validation across contributors and execution hosts. This extends [agent verification](agent-verification.md) with enforceable evidence, wider journey coverage and repeatable maintenance.
+
+## Terminology
+
+A work order describes one outcome in a repository plan. A journey exercises a user goal. A run records attempts to demonstrate one or more criteria against a specific checkout.
+
+## Requirements
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-001: Record evidence and resume safely
+
+**Intent:** Let a new session distinguish proven work from assumptions and safely continue an interrupted check.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-001.1:** Each mandatory scenario shall name its acceptance criterion, prerequisites, action, observable effect, verification method and owner. Pausing shall preserve progress, evidence, remaining work and next action.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-001.2:** Completion shall reject absent, duplicate, stale, blocked or failed required results and unresolved retries. Visible changes require distinct, justified simplicity and visual judgments with actual viewport evidence.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-002: Compute eligibility consistently
+
+**Intent:** Give contributors and agents the same answer about what can start and what still prevents completion.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-002.1:** The plan reader shall explain readiness and closure for local and cross-package dependencies, including pauses, cancelled prerequisites and finish-only waits.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-002.2:** Malformed or ambiguous inputs, missing required evidence on completed prerequisites, cycles and out-of-scope paths shall prevent affected execution. A status query shall never change files.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-003: Operate disposable verification instances
+
+**Intent:** Reproduce failures on each supported host without disturbing the operator’s running instance.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-003.1:** A contributor shall be able to start, inspect, reset and stop a named isolated instance on Linux, macOS and Windows. Each operation shall identify supported capabilities and refuse unrelated instances.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-003.2:** The operator shall be able to seed basic, active-session and multi-workspace states, set session-scoped feature flags and diagnose missing prerequisites. Cancellation shall remove owned state and preserve approved diagnostics.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-004: Drive and inspect user actions
+
+**Intent:** Make repeated interaction and diagnosis possible from a clean session without one-off browser scripts.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-004.1:** A scripted user shall be able to navigate, create a task, send a message, operate controls by accessible name or keyboard, upload a fixture and await a specific settled state across calls.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-004.2:** An operator shall be able to inspect redacted console, network, socket and backend activity and collect screenshots, recordings, traces and performance measures correlated to one operation.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-005: Prove the three pilot journeys
+
+**Intent:** Establish that task creation, conversation and recovery preserve user intent across interruptions.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-005.1:** The harness shall verify that creating a task produces one persisted record and matching Kanban card after reload. Conversation tests shall check for ordered streaming, focus and exactly one correlated response across disconnect and reload.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-005.2:** Recovery tests shall verify that paused sessions recover the same history and queued work across service restart, ignore replayed and stale events and continue only after the intended resume action on desktop and phone.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-006: Cover all supported user surfaces
+
+**Intent:** Help a contributor reach any supported feature and discover which paths still lack verification.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-006.1:** The searchable map shall enumerate every supported user entry point with prerequisites, navigation, expected effects, risks, reset steps and executable verification or an explicit capability limitation.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-006.2:** An audit shall reconcile the map against registered routes, commands, panels and test projects. Unmapped, duplicate, broken or inaccessible paths shall appear with reasons and shall never count as passes.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-007: Select risk probes and recover
+
+**Intent:** Concentrate checks on the behavior most likely to fail and keep the original failure visible throughout remediation.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-007.1:** For a changed file set the verifier shall explain scenario selection, including relevant failure modes, dependent journeys and explicit exclusions. Unknown impact shall require review.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-007.2:** After failure the agent shall preserve the first observation, recheck readiness, classify the cause, apply authorized remediation and rerun affected and adjacent probes. Repeated failures or missing authority shall stop with a resumable report.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-008: Publish local evidence per criterion
+
+**Intent:** Let another reviewer assess each conclusion from private, reproducible evidence.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-008.1:** Every run shall produce a private, navigable record of expected and observed behavior, attempts and applicable sanitized artifacts for successful and failed journeys. Each criterion shall link to its evidence.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-008.2:** The reviewer shall see matching human and machine summaries, including missing or expired media, independent UX verdicts, visual differences, performance baselines and reliability trends. Unmeasured thresholds shall remain unverified.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-009: Maintain coverage as the application changes
+
+**Intent:** Detect changes to navigation or prerequisites before they undermine future verification.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-009.1:** On demand and on an opt-in schedule the same maintenance procedure shall discover new or changed features, compare sources with the map and exercise impacted routes. A complete sweep shall cover every mapped journey.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-009.2:** Maintenance shall distinguish documentation drift, tooling defects, product regressions and unreachable prerequisites, retain historical outcomes and recheck corrections without silently changing product expectations.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-010: Continue authorized work
+
+**Intent:** Let an agent finish an approved scope in the current session without repeated prompts.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.1:** After implementation authorization the agent shall select a ready in-scope order, verify its criteria, record results and recompute readiness before continuing. On resume it shall reconcile the checkpoint and skip work with valid proof.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.2:** The agent shall respect review and permission boundaries, report stale proof or exhausted retries, and stop with a reason and next action when no authorized progress remains. It shall never launch another session or delegate based on readiness.
+
+## Out of scope
+
+Product UI or backend changes, changes to provider behavior, blanket historical plan migration, enabling schedules by default or automatic external publication.

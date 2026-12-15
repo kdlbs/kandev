@@ -86,6 +86,27 @@ func (s *nonBatchStore) DeleteOverride(_ context.Context, key string) error {
 	return nil
 }
 
+func (s *nonBatchStore) SetOverrideValidated(
+	_ context.Context, key string, value *bool, validate func(map[string]bool) error,
+) error {
+	proposed := make(map[string]bool, len(s.values)+1)
+	for k, v := range s.values {
+		proposed[k] = v
+	}
+	if value == nil {
+		delete(proposed, key)
+	} else {
+		proposed[key] = *value
+	}
+	if validate != nil {
+		if err := validate(proposed); err != nil {
+			return err
+		}
+	}
+	s.values = proposed
+	return nil
+}
+
 func TestServiceSetCoordinatorLevelFailsClosedWithoutBatchStore(t *testing.T) {
 	store := &nonBatchStore{values: map[string]bool{
 		"features.coordinator":        true,

@@ -68,6 +68,11 @@ var (
 	ErrLastAdmin          = errors.New("cannot remove or disable the last active admin")
 	ErrEmailTaken         = errors.New("email is already in use")
 	ErrValidation         = errors.New("invalid input")
+	ErrUserNotFound       = errors.New("user not found")
+	ErrInviteNotFound     = errors.New("invite not found")
+	// ErrOrganizationScopeRequired refuses account administration when
+	// organizations are active but the caller carries no organization.
+	ErrOrganizationScopeRequired = errors.New("organization scope is required")
 )
 
 // BackfillFunc claims pre-auth unowned resources (workspaces, secrets) for the
@@ -286,6 +291,32 @@ func callerOrgID(ctx context.Context) string {
 		return ""
 	}
 	return identity.OrgID
+}
+
+// tenancyEnabled reports whether organizations are active in this process.
+// Assignment rows survive disabling the feature, so callers must gate scoping
+// on the flag rather than on a non-empty stored org ID.
+func (s *Service) tenancyEnabled() bool {
+	return s.cfg != nil && s.cfg.Features.MultiTenancy
+}
+
+// adminOrgScope returns the caller's organization when tenancy is active, or
+// "" with a nil error on the unscoped single-team path. A missing organization
+// is rejected before any lookup.
+func (s *Service) adminOrgScope(ctx context.Context) (string, error) {
+	if !s.tenancyEnabled() {
+		return "", nil
+	}
+	orgID := callerOrgID(ctx)
+	if orgID == "" {
+		return "", ErrOrganizationScopeRequired
+	}
+	return orgID, nil
+}
+
+func (s *Service) tenantAccounts() (userstore.TenantAccountRepository, bool) {
+	repo, ok := s.users.(userstore.TenantAccountRepository)
+	return repo, ok
 }
 
 func identityOf(user *usermodels.User, sessionID, tokenID string) authn.Identity {

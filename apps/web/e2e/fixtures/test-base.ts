@@ -459,7 +459,9 @@ export const test = backendFixture.extend<
         tasks_list_group: "state",
       });
     });
+    const capturePilot = process.env.KDEV_PILOT_MEDIA === "1";
     const context = await browser.newContext({
+      ...(capturePilot ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
       ...(testInfo.project.name === "mobile-chrome" ||
       testInfo.project.name === "mobile-first-profile-capability"
         ? devices["Pixel 5"]
@@ -472,9 +474,16 @@ export const test = backendFixture.extend<
         console.log(`[browser:${msg.type()}]`, msg.text());
       });
     }
-    await setupPage(page, backend);
-    await use(page);
-    await context.close();
+    try {
+      await setupPage(page, backend);
+      await use(page);
+    } finally {
+      await context.close();
+      const video = capturePilot && page.video();
+      if (video) {
+        await testInfo.attach("video", { path: await video.path(), contentType: "video/webm" });
+      }
+    }
   },
 
   desktopTestPage: async ({ browser, backend, testPage }, use) => {

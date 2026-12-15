@@ -188,6 +188,8 @@
   "featureToggleExperimental": "实验性",
   "featureTogglePendingRestart": "待重启",
   "featureToggleRequiresRestart": "需要重启",
+  "featureToggleOrganizationRequiresAuth": "请先启用身份验证和用户。",
+  "featureTogglesSaveFailed": "功能开关保存失败",
   "featureTogglesLoadError": "无法加载功能开关。",
   "featureTogglesLoadFailed": "加载功能开关失败",
   "featureTogglesLoading": "正在加载功能开关…",
@@ -981,6 +983,5 @@
   "coordinatorLevelConfirmTitle": "启用此协调器级别？",
   "coordinatorLevelConfirmAutonomy": "自主允许协调器在支出上限内无人值守运行，并自动决定已配置的提案类别。现有的单个协调器权限和限制仍然适用。",
   "coordinatorLevelConfirmMeasured": "度量自主包含自主的全部功能，还包括暂停协调器、项目范围以及访问协调器的轮次历史。现有的单个协调器权限和限制仍然适用。",
-  "coordinatorLevelConfirmAction": "启用级别",
-  "featureTogglesSaveFailed": "保存功能开关失败"
+  "coordinatorLevelConfirmAction": "启用级别"
 }

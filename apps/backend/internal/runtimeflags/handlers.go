@@ -10,7 +10,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/org"
 )
+
+const organizationRequiresAuthCode = "organization_requires_auth"
 
 type Handler struct {
 	svc *Service
@@ -100,18 +103,22 @@ func (h *Handler) patch(c *gin.Context) {
 	if err != nil {
 		status := http.StatusInternalServerError
 		msg := "failed to update runtime flag"
-		if errors.Is(err, ErrEnvLocked) {
+		switch {
+		case errors.Is(err, ErrEnvLocked):
 			status = http.StatusConflict
 			msg = "runtime flag is controlled by environment"
-		} else if errors.Is(err, ErrUnknownFlag) {
+		case errors.Is(err, ErrUnknownFlag):
 			status = http.StatusNotFound
 			msg = "runtime flag not found"
-		} else if errors.Is(err, ErrFlagUnavailable) {
+		case errors.Is(err, ErrFlagUnavailable):
 			status = http.StatusConflict
 			msg = "runtime flag is unavailable on this host"
-		} else if errors.Is(err, ErrCoordinatorLevelKey) {
+		case errors.Is(err, ErrCoordinatorLevelKey):
 			status = http.StatusBadRequest
 			msg = ErrCoordinatorLevelKey.Error()
+		case errors.Is(err, org.ErrTenancyRequiresAuth):
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "error_code": organizationRequiresAuthCode})
+			return
 		}
 		c.JSON(status, gin.H{"error": msg})
 		return

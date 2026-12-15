@@ -27,4 +27,21 @@ description: Check the Kandev verification controls and journey map for drift, i
    change expected behavior simply to make a run green.
 5. Present coverage, untested paths, attempts, limitations and cleanup status.
    Use Kandev rich output for structured results when available. Keep local
-   raw captures private and out of Git. No scheduled runs or external uploads.
+   raw captures private and out of Git. No external uploads.
+
+## Repeatable maintenance
+
+Run `node scripts/kdev-control.mjs map audit --json` for static drift.
+Review changed registrations against the domain recipes. Inspect dynamic
+commands and feature-gated routes live. Update inventory.txt only after
+confirming a change. Static coverage cannot establish reachability.
+
+Use `node scripts/kdev-control.mjs maintain --full --json` for a complete
+pilot sweep. Without --full the last clean successful revision determines
+impact. Check manual domains separately. Investigate unknown files before
+accepting coverage. A failed or dirty run leaves the cursor unchanged.
+Run only one sweep per checkout. A trusted external scheduler can invoke
+the same command with --scheduled and KDEV_MAINTAIN=1 on a clean disposable
+checkout with synthetic fixtures and no credentials. Unset the variable to
+disable it. No schedule is installed. Preserve the first failure and review
+the private history under ~/.cache/kdev-control before correcting drift.

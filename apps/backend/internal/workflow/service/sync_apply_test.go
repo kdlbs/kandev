@@ -23,6 +23,7 @@ type mockSyncOps struct {
 	db               *sqlx.DB
 	tasksPerWorkflow map[string]int
 	tasksPerStep     map[string]int
+	blockerTasks     map[string][]taskmodels.WorkflowSyncBlockerTask
 	deleted          []string
 }
 
@@ -32,6 +33,7 @@ func newMockSyncOps(provider *mockWorkflowProvider) *mockSyncOps {
 		db:               provider.db,
 		tasksPerWorkflow: map[string]int{},
 		tasksPerStep:     map[string]int{},
+		blockerTasks:     map[string][]taskmodels.WorkflowSyncBlockerTask{},
 	}
 }
 
@@ -57,6 +59,14 @@ func (m *mockSyncOps) CountTasksByWorkflow(_ context.Context, workflowID string)
 
 func (m *mockSyncOps) CountTasksByWorkflowStep(_ context.Context, stepID string) (int, error) {
 	return m.tasksPerStep[stepID], nil
+}
+
+func (m *mockSyncOps) ListWorkflowBlockerTasks(_ context.Context, _ string, workflowIDs []string) ([]taskmodels.WorkflowSyncBlockerTask, error) {
+	tasks := make([]taskmodels.WorkflowSyncBlockerTask, 0)
+	for _, workflowID := range workflowIDs {
+		tasks = append(tasks, m.blockerTasks[workflowID]...)
+	}
+	return tasks, nil
 }
 
 func (m *mockSyncOps) SetWorkflowSource(ctx context.Context, id, source, sourcePath string) error {
@@ -272,6 +282,13 @@ func TestApplySyncedWorkflows_KeepsVanishedWorkflowWithTasks(t *testing.T) {
 	assert.Empty(t, result.Deleted)
 	require.Len(t, result.Warnings, 1)
 	assert.Contains(t, result.Warnings[0], "Old Flow")
+	require.Len(t, result.BlockedWorkflows, 1)
+	assert.Equal(t, models.SyncBlockerRef{
+		WorkflowID:   "wf-gone",
+		SourcePath:   "flows/old.yml",
+		Name:         "Old Flow",
+		WarningIndex: 0,
+	}, result.BlockedWorkflows[0])
 	assert.Empty(t, ops.deleted)
 }
 

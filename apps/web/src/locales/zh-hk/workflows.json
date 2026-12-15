@@ -367,5 +367,16 @@
   "importReviewDescription": "在建立工作流程之前，請先查看這些提示。",
   "advancedSettings": "高級設定",
   "autoApproveForkCI": "自動批准 Fork CI",
-  "autoApproveForkCIHelp": "當 GitHub 要求維護者批准時，啟動已連結 Fork PR 的 GitHub Actions。"
+  "autoApproveForkCIHelp": "當 GitHub 要求維護者批准時，啟動已連結 Fork PR 的 GitHub Actions。",
+  "blockerActionFailed": "無法解析此工作。請重試。",
+  "blockerArchive": "封存",
+  "blockerArchived": "工作已封存。",
+  "blockerArchiveFailed": "無法封存此工作。請重試。",
+  "blockerArchiving": "正在封存...",
+  "blockerMove": "移動",
+  "blockerRefreshFailed": "無法重新整理工作。",
+  "blockerInstructions": "此工作流程已從同步源中移除。請移動或歸檔以下任務，然後重新同步。",
+  "blockerResolved": "沒有阻擋的工作。",
+  "blockerRetry": "重試",
+  "blockerChanged": "此工作已變更。清單已重新整理。"
 }
