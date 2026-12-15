@@ -1,6 +1,19 @@
 "use client";
 
-import { useMemo } from "react";
+import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
+import type { Components, ExtraProps } from "react-markdown";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "@kandev/ui/drawer";
+import { IconX, IconExternalLink, IconBrandGithub } from "@tabler/icons-react";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { agentTaskReferenceLabel } from "@/lib/tasks/agent-task-reference";
+import { parseChatGitHubPullRequestURL } from "@/components/task/task-github-pr-url";
+import { markdownComponents } from "@/components/shared/markdown-components";
+import {
+  cacheableMarkdownComponents,
+  MemoizedMarkdown,
+} from "@/components/shared/memoized-markdown";
+import { agentTaskReferenceComponents } from "./agent-task-reference-components";
 import { useTranslation } from "react-i18next";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { getDisplayChecksState, getPRCIState } from "@/components/github/pr-ci-state";
@@ -29,12 +42,6 @@ import {
   type ChatPRLookupTarget,
   type ChatPRProviderMetadata,
 } from "./chat-pr-card-lookup";
-
-type ChatPrCardsProps = {
-  taskId: string | null | undefined;
-  source: string;
-  className?: string;
-};
 
 type ChatPRCardMetadata = ChatPRProviderMetadata & {
   checksState?: string;
@@ -198,98 +205,194 @@ function taskPRHasDisplayMetadata(pr: TaskPR): boolean {
   return true;
 }
 
-function ChatPrCard({
-  reference,
-  metadata,
-}: {
+type Mention = {
   reference: ChatPullRequestLink;
-  metadata: ChatPRCardMetadata | undefined;
-}) {
+  metadata?: ChatPRCardMetadata;
+  loading: boolean;
+};
+
+const Mentions = createContext<ReadonlyMap<string, Mention>>(new Map());
+
+function ChatPrDetails({ loading, reference, metadata }: Mention) {
   const { t } = useTranslation();
   const stateKey = stateLabelKey(metadata);
   const checksKey = checksLabelKey(metadata?.checksState);
   const checksAccentColor = checksAccentColorClassName(metadata?.checksState);
   const stateLabel = stateKey ? t(stateKey) : null;
   const checksLabel = checksKey ? t(checksKey) : null;
-  const title = metadata?.title?.trim();
+  const title = metadata?.title;
 
   return (
-    <a
-      href={reference.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-testid="chat-pr-card"
-      data-pr-identity={reference.identity}
-      className="group grid min-h-11 w-full min-w-0 max-w-full cursor-pointer grid-cols-[1.875rem_minmax(0,1fr)] content-center items-start gap-y-1 rounded-md border border-border bg-background/60 px-3 py-2 text-left text-xs no-underline transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+    <div
+      data-testid="chat-pr-details"
+      className="grid min-w-0 gap-2 text-sm text-foreground [overflow-wrap:anywhere]"
     >
-      <PRStatusGlyph
-        colorClassName={resolvedStatusColor(metadata)}
-        ciState={metadata?.ciState ?? "none"}
-        size="task"
-        className="mt-0.5 shrink-0"
-      />
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span
-          data-testid="chat-pr-card-repository"
-          className="min-w-0 break-words font-medium text-foreground [overflow-wrap:anywhere]"
-        >
-          {reference.owner}/{reference.repo}
+      <div className="flex items-start gap-1.5 font-medium">
+        <IconBrandGithub className="mt-0.5 size-4 shrink-0" />
+        <span data-testid="chat-pr-card-repository" className="min-w-0 break-words">
+          {reference.owner}/{reference.repo}{" "}
+          <span className="text-muted-foreground">#{reference.number}</span>
         </span>
-        <span
-          data-testid="chat-pr-card-number"
-          className="shrink-0 font-semibold tabular-nums text-foreground"
-        >
-          #{reference.number}
-        </span>
-        {stateLabel ? (
-          <span
-            data-testid="chat-pr-card-state"
-            className={cn(
-              "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px]",
-              stateBadgeClassName(metadata?.state),
-            )}
-          >
-            {stateLabel}
-          </span>
-        ) : null}
-        {checksLabel ? (
-          <span
-            data-testid="chat-pr-card-checks"
-            className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"
-          >
-            {checksAccentColor ? (
-              <span
-                data-testid="chat-pr-card-checks-accent"
-                aria-hidden="true"
-                className={cn("size-1.5 shrink-0 rounded-full bg-current", checksAccentColor)}
-              />
-            ) : null}
-            {checksLabel}
-          </span>
-        ) : null}
-      </span>
+      </div>
       {title ? (
-        <span
-          data-testid="chat-pr-card-title"
-          className="col-start-2 min-w-0 break-words text-[11px] leading-snug text-muted-foreground [overflow-wrap:anywhere]"
-        >
+        <div data-testid="chat-pr-card-title" className="font-semibold">
           {title}
-        </span>
+        </div>
       ) : null}
-    </a>
+      {loading && !title ? (
+        <span className="text-muted-foreground">{t("github:taskPrDetailsLoading")}</span>
+      ) : null}
+      {stateLabel || checksLabel ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {stateLabel ? (
+            <span
+              data-testid="chat-pr-card-state"
+              className={cn(
+                "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-xs",
+                stateBadgeClassName(metadata?.state),
+              )}
+            >
+              {stateLabel}
+            </span>
+          ) : null}
+          {checksLabel ? (
+            <span
+              data-testid="chat-pr-card-checks"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+            >
+              {checksAccentColor ? (
+                <span
+                  data-testid="chat-pr-card-checks-accent"
+                  aria-hidden="true"
+                  className={cn("size-1.5 shrink-0 rounded-full bg-current", checksAccentColor)}
+                />
+              ) : null}
+              {checksLabel}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-function ChatPrCardList({
+function ChatPrMention({
+  mention,
+  href,
+  prefix,
+}: {
+  mention: Mention;
+  href: string;
+  prefix: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const { reference, metadata } = mention;
+  const name = `${reference.owner}/${reference.repo} #${reference.number}`;
+  const content = (
+    <>
+      {prefix ? <>{prefix} </> : null}
+      <span
+        data-testid="chat-pr-chip"
+        className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md border border-foreground/15 bg-foreground/5 px-1.5 align-middle text-[0.88em] font-semibold text-foreground group-hover/pr:bg-foreground/10"
+      >
+        <PRStatusGlyph
+          colorClassName={resolvedStatusColor(metadata)}
+          ciState={metadata?.ciState ?? "none"}
+          className="w-4 shrink-0"
+        />
+        <span
+          data-testid="chat-pr-card-number"
+          className="tabular-nums leading-none [text-box:trim-both_cap_alphabetic]"
+        >
+          #{reference.number}
+        </span>
+      </span>
+    </>
+  );
+  const trigger = {
+    "data-testid": "chat-pr-card",
+    "data-pr-identity": reference.identity,
+    className:
+      "group/pr cursor-pointer rounded-md text-inherit! no-underline! focus-visible:outline-2 focus-visible:outline-ring",
+    "aria-label": name,
+  };
+  const link = { href, target: "_blank", rel: "noopener noreferrer" };
+  if (isMobile || !isFinePointer) {
+    return (
+      <Drawer>
+        <DrawerTrigger asChild>
+          <button type="button" {...trigger}>
+            {content}
+          </button>
+        </DrawerTrigger>
+        <DrawerContent aria-describedby={undefined}>
+          <DrawerTitle className="sr-only">{name}</DrawerTitle>
+          <DrawerClose
+            aria-label={t("common:close")}
+            className="absolute right-2 top-2 grid size-11 cursor-pointer place-items-center"
+          >
+            <IconX className="size-4" />
+          </DrawerClose>
+          <div className="min-h-0 overflow-y-auto p-4 pr-12">
+            <ChatPrDetails {...mention} />
+          </div>
+          <a
+            {...link}
+            className="m-3 flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
+          >
+            {t("task:openPROnGitHub")}
+            <IconExternalLink className="size-4" />
+          </a>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
+  return (
+    <Tooltip delayDuration={200}>
+      <TooltipTrigger asChild>
+        <a {...link} {...trigger}>
+          {content}
+        </a>
+      </TooltipTrigger>
+      <TooltipContent
+        sideOffset={6}
+        className="w-[22rem] max-w-[calc(100vw-2rem)] p-3 shadow-md motion-reduce:animate-none"
+      >
+        <ChatPrDetails {...mention} />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function withPrMentions(base: Components): Components {
+  const Anchor = typeof base.a === "function" ? base.a : markdownComponents.a;
+  function ChatAnchor(props: ComponentProps<"a"> & ExtraProps) {
+    const mentions = useContext(Mentions);
+    const { href, node, children } = props;
+    const pr = href && parseChatGitHubPullRequestURL(href);
+    const mention = pr && mentions.get(chatPullRequestIdentity(pr.owner, pr.repo, pr.number));
+    if (!mention || !href) return <Anchor {...props} />;
+    const label = node && agentTaskReferenceLabel(node.children)?.trim();
+    const number = label?.match(/^(?:pr\s*)?#(\d+)$/i);
+    const plain = label === href || Number(number?.[1]) === mention.reference.number;
+    return <ChatPrMention mention={mention} href={href} prefix={plain ? null : children} />;
+  }
+  return { ...base, a: ChatAnchor };
+}
+
+const agentComponents = cacheableMarkdownComponents(withPrMentions(agentTaskReferenceComponents));
+const userComponents = cacheableMarkdownComponents(withPrMentions(markdownComponents));
+
+function ChatPrProvider({
   taskId,
   references,
-  className,
+  children,
 }: {
   taskId: string | null;
   references: readonly ChatPullRequestLink[];
-  className?: string;
+  children: ReactNode;
 }) {
-  const { t } = useTranslation();
   const scoped = useScopedTaskPRResult(taskId);
   const taskWorkspaceId = useTaskWorkspaceId(taskId);
   const embedded = useEmbeddedTaskWorkspace();
@@ -338,35 +441,31 @@ function ChatPrCardList({
     targets: lookupTargets,
   });
 
-  return (
-    <div
-      data-testid="chat-pr-cards"
-      role="group"
-      aria-label={t("github:pullRequests")}
-      className={cn("mt-2 flex min-w-0 max-w-full flex-col gap-1.5", className)}
-    >
-      {references.map((reference) => {
-        const provider = isKnownPublicGitHubRepository(
-          repositories,
-          reference.owner,
-          reference.repo,
-        )
-          ? providerMetadata[reference.identity]
-          : undefined;
-        return (
-          <ChatPrCard
-            key={reference.identity}
-            reference={reference}
-            metadata={mergeCardMetadata(taskPRByIdentity.get(reference.identity), provider)}
-          />
-        );
-      })}
-    </div>
-  );
+  const mentions = new Map<string, Mention>();
+  const pending = new Set(lookupTargets.map((target) => target.identity));
+  for (const reference of references) {
+    const { identity } = reference;
+    const provider = pending.has(identity) ? providerMetadata[identity] : undefined;
+    mentions.set(identity, {
+      reference,
+      metadata: mergeCardMetadata(taskPRByIdentity.get(identity), provider),
+      loading: pending.has(identity) && !provider,
+    });
+  }
+  return <Mentions.Provider value={mentions}>{children}</Mentions.Provider>;
 }
 
-export function ChatPrCards({ taskId, source, className }: ChatPrCardsProps) {
-  const references = useMemo(() => extractChatPullRequestLinks(source), [source]);
-  if (references.length === 0) return null;
-  return <ChatPrCardList taskId={taskId ?? null} references={references} className={className} />;
+export function ChatPrMarkdown({ components, ...props }: ComponentProps<typeof MemoizedMarkdown>) {
+  const references = useMemo(() => extractChatPullRequestLinks(props.content), [props.content]);
+  const enhanced = useMemo(() => {
+    if (!components) return userComponents;
+    if (components === agentTaskReferenceComponents) return agentComponents;
+    return withPrMentions(components);
+  }, [components]);
+  if (!references.length) return <MemoizedMarkdown {...props} components={components} />;
+  return (
+    <ChatPrProvider taskId={props.taskId ?? null} references={references}>
+      <MemoizedMarkdown {...props} components={enhanced} />
+    </ChatPrProvider>
+  );
 }

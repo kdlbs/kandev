@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- chat card metadata, fallback, and cache-validity regressions share one harness. */
 import type { ReactNode } from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
@@ -10,7 +10,7 @@ import { repositoryId, taskId as taskIdBrand, sessionId, type Repository } from 
 import type { TaskPR } from "@/lib/types/github";
 import { renderUserMessageBody } from "./user-message-body";
 import { AgentMessageContent } from "./agent-message-content";
-import { ChatPrCards } from "./chat-pr-cards";
+import { ChatPrMarkdown } from "./chat-pr-cards";
 import { extractChatPullRequestLinks } from "./chat-pr-links";
 import { __resetChatPRProviderMetadataCache } from "./chat-pr-card-lookup";
 
@@ -235,8 +235,13 @@ function iconClassesOf(card: HTMLElement): string {
   return card.querySelector("svg")?.getAttribute("class") ?? "";
 }
 
+function details(card = screen.getByTestId(CARD)) {
+  if (document.activeElement !== card) act(() => card.focus());
+  return within(screen.getByRole("tooltip"));
+}
+
 function checksAccentOf(card: HTMLElement): HTMLElement | null {
-  return card.querySelector(`[data-testid="${CARD_CHECKS_ACCENT}"]`);
+  return details(card).queryByTestId(CARD_CHECKS_ACCENT);
 }
 
 function StoreCapture({
@@ -249,9 +254,9 @@ function StoreCapture({
 }
 
 function expectNoCardMetadata() {
-  expect(screen.queryByTestId(CARD_TITLE)).toBeNull();
-  expect(screen.queryByTestId(CARD_STATE)).toBeNull();
-  expect(screen.queryByTestId(CARD_CHECKS)).toBeNull();
+  expect(details().queryByTestId(CARD_TITLE)).toBeNull();
+  expect(details().queryByTestId(CARD_STATE)).toBeNull();
+  expect(details().queryByTestId(CARD_CHECKS)).toBeNull();
 }
 
 beforeEach(() => {
@@ -294,7 +299,7 @@ describe("extractChatPullRequestLinks", () => {
 });
 
 describe.each<MessageRole>(["user", "assistant"])("%s messages", (role) => {
-  it("preserves prose and deduplicates links", () => {
+  it("renders each link inline and preserves prose and deep links", () => {
     const content = [
       "Both PRs are ready.",
       `[Core PR](${CORE_URL}) and again [Core duplicate](https://github.com/KDLBS/Kandev/pull/42#discussion).`,
@@ -307,19 +312,32 @@ describe.each<MessageRole>(["user", "assistant"])("%s messages", (role) => {
     const { container } = renderMessage(role, content);
     expect(screen.getByText(/Both PRs are ready\./)).toBeTruthy();
     const cards = screen.getAllByTestId(CARD);
-    expect(cards).toHaveLength(2);
-    expect(cards.map(identityOf)).toEqual([CORE_IDENTITY, SITE_IDENTITY]);
-    expect(cards.map((card) => card.getAttribute("href"))).toEqual([CORE_URL, SITE_URL]);
-    expect(cards[0].getAttribute("target")).toBe("_blank");
-    expect(cards[0].getAttribute("rel")).toBe("noopener noreferrer");
-    expect(screen.getByRole("link", { name: "Core PR" }).getAttribute("href")).toBe(CORE_URL);
-    expect(screen.getByRole("link", { name: "Core duplicate" }).getAttribute("href")).toContain(
-      "/KDLBS/Kandev/pull/42#discussion",
-    );
+    expect(cards.map(identityOf)).toEqual([CORE_IDENTITY, CORE_IDENTITY, SITE_IDENTITY]);
+    expect(cards.every((card) => card.closest("p"))).toBe(true);
+    expect(screen.queryByTestId("chat-pr-cards")).toBeNull();
+    expect(cards[0].textContent).toContain("Core PR");
+    expect(cards[1].getAttribute("href")).toContain("/KDLBS/Kandev/pull/42#discussion");
+    expect(cards[2].textContent).toBe("#7");
     expect(container.querySelector("code")?.textContent).toContain(INLINE_URL);
     expect(container.textContent).toContain(FENCED_URL);
     expect(cards.map(identityOf)).not.toContain("kdlbs/kandev#100");
     expect(cards.map(identityOf)).not.toContain("kdlbs/kandev#101");
+  });
+
+  it("keeps the same compact chip while details load on focus", async () => {
+    const pending = deferred<{ number: number; title: string; state: string }>();
+    fetchPRInfoMock.mockReturnValue(pending.promise);
+    renderMessage(role, `See [PR #42](${CORE_URL}) today`, { initialState: repositoryState() });
+    const card = screen.getByTestId(CARD);
+    expect(card.textContent).toBe("#42");
+    expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
+    act(() => card.focus());
+    expect(details(card).getByText("Loading pull request details...")).toBeTruthy();
+    await act(async () => pending.resolve({ number: 42, title: "Loaded title", state: "merged" }));
+    expect(screen.getByTestId(CARD)).toBe(card);
+    expect(card.textContent).toBe("#42");
+    expect(iconClassesOf(card)).toContain(MERGED_COLOR);
+    expect(details().getByTestId(CARD_TITLE).textContent).toBe("Loaded title");
   });
 
   it("keeps code, hidden comments and non-PR URLs out of cards", () => {
@@ -351,7 +369,8 @@ describe.each<MessageRole>(["user", "assistant"])("%s messages", (role) => {
       await Promise.resolve();
     });
     expect(card.getAttribute("href")).toBe(FAILED_URL);
-    expect(card.textContent).toContain(REPOSITORY_TEXT);
+    expect(card.getAttribute("aria-label")).toContain(REPOSITORY_TEXT);
+    expect(details(card).queryByText("Loading pull request details...")).toBeNull();
     expect(card.textContent).toContain("#99");
     expectNoCardMetadata();
     expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
@@ -416,21 +435,23 @@ describe("task PR metadata join", () => {
     );
     const cards = screen.getAllByTestId(CARD);
     expect(cards).toHaveLength(2);
-    expect(cards[0].textContent).toContain("Core task PR");
+    expect(details(cards[0]).getByTestId(CARD_TITLE).textContent).toContain("Core task PR");
     expect(iconClassesOf(cards[0])).toContain(REVIEW_COLOR);
     expect(iconClassesOf(cards[1])).toContain(NEUTRAL_COLOR);
     expect(iconClassesOf(cards[1])).not.toContain(REVIEW_COLOR);
-    const stateBadge = screen.getByTestId(CARD_STATE);
+    const stateBadge = details(cards[0]).getByTestId(CARD_STATE);
     expect(stateBadge.textContent).toBe("Open");
     expect(stateBadge.className).toContain("bg-muted");
-    expect(stateBadge.className).toContain("text-muted-foreground");
+    expect(stateBadge.className).toContain(NEUTRAL_COLOR);
     expect(stateBadge.className).not.toContain("purple");
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks passed");
+    expect(details(cards[0]).getByTestId(CARD_CHECKS).textContent).toBe("Checks passed");
     const checksAccent = checksAccentOf(cards[0]);
     expect(checksAccent?.className).toContain(PASSING_COLOR);
     expect(checksAccent?.getAttribute("aria-hidden")).toBe("true");
-    expect(cards[1].textContent).not.toContain("Core task PR");
-    expect(screen.queryAllByTestId(CARD_STATE)).toHaveLength(1);
+    expect(details(cards[1]).getByTestId(CARD_REPOSITORY).textContent).not.toContain(
+      "Core task PR",
+    );
+    expect(details(cards[1]).queryByTestId(CARD_STATE)).toBeNull();
     expect(fetchPRInfoMock).not.toHaveBeenCalled();
   });
 });
@@ -449,16 +470,16 @@ describe("chat card status colors", () => {
     render(
       <Providers initialState={state}>
         <StoreCapture storeRef={storeRef} />
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
     const card = screen.getByTestId(CARD);
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Merged");
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Merged");
     expect(iconClassesOf(card)).toContain(MERGED_COLOR);
-    expect(screen.getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
-    expect(screen.getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_TEXT);
-    expect(screen.getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_TEXT_DARK);
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks running");
+    expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
+    expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_TEXT);
+    expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_TEXT_DARK);
+    expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks running");
     expect(checksAccentOf(card)?.className).toContain(WARNING_COLOR);
 
     act(() => {
@@ -467,7 +488,7 @@ describe("chat card status colors", () => {
         .setTaskPR(TASK_ID, makeTaskPR({ state: "merged", checks_state: "success" }));
     });
     expect(iconClassesOf(card)).toContain(MERGED_COLOR);
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks passed");
+    expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks passed");
     expect(checksAccentOf(card)?.className).toContain(PASSING_COLOR);
     expect(checksAccentOf(card)?.className).not.toContain(WARNING_COLOR);
 
@@ -477,7 +498,7 @@ describe("chat card status colors", () => {
         .setTaskPR(TASK_ID, makeTaskPR({ state: "merged", checks_state: "failure" }));
     });
     expect(iconClassesOf(card)).toContain(MERGED_COLOR);
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks failed");
+    expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks failed");
     expect(checksAccentOf(card)?.className).toContain(CLOSED_COLOR);
 
     act(() => {
@@ -486,10 +507,10 @@ describe("chat card status colors", () => {
         .setTaskPR(TASK_ID, makeTaskPR({ state: "open", checks_state: "pending" }));
     });
     expect(iconClassesOf(card)).toContain(WARNING_COLOR);
-    expect(screen.getByTestId(CARD_STATE).className).toContain("bg-muted");
-    expect(screen.getByTestId(CARD_STATE).className).not.toContain("purple");
+    expect(details().getByTestId(CARD_STATE).className).toContain("bg-muted");
+    expect(details().getByTestId(CARD_STATE).className).not.toContain("purple");
     expect(card.querySelector('[data-testid="pr-ci-bubble-in-progress"]')).not.toBeNull();
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks running");
+    expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks running");
     expect(checksAccentOf(card)?.className).toContain(WARNING_COLOR);
 
     act(() => {
@@ -500,7 +521,7 @@ describe("chat card status colors", () => {
     expect(iconClassesOf(card)).toContain(CLOSED_COLOR);
     expect(iconClassesOf(card)).not.toContain(WARNING_COLOR);
     expect(card.querySelector('[data-testid="pr-ci-bubble-failed"]')).not.toBeNull();
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks failed");
+    expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks failed");
     expect(checksAccentOf(card)?.className).toContain(CLOSED_COLOR);
 
     act(() => {
@@ -509,9 +530,9 @@ describe("chat card status colors", () => {
         .setTaskPR(TASK_ID, makeTaskPR({ state: "open", checks_state: "unstable" }));
     });
     expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
-    expect(screen.getByTestId(CARD_CHECKS).textContent).toBe("Checks not successful");
+    expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks not successful");
     expect(checksAccentOf(card)).toBeNull();
-    expect(screen.getByTestId(CARD_CHECKS).className).toContain("text-muted-foreground");
+    expect(details().getByTestId(CARD_CHECKS).className).toContain(NEUTRAL_COLOR);
   });
 });
 
@@ -552,9 +573,9 @@ describe("task PR metadata host identity", () => {
     renderMessage("assistant", `[Core](${CORE_URL})`, { initialState: state });
     const card = screen.getByTestId(CARD);
     await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(1));
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Public preview");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Public preview");
     expect(card.textContent).not.toContain("Enterprise secret");
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Open");
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Open");
   });
 });
 
@@ -576,12 +597,12 @@ describe("task PR draft state", () => {
     render(
       <Providers initialState={state}>
         <StoreCapture storeRef={storeRef} />
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Draft");
-    expect(screen.getByTestId(CARD_STATE).className).toContain("bg-muted");
-    expect(screen.getByTestId(CARD_STATE).className).not.toContain("purple");
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Draft");
+    expect(details().getByTestId(CARD_STATE).className).toContain("bg-muted");
+    expect(details().getByTestId(CARD_STATE).className).not.toContain("purple");
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(NEUTRAL_COLOR);
     expect(checksAccentOf(screen.getByTestId(CARD))?.className).toContain(WARNING_COLOR);
     expect(fetchPRInfoMock).not.toHaveBeenCalled();
@@ -597,7 +618,7 @@ describe("task PR draft state", () => {
         }),
       );
     });
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Open");
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Open");
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(READY_COLOR);
     expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(NEUTRAL_COLOR);
     expect(checksAccentOf(screen.getByTestId(CARD))?.className).toContain(PASSING_COLOR);
@@ -614,8 +635,8 @@ describe("task PR draft state", () => {
         }),
       );
     });
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Merged");
-    expect(screen.getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Merged");
+    expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(MERGED_COLOR);
     expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(READY_COLOR);
     expect(fetchPRInfoMock).not.toHaveBeenCalled();
@@ -646,8 +667,8 @@ describe("task PR draft state", () => {
       });
       renderMessage("assistant", `[Core](${CORE_URL})`, { initialState: state });
       await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(screen.getByTestId(CARD_STATE).textContent).toBe(label));
-      expect(screen.getByTestId(CARD_TITLE).textContent).toBe("Linked title");
+      await waitFor(() => expect(details().getByTestId(CARD_STATE).textContent).toBe(label));
+      expect(details().getByTestId(CARD_TITLE).textContent).toBe("Linked title");
     },
   );
 });
@@ -663,21 +684,21 @@ describe("provider metadata fallback", () => {
     const state = repositoryState();
     const view = render(
       <Providers initialState={state}>
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Core PR");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Core PR");
     expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
 
     view.rerender(
       <Providers initialState={state}>
-        <ChatPrCards taskId={TASK_ID} source={`Streaming ${CORE_URL} with more text`} />
+        <ChatPrMarkdown taskId={TASK_ID} content={`Streaming ${CORE_URL} with more text`} />
       </Providers>,
     );
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByTestId(CARD_TITLE).textContent).toBe("Core PR");
+    expect(details().getByTestId(CARD_TITLE).textContent).toBe("Core PR");
     expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
   });
 
@@ -690,19 +711,16 @@ describe("provider metadata fallback", () => {
     });
     render(
       <Providers initialState={repositoryState()}>
-        <ChatPrCards taskId={TASK_ID} source={`See ${CORE_URL}`} />
-        <ChatPrCards taskId={TASK_ID} source={`Again [Core](${CORE_URL})`} />
+        <ChatPrMarkdown taskId={TASK_ID} content={`See ${CORE_URL}`} />
+        <ChatPrMarkdown taskId={TASK_ID} content={`Again [Core](${CORE_URL})`} />
       </Providers>,
     );
-    await waitFor(() => expect(screen.getAllByTestId(CARD_TITLE)).toHaveLength(2));
-    for (const title of screen.getAllByTestId(CARD_TITLE)) {
-      expect(title.textContent).toBe("Release highlights");
-    }
-    expect(screen.getAllByTestId(CARD_STATE)[0].textContent).toBe("Draft");
     for (const card of screen.getAllByTestId(CARD)) {
+      const tooltip = details(card);
+      expect((await tooltip.findByTestId(CARD_TITLE)).textContent).toBe("Release highlights");
+      expect(tooltip.getByTestId(CARD_STATE).textContent).toBe("Draft");
       expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
-      expect(card.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain("bg-muted");
-      expect(card.querySelector(`[data-testid="${CARD_CHECKS}"]`)).toBeNull();
+      expect(tooltip.queryByTestId(CARD_CHECKS)).toBeNull();
       expect(checksAccentOf(card)).toBeNull();
     }
     expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
@@ -746,50 +764,24 @@ describe("provider-only card colors", () => {
     renderMessage("assistant", `${CORE_URL} ${CLOSED_URL} ${OPEN_PROVIDER_URL}`, {
       initialState: repositoryState(),
     });
-    await waitFor(() => expect(screen.getAllByTestId(CARD_TITLE)).toHaveLength(3));
     const cards = screen.getAllByTestId(CARD);
     expect(cards.map(identityOf)).toEqual([CORE_IDENTITY, CLOSED_IDENTITY, OPEN_PROVIDER_IDENTITY]);
-    const [mergedCard, closedCard, openCard] = cards;
-
-    expect(mergedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.textContent).toBe("Merged");
-    expect(iconClassesOf(mergedCard)).toContain(MERGED_COLOR);
-    expect(mergedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      MERGED_BADGE_BG,
-    );
-    expect(mergedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      MERGED_BADGE_TEXT,
-    );
-    expect(mergedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      MERGED_BADGE_TEXT_DARK,
-    );
-    expect(mergedCard.querySelector(`[data-testid="${CARD_CHECKS}"]`)).toBeNull();
-    expect(checksAccentOf(mergedCard)).toBeNull();
-
-    expect(closedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.textContent).toBe("Closed");
-    expect(iconClassesOf(closedCard)).toContain(CLOSED_COLOR);
-    expect(closedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      CLOSED_BADGE_BG,
-    );
-    expect(closedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      CLOSED_BADGE_TEXT,
-    );
-    expect(closedCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      CLOSED_BADGE_TEXT_DARK,
-    );
-    expect(closedCard.querySelector(`[data-testid="${CARD_CHECKS}"]`)).toBeNull();
-    expect(checksAccentOf(closedCard)).toBeNull();
-
-    expect(openCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.textContent).toBe("Open");
-    expect(iconClassesOf(openCard)).toContain(NEUTRAL_COLOR);
-    expect(iconClassesOf(openCard)).not.toContain(REVIEW_COLOR);
-    expect(openCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).toContain(
-      "bg-muted",
-    );
-    expect(openCard.querySelector(`[data-testid="${CARD_STATE}"]`)?.className).not.toContain(
-      "purple",
-    );
-    expect(openCard.querySelector(`[data-testid="${CARD_CHECKS}"]`)).toBeNull();
-    expect(checksAccentOf(openCard)).toBeNull();
+    for (const [index, label, color, bg, light, dark] of [
+      [0, "Merged", MERGED_COLOR, MERGED_BADGE_BG, MERGED_BADGE_TEXT, MERGED_BADGE_TEXT_DARK],
+      [1, "Closed", CLOSED_COLOR, CLOSED_BADGE_BG, CLOSED_BADGE_TEXT, CLOSED_BADGE_TEXT_DARK],
+      [2, "Open", NEUTRAL_COLOR, "bg-muted", NEUTRAL_COLOR, null],
+    ] as const) {
+      const card = cards[index];
+      const tooltip = details(card);
+      const badge = await tooltip.findByTestId(CARD_STATE);
+      expect(badge.textContent).toBe(label);
+      expect(iconClassesOf(card)).toContain(color);
+      expect(badge.className).toContain(bg);
+      expect(badge.className).toContain(light);
+      if (dark) expect(badge.className).toContain(dark);
+      expect(tooltip.queryByTestId(CARD_CHECKS)).toBeNull();
+      expect(checksAccentOf(card)).toBeNull();
+    }
   });
 });
 
@@ -809,23 +801,15 @@ describe("card accessibility", () => {
     expect(coreCard.getAttribute("target")).toBe("_blank");
     expect(coreCard.getAttribute("rel")).toBe("noopener noreferrer");
     expect(coreCard.getAttribute("tabindex")).toBeNull();
-    coreCard.focus();
+    const tooltip = details(coreCard);
     expect(document.activeElement).toBe(coreCard);
     expect(coreCard.querySelector("a, button")).toBeNull();
-    expect(coreCard.textContent).toContain(REPOSITORY_TEXT);
-    expect(coreCard.textContent).toContain("#42");
-    expect(coreCard.textContent).toContain("Core change");
-    expect(coreCard.textContent).toContain("Open");
-    expect(coreCard.textContent).toContain("Checks failed");
+    expect(coreCard.textContent).toBe("Core #42");
+    expect(tooltip.getByTestId(CARD_TITLE).textContent).toBe("Core change");
+    expect(tooltip.getByTestId(CARD_STATE).textContent).toBe("Open");
+    expect(tooltip.getByTestId(CARD_CHECKS).textContent).toBe("Checks failed");
     expect(screen.getByRole("link", { name: /#42/ })).toBe(coreCard);
-    expect(coreCard.className).toContain("min-h-11");
-    expect(coreCard.className).toContain("max-w-full");
-    const repository = longCard.querySelector(`[data-testid="${CARD_REPOSITORY}"]`);
-    expect(repository?.textContent).toBe(`${LONG_OWNER}/${LONG_REPO}`);
-    expect(repository?.className).toContain("min-w-0");
-    expect(repository?.className).toContain("break-words");
-    expect(repository?.className).toContain("[overflow-wrap:anywhere]");
-    expect(longCard.querySelector(".flex-wrap")).toBeTruthy();
+    expect(details(longCard).getByTestId(CARD_REPOSITORY).textContent).toContain(LONG_OWNER);
     expect(identityOf(longCard)).toBe(LONG_IDENTITY);
   });
 });
@@ -855,9 +839,9 @@ describe("streaming and tool records", () => {
       </Providers>,
     );
     const cards = screen.getAllByTestId(CARD);
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(3);
     expect(cards[0]).toBe(firstCard);
-    expect(cards.map(identityOf)).toEqual([CORE_IDENTITY, SITE_IDENTITY]);
+    expect(cards.map(identityOf)).toEqual([CORE_IDENTITY, SITE_IDENTITY, CORE_IDENTITY]);
   });
 
   it("skips assistant tool records", () => {
@@ -892,21 +876,21 @@ describe("provider lookup access and failure recovery", () => {
     render(
       <Providers initialState={repositoryState()}>
         <StoreCapture storeRef={storeRef} />
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("First lookup");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("First lookup");
     expect(screen.getByTestId(CARD)).toBeTruthy();
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(MERGED_COLOR);
-    expect(screen.getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
-    expect(screen.queryByTestId(CARD_CHECKS)).toBeNull();
+    expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
+    expect(details().queryByTestId(CARD_CHECKS)).toBeNull();
     expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
 
     act(() => {
       storeRef.current?.getState().setRepositories(WORKSPACE_ID, []);
     });
-    await waitFor(() => expect(screen.queryByTestId(CARD_TITLE)).toBeNull());
-    expect(screen.queryByTestId(CARD_STATE)).toBeNull();
+    await waitFor(() => expect(details().queryByTestId(CARD_TITLE)).toBeNull());
+    expect(details().queryByTestId(CARD_STATE)).toBeNull();
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(NEUTRAL_COLOR);
     expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(MERGED_COLOR);
     expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
@@ -915,13 +899,13 @@ describe("provider lookup access and failure recovery", () => {
       storeRef.current?.getState().setRepositories(WORKSPACE_ID, [makeRepository()]);
     });
     await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(2));
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Fresh lookup");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Fresh lookup");
     expect(screen.queryByText("First lookup")).toBeNull();
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Closed");
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Closed");
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(CLOSED_COLOR);
     expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(MERGED_COLOR);
-    expect(screen.getByTestId(CARD_STATE).className).toContain(CLOSED_BADGE_BG);
-    expect(screen.queryByTestId(CARD_CHECKS)).toBeNull();
+    expect(details().getByTestId(CARD_STATE).className).toContain(CLOSED_BADGE_BG);
+    expect(details().queryByTestId(CARD_CHECKS)).toBeNull();
   });
 
   it("retries a transient lookup failure after remount", async () => {
@@ -935,11 +919,11 @@ describe("provider lookup access and failure recovery", () => {
       });
     const view = render(
       <Providers initialState={repositoryState()}>
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
     await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByTestId(CARD_TITLE)).toBeNull());
+    await waitFor(() => expect(details().queryByTestId(CARD_TITLE)).toBeNull());
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -948,11 +932,11 @@ describe("provider lookup access and failure recovery", () => {
 
     render(
       <Providers initialState={repositoryState()}>
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
     await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(2));
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Recovered lookup");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Recovered lookup");
   });
 });
 
@@ -965,7 +949,7 @@ describe("stale provider lookup protection", () => {
     const renderTask = (taskId: string, source: string) => (
       <Providers initialState={state}>
         <TaskWorkspaceProvider taskId={taskId} workspaceId={WORKSPACE_ID}>
-          <ChatPrCards taskId={taskId} source={source} />
+          <ChatPrMarkdown taskId={taskId} content={source} />
         </TaskWorkspaceProvider>
       </Providers>
     );
@@ -978,13 +962,13 @@ describe("stale provider lookup protection", () => {
       await Promise.resolve();
     });
     expect(screen.queryByText("Stale task PR")).toBeNull();
-    expect(screen.queryByTestId(CARD_STATE)).toBeNull();
+    expect(details().queryByTestId(CARD_STATE)).toBeNull();
     await act(async () => {
       fresh.resolve({ title: "Fresh task PR", state: "open" });
       await Promise.resolve();
     });
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Fresh task PR");
-    expect(screen.getByTestId(CARD_STATE).textContent).toBe("Open");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Fresh task PR");
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Open");
   });
 
   it("discards stale responses after workspace changes", async () => {
@@ -1002,7 +986,7 @@ describe("stale provider lookup protection", () => {
     const renderWorkspace = (workspaceId: string) => (
       <Providers initialState={state}>
         <TaskWorkspaceProvider taskId={TASK_ID} workspaceId={workspaceId}>
-          <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+          <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
         </TaskWorkspaceProvider>
       </Providers>
     );
@@ -1019,7 +1003,7 @@ describe("stale provider lookup protection", () => {
       fresh.resolve({ title: "Fresh workspace PR", state: "open" });
       await Promise.resolve();
     });
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Fresh workspace PR");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Fresh workspace PR");
     expect(screen.queryByText("Stale workspace PR")).toBeNull();
   });
 
@@ -1031,7 +1015,7 @@ describe("stale provider lookup protection", () => {
     render(
       <Providers initialState={repositoryState()}>
         <StoreCapture storeRef={storeRef} />
-        <ChatPrCards taskId={TASK_ID} source={CORE_URL} />
+        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
       </Providers>,
     );
     await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(1));
@@ -1050,7 +1034,7 @@ describe("stale provider lookup protection", () => {
       fresh.resolve({ title: "Fresh access PR", state: "open" });
       await Promise.resolve();
     });
-    expect((await screen.findByTestId(CARD_TITLE)).textContent).toBe("Fresh access PR");
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Fresh access PR");
     expect(screen.queryByText("Stale access PR")).toBeNull();
   });
 });

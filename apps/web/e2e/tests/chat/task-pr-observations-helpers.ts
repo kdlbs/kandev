@@ -238,7 +238,16 @@ async function expectChatCards(session: SessionPage): Promise<Locator> {
   ]) {
     const card = chatCard(agentMessage, identity);
     await expect(card).toBeVisible();
-    await expect(card).toHaveAttribute("href", url);
+    if (await card.evaluate((node) => node.tagName === "BUTTON")) {
+      await card.tap();
+      const dialog = card
+        .page()
+        .getByRole("dialog")
+        .filter({ has: card.page().getByTestId("chat-pr-details") });
+      await expect(dialog.getByRole("link")).toHaveAttribute("href", url);
+      await dialog.getByRole("button", { name: "Close", exact: true }).tap();
+      await expect(dialog).toHaveCount(0);
+    } else await expect(card).toHaveAttribute("href", url);
   }
   return agentMessage;
 }
