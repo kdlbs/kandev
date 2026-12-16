@@ -54,3 +54,20 @@ func TestEditEnvFileReturnsIgnoreStatus(t *testing.T) {
 		t.Fatalf("edited ignore status = %q", edited.IgnoreStatus)
 	}
 }
+
+// A negated pattern re-includes a file: check-ignore --verbose reports the
+// matching "!" pattern with a source, but Git does not ignore the file.
+func TestListEnvFilesTreatsNegatedPatternAsNotIgnored(t *testing.T) {
+	f := newEnvFileFixture(t)
+	writeFile(t, f.repo, ".gitignore", ".env\n.env.local\n.env.*\n!.env.dev\n")
+	writeFile(t, f.repo, ".env.dev", "DEV=1\n")
+	writeFile(t, f.repo, ".env.prod", "PROD=1\n")
+	files := envFilesByPath(listEnvFiles(context.Background(), f.trackers, defaultEnvFileLimits))
+
+	if got := files[".env.dev"].IgnoreStatus; got != types.EnvFileNotIgnored {
+		t.Errorf(".env.dev ignore status = %q, want %q", got, types.EnvFileNotIgnored)
+	}
+	if got := files[".env.prod"].IgnoreStatus; got != types.EnvFileIgnored {
+		t.Errorf(".env.prod ignore status = %q, want %q", got, types.EnvFileIgnored)
+	}
+}

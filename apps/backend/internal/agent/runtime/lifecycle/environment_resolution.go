@@ -48,6 +48,9 @@ func (m *Manager) resolveStrictEnvironment(
 	if err := m.preflightWorkspaceSlots(ctx, definitions); err != nil {
 		return nil, err
 	}
+	// Secret revisions are read before any value is delivered: an update that
+	// lands during resolution then reads as reset-needed instead of as applied.
+	launchRecord := m.newLaunchEnvironmentRecord(ctx, req, profileInfo, launchProviderPolicy(req, agentConfig))
 	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
 		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
 	})
@@ -58,7 +61,7 @@ func (m *Manager) resolveStrictEnvironment(
 		}
 		return nil, fmt.Errorf("resolve task environment: %w", err)
 	}
-	req.launchEnvironmentRecord = m.newLaunchEnvironmentRecord(ctx, req, profileInfo, launchProviderPolicy(req, agentConfig))
+	req.launchEnvironmentRecord = launchRecord
 	recordWorkspaceSlotKeys(req, definitions)
 	req.resolvedWorkspaceSlots = hasWorkspaceSlotDefinitions(definitions)
 	m.logEnvironmentOverrides(req, records)

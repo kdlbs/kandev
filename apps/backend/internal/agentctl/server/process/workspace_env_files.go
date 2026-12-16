@@ -228,13 +228,14 @@ func ignoredEnvFiles(ctx context.Context, wt *WorkspaceTracker, paths []string) 
 		return nil, false
 	}
 	// Each record is <source> NUL <line> NUL <pattern> NUL <path> NUL; a
-	// non-matching path has an empty source.
+	// non-matching path has an empty source, and a path matched last by a
+	// negated ("!") pattern is not ignored.
 	fields := bytes.Split(bytes.TrimSuffix(out, []byte{0}), []byte{0})
 	if len(fields)%4 != 0 {
 		return nil, false
 	}
 	for i := 0; i+3 < len(fields); i += 4 {
-		ignored[string(fields[i+3])] = len(fields[i]) > 0
+		ignored[string(fields[i+3])] = len(fields[i]) > 0 && !bytes.HasPrefix(fields[i+2], []byte("!"))
 	}
 	return ignored, true
 }
@@ -280,6 +281,7 @@ func readEnvFile(root, rel string, maxBytes int64) types.EnvFile {
 		return file
 	}
 	file.SHA256 = contentSHA256(content)
+	file.TargetID = envFileTargetID(target)
 	file.Entries = envfile.Effective(envfile.Parse(content))
 	if kind == types.EnvFileKindShared {
 		file.LinkTarget = target
@@ -318,6 +320,12 @@ func pathWithin(root, path string) bool {
 	return err == nil && !filepath.IsAbs(rel) && !pathEscapesRoot(rel)
 }
 
+// envFileTargetID identifies the canonical file an edit writes without
+// exposing its path.
+func envFileTargetID(target string) string {
+	return contentSHA256([]byte(target))
+}
+
 func contentSHA256(content []byte) string {
 	sum := sha256.Sum256(content)
 	return hex.EncodeToString(sum[:])
@@ -335,7 +343,8 @@ func editEnvFile(ctx context.Context, trackers []*WorkspaceTracker, req types.En
 	if kind == types.EnvFileKindExternal {
 		return types.EnvFile{}, fmt.Errorf("%w: %s", ErrEnvFileNotEditable, req.Path)
 	}
-	if kind != req.ExpectedKind || (kind == types.EnvFileKindShared && target != req.ExpectedLinkTarget) {
+	if kind != req.ExpectedKind || (kind == types.EnvFileKindShared && target != req.ExpectedLinkTarget) ||
+		(req.ExpectedTargetID != "" && envFileTargetID(target) != req.ExpectedTargetID) {
 		return types.EnvFile{}, ErrEnvFileConflict
 	}
 	if err := replaceEnvFile(target, req.ExpectedSHA256, req.Ops, defaultEnvFileLimits.maxBytes); err != nil {

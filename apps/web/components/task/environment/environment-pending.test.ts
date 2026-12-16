@@ -5,6 +5,7 @@ import {
   markedPendingKeys,
   pendingSecretIds,
   pendingSignature,
+  isDismissalStale,
   type PendingState,
 } from "./environment-pending";
 
@@ -97,5 +98,29 @@ describe("applyNoticeMode without a task environment", () => {
 describe("pendingSignature", () => {
   it("ignores order", () => {
     expect(pendingSignature([...keys].reverse())).toBe(pendingSignature(keys));
+  });
+});
+
+describe("isDismissalStale", () => {
+  const dismissed = pendingSignature(keys);
+
+  it("keeps a dismissal while the check still reports the same keys", () => {
+    expect(isDismissalStale(ready(), dismissed)).toBe(false);
+  });
+
+  it("expires a dismissal once the reset-needed list changes or empties", () => {
+    expect(isDismissalStale(ready({ keys: [] }), dismissed)).toBe(true);
+    expect(isDismissalStale(ready({ keys: keys.slice(1) }), dismissed)).toBe(true);
+  });
+
+  it("keeps the dismissal while the check has no answer", () => {
+    expect(isDismissalStale(ready({ status: "loading" }), dismissed)).toBe(false);
+    expect(isDismissalStale(ready({ status: "unavailable" }), dismissed)).toBe(false);
+    expect(isDismissalStale(ready({ keys: [] }), undefined)).toBe(false);
+  });
+
+  it("shows the same keys again after they cleared and returned", () => {
+    expect(isDismissalStale(ready({ keys: [] }), dismissed)).toBe(true);
+    expect(applyNoticeMode(ready(), undefined, false)).toEqual({ kind: "keys", keys });
   });
 });

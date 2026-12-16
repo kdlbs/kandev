@@ -805,6 +805,7 @@ export type AppState = KanbanSlice & {
   markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
   dismissEnvironmentApplyPending: UIA["dismissEnvironmentApplyPending"];
   dismissEnvironmentApplyKeys: UIA["dismissEnvironmentApplyKeys"];
+  clearEnvironmentApplyDismissal: UIA["clearEnvironmentApplyDismissal"];
 } & TaskOverviewSlice &
   AppStateExtraActions &
   ConfigurationFeedbackState &

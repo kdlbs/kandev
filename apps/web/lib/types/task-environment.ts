@@ -16,6 +16,8 @@ export type EnvFile = {
   path: string;
   kind: EnvFileKind;
   link_target?: string;
+  /** Opaque identity of the file an edit writes. */
+  target_id?: string;
   tracked: boolean;
   ignore_status?: EnvFileIgnoreStatus;
   too_large?: boolean;
@@ -39,6 +41,7 @@ export type EnvFileEditRequest = {
   expected_sha256: string;
   expected_kind: EnvFileKind;
   expected_link_target?: string;
+  expected_target_id?: string;
   ops: EnvFileOp[];
 };
 

@@ -65,6 +65,15 @@ export function pendingSignature(keys: TaskEnvironmentKeyChange[]): string {
 }
 
 /**
+ * A dismissal hides one exact key list. Once a check answers with a different
+ * list, including an empty one, the dismissal no longer applies.
+ */
+export function isDismissalStale(state: PendingState, dismissedSignature: string | undefined) {
+  if (dismissedSignature === undefined || !hasRecord(state)) return false;
+  return pendingSignature(state.keys) !== dismissedSignature;
+}
+
+/**
  * With a launch record the notice lists the reset-needed keys. Without one, or
  * when the check fails, it falls back to the flag a saved change sets. Without
  * a task environment nothing needs a reset.

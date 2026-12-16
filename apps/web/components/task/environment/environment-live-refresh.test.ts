@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { subscribeEnvironmentRefresh, type RefreshEventSource } from "./environment-live-refresh";
+import {
+  environmentReloadKey,
+  subscribeEnvironmentRefresh,
+  type RefreshEventSource,
+} from "./environment-live-refresh";
 
 type Handler = (message: { payload: unknown }) => void;
 
@@ -56,5 +60,21 @@ describe("subscribeEnvironmentRefresh", () => {
     vi.advanceTimersByTime(300);
     expect(reload).not.toHaveBeenCalled();
     expect(count()).toBe(0);
+  });
+});
+
+describe("environmentReloadKey", () => {
+  const idle = { sessionState: "WAITING_FOR_INPUT", taskEnvironmentId: "env-1" };
+
+  it("changes when another tab resets the environment of an idle session", () => {
+    const before = environmentReloadKey({ ...idle, resetEnvironmentId: undefined });
+    const after = environmentReloadKey({ ...idle, resetEnvironmentId: "env-1" });
+    expect(after).not.toBe(before);
+  });
+
+  it("changes with the session state and the environment identity", () => {
+    const base = environmentReloadKey(idle);
+    expect(environmentReloadKey({ ...idle, sessionState: "RUNNING" })).not.toBe(base);
+    expect(environmentReloadKey({ ...idle, taskEnvironmentId: "env-2" })).not.toBe(base);
   });
 });

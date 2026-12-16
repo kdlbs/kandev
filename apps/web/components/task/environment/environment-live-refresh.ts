@@ -45,3 +45,20 @@ export function subscribeEnvironmentRefresh(
     for (const unsubscribe of unsubscribes) unsubscribe();
   };
 }
+
+export type EnvironmentReloadInputs = {
+  sessionState?: string;
+  taskEnvironmentId: string | null;
+  /** Set when a reset deleted the session's environment, including one from another tab. */
+  resetEnvironmentId?: string;
+};
+
+/**
+ * Env files and the reset-needed check belong to the session's current
+ * environment, so they reload when its state, identity, or reset marker changes.
+ */
+export function environmentReloadKey(inputs: EnvironmentReloadInputs): string {
+  return [inputs.sessionState, inputs.taskEnvironmentId, inputs.resetEnvironmentId]
+    .map((part) => part ?? "")
+    .join(":");
+}

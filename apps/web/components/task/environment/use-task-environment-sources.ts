@@ -26,7 +26,11 @@ import {
 } from "./environment-remote";
 import { LOADING_PROFILES, loadProfileSources, type ProfileSources } from "./environment-profiles";
 import { LOADING_PENDING, UNAVAILABLE_PENDING, type PendingState } from "./environment-pending";
-import { subscribeEnvironmentRefresh, type RefreshTargets } from "./environment-live-refresh";
+import {
+  environmentReloadKey,
+  subscribeEnvironmentRefresh,
+  type RefreshTargets,
+} from "./environment-live-refresh";
 
 export type SecretListState = {
   items: SecretListItem[];
@@ -266,9 +270,14 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
   );
   const bindingsKey = attachedBindingsKey(roots, repositories);
   const taskEnvironmentId = session?.task_environment_id ?? null;
-  // Env files and the reset-needed check belong to the session's current
-  // environment, so both reload when its state or environment identity changes.
-  const environmentKey = `${session?.state ?? ""}:${taskEnvironmentId ?? ""}`;
+  const resetEnvironmentId = useAppStore((state) =>
+    sessionId ? state.environmentResetBySessionId[sessionId] : undefined,
+  );
+  const environmentKey = environmentReloadKey({
+    sessionState: session?.state,
+    taskEnvironmentId,
+    resetEnvironmentId,
+  });
   const remoteKey = `${reloadToken}:${bindingsKey}:${environmentKey}`;
   const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, remoteKey);
   const pending = useEnvironmentPendingState(sessionId, remoteKey);

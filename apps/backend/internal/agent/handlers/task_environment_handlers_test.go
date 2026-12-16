@@ -36,20 +36,30 @@ func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req ag
 	return f.conflicts, f.err
 }
 
-type fakeTaskEnvironmentReader struct{ noEnvironment bool }
+type fakeTaskEnvironmentReader struct {
+	noEnvironment bool
+	// inheritedEnvironmentID binds the session to an environment another task owns.
+	inheritedEnvironmentID string
+}
 
-func (r fakeTaskEnvironmentReader) GetTaskEnvironmentByTaskID(_ context.Context, taskID string) (*models.TaskEnvironment, error) {
+func (r fakeTaskEnvironmentReader) GetSessionTaskEnvironment(_ context.Context, session *models.TaskSession) (*models.TaskEnvironment, error) {
+	if r.inheritedEnvironmentID != "" && session.TaskEnvironmentID == r.inheritedEnvironmentID {
+		return &models.TaskEnvironment{ID: r.inheritedEnvironmentID, TaskID: "parent-task"}, nil
+	}
 	if r.noEnvironment {
 		return nil, nil
 	}
-	return &models.TaskEnvironment{ID: "env-1", TaskID: taskID}, nil
+	return &models.TaskEnvironment{ID: "env-1", TaskID: session.TaskID}, nil
 }
 
-func (fakeTaskEnvironmentReader) GetTaskSession(_ context.Context, id string) (*models.TaskSession, error) {
+func (r fakeTaskEnvironmentReader) GetTaskSession(_ context.Context, id string) (*models.TaskSession, error) {
 	if id != "session-1" {
 		return nil, errors.New("not found")
 	}
-	return &models.TaskSession{ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1", AgentProfileID: "agent-1"}, nil
+	return &models.TaskSession{
+		ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1", AgentProfileID: "agent-1",
+		TaskEnvironmentID: r.inheritedEnvironmentID,
+	}, nil
 }
 
 func (fakeTaskEnvironmentReader) GetTask(_ context.Context, id string) (*models.Task, error) {
@@ -162,5 +172,21 @@ func TestTaskEnvironmentPendingValidatesAndHidesErrors(t *testing.T) {
 				t.Fatalf("internal error leaked: %s", response.Payload)
 			}
 		})
+	}
+}
+
+// An office handoff child runs in its parent's environment, which the child
+// task does not own; its pending check must still compare against the record.
+func TestTaskEnvironmentPendingChecksAnInheritedEnvironment(t *testing.T) {
+	checker := &fakeConflictChecker{recorded: true, pending: []runtimeenv.KeyChange{{Key: "API_URL", Change: runtimeenv.KeyChanged}}}
+	reader := fakeTaskEnvironmentReader{noEnvironment: true, inheritedEnvironmentID: "env-parent"}
+	h := NewTaskEnvironmentHandlers(nil, checker, reader, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed"}]}` {
+		t.Fatalf("payload = %s", response.Payload)
 	}
 }

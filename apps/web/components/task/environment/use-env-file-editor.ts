@@ -34,6 +34,7 @@ export async function submitEnvFileOps(
       expected_sha256: file.sha256 ?? "",
       expected_kind: file.kind,
       ...(file.link_target ? { expected_link_target: file.link_target } : {}),
+      ...(file.target_id ? { expected_target_id: file.target_id } : {}),
       ops,
     });
     return result.ok ? null : result.code;

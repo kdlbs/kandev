@@ -109,6 +109,7 @@ channel already used by `workspace.file.get`):
       "ignore_status": "not_applicable",
       "too_large": false,
       "sha256": "…",
+      "target_id": "…",
       "entries": [
         { "key": "API_URL", "value": "https://…", "line": 3, "editable": true },
         { "key": "CERT", "value": "", "line": 7, "editable": false, "reason": "multiline" }
@@ -120,8 +121,10 @@ channel already used by `workspace.file.get`):
 
 Edit request. The service rejects the edit when the file's current SHA-256
 differs from `expected_sha256`, when its kind differs from `expected_kind`, or
-when a shared file's link target differs from `expected_link_target`
-(`conflict`). It also rejects a path that is not a discovered `worktree` or
+when a shared file's link target differs from `expected_link_target`, or when
+the resolved file differs from `expected_target_id` (`conflict`).
+`target_id` hashes the resolved path, so a link retargeted inside the
+repository conflicts. It also rejects a path that is not a discovered `worktree` or
 `shared` file (`not_editable`), an invalid key (`invalid_key`), a rename onto a
 key the file already defines (`key_exists`), and a result above the file size
 limit.
@@ -133,6 +136,7 @@ limit.
   "expected_sha256": "…",
   "expected_kind": "shared",
   "expected_link_target": "/home/me/src/api/.env",
+  "expected_target_id": "…",
   "ops": [
     { "op": "rename", "key": "API_HOST", "new_key": "API_URL" },
     { "op": "set", "key": "API_URL", "value": "https://new" },
@@ -163,7 +167,8 @@ Discovery adds `ignore_status` to each file:
 
 - `ignored` or `not_ignored`: a `worktree` file that Git does not track. One
   `git check-ignore -z --stdin --non-matching --verbose` call per repository
-  root classifies all such paths; a non-matching line means `not_ignored`.
+  root classifies all such paths; a non-matching line, or a match on a
+  negated (`!`) pattern, means `not_ignored`.
 - `not_applicable`: a tracked file, or a `shared` or `external` file. A
   symlink commit stores only its path, so a linked file's contents cannot be
   committed through the worktree.
@@ -239,8 +244,9 @@ write generates a new nonce; a rename or policy change keeps it, so a rename
 alone does not change the digest (AC-004.6). A missing ID maps to `missing`.
 
 Launch flow: `resolveStrictEnvironment` computes the record from the same
-definitions it resolves, after `Resolve` succeeds, and stores it on the
-`LaunchRequest` next to `ManagedRuntimeInstallerEnvDigest`. The launch path
+definitions it resolves, before `Resolve` reads any value, so a secret updated
+meanwhile reads as reset-needed. It stores the record on the `LaunchRequest`
+once `Resolve` succeeds. The launch path
 persists it through a `LaunchEnvironmentRecordStore` interface after the agent
 process starts. A failed launch leaves the previous record. Persistence
 failure is logged at warn level and does not fail the launch; the session then
@@ -287,7 +293,8 @@ WS `task.environment.pending` request: `session_id`. Response:
 `cause` is present only on `changed` keys. `environment` is false when the
 task has no task environment row, which is the state between a reset and the
 next launch. The handler reads it through the caller-scoped task service
-(`GetTaskEnvironmentByTaskID`). With `environment: false` the response has
+(`GetSessionTaskEnvironment`), which falls back to the session's inherited
+`task_environment_id`, such as an office handoff parent's. With `environment: false` the response has
 `recorded: false` and no keys.
 
 A successful environment reset deletes the launch records of every session of
@@ -301,10 +308,12 @@ environment, so reset stops every execution of the task before teardown,
 through the same stop targets that archive and delete use
 (`refreshTaskRuntimeStopTargets`, then a synchronous forced stop). A stop that
 cannot be confirmed fails the reset before any resource is destroyed
-(AC-004.9). After the row is deleted, reset clears `task_environment_id` and
-`workspace_path` on every session that referenced it
-(`DetachTaskSessionsFromEnvironment`), so the session's next launch creates a
-new environment instead of resolving the deleted one. A resume of an unbound
+(AC-004.9). After teardown, reset clears `task_environment_id` and
+`workspace_path` on every session that references the environment
+(`DetachTaskSessionsFromEnvironment`), then deletes the row and the launch
+records, so the session's next launch creates a new environment instead of
+resolving the deleted one. A failed detach fails the reset and keeps the row.
+The reset barrier is released after these writes. A resume of an unbound
 session assigns the new environment's ID before launch, as a first launch
 does, so the execution, terminals, and the session agree on the binding.
 Prompt authorization treats a session whose environment row is gone as
@@ -371,9 +380,10 @@ panel's `reload` after a 300 ms trailing debounce, so a burst of saves reloads
 once. `reload` re-reads profiles, secrets, conflicts, and the reset-needed
 check. A `repository.updated` event already updates the store, whose bindings
 key re-runs the conflict and reset-needed checks. The env file listing and the
-reset-needed check also re-run when the session state or its task environment
-identity changes, so a panel left open through a reset and relaunch shows the
-new environment's files.
+reset-needed check also re-run when the session state, its task environment
+identity, or its reset marker changes, so a panel left open through a reset
+and relaunch shows the new environment's files, including a reset made in
+another tab while the session is idle.
 
 Ranks mirror the launch tiers in
 `apps/backend/internal/agent/runtime/environment/tier.go`. The rank tooltip
@@ -434,8 +444,8 @@ in the notice.
 
 - `recorded: true`: the notice renders while any key is pending and lists the
   keys. Dismiss stores the sorted key list in
-  `environmentApplyDismissed[sessionId]`; the notice reappears when the list
-  differs.
+  `environmentApplyDismissed[sessionId]`; a check answering with another
+  list, even an empty one, clears it.
 - `recorded: false`: the panel falls back to
   `environmentApplyPending[sessionId] = { taskEnvironmentId }`, set by a saved
   secret or binding change, and renders the notice without keys while the
@@ -525,8 +535,8 @@ used only on the notice's **Reset environment** button. The apply notice is the 
 - Reload on document visibility, dockview tab activation, after own
   mutations, from [live refresh](#live-refresh) events, and from refresh. Refresh also re-reads Global secrets; a change
   to an attached repository's bindings re-runs the conflict check. The
-  reset-needed check re-runs on the same triggers and when the session state
-  or task environment identity changes.
+  reset-needed check re-runs on the same triggers and when the session state,
+  task environment identity, or reset marker changes.
 - All copy uses i18next in every supported locale.
 
 ## Phone composition

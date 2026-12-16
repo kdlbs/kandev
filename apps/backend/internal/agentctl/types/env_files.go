@@ -32,7 +32,10 @@ type EnvFile struct {
 	Path           string `json:"path"`
 	Kind           string `json:"kind"`
 	LinkTarget     string `json:"link_target,omitempty"`
-	Tracked        bool   `json:"tracked"`
+	// TargetID is an opaque identity of the canonical file an edit writes,
+	// so an edit can require the same file the listing showed.
+	TargetID string `json:"target_id,omitempty"`
+	Tracked  bool   `json:"tracked"`
 	// IgnoreStatus is one of the EnvFileIgnore* values. An older agentctl
 	// omits it, which clients read as EnvFileIgnoreUnknown.
 	IgnoreStatus string          `json:"ignore_status,omitempty"`
@@ -55,9 +58,11 @@ type EnvFileEditRequest struct {
 	ExpectedSHA256 string `json:"expected_sha256"`
 	// ExpectedKind and ExpectedLinkTarget bind the edit to the file the user
 	// reviewed: a path that now resolves to another kind or target conflicts.
-	ExpectedKind       string       `json:"expected_kind"`
-	ExpectedLinkTarget string       `json:"expected_link_target,omitempty"`
-	Ops                []envfile.Op `json:"ops"`
+	ExpectedKind       string `json:"expected_kind"`
+	ExpectedLinkTarget string `json:"expected_link_target,omitempty"`
+	// ExpectedTargetID, when set, must equal the listed file's TargetID.
+	ExpectedTargetID string       `json:"expected_target_id,omitempty"`
+	Ops              []envfile.Op `json:"ops"`
 }
 
 // EnvFileEditResponse returns the edited file, or a stable error code.

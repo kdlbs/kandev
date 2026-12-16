@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconHourglass, IconRestore, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -12,6 +12,7 @@ import { isTerminalSessionState } from "@/lib/ws/handlers/session-selection";
 import { TaskResetEnvConfirmDialog } from "../task-reset-env-confirm-dialog";
 import {
   applyNoticeMode,
+  isDismissalStale,
   pendingSignature,
   type ApplyNoticeMode,
   type PendingState,
@@ -35,6 +36,11 @@ function useNoticeMode(
   const entry = useAppStore((state) => state.environmentApplyPending[sessionId]);
   const dismissed = useAppStore((state) => state.environmentApplyDismissed[sessionId]);
   const sessionState = useAppStore((state) => state.taskSessions.items[sessionId]?.state);
+  const clearDismissal = useAppStore((state) => state.clearEnvironmentApplyDismissal);
+  const stale = isDismissalStale(pending, dismissed);
+  useEffect(() => {
+    if (stale) clearDismissal(sessionId);
+  }, [clearDismissal, sessionId, stale]);
   const fallback = isEnvironmentApplyPending(
     entry,
     taskEnvironmentId,

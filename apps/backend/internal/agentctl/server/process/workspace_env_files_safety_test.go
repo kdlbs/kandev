@@ -96,3 +96,40 @@ func TestEnvFileEditRejectsOversizedResult(t *testing.T) {
 		t.Fatal("repository unexpectedly empty")
 	}
 }
+
+// An edit is bound to the file that was listed. A link retargeted to another
+// in-repository file with identical content conflicts instead of writing it.
+func TestEnvFileEditConflictsWhenLinkRetargetsInsideRepository(t *testing.T) {
+	f := newEnvFileFixture(t)
+	if err := os.MkdirAll(filepath.Join(f.repo, "templates"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, f.repo, "templates/first.txt", "")
+	writeFile(t, f.repo, "templates/second.txt", "")
+	link := filepath.Join(f.repo, "svc", ".env")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustSymlink(t, filepath.Join(f.repo, "templates", "first.txt"), link)
+	file := envFilesByPath(listEnvFiles(context.Background(), f.trackers, defaultEnvFileLimits))["svc/.env"]
+	if file.Kind != types.EnvFileKindWorktree || file.TargetID == "" {
+		t.Fatalf("svc/.env = %+v, want a worktree file with a target ID", file)
+	}
+
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	mustSymlink(t, filepath.Join(f.repo, "templates", "second.txt"), link)
+	_, err := editEnvFile(context.Background(), f.trackers, types.EnvFileEditRequest{
+		Path: "svc/.env", ExpectedSHA256: file.SHA256, ExpectedKind: file.Kind, ExpectedTargetID: file.TargetID,
+		Ops: []envfile.Op{{Op: envfile.OpSet, Key: "TOKEN", Value: "x"}},
+	})
+	if !errors.Is(err, ErrEnvFileConflict) {
+		t.Fatalf("edit after retarget err = %v, want ErrEnvFileConflict", err)
+	}
+	for _, name := range []string{"first.txt", "second.txt"} {
+		if got := readEnvTestFile(t, filepath.Join(f.repo, "templates", name)); got != "" {
+			t.Fatalf("templates/%s = %q, want unchanged", name, got)
+		}
+	}
+}

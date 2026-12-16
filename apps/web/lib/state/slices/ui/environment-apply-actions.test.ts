@@ -40,4 +40,11 @@ describe("environment apply notice state", () => {
     store.getState().dismissEnvironmentApplyKeys("s-1", "API_URL:changed");
     expect(store.getState().environmentApplyDismissed).toEqual({ "s-1": "API_URL:changed" });
   });
+
+  it("forgets a dismissed key list so a later change shows the notice again", () => {
+    const store = makeStore();
+    store.getState().dismissEnvironmentApplyKeys("s-1", "API_URL:changed");
+    store.getState().clearEnvironmentApplyDismissal("s-1");
+    expect(store.getState().environmentApplyDismissed["s-1"]).toBeUndefined();
+  });
 });

@@ -12,6 +12,7 @@ export type EnvironmentApplyActions = {
   markEnvironmentApplyPending: (sessionId: string, taskEnvironmentId: string | null) => void;
   dismissEnvironmentApplyPending: (sessionId: string) => void;
   dismissEnvironmentApplyKeys: (sessionId: string, signature: string) => void;
+  clearEnvironmentApplyDismissal: (sessionId: string) => void;
 };
 
 export type EnvironmentApplySlice = EnvironmentApplyState & EnvironmentApplyActions;
@@ -33,6 +34,10 @@ export function buildEnvironmentApplyActions(set: ImmerSet): EnvironmentApplyAct
     dismissEnvironmentApplyKeys: (sessionId, signature) =>
       set((draft) => {
         draft.environmentApplyDismissed[sessionId] = signature;
+      }),
+    clearEnvironmentApplyDismissal: (sessionId) =>
+      set((draft) => {
+        delete draft.environmentApplyDismissed[sessionId];
       }),
   };
 }
