@@ -262,7 +262,11 @@ The preview response gains `defaults` and `plan_mode`, and the recipient gains
   reused session keeps its `plan_mode` metadata unless the source step's
   `on_exit` disables it. A new session starts off.
 - Auto-start is known for `prompt` (on) and `no_prompt` or `no_session` (off)
-  dispatch outcomes.
+  dispatch outcomes. The preview predicts `prompt` for an `auto_start_agent`
+  action, and also for a switch from the current session to another one
+  (`create_new` or `reuse_other`) on a step with a prompt, unless the move
+  sets `NoAutoStart`. This mirrors `launchAfterOnEnterDispatch`, which starts
+  the switched-to agent on the step prompt.
 - `is_original` reports whether the predicted recipient is the task's original
   session. A session-less entry that starts the task's first session counts as
   original.
@@ -322,6 +326,12 @@ step, and on launches it even on a step that normally waits.
     **Use step default**.
   - **Make this the original model**, shown when the model or options differ
     from the default and `recipient.is_original` is true.
+- When a step entry turns plan mode on, the orchestrator also writes the
+  step's ID to the session's `plan_mode_step_id` metadata and clears it when
+  plan mode turns off. The chat panel (`use-chat-panel-state.ts`) applies plan
+  mode and its layout when the session has `plan_mode` and the task's current
+  step either has `enable_plan_mode` or matches `plan_mode_step_id`, so plan
+  mode a one-off move turned on shows in the chat input.
 - The recipient agent is the selected profile's agent. With no profile
   selected, it is the move preview's predicted recipient. While a profile
   override is set, the preview reports the overridden profile, so the section

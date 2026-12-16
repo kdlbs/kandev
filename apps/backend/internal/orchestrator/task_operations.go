@@ -2420,7 +2420,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 
 	s.markWorkspaceGroupMaterialized(ctx, taskID)
-	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, planModeActive || configMode, planModeActive, autoStart, attachments)
+	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, promptWorkflowStepID, planModeActive || configMode, planModeActive, autoStart, attachments)
 	execution.TurnID = initialTurnID
 	s.clearTaskLaunchErrorIfStamp(ctx, taskID, launchErrorStamp)
 
@@ -3123,14 +3123,19 @@ func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, work
 }
 
 // postLaunchStart records the initial message and sets plan mode after a successful launch.
-func (s *Service) postLaunchStart(ctx context.Context, taskID string, execution *executor.TaskExecution, prompt string, recordPlanMode, setPlanMode, autoStart bool, attachments []v1.MessageAttachment) {
+// planStepID names the workflow step the launch entered, if any; plan mode it
+// turns on is recorded against that step.
+func (s *Service) postLaunchStart(
+	ctx context.Context, taskID string, execution *executor.TaskExecution, prompt, planStepID string,
+	recordPlanMode, setPlanMode, autoStart bool, attachments []v1.MessageAttachment,
+) {
 	if execution.SessionID != "" {
 		s.recordInitialMessage(ctx, taskID, execution.SessionID, prompt, recordPlanMode, autoStart, attachments)
 
 		if setPlanMode {
 			session, err := s.repo.GetTaskSession(ctx, execution.SessionID)
 			if err == nil {
-				s.setSessionPlanMode(ctx, session, true)
+				s.setSessionPlanModeForStep(ctx, session, planStepID)
 			}
 		}
 

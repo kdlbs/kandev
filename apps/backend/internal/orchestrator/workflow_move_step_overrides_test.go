@@ -62,19 +62,36 @@ func TestResolveStepAgentProfileForTask_MoveProfileOverrideBeatsSessionTarget(t 
 
 // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.1, 004.3
 func TestHandleTaskMovedNoSession_ForcedAutoStartLaunchesOverrideProfile(t *testing.T) {
+	svc, launched := sessionlessMoveFixture(t, "t-forced", &workflowmove.EntryOptions{
+		AgentProfileID: "profile-override", AutoStart: boolPtrForTest(true),
+	})
+
+	svc.handleTaskMovedNoSession(context.Background(), watcher.TaskMovedEventData{TaskID: "t-forced", ToStepID: "step2"})
+
+	got := awaitSessionlessLaunch(t, launched)
+	if got.AgentProfileID != "profile-override" {
+		t.Fatalf("launched profile = %q, want profile-override", got.AgentProfileID)
+	}
+}
+
+// sessionlessMoveFixture seeds a task with no session that a move with the
+// given entry options left in step2, a manual step with its own profile. The
+// channel receives each launched session.
+func sessionlessMoveFixture(
+	t *testing.T, taskID string, options *workflowmove.EntryOptions,
+) (*Service, <-chan *models.TaskSession) {
+	t.Helper()
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	now := time.Now().UTC()
 	requireNoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws1", Name: "Test", CreatedAt: now, UpdatedAt: now}))
 	requireNoError(t, repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf1", WorkspaceID: "ws1", Name: "WF", CreatedAt: now, UpdatedAt: now}))
 	metadata := map[string]interface{}{
-		models.MetaKeyAgentProfileID: "profile-task",
-		models.MetaKeyWorkflowMovePending: encodeMoveMarker(t, "step1", "move-forced", &workflowmove.EntryOptions{
-			AgentProfileID: "profile-override", AutoStart: boolPtrForTest(true),
-		}),
+		models.MetaKeyAgentProfileID:      "profile-task",
+		models.MetaKeyWorkflowMovePending: encodeMoveMarker(t, "step1", "move-"+taskID, options),
 	}
 	requireNoError(t, repo.CreateTask(ctx, &models.Task{
-		ID: "t-forced", WorkspaceID: "ws1", WorkflowID: "wf1", WorkflowStepID: "step2",
+		ID: taskID, WorkspaceID: "ws1", WorkflowID: "wf1", WorkflowStepID: "step2",
 		Title: "Task", Description: "prompt", State: v1.TaskStateCreated, Metadata: metadata,
 		CreatedAt: now, UpdatedAt: now,
 	}))
@@ -83,32 +100,33 @@ func TestHandleTaskMovedNoSession_ForcedAutoStartLaunchesOverrideProfile(t *test
 		ID: "step2", WorkflowID: "wf1", Name: "Manual", Position: 1, AgentProfileID: "profile-step",
 	}
 	taskRepo := newMockTaskRepo()
-	taskRepo.tasks["t-forced"] = &v1.Task{ID: "t-forced", WorkspaceID: "ws1", WorkflowID: "wf1", Description: "prompt", State: v1.TaskStateCreated, Metadata: metadata}
-	launched := make(chan string, 1)
+	taskRepo.tasks[taskID] = &v1.Task{ID: taskID, WorkspaceID: "ws1", WorkflowID: "wf1", Description: "prompt", State: v1.TaskStateCreated, Metadata: metadata}
+	launched := make(chan *models.TaskSession, 1)
 	agentMgr := &mockAgentManager{
 		launchAgentFunc: func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 			session, err := repo.GetTaskSession(ctx, req.SessionID)
 			if err != nil {
 				t.Errorf("GetTaskSession(%q): %v", req.SessionID, err)
-				launched <- ""
-			} else {
-				launched <- session.AgentProfileID
 			}
-			return &executor.LaunchAgentResponse{AgentExecutionID: "exec-forced"}, nil
+			launched <- session
+			return &executor.LaunchAgentResponse{AgentExecutionID: "exec-" + taskID}, nil
 		},
 	}
-	svc := createTestServiceWithScheduler(repo, stepGetter, taskRepo, agentMgr)
+	return createTestServiceWithScheduler(repo, stepGetter, taskRepo, agentMgr), launched
+}
 
-	svc.handleTaskMovedNoSession(ctx, watcher.TaskMovedEventData{TaskID: "t-forced", ToStepID: "step2"})
-
+func awaitSessionlessLaunch(t *testing.T, launched <-chan *models.TaskSession) *models.TaskSession {
+	t.Helper()
 	select {
-	case got := <-launched:
-		if got != "profile-override" {
-			t.Fatalf("launched profile = %q, want profile-override", got)
+	case session := <-launched:
+		if session == nil {
+			t.Fatal("launched session could not be loaded")
 		}
+		return session
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for forced auto-start launch")
 	}
+	return nil
 }
 
 func boolPtrForTest(v bool) *bool { return &v }

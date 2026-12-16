@@ -57,3 +57,26 @@ test("advances from the mobile Drawer without starting the agent", async ({
     0,
   );
 });
+
+/** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.2 */
+test("shows plan mode a mobile move turned on for a step without its own plan mode", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const fixture = await seedMoveOverrideFixture(testPage, apiClient, seedData, "Mobile Plan Mode");
+  const planToggle = testPage.getByTestId("plan-mode-toggle-button");
+  await expect(planToggle).toHaveAttribute("data-plan-enabled", "false", { timeout: 15_000 });
+
+  await longPress(testPage, testPage.getByTestId("proceed-next-step"));
+  await expect(testPage.getByTestId("workflow-move-options")).toBeVisible();
+  await expandStepSettings(testPage);
+  const planOn = testPage.getByTestId("workflow-move-plan-mode-on");
+  await planOn.scrollIntoViewIfNeeded();
+  await planOn.tap();
+  const moveRequest = waitForMoveRequest(testPage, fixture.taskId);
+  await testPage.getByTestId("workflow-move-submit").tap();
+  expect((await moveRequest).postDataJSON().entry_options).toEqual({ plan_mode: true });
+
+  await expect(planToggle).toHaveAttribute("data-plan-enabled", "true", { timeout: 30_000 });
+});

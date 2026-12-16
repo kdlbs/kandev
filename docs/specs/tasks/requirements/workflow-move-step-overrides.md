@@ -146,13 +146,16 @@ advance.
   prompt shall also carry Kandev's default planning instructions.
   `plan_mode: false` shall turn plan mode off for this entry. This suppresses
   the step's `enable_plan_mode` action and clears plan mode that the session
-  carries from an earlier step or from the chat.
+  carries from an earlier step or from the chat. Plan mode a move turns on
+  shall show in the chat input as it does for a step that enables plan mode.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3:** `auto_start: true` shall start
   an agent turn on entry with the normal step prompt composition. This includes
   steps that do not auto-start. `auto_start: false` shall not send the step
   prompt. Instructions shall follow the existing path for a step without
   auto-start: they are queued to the recipient session and delivered as their
-  own turn once that session is idle.
+  own turn once that session is idle. A move that switches to another session
+  starts that agent with the step prompt, even on a step that does not
+  auto-start, unless `auto_start` is false.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.4:** When `skip_step_prompt` is set
   without instructions, Kandev shall start no turn, even if `auto_start` is
   true. The existing skip semantics take precedence over a forced start that

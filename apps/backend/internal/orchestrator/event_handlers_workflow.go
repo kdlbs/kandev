@@ -4768,7 +4768,7 @@ func (s *Service) dispatchOnEnterActions(ctx context.Context, taskID string, ses
 			// Skip plan mode for passthrough — CLI manages its own state.
 			// Also skip if agent doesn't support MCP (hasPlanMode is already false above).
 			if !isPassthrough && hasPlanMode {
-				s.setSessionPlanMode(ctx, session, true)
+				s.setSessionPlanModeForStep(ctx, session, step.ID)
 			}
 		case wfmodels.OnEnterSetSessionMode:
 			mode, _ := action.Config["mode"].(string)
@@ -8006,6 +8006,27 @@ func (s *Service) setSessionPlanMode(ctx context.Context, session *models.TaskSe
 		s.logger.Warn("failed to update session plan mode",
 			zap.String("session_id", session.ID),
 			zap.Bool("enabled", enabled),
+			zap.Error(err))
+	}
+	if !enabled {
+		s.setSessionPlanModeStep(ctx, session, "")
+	}
+}
+
+// setSessionPlanModeForStep turns plan mode on for a step entry and records
+// the step, so the chat shows plan mode even when the step enables it only for
+// one move.
+func (s *Service) setSessionPlanModeForStep(ctx context.Context, session *models.TaskSession, stepID string) {
+	s.setSessionPlanMode(ctx, session, true)
+	s.setSessionPlanModeStep(ctx, session, stepID)
+}
+
+func (s *Service) setSessionPlanModeStep(ctx context.Context, session *models.TaskSession, stepID string) {
+	session.Metadata[models.SessionMetaKeyPlanModeStepID] = stepID
+	if err := s.repo.SetSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyPlanModeStepID, stepID); err != nil {
+		s.logger.Warn("failed to update session plan mode step",
+			zap.String("session_id", session.ID),
+			zap.String("step_id", stepID),
 			zap.Error(err))
 	}
 }

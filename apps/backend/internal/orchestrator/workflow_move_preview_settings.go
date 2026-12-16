@@ -315,7 +315,7 @@ func previewDispatch(input workflowMovePreviewInput, outcome WorkflowMovePreview
 	if outcome == WorkflowMovePreviewOutcomeNoSession {
 		return WorkflowMovePreviewDispatchNoSession
 	}
-	if !input.Destination.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+	if !previewEntryStartsAgent(input, outcome) {
 		return WorkflowMovePreviewDispatchNoPrompt
 	}
 	if input.EntryOptions != nil && input.EntryOptions.SkipStepPrompt && strings.TrimSpace(input.EntryOptions.Instructions) == "" {
@@ -325,6 +325,19 @@ func previewDispatch(input workflowMovePreviewInput, outcome WorkflowMovePreview
 		return WorkflowMovePreviewDispatchDeferred
 	}
 	return WorkflowMovePreviewDispatchPrompt
+}
+
+// previewEntryStartsAgent mirrors the entry launch decision: the step's
+// auto-start action, or a switch to another session on a step with a prompt
+// unless the move turned agent start off.
+func previewEntryStartsAgent(input workflowMovePreviewInput, outcome WorkflowMovePreviewOutcome) bool {
+	destination := input.Destination
+	if destination.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+		return true
+	}
+	switchesSession := input.SourceSession != nil &&
+		(outcome == WorkflowMovePreviewOutcomeCreateNew || outcome == WorkflowMovePreviewOutcomeReuseOther)
+	return switchesSession && destination.Prompt != "" && !destination.EntryOverride().SuppressesAutoStart()
 }
 
 func previewSessionDispatchDeferred(session *models.TaskSession) bool {
