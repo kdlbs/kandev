@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { IconDownload, IconRefresh, IconUpload } from "@tabler/icons-react";
+import { IconDownload, IconMessageCircle, IconRefresh, IconUpload } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { PromptImportDialog } from "@/components/settings/prompt-import-dialog";
@@ -20,7 +20,7 @@ import {
   PromptListSearch,
 } from "@/components/settings/prompt-list-search";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
 import { usePromptTransfer } from "@/components/settings/use-prompt-transfer";
@@ -229,6 +229,24 @@ function PromptListContent(
   return <PromptRows {...props} />;
 }
 
+// The page header mirrors the Workflows tab heading: title with icon, the
+// description below it, and the action toolbar to the right.
+function PromptsPageHeader({ toolbar }: { toolbar: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsPageHeader
+      title={
+        <span className="flex items-center gap-2">
+          <IconMessageCircle className="h-5 w-5" />
+          {t("common:prompts")}
+        </span>
+      }
+      description={t("settings:promptsPageDescription")}
+      actions={toolbar}
+    />
+  );
+}
+
 function PromptMentionHelp() {
   return (
     <div className="rounded-lg border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
@@ -259,7 +277,8 @@ export function PromptsSettings() {
   return (
     <SettingsPageTemplate
       title={t("common:prompts")}
-      description={t("settings:promptsPageDescription")}
+      showPageChrome={false}
+      contentFrame="none"
       isDirty={draft.isDirty}
       saveStatus="idle"
       saveId="prompts-item-draft"
@@ -269,17 +288,12 @@ export function PromptsSettings() {
       onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
       onDiscard={actions.discard}
     >
-      <div className="space-y-6">
-        <PromptConflictNotice />
-        <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
-        <PromptMentionHelp />
-        <PromptSyncSection entry={syncEntry} />
-        <SettingsGroup
-          title={t("settings:promptsCustomHeading")}
-          frame="none"
-          contentClassName="space-y-6"
-          data-testid="prompts-custom-section"
-          action={
+      {/* Mirrors the Workflows tab: the same 12px heading rhythm, a divider
+          with 16px of content padding, and no card frame. The mention help
+          sits under the description, above the divider. */}
+      <section className="min-w-0 space-y-3">
+        <PromptsPageHeader
+          toolbar={
             <PromptTransferToolbar
               disabled={transferDisabled}
               entry={syncEntry}
@@ -288,7 +302,15 @@ export function PromptsSettings() {
               onCreate={actions.startCreate}
             />
           }
+        />
+        <PromptMentionHelp />
+        <div
+          className="space-y-6 border-t border-border/70 pt-4"
+          data-testid="prompts-custom-section"
         >
+          <PromptConflictNotice />
+          <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
+          <PromptSyncSection entry={syncEntry} />
           {showCreate && (
             <PromptCreateForm
               formState={createForm}
@@ -315,28 +337,28 @@ export function PromptsSettings() {
               exportDisabled={transferDisabled}
             />
           </div>
-        </SettingsGroup>
-        <WorkflowExportDialog
-          open={transfer.exportOpen}
-          onOpenChange={(open) => {
-            if (!open) transfer.closeExport();
-          }}
-          title={transfer.exportTitle}
-          content={transfer.exportContent}
-          fileName="prompts.yaml"
-        />
-        <PromptImportDialog
-          open={transfer.importOpen}
-          onOpenChange={(open) => {
-            if (!open) transfer.closeImport();
-          }}
-          importYaml={transfer.importYaml}
-          onImportYamlChange={transfer.setImportYaml}
-          onFileUpload={transfer.handleFileUpload}
-          onImport={transfer.submitImport}
-          importLoading={transfer.importLoading}
-        />
-      </div>
+        </div>
+      </section>
+      <WorkflowExportDialog
+        open={transfer.exportOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeExport();
+        }}
+        title={transfer.exportTitle}
+        content={transfer.exportContent}
+        fileName="prompts.yaml"
+      />
+      <PromptImportDialog
+        open={transfer.importOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeImport();
+        }}
+        importYaml={transfer.importYaml}
+        onImportYamlChange={transfer.setImportYaml}
+        onFileUpload={transfer.handleFileUpload}
+        onImport={transfer.submitImport}
+        importLoading={transfer.importLoading}
+      />
     </SettingsPageTemplate>
   );
 }

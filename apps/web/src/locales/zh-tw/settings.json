@@ -594,7 +594,6 @@
   "promptMentionHelp": "在聊天輸入中使用 <1>{{token}}</1> 可插入提示詞內容。按名稱匹配提示詞並就地展開。",
   "promptNamePlaceholder": "提示詞名稱",
   "promptSaveFailed": "無法儲存提示詞",
-  "promptsCustomHeading": "自訂提示詞",
   "promptsEmpty": "尚無提示詞。新增第一個提示詞以開始使用。",
   "promptsInvalidReason": "提示詞名稱與內容為必填項。",
   "promptsLoading": "正在載入提示詞…",

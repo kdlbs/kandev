@@ -593,7 +593,6 @@
   "promptMentionHelp": "채팅 입력에서 <1>{{token}}</1>을 사용하여 프롬프트 내용을 삽입하세요. 프롬프트는 이름으로 일치하며 제자리에서 확장됩니다.",
   "promptNamePlaceholder": "프롬프트 이름",
   "promptSaveFailed": "프롬프트를 저장하지 못했습니다",
-  "promptsCustomHeading": "사용자 지정 프롬프트",
   "promptsEmpty": "아직 프롬프트가 없습니다. 첫 프롬프트를 추가하여 시작하세요.",
   "promptsInvalidReason": "프롬프트 이름과 내용이 필요합니다.",
   "promptsLoading": "프롬프트 불러오는 중...",

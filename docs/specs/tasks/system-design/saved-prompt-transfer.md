@@ -55,7 +55,7 @@ Frontend, in `apps/web`:
 - `lib/api/domains/settings-api.ts` adds `exportPrompts`, `exportPrompt(id)`
   (both return text), and `importPrompts` (JSON result).
 - `components/settings/prompt-transfer-actions.tsx` renders the Export All and
-  Import buttons in the custom prompts section action area, before Add.
+  Import buttons in the page header action area, before Add.
 - `PromptRowActions` adds an Export icon button for every prompt row, before
   the open or edit button.
 - `components/settings/use-prompt-transfer.ts` owns export and import dialog

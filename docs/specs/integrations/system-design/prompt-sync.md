@@ -474,8 +474,8 @@ list, the `unchanged` flag, and the stored status match the current output
 - `hooks/domains/settings/use-prompt-sync.ts` owns the configuration, draft,
   and actions. `usePromptSyncEntry` (in `prompt-sync-section.tsx`) owns the
   dialog state and reset-on-open refresh; the prompts page renders its entry
-  button first in the toolbar with the fixed **Prompt Sync** label, mirroring
-  the Workflows toolbar. `PromptSyncSection` is
+  button first in the page header action toolbar with the fixed **Prompt
+  Sync** label, mirroring the Workflows tab header. `PromptSyncSection` is
   presentational: nothing while unconfigured, otherwise the status card with
   **Sync now**. `prompt-sync-dialog.tsx` holds a workspace select
   (credential workspace) plus the shared fields, **Save**, and **Remove

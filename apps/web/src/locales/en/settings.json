@@ -593,7 +593,6 @@
   "promptMentionHelp": "Use <1>{{token}}</1> in the chat input to insert a prompt’s content. Prompts are matched by name and expanded in place.",
   "promptNamePlaceholder": "Prompt name",
   "promptSaveFailed": "Couldn't save prompt",
-  "promptsCustomHeading": "Custom prompts",
   "promptsEmpty": "No prompts yet. Add your first prompt to get started.",
   "promptsInvalidReason": "Prompt name and content are required.",
   "promptsLoading": "Loading prompts…",

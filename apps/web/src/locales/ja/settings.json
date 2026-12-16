@@ -593,7 +593,6 @@
   "promptMentionHelp": "チャット入力欄で <1>{{token}}</1> を使うと、プロンプトの内容を挿入できます。プロンプトは名前で一致し、その場で展開されます。",
   "promptNamePlaceholder": "プロンプト名",
   "promptSaveFailed": "プロンプトを保存できませんでした",
-  "promptsCustomHeading": "カスタムプロンプト",
   "promptsEmpty": "まだプロンプトはありません。まずは最初のプロンプトを追加してください。",
   "promptsInvalidReason": "プロンプト名と内容は必須です。",
   "promptsLoading": "プロンプトを読み込み中...",
