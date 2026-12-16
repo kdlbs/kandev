@@ -5,6 +5,7 @@ import {
   stepSettingsOverrideCount,
   stepSettingsPayload,
   stepSettingsToggleValue,
+  stepSettingsTogglesAtDefault,
 } from "./workflow-move-step-settings-model";
 
 // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4, 006.7
@@ -45,9 +46,24 @@ describe("step settings defaults", () => {
     ).toEqual({ config_options: { effort: "low" } });
   });
 
-  it("does not count Make this the original model as an override", () => {
+  it("clears On/Off choices that a later default change made equal to the default", () => {
+    const on = { known: true, enabled: true };
+    const off = { known: true, enabled: false };
+    const draft = { ...EMPTY_STEP_SETTINGS, planMode: false, autoStart: true };
+    expect(stepSettingsTogglesAtDefault(draft, { plan_mode: on, auto_start: on })).toEqual({
+      autoStart: undefined,
+    });
+    expect(stepSettingsTogglesAtDefault(draft, { plan_mode: off, auto_start: off })).toEqual({
+      planMode: undefined,
+    });
+    expect(stepSettingsTogglesAtDefault(draft, { plan_mode: on, auto_start: off })).toBeNull();
     expect(
-      stepSettingsOverrideCount({ ...EMPTY_STEP_SETTINGS, model: "sonnet", setAsOriginal: true }),
-    ).toBe(1);
+      stepSettingsTogglesAtDefault(draft, {
+        plan_mode: { known: false, enabled: false },
+        auto_start: { known: false, enabled: true },
+      }),
+    ).toBeNull();
+    expect(stepSettingsTogglesAtDefault(draft, undefined)).toBeNull();
+    expect(stepSettingsOverrideCount(draft)).toBe(2);
   });
 });

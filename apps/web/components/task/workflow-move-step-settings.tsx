@@ -1,10 +1,9 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import { Checkbox } from "@kandev/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
@@ -25,6 +24,7 @@ import {
   stepSettingsOverrideCount,
   stepSettingsProfilePatch,
   stepSettingsToggleValue,
+  stepSettingsTogglesAtDefault,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 
@@ -40,8 +40,6 @@ type StepSettingsProps = {
   onChange: (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
   /** What each control shows before an override, as the preview predicts it. */
   defaults?: WorkflowMovePreviewDefaults;
-  /** The preview reports that the entry lands on the task's original session. */
-  recipientIsOriginal?: boolean;
   /** The preview is loading or failed, so defaults are not current. */
   pending?: boolean;
   isTouchSurface: boolean;
@@ -56,6 +54,7 @@ export function WorkflowMoveStepSettings(props: StepSettingsProps) {
   const [open, setOpen] = useState(false);
   const isOffice = useAppStore((s) => s.taskOverview.byId[props.taskId]?.isFromOffice === true);
   const defaults = useSettledDefaults(props.defaults, Boolean(props.pending));
+  useClearTogglesAtDefault(props.settings, defaults, props.onChange);
   if (isOffice) return null;
   const overridden = stepSettingsOverrideCount(props.settings);
   return (
@@ -102,12 +101,26 @@ function useSettledDefaults(defaults: WorkflowMovePreviewDefaults | undefined, p
   return pending ? settled : defaults;
 }
 
+/**
+ * Clears On/Off choices that a later default change made equal to the
+ * default. Defaults never depend on their own control, so this settles.
+ */
+function useClearTogglesAtDefault(
+  settings: WorkflowMoveStepSettingsDraft,
+  defaults: WorkflowMovePreviewDefaults | undefined,
+  onChange: StepSettingsProps["onChange"],
+) {
+  useEffect(() => {
+    const patch = stepSettingsTogglesAtDefault(settings, defaults);
+    if (patch) onChange(patch);
+  }, [settings, defaults, onChange]);
+}
+
 function StepSettingsFields({
   taskId,
   settings,
   onChange,
   defaults,
-  recipientIsOriginal,
   isTouchSurface,
 }: StepSettingsProps) {
   const { t } = useTranslation();
@@ -139,9 +152,6 @@ function StepSettingsFields({
             defaults={defaults}
             onChange={onChange}
           />
-          {recipientIsOriginal && stepSettingsChangesModel(settings) && (
-            <SetAsOriginalField checked={settings.setAsOriginal} onChange={onChange} />
-          )}
           <ModeField
             agent={agent}
             value={settings.sessionMode}
@@ -301,9 +311,7 @@ function ModelField({
     <UseDefaultButton
       isTouchSurface={isTouchSurface}
       testId="workflow-move-model-reset"
-      onClick={() =>
-        onChange({ model: "", configOptions: {}, setAsOriginal: false, modelBaseline: undefined })
-      }
+      onClick={() => onChange({ model: "", configOptions: {}, modelBaseline: undefined })}
     />
   );
   return (
@@ -406,38 +414,6 @@ function UseDefaultButton({
     >
       {t("task:workflowMoveUseStepDefault")}
     </Button>
-  );
-}
-
-function SetAsOriginalField({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
-}) {
-  const { t } = useTranslation();
-  const checkboxId = useId();
-  const hintId = useId();
-  return (
-    <div className="flex min-w-0 items-start gap-2">
-      <Checkbox
-        id={checkboxId}
-        checked={checked}
-        aria-describedby={hintId}
-        className="mt-0.5 cursor-pointer"
-        data-testid="workflow-move-set-as-original"
-        onCheckedChange={(next) => onChange({ setAsOriginal: next === true })}
-      />
-      <div className="grid min-w-0 gap-0.5">
-        <label htmlFor={checkboxId} className="cursor-pointer font-medium">
-          {t("task:workflowMoveSetAsOriginal")}
-        </label>
-        <span id={hintId} className="text-muted-foreground">
-          {t("task:workflowMoveSetAsOriginalHint")}
-        </span>
-      </div>
-    </div>
   );
 }
 

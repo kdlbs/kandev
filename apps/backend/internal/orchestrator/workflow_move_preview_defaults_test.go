@@ -40,15 +40,12 @@ func previewForTest(t *testing.T, svc *Service, stepID string, options *workflow
 }
 
 // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3, 006.7
-func TestPreviewWorkflowMove_ReportsPlanModeAndOriginalRecipient(t *testing.T) {
+func TestPreviewWorkflowMove_ReportsPlanMode(t *testing.T) {
 	svc, stepID := previewDefaultsFixture(t)
 
 	plain := previewForTest(t, svc, stepID, nil)
 	if !plain.PlanMode.Known || !plain.PlanMode.Enabled {
 		t.Fatalf("plan mode = %+v, want the session's inherited plan mode", plain.PlanMode)
-	}
-	if plain.Recipient == nil || !plain.Recipient.IsOriginal {
-		t.Fatalf("recipient = %+v, want the task's original session", plain.Recipient)
 	}
 	off := previewForTest(t, svc, stepID, &workflowmove.EntryOptions{PlanMode: boolPtrForTest(false)})
 	if !off.PlanMode.Known || off.PlanMode.Enabled {

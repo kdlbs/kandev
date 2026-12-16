@@ -869,17 +869,11 @@ const SessionMetaKeyRuntimeConfig = "runtime_config"
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
 const SessionMetaKeyRuntimeConfigOverrides = "runtime_config_overrides"
 
-// SessionMetaKeyOriginalEffectiveConfig stores the effective model and
-// selectable ACP option values after profile settings settle. It is the
+// SessionMetaKeyOriginalEffectiveConfig stores the write-once effective model
+// and selectable ACP option values after profile settings settle. It is the
 // restore source for workflow rules and is intentionally separate from the
-// provider-default comparison baseline and mutable runtime state. Only the
-// startup capture and an explicit set_as_original move write it.
+// provider-default comparison baseline and mutable runtime state.
 const SessionMetaKeyOriginalEffectiveConfig = "original_effective_config"
-
-// SessionMetaKeyOriginalConfigMoveOverride holds set_as_original values that
-// arrived before the startup capture recorded the original configuration.
-// The capture merges and clears them.
-const SessionMetaKeyOriginalConfigMoveOverride = "original_config_move_override"
 
 // SessionMetaKeyACPConfigBaseline records the write-once effective ACP select
 // values with which a task session started. It is comparison metadata only;
@@ -1208,13 +1202,8 @@ func LoadOriginalSessionEffectiveConfiguration(metadata map[string]interface{}) 
 	if metadata == nil {
 		return SessionOriginalEffectiveConfiguration{}, false
 	}
-	return DecodeOriginalSessionEffectiveConfiguration(metadata[SessionMetaKeyOriginalEffectiveConfig])
-}
-
-// DecodeOriginalSessionEffectiveConfiguration decodes one typed or
-// JSON-rehydrated original configuration value.
-func DecodeOriginalSessionEffectiveConfiguration(raw interface{}) (SessionOriginalEffectiveConfiguration, bool) {
-	if raw == nil {
+	raw, ok := metadata[SessionMetaKeyOriginalEffectiveConfig]
+	if !ok || raw == nil {
 		return SessionOriginalEffectiveConfiguration{}, false
 	}
 	if config, ok := raw.(SessionOriginalEffectiveConfiguration); ok {

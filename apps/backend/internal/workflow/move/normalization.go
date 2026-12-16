@@ -49,9 +49,6 @@ func validateSessionOverrideShape(options *EntryOptions) error {
 		}
 		seen[trimmed] = true
 	}
-	if options.SetAsOriginal && strings.TrimSpace(options.Model) == "" && len(cleanConfigOptions(options.ConfigOptions)) == 0 {
-		return fmt.Errorf("%w: set_as_original needs model or config_options", ErrEntryOptionsUnsupported)
-	}
 	return nil
 }
 

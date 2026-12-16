@@ -23,17 +23,6 @@ describe("normalizeWorkflowMoveEntryOptions session overrides", () => {
     });
   });
 
-  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.3
-  it("keeps set_as_original only with a model or option", () => {
-    expect(normalizeWorkflowMoveEntryOptions({ model: "gpt-luna", set_as_original: true })).toEqual(
-      {
-        model: "gpt-luna",
-        set_as_original: true,
-      },
-    );
-    expect(normalizeWorkflowMoveEntryOptions({ set_as_original: true })).toBeUndefined();
-  });
-
   it("drops blank session fields", () => {
     expect(
       normalizeWorkflowMoveEntryOptions({ agent_profile_id: " ", model: "", config_options: {} }),

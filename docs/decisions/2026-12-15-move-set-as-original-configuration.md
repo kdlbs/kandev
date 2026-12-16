@@ -1,6 +1,6 @@
 # ADR-2026-12-15-move-set-as-original-configuration: Let an explicit move option redefine a task's original session configuration
 
-**Status:** accepted
+**Status:** rejected
 **Date:** 2026-12-15
 **Area:** backend, frontend, workflow
 **Related requirements:** [One-off step setting overrides on advance](../specs/tasks/requirements/workflow-move-step-overrides.md)
@@ -59,3 +59,20 @@ rule, replaced the profile model before the snapshot was captured.
   knowing which later steps restore.
 - Apply the option to whichever session receives the entry: rejected because
   workflow rules never read a non-original session's snapshot.
+
+## Outcome
+
+Rejected before release. Manual testing showed that the option only helps on
+the task's original session, the only session `restore_original` reads, and
+nothing else in Kandev can redefine that snapshot, including the chat model
+picker. A move's model override now behaves like a chat model change: it stays
+on the session, and a later `restore_original` rule undoes it. The original
+snapshot stays write-once as
+[ADR-2026-08-01-workflow-session-original-configuration](2026-08-01-workflow-session-original-configuration.md)
+decides.
+
+Decision 4 shipped as a fix to that ADR's documented capture order, not as a
+new decision: when a runtime model override drives the startup model, the
+capture records the profile's model or the provider default. Whether
+`restore_original` should also work on sessions other than the original is
+tracked in kdlbs/kandev#5945.

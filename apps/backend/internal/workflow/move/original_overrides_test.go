@@ -1,8 +1,8 @@
 package move
 
 import (
+	"encoding/json"
 	"errors"
-	"reflect"
 	"testing"
 
 	"github.com/kandev/kandev/internal/workflow/models"
@@ -19,28 +19,22 @@ func TestNormalizeEntryOptions_RejectsConfigKeysThatCollideAfterTrimming(t *test
 	}
 }
 
-// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.3
-func TestNormalizeEntryOptions_SetAsOriginalNeedsModelOrOptions(t *testing.T) {
-	if _, err := NormalizeEntryOptions(&EntryOptions{SetAsOriginal: true}, ""); !errors.Is(err, ErrEntryOptionsUnsupported) {
-		t.Fatalf("set_as_original alone: error = %v, want ErrEntryOptionsUnsupported", err)
-	}
-	got, err := NormalizeEntryOptions(&EntryOptions{Model: "m", SetAsOriginal: true}, "")
-	if err != nil || got == nil || !got.SetAsOriginal {
-		t.Fatalf("set_as_original with a model = %+v, %v", got, err)
-	}
-	if fields := HumanOnlyFields(got); !reflect.DeepEqual(fields, []string{"model", "set_as_original"}) {
-		t.Fatalf("HumanOnlyFields() = %v", fields)
+// A move cannot redefine the recorded original, so the field is unknown.
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1
+func TestEntryOptionsJSON_RejectsSetAsOriginal(t *testing.T) {
+	var options EntryOptions
+	if err := json.Unmarshal([]byte(`{"model":"m","set_as_original":true}`), &options); err == nil {
+		t.Fatal("set_as_original decoded, want an unknown-field error")
 	}
 }
 
-// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.2, 007.2
-func TestOverlayStep_MarksPlanModeOffAndSetAsOriginal(t *testing.T) {
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.2
+func TestOverlayStep_MarksPlanModeOff(t *testing.T) {
 	step := autoStartStep()
 	step.Events.OnEnter = append(step.Events.OnEnter, models.OnEnterAction{Type: models.OnEnterEnablePlanMode})
-	got := OverlayStep(step, &EntryOptions{PlanMode: boolPtr(false), Model: "m", SetAsOriginal: true})
-	override := got.EntryOverride()
-	if got.HasOnEnterAction(models.OnEnterEnablePlanMode) || !override.TurnsOffPlanMode() || !override.SetAsOriginal {
-		t.Fatalf("overlay = %+v, override = %+v", got.Events.OnEnter, override)
+	got := OverlayStep(step, &EntryOptions{PlanMode: boolPtr(false)})
+	if got.HasOnEnterAction(models.OnEnterEnablePlanMode) || !got.EntryOverride().TurnsOffPlanMode() {
+		t.Fatalf("overlay = %+v, override = %+v", got.Events.OnEnter, got.EntryOverride())
 	}
 	if OverlayStep(autoStartStep(), &EntryOptions{PlanMode: boolPtr(true)}).EntryOverride().TurnsOffPlanMode() {
 		t.Fatal("plan_mode true must not turn plan mode off")

@@ -92,7 +92,6 @@ export function useWorkflowMoveOptionsForm() {
 export type WorkflowMoveStepSettingsContext = {
   taskId: string;
   defaults?: WorkflowMovePreviewDefaults;
-  recipientIsOriginal: boolean;
   pending: boolean;
 };
 
@@ -194,7 +193,6 @@ export function WorkflowMoveOptionsFields({
         <WorkflowMoveStepSettings
           taskId={stepSettingsContext.taskId}
           defaults={stepSettingsContext.defaults}
-          recipientIsOriginal={stepSettingsContext.recipientIsOriginal}
           pending={stepSettingsContext.pending}
           settings={draft.stepSettings ?? EMPTY_STEP_SETTINGS}
           onChange={(patch) =>
@@ -218,7 +216,6 @@ export function workflowMoveStepSettingsContext(
   return {
     taskId,
     defaults: state.preview?.defaults,
-    recipientIsOriginal: state.preview?.recipient?.is_original === true,
     pending: state.status !== "success",
   };
 }

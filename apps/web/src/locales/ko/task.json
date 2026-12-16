@@ -1148,8 +1148,6 @@
   "workflowMoveSessionMode": "모드",
   "workflowMovePlanMode": "계획 모드",
   "workflowMoveStartAgent": "에이전트 시작",
-  "workflowMoveSetAsOriginal": "이 모델을 원래 모델로 지정",
-  "workflowMoveSetAsOriginalHint": "이후 원래대로 복원 단계는 세션을 시작한 모델 대신 이 모델로 돌아갑니다.",
   "workflowMoveTriOn": "켜기",
   "workflowMoveTriOff": "끄기",
   "workflowMoveModelPersistsHint": "여기서 선택한 모델이나 모드는 채팅 모델 선택기와 마찬가지로 이 이동 후에도 세션에 유지됩니다.",

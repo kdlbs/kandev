@@ -55,7 +55,6 @@ type EntryOptions struct {
     SessionMode    string            `json:"session_mode,omitempty"`
     PlanMode       *bool             `json:"plan_mode,omitempty"`
     AutoStart      *bool             `json:"auto_start,omitempty"`
-    SetAsOriginal  bool              `json:"set_as_original,omitempty"`
 }
 ```
 
@@ -63,12 +62,11 @@ type EntryOptions struct {
   `HasOverrides` replace `*normalized == (EntryOptions{})` with an explicit
   `isEmpty` helper. Normalization trims strings and drops blank option keys and
   values, as well as the reserved `model` and `mode` keys. Keys that collide
-  after trimming fail with `ErrEntryOptionsInvalid`, and `SetAsOriginal`
-  without a model or option fails the same way. This matches
+  after trimming fail with `ErrEntryOptionsInvalid`. This matches
   `cleanSessionConfigOptions`, so model and mode travel only through their own
   fields.
-- Add `HasSessionOverrides()`, which reports any of the seven new fields. Add
-  `HumanOnlyFields()`, which returns the JSON names of the seven new fields
+- Add `HasSessionOverrides()`, which reports any of the six new fields. Add
+  `HumanOnlyFields()`, which returns the JSON names of the six new fields
   that are set, in a stable order, for error messages.
 - `Encode/DecodeEntryOptionsJSON` and the strict `UnmarshalJSON` stay as they
   are. Unknown fields still fail closed. Markers written before this change
@@ -105,7 +103,6 @@ type StepEntryOverride struct {
     NoAutoStart   bool              // auto_start: false
     ForcedAutoStart bool            // auto_start: true
     PlanModeOff   bool              // plan_mode: false
-    SetAsOriginal bool              // set_as_original: true
 }
 ```
 
@@ -230,12 +227,11 @@ maps that source to a localized label.
 
 ## Preview defaults
 
-The preview response gains `defaults` and `plan_mode`, and the recipient gains
-`is_original`:
+The preview response gains `defaults` and `plan_mode`:
 
 ```json
 {
-  "recipient": { "profile_id": "p1", "is_original": true },
+  "recipient": { "profile_id": "p1" },
   "plan_mode": { "known": true, "enabled": false },
   "defaults": {
     "profile_id": "p1",
@@ -267,9 +263,6 @@ The preview response gains `defaults` and `plan_mode`, and the recipient gains
   (`create_new` or `reuse_other`) on a step with a prompt, unless the move
   sets `NoAutoStart`. This mirrors `launchAfterOnEnterDispatch`, which starts
   the switched-to agent on the step prompt.
-- `is_original` reports whether the predicted recipient is the task's original
-  session. A session-less entry that starts the task's first session counts as
-  original.
 
 ## Original configuration
 
@@ -277,14 +270,10 @@ The preview response gains `defaults` and `plan_mode`, and the recipient gains
   profile's own model, or the provider's pre-selection model when the profile
   names none, whenever a runtime model drove the startup selection. This keeps
   the ADR order for move overrides and start-step rules alike.
-- `set_as_original` rides on `StepEntryOverride.SetAsOriginal`. After the
-  orchestrator applies a move's model and options to the task's original
-  session, live or before start, it merges them into
-  `SessionMetaKeyOriginalEffectiveConfig`. A recipient that is not the original
-  session gets the existing session-configuration warning instead.
-- On a cold start, the startup capture writes the snapshot only when absent,
-  so the orchestrator writes the merged snapshot after the capture event
-  settles. See
+- A move's model and options are runtime overrides on the recipient, like a
+  chat model change. They never change the recorded original, so a later
+  `restore_original` rule returns the original session to the profile's
+  model. A move cannot redefine the original; see the rejected
   [ADR-2026-12-15-move-set-as-original-configuration](../../../decisions/2026-12-15-move-set-as-original-configuration.md).
 
 ## Deferred starts
@@ -305,10 +294,13 @@ step, and on launches it even on a step that normally waits.
 - `components/task/workflow-move-step-settings-model.ts` owns the draft:
   `WorkflowMoveStepSettingsDraft` holds the user's changes only:
   `agentProfileId`, `model`, `configOptions`, `sessionMode`, `planMode`
-  (`boolean | undefined`), `autoStart` (`boolean | undefined`), and
-  `setAsOriginal`. Each control renders the draft value when set and the
-  preview default otherwise. Choosing the default clears the draft value, so
-  `workflowMoveOptionsPayload` sends only real changes.
+  (`boolean | undefined`), and `autoStart` (`boolean | undefined`). Each
+  control renders the draft value when set and the preview default otherwise.
+  Choosing the default clears the draft value, so `workflowMoveOptionsPayload`
+  sends only real changes. When settled defaults change, for example after a
+  profile choice, the section clears any On/Off value that now equals its
+  default. Defaults never depend on their own control's value, so this
+  settles after one pass.
 - `lib/api/domains/workflow-move-session-overrides.ts` mirrors the backend
   normalization of the six fields. `normalizeWorkflowMoveEntryOptions` merges
   its result, so the preview key and the move request see the same values.
@@ -324,8 +316,6 @@ step, and on launches it even on a step that normally waits.
   - Mode select from the recipient agent's `available_modes`.
   - Plan mode and Start agent On/Off switches, each with a changed marker and
     **Use step default**.
-  - **Make this the original model**, shown when the model or options differ
-    from the default and `recipient.is_original` is true.
 - When a step entry turns plan mode on, the orchestrator also writes the
   step's ID to the session's `plan_mode_step_id` metadata and clears it when
   plan mode turns off. The chat panel (`use-chat-panel-state.ts`) applies plan

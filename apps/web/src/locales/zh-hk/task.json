@@ -1091,8 +1091,6 @@
   "workflowMoveSessionMode": "模式",
   "workflowMovePlanMode": "計劃模式",
   "workflowMoveStartAgent": "啓動代理程式",
-  "workflowMoveSetAsOriginal": "將此設為原始模型",
-  "workflowMoveSetAsOriginalHint": "之後的「恢復原始設定」步驟會回到此模型，而不是工作階段啟動時的模型。",
   "workflowMoveTriOn": "開啓",
   "workflowMoveTriOff": "關閉",
   "workflowMoveModelPersistsHint": "此處選擇的模型或模式在本次移動後會保留在工作階段上，與聊天模型選擇器相同。",

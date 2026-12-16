@@ -1,5 +1,6 @@
 import type {
   WorkflowMoveEntryOptions,
+  WorkflowMovePreviewDefaults,
   WorkflowMovePreviewModelValue,
   WorkflowMovePreviewToggle,
 } from "@/lib/api/domains/kanban-api";
@@ -15,7 +16,6 @@ export type WorkflowMoveStepSettingsDraft = {
   sessionMode: string;
   planMode?: boolean;
   autoStart?: boolean;
-  setAsOriginal: boolean;
   /**
    * The predicted model and options when the model was last changed. The
    * model picker owns `model` and `configOptions`, so values equal to this
@@ -29,7 +29,6 @@ export const EMPTY_STEP_SETTINGS: WorkflowMoveStepSettingsDraft = {
   model: "",
   configOptions: {},
   sessionMode: "",
-  setAsOriginal: false,
 };
 
 /** The model and options that differ from the baseline. */
@@ -58,14 +57,12 @@ export function stepSettingsPayload(
   if (draft.sessionMode) payload.session_mode = draft.sessionMode;
   if (draft.planMode !== undefined) payload.plan_mode = draft.planMode;
   if (draft.autoStart !== undefined) payload.auto_start = draft.autoStart;
-  if (draft.setAsOriginal && stepSettingsChangesModel(draft)) payload.set_as_original = true;
   return payload;
 }
 
 /** Number of step settings that differ from the predicted defaults. */
 export function stepSettingsOverrideCount(draft: WorkflowMoveStepSettingsDraft): number {
-  const { set_as_original: _setAsOriginal, ...overrides } = stepSettingsPayload(draft);
-  return Object.keys(overrides).length;
+  return Object.keys(stepSettingsPayload(draft)).length;
 }
 
 /** Draft value for an On/Off choice: choosing the known default clears it. */
@@ -74,6 +71,23 @@ export function stepSettingsToggleValue(
   fallback: WorkflowMovePreviewToggle | undefined,
 ): boolean | undefined {
   return fallback?.known && fallback.enabled === next ? undefined : next;
+}
+
+/**
+ * Patch that clears On/Off choices equal to their known default, or null when
+ * none do. A default can change after the choice, for example when another
+ * profile is chosen; a choice equal to the default is not an override.
+ */
+export function stepSettingsTogglesAtDefault(
+  draft: WorkflowMoveStepSettingsDraft,
+  defaults: Pick<WorkflowMovePreviewDefaults, "plan_mode" | "auto_start"> | undefined,
+): Partial<WorkflowMoveStepSettingsDraft> | null {
+  const patch: Partial<WorkflowMoveStepSettingsDraft> = {};
+  const atDefault = (value: boolean | undefined, fallback?: WorkflowMovePreviewToggle) =>
+    value !== undefined && stepSettingsToggleValue(value, fallback) === undefined;
+  if (atDefault(draft.planMode, defaults?.plan_mode)) patch.planMode = undefined;
+  if (atDefault(draft.autoStart, defaults?.auto_start)) patch.autoStart = undefined;
+  return Object.keys(patch).length > 0 ? patch : null;
 }
 
 /** Keeps only the model and option values that differ from the defaults. */
@@ -115,7 +129,6 @@ export function stepSettingsProfilePatch(
     model: "",
     configOptions: {},
     sessionMode: "",
-    setAsOriginal: false,
     modelBaseline: undefined,
   };
 }

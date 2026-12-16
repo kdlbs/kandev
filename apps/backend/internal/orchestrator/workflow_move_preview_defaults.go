@@ -133,14 +133,3 @@ func sourceExitDisablesPlanMode(source *wfmodels.WorkflowStep) bool {
 	}
 	return false
 }
-
-// previewRecipientIsOriginal reports whether the entry lands on the task's
-// original session. A first start creates that session.
-func previewRecipientIsOriginal(
-	input workflowMovePreviewInput, recipient *models.TaskSession, outcome WorkflowMovePreviewOutcome,
-) bool {
-	if recipient != nil {
-		return input.TaskOriginalSession != nil && input.TaskOriginalSession.ID == recipient.ID
-	}
-	return outcome == WorkflowMovePreviewOutcomeCreateNew && len(input.Sessions) == 0
-}

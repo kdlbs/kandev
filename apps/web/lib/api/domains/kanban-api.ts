@@ -387,8 +387,6 @@ export type WorkflowMoveEntryOptions = {
   /** Tri-state: omitted keeps the step default, false suppresses it. */
   plan_mode?: boolean;
   auto_start?: boolean;
-  /** Makes model and config_options the original session's original configuration. */
-  set_as_original?: boolean;
 };
 
 export type WorkflowChangePayload = {

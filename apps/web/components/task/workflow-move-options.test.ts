@@ -49,7 +49,6 @@ describe("workflowMoveOptionsPayload step settings", () => {
           sessionMode: "",
           planMode: false,
           autoStart: true,
-          setAsOriginal: true,
         },
       }),
     ).toEqual({
@@ -58,17 +57,6 @@ describe("workflowMoveOptionsPayload step settings", () => {
       config_options: { effort: "low" },
       plan_mode: false,
       auto_start: true,
-      set_as_original: true,
     });
-  });
-
-  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.3
-  it("drops Make this the original model without a model change", () => {
-    expect(
-      workflowMoveOptionsPayload({
-        ...base,
-        stepSettings: { ...EMPTY_STEP_SETTINGS, setAsOriginal: true },
-      }),
-    ).toBeUndefined();
   });
 });

@@ -146,9 +146,7 @@ Expand **Step settings** to override the destination step's own settings for thi
 | **Plan mode**     | Turns plan mode on or off for this entry.                                                                                    |
 | **Start agent**   | Starts the agent on a step that normally waits, or keeps a step that normally auto-starts idle.                              |
 
-When you change the model or agent options and the entry lands on the task's original session, **Make this the original model** appears. Check it so later **Restore original** steps return to this model instead of the one the session started with.
-
-With **Start agent** off, the step prompt is not sent, but instructions still reach an existing session as their own turn. A model, agent options, or mode chosen here stays on the session after the move, like a choice in the chat model picker. Passthrough profiles hide the model and mode controls. Office tasks do not show Step settings. The move preview labels a model chosen this way as set for this move.
+With **Start agent** off, the step prompt is not sent, but instructions still reach an existing session as their own turn. A model, agent options, or mode chosen here stays on the session after the move, like a choice in the chat model picker. A later **Restore original** step still returns the session to the model it started with. Passthrough profiles hide the model and mode controls. Office tasks do not show Step settings. The move preview labels a model chosen this way as set for this move.
 
 For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
 

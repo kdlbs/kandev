@@ -306,9 +306,6 @@ type StepEntryOverride struct {
 	// PlanModeOff turns plan mode off for this entry, including plan mode the
 	// session carries from an earlier step or the chat.
 	PlanModeOff bool
-	// SetAsOriginal makes Model and ConfigOptions the original session's
-	// recorded original configuration once they apply.
-	SetAsOriginal bool
 }
 
 // TurnsOffPlanMode reports whether the entry explicitly turned plan mode off.

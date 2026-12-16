@@ -52,7 +52,6 @@ function previewDefaults(profileId = CLAUDE_PROFILE.id): WorkflowMovePreviewDefa
 function renderSettings(
   settings: WorkflowMoveStepSettingsDraft = EMPTY_STEP_SETTINGS,
   defaults: WorkflowMovePreviewDefaults = previewDefaults(),
-  recipientIsOriginal = false,
 ) {
   const onChange = vi.fn();
   render(
@@ -61,7 +60,6 @@ function renderSettings(
       settings={settings}
       onChange={onChange}
       defaults={defaults}
-      recipientIsOriginal={recipientIsOriginal}
       isTouchSurface={false}
     />,
   );
@@ -158,17 +156,10 @@ describe("WorkflowMoveStepSettings", () => {
     );
   });
 
-  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.8
-  it("offers Make this the original model only for a changed model on the original", () => {
-    state.agentProfiles.items = [CLAUDE_PROFILE];
-    const changed = { ...EMPTY_STEP_SETTINGS, model: "sonnet" };
-    renderSettings(changed, previewDefaults(), false);
-    expect(screen.queryByTestId("workflow-move-set-as-original")).toBeNull();
-    cleanup();
-
-    const onChange = renderSettings(changed, previewDefaults(), true);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Make this the original model" }));
-    expect(onChange).toHaveBeenLastCalledWith({ setAsOriginal: true });
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
+  it("clears an On/Off choice once the default changes to the chosen value", () => {
+    const onChange = renderSettings({ ...EMPTY_STEP_SETTINGS, autoStart: true, planMode: true });
+    expect(onChange).toHaveBeenCalledWith({ autoStart: undefined });
   });
 });
 
@@ -195,7 +186,6 @@ describe("stepSettingsProfilePatch", () => {
       model: "",
       configOptions: {},
       sessionMode: "",
-      setAsOriginal: false,
     });
   });
 
@@ -212,7 +202,6 @@ describe("stepSettingsProfilePatch", () => {
       model: "",
       configOptions: {},
       sessionMode: "",
-      setAsOriginal: false,
     });
   });
 
@@ -223,7 +212,6 @@ describe("stepSettingsProfilePatch", () => {
       model: "",
       configOptions: {},
       sessionMode: "",
-      setAsOriginal: false,
     });
   });
 });

@@ -104,9 +104,6 @@ type WorkflowMovePreviewRecipient struct {
 	ProfileID   string `json:"profile_id,omitempty"`
 	ProfileName string `json:"profile_name,omitempty"`
 	AgentFamily string `json:"agent_family,omitempty"`
-	// IsOriginal reports that the recipient is the task's original session,
-	// the only session a restore_original rule reads.
-	IsOriginal bool `json:"is_original,omitempty"`
 }
 
 type WorkflowMovePreviewModel struct {
@@ -156,12 +153,9 @@ type workflowMovePreviewInput struct {
 	StartPolicy              models.WorkflowProfileSessionStartPolicy
 	SourceEndPolicy          models.WorkflowProfileSessionEndPolicy
 	SessionlessLaunchAllowed bool
-	// TaskOriginalSession is the task's original session, whatever rules the
-	// destination carries.
-	TaskOriginalSession *models.TaskSession
-	AgentResolver       AgentFamilyResolver
-	EntryOptions        *workflowmove.EntryOptions
-	Notices             []WorkflowMovePreviewNotice
+	AgentResolver            AgentFamilyResolver
+	EntryOptions             *workflowmove.EntryOptions
+	Notices                  []WorkflowMovePreviewNotice
 }
 
 // PreviewWorkflowMove resolves a manual move without reserving a route,
@@ -273,9 +267,8 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 	if source != nil {
 		input.SourceEndPolicy = s.resolveStepProfileSessionEndPolicy(source)
 	}
-	input.TaskOriginalSession = previewOriginalTaskSessionFromTask(task, sessions)
 	if _, ok := configureSessionAction(destination); ok {
-		input.OriginalSession = input.TaskOriginalSession
+		input.OriginalSession = previewOriginalTaskSessionFromTask(task, sessions)
 	}
 
 	profileTask := task
@@ -530,9 +523,6 @@ func buildWorkflowMovePreview(input workflowMovePreviewInput) *WorkflowMovePrevi
 	preview.SourceDisposition = previewSourceDisposition(input, outcome)
 	preview.Dispatch = previewDispatch(input, outcome)
 	preview.PlanMode = previewPlanMode(input, beforeSession, outcome)
-	if preview.Recipient != nil {
-		preview.Recipient.IsOriginal = previewRecipientIsOriginal(input, beforeSession, outcome)
-	}
 	return preview
 }
 

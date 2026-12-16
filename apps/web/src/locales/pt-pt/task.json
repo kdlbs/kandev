@@ -1092,8 +1092,6 @@
   "workflowMoveSessionMode": "Modo",
   "workflowMovePlanMode": "Modo de plano",
   "workflowMoveStartAgent": "Iniciar agente",
-  "workflowMoveSetAsOriginal": "Tornar este o modelo original",
-  "workflowMoveSetAsOriginalHint": "Os passos Restaurar o original seguintes voltam a este modelo em vez do modelo com que a sessão começou.",
   "workflowMoveTriOn": "Ligado",
   "workflowMoveTriOff": "Desligado",
   "workflowMoveModelPersistsHint": "Um modelo ou modo escolhido aqui mantém-se na sessão depois desta movimentação, tal como no seletor de modelo do chat.",

@@ -19,10 +19,7 @@ acceptance_criteria:
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7
-  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.8
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1
-  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.2
-  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.3
 system_design:
   - ../../specs/tasks/system-design/workflow-move-step-overrides.md
 ---
@@ -35,6 +32,9 @@ Make every Step settings control open on the value the entry would use, add
 the `set_as_original` option, keep the recorded original free of startup
 overrides, carry move options into deferred starts, and preflight a forced
 first start before the move commits.
+
+Testing reversed the `set_as_original` option and its **Make this the
+original model** checkbox; work order 06 removes them.
 
 ## Scope
 

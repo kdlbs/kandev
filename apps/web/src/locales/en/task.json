@@ -1175,8 +1175,6 @@
   "workflowMoveSessionMode": "Mode",
   "workflowMovePlanMode": "Plan mode",
   "workflowMoveStartAgent": "Start agent",
-  "workflowMoveSetAsOriginal": "Make this the original model",
-  "workflowMoveSetAsOriginalHint": "Later Restore original steps return to this model instead of the one the session started with.",
   "workflowMoveTriOn": "On",
   "workflowMoveTriOff": "Off",
   "workflowMoveModelPersistsHint": "A model or mode chosen here stays on the session after this move, like the chat model picker.",

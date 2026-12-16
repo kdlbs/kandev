@@ -57,8 +57,8 @@ editing the workflow.
   `entry_options` shall accept these optional fields in addition to
   `reset_context`, `instructions`, and `skip_step_prompt`: `agent_profile_id`,
   `model`, `config_options` (a map of agent option ID to value),
-  `session_mode`, `plan_mode` (true or false), `auto_start` (true or false),
-  and `set_as_original` (true or false).
+  `session_mode`, `plan_mode` (true or false), and `auto_start` (true or
+  false).
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.2:** An omitted field shall leave
   the step default in effect. `plan_mode: false` and `auto_start: false` shall be
   explicit overrides, distinct from omission.
@@ -223,7 +223,8 @@ before they submit.
   AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7 displays.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4:** The form shall submit only
   values that differ from the displayed default. Choosing the default value
-  shall send no override. A form with no overrides selected shall submit the
+  shall send no override, including when another choice later changes the
+  default to the chosen value. A form with no overrides selected shall submit the
   same payload as today. The direct **Move here** and
   next-step actions shall stay available without opening the form.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5:** On touch devices, the section
@@ -233,16 +234,12 @@ before they submit.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6:** The form shall hide the
   session mode, model, and option controls for passthrough recipients, and
   the whole Step settings section for Office tasks.
-- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.8:** When the model or options
-  differ from the default and the preview reports that the recipient is the
-  task's original session, the form shall offer a **Make this the original
-  model** checkbox. Its help text shall say that later **Restore original**
-  steps return to this model. Checking it sends `set_as_original: true`.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007: Original session configuration
 
 **Intent:** Keep **Restore original** returning to the settings the task
-started with, and let a human redefine those settings deliberately.
+started with. A move's model override behaves like a chat model change: it
+stays on the session, and a later **Restore original** step undoes it.
 
 #### Acceptance criteria
 
@@ -250,16 +247,6 @@ started with, and let a human redefine those settings deliberately.
   session starts with a runtime model override, from a move override or a
   start-step session rule, the recorded original configuration shall hold the
   profile's model and options, not the override.
-- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.2:** With `set_as_original: true`,
-  after the move's model and options apply to the task's original session,
-  Kandev shall replace those entries in the session's recorded original
-  configuration. Other recorded values shall stay unchanged. A later
-  `restore_original` rule shall restore the replaced values.
-- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.3:** `set_as_original: true`
-  without `model` or `config_options` shall be rejected before the task
-  changes. When the entry's recipient is not the task's original session,
-  Kandev shall leave the recorded original unchanged and show the existing
-  session-configuration warning.
 
 ## Out of scope
 

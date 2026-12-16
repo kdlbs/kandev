@@ -5281,19 +5281,13 @@ func (s *Service) sessionOriginalEffectiveConfigurationForEvent(
 		return nil, nil
 	}
 	if existing, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata); ok {
-		merged := s.mergePendingOriginalOverride(ctx, sessionID, existing)
-		return &merged, nil
+		return &existing, nil
 	}
 	config := originalConfigurationFromEvent(data)
 	if config.Model == "" && len(config.ConfigOptions) == 0 {
 		return nil, nil
 	}
-	stored, err := s.persistOriginalSessionConfiguration(ctx, sessionID, session, config)
-	if err != nil || stored == nil {
-		return stored, err
-	}
-	merged := s.mergePendingOriginalOverride(ctx, sessionID, *stored)
-	return &merged, nil
+	return s.persistOriginalSessionConfiguration(ctx, sessionID, session, config)
 }
 
 func originalConfigurationFromEvent(data *lifecycle.AgentStreamEventData) models.SessionOriginalEffectiveConfiguration {

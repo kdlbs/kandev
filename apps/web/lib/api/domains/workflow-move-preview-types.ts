@@ -45,7 +45,6 @@ export type WorkflowMovePreviewResponse = {
     profile_id?: string;
     profile_name?: string;
     agent_family?: string;
-    is_original?: boolean;
   };
   model: {
     before: WorkflowMovePreviewModelValue;

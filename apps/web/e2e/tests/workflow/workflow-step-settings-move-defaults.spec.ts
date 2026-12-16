@@ -12,10 +12,9 @@ import {
 } from "./workflow-step-settings-move-helpers";
 
 /**
- * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.8,
- * AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.2
+ * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1
  */
-test("opens on predicted defaults and makes the chosen model the original", async ({
+test("opens on predicted defaults and keeps the original model after a model move", async ({
   testPage,
   apiClient,
   seedData,
@@ -44,12 +43,17 @@ test("opens on predicted defaults and makes the chosen model the original", asyn
   await expect(testPage.getByTestId("workflow-move-step-settings-toggle")).not.toContainText(
     "changed",
   );
-  await expect(testPage.getByTestId("workflow-move-set-as-original")).toBeHidden();
+
+  let originalModel: string | undefined;
+  await expect
+    .poll(async () => {
+      originalModel = await sessionOriginalModel(apiClient, fixture.primarySessionId);
+      return originalModel;
+    })
+    .toBeTruthy();
+  expect(originalModel).not.toBe(MOVE_MODEL_ID);
 
   await chooseMoveModel(testPage, /Mock Smart/);
-  const setAsOriginal = testPage.getByRole("checkbox", { name: "Make this the original model" });
-  await expect(setAsOriginal).toBeVisible({ timeout: 15_000 });
-  await setAsOriginal.check();
   await expect(testPage.getByTestId("workflow-move-step-settings-toggle")).toContainText(
     "1 changed",
   );
@@ -59,12 +63,10 @@ test("opens on predicted defaults and makes the chosen model the original", asyn
   const payload = (await moveRequest).postDataJSON() as {
     entry_options?: Record<string, unknown>;
   };
-  expect(payload.entry_options).toEqual({ model: MOVE_MODEL_ID, set_as_original: true });
+  expect(payload.entry_options).toEqual({ model: MOVE_MODEL_ID });
 
   await expect
     .poll(() => sessionRuntimeModel(apiClient, fixture.primarySessionId), { timeout: 30_000 })
     .toBe(MOVE_MODEL_ID);
-  await expect
-    .poll(() => sessionOriginalModel(apiClient, fixture.primarySessionId), { timeout: 30_000 })
-    .toBe(MOVE_MODEL_ID);
+  expect(await sessionOriginalModel(apiClient, fixture.primarySessionId)).toBe(originalModel);
 });

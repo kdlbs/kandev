@@ -36,7 +36,8 @@ test("shows plan mode a move turned on for a step without its own plan mode", as
 });
 
 /**
- * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7
+ * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4,
+ * AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7
  */
 test("predicts the agent start a profile switch causes on a step without auto-start", async ({
   testPage,
@@ -59,12 +60,17 @@ test("predicts the agent start a profile switch causes on a step without auto-st
     await expandStepSettings(testPage);
     const startOn = testPage.getByTestId("workflow-move-start-agent-on");
     await expect(startOn).toHaveAttribute("data-state", "off", { timeout: 15_000 });
+    const changed = testPage.getByTestId("workflow-move-step-settings-toggle");
+    const startReset = testPage.getByTestId("workflow-move-start-agent-reset");
+    await startOn.click();
+    await expect(startReset).toBeVisible();
+    await expect(changed).toContainText("1 changed");
 
+    // The switch makes On the default, so the earlier On choice is no override.
     await chooseMoveProfile(testPage, MOVE_PROFILE_NAME);
     await expect(startOn).toHaveAttribute("data-state", "on", { timeout: 15_000 });
-    await expect(testPage.getByTestId("workflow-move-step-settings-toggle")).toContainText(
-      "1 changed",
-    );
+    await expect(startReset).toBeHidden({ timeout: 15_000 });
+    await expect(changed).toContainText("1 changed");
 
     const moveRequest = waitForMoveRequest(testPage, fixture.taskId);
     await testPage.getByTestId("workflow-move-submit").click();

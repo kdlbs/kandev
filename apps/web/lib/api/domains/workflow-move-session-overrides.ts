@@ -29,8 +29,5 @@ export function normalizeWorkflowMoveSessionOverrides(
   if (sessionMode) normalized.session_mode = sessionMode;
   if (typeof options.plan_mode === "boolean") normalized.plan_mode = options.plan_mode;
   if (typeof options.auto_start === "boolean") normalized.auto_start = options.auto_start;
-  if (options.set_as_original === true && (normalized.model || normalized.config_options)) {
-    normalized.set_as_original = true;
-  }
   return normalized;
 }
