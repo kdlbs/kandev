@@ -533,6 +533,7 @@ export async function refreshSessionShutdown(
     feedback === "toast" && entry.toastId ? { ...entry, toastId: undefined } : entry;
   if (refreshedEntry !== entry) {
     setSessionShutdownEntry(deps.store, refreshedEntry);
+    if (entry.toastId) deps.dismissToast?.(entry.toastId);
   }
   const result = await reconcileAfterRequest(deps, refreshedEntry, feedback);
   return result.confirmed;

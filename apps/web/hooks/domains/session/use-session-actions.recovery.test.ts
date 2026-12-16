@@ -106,6 +106,7 @@ vi.mock("@/components/state-provider", () => ({
 }));
 
 const SESSION_STOP = "session.stop";
+const SESSION_STATUS = "task.session.status";
 const SESSION_DELETE = "session.delete";
 
 function shutdownPayload(incarnation = "inc-1", executionId = "exec-1") {
@@ -263,6 +264,7 @@ describe("useSessionActions finished shutdown failure recovery", () => {
 });
 
 // @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.3, AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5
+// eslint-disable-next-line max-lines-per-function -- related pending/offline/visible-toast refresh cases share one harness.
 describe("useSessionActions refresh keeps pending checking and offline toast reachable", () => {
   beforeEach(resetSessionActionMocks);
 
@@ -309,6 +311,44 @@ describe("useSessionActions refresh keeps pending checking and offline toast rea
     expect(mockUpdateToast.mock.calls.filter(([id]) => id === "toast-2").at(-1)?.[1]).toMatchObject(
       { action: expect.objectContaining({ label: "Refresh" }) },
     );
+  });
+
+  it("dismisses a visible checking toast when menu Refresh confirms", async () => {
+    setShutdownSession("RUNNING");
+    mockRequest.mockRejectedValueOnce(new WebSocketRequestTimeoutError(SESSION_STOP));
+    mockListTaskSessions.mockResolvedValueOnce(changedRow("exec-1"));
+    mockRequest.mockResolvedValueOnce({
+      session_id: "s1",
+      state: "RUNNING",
+      shutdown_pending: true,
+    });
+    const { result } = renderShutdownActions();
+    await act(async () => {
+      expect(await result.current.stop({ feedback: "toast" })).toBe(false);
+    });
+    expect(result.current.shutdownFeedback).toMatchObject({
+      phase: "checking",
+      reason: "pending",
+      toastId: "toast-1",
+    });
+    mockDismissToast.mockClear();
+    mockListTaskSessions.mockResolvedValueOnce(changedRow("exec-1"));
+    mockRequest.mockResolvedValueOnce({
+      session_id: "s1",
+      state: "CANCELLED",
+      shutdown_confirmed: true,
+    });
+    await act(async () => {
+      expect(await result.current.refreshShutdown()).toBe(true);
+    });
+    expect(mockDismissToast).toHaveBeenCalledWith("toast-1");
+    expect(mockDismissToast).toHaveBeenCalledWith("toast-2");
+    expect(result.current.shutdownFeedback).toBeUndefined();
+    expect(mockRequest.mock.calls.map(([action]) => action)).toEqual([
+      SESSION_STOP,
+      SESSION_STATUS,
+      SESSION_STATUS,
+    ]);
   });
 
   it("replaces a dismissed toast when Refresh remains offline", async () => {
@@ -459,8 +499,8 @@ describe("useSessionActions checking dismissal allows confirmed Refresh", () => 
     expect(result.current.shutdownFeedback).toBeUndefined();
     expect(mockRequest.mock.calls.map(([action]) => action)).toEqual([
       SESSION_STOP,
-      "task.session.status",
-      "task.session.status",
+      SESSION_STATUS,
+      SESSION_STATUS,
     ]);
     expect(mockListTaskSessions).toHaveBeenCalledTimes(2);
     expect(mockDismissToast).toHaveBeenCalledWith("toast-2");
