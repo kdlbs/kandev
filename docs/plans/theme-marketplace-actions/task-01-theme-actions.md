@@ -91,6 +91,7 @@ spacing are examples. No extra dialog or automatic navigation.
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_keepalive_test.go",
+    "apps/backend/internal/office/service/agent_error_session_verdict_test.go",
     "apps/backend/internal/plugins/themes_handlers.go",
     "apps/backend/internal/plugins/themes_handlers_test.go",
     "apps/backend/internal/plugins/service_themes.go",
@@ -238,6 +239,7 @@ set -e
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/plugins -run Theme)
 (cd apps/backend && go test -trimpath -race -count=1 -timeout=90s ./internal/agent/runtime/lifecycle -run '^TestSSHKeepalive')
+(cd apps/backend && go test -trimpath -race -count=1 ./internal/office/service -run '^TestAgentErrorSessionVerdict_')
 (cd apps/web && pnpm test components/settings/plugins/{theme-marketplace,marketplace-entry-row,use-plugin-actions}.test.tsx hooks/domains/plugins/{use-plugins,use-theme-import,use-theme-inventory,use-marketplace}.test.ts lib/api/domains/themes-api.test.ts lib/state/slices/plugins/plugins-slice.test.ts)
 (cd apps/web && pnpm run i18n:zh-hant && pnpm run i18n:pseudo && pnpm run i18n:check && pnpm run typecheck)
 make -C apps/backend build-dev build-e2e-delivery-fixture build-e2e-send-now-fixture e2e-plugin-package
@@ -290,7 +292,10 @@ The second attempt covers review fixes, including an interrupted request,
 a same-version reinstallation and concurrent first installs. The separate
 CI timeout came from a teardown test opening an SSH session on a closing
 client. The test now waits for client shutdown. Production SSH code is
-unchanged. Evidence is local to the verification workspace.
+unchanged. In the third attempt, the Office test reproduced a CI race
+with a temporary delay in the fake dispatcher. It now completes the retry
+before counting replacements. No Office runtime behavior changed.
+Evidence is local to the verification workspace.
 
 ```json
 [
@@ -921,6 +926,332 @@ unchanged. Evidence is local to the verification workspace.
       },
       "phone/update": {
         "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof2/phone/update.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Installed keeps its existing update action.",
+        "visual_verdict": "pass",
+        "visual": "Actions wrap under the package description."
+      }
+    }
+  },
+  {
+    "id": "guarded-removal",
+    "attempt": 3,
+    "resolution": "Run the retry to completion before asserting the dispatch count, then rerun the Go suites.",
+    "revision": "1d73d1dc04 plus working changes identified by the input digest",
+    "digest": "034dd9f17018b66991e7023e4c29e97d6e67d51964de08d81a67db80889ddc2f",
+    "observed": "A repeated delete returned 409 and left the same-version replacement intact. Direct commits refused to replace installations created before or after preparation. Failed cleanup was recoverable. The keepalive suite passed. The Office test passed 500 times with the race detector and 20 times with a delayed dispatcher.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/go3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/keepalive3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/office-green.log",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/office-all.log",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/office-delaygreen.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/go3": "9e84878a85b0b083eac9ea0b9b63da8bd2f1a61d4afead958bfd5f0c16ee0bfb",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/keepalive3": "9f5b0c653153646357321a888c68bf2467a7b12b7c30929e9fe4e98734840995",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/office-green.log": "91418d73f93af1cfa3f05cb03f2628485d7287c13a2c719c4a4d4e08a2974e6d",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/office-all.log": "c431e09ca34af637af7a3927ddaf13f08a6faad702f2d6c59a660b10e4833ba1",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/office-delaygreen.log": "7f60f0bf10131a071cfdf719098325db8ef937829c2d6104fdfea5e2e40f30c2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "browse",
+    "attempt": 3,
+    "resolution": "Recheck Browse parity and member access.",
+    "revision": "1d73d1dc04 plus working changes identified by the input digest",
+    "digest": "034dd9f17018b66991e7023e4c29e97d6e67d51964de08d81a67db80889ddc2f",
+    "observed": "Search, no results, clear and keyboard focus passed. Both lists use the same Browse components. The member view retained attribution without mutation controls. A long title truncated inside the card.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3": "e8cd004599360a2f408eedd287d436216db284982244831e1bd0d541075f6c04",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3": "2679529e58f00283678efe8b33029e1163b663cc97379187407da0221fc75b5f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/available.png": "b49a2d1084e9ac21b2ee1fb1586dbdc08acb56f131cd6a29084b49ae3018fd4d",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/available.png": "274e20e0490cc0f1a4ddbe52fa8c1909ff2cf5f11066ecad006ce2a2ce2f11a9",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/read-only.png": "234038c8e99a6ebd5a00e572593ede4d011869e1b4f8f9fbe01842cd54c12d5f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/read-only.png": "d759972d6e5dabd251e444c1c8c2bd6d76b2438542f73abefe63fd6ac8bd9e1f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/available": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/available.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each listing offers Install directly.",
+        "visual_verdict": "pass",
+        "visual": "Two equally tall cards align the metadata."
+      },
+      "phone/available": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/available.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each listing offers Install directly.",
+        "visual_verdict": "pass",
+        "visual": "Stacked cards keep the long title inside the viewport."
+      },
+      "desktop/read-only": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/read-only.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Members can search without inactive controls.",
+        "visual_verdict": "pass",
+        "visual": "Installed appears beside the title without a button."
+      },
+      "phone/read-only": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/read-only.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Members can search without inactive controls.",
+        "visual_verdict": "pass",
+        "visual": "Both listings fit with a plain installed status."
+      }
+    }
+  },
+  {
+    "id": "direct-install",
+    "attempt": 3,
+    "resolution": "Verify a direct install and subsequent selection.",
+    "revision": "1d73d1dc04 plus working changes identified by the input digest",
+    "digest": "034dd9f17018b66991e7023e4c29e97d6e67d51964de08d81a67db80889ddc2f",
+    "observed": "Repeated activation produced a single prepare and commit for the selected digest. Both variants appeared. The saved choice changed only when Night was selected and saved in Appearance.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3": "e8cd004599360a2f408eedd287d436216db284982244831e1bd0d541075f6c04",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3": "2679529e58f00283678efe8b33029e1163b663cc97379187407da0221fc75b5f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/installing.png": "25a3a4f910e9ae9f66fa67aa91f4a64f1cf7e37fe145bc0f187e9118626c257f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/installing.png": "ff07111cf8027b475c5f170040abad5ca1730cfe3ea4622adb9c1db25caf767e",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/installed.png": "ebfc8d7deb7e7087503ccfe7d88a2ea895032c6bed9237b33b93c830cd304ffb",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/installed.png": "7570d63c0d1b477535cf03fc5b7969ff33d3ee0302c6b6047c4bda22cee5d476",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/appearance.png": "613eafcd1d0d377c273b8e2cf0d80e4170c512d202f97611bdb813ca0ad756f4",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/appearance.png": "4268d78f3f50d09d41e05d87d53de3b230be010425136e383c3616b2dd7e0100"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/installing": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/installing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The focused control shows progress in place.",
+        "visual_verdict": "pass",
+        "visual": "Installing stays in the filtered card."
+      },
+      "phone/installing": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/installing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The focused control shows progress in place.",
+        "visual_verdict": "pass",
+        "visual": "The source badge wraps clear of the pending action."
+      },
+      "desktop/installed": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Remove replaces Install in the same position.",
+        "visual_verdict": "pass",
+        "visual": "The search value and selected listing remain visible."
+      },
+      "phone/installed": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Remove replaces Install in the same position.",
+        "visual_verdict": "pass",
+        "visual": "The action stays beside the name without hiding the license."
+      },
+      "desktop/appearance": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/appearance.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved Night variant is selected on reload.",
+        "visual_verdict": "pass",
+        "visual": "The picker and dark background agree."
+      },
+      "phone/appearance": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/appearance.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved Night variant is selected on reload.",
+        "visual_verdict": "pass",
+        "visual": "The picker fits the settings column above the browse link."
+      }
+    }
+  },
+  {
+    "id": "remove-and-recover",
+    "attempt": 3,
+    "resolution": "Verify removal and recovery of a selected theme.",
+    "revision": "1d73d1dc04 plus working changes identified by the input digest",
+    "digest": "034dd9f17018b66991e7023e4c29e97d6e67d51964de08d81a67db80889ddc2f",
+    "observed": "The listing advertised 2.0.0 but deletion used the saved installation ID and 1.0.0. Both variants disappeared. The saved reference survived reload and recovered its colors after installation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3": "e8cd004599360a2f408eedd287d436216db284982244831e1bd0d541075f6c04",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3": "2679529e58f00283678efe8b33029e1163b663cc97379187407da0221fc75b5f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/update-available.png": "8d5a0254228c99d885c84936a607bebe55784bdcc25a000aeaae3707fcdc7f25",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/update-available.png": "7211bd3384d231e2d12bfcd4ddf6caf4607987380c682b589ae4e2a0436bff99",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/removing.png": "3b80e5086769230ae2fe90f859ca2a663235df5c5c8e7db5af2d31a074f36e55",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/removing.png": "2cebbeefad8f7fec329a68e4783abfe296b4e247ed50faa221daad0fd7117f56",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/fallback.png": "3f2c1c6580523a13096dea0d0f956a3fa4a89b6de744fb3ba15299493a9d30f5",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/fallback.png": "4b67ce35a2cefe5138c2eafdb249ec44c2c3890328ed01354f70a5ddaada1190",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/restored.png": "07271880a28ee25c878d5dd607658bc1de89b91c64493546a9ce712b5a803d93",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/restored.png": "1852e39e3972561a79d6f60454139b2e2090cb61285cb7c3ea6fc6352375d7e0"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/update-available": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/update-available.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Remove still targets the installed version.",
+        "visual_verdict": "pass",
+        "visual": "Both versions fit beside the title."
+      },
+      "phone/update-available": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/update-available.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Remove still targets the installed version.",
+        "visual_verdict": "pass",
+        "visual": "The newer version wraps without obscuring Remove."
+      },
+      "desktop/removing": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/removing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the active package shows removal progress.",
+        "visual_verdict": "pass",
+        "visual": "The focus outline stays on the pending button."
+      },
+      "phone/removing": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/removing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the active package shows removal progress.",
+        "visual_verdict": "pass",
+        "visual": "The pending label and update text have separate space."
+      },
+      "desktop/fallback": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/fallback.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Appearance identifies the missing selection.",
+        "visual_verdict": "pass",
+        "visual": "The status and retry action appear below the picker."
+      },
+      "phone/fallback": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/fallback.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Appearance identifies the missing selection.",
+        "visual_verdict": "pass",
+        "visual": "The status wraps below the shortened picker text."
+      },
+      "desktop/restored": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Recovery restores the saved palette without another selection.",
+        "visual_verdict": "pass",
+        "visual": "The dark palette returns with Remove on the first card."
+      },
+      "phone/restored": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Recovery restores the saved palette without another selection.",
+        "visual_verdict": "pass",
+        "visual": "Both cards are visible in the restored colors."
+      }
+    }
+  },
+  {
+    "id": "retry",
+    "attempt": 3,
+    "resolution": "Recheck focus and request counts during recovery.",
+    "revision": "1d73d1dc04 plus working changes identified by the input digest",
+    "digest": "034dd9f17018b66991e7023e4c29e97d6e67d51964de08d81a67db80889ddc2f",
+    "observed": "A digest mismatch kept the query and displayed an error. Enter during a pending read did not issue another write. The retry kept focus after the catalog failed and after it recovered. One commit restored both variants. An older plugin read could not overwrite a new one.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3": "e8cd004599360a2f408eedd287d436216db284982244831e1bd0d541075f6c04",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3": "2679529e58f00283678efe8b33029e1163b663cc97379187407da0221fc75b5f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/error.png": "f11b1789e0fcf0b9ca355de9eb16734defd55c7ef8a8302abd38349e1ed7b5d2",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/error.png": "9ec5f199a07d6f95519c03ce1a4ad27f7ad28b2ea4e41252748d082540e4a5b2",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/retry.png": "2462980789ad128924cd37726af700501e05d66d1d409fb81490831b685159b4",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/retry.png": "1f90631ddbd6f1db64e6a4f19d85bf0dd6b3d214ff7fbee8436572f148515b04"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/error": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A failed digest keeps Install available.",
+        "visual_verdict": "pass",
+        "visual": "The error is inside the affected card."
+      },
+      "phone/error": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A failed digest keeps Install available.",
+        "visual_verdict": "pass",
+        "visual": "The error fits below the metadata."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Try again refreshes the failed read.",
+        "visual_verdict": "pass",
+        "visual": "The alert leaves both cards visible with the focus outline on the first action."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Try again refreshes the failed read.",
+        "visual_verdict": "pass",
+        "visual": "The alert sits above the cards. The first card retains a clear focus ring."
+      }
+    }
+  },
+  {
+    "id": "other-paths",
+    "attempt": 3,
+    "resolution": "Verify both existing update and import paths.",
+    "revision": "1d73d1dc04 plus working changes identified by the input digest",
+    "digest": "034dd9f17018b66991e7023e4c29e97d6e67d51964de08d81a67db80889ddc2f",
+    "observed": "Closing a file review left inventory unchanged. Reopening and confirming the file enabled selection. The separate Installed update verified release identity and installed 2.0.0. Plugin row tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/ui3": "e8cd004599360a2f408eedd287d436216db284982244831e1bd0d541075f6c04",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/e2e3": "2679529e58f00283678efe8b33029e1163b663cc97379187407da0221fc75b5f",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/file-review.png": "c15f359109485bb95bcd457d6bf8c24e84a8f76fe44d040c599400c7f34bbb2c",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/file-review.png": "88058a3f1b1b055ee19111b318dce753d2445dc9860921c1c97dc15838d44ee8",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/update.png": "05cb09c1d2401662800a82600dc1a088eaf30f00700086cdd867d39f5457accd",
+      "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/update.png": "3f3990b838120d2811bad2c9ffe53d667bc555fa8fe993051bf5312e92dfe932"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/file-review": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/file-review.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "File compatibility is visible before confirmation.",
+        "visual_verdict": "pass",
+        "visual": "The dialog keeps preview and footer visible."
+      },
+      "phone/file-review": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/file-review.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "File compatibility is visible before confirmation.",
+        "visual_verdict": "pass",
+        "visual": "The sheet keeps the footer clear of the scrollable report."
+      },
+      "desktop/update": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/desktop/update.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Installed keeps its existing update action.",
+        "visual_verdict": "pass",
+        "visual": "The update button shows the target version."
+      },
+      "phone/update": {
+        "capture": "~/.cache/kdev-control/runs/theme-actions-CjmO1TPH/proof3/phone/update.png",
         "simplicity_verdict": "pass",
         "simplicity": "Installed keeps its existing update action.",
         "visual_verdict": "pass",
