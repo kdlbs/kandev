@@ -385,6 +385,11 @@ const POLICY_REASON_KEYS = {
   administrator: "system:executorPolicyUnavailable",
 } as const;
 
+function profileRecoveryEstimate(profile: ExecutorProfile) {
+  if (["local", "local_pc", "worktree"].includes(profile.executor_type ?? "local")) return null;
+  return normalizeRecoveryEstimate(profile.recovery_estimate);
+}
+
 export function useExecutorProfileOptions(
   allProfiles: ExecutorProfile[],
   config?: ExecutorProfileOptionsConfig,
@@ -408,7 +413,7 @@ export function useExecutorProfileOptions(
         profile.provider?.display_name ?? profile.executor_name ?? "",
         t,
       );
-      const recoveryEstimate = normalizeRecoveryEstimate(profile.recovery_estimate);
+      const recoveryEstimate = profileRecoveryEstimate(profile);
       const recoveryDescription = recoveryEstimate
         ? [
             recoveryWorkspaceLifetimeText(recoveryEstimate.workspace_lifetime, t),
@@ -423,7 +428,11 @@ export function useExecutorProfileOptions(
             <span className="flex min-w-0 items-center justify-between gap-2">
               <span className="truncate">{profile.name}</span>
               {executorLabel && (
-                <Badge variant="outline" className="shrink-0 text-xs">
+                <Badge
+                  aria-hidden={executorLabel === profile.name}
+                  variant="outline"
+                  className="shrink-0 text-xs"
+                >
                   {executorLabel}
                 </Badge>
               )}

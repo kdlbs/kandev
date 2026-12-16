@@ -184,6 +184,9 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
     await expect(estimate).toContainText("Offline limit 15 min");
     await expect(estimate).toContainText("Automatic turn cancellation at the limit is available.");
 
+    await prCapture.screenshot(`remote-continuity-profiles-${testInfo.project.name}`, {
+      caption: "Executor selector shows preflight workspace, output, and offline guarantees.",
+    });
     const details = estimate.getByTestId("executor-recovery-estimate-details");
     if (mobile) expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     if (mobile) await details.tap();
@@ -242,9 +245,6 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       "Keep this remote continuity draft",
     );
     await assertNoDocumentHorizontalOverflow(page, "remote continuity profile estimates");
-    await prCapture.screenshot(`remote-continuity-profiles-${testInfo.project.name}`, {
-      caption: "Executor selector shows preflight workspace, output, and offline guarantees.",
-    });
   } finally {
     for (const run of cleanup.reverse()) {
       try {
@@ -539,10 +539,10 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     });
 
     const advice = summaryRow.locator('[role="status"]').first();
-    await verifyTaskResponsiveLayout(page, advice, testInfo);
     await prCapture.screenshot(`remote-continuity-active-${testInfo.project.name}`, {
       caption: "Independent workspace, history, turn, and offline facts above the composer.",
     });
+    await verifyTaskResponsiveLayout(page, advice, testInfo);
 
     // After verification, collapse to the compact connected summary.
     await pushSummaryA({});

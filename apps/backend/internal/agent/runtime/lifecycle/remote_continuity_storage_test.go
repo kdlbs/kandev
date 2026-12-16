@@ -92,6 +92,11 @@ func testRemoteContinuityStorageSSHRecovery(t *testing.T) {
 	_, err = retained.AppendBatch(ctx, events)
 	require.NoError(t, err)
 	require.NoError(t, retained.Close())
+	// Stop may clear the runtime row while preserving the same session workspace.
+	stopped := &ExecutorCreateRequest{SessionID: sessionID, DurableJournalOwnerID: owner, Metadata: map[string]interface{}{}}
+	require.NoError(t, prepareSSHJournalStorage(ctx, server.dial(t), taskDir, stopped, SSHRemotePlatform{}))
+	require.Equal(t, boolPtr(false), stopped.DurableJournalInitialize)
+	require.NoFileExists(t, filepath.Join(filepath.Dir(expected), journal.InitializeMarkerName))
 	journalBefore, err := os.ReadFile(expected)
 	require.NoError(t, err)
 
@@ -576,4 +581,10 @@ func testRemoteContinuityStorageKubernetesEphemeral(t *testing.T) {
 	require.Error(t, err)
 	require.Empty(t, resources.deletedPVCs)
 	require.Empty(t, resources.deletedPods)
+}
+
+func TestRemoteContinuityStorageKubernetesInventoryDoesNotShareJournal(t *testing.T) {
+	metadata := map[string]interface{}{MetadataKeyKubernetesPodName: "shared", MetadataKeyDurableJournalPath: "private", MetadataKeyDurableJournalOwnerID: "session", MetadataKeyDeliveryRetention: DeliveryRetentionJournaled}
+	require.Equal(t, map[string]interface{}{MetadataKeyKubernetesPodName: "shared"}, kubernetesEnvironmentInventoryMetadata(metadata))
+	require.Equal(t, "private", metadata[MetadataKeyDurableJournalPath])
 }

@@ -588,3 +588,13 @@ func testRemoteContinuityDockerFailure(t *testing.T) {
 		require.Equal(t, volumeName, getMetadataString(req.Metadata, MetadataKeyDockerJournalVolume))
 	})
 }
+
+func TestRemoteContinuityDockerSiblingInitializesOnlyItsOwnJournal(t *testing.T) {
+	req := &ExecutorCreateRequest{SessionID: "new", DurableJournalOwnerID: "new", Metadata: map[string]interface{}{MetadataKeyContainerID: "shared"}}
+	require.Equal(t, boolPtr(true), buildReconnectCreateInstanceRequest(req, "new").DurableJournalInitialize)
+	req.PreviousExecutionID = "retained"
+	require.Equal(t, boolPtr(false), buildReconnectCreateInstanceRequest(req, "replacement").DurableJournalInitialize)
+	req.PreviousExecutionID = ""
+	req.Metadata[MetadataKeyDurableJournalPath] = "/retained"
+	require.Equal(t, boolPtr(false), buildReconnectCreateInstanceRequest(req, "replacement").DurableJournalInitialize)
+}

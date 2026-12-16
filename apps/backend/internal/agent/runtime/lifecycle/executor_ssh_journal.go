@@ -11,6 +11,8 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/journal"
 )
 
+const sshRetainedJournal = "retained"
+
 var errSSHJournalUnavailable = errors.New("ssh retained journal storage is unavailable")
 
 func sshJournalPath(taskDir, owner string, platform SSHRemotePlatform) (string, error) {
@@ -133,8 +135,12 @@ func prepareSSHJournalFresh(
 	if err != nil {
 		return err
 	}
-	if _, stderr, err := runSSHCommand(ctx, client, script); err != nil {
+	stdout, stderr, err := runSSHCommand(ctx, client, script)
+	if err != nil {
 		return fmt.Errorf("%w: %s", errSSHJournalUnavailable, strings.TrimSpace(stderr))
+	}
+	if strings.TrimSpace(stdout) == sshRetainedJournal {
+		return reconcileSSHJournalReconnect(ctx, client, taskDir, req, platform, owner, expected, expected)
 	}
 	setSSHJournalMetadata(req, expected, owner)
 	req.DurableJournalInitialize = boolPtr(true)
@@ -211,6 +217,7 @@ func sshJournalPrepareScript(taskDir, owner string) (string, error) {
 		`if [ -d "$dir" ]; then` + "\n" +
 		`  if [ -e "$dir/.owner" ] && [ "$(cat "$dir/.owner")" != "$owner" ]; then exit 43; fi` + "\n" +
 		`  if [ -e "$dir/.lost" ]; then exit 44; fi` + "\n" +
+		`  if [ -e "$dir/delivery.bbolt" ]; then echo ` + sshRetainedJournal + `; exit 0; fi` + "\n" +
 		"else\n" +
 		`  mkdir -p "$dir" || exit 45` + "\n" +
 		"fi\n" +

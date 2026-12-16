@@ -904,7 +904,10 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 	if req.DurableJournalOwnerID != "" {
 		if path, err := durableJournalContainerPath(req); err == nil {
 			createReq.DurableJournalPath = path
-			createReq.DurableJournalInitialize = boolPtr(false)
+			// A shared container may already exist before this session's first launch.
+			createReq.DurableJournalInitialize = boolPtr(req.SessionID != "" && req.SessionID == req.DurableJournalOwnerID &&
+				req.PreviousExecutionID == "" && getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) == "" &&
+				getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "")
 		}
 	}
 	applyAgentAuthPolicyToCreateRequest(createReq, req)

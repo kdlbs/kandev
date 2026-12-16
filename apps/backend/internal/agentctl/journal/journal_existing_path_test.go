@@ -330,3 +330,30 @@ func TestOpenTruncatedRetainedJournalFailsClosed(t *testing.T) {
 		t.Fatalf("truncated retained journal was reinitialized to %d bytes", info.Size())
 	}
 }
+
+func TestOpenUnownedJournalDoesNotWriteOutsideDirectory(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "writable")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chmod(root, 0700); err != nil {
+			t.Error(err)
+		}
+	}()
+	path := filepath.Join(dir, "delivery.bbolt")
+	store, err := Open(Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(journalInitializedMarkerPath(path)); !os.IsNotExist(err) {
+		t.Fatalf("unowned journal wrote to parent: %v", err)
+	}
+}

@@ -271,43 +271,30 @@ func retainedDirectoryMissingJournal(path string) (bool, error) {
 	return unownedDirectoryJournalMissing(path, dir)
 }
 
+// matchingMarker distinguishes an absent marker from one that cannot prove ownership.
+func matchingMarker(dir, name string) (exists, matches bool, err error) {
+	exists, regular, err := journalMarkerStatus(dir, name)
+	if err != nil || !regular {
+		return exists, false, err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return true, false, fmt.Errorf("read journal marker %s: %w", name, err)
+	}
+	owner := strings.TrimSpace(string(data))
+	return true, owner != "" && owner == filepath.Base(dir), nil
+}
+
 func ownedDirectoryJournalMissing(dir string) (bool, bool, error) {
-	ownerMarker := filepath.Join(dir, ownerMarkerName)
-	ownerInfo, ownerErr := os.Lstat(ownerMarker)
-	if errors.Is(ownerErr, os.ErrNotExist) {
-		return false, false, nil
+	exists, matches, err := matchingMarker(dir, ownerMarkerName)
+	if err != nil || !exists || !matches {
+		return exists, !matches, err
 	}
-	if ownerErr != nil {
-		return true, false, fmt.Errorf("inspect journal owner marker: %w", ownerErr)
+	if lost, _, err := journalMarkerStatus(dir, lostMarkerName); err != nil || lost {
+		return true, true, err
 	}
-	if !ownerInfo.Mode().IsRegular() {
-		return true, true, nil
-	}
-	if exists, _, err := journalMarkerStatus(dir, lostMarkerName); err != nil {
-		return true, false, err
-	} else if exists {
-		return true, true, nil
-	}
-	ownerBytes, err := os.ReadFile(ownerMarker)
-	if err != nil {
-		return true, false, fmt.Errorf("read journal owner marker: %w", err)
-	}
-	owner := strings.TrimSpace(string(ownerBytes))
-	initExists, initRegular, err := journalMarkerStatus(dir, InitializeMarkerName)
-	if err != nil {
-		return true, false, err
-	}
-	if !initExists || !initRegular {
-		return true, true, nil
-	}
-	initBytes, err := os.ReadFile(filepath.Join(dir, InitializeMarkerName))
-	if err != nil {
-		return false, false, fmt.Errorf("read journal initialization marker: %w", err)
-	}
-	if owner == "" || owner != filepath.Base(dir) || strings.TrimSpace(string(initBytes)) != owner {
-		return true, true, nil
-	}
-	return true, false, nil
+	_, prepared, err := matchingMarker(dir, InitializeMarkerName)
+	return true, !prepared, err
 }
 
 func unownedDirectoryJournalMissing(path, dir string) (bool, error) {
@@ -343,25 +330,11 @@ func validateExistingOwnerMarkers(path string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect journal lost marker: %w", err)
 	}
-	ownerInfo, err := os.Lstat(filepath.Join(dir, ownerMarkerName))
-	if errors.Is(err, os.ErrNotExist) {
-		if filepath.Base(filepath.Dir(dir)) == ownerDirectoryName {
-			return ErrJournalCorrupt
-		}
-		return nil
-	}
+	exists, matches, err := matchingMarker(dir, ownerMarkerName)
 	if err != nil {
-		return fmt.Errorf("inspect journal owner marker: %w", err)
+		return err
 	}
-	if !ownerInfo.Mode().IsRegular() {
-		return ErrJournalCorrupt
-	}
-	ownerBytes, err := os.ReadFile(filepath.Join(dir, ownerMarkerName))
-	if err != nil {
-		return fmt.Errorf("read journal owner marker: %w", err)
-	}
-	owner := strings.TrimSpace(string(ownerBytes))
-	if owner == "" || owner != filepath.Base(dir) {
+	if !matches && (exists || filepath.Base(filepath.Dir(dir)) == ownerDirectoryName) {
 		return ErrJournalCorrupt
 	}
 	return nil
@@ -375,6 +348,9 @@ func journalInitializedMarkerPath(path string) string {
 }
 
 func writeJournalInitializedMarker(path string) error {
+	if exists, _, err := journalMarkerStatus(filepath.Dir(path), ownerMarkerName); err != nil || !exists {
+		return err
+	}
 	if err := os.WriteFile(journalInitializedMarkerPath(path), []byte("initialized\n"), 0o600); err != nil {
 		return fmt.Errorf("write journal initialized marker: %w", err)
 	}

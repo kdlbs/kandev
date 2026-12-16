@@ -119,7 +119,7 @@ func PrepareFreshOwner(path string) error {
 	if err := ensureFreshJournalAbsent(path); err != nil {
 		return err
 	}
-	if err := validateFreshOwnerMarkers(dir, owner); err != nil {
+	if err := validateFreshOwnerMarkers(dir); err != nil {
 		return err
 	}
 	if err := ensureFreshOwnerDirectory(dir); err != nil {
@@ -131,26 +131,16 @@ func PrepareFreshOwner(path string) error {
 	return ensureFreshInitializationMarker(filepath.Join(dir, InitializeMarkerName), owner)
 }
 
-func validateFreshOwnerMarkers(dir, owner string) error {
+func validateFreshOwnerMarkers(dir string) error {
 	if err := rejectFreshLostMarker(dir); err != nil {
 		return err
 	}
 	for _, name := range []string{ownerMarkerName, InitializeMarkerName} {
-		exists, regular, err := journalMarkerStatus(dir, name)
+		exists, matches, err := matchingMarker(dir, name)
 		if err != nil {
 			return err
 		}
-		if !exists {
-			continue
-		}
-		if !regular {
-			return fmt.Errorf("journal marker %s is not a regular file", name)
-		}
-		existing, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("read journal marker %s: %w", name, err)
-		}
-		if strings.TrimSpace(string(existing)) != owner {
+		if exists && !matches {
 			return fmt.Errorf("journal marker %s does not match owner directory", name)
 		}
 	}
@@ -250,28 +240,8 @@ func FreshOwnerPrepared(path string) bool {
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	dir := filepath.Dir(path)
-	if _, err := os.Lstat(filepath.Join(dir, lostMarkerName)); err == nil {
-		return false
-	}
-	ownerInfo, err := os.Lstat(filepath.Join(dir, ownerMarkerName))
-	if err != nil || !ownerInfo.Mode().IsRegular() {
-		return false
-	}
-	initInfo, err := os.Lstat(filepath.Join(dir, InitializeMarkerName))
-	if err != nil || !initInfo.Mode().IsRegular() {
-		return false
-	}
-	ownerBytes, err := os.ReadFile(filepath.Join(dir, ownerMarkerName))
-	if err != nil {
-		return false
-	}
-	initBytes, err := os.ReadFile(filepath.Join(dir, InitializeMarkerName))
-	if err != nil {
-		return false
-	}
-	owner := strings.TrimSpace(string(ownerBytes))
-	return owner != "" && owner == filepath.Base(dir) && strings.TrimSpace(string(initBytes)) == owner
+	owned, missing, err := ownedDirectoryJournalMissing(filepath.Dir(path))
+	return err == nil && owned && !missing
 }
 
 // MarkStorageLost is the explicit destructive cleanup operation. It removes
