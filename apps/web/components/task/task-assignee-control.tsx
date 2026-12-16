@@ -40,7 +40,10 @@ export function TaskAssigneeControl({ taskId, workspaceId, isArchived }: Props) 
     (s) => s.kanban.tasks.find((entry: { id: string }) => entry.id === taskId)?.assigneeUserId,
   );
   const enabled = showHumanAssignee && Boolean(taskId) && !isArchived;
-  const { people, ready, nameFor, refresh } = useTaskAssignees(workspaceId, { enabled });
+  const { people, ready, nameFor, refresh } = useTaskAssignees(workspaceId, {
+    enabled,
+    taskId,
+  });
   const [pending, setPending] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -108,7 +111,7 @@ export function TaskAssigneeControl({ taskId, workspaceId, isArchived }: Props) 
       placeholder={t("task:unassigned")}
       searchPlaceholder={t("task:searchPeople")}
       emptyMessage={t("task:noPeopleFound")}
-      triggerClassName="h-7 w-7 justify-center gap-0 p-0"
+      triggerClassName="h-7 w-7 justify-center gap-0 p-0 [@media(pointer:coarse)]:min-w-11"
       popoverAlign="end"
       testId="task-assignee-control"
       triggerRef={triggerRef}

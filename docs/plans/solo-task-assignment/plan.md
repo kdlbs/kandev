@@ -92,9 +92,9 @@ tests/auth/task-assignees.spec.ts (auth) and tests/auth/mobile-task-assignees.sp
 
 ## Verification results
 
-- Task 01: `go test -trimpath -v -run '^TestTaskAssignees$' ./internal/task/handlers` passed `reach` and `denied`; full backend `make -C apps/backend test` passed.
-- Task 02: focused component tests passed (25 tests), adjacent combobox/card assignee tests passed (8 tests), TypeScript and Oxlint passed, both auth E2E specs passed (5 desktop + 5 phone), disabled-auth Chromium regression passed, public docs validation passed, and `git diff --check` was clean.
-- Self-owner recovery regression: viewer-owned tasks keep the viewer's name/avatar and clearable self option while the roster is pending or fails on desktop and Office, instead of showing `Unassigned`; the fix only marks the viewer as known once the roster is ready, preserving the saved-owner fallback.
+- Task 01: `go test -trimpath -v -run '^TestTaskAssignees$' ./internal/task/handlers` passed `reach` and `denied`, including one bulk status lookup for members absent from the directory; adapter and tenancy tests passed; full backend `make -C apps/backend test` passed.
+- Task 02: focused component tests passed (26 tests), adjacent combobox/card assignee tests passed (9 tests), TypeScript and Oxlint passed, auth E2E passed (6 desktop + 5 phone), disabled-auth Chromium regression passed, public docs validation passed, and `git diff --check` was clean.
+- Assignment controls: viewer-owned tasks keep the viewer's name/avatar and clearable self option while the roster is pending or fails on desktop and Office instead of showing `Unassigned`; changing the active task refetches the roster, including client-side reopen after a failed read; assignment checks await the corresponding `task.updated` event; the loading indicator remains visible when the topbar chevron is hidden; coarse-pointer desktop triggers stay 44px square.
 - Visual review of desktop and phone captures passed for all solo, team, clear and recovery surfaces; UI-01, UI-02 and UI-03 match the captured structure, including the compact desktop icon/avatar triggers and the truncated former-owner text row on phone.
 - Known pre-existing limitation: the Office two-column page still squeezes its left detail column at 393px phone width; the properties column and assignment controls remain readable and touch-sized.
 

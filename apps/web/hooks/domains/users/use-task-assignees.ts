@@ -47,11 +47,12 @@ function toPeople(users: DirectoryUser[] | undefined): {
  * The result is keyed by the current identity and workspace. A late response
  * from a previous key is discarded, and only a ready result contributes
  * choices. Known names may survive a refresh of the same key, but never cross
- * a workspace or identity change.
+ * a workspace or identity change. Changing the active task refreshes the
+ * roster so reopening a task retries eligibility discovery.
  */
 export function useTaskAssignees(
   workspaceId?: string | null,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; taskId?: string | null },
 ): {
   people: Person[];
   ready: boolean;
@@ -59,6 +60,7 @@ export function useTaskAssignees(
   refresh: () => void;
 } {
   const enabled = options?.enabled ?? true;
+  const taskId = options?.taskId ?? "";
   const viewerId = useAppStore((state) => state.auth.user?.id ?? "");
   const activeKey = enabled && workspaceId && viewerId ? `${viewerId}:${workspaceId}` : "";
   const [attempt, setAttempt] = useState(0);
@@ -91,7 +93,7 @@ export function useTaskAssignees(
     return () => {
       cancelled = true;
     };
-  }, [activeKey, workspaceId, attempt]);
+  }, [activeKey, workspaceId, taskId, attempt]);
 
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
   const sameKey = activeKey !== "" && result.key === activeKey;

@@ -40,9 +40,12 @@ No new preferences, permissions, automatic assignment, agent changes or database
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/backendapp/adapters_user_directory.go",
+    "apps/backend/internal/backendapp/adapters_user_directory_test.go",
     "apps/backend/internal/task/handlers/member_handlers.go",
     "apps/backend/internal/task/handlers/task_assignees_test.go",
     "apps/backend/internal/task/service/service_members.go",
+    "apps/backend/internal/task/service/service_members_tenancy_review_test.go",
     "apps/backend/internal/task/service/service_task_field_updates_test.go"
   ],
   "scenarios": [
@@ -116,23 +119,31 @@ A global directory can expose unrelated people or miss inherited access. Compare
     "id": "reach",
     "attempt": 1,
     "revision": "a238eeaed126-dirty",
-    "digest": "3ed14288370aac2f7c0e0ec1d4a24f56f3d1235045ba0307a007baf474a01b16",
-    "observed": "TestTaskAssignees/reach returned 200 with users [ana bruno carla] total 3: owner, direct member, inherited member, and authenticated caller were deduplicated; disabled, unrelated, and foreign accounts were excluded. Writes accepted ana/bruno/carla and rejected eve/dana/frank without changing the persisted assignee. One workspace read, one member read, one directory read, and no directory-entry lookup calls were observed. Full make test passed with TMPDIR=/dev/shm after default /tmp attempts timed out in the pre-existing sqlite test package; the sqlite package then passed in 442s and one unrelated process flake passed standalone.",
+    "digest": "d542aa329d64f9336d42b4e36f3f7b405c7b3c5140c38ad8ca3bf6f0fad89291",
+    "observed": "TestTaskAssignees/reach returned 200 with users [ana bruno carla] total 3: owner, direct member, inherited member, and authenticated caller were deduplicated; disabled, unrelated, and foreign accounts were excluded. Writes accepted ana/bruno/carla and rejected eve/dana/frank without changing the persisted assignee. One workspace read, one member read, one directory read, one bulk status lookup for members absent from the directory, and no per-user directory-entry lookups were observed. Adapter and affected package suites passed. Full make test with TMPDIR=/dev/shm failed only in the pre-existing TestPublishPostedMessageSkipsTerminalAndDuplicateStarts process test, which passed standalone and is unrelated to the assignment files.",
     "evidence": [
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-task-assignees.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt3.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt4-flake.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-sqlite-tmpfs.txt",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt"
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-adapter-directory.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-affected-packages.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt5-flake.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt6-flake.txt"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-task-assignees.txt": "31298a67b5999e0acd7b4611f42b47cea647c540595b1b907c1a28b2e7ae8303",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test.txt": "24f167e86b5b663f932095fee877a7ad63550576c2d130d06264037b7251608b",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-task-assignees.txt": "b4c322a60aefe81b12f5c8dee0b0a3e373f54b194d9a5a0fc1f28ae80dc915a8",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test.txt": "e309a59cd938edf5bdbfbbb51a4c2c2412ad453dbb88012334bbb6e2f958f3b4",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt3.txt": "bcdb83c5161241a7cfd9920178318a25725d1174d3b728bec721ffe40034c503",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt4-flake.txt": "01863374b085e4a8f6ddb27c00e048bf8e3d4bcc6980718f91f23e411c359216",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-sqlite-tmpfs.txt": "8e39765b6c4503dd737fafa29013ecf9816940837a7192b3578699787a1aff6e",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt": "71e1fd066d77b3c209a97b6398bb53b39089ccfc0a1ab5d2d3003de1efef6c2d"
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt": "d0961e440f4c701eee5682b9707ffd293e1a3ee0b288a0eaffc72fe6ab14806d",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-adapter-directory.txt": "f88259dd5857dc1a7f2dd6393ec0a5f27617343c3234a3de6dd03211c46c0fad",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-affected-packages.txt": "cb9105f0b59010a60396700835cb2a5a192340677a535e26bc2a9fcdc8453ed0",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt5-flake.txt": "bcac5ff799bd4e9b5b0d681a1309f415401afc681a07f634993519796fb21261",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt6-flake.txt": "e309a59cd938edf5bdbfbbb51a4c2c2412ad453dbb88012334bbb6e2f958f3b4"
     },
     "verdict": "pass"
   },
@@ -140,23 +151,31 @@ A global directory can expose unrelated people or miss inherited access. Compare
     "id": "denied",
     "attempt": 1,
     "revision": "a238eeaed126-dirty",
-    "digest": "3ed14288370aac2f7c0e0ec1d4a24f56f3d1235045ba0307a007baf474a01b16",
-    "observed": "TestTaskAssignees/denied returned 404 {\"error\":\"not found\"} for an outsider and a missing workspace with identical bodies and no users field; a failed directory read and a failed unit-reach read returned 500 {\"error\":\"failed to list task assignees\"} with no identities or internal errors. Denied requests did not enumerate the directory or members. Backend suite passed with TMPDIR=/dev/shm after default /tmp sqlite timeout retries.",
+    "digest": "d542aa329d64f9336d42b4e36f3f7b405c7b3c5140c38ad8ca3bf6f0fad89291",
+    "observed": "TestTaskAssignees/denied returned 404 {\"error\":\"not found\"} for an outsider and a missing workspace with identical bodies and no users field; a failed directory read and a failed unit-reach read returned 500 {\"error\":\"failed to list task assignees\"} with no identities or internal errors. Denied requests did not enumerate the directory or members. Adapter and affected package suites passed; the full suite failed only in the unrelated process test that passed standalone.",
     "evidence": [
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-task-assignees.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt3.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt4-flake.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-sqlite-tmpfs.txt",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt"
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-adapter-directory.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-affected-packages.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt5-flake.txt",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt6-flake.txt"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-task-assignees.txt": "31298a67b5999e0acd7b4611f42b47cea647c540595b1b907c1a28b2e7ae8303",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test.txt": "24f167e86b5b663f932095fee877a7ad63550576c2d130d06264037b7251608b",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-task-assignees.txt": "b4c322a60aefe81b12f5c8dee0b0a3e373f54b194d9a5a0fc1f28ae80dc915a8",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test.txt": "e309a59cd938edf5bdbfbbb51a4c2c2412ad453dbb88012334bbb6e2f958f3b4",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt3.txt": "bcdb83c5161241a7cfd9920178318a25725d1174d3b728bec721ffe40034c503",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt4-flake.txt": "01863374b085e4a8f6ddb27c00e048bf8e3d4bcc6980718f91f23e411c359216",
       "/root/.cache/kdev-control/runs/solo-task-assignment/backend-sqlite-tmpfs.txt": "8e39765b6c4503dd737fafa29013ecf9816940837a7192b3578699787a1aff6e",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt": "71e1fd066d77b3c209a97b6398bb53b39089ccfc0a1ab5d2d3003de1efef6c2d"
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-process-retry.txt": "d0961e440f4c701eee5682b9707ffd293e1a3ee0b288a0eaffc72fe6ab14806d",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-adapter-directory.txt": "f88259dd5857dc1a7f2dd6393ec0a5f27617343c3234a3de6dd03211c46c0fad",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-affected-packages.txt": "cb9105f0b59010a60396700835cb2a5a192340677a535e26bc2a9fcdc8453ed0",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt5-flake.txt": "bcac5ff799bd4e9b5b0d681a1309f415401afc681a07f634993519796fb21261",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/backend-full-test-attempt6-flake.txt": "e309a59cd938edf5bdbfbbb51a4c2c2412ad453dbb88012334bbb6e2f958f3b4"
     },
     "verdict": "pass"
   }

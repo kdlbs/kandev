@@ -1,7 +1,7 @@
 import { expect, type BrowserContext } from "@playwright/test";
 import path from "node:path";
 import { backendFixture as test } from "../../fixtures/backend";
-import { waitForHttp } from "../../helpers/causal-waits";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import {
   addWorkspaceMember,
   capture,
@@ -16,11 +16,13 @@ import {
   setTaskAssignee,
   signInOwner,
   taskAssigneeId,
+  waitForAssigneeUpdate,
   waitForRoster,
   type AssigneeIds,
 } from "./task-assignees-helpers";
 
 const TASK_TITLE = "Team assignment task";
+const OTHER_TASK_TITLE = "Reopen navigation task";
 
 test.describe.serial("task assignee eligibility and control", () => {
   let admin: BrowserContext;
@@ -37,6 +39,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     ids = await seedAccounts(admin, backend);
     workspaceId = await createWorkspace(admin.request, backend.baseUrl, "Assignee Board");
     taskId = await createTaskInWorkspace(admin.request, backend.baseUrl, workspaceId, TASK_TITLE);
+    await createTaskInWorkspace(admin.request, backend.baseUrl, workspaceId, OTHER_TASK_TITLE);
   });
 
   test.afterAll(async ({ backend }) => {
@@ -51,6 +54,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     const context = await createSignedInContext(browser, backend);
     await signInOwner(context, backend);
     const page = await context.newPage();
+    watchWs(page);
 
     const rosterPromise = waitForRoster(page, workspaceId);
     await openTaskPage(page, taskId, TASK_TITLE);
@@ -80,6 +84,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     const context = await createSignedInContext(browser, backend);
     await signInOwner(context, backend);
     const page = await context.newPage();
+    const ws = watchWs(page);
 
     const rosterPromise = waitForRoster(page, workspaceId);
     await openTaskPage(page, taskId, TASK_TITLE);
@@ -116,8 +121,9 @@ test.describe.serial("task assignee eligibility and control", () => {
     const selfSaved = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const selfUpdated = waitForAssigneeUpdate(ws, taskId, ids.ownerId);
     await page.getByRole("option", { name: "Assign to me" }).click();
-    await selfSaved;
+    await Promise.all([selfSaved, selfUpdated]);
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
     await expect(page.getByTestId("task-assignee-avatar")).toHaveText("AF");
     await expect
@@ -135,8 +141,9 @@ test.describe.serial("task assignee eligibility and control", () => {
     const peerSaved = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const peerUpdated = waitForAssigneeUpdate(ws, taskId, ids.peerId);
     await page.keyboard.press("Enter");
-    await peerSaved;
+    await Promise.all([peerSaved, peerUpdated]);
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Bruno Costa");
     await expect(page.getByTestId("task-assignee-avatar")).toHaveText("BC");
     await expect
@@ -164,8 +171,9 @@ test.describe.serial("task assignee eligibility and control", () => {
     const officeSaved = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/office/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const officeUpdated = waitForAssigneeUpdate(ws, taskId, ids.ownerId);
     await page.getByRole("option", { name: "Assign to me" }).click();
-    await officeSaved;
+    await Promise.all([officeSaved, officeUpdated]);
     await expect(officeTrigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
     await expect(officeTrigger).toContainText("Ana Ferreira");
     await expect
@@ -189,6 +197,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     const context = await createSignedInContext(browser, backend);
     await signInOwner(context, backend);
     const page = await context.newPage();
+    const ws = watchWs(page);
 
     const rosterPromise = waitForRoster(page, workspaceId);
     await openTaskPage(page, taskId, TASK_TITLE);
@@ -205,8 +214,9 @@ test.describe.serial("task assignee eligibility and control", () => {
     const cleared = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const clearedUpdated = waitForAssigneeUpdate(ws, taskId, "");
     await page.getByRole("option", { name: "Unassigned" }).click();
-    await cleared;
+    await Promise.all([cleared, clearedUpdated]);
     await expect(page.getByTestId("task-assignee-control")).toHaveCount(0);
     await expect
       .poll(() =>
@@ -240,6 +250,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     const context = await createSignedInContext(browser, backend);
     await signInOwner(context, backend);
     const page = await context.newPage();
+    const ws = watchWs(page);
     const trigger = page.getByTestId("task-assignee-control");
 
     let releaseFailure!: () => void;
@@ -290,8 +301,13 @@ test.describe.serial("task assignee eligibility and control", () => {
     await capture(page, "desktop-recovery-error", page.getByTestId("task-topbar"));
 
     await page.unroute(`**/api/v1/workspaces/${workspaceId}/task-assignees`);
+    const otherRoster = waitForRoster(page, workspaceId);
+    await page.getByTestId("sidebar-task-item").filter({ hasText: OTHER_TASK_TITLE }).click();
+    await expect(page.getByTestId("task-topbar-title")).toHaveText(OTHER_TASK_TITLE);
+    await otherRoster;
     const reopenedRoster = waitForRoster(page, workspaceId);
-    await page.reload();
+    await page.getByTestId("sidebar-task-item").filter({ hasText: TASK_TITLE }).click();
+    await expect(page.getByTestId("task-topbar-title")).toHaveText(TASK_TITLE);
     await reopenedRoster;
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Bruno Costa");
 
@@ -326,8 +342,9 @@ test.describe.serial("task assignee eligibility and control", () => {
     const retried = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const retriedUpdated = waitForAssigneeUpdate(ws, taskId, ids.ownerId);
     await page.getByRole("option", { name: "Assign to me" }).click();
-    await retried;
+    await Promise.all([retried, retriedUpdated]);
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
     await expect
       .poll(() => taskAssigneeId(admin.request, backend.baseUrl, taskId))
@@ -352,6 +369,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     const context = await createSignedInContext(browser, backend);
     await signInOwner(context, backend);
     const page = await context.newPage();
+    watchWs(page);
     const trigger = page.getByTestId("task-assignee-control");
 
     let releaseFailure!: () => void;
@@ -412,6 +430,32 @@ test.describe.serial("task assignee eligibility and control", () => {
     await reopened;
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
     await expect(page.getByTestId("task-assignee-avatar")).toHaveText("AF");
+    await context.close();
+  });
+
+  test("desktop topbar assignment trigger stays 44px square on coarse pointers", async ({
+    backend,
+    browser,
+  }) => {
+    await addWorkspaceMember(admin.request, backend.baseUrl, workspaceId, ids.peerId);
+    const context = await createSignedInContext(browser, backend, {
+      viewport: { width: 1024, height: 768 },
+      hasTouch: true,
+    });
+    await signInOwner(context, backend);
+    const page = await context.newPage();
+    watchWs(page);
+
+    const rosterPromise = waitForRoster(page, workspaceId);
+    await openTaskPage(page, taskId, TASK_TITLE);
+    await rosterPromise;
+    const trigger = page.getByTestId("task-assignee-control");
+    await expect(trigger).toBeVisible();
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const box = await trigger.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
     await context.close();
   });
 });

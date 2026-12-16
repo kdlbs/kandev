@@ -13,6 +13,7 @@ import {
 import type { BackendContext } from "../../fixtures/backend";
 import { createAccount, login, setupAdmin, type Credentials } from "../../helpers/auth";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import type { WsWatcher } from "../../helpers/causal-waits";
 
 export const TASK_ASSIGNEE_PASSWORD = "task-assignee-pass-123";
 export const OWNER: Credentials = {
@@ -40,10 +41,16 @@ export type AssigneeIds = {
 export async function createSignedInContext(
   browser: Browser,
   backend: BackendContext,
-  options: { mobile?: boolean } = {},
+  options: {
+    mobile?: boolean;
+    viewport?: { width: number; height: number };
+    hasTouch?: boolean;
+  } = {},
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     ...(options.mobile ? devices["Pixel 5"] : {}),
+    ...(options.viewport ? { viewport: options.viewport } : {}),
+    ...(options.hasTouch === undefined ? {} : { hasTouch: options.hasTouch }),
     baseURL: backend.frontendUrl,
   });
   await context.addInitScript(() => {
@@ -165,6 +172,12 @@ export async function taskAssigneeId(
 
 export function rosterPath(workspaceId: string): RegExp {
   return new RegExp(`^/api/v1/workspaces/${workspaceId}/task-assignees$`);
+}
+
+export function waitForAssigneeUpdate(ws: WsWatcher, taskId: string, userId: string) {
+  return ws.waitForEvent("task.updated", {
+    where: (payload) => payload.task_id === taskId && payload.assignee_user_id === userId,
+  });
 }
 
 export async function waitForRoster(

@@ -68,6 +68,7 @@ function HumanAssigneeRow({ task }: { task: Task }) {
   const currentUser = useAppStore((s) => s.auth.user);
   const { people, ready, nameFor, refresh } = useTaskAssignees(task.workspaceId, {
     enabled: showHumanAssignee,
+    taskId: task.id,
   });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const assignee = task.assigneeUserId ?? "";

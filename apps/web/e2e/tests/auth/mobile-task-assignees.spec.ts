@@ -1,7 +1,7 @@
 import { expect, type BrowserContext } from "@playwright/test";
 import path from "node:path";
 import { backendFixture as test } from "../../fixtures/backend";
-import { waitForHttp } from "../../helpers/causal-waits";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import {
   addWorkspaceMember,
   capture,
@@ -15,6 +15,7 @@ import {
   setTaskAssignee,
   signInOwner,
   taskAssigneeId,
+  waitForAssigneeUpdate,
   waitForRoster,
   type AssigneeIds,
 } from "./task-assignees-helpers";
@@ -50,6 +51,7 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const context = await createSignedInContext(browser, backend, { mobile: true });
     await signInOwner(context, backend);
     const page = await context.newPage();
+    watchWs(page);
 
     const rosterPromise = waitForRoster(page, workspaceId);
     await openOfficeTaskPage(page, taskId, TASK_TITLE);
@@ -70,6 +72,7 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const context = await createSignedInContext(browser, backend, { mobile: true });
     await signInOwner(context, backend);
     const page = await context.newPage();
+    const ws = watchWs(page);
 
     const rosterPromise = waitForRoster(page, workspaceId);
     await openOfficeTaskPage(page, taskId, TASK_TITLE);
@@ -95,14 +98,16 @@ test.describe.serial("mobile Office task assignee controls", () => {
     await capture(page, "phone-team-menu");
 
     const search = page.getByPlaceholder("Search people");
-    await search.fill("Ana");
+    await search.fill("Ferreira");
     await expect(page.getByRole("option", { name: "Assign to me" })).toBeVisible();
-    await expect(page.getByRole("option")).toHaveCount(3);
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await expect(page.getByRole("option", { name: "Bruno Costa" })).toHaveCount(0);
     const selfSaved = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/office/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const selfUpdated = waitForAssigneeUpdate(ws, taskId, ids.ownerId);
     await page.getByRole("option", { name: "Assign to me" }).tap();
-    await selfSaved;
+    await Promise.all([selfSaved, selfUpdated]);
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
     await expect(trigger).toContainText("Ana Ferreira");
     await expect
@@ -115,8 +120,9 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const peerSaved = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/office/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const peerUpdated = waitForAssigneeUpdate(ws, taskId, ids.peerId);
     await peerOption.tap();
-    await peerSaved;
+    await Promise.all([peerSaved, peerUpdated]);
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Bruno Costa");
     await expect(trigger).toContainText("Bruno Costa");
     await expect
@@ -141,6 +147,7 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const context = await createSignedInContext(browser, backend, { mobile: true });
     await signInOwner(context, backend);
     const page = await context.newPage();
+    const ws = watchWs(page);
 
     const rosterPromise = waitForRoster(page, workspaceId);
     await openOfficeTaskPage(page, taskId, TASK_TITLE);
@@ -163,8 +170,9 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const cleared = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/office/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const clearedUpdated = waitForAssigneeUpdate(ws, taskId, "");
     await page.getByRole("option", { name: "Unassigned" }).tap();
-    await cleared;
+    await Promise.all([cleared, clearedUpdated]);
     await expect(page.getByText("Assigned to", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("human-assignee-picker-trigger")).toHaveCount(0);
     await expect
@@ -203,6 +211,7 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const context = await createSignedInContext(browser, backend, { mobile: true });
     await signInOwner(context, backend);
     const page = await context.newPage();
+    const ws = watchWs(page);
     const trigger = page.getByTestId("human-assignee-picker-trigger");
 
     let releaseFailure!: () => void;
@@ -292,8 +301,9 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const retried = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/office/tasks/${taskId}$`), {
       predicate: (response) => response.ok(),
     });
+    const retriedUpdated = waitForAssigneeUpdate(ws, taskId, ids.ownerId);
     await page.getByRole("option", { name: "Assign to me" }).tap();
-    await retried;
+    await Promise.all([retried, retriedUpdated]);
     await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
     await expect(trigger).toContainText("Ana Ferreira");
     await expect
@@ -319,6 +329,7 @@ test.describe.serial("mobile Office task assignee controls", () => {
     const context = await createSignedInContext(browser, backend, { mobile: true });
     await signInOwner(context, backend);
     const page = await context.newPage();
+    watchWs(page);
     const trigger = page.getByTestId("human-assignee-picker-trigger");
 
     let releaseFailure!: () => void;

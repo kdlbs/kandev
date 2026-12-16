@@ -99,10 +99,17 @@ function stateWith(assigneeUserId?: string, authenticated = true) {
 function controlTree(options: {
   assigneeUserId?: string;
   workspaceId?: string;
+  taskId?: string;
   authenticated?: boolean;
   holder?: { store: ReturnType<typeof useAppStoreApi> | null };
 }) {
-  const { assigneeUserId, workspaceId = "ws-1", authenticated = true, holder } = options;
+  const {
+    assigneeUserId,
+    workspaceId = "ws-1",
+    taskId = "t-1",
+    authenticated = true,
+    holder,
+  } = options;
   function StoreCapture() {
     if (holder) holder.store = useAppStoreApi();
     return null;
@@ -111,7 +118,7 @@ function controlTree(options: {
     <TooltipProvider>
       <StateProvider initialState={stateWith(assigneeUserId, authenticated)}>
         <StoreCapture />
-        <TaskAssigneeControl taskId="t-1" workspaceId={workspaceId} />
+        <TaskAssigneeControl taskId={taskId} workspaceId={workspaceId} />
       </StateProvider>
     </TooltipProvider>
   );
@@ -262,7 +269,7 @@ describe("TaskAssigneeControl clear and recovery", () => {
     renderControl({ assigneeUserId: ADA_ID });
 
     const trigger = await screen.findByTestId(CONTROL);
-    expect(trigger.getAttribute(ARIA_LABEL)).toBe("Assigned to Ada Lovelace");
+    await waitFor(() => expect(trigger.getAttribute(ARIA_LABEL)).toBe("Assigned to Ada Lovelace"));
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("option", { name: BRUNO_NAME }));
     await waitFor(() =>
@@ -312,5 +319,26 @@ describe("TaskAssigneeControl self-owner recovery", () => {
     expect(screen.getByRole("option", { name: GRACE_NAME })).toBeTruthy();
     expect(screen.getByRole("option", { name: UNASSIGNED_LABEL })).toBeTruthy();
     expect(screen.queryByRole("option", { name: ASSIGN_TO_ME_LABEL })).toBeNull();
+  });
+});
+
+describe("TaskAssigneeControl same-workspace navigation refresh", () => {
+  it("refetches candidates when navigating to another task and back", async () => {
+    vi.mocked(listTaskAssignees)
+      .mockRejectedValueOnce(new Error("roster unavailable"))
+      .mockResolvedValueOnce(TEAM)
+      .mockResolvedValueOnce(TEAM);
+    const view = renderControl({ taskId: "t-1" });
+
+    await waitFor(() => expect(listTaskAssignees).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId(CONTROL)).toBeNull();
+
+    view.rerender(controlTree({ taskId: "t-2" }));
+    await waitFor(() => expect(listTaskAssignees).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId(CONTROL)).toBeTruthy();
+
+    view.rerender(controlTree({ taskId: "t-1" }));
+    await waitFor(() => expect(listTaskAssignees).toHaveBeenCalledTimes(3));
+    expect(await screen.findByTestId(CONTROL)).toBeTruthy();
   });
 });

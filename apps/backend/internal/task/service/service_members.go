@@ -33,6 +33,14 @@ type DirectoryUser struct {
 	DisplayName string `json:"display_name"`
 }
 
+// UserAccountStatus is the internal account state used to filter membership
+// candidates without exposing it through directory responses.
+type UserAccountStatus struct {
+	Status string
+	Role   string
+	OrgID  string
+}
+
 // UserDirectory resolves users for membership operations.
 type UserDirectory interface {
 	// ListDirectory returns the pickable accounts in one organization. An
@@ -41,6 +49,9 @@ type UserDirectory interface {
 	// LookupStatus returns the user's status ("active"/"disabled") and role,
 	// or ok=false when no such user exists.
 	LookupStatus(ctx context.Context, userID string) (status string, role string, ok bool, err error)
+	// LookupStatuses resolves status, role and organization for every known
+	// requested account in one bulk read. Missing IDs are absent from the map.
+	LookupStatuses(ctx context.Context, userIDs []string) (map[string]UserAccountStatus, error)
 }
 
 // SetUserDirectory wires the account lookup used by membership operations.
@@ -238,16 +249,58 @@ func (s *Service) taskAssigneeCandidates(
 	if callerID, ok := callerScope(ctx); ok && callerID != "" {
 		extra = addTaskAssigneeID(extra, seen, callerID)
 	}
-	for _, userID := range extra {
-		allowed, err := s.isActiveTaskAssignee(ctx, workspace, userID)
-		if err != nil {
-			return nil, err
-		}
-		if allowed {
-			candidates = append(candidates, DirectoryUser{ID: userID})
-		}
+	activeIDs, err := s.filterActiveTaskAssigneeIDs(ctx, workspace, extra)
+	if err != nil {
+		return nil, err
+	}
+	for _, userID := range activeIDs {
+		candidates = append(candidates, DirectoryUser{ID: userID})
 	}
 	return candidates, nil
+}
+
+func (s *Service) filterActiveTaskAssigneeIDs(
+	ctx context.Context, workspace *models.Workspace, userIDs []string,
+) ([]string, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+	statuses, err := s.lookupUserStatuses(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	active := make([]string, 0, len(userIDs))
+	for _, userID := range userIDs {
+		status, ok := statuses[userID]
+		if !ok || status.Status == "disabled" {
+			continue
+		}
+		orgID := status.OrgID
+		if s.userDirectory == nil && workspace.OrgID != "" && s.userOrgs != nil {
+			orgID, err = s.userOrgs(ctx, userID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if workspace.OrgID != "" && orgID != workspace.OrgID {
+			continue
+		}
+		active = append(active, userID)
+	}
+	return active, nil
+}
+
+func (s *Service) lookupUserStatuses(
+	ctx context.Context, userIDs []string,
+) (map[string]UserAccountStatus, error) {
+	if s.userDirectory == nil {
+		statuses := make(map[string]UserAccountStatus, len(userIDs))
+		for _, userID := range userIDs {
+			statuses[userID] = UserAccountStatus{Status: "active", Role: string(authz.OrgRoleMember)}
+		}
+		return statuses, nil
+	}
+	return s.userDirectory.LookupStatuses(ctx, userIDs)
 }
 
 func addTaskAssigneeID(extra []string, seen map[string]struct{}, userID string) []string {
@@ -256,27 +309,6 @@ func addTaskAssigneeID(extra []string, seen map[string]struct{}, userID string) 
 	}
 	seen[userID] = struct{}{}
 	return append(extra, userID)
-}
-
-func (s *Service) isActiveTaskAssignee(ctx context.Context, workspace *models.Workspace, userID string) (bool, error) {
-	status, _, ok, err := s.lookupUser(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	if !ok || status == "disabled" {
-		return false, nil
-	}
-	if workspace.OrgID == "" {
-		return true, nil
-	}
-	if s.userOrgs == nil {
-		return false, nil
-	}
-	orgID, err := s.userOrgs(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	return orgID == workspace.OrgID, nil
 }
 
 func (s *Service) taskAssigneeReach(

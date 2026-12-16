@@ -117,3 +117,26 @@ describe("Combobox", () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 });
+
+describe("Combobox trigger indicators", () => {
+  it("shows the loading spinner even when the chevron is hidden", () => {
+    const view = (loading: boolean) => (
+      <Combobox
+        options={options}
+        value="current"
+        onValueChange={vi.fn()}
+        ariaLabel={AGENT_COMBOBOX_LABEL}
+        showChevron={false}
+        loading={loading}
+      />
+    );
+    const { rerender } = render(view(true));
+    const trigger = screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL });
+
+    expect(trigger.querySelector(".animate-spin")).not.toBeNull();
+
+    rerender(view(false));
+    expect(trigger.querySelector(".animate-spin")).toBeNull();
+    expect(trigger.querySelector("svg")).toBeNull();
+  });
+});

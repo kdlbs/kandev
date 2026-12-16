@@ -30,11 +30,12 @@ type taskAssigneeAccount struct {
 }
 
 type taskAssigneeDirectory struct {
-	accounts    []taskAssigneeAccount
-	listErr     error
-	lookupErr   error
-	listCalls   int
-	lookupCalls []string
+	accounts       []taskAssigneeAccount
+	listErr        error
+	lookupErr      error
+	listCalls      int
+	lookupStatuses [][]string
+	lookupCalls    []string
 }
 
 func (d *taskAssigneeDirectory) ListDirectory(_ context.Context, orgID string) ([]service.DirectoryUser, error) {
@@ -68,6 +69,35 @@ func (d *taskAssigneeDirectory) LookupStatus(_ context.Context, userID string) (
 		return account.status, role, true, nil
 	}
 	return "", "", false, nil
+}
+
+func (d *taskAssigneeDirectory) LookupStatuses(
+	_ context.Context, userIDs []string,
+) (map[string]service.UserAccountStatus, error) {
+	d.lookupStatuses = append(d.lookupStatuses, append([]string(nil), userIDs...))
+	if d.lookupErr != nil {
+		return nil, d.lookupErr
+	}
+	wanted := make(map[string]struct{}, len(userIDs))
+	for _, userID := range userIDs {
+		wanted[userID] = struct{}{}
+	}
+	out := make(map[string]service.UserAccountStatus, len(wanted))
+	for _, account := range d.accounts {
+		if _, ok := wanted[account.id]; !ok {
+			continue
+		}
+		role := account.role
+		if role == "" {
+			role = "member"
+		}
+		out[account.id] = service.UserAccountStatus{
+			Status: account.status,
+			Role:   role,
+			OrgID:  account.org,
+		}
+	}
+	return out, nil
 }
 
 func (d *taskAssigneeDirectory) orgFor(_ context.Context, userID string) (string, error) {
@@ -232,7 +262,9 @@ func TestTaskAssignees(t *testing.T) {
 		assert.Equal(t, 1, f.directory.listCalls)
 		assert.Equal(t, 1, f.workspaces.getWorkspaceCalls)
 		assert.Equal(t, 1, f.workspaces.listMembersCalls)
-		assert.ElementsMatch(t, []string{"dana", "frank"}, f.directory.lookupCalls)
+		require.Len(t, f.directory.lookupStatuses, 1)
+		assert.ElementsMatch(t, []string{"dana", "frank"}, f.directory.lookupStatuses[0])
+		assert.Empty(t, f.directory.lookupCalls, "directory entries must not trigger per-user lookups")
 
 		ctx := authn.WithIdentity(context.Background(), *anaIdentity())
 		for _, eligible := range []string{"bruno", "carla", "ana"} {

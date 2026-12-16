@@ -86,6 +86,7 @@ UI-02 to solo and team, and UI-03 to recovery and clear checks below.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-5947.json",
     "apps/web/lib/api/domains/team-access-api.ts",
     "apps/web/hooks/domains/users/use-task-assignees.ts",
     "apps/web/hooks/domains/users/use-assignable-people.ts",
@@ -98,6 +99,7 @@ UI-02 to solo and team, and UI-03 to recovery and clear checks below.
     "apps/web/components/task/simple/components/human-assignee-picker.tsx",
     "apps/web/components/task/simple/components/human-assignee-picker.test.tsx",
     "apps/web/components/combobox.tsx",
+    "apps/web/components/combobox.test.tsx",
     "apps/web/hooks/use-restore-focus-when-picker-hides.ts",
     "apps/web/lib/focus-adjacent-control.ts",
     "apps/web/lib/auth/human-assignee.ts",
@@ -199,7 +201,9 @@ Run the named browser cases on auth and mobile-chrome. Save traces, before and a
 ```bash
 (cd apps && pnpm --filter @kandev/web test components/task/task-assignee-control.test.tsx components/task/simple/task-properties.test.tsx components/task/simple/components/human-assignee-picker.test.tsx)
 (cd apps/web && pnpm run typecheck && pnpm run lint)
-(cd apps/web && pnpm e2e:run tests/auth/task-assignees.spec.ts tests/auth/mobile-task-assignees.spec.ts tests/task/human-assignee-auth-gate.spec.ts)
+(cd apps/web && pnpm e2e:run --project auth tests/auth/task-assignees.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/auth/mobile-task-assignees.spec.ts)
+(cd apps/web && pnpm e2e:run --project chromium tests/task/human-assignee-auth-gate.spec.ts)
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 git diff --check
@@ -254,8 +258,8 @@ A delayed shared-workspace response can populate a solo picker. Release it after
     "id": "solo",
     "attempt": 1,
     "revision": "a238eeaed126-dirty",
-    "digest": "5e5b943db05196b8fa268f96e41946f700d7eb115cd0949e743cd37213482cf2",
-    "observed": "Solo desktop topbar omitted the person-plus trigger and its cluster space after a successful roster response; desktop and phone Office omitted the Assigned to row and trigger while the agent Assignee control remained visible. Component tests passed 23/23 and auth tests passed 4 desktop + 4 phone; disabled-auth Chromium regression passed.",
+    "digest": "ef449ed0b57536b738a5203cd3fdcb5cf125b3575576cf387894dabf45b7f770",
+    "observed": "Solo desktop topbar omitted the person-plus trigger and its cluster space after a successful roster response; desktop and phone Office omitted the Assigned to row and trigger while the agent Assignee control remained visible. Focused component tests passed 26/26, adjacent combobox/card tests passed 9/9, desktop auth tests passed 6/6 and phone Office tests passed 5/5; disabled-auth Chromium regression passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt",
@@ -266,10 +270,10 @@ A delayed shared-workspace response can populate a solo picker. Release it after
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-solo-office.png"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "b13751001798f505f575b63f04cb88f85a4bd04798da4ed9c92b4e3589a7f02f",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "9dd795dc76cc1846e643a4bba5fc4d9616a48781608f049f8d8c4cc02c4e02d8",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-gate.txt": "ddef19eb2c6adf7bc20e582c6552d8cc5cc48b82b24b79f624c57932fd00b190",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "00d2808e7dbf55d2e22215dabe0c4a09257c4dfec16dd8e698b1800e6b08cc97",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "af642e43f9ba5bca162088fbc066cca0ce1b4eb08373fcc1f90be3ae29422fac",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "1d48627dcef662165d6db98ced82b5aa6f759a41a92fe39a05e08cc9c7d0850b",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-gate.txt": "8542066e2dc7ac42f3998e16908eb841257d53f3dc6a729d18bf0069472e18fd",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "a795d79341880cab5c1697925ff21b83a8c92afe2febb0343c564a23de169fc5",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-solo-topbar.png": "7a85ce62c33ea0c71dbab4ddafbf049e8e7f4738a0b28ff64bd2b7612b381f4c",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-office-solo.png": "eead84a7af00dd572008045cbc2917b9fb9df5b0d9453d7816adcf01faf779b4",
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-solo-office.png": "1d18f82d9495ad4ffd9961bef353795b8b000737b5bb317c161ccd47b70cf89a"
@@ -303,8 +307,8 @@ A delayed shared-workspace response can populate a solo picker. Release it after
     "id": "team",
     "attempt": 1,
     "revision": "a238eeaed126-dirty",
-    "digest": "5e5b943db05196b8fa268f96e41946f700d7eb115cd0949e743cd37213482cf2",
-    "observed": "With a peer granted access, the roster returned owner and peer only; desktop showed a person-plus icon and tooltip for unassigned, a searchable menu with Unassigned, one Assign to me, and Bruno Costa once, assigned self and then selected Bruno by keyboard, and reload persisted owner BC avatar. Office desktop and phone text triggers matched the persisted owner; phone touch targets measured at least 44px and reload persisted Bruno.",
+    "digest": "ef449ed0b57536b738a5203cd3fdcb5cf125b3575576cf387894dabf45b7f770",
+    "observed": "With a peer granted access, the roster returned owner and peer only; desktop showed a person-plus icon and tooltip for unassigned, a searchable menu with Unassigned, one Assign to me, and Bruno Costa once, assigned self and then selected Bruno by keyboard, and reload persisted owner BC avatar. Successful assignment saves were confirmed with task.updated WebSocket events. Office desktop and phone text triggers matched the persisted owner; phone touch targets measured at least 44px and reload persisted Bruno. A 1024px coarse-pointer desktop topbar target measured 44px square, and self-search used the unique surname so unrelated UUIDs cannot satisfy the filter.",
     "evidence": [
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt",
@@ -319,11 +323,11 @@ A delayed shared-workspace response can populate a solo picker. Release it after
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-team-assigned.png"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "b13751001798f505f575b63f04cb88f85a4bd04798da4ed9c92b4e3589a7f02f",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "9dd795dc76cc1846e643a4bba5fc4d9616a48781608f049f8d8c4cc02c4e02d8",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "00d2808e7dbf55d2e22215dabe0c4a09257c4dfec16dd8e698b1800e6b08cc97",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "af642e43f9ba5bca162088fbc066cca0ce1b4eb08373fcc1f90be3ae29422fac",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "1d48627dcef662165d6db98ced82b5aa6f759a41a92fe39a05e08cc9c7d0850b",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "a795d79341880cab5c1697925ff21b83a8c92afe2febb0343c564a23de169fc5",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-team-unassigned.png": "f3fbfed3b970150cf6972b283f29085552ab1d76d313e003e153f3d8809d8537",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-team-menu.png": "dac50249e1a5f6cc6e9e24b7b130ebeb14267c36e2f45cfb368e44ee71a3680c",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-team-menu.png": "830c9de2074a12255624d45db6435e14ff0076dbf13689335421ebccd95a28cc",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-team-self.png": "31e8dc4eb3c42837b5f7b07ef8d65d63df4075c2040197d4bd62485a3e79af29",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-team-assigned.png": "c09d49cd338bc2b1ca3d744156f44228a243e2467b7d107e2efa764742630ba2",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-office-team.png": "b7277c754ced0379742d7491051bcca1f6a3f5e555158a8dddd8145bb5d0d5eb",
@@ -381,7 +385,7 @@ A delayed shared-workspace response can populate a solo picker. Release it after
     "id": "clear",
     "attempt": 1,
     "revision": "a238eeaed126-dirty",
-    "digest": "5e5b943db05196b8fa268f96e41946f700d7eb115cd0949e743cd37213482cf2",
+    "digest": "ef449ed0b57536b738a5203cd3fdcb5cf125b3575576cf387894dabf45b7f770",
     "observed": "After removing the assigned peer from the workspace, desktop and phone Office kept the former owner readable by saved ID, truncated cleanly on phone, with Unassigned available. Clearing sent an empty assignee, removed the control and row, restored focus to an adjacent usable control, persisted an empty assignee, and reload kept the solo layout.",
     "evidence": [
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt",
@@ -393,11 +397,11 @@ A delayed shared-workspace response can populate a solo picker. Release it after
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-cleared.png"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "b13751001798f505f575b63f04cb88f85a4bd04798da4ed9c92b4e3589a7f02f",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "9dd795dc76cc1846e643a4bba5fc4d9616a48781608f049f8d8c4cc02c4e02d8",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "00d2808e7dbf55d2e22215dabe0c4a09257c4dfec16dd8e698b1800e6b08cc97",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-former-owner.png": "f48e54428efe57668c0d200ffdfce0a1b7706eda76510b280a7e6c8fc0bc6edc",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-former-owner.png": "c6c98d70d622770e58996e72acca6593e44242d9b797c8f9a18e572ebb93e964",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "af642e43f9ba5bca162088fbc066cca0ce1b4eb08373fcc1f90be3ae29422fac",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "1d48627dcef662165d6db98ced82b5aa6f759a41a92fe39a05e08cc9c7d0850b",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "a795d79341880cab5c1697925ff21b83a8c92afe2febb0343c564a23de169fc5",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-former-owner.png": "823b117999dccb7a6335cec9ce8eb421f8d0079026cfe452ef99f993452a1aa5",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-former-owner.png": "c6c2d9f26c8c7627eb746c2dbec947b8052dd77536f19c5dca018b626ad05864",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-cleared.png": "21b9f1b6e517edd0812e382538a1166ac2afed9a6fc4e23f66587c50b4a50334",
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-cleared.png": "1d18f82d9495ad4ffd9961bef353795b8b000737b5bb317c161ccd47b70cf89a"
     },
@@ -437,8 +441,8 @@ A delayed shared-workspace response can populate a solo picker. Release it after
     "id": "recovery",
     "attempt": 1,
     "revision": "a238eeaed126-dirty",
-    "digest": "5e5b943db05196b8fa268f96e41946f700d7eb115cd0949e743cd37213482cf2",
-    "observed": "Held and failed roster reads kept saved owners readable and clearable with no stale choices, including viewer-owned tasks: desktop kept the AF avatar and Ana Ferreira accessible name instead of showing Unassigned, and Office kept the Ana Ferreira text trigger on desktop and phone. Reopening refetched successfully, rejected saves showed the server error toast and restored the saved owner while refreshing candidates, and retry after removing the failure assigned Ana with reload persistence on desktop and phone.",
+    "digest": "ef449ed0b57536b738a5203cd3fdcb5cf125b3575576cf387894dabf45b7f770",
+    "observed": "Held and failed roster reads kept saved owners readable and clearable with no stale choices, including viewer-owned tasks: desktop kept the AF avatar and Ana Ferreira accessible name instead of showing Unassigned, and Office kept the Ana Ferreira text trigger on desktop and phone. After a failed read, client-side navigation to another task and back in the same workspace refetched the roster without reloading. Rejected saves showed the server error toast and restored the saved owner while refreshing candidates, and retry after removing the failure assigned Ana with reload persistence on desktop and phone.",
     "evidence": [
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt",
       "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt",
@@ -460,24 +464,24 @@ A delayed shared-workspace response can populate a solo picker. Release it after
       "/root/.cache/kdev-control/runs/solo-task-assignment/web-adjacent-tests.txt"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "b13751001798f505f575b63f04cb88f85a4bd04798da4ed9c92b4e3589a7f02f",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "9dd795dc76cc1846e643a4bba5fc4d9616a48781608f049f8d8c4cc02c4e02d8",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "00d2808e7dbf55d2e22215dabe0c4a09257c4dfec16dd8e698b1800e6b08cc97",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-desktop.txt": "af642e43f9ba5bca162088fbc066cca0ce1b4eb08373fcc1f90be3ae29422fac",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/e2e-auth-mobile.txt": "1d48627dcef662165d6db98ced82b5aa6f759a41a92fe39a05e08cc9c7d0850b",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/web-component-tests.txt": "a795d79341880cab5c1697925ff21b83a8c92afe2febb0343c564a23de169fc5",
       "/root/.cache/kdev-control/runs/solo-task-assignment/web-typecheck-lint.txt": "b8750bae747cd77305de5576e6745a0560fcb1a547f49c9ac38e7545baf18663",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/docs-and-diff-checks.txt": "4d262146eb43aa5ef9a93bc17fbab966aec50228d4f2b98b184f9390d5b71c5b",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-loading.png": "f48e54428efe57668c0d200ffdfce0a1b7706eda76510b280a7e6c8fc0bc6edc",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-error.png": "bb28a83a85ff2919e8fd03c73eda13e9774c9d66834327be613a9ff62b881267",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-rejected.png": "4fc45a6d6d9a2c739d8a4157478342d8b291bba908395720bc2b6a96fa1910dd",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-retry.png": "31e8dc4eb3c42837b5f7b07ef8d65d63df4075c2040197d4bd62485a3e79af29",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-recovery-loading.png": "c6c98d70d622770e58996e72acca6593e44242d9b797c8f9a18e572ebb93e964",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-recovery-error.png": "85bb6223708ac75bbf269082cc0a65c04b5bc517a6ffea988ef5ba3f1f1a4d5e",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/docs-and-diff-checks.txt": "21847f76aaaec7d9f9f55ee5a63aa9991e6402f596f2bbd3a5af46b7d776f56e",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-loading.png": "823b117999dccb7a6335cec9ce8eb421f8d0079026cfe452ef99f993452a1aa5",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-error.png": "9765eae45c89739d423887128e20ee93d94efacf230cf89f44fea6d3b643976a",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-rejected.png": "8000451bf7b927868c401f362a6976f8f7fd862d884f06126ca9ca12c51bef83",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-recovery-retry.png": "58c79dab802a258cb154fa6f0595441bdbc12552d5b37b94184da3e89550ca6e",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-recovery-loading.png": "c6c2d9f26c8c7627eb746c2dbec947b8052dd77536f19c5dca018b626ad05864",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-recovery-error.png": "6cdf4aab0998086bd526d270527226d147022e9bd02f4ab067b972ae1c8311a3",
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-recovery-rejected.png": "12ab2f52577615f5b5e028a9972529fbbbfae331c24dc4693b86e71c3f9cd9a7",
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-recovery-retry.png": "11c7a8ccb2eb1f15c3644de9fce4c37564d05e716ddc3b8f34e25cd5d1144450",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-self-loading.png": "bd2d855af5f801f6921611e253fdd32c8d7a61de152c2f7f37b9bd045aec02f3",
       "/root/.cache/kdev-control/runs/solo-task-assignment/desktop-self-error.png": "bd2d855af5f801f6921611e253fdd32c8d7a61de152c2f7f37b9bd045aec02f3",
       "/root/.cache/kdev-control/runs/solo-task-assignment/phone-self-loading.png": "11c7a8ccb2eb1f15c3644de9fce4c37564d05e716ddc3b8f34e25cd5d1144450",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-self-error.png": "27235c844b2e9a355b490a0187e207bbba9e624ba5d755d1ac98b1b078faacfc",
-      "/root/.cache/kdev-control/runs/solo-task-assignment/web-adjacent-tests.txt": "ed50b4de8cc32b1e316a6fa35be5906849bf68247f6709501eaedd58e6bd3ced"
+      "/root/.cache/kdev-control/runs/solo-task-assignment/phone-self-error.png": "283870cc0d385889eef6a02ae4248db848de6e47e175fa8db6ed5241c1956582",
+      "/root/.cache/kdev-control/runs/solo-task-assignment/web-adjacent-tests.txt": "d8dfadfa4db71f86261f24f12a591fecffe8a814b0481c18d8421c0369ee512b"
     },
     "verdict": "pass",
     "review": {
