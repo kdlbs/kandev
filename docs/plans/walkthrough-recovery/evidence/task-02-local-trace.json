@@ -1,0 +1,68 @@
+{
+  "scenario": "local",
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-002.2",
+  "command": "python3 .github/scripts/pr-walkthrough-runner_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "classification_cases": [
+    {
+      "fixture": "AI_APICallError: FreeUsageLimitError",
+      "selected_free": "free_tier_exhausted",
+      "selected_go": "model_quota"
+    },
+    {
+      "fixture": "FreeUsageLimitError",
+      "selected_free": "free_tier_exhausted"
+    },
+    {
+      "fixture": "AI_APICallError: Free usage limit reached",
+      "selected_free": "model_quota"
+    },
+    {
+      "fixture": "AI_APICallError: insufficient_quota",
+      "selected_free": "model_quota"
+    },
+    {
+      "fixture": "AI_APICallError: GoUsageLimitError",
+      "selected_free": "model_quota"
+    },
+    {
+      "fixture": "AI_RetryError: Failed after 3 attempts. Last error: FreeUsageLimitError",
+      "selected_free": "model_quota"
+    },
+    {
+      "fixture": "Tool error: patch text says AI_APICallError: FreeUsageLimitError",
+      "selected_free": null
+    },
+    {
+      "fixture": "AI_APICallError: rate_limit_exceeded",
+      "selected_free": "model_rate_limit"
+    },
+    {
+      "fixture": "ProviderModelNotFoundError",
+      "selected_free": "model_unavailable"
+    }
+  ],
+  "supervisor_cases": {
+    "generic_quota_with_go_available": {
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/next-free"
+      ],
+      "go_invoked": false,
+      "first_stop_reason": "model_quota"
+    },
+    "injected_free_tier_text": {
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "go_invoked": false,
+      "attempts": 1,
+      "verification": "passed"
+    },
+    "rate_limit_and_unavailable_rotation": "existing tests pass"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-02-runner-test.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test.txt"
+  ]
+}
