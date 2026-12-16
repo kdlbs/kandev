@@ -1,4 +1,4 @@
-import type { Virtualizer } from "@tanstack/react-virtual";
+import { observeElementOffset, type Virtualizer } from "@tanstack/react-virtual";
 
 export type ChangesTimelineAnchor = {
   key: string;
@@ -8,6 +8,8 @@ export type ChangesTimelineAnchor = {
 
 type TimelineRow = { key: string };
 type MeasuredItem = { index: number; start: number; end: number };
+type TimelineVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
+type RestoredOffsetRef = { current: number | null };
 
 export function refreshChangesTimelineMeasurements(
   viewport: HTMLDivElement | null,
@@ -107,28 +109,53 @@ export function captureChangesTimelineAnchor<Row extends TimelineRow>(
 
 export function recordChangesTimelineAnchor<Row extends TimelineRow>(
   rows: Row[],
-  visibleItems: MeasuredItem[],
-  scrollElement: HTMLDivElement | null,
-  scrollOffsetRef: { current: number | null },
-  virtualizerScrollOffset: number | null,
+  virtualizer: TimelineVirtualizer,
+  restoredOffset: number | null,
 ): ChangesTimelineAnchor | null {
+  const { scrollElement, scrollOffset } = virtualizer;
   if (!scrollElement) return null;
-  const scrollOffset =
-    scrollOffsetRef.current ?? virtualizerScrollOffset ?? scrollElement.scrollTop;
-  scrollOffsetRef.current ??= scrollOffset;
-  return captureChangesTimelineAnchor(rows, visibleItems, scrollOffset);
+  return captureChangesTimelineAnchor(
+    rows,
+    virtualizer.getVirtualItems(),
+    restoredOffset ?? scrollOffset ?? scrollElement.scrollTop,
+  );
 }
 
 export function observeChangesTimelineScrollOffset(
-  element: HTMLDivElement | null,
-  scrollOffsetRef: { current: number | null },
-): (() => void) | undefined {
-  if (!element) return;
-  const recordScrollOffset = () => {
-    scrollOffsetRef.current = element.scrollTop;
-  };
-  element.addEventListener("scroll", recordScrollOffset, { passive: true });
-  return () => element.removeEventListener("scroll", recordScrollOffset);
+  virtualizer: TimelineVirtualizer,
+  onOffset: Parameters<TimelineVirtualizer["options"]["observeElementOffset"]>[1],
+  restoredOffsetRef: RestoredOffsetRef,
+) {
+  restoredOffsetRef.current = null;
+  return observeElementOffset(virtualizer, (offset, isScrolling) => {
+    // The virtualizer can synchronously render as it reports a scroll event.
+    if (isScrolling) restoredOffsetRef.current = null;
+    onOffset(offset, isScrolling);
+  });
+}
+
+export function restoreChangesTimelineAnchor<Row extends TimelineRow>(
+  rows: Row[],
+  anchor: ChangesTimelineAnchor,
+  indexByKey: ReadonlyMap<string, number>,
+  virtualizer: TimelineVirtualizer,
+  restoredOffsetRef: RestoredOffsetRef,
+) {
+  const { scrollElement, scrollOffset } = virtualizer;
+  if (!scrollElement) return;
+  const target = resolveChangesTimelineAnchor(rows, anchor, indexByKey);
+  const item = target ? virtualizer.measurementsCache[target.index] : undefined;
+  if (!target || !item) return;
+  // The measured start is enough to skip the layout reads for unchanged rows.
+  const current = restoredOffsetRef.current ?? scrollOffset ?? scrollElement.scrollTop;
+  const wanted = item.start - virtualizer.options.scrollPaddingStart - anchor.viewportOffset;
+  if (Math.abs(wanted - current) < 0.5) return;
+
+  const offset = virtualizer.getOffsetForIndex(target.index, "start")?.[0];
+  if (offset === undefined) return;
+  virtualizer.scrollToOffset(scrollTopForChangesTimelineAnchor(offset, anchor.viewportOffset));
+  // The DOM offset already reflects browser clamping before the scroll event arrives.
+  restoredOffsetRef.current = scrollElement.scrollTop;
 }
 
 export function resolveChangesTimelineAnchor<Row extends TimelineRow>(

@@ -31,6 +31,8 @@ layout for the whole page:
 - After a corrective scroll write, the virtualizer's cached offset can remain
   stale until the next scroll event. A second row update in that interval could
   record a different anchor row and shift the viewport.
+- A separate scroll listener could run after the virtualizer rendered. That
+  render used the previous offset to record the anchor.
 - `beforeLayoutKey` in `apps/web/components/task/changes-panel-body.tsx`
   included `gitStatus.membershipReady`, so every refresh re-ran the working
   tree's scroll-margin effect, which reads `getBoundingClientRect`.
@@ -38,10 +40,11 @@ layout for the whole page:
 ## Technical approach
 
 - Restore the anchor only when the anchor row's measured start differs from
-  the current scroll offset. Track the element's actual offset during scroll
-  events and after restoration writes, including browser clamping.
-- Record the anchor using that tracked offset so a second update before the
-  scroll event keeps the same visible row.
+  the current scroll offset. Read the actual offset after a restoration write
+  so the next update can use the position the browser reached.
+- Clear the restoration offset in the virtualizer's scroll observer before it
+  can render. Anchor recording and restoration then use the current observed
+  position for both desktop and phone.
 - Keep membership in the layout key only when nothing is listed, the only
   case where it changes what renders above the working tree.
 
