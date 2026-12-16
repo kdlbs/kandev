@@ -28,8 +28,21 @@ the token stays active.
 ## Create and rotate a token
 
 Open **Settings > Account > API Tokens**, choose **External agent**, and set a
-name, workspace reach, access level, and, for Manage Kandev, the required
-actions.
+name, expiration, workspace reach, access level, and, for Manage Kandev, the
+required actions.
+
+### Expiration
+
+External agent tokens default to 30 days. Choose 7, 30, or 90 days, enter 1 to
+365 whole days, or explicitly choose **No expiration** for persistent
+automation. The form shows an estimated local expiry or **Valid until revoked**
+for unlimited access. The one-time result and the token list show the saved
+expiry or **No expiration**.
+
+No-expiration tokens remain revocable, and Kandev still checks the owner's
+current account and workspace permissions on every request. Existing tokens
+keep the lifetime they were issued with. Rotate or revoke a token immediately
+if it may have leaked.
 
 ### Workspace reach
 
@@ -73,10 +86,12 @@ API exposes no terminal or file operations. Deletion can remove the
 resources listed above, so review native confirmation and cleanup responses
 before continuing.
 
-The token is shown once and expires 30 days after issuance. Copy it to the
-client's secret store. To rotate it, issue a replacement, verify discovery
-with the replacement, then revoke the old token. Revoke a token immediately if
-it may have leaked. If revocation fails, retry from the token's row.
+The token is shown once. Copy it to the client's secret store. To rotate it,
+issue a replacement, verify discovery with the replacement, then revoke the old
+token. Revoke a token immediately if it may have leaked. If revocation fails,
+retry from the token's row. A finite token stops authenticating after its
+saved expiry; a token without expiration stops authenticating after revocation
+or when the owner loses access.
 
 ## Connect a client
 
