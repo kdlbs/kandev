@@ -50,10 +50,13 @@ Implemented both work orders against `ae3dde58af96` with uncommitted
 working-tree changes. Sanitized request and attempt traces are retained under
 `docs/plans/walkthrough-recovery/evidence/`.
 
-- `python3 .github/scripts/pr-walkthrough-recovery_test.py`: 18 tests pass.
+- `python3 .github/scripts/pr-walkthrough-recovery_test.py`: 27 tests pass.
   Fake GitHub API traces cover one dispatched job rerun, zero dispatch skip
   cases, live authorization refresh and revocation, duplicate delivery,
-  attempt bounds, lost responses, API failures, live eligibility, and bounded
+  attempt bounds, lost responses, API failures, live eligibility, exact-commit
+  PR association fallback, empty newer-run association resolution, skipped
+  newer label runs, refreshed ambiguous or changed source identity, refreshed
+  head and repository checks, case-insensitive approval, and bounded
   superseded-run checks across large histories including newer eligible runs.
 - `python3 .github/scripts/pr-walkthrough-runner_test.py`: 61 tests pass.
   Cases cover explicit free-tier scope requiring matching provider and model
@@ -77,14 +80,27 @@ working-tree changes. Sanitized request and attempt traces are retained under
   `review-probe-attempt2.txt`: large history dispatches once, contradictory
   attribution returns `None`, and absent-provider identity keeps ordinary
   model quota rotation.
+- Automated PR review follow-up resolved missing run PR associations via the
+  exact-head commit pull-request endpoint, required newer runs to have an
+  eligible non-skipped generation job, and matched labels and allowlist logins
+  case-insensitively. The real incident run API response exposed the empty
+  `pull_requests` association shape; fallback resolution requires one matching
+  PR and rejects missing, ambiguous, malformed, or mismatched results.
+- Renewed review follow-up resolved omitted newer-run associations with the
+  same exact-head commit lookup before inspecting generation jobs, and refreshed
+  source identity re-resolution now rejects ambiguous, changed, or mismatched
+  PR/head/repository state before dispatch. The renewed reviewer cross-check
+  retained under evidence confirms active newer generation suppresses recovery,
+  skipped newer jobs still dispatch, and refreshed ambiguity makes zero POSTs.
 - Live deployment verification remains after merge: observe the next qualifying
   interrupted run for one second generation attempt and a current-head link.
   Local fake processes cannot prove GitHub's live rerun behavior.
 
 ## Risks
 
-Run metadata may omit fork associations. Skip uncertain recovery. A free-tier
-signal must establish scope or ordinary rotation remains in effect.
+Run metadata may omit PR associations. Resolve the exact head commit's pull
+request association once and skip missing, ambiguous, or mismatched results.
+A free-tier signal must establish scope or ordinary rotation remains in effect.
 
 ## Open questions
 

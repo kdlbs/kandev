@@ -238,6 +238,124 @@ Sequential delivery avoids overlapping workflow contract test edits.
       "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt2.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "shared",
+    "attempt": 3,
+    "revision": "559249fec07f+working-tree-review3",
+    "digest": "a9ead369e1f8c2747ba97074ca66fb9d2f1d68ed26ecfa3b385b2c08e48e3f28",
+    "resolution": "Refreshed results after recovery-workflow review fixes; supervisor behavior unchanged.",
+    "observed": "61 runner tests and 35 workflow contract tests passed. Shared free-tier exhaustion still reaps the hanging first process, skips remaining free models, invokes only Go next, records scope/skipped count, and verifies Go output without credentials in diagnostics.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-shared-trace-attempt3.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt": "084f8977583363ba2ee4e93839b7c790715f445efd67a478e69d562701ac738e",
+      "docs/plans/walkthrough-recovery/evidence/task-02-shared-trace-attempt3.json": "48fbdd613330a6526e190540dec6b555243b21b54b0eefc73192f6335ec5ec7c",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "local",
+    "attempt": 3,
+    "revision": "559249fec07f+working-tree-review3",
+    "digest": "a9ead369e1f8c2747ba97074ca66fb9d2f1d68ed26ecfa3b385b2c08e48e3f28",
+    "resolution": "Refreshed local classification and rotation evidence after recovery-workflow review fixes.",
+    "observed": "61 runner tests and 35 workflow contract tests passed. Explicit matching free provider/model tier signal, contradictory and absent identity cases, injected text controls, generic rotation, rate limits, and unavailable handling remained green.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-local-trace-attempt3.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt": "084f8977583363ba2ee4e93839b7c790715f445efd67a478e69d562701ac738e",
+      "docs/plans/walkthrough-recovery/evidence/task-02-local-trace-attempt3.json": "1bb5ab341464037cd45b8965861b34a6a7ad8713aee2763a8052f1d79d9f0bcc",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt": "048414502572d2a3420667d63157b882b4bace74b799670a928eb35c968fc90c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "guards",
+    "attempt": 3,
+    "revision": "559249fec07f+working-tree-review3",
+    "digest": "a9ead369e1f8c2747ba97074ca66fb9d2f1d68ed26ecfa3b385b2c08e48e3f28",
+    "resolution": "Refreshed guard evidence after recovery-workflow review fixes.",
+    "observed": "61 runner tests and 35 workflow contract tests passed. Cancellation, cleanup failure, missing credentials, and expired deadline continued to prevent a new paid attempt after tier exhaustion.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt3.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt": "084f8977583363ba2ee4e93839b7c790715f445efd67a478e69d562701ac738e",
+      "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt3.json": "bfee2ed52cf61fb1e5225393c699712e7e2f0087bc2dd65ae8767b7303a80d24",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "shared",
+    "attempt": 4,
+    "revision": "559249fec07f+working-tree-renew4",
+    "digest": "cee16fd9ad4c1129dbe8ce0957c1e63c4e3890bfbdd470a822dca521a48ab9d0",
+    "resolution": "Refreshed results after renewed review fixes; supervisor behavior unchanged.",
+    "observed": "61 runner tests and 35 workflow contract tests passed after renewed recovery-workflow review fixes; shared free-tier exhaustion and Go fallback diagnostics remained green.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-shared-trace-attempt4.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt": "f4df57af3e9a3a879fd92eb4a3788b1a5ceb8772529f30080d9cdd1a86efd373",
+      "docs/plans/walkthrough-recovery/evidence/task-02-shared-trace-attempt4.json": "0efb7484b4f80da1631eff677a35a8af72a750a6588bddafda43431a47df05e1",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt": "1ec46e57d8e38bd3b1de157e6f718787d4a302f06f6267d8d29f390e39e16a35"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "local",
+    "attempt": 4,
+    "revision": "559249fec07f+working-tree-renew4",
+    "digest": "cee16fd9ad4c1129dbe8ce0957c1e63c4e3890bfbdd470a822dca521a48ab9d0",
+    "resolution": "Refreshed local classification evidence after renewed review fixes.",
+    "observed": "61 runner tests and 35 workflow contract tests passed; classification, rotation, and injected-text controls remained green.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-local-trace-attempt4.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt": "f4df57af3e9a3a879fd92eb4a3788b1a5ceb8772529f30080d9cdd1a86efd373",
+      "docs/plans/walkthrough-recovery/evidence/task-02-local-trace-attempt4.json": "11b145b01543a41a8d793eea9f0f4276bb68cb1f8a82fc0e188724d52107cdfa",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt": "1ec46e57d8e38bd3b1de157e6f718787d4a302f06f6267d8d29f390e39e16a35",
+      "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt": "048414502572d2a3420667d63157b882b4bace74b799670a928eb35c968fc90c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "guards",
+    "attempt": 4,
+    "revision": "559249fec07f+working-tree-renew4",
+    "digest": "cee16fd9ad4c1129dbe8ce0957c1e63c4e3890bfbdd470a822dca521a48ab9d0",
+    "resolution": "Refreshed guard evidence after renewed review fixes.",
+    "observed": "61 runner tests and 35 workflow contract tests passed; cancellation, cleanup failure, missing credentials, and expired deadline guards remained green.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt4.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt": "f4df57af3e9a3a879fd92eb4a3788b1a5ceb8772529f30080d9cdd1a86efd373",
+      "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt4.json": "bf84c21be84e3667eed5bafe22100006094b6b82113f471bb09b226b51f8f566",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt": "1ec46e57d8e38bd3b1de157e6f718787d4a302f06f6267d8d29f390e39e16a35"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -205,6 +205,34 @@ def live_pr(
     }
 
 
+def commit_linked_pr(
+    *,
+    number: int = PR_NUMBER,
+    state: str = "open",
+    head_sha: str = HEAD_SHA,
+    head_repository: str = HEAD_REPOSITORY,
+    head_repository_id: int = HEAD_REPOSITORY_ID,
+    base_repository: str = REPOSITORY,
+) -> dict[str, object]:
+    return {
+        "number": number,
+        "state": state,
+        "head": {
+            "sha": head_sha,
+            "repo": {
+                "id": head_repository_id,
+                "full_name": head_repository,
+            },
+        },
+        "base": {
+            "repo": {
+                "id": HEAD_REPOSITORY_ID,
+                "full_name": base_repository,
+            }
+        },
+    }
+
+
 def generation_job(
     *,
     job_id: int = SOURCE_JOB_ID,
@@ -256,6 +284,8 @@ def newer_run(
     *,
     run_id: int,
     head_sha: str = HEAD_SHA,
+    head_repository: str = HEAD_REPOSITORY,
+    head_repository_id: int = HEAD_REPOSITORY_ID,
     pull_requests: list[dict[str, object]] | None = None,
     status: str = "in_progress",
     conclusion: object = None,
@@ -271,6 +301,10 @@ def newer_run(
         "run_attempt": run_attempt,
         "head_sha": head_sha,
         "head_branch": "feature/walkthrough",
+        "head_repository": {
+            "id": head_repository_id,
+            "full_name": head_repository,
+        },
         "repository": {"id": HEAD_REPOSITORY_ID, "full_name": REPOSITORY},
         "pull_requests": (
             pull_requests
@@ -331,6 +365,11 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
                 self.fake.route(method, path, *value)
             else:
                 self.fake.route(method, path, value)
+        self.fake.route(
+            "GET",
+            f"/repos/{REPOSITORY}/commits/{HEAD_SHA}/pulls",
+            [],
+        )
 
     def invoke_recover(
         self,
@@ -574,6 +613,154 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
                 self.assertIn("reason:", summary.lower())
                 self.assertEqual(self.fake.post_count(), 0)
 
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.1
+    def test_resolves_missing_run_association_from_exact_head_commit(self) -> None:
+        self.register(run=source_run(pull_requests=[]))
+        commits_path = f"/repos/{REPOSITORY}/commits/{HEAD_SHA}/pulls"
+        self.fake.route(
+            "GET",
+            commits_path,
+            [commit_linked_pr(state="open")],
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: dispatched", summary)
+        self.assertEqual(self.fake.post_count(), 1)
+        commit_requests = [
+            path
+            for method, path, _ in self.fake.requests
+            if method == "GET" and path == commits_path
+        ]
+        self.assertEqual(len(commit_requests), 2)
+        requests = [(method, path) for method, path, _ in self.fake.requests]
+        pull_request_path = f"/repos/{REPOSITORY}/pulls/{PR_NUMBER}"
+        first_commit = requests.index(("GET", commits_path))
+        first_pull_request = requests.index(("GET", pull_request_path))
+        self.assertLess(first_commit, first_pull_request)
+        self.assertLess(
+            first_pull_request,
+            len(requests) - 1 - requests[::-1].index(("GET", commits_path)),
+        )
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_skips_ambiguous_or_mismatched_commit_associations(self) -> None:
+        commits_path = f"/repos/{REPOSITORY}/commits/{HEAD_SHA}/pulls"
+        cases = (
+            (
+                "ambiguous",
+                [commit_linked_pr(), commit_linked_pr(number=43)],
+                "ambiguous linked pull request",
+            ),
+            (
+                "head mismatch",
+                [commit_linked_pr(head_sha="b" * 40)],
+                "linked pull request head mismatch",
+            ),
+            (
+                "repository mismatch",
+                [commit_linked_pr(head_repository_id=FORK_REPOSITORY_ID)],
+                "linked pull request head repository mismatch",
+            ),
+            (
+                "base repository mismatch",
+                [commit_linked_pr(base_repository="other/kandev")],
+                "linked pull request base repository mismatch",
+            ),
+            (
+                "malformed response",
+                {"message": "not a list"},
+                "malformed commit pull request association",
+            ),
+            (
+                "malformed entry",
+                [{"number": PR_NUMBER}],
+                "malformed linked pull request",
+            ),
+        )
+        for name, response, expected_reason in cases:
+            with self.subTest(name=name):
+                self.fake.routes.clear()
+                self.fake.requests.clear()
+                self.register(run=source_run(pull_requests=[]))
+                self.fake.route("GET", commits_path, response)
+                self.fake.route(
+                    "POST",
+                    f"/repos/{REPOSITORY}/actions/jobs/{SOURCE_JOB_ID}/rerun",
+                    {"status": 201, "json": None},
+                )
+
+                code, summary = self.invoke_recover()
+
+                self.assertEqual(code, 0)
+                self.assertIn("Result: skipped", summary)
+                self.assertIn(expected_reason, summary)
+                self.assertEqual(self.fake.post_count(), 0)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_live_approval_matches_labels_and_allowlist_case_insensitively(self) -> None:
+        fork_run = source_run(
+            head_repository=FORK_REPOSITORY,
+            head_repository_id=FORK_REPOSITORY_ID,
+        )
+        fork_pr = live_pr(
+            head_repository=FORK_REPOSITORY,
+            head_repository_id=FORK_REPOSITORY_ID,
+            labels=["Safe-To-Review"],
+        )
+        self.register(run=fork_run, pr=fork_pr)
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: dispatched", summary)
+        self.assertEqual(self.fake.post_count(), 1)
+
+        self.fake.routes.clear()
+        self.fake.requests.clear()
+        self.register(
+            run=fork_run,
+            pr=live_pr(
+                head_repository=FORK_REPOSITORY,
+                head_repository_id=FORK_REPOSITORY_ID,
+                labels=[],
+            ),
+        )
+        self.fake.route(
+            "POST",
+            f"/repos/{REPOSITORY}/actions/jobs/{SOURCE_JOB_ID}/rerun",
+            {"status": 201, "json": None},
+        )
+
+        code, summary = self.invoke_recover(allowlist=json.dumps(["ALICE"]))
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: dispatched", summary)
+        self.assertEqual(self.fake.post_count(), 1)
+
+        self.fake.route("GET", f"/repos/{REPOSITORY}/pulls/{PR_NUMBER}", fork_pr)
+        code, summary = self.invoke_verify(head_repository=FORK_REPOSITORY)
+        self.assertEqual(code, 0)
+        self.assertIn("Result: eligible", summary)
+
+        self.fake.route(
+            "GET",
+            f"/repos/{REPOSITORY}/pulls/{PR_NUMBER}",
+            live_pr(
+                head_repository=FORK_REPOSITORY,
+                head_repository_id=FORK_REPOSITORY_ID,
+                author="alice",
+                labels=[],
+            ),
+        )
+        code, summary = self.invoke_verify(
+            head_repository=FORK_REPOSITORY,
+            allowlist=json.dumps(["Alice"]),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Result: eligible", summary)
+
     # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
     def test_skips_unauthorized_fork_and_accepts_label_or_allowlist(self) -> None:
         run = source_run(
@@ -668,6 +855,23 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
         self.register(
             runs=workflow_runs([newer_run(run_id=SOURCE_RUN_ID + 10)])
         )
+        self.fake.route(
+            "GET",
+            f"/repos/{REPOSITORY}/actions/runs/{SOURCE_RUN_ID + 10}/attempts/1/jobs",
+            jobs_response(
+                run_id=SOURCE_RUN_ID + 10,
+                jobs=[
+                    {
+                        "id": 9001,
+                        "run_id": SOURCE_RUN_ID + 10,
+                        "run_attempt": 1,
+                        "name": "pr-walkthrough-generate",
+                        "status": "in_progress",
+                        "conclusion": None,
+                    }
+                ],
+            ),
+        )
 
         code, summary = self.invoke_recover()
 
@@ -675,6 +879,164 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
         self.assertIn("Result: skipped", summary)
         self.assertIn("newer", summary.lower())
         self.assertEqual(self.fake.post_count(), 0)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_resolves_empty_newer_association_and_checks_generation_job(self) -> None:
+        self.register(
+            run=source_run(pull_requests=[]),
+            runs=workflow_runs(
+                [newer_run(run_id=SOURCE_RUN_ID + 10, pull_requests=[])]
+            ),
+        )
+        commits_path = f"/repos/{REPOSITORY}/commits/{HEAD_SHA}/pulls"
+        self.fake.route("GET", commits_path, [commit_linked_pr()])
+        newer_jobs_path = (
+            f"/repos/{REPOSITORY}/actions/runs/{SOURCE_RUN_ID + 10}/attempts/1/jobs"
+        )
+        self.fake.route(
+            "GET",
+            newer_jobs_path,
+            jobs_response(
+                run_id=SOURCE_RUN_ID + 10,
+                jobs=[
+                    {
+                        "id": 9001,
+                        "run_id": SOURCE_RUN_ID + 10,
+                        "run_attempt": 1,
+                        "name": "pr-walkthrough-generate",
+                        "status": "in_progress",
+                        "conclusion": None,
+                    }
+                ],
+            ),
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: skipped", summary)
+        self.assertIn("superseded by newer run", summary)
+        self.assertEqual(self.fake.post_count(), 0)
+        requests = [
+            path for method, path, _ in self.fake.requests if method == "GET"
+        ]
+        self.assertIn(newer_jobs_path, requests)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_empty_newer_association_with_skipped_job_still_dispatches(self) -> None:
+        self.register(
+            run=source_run(pull_requests=[]),
+            runs=workflow_runs(
+                [newer_run(run_id=SOURCE_RUN_ID + 10, pull_requests=[])]
+            ),
+        )
+        commits_path = f"/repos/{REPOSITORY}/commits/{HEAD_SHA}/pulls"
+        self.fake.route("GET", commits_path, [commit_linked_pr()])
+        newer_jobs_path = (
+            f"/repos/{REPOSITORY}/actions/runs/{SOURCE_RUN_ID + 10}/attempts/1/jobs"
+        )
+        self.fake.route(
+            "GET",
+            newer_jobs_path,
+            jobs_response(
+                run_id=SOURCE_RUN_ID + 10,
+                jobs=[
+                    generation_job(
+                        job_id=9001,
+                        run_id=SOURCE_RUN_ID + 10,
+                        status="completed",
+                        conclusion="skipped",
+                    )
+                ],
+            ),
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: dispatched", summary)
+        self.assertEqual(self.fake.post_count(), 1)
+        requests = [
+            path for method, path, _ in self.fake.requests if method == "GET"
+        ]
+        self.assertIn(newer_jobs_path, requests)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_refreshed_ambiguous_source_association_skips_dispatch(self) -> None:
+        initial = source_run()
+        refreshed = source_run(
+            pull_requests=[
+                commit_linked_pr(),
+                commit_linked_pr(number=43),
+            ]
+        )
+        self.register(run=[initial, refreshed])
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: skipped", summary)
+        self.assertIn("ambiguous linked pull request", summary)
+        self.assertEqual(self.fake.post_count(), 0)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_refreshed_changed_source_association_skips_dispatch(self) -> None:
+        self.register(
+            run=[
+                source_run(),
+                source_run(pull_requests=[commit_linked_pr(number=43)]),
+            ]
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: skipped", summary)
+        self.assertIn("pull request", summary.lower())
+        self.assertEqual(self.fake.post_count(), 0)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_refreshed_changed_source_head_skips_dispatch(self) -> None:
+        self.register(
+            run=[
+                source_run(),
+                source_run(head_sha="b" * 40),
+            ]
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: skipped", summary)
+        self.assertIn("head", summary.lower())
+        self.assertEqual(self.fake.post_count(), 0)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_ignores_newer_in_progress_run_with_skipped_generation_job(self) -> None:
+        self.register(
+            runs=workflow_runs([newer_run(run_id=SOURCE_RUN_ID + 10)])
+        )
+        self.fake.route(
+            "GET",
+            f"/repos/{REPOSITORY}/actions/runs/{SOURCE_RUN_ID + 10}/attempts/1/jobs",
+            jobs_response(
+                run_id=SOURCE_RUN_ID + 10,
+                jobs=[
+                    generation_job(
+                        job_id=9001,
+                        run_id=SOURCE_RUN_ID + 10,
+                        status="completed",
+                        conclusion="skipped",
+                    )
+                ],
+            ),
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: dispatched", summary)
+        self.assertEqual(self.fake.post_count(), 1)
 
     # @covers AC-CI-WALKTHROUGH-RECOVERY-001.1
     def test_bounds_large_run_history_after_reaching_source_run(self) -> None:
@@ -719,6 +1081,23 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
             ],
         ]
         self.register(runs={"total_count": 2500, "workflow_runs": first_page})
+        self.fake.route(
+            "GET",
+            f"/repos/{REPOSITORY}/actions/runs/{SOURCE_RUN_ID + 10}/attempts/1/jobs",
+            jobs_response(
+                run_id=SOURCE_RUN_ID + 10,
+                jobs=[
+                    {
+                        "id": 9001,
+                        "run_id": SOURCE_RUN_ID + 10,
+                        "run_attempt": 1,
+                        "name": "pr-walkthrough-generate",
+                        "status": "in_progress",
+                        "conclusion": None,
+                    }
+                ],
+            ),
+        )
 
         code, summary = self.invoke_recover()
 
@@ -777,6 +1156,7 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
                 [
                     newer_run(
                         run_id=SOURCE_RUN_ID + 5,
+                        head_sha="b" * 40,
                         pull_requests=[],
                     ),
                     newer_run(

@@ -241,6 +241,130 @@ Sequential delivery avoids overlapping workflow contract test edits.
       "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt2.txt": "1c74698f869e22dd23783bc887cd3e6cf44bcee353cd2a5effb6fa83b79707a2"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "recover",
+    "attempt": 3,
+    "revision": "559249fec07f+working-tree-review3",
+    "digest": "5369b352a6c4670ba7bbeaf85ced820428677a54000bb97719ac4235f82d0233",
+    "resolution": "Resolved omitted run PR associations from the exact head commit's unique pull-request association while preserving original-head and live eligibility checks.",
+    "observed": "22 recovery tests and 35 workflow contract tests passed. A source run with pull_requests=[] resolved one linked PR through GET /repos/kdlbs/kandev/commits/{head_sha}/pulls before the live pull request read, then dispatched exactly one POST to /repos/kdlbs/kandev/actions/jobs/152951595587/rerun. Existing run-association dispatch and publication/link gates remain intact.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-recover-trace-attempt3.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-fix3-probe.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt": "53a152e3536c56dbfc0b8601449c1992095c7f967382a522feafd148a522b585",
+      "docs/plans/walkthrough-recovery/evidence/task-01-recover-trace-attempt3.json": "ccb58fcb11c8dd5f96a728ba2d436f8bb8f3b5b6761e2cf1346869c72b8f7cc3",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-fix3-probe.txt": "46996d98c73c19e3ccd0e18a865d2fbe47de0c4d64306fc2f620d95a299b70af"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "deny",
+    "attempt": 3,
+    "revision": "559249fec07f+working-tree-review3",
+    "digest": "5369b352a6c4670ba7bbeaf85ced820428677a54000bb97719ac4235f82d0233",
+    "resolution": "Rejected uncertain commit associations, ignored unrelated newer runs with skipped generation jobs, and matched label/allowlist approval case-insensitively.",
+    "observed": "22 recovery tests and 35 workflow contract tests passed. Missing, ambiguous, malformed, mismatched-head, mismatched-head-repository, and mismatched-base-repository commit associations produced zero POST requests with visible skip reasons. A newer in-progress run whose generation job was skipped was ignored and the source dispatched one POST; a newer in-progress run with an eligible generation job still suppressed recovery. Fork labels and allowlist logins matched case-insensitively for recovery and verify-live. All prior denied states and revocation checks remained skipped with zero POST requests.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-deny-trace-attempt3.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-fix3-probe.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt": "53a152e3536c56dbfc0b8601449c1992095c7f967382a522feafd148a522b585",
+      "docs/plans/walkthrough-recovery/evidence/task-01-deny-trace-attempt3.json": "7a012e53066f88261cf60f160a63f83e1fca8943299fbada5d865a8cd60f0a5a",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-fix3-probe.txt": "46996d98c73c19e3ccd0e18a865d2fbe47de0c4d64306fc2f620d95a299b70af"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "bounded",
+    "attempt": 3,
+    "revision": "559249fec07f+working-tree-review3",
+    "digest": "5369b352a6c4670ba7bbeaf85ced820428677a54000bb97719ac4235f82d0233",
+    "resolution": "Reran bounded-history and retry-bound regressions after review fixes.",
+    "observed": "22 recovery tests and 35 workflow contract tests passed. Large-history pagination bounds, newer-eligible suppression, duplicate delivery, manual attempt bounds, lost response, and API failure cases remained green with the expected request counts and sanitized reasons.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt3.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt": "53a152e3536c56dbfc0b8601449c1992095c7f967382a522feafd148a522b585",
+      "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt3.json": "a694e30f5e488e88ae9d2de496413d86c0a37b9fa2f58fa97dd04c83647827be",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "recover",
+    "attempt": 4,
+    "revision": "559249fec07f+working-tree-renew4",
+    "digest": "cde61dfcf85aa32db813d44281620b6a8a7f6b56fc747602515767f5d94b6191",
+    "resolution": "Resolved omitted newer-run associations consistently before job checks and re-resolved refreshed source identity before dispatch.",
+    "observed": "27 recovery tests and 35 workflow contract tests passed. Renewed reviewer cross-check: eligible run exited 0 with one POST; closed PR skipped with zero POST; linked newer run skipped with zero POST; empty-association newer active run resolved through commit lookup, checked newer jobs, and skipped with zero POST; empty-association newer skipped-job run checked jobs and dispatched one POST; refreshed ambiguous source association skipped with zero POST. Source refresh re-resolves identity and requires the same unique PR, head, and head repository before dispatch.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-recover-trace-attempt4.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-renew-cross-attempt4.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt": "00660e811a9d8fc07447567e0a2f02ceb0411e165063d21f09f783a20162712c",
+      "docs/plans/walkthrough-recovery/evidence/task-01-recover-trace-attempt4.json": "5822e84dafd70e516a60c04b6ecbeb9da03a4bebf80bd3fc48bd1e23f751e320",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt": "1236e6d45ee3e3b884b028c75898eac86f5f17b9af55757f9e802b5cdb5e63ac",
+      "docs/plans/walkthrough-recovery/evidence/review-renew-cross-attempt4.txt": "7f6e185a43efe81622e2385d82f48f1a02ce00e781f43a78b58f8d5730ab0789"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "deny",
+    "attempt": 4,
+    "revision": "559249fec07f+working-tree-renew4",
+    "digest": "cde61dfcf85aa32db813d44281620b6a8a7f6b56fc747602515767f5d94b6191",
+    "resolution": "Added regressions for empty newer associations, refreshed ambiguous/changed source identity, and refreshed head checks.",
+    "observed": "27 recovery tests and 35 workflow contract tests passed. New empty-association newer runs are resolved via exact-head commit lookup before job eligibility; active generation suppresses recovery with zero POSTs and skipped jobs still allow dispatch with one POST. Refreshed ambiguous or changed source association and changed source head produce zero POSTs with visible reasons. All prior denied states, commit-association skips, and case-insensitive approval cases remain green.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-deny-trace-attempt4.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-renew-cross-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-fix3-probe-attempt4.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt": "00660e811a9d8fc07447567e0a2f02ceb0411e165063d21f09f783a20162712c",
+      "docs/plans/walkthrough-recovery/evidence/task-01-deny-trace-attempt4.json": "c0c31dc53c1c627b9392b9ff121bbb8f5b237a3a7371ebb284f78c679c2131f7",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt": "1236e6d45ee3e3b884b028c75898eac86f5f17b9af55757f9e802b5cdb5e63ac",
+      "docs/plans/walkthrough-recovery/evidence/review-renew-cross-attempt4.txt": "7f6e185a43efe81622e2385d82f48f1a02ce00e781f43a78b58f8d5730ab0789",
+      "docs/plans/walkthrough-recovery/evidence/review-fix3-probe-attempt4.txt": "46996d98c73c19e3ccd0e18a865d2fbe47de0c4d64306fc2f620d95a299b70af"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "bounded",
+    "attempt": 4,
+    "revision": "559249fec07f+working-tree-renew4",
+    "digest": "cde61dfcf85aa32db813d44281620b6a8a7f6b56fc747602515767f5d94b6191",
+    "resolution": "Reran bounded and retry-bound regressions after renewed review fixes.",
+    "observed": "27 recovery tests and 35 workflow contract tests passed. Large-history bounds, attempt limits, duplicate delivery, lost response, and API failure regressions remain green with sanitized diagnostics.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt4.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt": "00660e811a9d8fc07447567e0a2f02ceb0411e165063d21f09f783a20162712c",
+      "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt4.json": "be1c256fd8247651a0ff2dc2bcb19478fde379e126b22813dad2be816fa0ae52",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt": "1236e6d45ee3e3b884b028c75898eac86f5f17b9af55757f9e802b5cdb5e63ac"
+    },
+    "verdict": "pass"
   }
 ]
 ```

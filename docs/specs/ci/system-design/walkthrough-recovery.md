@@ -37,11 +37,19 @@ Never load PR code, artifacts, caches, logs or event strings as commands.
    upload and reporting. This matches [the incident](https://github.com/kdlbs/kandev/actions/runs/49658838758/job/152951595587).
    The signature indicates interruption without proving its cause.
 2. Require one linked PR and matching original and live head SHA and repository.
-   Recheck open, non-draft status and current same-repository or approved fork
-   eligibility using the existing label and allowlist policy. Reject missing
-   associations, malformed data or stale authorization. Never infer identity
-   from branch names. Check for a newer eligible run for this PR and skip
-   superseded work. Refresh attempt and PR state immediately before dispatch.
+   Use the run association when present; when run metadata omits it, resolve
+   the exact head SHA through the commit pull-request association endpoint and
+   accept only one matching linked PR. Apply the same resolution to newer runs
+   whose head SHA and head repository match the source, then inspect their
+   generation jobs. Reject missing, ambiguous, malformed or mismatched
+   associations and stale authorization. Never infer identity from branch
+   names. Recheck open, non-draft status and current same-repository or approved
+   fork eligibility using the existing case-insensitive label and allowlist
+   policy. Skip superseded work only for a newer eligible run whose generation
+   job was not skipped; unrelated label runs do not block recovery. Refresh
+   attempt, source head and repository, and PR identity immediately before
+   dispatch; re-resolve omitted associations and reject changed, ambiguous, or
+   mismatched identities.
 3. Issue a single [job rerun](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)
    for the verified job ID. GitHub reruns its dependents. Retain the original
    generation budget per job, receipt checks, publication and live-head link

@@ -156,7 +156,8 @@ def validate_source_run(
     repository_value = run.get("repository")
     if (
         not isinstance(repository_value, dict)
-        or repository_value.get("full_name") != repository
+        or not isinstance(repository_value.get("full_name"), str)
+        or repository_value["full_name"].casefold() != repository.casefold()
     ):
         raise SkipRecovery("repository mismatch")
     if run.get("path") != RUN_PATH:
@@ -186,19 +187,27 @@ def validate_source_run(
     if positive_int(head_repository.get("id")) is None:
         raise SkipRecovery("missing source head repository identifier")
     pull_requests = run.get("pull_requests")
-    if not isinstance(pull_requests, list):
+    if pull_requests is not None and not isinstance(pull_requests, list):
         raise SkipRecovery("malformed pull request association")
-    if not pull_requests:
-        raise SkipRecovery("missing linked pull request")
-    if len(pull_requests) != 1:
-        raise SkipRecovery("ambiguous linked pull request")
-    linked = pull_requests[0]
-    if not isinstance(linked, dict) or positive_int(linked.get("number")) is None:
+    return run
+
+
+def linked_pull_request_number(
+    entry: object,
+    *,
+    run: dict[str, object],
+    repository: str,
+    require_repository_details: bool,
+) -> int:
+    if not isinstance(entry, dict):
         raise SkipRecovery("malformed linked pull request")
-    linked_head = linked.get("head")
+    pr_number = positive_int(entry.get("number"))
+    if pr_number is None:
+        raise SkipRecovery("malformed linked pull request")
+    linked_head = entry.get("head")
     if not isinstance(linked_head, dict):
-        raise SkipRecovery("missing linked pull request head")
-    if linked_head.get("sha") != head_sha:
+        raise SkipRecovery("malformed linked pull request")
+    if linked_head.get("sha") != run["head_sha"]:
         raise SkipRecovery("linked pull request head mismatch")
     linked_repo = linked_head.get("repo")
     if not isinstance(linked_repo, dict):
@@ -206,12 +215,67 @@ def validate_source_run(
     linked_repo_id = positive_int(linked_repo.get("id"))
     if linked_repo_id is None:
         raise SkipRecovery("missing linked pull request head repository identifier")
+    head_repository = run["head_repository"]
+    assert isinstance(head_repository, dict)
     if linked_repo_id != head_repository.get("id"):
         raise SkipRecovery("linked pull request head repository mismatch")
     linked_repo_name = linked_repo.get("full_name")
-    if linked_repo_name is not None and linked_repo_name != head_repository.get("full_name"):
+    if linked_repo_name is None:
+        if require_repository_details:
+            raise SkipRecovery("missing linked pull request head repository")
+    elif (
+        not isinstance(linked_repo_name, str)
+        or not isinstance(head_repository.get("full_name"), str)
+        or linked_repo_name.casefold() != head_repository["full_name"].casefold()
+    ):
         raise SkipRecovery("linked pull request head repository mismatch")
-    return run
+    if require_repository_details:
+        base = entry.get("base")
+        if not isinstance(base, dict) or not isinstance(base.get("repo"), dict):
+            raise SkipRecovery("malformed linked pull request base repository")
+        base_name = base["repo"].get("full_name")
+        if not isinstance(base_name, str):
+            raise SkipRecovery("malformed linked pull request base repository")
+        if base_name.casefold() != repository.casefold():
+            raise SkipRecovery("linked pull request base repository mismatch")
+    return pr_number
+
+
+def resolve_source_pull_request_number(
+    client: GitHubClient,
+    *,
+    repository: str,
+    run: dict[str, object],
+) -> int:
+    pull_requests = run.get("pull_requests")
+    if pull_requests is not None:
+        assert isinstance(pull_requests, list)
+        if len(pull_requests) > 1:
+            raise SkipRecovery("ambiguous linked pull request")
+        if pull_requests:
+            return linked_pull_request_number(
+                pull_requests[0],
+                run=run,
+                repository=repository,
+                require_repository_details=False,
+            )
+    head_sha = run["head_sha"]
+    assert isinstance(head_sha, str)
+    response = client.request(
+        "GET", f"/repos/{repository}/commits/{head_sha}/pulls"
+    )
+    if not isinstance(response, list):
+        raise SkipRecovery("malformed commit pull request association")
+    if not response:
+        raise SkipRecovery("missing linked pull request")
+    if len(response) != 1:
+        raise SkipRecovery("ambiguous linked pull request")
+    return linked_pull_request_number(
+        response[0],
+        run=run,
+        repository=repository,
+        require_repository_details=True,
+    )
 
 
 def validate_live_pull_request(
@@ -254,7 +318,7 @@ def validate_live_pull_request(
     head_repo_id = positive_int(head_repo.get("id"))
     if head_repo_id is None:
         raise SkipRecovery("missing pull request head repository identifier")
-    if head_repo_name != expected_head_repository:
+    if head_repo_name.casefold() != expected_head_repository.casefold():
         raise SkipRecovery("pull request head repository changed")
     if (
         expected_head_repository_id is not None
@@ -264,7 +328,10 @@ def validate_live_pull_request(
     base = pull_request.get("base")
     if not isinstance(base, dict) or not isinstance(base.get("repo"), dict):
         raise SkipRecovery("missing pull request base repository")
-    if base["repo"].get("full_name") != repository:
+    base_repository = base["repo"].get("full_name")
+    if not isinstance(base_repository, str):
+        raise SkipRecovery("malformed pull request base repository")
+    if base_repository.casefold() != repository.casefold():
         raise SkipRecovery("pull request base repository mismatch")
     user = pull_request.get("user")
     if not isinstance(user, dict) or not isinstance(user.get("login"), str):
@@ -279,10 +346,10 @@ def validate_live_pull_request(
     for label in labels:
         if not isinstance(label, dict) or not isinstance(label.get("name"), str):
             raise SkipRecovery("malformed pull request labels")
-        label_names.add(label["name"])
+        label_names.add(label["name"].casefold())
 
-    if head_repo_name != repository:
-        allowed_logins: list[str] = []
+    if head_repo_name.casefold() != repository.casefold():
+        allowed_logins: set[str] = set()
         if allowlist.strip():
             try:
                 parsed = json.loads(allowlist)
@@ -292,8 +359,11 @@ def validate_live_pull_request(
                 isinstance(entry, str) for entry in parsed
             ):
                 raise SkipRecovery("malformed contributor allowlist")
-            allowed_logins = parsed
-        if "safe-to-review" not in label_names and login not in allowed_logins:
+            allowed_logins = {entry.casefold() for entry in parsed}
+        if (
+            "safe-to-review" not in label_names
+            and login.casefold() not in allowed_logins
+        ):
             raise SkipRecovery("fork approval missing or revoked")
     return pull_request
 
@@ -409,12 +479,9 @@ def fetch_source_pull_request(
     *,
     repository: str,
     run: dict[str, object],
+    pr_number: int,
     allowlist: str,
-) -> tuple[dict[str, object], int, str, str, int]:
-    linked = run["pull_requests"][0]  # validated by validate_source_run
-    assert isinstance(linked, dict)
-    pr_number = positive_int(linked.get("number"))
-    assert pr_number is not None
+) -> dict[str, object]:
     head = run["head_repository"]
     assert isinstance(head, dict)
     head_repository = head["full_name"]
@@ -424,7 +491,7 @@ def fetch_source_pull_request(
     head_sha = run["head_sha"]
     assert isinstance(head_sha, str)
     response = client.request("GET", f"/repos/{repository}/pulls/{pr_number}")
-    pull_request = validate_live_pull_request(
+    return validate_live_pull_request(
         response,
         repository=repository,
         pr_number=pr_number,
@@ -433,7 +500,6 @@ def fetch_source_pull_request(
         expected_head_repository_id=head_repository_id,
         allowlist=allowlist,
     )
-    return pull_request, pr_number, head_sha, head_repository, head_repository_id
 
 
 def candidate_jobs_show_eligible(
@@ -443,11 +509,6 @@ def candidate_jobs_show_eligible(
     candidate: dict[str, object],
     run_id: int,
 ) -> bool:
-    status = candidate.get("status")
-    if isinstance(status, str) and status != "completed":
-        return True
-    if status != "completed":
-        return True
     attempt = candidate.get("run_attempt", 1)
     if type(attempt) is not int or attempt < 1:
         raise SkipRecovery("malformed newer run attempt")
@@ -502,6 +563,8 @@ def skip_if_superseded(
         if type(total) is not int or total < 0:
             raise SkipRecovery("malformed workflow runs count")
         reached_source_or_older = False
+        source_head_repository = run["head_repository"]
+        assert isinstance(source_head_repository, dict)
         for candidate in runs:
             if not isinstance(candidate, dict):
                 raise SkipRecovery("malformed workflow run entry")
@@ -513,18 +576,44 @@ def skip_if_superseded(
                 break
             if candidate.get("head_sha") != source_head_sha:
                 continue
+            candidate_head_repository = candidate.get("head_repository")
+            if not isinstance(candidate_head_repository, dict):
+                raise SkipRecovery("malformed newer run head repository")
+            candidate_repo_id = positive_int(candidate_head_repository.get("id"))
+            candidate_repo_name = candidate_head_repository.get("full_name")
+            source_repo_id = positive_int(source_head_repository.get("id"))
+            source_repo_name = source_head_repository.get("full_name")
+            if (
+                candidate_repo_id is None
+                or not isinstance(candidate_repo_name, str)
+                or source_repo_id is None
+                or not isinstance(source_repo_name, str)
+                or candidate_repo_id != source_repo_id
+                or candidate_repo_name.casefold() != source_repo_name.casefold()
+            ):
+                continue
             linked = candidate.get("pull_requests")
-            if isinstance(linked, list) and not linked:
-                continue
-            if not isinstance(linked, list):
+            if linked is not None and not isinstance(linked, list):
                 raise SkipRecovery("malformed newer run pull request association")
-            numbers: set[int] = set()
-            for entry in linked:
-                if not isinstance(entry, dict) or positive_int(entry.get("number")) is None:
-                    raise SkipRecovery("malformed newer run pull request association")
-                numbers.add(int(entry["number"]))
-            if pr_number not in numbers:
-                continue
+            if linked:
+                numbers: set[int] = set()
+                for entry in linked:
+                    if (
+                        not isinstance(entry, dict)
+                        or positive_int(entry.get("number")) is None
+                    ):
+                        raise SkipRecovery("malformed newer run pull request association")
+                    numbers.add(int(entry["number"]))
+                if pr_number not in numbers:
+                    continue
+            else:
+                candidate_pr_number = resolve_source_pull_request_number(
+                    client,
+                    repository=repository,
+                    run=candidate,
+                )
+                if candidate_pr_number != pr_number:
+                    continue
             if candidate_jobs_show_eligible(
                 client,
                 repository=repository,
@@ -581,10 +670,16 @@ def recover(
             client, repository=repository, run_id=source_run_id, attempt=1
         )
         job_id = validate_generation_job(jobs, run_id=source_run_id)
-        _, pr_number, _, _, _ = fetch_source_pull_request(
+        pr_number = resolve_source_pull_request_number(
             client,
             repository=repository,
             run=run,
+        )
+        fetch_source_pull_request(
+            client,
+            repository=repository,
+            run=run,
+            pr_number=pr_number,
             allowlist=allowlist,
         )
         skip_if_superseded(
@@ -603,14 +698,33 @@ def recover(
             repository=repository,
             source_run_id=source_run_id,
         )
+        if refreshed_run["head_sha"] != run["head_sha"]:
+            raise SkipRecovery("source run head changed during refresh")
+        refreshed_head = refreshed_run["head_repository"]
+        original_head = run["head_repository"]
+        assert isinstance(refreshed_head, dict) and isinstance(original_head, dict)
+        if (
+            refreshed_head.get("id") != original_head.get("id")
+            or str(refreshed_head.get("full_name")).casefold()
+            != str(original_head.get("full_name")).casefold()
+        ):
+            raise SkipRecovery("source run head repository changed during refresh")
         refreshed_jobs = fetch_attempt_jobs(
             client, repository=repository, run_id=source_run_id, attempt=1
         )
         job_id = validate_generation_job(refreshed_jobs, run_id=source_run_id)
+        refreshed_pr_number = resolve_source_pull_request_number(
+            client,
+            repository=repository,
+            run=refreshed_run,
+        )
+        if refreshed_pr_number != pr_number:
+            raise SkipRecovery("refreshed linked pull request mismatch")
         fetch_source_pull_request(
             client,
             repository=repository,
             run=refreshed_run,
+            pr_number=refreshed_pr_number,
             allowlist=allowlist,
         )
         client.request(
