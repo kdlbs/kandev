@@ -487,7 +487,12 @@ export type SessionSliceActions = {
   clearActiveModel: (sessionId: string) => void;
   // Task plan actions
   beginTaskPlanRead: (taskId: string) => symbol;
-  finishTaskPlanRead: (taskId: string, token: symbol, plan?: TaskPlan | null) => boolean;
+  finishTaskPlanRead: (
+    taskId: string,
+    token: symbol,
+    plan?: TaskPlan | null,
+    markSeen?: boolean,
+  ) => boolean;
   setTaskPlan: (taskId: string, plan: TaskPlan | null) => void;
   setTaskPlanLoading: (taskId: string, loading: boolean) => void;
   setTaskPlanSaving: (taskId: string, saving: boolean) => void;

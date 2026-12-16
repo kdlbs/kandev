@@ -84,6 +84,39 @@ Settings actions continue to wrap within their existing page scroll owner.
 Workflow navigation retains its Popover and coarse-pointer Drawer split.
 The existing drawer owns scrolling and safe-area clearance.
 
+## Phone action rows
+
+For .11 and .12, add an opt-in phone action treatment to the shared Button.
+Keep the native button as the 44px focus and pointer owner. Paint the variant
+background within the padding box below md. Transparent block borders create a centered 2.25rem surface with
+a 2.25rem square face for icon actions. Preserve hover, pressed, disabled
+and focus feedback. Keep text scalable. Allow the surface to grow for wrapped
+labels. Leave field sizing, desktop variants and coarse tablets unchanged.
+Measure the inner surface separately from the outer button. The transparent
+inset replaces redundant row padding. A smaller painted area alone cannot
+recover page space.
+
+Use the mobile Kanban menu as the precedent for grouping secondary commands.
+In AutomationsListPage, show New Automation and an accessible overflow
+trigger below md. Use the existing responsive DropdownMenu for Export and
+Import YAML. Keep the download state and import dialog mounted outside the
+menu so closing it cannot cancel a request or unmount the dialog. Share
+the existing handlers, errors and permission checks with desktop. Restore
+focus to the trigger on dismissal. Retain the settings scroller, menu safe
+area and table interactions. Reduce the phone list header's section gaps
+from 24px to 12px around the separator. Keep the desktop action order.
+
+For .13, apply the same phone treatment to QuickChatSheetButton and its
+New sibling in SessionTaskSwitcherSheet. Remove the local small size and
+height override from Chat. Preserve its activity indicator and accessible
+name. Align the visible edges, including when a label wraps. Compare the
+painted outlines as well as native targets to catch mismatched variants.
+
+For .14, hide the Office Tasks view separator below md and remove the
+phone icon group's extra column gap. Center each 36px face in its 44px
+button. Preserve active indicators, accessible names, list-only controls
+and desktop spacing. Allow reflow when enlarged controls need more room.
+
 ## Exceptions and interaction preservation
 
 The migration classifies each candidate as standard, compact, touch-only,

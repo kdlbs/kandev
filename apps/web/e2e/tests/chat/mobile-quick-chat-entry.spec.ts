@@ -1,3 +1,4 @@
+import { waitForFiniteAnimations } from "../../helpers/animations";
 /**
  * Mobile entry points for Quick Chat.
  *
@@ -11,6 +12,7 @@
  * the mobile device automatically.
  */
 import { test, expect } from "../../fixtures/test-base";
+import { expectPhoneAction } from "../../helpers/control-sizing";
 import type { Page } from "@playwright/test";
 import { readDialogRenderingMetrics } from "../../helpers/dialog-webkit-metrics";
 import { SessionPage } from "../../pages/session-page";
@@ -80,6 +82,9 @@ test.describe("Quick Chat entry points on mobile", () => {
     // Submit once: replaying a successful send while awaiting completion
     // creates duplicate bulk turns and changes the layout under measurement.
     const editor = await waitForQuickChatComposerReady(dialog);
+    await testPage.setViewportSize({ width: 320, height: 760 });
+    const more = dialog.getByTestId("phone-composer-more");
+    await expect(more).toBeInViewport({ ratio: 1 });
     await editor.fill("/e2e:bulk:20");
     await dialog.getByTestId("submit-message-button").tap();
     await expect(dialog.getByText(/Done\. Emitted 20 messages/)).toBeVisible({ timeout: 30_000 });
@@ -245,7 +250,26 @@ test.describe("Quick Chat entry points on mobile", () => {
     await testPage.getByTestId("mobile-task-picker-trigger").tap();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(sheet).toBeVisible();
-    await testPage.getByTestId("mobile-sheet-quick-chat").tap();
+    const chat = testPage.getByTestId("mobile-sheet-quick-chat");
+    const create = sheet.getByRole("button", { name: "New", exact: true });
+    await expect(chat).toBeVisible();
+    await waitForFiniteAnimations(sheet);
+    const chatFace = await expectPhoneAction(chat);
+    const newFace = await expectPhoneAction(create);
+    expect(chatFace.top).toBeCloseTo(newFace.top, 0);
+    for (const action of [chat, create]) {
+      const ownsEdges = await action.evaluate((button) => {
+        const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+        return [
+          [left + 2, top + height / 2],
+          [right - 2, top + height / 2],
+          [left + width / 2, top + 2],
+          [left + width / 2, bottom - 2],
+        ].every(([x, y]) => button.contains(document.elementFromPoint(x, y)));
+      });
+      expect(ownsEdges).toBe(true);
+    }
+    await chat.tap({ position: { x: 4, y: 22 } });
 
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
     await expect(dialog.getByTestId("quick-chat-setup")).toBeVisible({ timeout: 10_000 });

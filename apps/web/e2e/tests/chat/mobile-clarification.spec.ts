@@ -122,16 +122,13 @@ test.describe("Mobile clarification multiline answer", () => {
     await expect(updateToast).toContainText("Kandev update available");
     await expect(updateToast).toContainText("Kandev v9.9.9-e2e is available.");
     const submit = testPage.getByTestId("submit-message-button");
-    const nav = testPage.getByTestId("session-mobile-bottom-nav");
-    const [submitBox, navBox, toastBox] = await Promise.all([
+    const [submitBox, toastBox] = await Promise.all([
       submit.boundingBox(),
-      nav.boundingBox(),
       updateToast.boundingBox(),
     ]);
-    if (!submitBox || !navBox || !toastBox) {
+    if (!submitBox || !toastBox) {
       throw new Error("expected mobile send controls and update toast to be measurable");
     }
-    expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(navBox.y);
     const toastOverlapsSubmit =
       toastBox.x < submitBox.x + submitBox.width &&
       toastBox.x + toastBox.width > submitBox.x &&

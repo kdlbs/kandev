@@ -19,7 +19,7 @@ func (m *Manager) ReconcileAlreadyResumedDelivery(ctx context.Context, historica
 		return false, ErrDeliveryRecoveryBlocked
 	}
 	defer execution.promptMu.Unlock()
-	if !loadedRecoverySuccessorMatchesACPFirst(execution, historical) || nativeID == "" || execution.ACPSessionID != nativeID {
+	if !loadedRecoverySuccessorMatchesACPFirst(execution, historical) || nativeID == "" || execution.ACPSessionID() != nativeID {
 		return false, ErrDeliveryOwnerMismatch
 	}
 	if alive, err := historicalDeliveryOwnerConfirmedAlive(historical); err != nil {
@@ -49,7 +49,7 @@ func loadedRecoverySuccessorMatchesACPFirst(execution *AgentExecution, historica
 		(historical.IncarnationID == "" || execution.DeliveryIncarnationID == historical.IncarnationID) &&
 		(historical.HarnessGeneration == 0 || execution.DeliveryHarnessGeneration == historical.HarnessGeneration) &&
 		execution.Status == v1.AgentStatusReady && !execution.dispatchedPromptPending.Load() &&
-		execution.isSessionInitialized() && execution.ACPSessionID != ""
+		execution.isSessionInitialized() && execution.ACPSessionID() != ""
 }
 
 // historicalDeliveryOwnerConfirmedAlive refuses takeover only when evidence

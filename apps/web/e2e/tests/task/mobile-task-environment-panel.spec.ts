@@ -28,7 +28,7 @@ test.describe("Task Environment panel on a phone", () => {
       fixture = await seedEnvironmentTask(apiClient, seedData, "Env panel phone");
       await openTaskSession(testPage, fixture.taskId);
 
-      await testPage.getByTestId("mobile-session-nav-panels").tap();
+      await testPage.getByTestId("mobile-task-views-trigger").tap();
       await testPage.getByTestId("mobile-environment-open").tap();
       const panel = testPage.getByTestId("environment-panel");
       await expect(panel).toBeVisible();

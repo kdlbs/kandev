@@ -770,6 +770,9 @@ func newProtocolServer(t *testing.T, handle func(map[string]json.RawMessage, fun
 				continue
 			}
 			if err := handle(request, write); err != nil {
+				if errors.Is(err, io.ErrClosedPipe) {
+					return
+				}
 				t.Errorf("fake app-server: %v", err)
 				return
 			}

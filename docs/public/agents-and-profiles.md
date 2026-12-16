@@ -95,12 +95,12 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or the phone **Panels** menu in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The chip is enabled by default in the shipped profiles; the operator toggle is **Agent background work** in **Settings > System > Feature Toggles**. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or **Views** in the phone task header in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
-- **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
+- **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
 - **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
@@ -133,8 +133,6 @@ Requirements and behavior:
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
   and MCP settings keep their meaning. A malformed or conflicting inline
   configuration disables only this integration for that launch.
-- The shared **Agent background work** feature must also be on. Turning it off
-  prevents shell claims and workload observations.
 - A terminal result can arrive after the foreground prompt. Intermediate
   activity can still show unknown. Output streaming, process controls, and
   automatic assistant follow-ups remain unavailable.

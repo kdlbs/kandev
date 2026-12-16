@@ -208,6 +208,19 @@ describe("RunsListPage", () => {
     );
   });
 
+  it("invites the user to create one when the workspace has no automations", async () => {
+    mocks.listAutomations.mockResolvedValue([]);
+
+    render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+
+    await screen.findByTestId("runs-empty-state");
+    expect(screen.getByRole("link", { name: "Create an automation" }).getAttribute("href")).toBe(
+      `/settings/workspaces/${WORKSPACE_ID}/automations/new`,
+    );
+  });
+});
+
+describe("RunsListPage creation links", () => {
   it("follows the active workspace, not the one the route was built with", async () => {
     mocks.activeWorkspaceId.current = "workspace-switched";
 
@@ -216,14 +229,31 @@ describe("RunsListPage", () => {
     await waitFor(() =>
       expect(mocks.listAutomationSummaries).toHaveBeenCalledWith("workspace-switched"),
     );
+    expect(screen.getByRole("link", { name: "New Automation" }).getAttribute("href")).toBe(
+      "/settings/workspaces/workspace-switched/automations/new",
+    );
   });
 
-  it("invites the user to create one when the workspace has no automations", async () => {
-    mocks.listAutomations.mockResolvedValue([]);
-
+  it("keeps creation beside refresh with existing automations", async () => {
     render(<RunsListPage workspaceId={WORKSPACE_ID} />);
 
+    await screen.findByTestId(`agenda-row-${AUTOMATION_ID}`);
+    const refresh = screen.getByTestId("runs-refresh");
+    const create = screen.getByRole("link", { name: "New Automation" });
+    expect(create.getAttribute("href")).toBe(
+      `/settings/workspaces/${WORKSPACE_ID}/automations/new`,
+    );
+    expect(refresh.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("omits creation without a workspace", async () => {
+    mocks.activeWorkspaceId.current = undefined;
+
+    render(<RunsListPage workspaceId={undefined} />);
+
     await screen.findByTestId("runs-empty-state");
+    expect(screen.queryByRole("link", { name: "New Automation" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Create an automation" })).toBeNull();
   });
 });
 

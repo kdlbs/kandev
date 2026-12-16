@@ -10,6 +10,7 @@ import type {
   CreateTaskResponse,
   AttachTaskWorkspaceSourcesRequest,
   AttachTaskWorkspaceSourcesResponse,
+  WorkspaceSourceRequest,
   WorkspaceRepositoryPlacementPreview,
   Task,
   SidebarTaskQuery,
@@ -98,10 +99,15 @@ export async function createTask(
       provider_repo_id?: string;
       provider_owner?: string;
       provider_name?: string;
+      checkout_source?: "remote_origin";
+      expected_origin?: string;
       fresh_branch?: boolean;
+      new_branch_name?: string;
       confirm_discard?: boolean;
       consented_dirty_files?: string[];
     }>;
+    /** Presence-aware ordered folders and repositories for task creation. */
+    workspace_sources?: WorkspaceSourceRequest[];
     state?: Task["state"];
     start_agent?: boolean;
     prepare_session?: boolean;
@@ -596,11 +602,15 @@ export async function fetchTaskByExternalId(
 
 export async function archiveTask(
   taskId: string,
-  params?: { cascade?: boolean },
+  params?: { cascade?: boolean; expectedWorkflowId?: string; expectedUpdatedAt?: string },
   options?: ApiRequestOptions,
 ) {
-  const query = params?.cascade ? "?cascade=true" : "";
-  return fetchJson<void>(`/api/v1/tasks/${taskId}/archive${query}`, {
+  const query = new URLSearchParams();
+  if (params?.cascade) query.set("cascade", "true");
+  if (params?.expectedWorkflowId) query.set("expected_workflow_id", params.expectedWorkflowId);
+  if (params?.expectedUpdatedAt) query.set("expected_updated_at", params.expectedUpdatedAt);
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return fetchJson<void>(`/api/v1/tasks/${taskId}/archive${suffix}`, {
     ...options,
     init: { method: "POST", ...(options?.init ?? {}) },
   });

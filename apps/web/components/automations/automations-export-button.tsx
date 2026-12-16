@@ -23,7 +23,7 @@ type AutomationsExportButtonProps = {
  * give no completion signal to disable on and no access to the response
  * status to detect a failure with.
  */
-export function AutomationsExportButton({ workspaceId }: AutomationsExportButtonProps) {
+export function useAutomationExport(workspaceId: string) {
   const { t } = useTranslation();
   const [downloading, setDownloading] = useState(false);
 
@@ -39,6 +39,12 @@ export function AutomationsExportButton({ workspaceId }: AutomationsExportButton
     }
   };
 
+  return { downloading, handleExport };
+}
+
+export function AutomationsExportButton({ workspaceId }: AutomationsExportButtonProps) {
+  const { t } = useTranslation();
+  const { downloading, handleExport } = useAutomationExport(workspaceId);
   return (
     <Button
       type="button"

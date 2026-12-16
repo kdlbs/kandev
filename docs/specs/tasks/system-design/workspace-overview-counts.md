@@ -25,6 +25,7 @@ This read supplies waiting-input counts for the picker in #5682.
 | `.2` | [Workspace access](#workspace-access) |
 | `.3`, `.4` | [Count query](#count-query) |
 | `.4`, `.5` | [Result and recovery](#result-and-recovery) |
+| `AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.5` | [Tasks heading presentation](#tasks-heading-presentation) |
 
 ## Entry points
 
@@ -86,8 +87,9 @@ unavailable. Cancellation of the HTTP request stops the read.
 
 The Workspace overview picker in #5682 consumes this response with one request
 per refresh. It totals ready rows. If no row is ready, it shows Unknown. It shows
-Partial for an incomplete overview. If access resolution fails, it shows Partial
-and Unknown without workspace rows. The account scope and request revision guard
+Partial for an incomplete overview. The total links to the Needs-you Inbox only
+when `features.needsYouInbox` is on; otherwise it is plain text. If access
+resolution fails, it shows Partial and Unknown without workspace rows. The account scope and request revision guard
 publication so that older responses cannot replace a newer visible set.
 
 The existing picker entry stays the same on desktop and phone. On phone, the
@@ -126,7 +128,11 @@ existing unknown dash. Keep the localized description on the owning control.
 For positive values, center a 6px amber dot and tabular digits inline.
 In Figtree at the heading's 11px size, the numeral line box already aligns to
 the dot without an optical offset; re-check the rendered heading if its font
-or size changes. Keep the core opaque and animate only the halo's scale and
-opacity over roughly two seconds using CSS under
-prefers-reduced-motion: no-preference. Reserve halo space within the old icon
-width. Keep native controls and data subscriptions unchanged.
+or size changes. Keep the core opaque and center the decorative halo in its
+14px slot. Set the `workspace-running-task-count-halo` animation in
+`apps/web/app/globals.css` under `prefers-reduced-motion: no-preference`.
+Use a two-second ease-in-out cycle. At its start and end, the halo is 9px wide
+at 20% opacity. Halfway through, it is 13.5px wide at 60% opacity. Apply scale
+and opacity to the halo so the pulse fits the slot and the count and controls
+hold their positions. The halo's base opacity of zero leaves the stationary
+core visible in reduced-motion mode.

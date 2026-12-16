@@ -26,7 +26,7 @@ export function AutomationIndicatorDots({
       {autoMergeEnabled && (
         <span
           data-testid="pr-task-automation-auto-merge"
-          className="absolute -right-0.5 -bottom-0.5 size-1 rounded-full bg-purple-500 ring-1 ring-background"
+          className="absolute left-1/2 -translate-x-1/2 -bottom-[3px] size-1 rounded-full bg-purple-500 ring-1 ring-background"
           aria-hidden="true"
         />
       )}
@@ -35,19 +35,23 @@ export function AutomationIndicatorDots({
 }
 
 export function PRStatusGlyph({
+  count,
   colorClassName,
   hasMergeConflicts = false,
   ciState = "none",
   cornerHasProgress = false,
+  cornerHasFailure = false,
   autoFixEnabled = false,
   autoMergeEnabled = false,
   size = "task",
   className,
 }: {
+  count?: number;
   colorClassName?: string;
   hasMergeConflicts?: boolean;
   ciState?: PRCIState;
   cornerHasProgress?: boolean;
+  cornerHasFailure?: boolean;
   autoFixEnabled?: boolean;
   autoMergeEnabled?: boolean;
   size?: "task" | "topbar";
@@ -55,12 +59,11 @@ export function PRStatusGlyph({
 }) {
   // Explicit size classes keep button and menu defaults from resizing the SVGs.
   const dimension = size === "topbar" ? "size-4" : "size-3.5";
-  const standaloneProgress = ciState === "in_progress" && !hasMergeConflicts;
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center",
-        size === "task" && standaloneProgress && "mr-[7px]",
+        size === "task" ? "w-[21px]" : "w-[23px]",
         className,
       )}
       aria-hidden="true"
@@ -72,10 +75,11 @@ export function PRStatusGlyph({
           autoMergeEnabled={autoMergeEnabled}
         />
         <PRStatusCorner
+          count={count}
           ciState={ciState}
           hasMergeConflicts={hasMergeConflicts}
           cornerHasProgress={cornerHasProgress}
-          size={size}
+          cornerHasFailure={cornerHasFailure}
         />
       </span>
     </span>

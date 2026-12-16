@@ -228,6 +228,24 @@ Rollback is rejected after any concurrent state transition, including a new
 `FAILED` because no live agent was recovered. Only **Start fresh** can
 intentionally remove the stored provider identity before launch.
 
+### Live conversation identity
+
+For `AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11`, each
+`lifecycle.AgentExecution` guards its private native session ID with a
+dedicated read/write mutex. The execution store protects registration and
+grouped transitions. Callers also hold execution pointers outside the store,
+so every live read and write uses the execution's accessors, including the
+runtime snapshot and `Manager.GetACPSessionIDForSession`. Launch and durable
+adoption can fill a missing ID only while it is still empty under the same
+write lock.
+
+Copy the ID once for related fields of one restore request. Recheck it at
+existing ownership checks after asynchronous work. Release the ID lock before
+taking another lock, invoking callbacks or making provider calls. Restart can
+clear the live ID before publishing its replacement. During that gap the
+manager returns `("", false)`. The orchestrator retains its existing rules for
+persisting the resume token and rejecting stale events.
+
 ## Explicit branch replacement
 
 The resume request carries an internal permission to replace a confirmed

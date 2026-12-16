@@ -101,7 +101,7 @@ export function TaskFilters({ filters, onFilterChange }: IssueFiltersProps) {
       aria-label={label}
       variant={activeCount > 0 ? "secondary" : "ghost"}
       size="icon"
-      className={controlSizingClassName("icon", "relative cursor-pointer")}
+      className={controlSizingClassName("icon", "phone-action relative cursor-pointer")}
     >
       <IconFilter className="size-4" aria-hidden="true" />
       {activeCount > 0 && (

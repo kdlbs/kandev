@@ -168,10 +168,13 @@ const (
 	MetaKeyManagedConversationPaused   = "kandev.desired_paused"
 	MetaKeyManagedConversationDetached = "kandev.detached"
 	MetaKeyManagedApprovalRevision     = "kandev.approval_revision"
-	MetaKeyManagedManifestDigest       = "kandev.manifest_digest"
-	MetaKeyManagedAgentToolNames       = "kandev.agent_tool_names"
-	MetaKeyManagedPolicyInvalidated    = "kandev.managed_policy_invalidated"
-	MetaKeyManagedRetentionMode        = "kandev.retention_mode"
+	// MetaKeyOfficeRequireHumanApproval snapshots the workspace task-completion
+	// approval policy at create time. Later policy changes do not retrofit it.
+	MetaKeyOfficeRequireHumanApproval = "office.require_human_approval"
+	MetaKeyManagedManifestDigest      = "kandev.manifest_digest"
+	MetaKeyManagedAgentToolNames      = "kandev.agent_tool_names"
+	MetaKeyManagedPolicyInvalidated   = "kandev.managed_policy_invalidated"
+	MetaKeyManagedRetentionMode       = "kandev.retention_mode"
 	// Automation target metadata is written to continuation tasks so a
 	// change from hidden to visible ownership or from repository-backed to
 	// repository-free execution cannot silently reuse the old task.

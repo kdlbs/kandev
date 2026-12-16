@@ -682,7 +682,16 @@ const (
 	TaskPRSourceWatch = "watch"
 	// TaskPRSourceURLLink is a PR the user explicitly linked by URL.
 	TaskPRSourceURLLink = "url_link"
+	// TaskPRSourceObservation is a read-only PR association registered by an
+	// agent for work undertaken on the task. Observations never create watches,
+	// select comparison targets, or grant automation.
+	TaskPRSourceObservation = "observation"
 )
+
+// IsObservationTaskPR reports whether the row is a read-only observation.
+func IsObservationTaskPR(tp *TaskPR) bool {
+	return tp != nil && tp.Source == TaskPRSourceObservation
+}
 
 // TaskPR associates a PR with a task. RepositoryID identifies which task
 // repository this PR belongs to (multi-repo tasks can have one PR per repo).

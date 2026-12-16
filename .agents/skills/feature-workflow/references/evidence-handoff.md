@@ -1,0 +1,43 @@
+# Evidence handoff
+
+Keep durable implementation results in the existing
+[Results and Resume format](../../planner-orchestration/SKILL.md#continue-an-authorized-package).
+Use the workflow's handoff channel for a concise pointer. Keep recordings
+and raw captures private and out of Git.
+
+For a complete feature package replace the example path and comparison
+ref with the reviewed scope. Run from the repository root.
+
+```sh
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --json
+```
+
+Require exit zero and `action=complete`. Pass the identity and base to the
+reviewer. Reconcile all reported paths. Preserve unrelated edits in place
+and use an isolated checkout for a mixed scope. Refresh evidence after any
+input or executable permission change. Keep proof in a private run directory.
+Retain failures with their hashes. Referenced attempts with sanitized
+captures or reports under the package's evidence directory can use PNG,
+JPG, WebM, TXT or JSON. Keep executable inputs explicit.
+
+Use `next --only ID` to report partial progress. A partial selection or
+legacy order without verified evidence cannot certify the entire package.
+
+## Handoff template
+
+- **Scope** — package path, work orders, acceptance criteria and scenario IDs.
+- **Tested inputs** — base, tested revision, input digests and any staged,
+  unstaged or untracked changes. Identify which checkout contains the work.
+- **Results** — exact commands or interactions, expected and observed behavior,
+  first failures, fixes and rechecks. Link each result to its scenario.
+- **Regression protection** — include the [TDD record](../../tdd/SKILL.md#2-green--minimal-code-to-pass)
+  or the applicable exemption. Flag missing proof for the reviewer.
+- **Experience** — viewport, state, evidence location and separate simplicity
+  and visual quality verdicts with user impact, or why neither applies.
+- **Review focus** — highest-risk path, exclusions, missing prerequisites
+  and the next safe action.
+
+The recipient checks the current checkout against those inputs and opens
+the evidence. Regenerate missing, stale or inaccessible proof safely or
+mark the affected check blocked. Do not copy private captures into a PR.
+Keep the reviewer's verdict separate from implementation Results.

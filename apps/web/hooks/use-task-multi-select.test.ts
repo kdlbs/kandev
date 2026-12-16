@@ -232,7 +232,6 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile: false }),
 }));
 vi.mock("@/hooks/use-task-removal", () => ({
-  useTaskRemovalSuccessNotifier: () => vi.fn(),
   useTaskRemoval: () => ({ runTaskRemovalBatch }),
 }));
 

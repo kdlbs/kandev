@@ -42,7 +42,7 @@ Only required product localization and product data can use another language.
 
 ### Commit Conventions (enforced by CI)
 
-Commits to `main` **must** follow [Conventional Commits](https://www.conventionalcommits.org/) (`type: description`). PRs are squash-merged - the PR title becomes the commit, validated by CI. Changelog is auto-generated from these via git-cliff (`cliff.toml`). See `.agents/skills/commit/SKILL.md` for allowed types and examples.
+Commits to `main` **must** follow [Conventional Commits](https://www.conventionalcommits.org/) (`type: description`). PRs are squash-merged - the PR title becomes the commit, validated by CI. Stable indexes all merged PRs by title. Evaluate every task for a user-facing highlight and follow the [PR skill](.agents/skills/pr/references/release-highlights.md) once the PR number exists. Reserve highlights for significant changes and always include breaking changes. See `.agents/skills/commit/SKILL.md` for allowed types and examples.
 
 The commitlint hook caps the header at **100 characters** (`type(scope): description`). The pre-commit prettier hook reformats staged TS/TSX files, and the `gofmt (backend)` hook can reformat staged Go files; if either hook changes files, the commit fails. Re-stage the reformatted files and create a new commit (don't `--amend`). Before committing, use `git diff --cached --name-only | grep '\.go$' | xargs gofmt -l`; run `gofmt -w` and re-add any files it reports.
 
@@ -106,6 +106,14 @@ For GitHub, PR, review, or merge-queue operations, read [GitHub operations guida
 When a Kandev system message names an MCP tool that is not visible, use runtime tool discovery before choosing a fallback. Call the discovered qualified alias when available.
 
 ### Single-Session Model Workflow
+
+Keep exploratory discussion open until the user requests planning or action.
+At each feature assignment, including resumed sessions, first read
+[feature-workflow](.agents/skills/feature-workflow/SKILL.md), the assigned
+phase reference and its required skills. Do this before editing files or
+running review checks. Read the contents directly. Before a feature handoff
+or completion signal, run the assigned phase's repository check and resolve
+any gaps. Preserve the current step's ownership and authority.
 
 The user-started primary session owns durable artifacts, integration judgment,
 and user communication. Platform-provided investigation and explorer agents

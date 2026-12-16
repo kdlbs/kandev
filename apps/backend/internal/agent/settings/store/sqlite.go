@@ -254,6 +254,7 @@ func (r *sqliteRepository) initSchema() error {
 		profile_id TEXT PRIMARY KEY,
 		version INTEGER NOT NULL DEFAULT 1,
 		midturn_failover_enabled INTEGER NOT NULL DEFAULT 0,
+		tiers_activation TEXT DEFAULT NULL,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
 		FOREIGN KEY (profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE
@@ -303,6 +304,9 @@ func (r *sqliteRepository) initSchema() error {
 		return err
 	}
 	if err := r.migrate.Apply("dynamic_agent_profiles.midturn_failover_enabled", `ALTER TABLE dynamic_agent_profiles ADD COLUMN midturn_failover_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.tiers_activation", `ALTER TABLE dynamic_agent_profiles ADD COLUMN tiers_activation TEXT DEFAULT NULL`); err != nil {
 		return err
 	}
 	r.migrate.Apply("agent_profiles.mode", `ALTER TABLE agent_profiles ADD COLUMN mode TEXT DEFAULT NULL`)
@@ -958,11 +962,14 @@ func (r *sqliteRepository) CreateDynamicAgentProfile(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if profile.TiersActivation == "" {
+		profile.TiersActivation = models.TiersActivationActive
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
-		INSERT INTO dynamic_agent_profiles (profile_id, version, midturn_failover_enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO dynamic_agent_profiles (profile_id, version, midturn_failover_enabled, tiers_activation, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 	`), profile.ProfileID, profile.Version, dialect.BoolToInt(profile.MidTurnFailoverEnabled),
-		profile.CreatedAt, profile.UpdatedAt); err != nil {
+		profile.TiersActivation, profile.CreatedAt, profile.UpdatedAt); err != nil {
 		return err
 	}
 	if err := insertDynamicRoutes(ctx, tx, profile.ProfileID, routes); err != nil {
@@ -991,13 +998,15 @@ func (r *sqliteRepository) GetDynamicAgentProfile(
 ) (*models.DynamicAgentProfile, []models.DynamicAgentRoute, error) {
 	profile := &models.DynamicAgentProfile{}
 	var midTurnFailover int
+	var tiersActivation sql.NullString
 	if err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT profile_id, version, midturn_failover_enabled, created_at, updated_at
+		SELECT profile_id, version, midturn_failover_enabled, tiers_activation, created_at, updated_at
 		FROM dynamic_agent_profiles WHERE profile_id = ?
-	`), profileID).Scan(&profile.ProfileID, &profile.Version, &midTurnFailover, &profile.CreatedAt, &profile.UpdatedAt); err != nil {
+	`), profileID).Scan(&profile.ProfileID, &profile.Version, &midTurnFailover, &tiersActivation, &profile.CreatedAt, &profile.UpdatedAt); err != nil {
 		return nil, nil, err
 	}
 	profile.MidTurnFailoverEnabled = midTurnFailover != 0
+	profile.TiersActivation = tiersActivation.String
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT dynamic_profile_id, position, execution_profile_id, enabled, rules_json
 		FROM dynamic_agent_routes WHERE dynamic_profile_id = ? ORDER BY position ASC
@@ -1055,9 +1064,9 @@ func (r *sqliteRepository) updateDynamicAgentProfileTx(
 	now := time.Now().UTC()
 	result, err := execer.ExecContext(ctx, execer.Rebind(`
 		UPDATE dynamic_agent_profiles
-		SET version = version + 1, midturn_failover_enabled = ?, updated_at = ?
+		SET version = version + 1, midturn_failover_enabled = ?, tiers_activation = COALESCE(NULLIF(?, ''), tiers_activation), updated_at = ?
 		WHERE profile_id = ? AND version = ?
-	`), dialect.BoolToInt(profile.MidTurnFailoverEnabled), now, profile.ProfileID, expectedVersion)
+	`), dialect.BoolToInt(profile.MidTurnFailoverEnabled), profile.TiersActivation, now, profile.ProfileID, expectedVersion)
 	if err != nil {
 		return err
 	}

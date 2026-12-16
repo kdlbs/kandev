@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   IconChevronRight,
   IconKey,
@@ -17,6 +17,7 @@ import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
 import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { registrationIsVisible } from "../plugin-task-panel";
 import { resolveTaskPanelTitle } from "@/lib/state/layout-manager/plugin-panels";
+import { MobileTaskViewRow } from "./mobile-task-view-row";
 import { MobilePickerSheet } from "./mobile-picker-sheet";
 import {
   type PortForwardingVisibility,
@@ -28,6 +29,12 @@ type PluginPanelPickerProps = {
   onOpenChange: (open: boolean) => void;
   onSelect: (panel: MobileSessionPanel) => void;
   taskCanvases?: Canvas[];
+  activePanel?: MobileSessionPanel;
+  activeCanvasId?: string;
+  primaryViews?: ReactNode;
+  otherViews?: ReactNode;
+  onCloseAutoFocus?: (event: Event) => void;
+  onOpenPorts?: () => void;
   onOpenCanvas?: (canvasId: string) => void;
   taskId?: string | null;
   /** Resolved phone panel context; absent until the task workspace is known. */
@@ -38,7 +45,7 @@ type PluginPanelPickerProps = {
   environmentAvailable?: boolean;
 };
 
-/** One grouped, scrollable phone picker for all mobile-enabled plugin panels. */
+/** Scrollable phone picker for task views and tools. */
 export function PluginPanelPicker({
   open,
   onOpenChange,
@@ -49,43 +56,59 @@ export function PluginPanelPicker({
   pluginContext = null,
   backgroundWorkAvailable = false,
   environmentAvailable = false,
+  activePanel,
+  activeCanvasId,
+  primaryViews,
+  otherViews,
+  onCloseAutoFocus,
+  onOpenPorts,
 }: PluginPanelPickerProps) {
   const { t } = useTranslation();
   const portForwarding = useOptionalPortForwardingVisibility();
   const openingPorts = useRef(false);
-  usePluginRegistry();
-  const registrations = pluginContext
-    ? pluginRegistry
-        .getTaskPanels()
-        .filter((registration) => registration.mobileEnabled)
-        .filter((registration) => registrationIsVisible(registration, pluginContext))
-    : [];
-
-  if (!open) return null;
-
   return (
     <MobilePickerSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={t("common:panels")}
+      title={t("sidebar:taskViews")}
+      contentTestId="mobile-task-views-sheet"
       onCloseAutoFocus={(event) => {
         if (openingPorts.current) event.preventDefault();
+        else onCloseAutoFocus?.(event);
         openingPorts.current = false;
       }}
     >
       <div className="space-y-1" data-testid="mobile-plugin-panel-options">
-        {environmentAvailable && (
-          <EnvironmentPickerAction
+        {primaryViews}
+        <CanvasViewRows
+          canvases={taskCanvases}
+          activeCanvasId={activeCanvasId}
+          onSelect={(id) => {
+            if (id !== activeCanvasId) onOpenCanvas?.(id);
+            onOpenChange(false);
+          }}
+        />
+        {otherViews}
+        {backgroundWorkAvailable && (
+          <MobileTaskViewRow
+            label={t("task:panelBackgroundWork")}
+            icon={<IconTerminal2 className="size-5" />}
+            current={activePanel === "background-work"}
+            testId="mobile-background-work-open"
             onSelect={() => {
-              onSelect("environment");
+              onSelect("background-work");
               onOpenChange(false);
             }}
           />
         )}
-        {backgroundWorkAvailable && (
-          <BackgroundWorkPickerAction
+        {environmentAvailable && (
+          <MobileTaskViewRow
+            label={t("task:environmentPanel")}
+            icon={<IconKey className="size-5" />}
+            current={activePanel === "environment"}
+            testId="mobile-environment-open"
             onSelect={() => {
-              onSelect("background-work");
+              onSelect("environment");
               onOpenChange(false);
             }}
           />
@@ -100,76 +123,90 @@ export function PluginPanelPicker({
             }}
           />
         )}
-        {taskCanvases.map((canvas) => (
-          <button
-            key={canvas.id}
-            type="button"
-            data-testid={`mobile-canvas-option-${canvas.id}`}
-            className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              onOpenCanvas?.(canvas.id);
+        {onOpenPorts && (
+          <MobileTaskViewRow
+            label={t("task:portForwarding")}
+            icon={<IconNetwork className="size-5" />}
+            testId="mobile-port-forwarding-open"
+            onSelect={() => {
               onOpenChange(false);
+              onOpenPorts();
             }}
-          >
-            <IconLayoutGrid className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 truncate">{canvas.title}</span>
-          </button>
-        ))}
-        {registrations.map((registration) => {
-          const panelId = pluginPanelId(registration.pluginId, registration.id);
-          const Icon = resolvePluginIcon(registration.icon);
-          return (
-            <button
-              key={panelId}
-              type="button"
-              data-testid={`mobile-plugin-panel-option-${registration.pluginId}-${registration.id}`}
-              data-panel-id={panelId}
-              className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => {
-                onSelect(panelId as MobileSessionPanel);
-                onOpenChange(false);
-              }}
-            >
-              <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate">{resolveTaskPanelTitle(registration)}</span>
-            </button>
-          );
-        })}
+          />
+        )}
+        <MobilePluginRows
+          pluginContext={pluginContext}
+          activePanel={activePanel}
+          onSelect={(panel) => {
+            onSelect(panel);
+            onOpenChange(false);
+          }}
+        />
       </div>
     </MobilePickerSheet>
   );
 }
 
-function EnvironmentPickerAction({ onSelect }: { onSelect: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      data-testid="mobile-environment-open"
-      className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      onClick={onSelect}
-    >
-      <IconKey className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{t("task:environmentPanel")}</span>
-      <IconChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-    </button>
-  );
+function MobilePluginRows({
+  pluginContext,
+  activePanel,
+  onSelect,
+}: {
+  pluginContext: PluginTaskPanelContext | null;
+  activePanel?: MobileSessionPanel;
+  onSelect: (panel: MobileSessionPanel) => void;
+}) {
+  usePluginRegistry();
+  const registrations = pluginContext
+    ? pluginRegistry
+        .getTaskPanels()
+        .filter((registration) => registration.mobileEnabled)
+        .filter((registration) => registrationIsVisible(registration, pluginContext))
+    : [];
+
+  return registrations.map((registration) => {
+    const panelId = pluginPanelId(registration.pluginId, registration.id);
+    const Icon = resolvePluginIcon(registration.icon);
+    return (
+      <MobileTaskViewRow
+        key={panelId}
+        label={resolveTaskPanelTitle(registration)}
+        icon={<Icon className="size-5" />}
+        current={activePanel === panelId}
+        testId={`mobile-plugin-panel-option-${registration.pluginId}-${registration.id}`}
+        onSelect={() => onSelect(panelId as MobileSessionPanel)}
+      />
+    );
+  });
 }
 
-function BackgroundWorkPickerAction({ onSelect }: { onSelect: () => void }) {
+function CanvasViewRows({
+  canvases,
+  activeCanvasId,
+  onSelect,
+}: {
+  canvases: Canvas[];
+  activeCanvasId?: string;
+  onSelect: (id: string) => void;
+}) {
   const { t } = useTranslation();
+  if (canvases.length === 0) return null;
   return (
-    <button
-      type="button"
-      data-testid="mobile-background-work-open"
-      className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label={t("task:panelBackgroundWork")}
-      onClick={onSelect}
-    >
-      <IconTerminal2 className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{t("task:panelBackgroundWork")}</span>
-      <IconChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-    </button>
+    <>
+      <h3 className="px-3 py-2 text-xs font-medium text-muted-foreground">
+        {t("canvases:canvases")}
+      </h3>
+      {canvases.map((canvas) => (
+        <MobileTaskViewRow
+          key={canvas.id}
+          label={canvas.title}
+          icon={<IconLayoutGrid className="size-5" />}
+          current={activeCanvasId === canvas.id}
+          testId={`mobile-canvas-option-${canvas.id}`}
+          onSelect={() => onSelect(canvas.id)}
+        />
+      ))}
+    </>
   );
 }
 

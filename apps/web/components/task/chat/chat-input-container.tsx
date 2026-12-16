@@ -63,7 +63,7 @@ export type ChatInputContainerHandle = {
   getAttachments: () => MessageAttachment[];
 };
 
-export type ChatSubmitResult = void | boolean | Promise<void | boolean>;
+export type ChatSubmitResult = void | boolean | "fallback" | Promise<void | boolean | "fallback">;
 
 export type ChatSubmitPayload = {
   message: string;

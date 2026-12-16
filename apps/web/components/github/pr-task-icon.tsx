@@ -30,7 +30,7 @@ import {
   getCompactPRStatusAccessibleLabels,
   getCompactStaleWorkflowPRs,
   getTaskPRIconCIState,
-  getTaskPRIconCornerHasProgress,
+  getTaskPRIconCorner,
   getTaskPRIconDisclosureProjection,
   isCompactCIAuthoritative,
 } from "./pr-task-workflow-projection";
@@ -415,6 +415,7 @@ type TaskPRIconPresentation = {
   displayCount: number;
   ciState: PRCIState;
   cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
 };
 
@@ -445,8 +446,8 @@ function getTaskPRIconDisplayCount(
   hasFullData: boolean,
   compactWorkflowApprovalAuthoritative: boolean,
 ): number {
-  if (compactWorkflowApprovalAuthoritative) return prInfo?.count ?? 1;
-  return hasFullData ? prs.length : 1;
+  if (!hasFullData || compactWorkflowApprovalAuthoritative) return prInfo?.count ?? 1;
+  return prs.length;
 }
 
 function hasTaskWorkflowApproval(
@@ -504,7 +505,7 @@ function getTaskPRIconPresentation(
       compactWorkflowApprovalAuthoritative,
     ),
     ciState: getTaskPRIconCIState(prs, prInfo, compactWorkflowApprovalAuthoritative),
-    cornerHasProgress: getTaskPRIconCornerHasProgress(
+    ...getTaskPRIconCorner(
       prs,
       prInfo,
       compactWorkflowApprovalAuthoritative || compactCIAuthoritative,
@@ -562,7 +563,7 @@ function getTaskPRIconViewModel(
   const ariaLabel = buildPRTaskIconAriaLabel({
     t,
     number: statusNumber,
-    statusCount: prs.length > 1 && !compactWorkflowApprovalAuthoritative ? prs.length : undefined,
+    statusCount: presentation.displayCount > 1 ? presentation.displayCount : undefined,
     statusLabels,
     hasConflicts: hasMergeConflicts,
     autoFixEnabled: automation.autoFixEnabled,
@@ -576,7 +577,7 @@ function getTaskPRIconViewModel(
     disclosureSummaries: disclosure.summaries,
     disclosurePRNumber: disclosure.identity?.number,
     disclosurePRRepository: disclosure.identity?.repository,
-    disclosurePRCount: disclosure.count,
+    disclosurePRCount: presentation.displayCount > 1 ? presentation.displayCount : disclosure.count,
     hasMergeConflicts,
     ariaLabel,
   };
@@ -657,6 +658,7 @@ function PRTaskIconView({
     hasMergeConflicts,
     ciState,
     cornerHasProgress,
+    cornerHasFailure,
     ariaLabel,
   } = viewModel;
   const disclosureProps = createPRTaskIconDisclosureProps({
@@ -678,6 +680,7 @@ function PRTaskIconView({
     hasMergeConflicts,
     ciState,
     cornerHasProgress,
+    cornerHasFailure,
     hasWorkflowApprovalRequired,
     summaries: disclosureSummaries,
     staleWorkflowPRs,

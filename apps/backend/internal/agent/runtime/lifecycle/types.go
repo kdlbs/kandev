@@ -143,17 +143,21 @@ type AgentExecution struct {
 	LaunchActorSynthetic bool
 	// CopilotAppGrantID is the saved-profile opt-in reference. It is runtime-only
 	// and never part of child or installer environment.
-	CopilotAppGrantID         string
-	copilotAppGrantRevision   int64
-	AuthPolicy                *acpcompat.AuthPolicy
-	ContainerID               string
-	ContainerIP               string   // IP address of the container for agentctl communication
-	WorkspacePath             string   // Path to the workspace (worktree or repository path)
-	WorkspaceSourceRoots      []string // Canonical durable source roots permitted by agentctl file operations
-	ACPSessionID              string   // ACP session ID to resume, if available
-	DeliveryStreamID          string   // Generation-scoped durable agentctl stream
-	DeliveryIncarnationID     string   // Kandev session incarnation owning the stream
-	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
+	CopilotAppGrantID       string
+	copilotAppGrantRevision int64
+	AuthPolicy              *acpcompat.AuthPolicy
+	ContainerID             string
+	ContainerIP             string   // IP address of the container for agentctl communication
+	WorkspacePath           string   // Path to the workspace (worktree or repository path)
+	WorkspaceSourceRoots    []string // Canonical durable source roots permitted by agentctl file operations
+	// acpSessionID is the provider conversation this live execution owns. Launch,
+	// restart, and recovery publish it while concurrent callers look up the
+	// value, so every access goes through the accessors below.
+	acpSessionID              string
+	acpSessionIDMu            sync.RWMutex
+	DeliveryStreamID          string // Generation-scoped durable agentctl stream
+	DeliveryIncarnationID     string // Kandev session incarnation owning the stream
+	DeliveryHarnessGeneration uint64 // Native harness generation owning the stream
 	// LLMProxy is the trusted Mechanism A intent bound to this execution.
 	LLMProxy *llmproxy.Intent
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
@@ -633,6 +637,41 @@ type ExecutionOwner struct {
 // must fail closed when the owner is missing, stale, paused or unreadable.
 type OwnerAdmission interface {
 	AdmitExecution(ctx context.Context, owner ExecutionOwner) error
+}
+
+// ACPSessionID returns the live execution's native provider conversation ID,
+// or "" while the execution is unbound.
+func (e *AgentExecution) ACPSessionID() string {
+	if e == nil {
+		return ""
+	}
+	e.acpSessionIDMu.RLock()
+	defer e.acpSessionIDMu.RUnlock()
+	return e.acpSessionID
+}
+
+// setACPSessionID publishes a native provider conversation ID. Callers must not
+// hold the ID lock across I/O, callbacks, or event publication.
+func (e *AgentExecution) setACPSessionID(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	e.acpSessionID = id
+	e.acpSessionIDMu.Unlock()
+}
+
+// setACPSessionIDIfEmpty fills the ID only while the execution is still
+// unbound, keeping the check and assignment under one write lock.
+func (e *AgentExecution) setACPSessionIDIfEmpty(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	if e.acpSessionID == "" {
+		e.acpSessionID = id
+	}
+	e.acpSessionIDMu.Unlock()
 }
 
 func (e *AgentExecution) setDeliverySubmissionID(id string) {

@@ -53,6 +53,29 @@ type AccountRepository interface {
 
 var _ AccountRepository = (*sqliteRepository)(nil)
 
+// TenantAccountRepository is the organization-scoped account surface. It is
+// separate from AccountRepository so existing fakes stay unaffected; auth uses
+// it only while organizations are active.
+type TenantAccountRepository interface {
+	ListUsersByOrg(ctx context.Context, orgID string) ([]*models.User, error)
+	// UpdateUserRoleStatusInOrg applies a partial role/status change only
+	// when the target belongs to orgID. Omitted fields are resolved from the
+	// locked row and the last-active-admin guard runs in the same transaction.
+	UpdateUserRoleStatusInOrg(
+		ctx context.Context, id, orgID, role, status string,
+	) (*models.User, error)
+}
+
+var _ TenantAccountRepository = (*sqliteRepository)(nil)
+
+// ErrUserNotFound is the scoped lookup's missing target. A foreign account is
+// indistinguishable from one that never existed.
+var ErrUserNotFound = errors.New("user not found")
+
+// ErrLastActiveAdmin refuses a change that would leave an organization with
+// no active administrator.
+var ErrLastActiveAdmin = errors.New("cannot remove or disable the last active admin")
+
 // TenancyRepository is the account surface organizations need: assigning
 // accounts to an org, the instance operator tier, and removing an org's
 // accounts. It is separate from AccountRepository so existing fakes are

@@ -2,11 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/workflow/engine"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
@@ -210,5 +213,113 @@ func TestOfficeAutoStartSuppressesSkipPromptNoInstructions(t *testing.T) {
 	}
 	if _, pending := stored.Metadata[models.MetaKeyWorkflowMovePending]; pending {
 		t.Fatal("suppressed office auto-start must still clear the move marker")
+	}
+}
+
+// seedDeferredTaskWithIdleMove creates a non-office task with the two
+// independent pieces of entry intent this test needs: a deferred launch that
+// predates the move, and a move marker asking for no agent start.
+func seedDeferredTaskWithIdleMove(t *testing.T, repo *sqliterepo.Repository, taskID string) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	requireNoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws1", Name: "Test", CreatedAt: now, UpdatedAt: now}))
+	requireNoError(t, repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf1", WorkspaceID: "ws1", Name: "WF", CreatedAt: now, UpdatedAt: now}))
+	requireNoError(t, repo.CreateTask(ctx, &models.Task{
+		ID: taskID, WorkspaceID: "ws1", WorkflowID: "wf1", WorkflowStepID: "step1",
+		Title: "Idle move", Description: "prompt", State: v1.TaskStateCreated,
+		CreatedAt: now, UpdatedAt: now,
+		Metadata: map[string]interface{}{
+			models.MetaKeyWorkflowMovePending: encodeMoveMarker(t, "step1", "move-idle", &workflowmove.EntryOptions{SkipStepPrompt: true}),
+		},
+	}))
+	// CreateTask drops WIP-owned deferred intents, so seed the pre-existing
+	// deferred launch after the task row exists.
+	requireNoError(t, repo.SetTaskMetadataKey(ctx, taskID, models.MetaKeyDeferredLaunch, map[string]interface{}{
+		"intent": "start", "agent_profile_id": "profile-deferred",
+	}))
+}
+
+func idleAutoStartStep() *mockStepGetter {
+	steps := newMockStepGetter()
+	steps.steps["step2"] = &wfmodels.WorkflowStep{
+		ID: "step2", WorkflowID: "wf1", Name: "Work", Position: 1,
+		Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}},
+	}
+	return steps
+}
+
+// TestIdleWorkflowChangeBeforeDeferredLaunch proves that an idle move wins
+// over a pre-existing deferred launch: the deferred intent is retained for a
+// later eligible entry, the move marker is consumed once, and no session or
+// run is created for the suppressed entry.
+func TestIdleWorkflowChangeBeforeDeferredLaunch(t *testing.T) {
+	for _, eventName := range []string{events.TaskMoved, "task.queue_promoted"} {
+		t.Run(eventName, func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedDeferredTaskWithIdleMove(t, repo, "t-idle-"+eventName)
+			steps := idleAutoStartStep()
+			svc := createTestServiceWithAgent(repo, steps, newMockTaskRepo(), failIfLaunched(t))
+
+			task, err := repo.GetTask(ctx, "t-idle-"+eventName)
+			if err != nil {
+				t.Fatalf("load task: %v", err)
+			}
+			svc.autoStartTaskForLoadedStep(ctx, task, steps.steps["step2"], eventName, false, 0, false)
+
+			sessions, err := repo.ListTaskSessions(ctx, task.ID)
+			if err != nil {
+				t.Fatalf("list sessions: %v", err)
+			}
+			if len(sessions) != 0 {
+				t.Fatalf("suppressed entry created %d session(s)", len(sessions))
+			}
+			stored, err := repo.GetTask(ctx, task.ID)
+			if err != nil {
+				t.Fatalf("reload task: %v", err)
+			}
+			if _, pending := stored.Metadata[models.MetaKeyWorkflowMovePending]; pending {
+				t.Fatal("suppressed entry must consume the move marker")
+			}
+			if _, deferred := stored.Metadata[models.MetaKeyDeferredLaunch]; !deferred {
+				t.Fatal("suppressed entry must preserve deferred launch intent for a later entry")
+			}
+		})
+	}
+}
+
+// TestIdleWorkflowChangeSurvivesTargetStepReadFailure covers the failure path
+// in autoStartTaskForStep: the destination step cannot be loaded, but an idle
+// move marker is still enough to suppress the deferred launch without losing
+// the deferred intent.
+func TestIdleWorkflowChangeSurvivesTargetStepReadFailure(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedDeferredTaskWithIdleMove(t, repo, "t-idle-read-failure")
+	steps := newMockStepGetter()
+	steps.getStepFunc = func(context.Context, string) (*wfmodels.WorkflowStep, error) {
+		return nil, errors.New("step read failed")
+	}
+	svc := createTestServiceWithAgent(repo, steps, newMockTaskRepo(), failIfLaunched(t))
+
+	svc.autoStartTaskForStep(ctx, "t-idle-read-failure", "step2", events.TaskMoved, 0, false)
+
+	sessions, err := repo.ListTaskSessions(ctx, "t-idle-read-failure")
+	if err != nil {
+		t.Fatalf("list sessions: %v", err)
+	}
+	if len(sessions) != 0 {
+		t.Fatalf("failed step read created %d session(s)", len(sessions))
+	}
+	stored, err := repo.GetTask(ctx, "t-idle-read-failure")
+	if err != nil {
+		t.Fatalf("reload task: %v", err)
+	}
+	if _, pending := stored.Metadata[models.MetaKeyWorkflowMovePending]; pending {
+		t.Fatal("suppressed failed-read entry must consume the move marker")
+	}
+	if _, deferred := stored.Metadata[models.MetaKeyDeferredLaunch]; !deferred {
+		t.Fatal("suppressed failed-read entry must preserve deferred intent")
 	}
 }

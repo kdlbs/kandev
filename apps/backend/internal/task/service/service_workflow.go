@@ -648,6 +648,10 @@ type workflowQueuedPullRepository interface {
 	NextQueuedTaskForStepExcluding(ctx context.Context, feederStepID, destinationStepID string, excludeTaskIDs []string) (*models.Task, error)
 }
 
+type workflowBlockerTaskRepository interface {
+	ListWorkflowBlockerTasks(ctx context.Context, workspaceID string, workflowIDs []string) ([]models.WorkflowSyncBlockerTask, error)
+}
+
 const (
 	priorityMedium = "medium"
 	priorityLow    = "low"
@@ -747,9 +751,12 @@ func (s *Service) MoveTaskWithOptions(
 	// Entry options need a recipient. A step without auto-start can still
 	// receive a one-shot hand-off through an active task session, but a
 	// session-less move would otherwise accept and permanently drop the
-	// instructions/profile after the task update is committed.
+	// instructions/profile after the task update is committed. A lone
+	// skip_step_prompt is exempt: it only suppresses a launch, so it remains
+	// valid even when the destination definition changes to a manual step.
 	if entryOptions != nil && targetStep != nil &&
 		!targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) &&
+		workflowmove.EntryOptionsRequireRecipient(entryOptions) &&
 		s.resolvePrimaryOrActiveSession(ctx, id) == nil {
 		return nil, workflowmove.ErrEntryTargetUnavailable
 	}
@@ -1879,6 +1886,25 @@ func (s *Service) CountTasksByWorkflow(ctx context.Context, workflowID string) (
 		return 0, err
 	}
 	return s.tasks.CountTasksByWorkflow(ctx, workflowID)
+}
+
+// ListWorkflowBlockerTasks returns the live, visible tasks that block removal
+// of the given synced workflows. The read is workspace-scoped and reuses the
+// exact predicate CountTasksByWorkflow uses, so resolving blockers and
+// deciding deletion can never disagree.
+func (s *Service) ListWorkflowBlockerTasks(
+	ctx context.Context,
+	workspaceID string,
+	workflowIDs []string,
+) ([]models.WorkflowSyncBlockerTask, error) {
+	if err := s.authorizeWorkspaceID(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	repo, ok := s.tasks.(workflowBlockerTaskRepository)
+	if !ok {
+		return nil, fmt.Errorf("workflow blocker reads are unavailable")
+	}
+	return repo.ListWorkflowBlockerTasks(ctx, workspaceID, workflowIDs)
 }
 
 // CountTasksByWorkflowStep returns the number of tasks in a workflow step.

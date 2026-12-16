@@ -598,5 +598,6 @@
   "conversationSearch_title": "Palette de commandes",
   "offlineTitle": "Vous êtes hors ligne",
   "offlineDescription": "Kandev a besoin d'une connexion à votre serveur. Vérifiez votre réseau, puis réessayez.",
-  "offlineRetry": "Réessayer"
+  "offlineRetry": "Réessayer",
+  "go": "Aller"
 }

@@ -128,7 +128,22 @@ function ReviewSection({ task }: { task: Task }) {
       <PropertyRow label={t("task:approvers")} valueClassName="ml-auto" alignStart>
         <ApproversPicker task={task} />
       </PropertyRow>
+      {task.requiresHumanApproval && <HumanApprovalRow task={task} />}
     </>
+  );
+}
+
+function HumanApprovalRow({ task }: { task: Task }) {
+  const { t } = useTranslation();
+  const approved = task.decisions.some(
+    (d) => d.deciderType === "user" && d.role === "approver" && d.decision === "approved",
+  );
+  return (
+    <PropertyRow label={t("task:humanApproval")} valueClassName="ml-auto" alignStart>
+      <span data-testid="human-approval-status">
+        {t("task:you")} - {approved ? t("task:approvedLowercase") : t("task:pendingApproval")}
+      </span>
+    </PropertyRow>
   );
 }
 

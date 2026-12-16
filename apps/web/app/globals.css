@@ -2300,21 +2300,21 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 }
 
 /* Tasks heading running count: only the decorative halo moves. The 6px core
- * dot stays stationary, and the halo expands inside the old activity-icon slot. */
+ * dot stays stationary, and the halo stays inside its 14px slot. */
 @keyframes workspace-running-task-count-halo {
-  0% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  70%,
+  0%,
   100% {
-    opacity: 0;
-    transform: scale(2.2);
+    opacity: 0.2;
+    transform: scale(1.5);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(2.25);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .workspace-running-task-count-halo {
-    animation: workspace-running-task-count-halo 2s ease-out infinite;
+    animation: workspace-running-task-count-halo 2s ease-in-out infinite;
   }
 }
 
@@ -2480,4 +2480,40 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     mask: none;
     border: 2px dashed var(--primary);
   }
+}
+
+/* Transparent insets belong to the button so edge taps hit the same action. */
+@media (width < 48rem) {
+  .phone-action {
+    min-height: max(44px, 2.75rem);
+    min-width: 44px;
+    height: auto;
+    border-block: 0.25rem solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--radius) + 0.25rem);
+  }
+  .phone-action[data-size^="icon"] {
+    width: max(44px, 2.75rem);
+    border-inline: 0.25rem solid transparent;
+  }
+  .phone-action.rounded-full {
+    border-radius: 50%;
+  }
+  .phone-action[data-variant="outline"] {
+    border-inline-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .phone-action:focus-visible {
+    outline: 2px solid var(--ring);
+  }
+}
+
+/* When large text or extra actions wrap, reserve a line for typing above
+   the actual toolbar height. Long drafts still scroll within the editor. */
+.composer-editor-shell:has(.phone-composer-toolbar) {
+  min-height: min-content;
+}
+.composer-editor-field:has(~ .phone-composer-toolbar) {
+  contain: size;
+  min-height: 3rem;
 }

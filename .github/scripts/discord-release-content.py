@@ -92,8 +92,15 @@ def announcement_candidates(groups, authored) -> dict[str, list[Entry]]:
     candidates = {}
     if authored:
         notes = [entry for entries in authored.values() for entry in entries]
-        candidates[f'{NOTES_TITLE} ({len(notes)})'] = notes[:3]
-    for name, entries in highlight_candidates(groups).items():
+        severe = [entry for entry in notes if entry.text.startswith(('Breaking change ·', 'Warning ·'))]
+        varied = [entry for row in zip_longest(*authored.values()) for entry in row if entry]
+        candidates[f'{NOTES_TITLE} ({len(notes)})'] = (severe + [e for e in varied if e not in severe])[:3]
+    featured = {number for entries in candidates.values() for entry in entries for number in entry.prs}
+    remaining = {}
+    for name, entries in groups.items():
+        alternatives = [entry for entry in entries if featured.isdisjoint(entry.prs)]
+        remaining[name] = alternatives or entries
+    for name, entries in highlight_candidates(remaining).items():
         prefix = 'Commits · ' if authored is not None else ''
         candidates[f'{prefix}{CATEGORIES[name]} {name} ({len(groups[name])})'] = entries
     return candidates

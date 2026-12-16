@@ -1,17 +1,28 @@
 ---
 name: qa
-description: Verify a feature works after implementation. Actively try to break it — edge cases, error paths, integration wiring, and real usage flows.
+description: Run targeted adversarial QA for an assigned independent feature review, a user QA request, or an actionable PR/CI finding.
 ---
 
 # QA
 
 ## Planner Entry
 
-Run `/qa` only when the user explicitly requests adversarial validation or an
-actionable PR/CI finding needs it. Do not add QA as a pre-PR quality gate:
-task-defined tests and the two PR AI reviewers are the default evidence.
+An assignment to independently validate a feature under repository rules
+activates [feature review](../feature-workflow/references/review.md) even
+without a skill name. Apply the phases below to the selected risks. For
+instructions or documentation, exercise examples and failure cases instead
+of launching an unrelated app. Otherwise run only on a user QA request or
+an actionable PR/CI finding.
 
-Verify that a feature works as intended after implementation. Assume bugs exist and hunt for them.
+For assigned independent feature QA, run all feasible checks now. Keep
+separate proof for the [review report](../feature-workflow/references/review-report.md).
+Derive at least one adversarial probe from the
+acceptance criteria that goes beyond rerunning the supplied tests. Vary an
+input, state or action sequence the tests miss. If the suite already covers
+the risk, use a different way to observe the outcome. Record the scenario,
+why it could fail, exact steps, expected and actual results and proof.
+For example, after a duration formatter passes whole-minute tests, try 65
+seconds and check for `1:05` including the leading zero.
 
 Mindset: you are not confirming it works — you are discovering where it breaks.
 
@@ -68,6 +79,9 @@ Mark task 2 as completed.
 
 ## Phase 3: Test the happy path
 
+Apply the [rendered UI review](references/ui-review.md) during this walk
+and again for affected recovery states in phase 4.
+
 Mark task 3 as in_progress.
 
 Run the feature as a user would. For backend changes, call the API. For frontend changes, trace the UI flow. For both, follow the full path:
@@ -80,6 +94,21 @@ Mark task 3 as completed.
 ---
 
 ## Phase 4: Try to break it
+
+Select probes from the changed boundaries. For task or session changes
+use [lifecycle evidence](../tdd/references/lifecycle-evidence.md). Probe
+reconnection and stale events on live updates, reload and independent
+readback for writes, and workspace switches for isolation. Exercise the
+highest-impact plausible failure first. Use [control-kandev](../control-kandev/SKILL.md)
+for isolated reproduction and the mapped journeys.
+
+Follow [selection and rechecks](references/ui-review.md#select-and-recheck) before retrying.
+
+Preserve the first failure. Recheck readiness and confirm the observation
+method before attributing the issue. Distinguish product, environment,
+harness and documentation failures. After remediation repeat the failing
+path and adjacent affected behavior. Report unexplained intermittency as
+unresolved even if a retry passes.
 
 Mark task 4 as in_progress.
 
@@ -117,8 +146,8 @@ Check that the implementation has tests covering the behaviors you just verified
 - Are edge cases from Phase 4 covered?
 - Are tests at the right level: unit for pure logic, integration for boundaries, E2E for critical browser flows?
 - Do tests assert behavior/state/output rather than implementation details or mock behavior?
-- If tests are missing, report the exact behavior and recommended test level so
-  add the focused test in the same conversation.
+- If tests are missing, report the exact behavior and recommended test level.
+  Leave implementation and regression fixes to the assigned implementer in Review.
 - Avoid snapshot tests unless the snapshot change will be deliberately reviewed.
 
 Mark task 5 as completed.
@@ -140,6 +169,10 @@ Summarize what was tested and what was found:
 **Missing test coverage:**
 - Behaviors that work but have no automated test
 
-**Verdict:** Feature complete / Has issues — fix before merge
+**Experience:** Include the separate simplicity and visual quality judgments
+and evidence, or give the reason they do not apply.
+
+**Verdict:** Complete only when all required checks pass. Distinguish
+confirmed issues from blocked checks and list both when applicable.
 
 Mark task 6 as completed.

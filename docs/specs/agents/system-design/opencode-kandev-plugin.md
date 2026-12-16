@@ -371,10 +371,9 @@ completeness rules. Carry the effective Boolean and resolved runtime evidence
 through lifecycle, agentctl startup/instance configuration, and process setup.
 Do not read a parallel ambient feature environment inside the plugin.
 
-The plugin host is enabled by this toggle. `shell-outcomes` additionally
-requires `features.agentBackgroundWork`. With that shared feature off, no shell
-subscription, claim, or workload observation starts. The module list is a
-capability selection, not another feature registry.
+This toggle enables the plugin host. The `shell-outcomes` module also requires
+background inspection in the launch contract. Managed launches supply it.
+Older peers that omit or disable it do not start a shell subscription or claim.
 
 The backend lifecycle and agentctl launch checks use one version predicate in
 `internal/common/opencodeplugin`. For an already resolved managed or native v2

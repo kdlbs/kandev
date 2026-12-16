@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so this runs on the mobile-chrome project.
 import { test, expect } from "../../fixtures/test-base";
 import fs from "node:fs";
@@ -607,7 +608,7 @@ test.describe("mobile: dirty managed clone relocation", () => {
     await expect(
       fixture.session.activeChat().getByText("simple mock response", { exact: false }).last(),
     ).toBeVisible({ timeout: 30_000 });
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const expectedFilesPath = relocatedPath!.replace(/^\/(?:Users|home)\/[^/]+\//, "~/");
     await expect(fixture.session.files.getByTestId("file-browser-workspace-path")).toHaveText(
       expectedFilesPath,

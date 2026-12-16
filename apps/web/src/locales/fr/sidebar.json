@@ -229,5 +229,21 @@
   "controlCircuits.lastRecorded": "Dernier enregistrement : {{time}}",
   "integratedControl.readDenied": "Vous n'avez pas l'autorisation de lire cette collection.",
   "controlRestore.contractUnavailable": "Cette compilation ne fournit pas cette vue d'ensemble. Ces valeurs ne sont pas confirmées.",
-  "controlRefresh.retainedAt": "Échec de l'actualisation · valeurs affichées depuis {{time}}"
+  "controlRefresh.retainedAt": "Échec de l'actualisation · valeurs affichées depuis {{time}}",
+  "workspaceOverview.title": "Vue d'ensemble des espaces de travail",
+  "workspaceOverview.partial": "Partielle",
+  "workspaceOverview.minimum": "La vue d'ensemble nécessite l'accès à au moins deux espaces de travail.",
+  "workspaceOverview.waitingInput": "Tâches en attente de réponse",
+  "workspaceOverview.wipQueue_one": "{{count}} tâche en attente d'un créneau WIP",
+  "workspaceOverview.wipQueue_other": "{{count}} tâches en attente d'un créneau WIP",
+  "workspaceOverview.tasksUnavailable": "Impossible de charger les tâches en attente.",
+  "workspaceOverview.more_one": "{{count}} de plus",
+  "workspaceOverview.more_other": "{{count}} de plus",
+  "workspaceOverview.reason.failed": "La dernière session a échoué",
+  "workspaceOverview.reason.hold": "En pause",
+  "workspaceOverview.reason.approval": "En attente d'approbation",
+  "workspaceOverview.reason.blocked": "Bloquée",
+  "workspaceOverview.reason.wip_queue": "En attente d'un créneau WIP",
+  "workspaceOverview.reason.waiting_input": "En attente de réponse",
+  "workspaceOverview.reason.queued_messages": "Messages en attente"
 }

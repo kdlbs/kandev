@@ -304,6 +304,50 @@ func TestAPITokenLifecycle(t *testing.T) {
 	}
 }
 
+func TestAssignInvitesWithoutOrgMovesOnlyUnscopedInvites(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	legacy := &Invite{TokenHash: "legacy-hash", Role: "member", CreatedBy: "admin1", ExpiresAt: now.Add(time.Hour)}
+	scoped := &Invite{TokenHash: "scoped-hash", Role: "member", OrgID: "org-existing", CreatedBy: "admin1", ExpiresAt: now.Add(time.Hour)}
+	for _, invite := range []*Invite{legacy, scoped} {
+		if err := s.CreateInvite(ctx, invite); err != nil {
+			t.Fatalf("create invite: %v", err)
+		}
+	}
+
+	moved, err := s.AssignInvitesWithoutOrg(ctx, "org-default")
+	if err != nil {
+		t.Fatalf("assign invites: %v", err)
+	}
+	if moved != 1 {
+		t.Fatalf("assigned invites = %d, want 1", moved)
+	}
+	migrated, err := s.GetInviteByTokenHash(ctx, "legacy-hash")
+	if err != nil {
+		t.Fatalf("get migrated invite: %v", err)
+	}
+	if migrated.OrgID != "org-default" {
+		t.Fatalf("migrated org = %q, want org-default", migrated.OrgID)
+	}
+	unchanged, err := s.GetInviteByTokenHash(ctx, "scoped-hash")
+	if err != nil {
+		t.Fatalf("get scoped invite: %v", err)
+	}
+	if unchanged.OrgID != "org-existing" {
+		t.Fatalf("existing org changed to %q", unchanged.OrgID)
+	}
+
+	moved, err = s.AssignInvitesWithoutOrg(ctx, "org-default")
+	if err != nil {
+		t.Fatalf("second assign: %v", err)
+	}
+	if moved != 0 {
+		t.Fatalf("second assign moved %d invites, want 0", moved)
+	}
+}
+
 func TestInviteSingleUse(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()

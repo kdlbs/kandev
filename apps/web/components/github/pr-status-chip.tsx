@@ -40,6 +40,7 @@ import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/p
 import {
   aggregatePRCIState,
   getDisplayChecksState,
+  conflictHasFailure,
   getTaskPRCornerProgress,
 } from "@/components/github/pr-ci-state";
 import {
@@ -543,7 +544,7 @@ function CombinedChipGlyph({
         colorClassName="text-muted-foreground"
         ciState={ciState}
         cornerHasProgress={cornerHasProgress}
-        className={cornerHasProgress ? "mr-[11px]" : undefined}
+        cornerHasFailure={conflictHasFailure(prs)}
         hasMergeConflicts={hasAnyPRMergeConflict(prs)}
       />
     );
@@ -557,7 +558,6 @@ function CombinedChipGlyph({
         colorClassName={colorPR ? getPRStatusColor(colorPR) : undefined}
         ciState={ciState}
         cornerHasProgress
-        className="mr-[11px]"
       />
     );
   }
@@ -568,7 +568,7 @@ function CombinedChipGlyph({
       colorClassName={colorPR ? getPRStatusColor(colorPR) : "text-muted-foreground"}
       ciState={ciState}
       cornerHasProgress={cornerHasProgress}
-      className={cornerHasProgress ? "mr-[11px]" : undefined}
+      cornerHasFailure={conflictHasFailure(prs)}
       hasMergeConflicts
     />
   );
@@ -587,7 +587,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
     case "failed":
-      if (ciState === "failed_in_progress") return <PRCIMixedMark composer />;
+      if (ciState === "failed_in_progress") return <PRCIMixedMark />;
       return <IconCircleXFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
     case "conflict":
       return <IconAlertTriangleFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;

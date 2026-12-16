@@ -84,6 +84,9 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	if repos == nil || repos.RequiredStores == nil {
 		return nil, nil, errors.New("required-store tracker is unavailable")
 	}
+	if err := migrateDynamicProfileTierActivations(ctx, cfg, repos, log); err != nil {
+		return nil, nil, fmt.Errorf("migrate dynamic profile tier activations: %w", err)
+	}
 	storeTracker := repos.RequiredStores
 	if cfg.Features.Canvases {
 		if err := canvasskill.EnsureMaterialized(cfg.ResolvedHomeDir()); err != nil {
@@ -100,7 +103,6 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	userSecretStore := secrets.NewUserVisibleStore(repos.Secrets)
 	agentSettingsController := agentsettingscontroller.NewController(repos.AgentSettings, discoveryRegistry, agentRegistry, repos.Task, log)
 	agentSettingsController.SetDynamicAgentRoutingEnabled(cfg.Features.DynamicAgentRouting)
-	agentSettingsController.SetDynamicProfileTiersEnabled(cfg.Features.DynamicProfileTiers)
 	agentSettingsController.SetSecretStore(userSecretStore)
 	agentSettingsController.SetManagedRuntimeSelectionStore(managedRuntimeSelections)
 	agentSettingsController.SetRuntimeAutoUpdateStore(managedruntime.NewAutoUpdateStore(repos.SystemSettings))
@@ -403,7 +405,6 @@ func initDynamicRuntimeResolver(
 		dynamicruntime.WithStateLoader(repos.Task),
 		dynamicruntime.WithCircuitRegistry(dynamicCircuits),
 		dynamicruntime.WithEngineLogger(log.Zap()),
-		dynamicruntime.WithOrderedTiers(cfg.Features.DynamicProfileTiers),
 	)
 	dynamicBindingResolver, err := dynamicruntime.NewPersistentCredentialBindingResolver(ctx, repos.Task)
 	if err != nil {
@@ -1740,6 +1741,9 @@ func initWorkflowSyncServiceRequired(
 		return nil, nil, fmt.Errorf("workflow-sync store: %w", err)
 	}
 	svc.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
+	if workflowSvc != nil {
+		svc.SetBlockerResolver(workflowSvc)
+	}
 	return svc, cleanup, nil
 }
 
