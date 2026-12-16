@@ -18,10 +18,26 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   prompts: [] as CustomPrompt[],
   promptEditor: vi.fn(),
+  sync: {
+    config: null,
+    loading: false,
+    syncing: false,
+    reset: vi.fn(),
+    handleSyncNow: vi.fn(),
+  },
 }));
 
 // Prompt Sync has its own tests; this file covers prompt export and import.
-vi.mock("@/components/settings/prompt-sync-section", () => ({ PromptSyncSection: () => null }));
+// The real usePromptSyncEntry stays wired to the toolbar button; only the
+// section renders nothing here.
+vi.mock("@/components/settings/prompt-sync-section", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/settings/prompt-sync-section")>();
+  return { ...actual, PromptSyncSection: () => null };
+});
+
+vi.mock("@/hooks/domains/settings/use-prompt-sync", () => ({
+  usePromptSync: () => mocks.sync,
+}));
 
 vi.mock("@/hooks/domains/settings/use-custom-prompts", () => ({
   useCustomPrompts: () => ({ loaded: true }),
@@ -30,7 +46,11 @@ vi.mock("@/hooks/domains/settings/use-custom-prompts", () => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => ({ getState: () => ({ prompts: { items: mocks.prompts } }) }),
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ prompts: { items: mocks.prompts }, setPrompts: mocks.setPrompts }),
+    selector({
+      prompts: { items: mocks.prompts },
+      setPrompts: mocks.setPrompts,
+      workspaces: { activeId: "ws-1" },
+    }),
 }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
@@ -120,14 +140,20 @@ function renderPromptSettings() {
   );
 }
 describe("PromptsSettings prompt transfer toolbar", () => {
-  it("places Export all and Import before Add prompt", () => {
+  it("places the Prompt Sync entry before Export all, Import, and Add prompt", () => {
     renderPromptSettings();
     const toolbar = screen.getByTestId(promptCreateButtonTestId).parentElement;
     expect(toolbar).toBeTruthy();
     const labels = Array.from(toolbar!.querySelectorAll("button")).map((button) =>
       button.textContent?.trim(),
     );
-    expect(labels).toEqual([exportAllLabel, importLabel, "Add prompt"]);
+    expect(labels).toEqual(["Set up", exportAllLabel, importLabel, "Add prompt"]);
+  });
+
+  it("opens the Prompt Sync dialog from the toolbar entry", () => {
+    renderPromptSettings();
+    fireEvent.click(screen.getByTestId("prompt-sync-open"));
+    expect(mocks.sync.reset).toHaveBeenCalledWith(null);
   });
 
   it("places the row Export button before the open or edit button", () => {

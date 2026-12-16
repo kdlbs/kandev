@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { IconDownload, IconUpload } from "@tabler/icons-react";
+import { IconDownload, IconRefresh, IconUpload } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { PromptImportDialog } from "@/components/settings/prompt-import-dialog";
 import { PromptListItem } from "@/components/settings/prompt-list-item";
-import { PromptSyncSection } from "@/components/settings/prompt-sync-section";
+import {
+  PromptSyncSection,
+  usePromptSyncEntry,
+  type PromptSyncEntry,
+} from "@/components/settings/prompt-sync-section";
 import { PromptConflictNotice } from "@/components/settings/prompt-conflict-review-dialog";
 import { PromptOrphanedDraftsNotice } from "@/components/settings/prompt-orphaned-drafts-notice";
 import {
@@ -91,22 +95,37 @@ function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptC
 
 type PromptTransferToolbarProps = {
   disabled: boolean;
+  entry: PromptSyncEntry;
   onExportAll: () => void;
   onImport: () => void;
   onCreate: () => void;
 };
 
-// PromptTransferToolbar keeps the transfer actions in the same toolbar as
-// Add prompt, disabled together so a document never races an unsaved draft.
+// PromptTransferToolbar keeps the Prompt Sync entry and the transfer actions
+// in the same toolbar as Add prompt, mirroring the workflows toolbar. The
+// transfer actions stay disabled together so a document never races an
+// unsaved draft; the sync entry is independent of draft state.
 function PromptTransferToolbar({
   disabled,
+  entry,
   onExportAll,
   onImport,
   onCreate,
 }: PromptTransferToolbarProps) {
   const { t } = useTranslation();
+  const { sync, open } = entry;
   return (
     <div className="flex flex-wrap gap-2 sm:justify-end">
+      <Button
+        variant="outline"
+        onClick={open}
+        disabled={sync.loading}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-sync-open"
+      >
+        <IconRefresh className="h-4 w-4 mr-2" />
+        {sync.config ? t("settings:promptSyncConfigure") : t("settings:promptSyncSetUp")}
+      </Button>
       <Button
         variant="outline"
         onClick={onExportAll}
@@ -228,6 +247,7 @@ export function PromptsSettings() {
   const state = usePromptsState();
   const actions = usePromptsActions(state);
   const transfer = usePromptTransfer();
+  const syncEntry = usePromptSyncEntry();
   const { showCreate, createForm, setCreateForm, prompts, promptsLoaded } = state;
   const { isValid, isBusy } = actions;
   const draft = getPromptDraftMeta(state);
@@ -253,7 +273,7 @@ export function PromptsSettings() {
         <PromptConflictNotice />
         <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
         <PromptMentionHelp />
-        <PromptSyncSection />
+        <PromptSyncSection entry={syncEntry} />
         <SettingsGroup
           title={t("settings:promptsCustomHeading")}
           frame="none"
@@ -262,6 +282,7 @@ export function PromptsSettings() {
           action={
             <PromptTransferToolbar
               disabled={transferDisabled}
+              entry={syncEntry}
               onExportAll={transfer.exportAll}
               onImport={transfer.openImport}
               onCreate={actions.startCreate}
