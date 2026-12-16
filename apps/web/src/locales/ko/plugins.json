@@ -341,5 +341,14 @@
   "themeCompatibility": "지원되지 않는 색상은 선택한 기본 팔레트를 사용합니다. 구문 색상은 뷰어마다 다를 수 있습니다. 저장하기 전에 대비를 확인하세요.",
   "themeEmpty": "테마를 찾을 수 없습니다. 테마 파일을 가져오거나 마켓플레이스 소스를 추가하세요.",
   "themeUnavailable": "저장된 테마를 사용할 수 없습니다. 기본 모양을 사용합니다.",
-  "themeBrowse": "테마 찾아보기"
+  "themeBrowse": "테마 찾아보기",
+  "searchThemes": "테마 검색…",
+  "themeRemove": "제거",
+  "themeRemoving": "제거 중…",
+  "themeInstallFailed": "{{name}} 설치에 실패했습니다. 다시 시도하세요.",
+  "themeChanged": "이 페이지를 연 후 {{name}} 테마가 변경되었습니다. 현재 버전을 확인한 후 다시 시도하세요.",
+  "themesAvailable_one": "사용 가능한 테마 {{count}}개",
+  "themesAvailable_other": "사용 가능한 테마 {{count}}개",
+  "sortBy": "정렬 기준",
+  "noThemesMatch": "검색과 일치하는 테마가 없습니다."
 }

@@ -60,7 +60,14 @@ export const prepareThemeURL = (url: string, id: string, version: string, digest
   fetchJson<ThemeReview>("/api/plugins/themes/prepare", {
     init: { method: "POST", body: JSON.stringify({ url, id, version, digest }) },
   });
-export const commitThemeReview = (id: string) =>
+export const commitThemeReview = (id: string, options?: { createOnly: boolean }) =>
   fetchJson<InstallResult>("/api/plugins/themes/commit", {
-    init: { method: "POST", body: JSON.stringify({ id }) },
+    init: { method: "POST", body: JSON.stringify({ id, create_only: options?.createOnly }) },
   });
+
+export function removeTheme(id: string, version: string, installationID: string) {
+  return fetchJson<{ deleted: boolean }>(
+    `/api/plugins/themes/${encodeURIComponent(id)}?version=${encodeURIComponent(version)}&installation_id=${encodeURIComponent(installationID)}`,
+    { init: { method: "DELETE" } },
+  );
+}

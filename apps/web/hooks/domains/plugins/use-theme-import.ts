@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   prepareThemeFile,
-  prepareThemeURL,
   commitThemeReview,
   type ThemeReview,
 } from "@/lib/api/domains/themes-api";
-import type { MarketplaceEntry } from "@/lib/types/plugins";
 import { t } from "@/lib/i18n";
 import { useOptionalAppStoreApi } from "@/components/state-provider";
 
@@ -29,21 +27,13 @@ export function useThemeImport() {
     },
     [],
   );
-  const prepare = async (file: File | null, base?: string, entry?: MarketplaceEntry | null) => {
+  const prepare = async (file: File | null, base?: string) => {
     const request = ++epoch.current;
     setBusy(true);
     setError(null);
     setReview(null);
     try {
-      let result: ThemeReview | null = null;
-      if (entry)
-        result = await prepareThemeURL(
-          entry.package_url,
-          entry.id,
-          entry.version,
-          entry.package_sha256,
-        );
-      else if (file) result = await prepareThemeFile(file, base);
+      const result = file ? await prepareThemeFile(file, base) : null;
       if (request === epoch.current) setReview(result);
     } catch (err) {
       if (request === epoch.current)

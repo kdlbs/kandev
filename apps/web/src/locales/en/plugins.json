@@ -341,5 +341,14 @@
   "themeCompatibility": "Unsupported colors use the selected base palette. Syntax can differ between viewers. Review contrast before saving.",
   "themeEmpty": "No themes found. Import a theme file or add a marketplace source.",
   "themeUnavailable": "Saved theme unavailable. Using the base appearance.",
-  "themeBrowse": "Browse themes"
+  "themeBrowse": "Browse themes",
+  "searchThemes": "Search themes…",
+  "themeRemove": "Remove",
+  "themeRemoving": "Removing…",
+  "themeInstallFailed": "Could not install {{name}}. Try again.",
+  "themeChanged": "{{name}} changed since you opened this page. Check the current version before trying again.",
+  "themesAvailable_one": "{{count}} theme available",
+  "themesAvailable_other": "{{count}} themes available",
+  "sortBy": "Sort by",
+  "noThemesMatch": "No themes match your search."
 }

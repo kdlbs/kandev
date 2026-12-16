@@ -349,5 +349,14 @@
   "themeCompatibility": "Les couleurs non prises en charge utilisent la palette de base choisie. La coloration syntaxique peut varier selon la visionneuse. Vérifiez le contraste avant d’enregistrer.",
   "themeEmpty": "Aucun thème trouvé. Importez un fichier de thème ou ajoutez une source au catalogue.",
   "themeUnavailable": "Le thème enregistré est indisponible. L’apparence de base est utilisée.",
-  "themeBrowse": "Parcourir les thèmes"
+  "themeBrowse": "Parcourir les thèmes",
+  "searchThemes": "Rechercher des thèmes…",
+  "themeRemove": "Supprimer",
+  "themeRemoving": "Suppression…",
+  "themeInstallFailed": "Impossible d’installer {{name}}. Réessayez.",
+  "themeChanged": "{{name}} a changé depuis l’ouverture de cette page. Vérifiez la version actuelle avant de réessayer.",
+  "themesAvailable_one": "{{count}} thème disponible",
+  "themesAvailable_other": "{{count}} thèmes disponibles",
+  "sortBy": "Trier par",
+  "noThemesMatch": "Aucun thème ne correspond à votre recherche."
 }

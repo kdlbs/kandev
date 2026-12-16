@@ -18,10 +18,12 @@ it("retains the latest inventory when older requests finish later", async () => 
     )
     .mockResolvedValueOnce({ boot_id: "b", revision: 2, themes: [] });
   const first = refreshThemeInventory(store);
+  expect(store.getState().themeInventoryStatus).toBe("loading");
   await refreshThemeInventory(store);
   resolveOld({ boot_id: "b", revision: 1, themes: [] });
   await first;
   expect(store.getState().themeInventory?.revision).toBe(2);
+  expect(store.getState().themeInventoryStatus).toBe("ready");
 });
 
 it("retains acknowledged inventory after a refresh error", async () => {
@@ -31,6 +33,9 @@ it("retains acknowledged inventory after a refresh error", async () => {
   await refreshThemeInventory(store);
   expect(store.getState().themeInventory?.revision).toBe(7);
   expect(store.getState().themeError).toBe("offline");
+  expect(store.getState().themeInventoryStatus).toBe("failed");
+  store.getState().resetThemes();
+  expect(store.getState().themeInventoryStatus).toBe("idle");
 });
 it("ignores in-flight inventory after logout", async () => {
   const store = createAppStore();
