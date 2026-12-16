@@ -90,8 +90,11 @@ The token is shown once. Copy it to the client's secret store. To rotate it,
 issue a replacement, verify discovery with the replacement, then revoke the old
 token. Revoke a token immediately if it may have leaked. If revocation fails,
 retry from the token's row. A finite token stops authenticating after its
-saved expiry; a token without expiration stops authenticating after revocation
-or when the owner loses access.
+saved expiry; a token without expiration remains usable until it is revoked or
+its owner loses access to the account. Losing access to a selected workspace
+does not revoke the token: workspace discovery returns an empty list while
+access is unavailable, and the token can access that workspace again if access
+returns. Revoke the token to prevent later use.
 
 ## Connect a client
 

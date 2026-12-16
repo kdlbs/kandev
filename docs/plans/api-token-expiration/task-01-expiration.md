@@ -124,7 +124,8 @@ spacing are illustrative. Use localized labels and existing controls.
     "apps/web/e2e/tests/auth/token-expiration-helpers.ts",
     "apps/backend/internal/backendapp/external_agent_api_expiration_test.go",
     "docs/public/feature-status.md",
-    "skills/kandev-external/references/api.md"
+    "skills/kandev-external/references/api.md",
+    ".changelog/pr-5944.json"
   ],
   "scenarios": [
     {
@@ -233,7 +234,7 @@ sequential
 Use the linked designs, account expiration criteria and existing repeat creation and external management fixtures.
 ## Results
 
-Attempt 2 implements and verifies the reviewed correction. The shared expiration picker defaults personal tokens to No expiration and external tokens to 30 days, supports 7/30/90-day presets, custom 1..365 whole days, and explicit No expiration, shows accessible inline validation and local estimates/revoked notice, formats saved expiry or No expiration in the result and rows, and resets on type change, close and reopen. All five Expiration select options use a phone/coarse-only 44px minimum while retaining compact desktop density, and mobile coverage measures every option row and selects Custom days by an actual tap. The external endpoints accept nullable `ttl_hours` on both grant shapes with 720-hour default, explicit zero unlimited, 1..8760 validation and 400 rejection before writes. All account locales, public docs and the portable API reference are updated. The desktop verification command uses the owning `auth` project. Attempt 1 proof is preserved under `evidence/attempt-1/`; current attempt 2 results below include the new digest, redacted desktop/phone capture hashes and UI review verdicts, including a single phone-unlimited capture preserving the actual No expiration selection.
+Attempt 3 is the current delivery state. It adds the post-review public-doc clarification that losing access to a selected workspace does not revoke an external token (discovery empty until access returns; revocation prevents later use), declares the PR release-highlight input, and adds the attempt-3 validation record. The implementation and earlier verified behavior are unchanged: personal tokens default to No expiration and external tokens to 30 days; both support 7/30/90-day presets, custom 1..365 whole days, and explicit No expiration; inline validation, local estimates, saved expiry/No expiration in result and rows, reset behavior, and phone/desktop 44px expiration option rows are verified. External issuance accepts nullable `ttl_hours` on both grant shapes with 720-hour default, explicit zero unlimited, 1..8760 validation and 400 rejection before writes. Attempt 1 and attempt 2 proof remain preserved under `evidence/attempt-1/` and `evidence/`; the current attempt 3 proof adds `evidence/attempt-3-docs-checks.txt` and retains the separate redacted desktop and phone captures.
 
 ```json
 [
@@ -647,6 +648,219 @@ Attempt 2 implements and verifies the reviewed correction. The shared expiration
       }
     },
     "resolution": "Resolved medium mobile finding: Expiration select options now apply phone/coarse 44px minimum height while keeping compact desktop density; mobile E2E measures all five option rows and selects Custom days by tap, and desktop E2E keeps 24-32px option density. Pre-fix mobile option height was 26.9px (RED); post-fix run passed. The external-management helper now keeps the single phone-unlimited capture of the actual No expiration choice without overwriting it from the scrolled grants view."
+  },
+  {
+    "id": "issuance",
+    "attempt": 3,
+    "revision": "a238eeaed126+local-docs-fixup",
+    "digest": "49f8d5d8ab106cfa7cb802712ca4c377b2a36cee355a204e61c918e73cbac174",
+    "observed": "Both external grant shapes accepted optional ttl_hours: omitted/null saved the 720-hour default, 0 saved NULL, 1 and 8760 saved exact finite offsets, and negative, fractional, string, boolean, oversized, and over-max requests returned 400 without writes. Active credentials resolved, expired/revoked requests returned 401 with a Bearer challenge, and the auth service/HTTP plus backendapp boundary tests passed. The preserved attempt-1 proof remains in evidence/attempt-1; this attempt adds the mobile option-row correction proof. Post-review documentation clarification added and validated.",
+    "evidence": [
+      "docs/plans/api-token-expiration/evidence/issuance-checks.txt",
+      "docs/plans/api-token-expiration/evidence/docs-checks.txt",
+      "docs/plans/api-token-expiration/evidence/attempt-3-docs-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/api-token-expiration/evidence/docs-checks.txt": "5ade125b0986bb108dcb7bfa133247b01fa2ba536a230686c6d3ffba543bb6d3",
+      "docs/plans/api-token-expiration/evidence/issuance-checks.txt": "57867edc677dddddf7202d973bc73e71170068ca8362f5f3f9736bdf20c082b5",
+      "docs/plans/api-token-expiration/evidence/attempt-3-docs-checks.txt": "5ade125b0986bb108dcb7bfa133247b01fa2ba536a230686c6d3ffba543bb6d3"
+    },
+    "verdict": "pass",
+    "resolution": "Resolved the CodeRabbit documentation finding: clarified that losing access to a selected workspace does not revoke the token, workspace discovery returns an empty list while access is unavailable, access can resume if the workspace returns, and revocation prevents later use. Docs-only correction; public-doc/spec validators and diff check reran. Optional variadic-signature and comment-width style nits retained without behavior change."
+  },
+  {
+    "id": "personal",
+    "attempt": 3,
+    "revision": "a238eeaed126+local-docs-fixup",
+    "digest": "49f8d5d8ab106cfa7cb802712ca4c377b2a36cee355a204e61c918e73cbac174",
+    "observed": "Personal tokens defaulted to No expiration with Valid until revoked; invalid custom days showed accessible inline alert and disabled submit; 14 days sent ttl_hours=336. The injected first-submit 400 preserved the draft; retry saved a 336-hour expiry matching the one-time result and reloaded personal row. Reopen was clean and unlimited. Focused Vitest passed 42 tests and desktop auth (5 total) plus mobile-chrome (3 total) E2E passed. Mobile Expiration option rows all measured at least 44px and an actual tap selected Custom days; desktop option rows remained within 24-32px density. Post-review documentation clarification added and validated.",
+    "evidence": [
+      "docs/plans/api-token-expiration/evidence/frontend-checks.txt",
+      "docs/plans/api-token-expiration/evidence/desktop-e2e.txt",
+      "docs/plans/api-token-expiration/evidence/mobile-e2e.txt",
+      "docs/plans/api-token-expiration/evidence/docs-checks.txt",
+      "docs/plans/api-token-expiration/evidence/attempt-3-docs-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/api-token-expiration/evidence/desktop-e2e.txt": "da5b5767466fd3d308af1e051959cc93b50cda69c54ff501a6342dd0dcdc3393",
+      "docs/plans/api-token-expiration/evidence/desktop/invalid.png": "04b207777fc91843689f63b8bf0216664bf3f747fee2dd76978bc48b9e01521a",
+      "docs/plans/api-token-expiration/evidence/desktop/list.png": "fe14ff94c4bba1fecf0f34696fd6da1756936c2abed1fc98cff0ffd7846ef1b0",
+      "docs/plans/api-token-expiration/evidence/desktop/personal.png": "5e84b6c94f87a999bc65053ced94c09e135b1b3ffd9ea550cc2db4c60c4f851d",
+      "docs/plans/api-token-expiration/evidence/desktop/result.png": "a88fe5c398dedaa1a78ebf20e74f3e4a95d135c2dc1e68adf1cd000fe9ceb69b",
+      "docs/plans/api-token-expiration/evidence/desktop/retry.png": "3a14a9619e60c265d93e706d6e527b80e64495a707dcd3b669f655a83fb75355",
+      "docs/plans/api-token-expiration/evidence/docs-checks.txt": "5ade125b0986bb108dcb7bfa133247b01fa2ba536a230686c6d3ffba543bb6d3",
+      "docs/plans/api-token-expiration/evidence/frontend-checks.txt": "b152bf7458d37e245e7c3f7a8f9b80f917a4a5e7d5e983c61f02275d53010ad1",
+      "docs/plans/api-token-expiration/evidence/mobile-e2e.txt": "0350ca9e1909a98dba0dd853b1acd7ff1e460556de8dc40168717b50a0a57e66",
+      "docs/plans/api-token-expiration/evidence/phone/invalid.png": "02e5eea32309ab273e1827be3ec71e75c967a1aec174548338a02146d098241b",
+      "docs/plans/api-token-expiration/evidence/phone/list.png": "4d6a464f2ece8efa9b7f12993534f8ac77818e5e149b7525ba4e20fe860687b6",
+      "docs/plans/api-token-expiration/evidence/phone/personal.png": "0446f1df8a4c79dfb1daf6599c6f5fa98f8101e0bf723cfb8e78bd1727779065",
+      "docs/plans/api-token-expiration/evidence/phone/result.png": "16a4f6722e7dae6df5d248653593a1e073c217db937f51842214a12853dae739",
+      "docs/plans/api-token-expiration/evidence/phone/retry.png": "2f321f29ad849dc6aa8093195bcb7b087f0c271b8f3f6b48e76e3f665eb26c42",
+      "docs/plans/api-token-expiration/evidence/attempt-3-docs-checks.txt": "5ade125b0986bb108dcb7bfa133247b01fa2ba536a230686c6d3ffba543bb6d3"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/personal": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/personal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Type, name and expiration are in the expected order with the personal No expiration default and a clear primary action.",
+        "visual_verdict": "pass",
+        "visual": "Fields align cleanly in the compact dialog, helper text is readable, and actions fit without clipping."
+      },
+      "desktop/invalid": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/invalid.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The custom-days error appears under the invalid field and disables the primary action.",
+        "visual_verdict": "pass",
+        "visual": "The invalid outline, error text and muted disabled button make the failure clear without moving the actions."
+      },
+      "desktop/retry": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A rejected submission keeps the draft visible and the retry action immediately available.",
+        "visual_verdict": "pass",
+        "visual": "The request error sits above the actions, fields remain aligned, and the estimate stays readable."
+      },
+      "desktop/result": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The one-time result shows the saved expiry before the copy control and Done remains the obvious close action.",
+        "visual_verdict": "pass",
+        "visual": "The raw token is masked, the expiry line and copy button are clear, and backdrop metadata stays readable."
+      },
+      "desktop/list": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reloaded list shows the saved expiry beside existing token metadata with no extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Expiration wraps cleanly with created and last-used metadata and Revoke remains reachable."
+      },
+      "phone/personal": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/personal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer keeps Type, Name, Expiration, helper text and both actions visible with touch-sized footer controls.",
+        "visual_verdict": "pass",
+        "visual": "Header, fields and footer are clearly grouped with no horizontal overflow."
+      },
+      "phone/invalid": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/invalid.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Inline validation blocks creation and keeps the field reachable inside the drawer.",
+        "visual_verdict": "pass",
+        "visual": "The error text and disabled primary action remain contained above the footer."
+      },
+      "phone/retry": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A rejected submission keeps the draft and retry action reachable in the drawer.",
+        "visual_verdict": "pass",
+        "visual": "The request error sits above the footer without clipping and the estimate remains legible."
+      },
+      "phone/result": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The result shows the saved expiry and Copy and Done remain obvious touch actions.",
+        "visual_verdict": "pass",
+        "visual": "The masked token field, expiry metadata and footer actions fit the phone drawer without overflow."
+      },
+      "phone/list": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reloaded list shows the saved expiry with Revoke reachable on phone.",
+        "visual_verdict": "pass",
+        "visual": "Metadata wraps cleanly and touch target spacing is retained."
+      }
+    },
+    "resolution": "Resolved the CodeRabbit documentation finding: clarified that losing access to a selected workspace does not revoke the token, workspace discovery returns an empty list while access is unavailable, access can resume if the workspace returns, and revocation prevents later use. Docs-only correction; public-doc/spec validators and diff check reran. Optional variadic-signature and comment-width style nits retained without behavior change."
+  },
+  {
+    "id": "external",
+    "attempt": 3,
+    "revision": "a238eeaed126+local-docs-fixup",
+    "digest": "49f8d5d8ab106cfa7cb802712ca4c377b2a36cee355a204e61c918e73cbac174",
+    "observed": "Switching personal to external showed the 30-day default; a 7-day scoped token saved 168 hours with matching result and reloaded list metadata. An explicit No expiration management token saved NULL expiry, worked through the external API until revocation, and returned 401 after revoke. Desktop auth (5 total) and mobile-chrome (3 total) E2E passed with redacted captures of defaults, presets, unlimited and reloaded lists. The phone-unlimited proof preserves the actual No expiration selection in a single capture; shared Expiration options use the 44px touch rows. Post-review documentation clarification added and validated.",
+    "evidence": [
+      "docs/plans/api-token-expiration/evidence/frontend-checks.txt",
+      "docs/plans/api-token-expiration/evidence/desktop-e2e.txt",
+      "docs/plans/api-token-expiration/evidence/mobile-e2e.txt",
+      "docs/plans/api-token-expiration/evidence/docs-checks.txt",
+      "docs/plans/api-token-expiration/evidence/attempt-3-docs-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/api-token-expiration/evidence/desktop-e2e.txt": "da5b5767466fd3d308af1e051959cc93b50cda69c54ff501a6342dd0dcdc3393",
+      "docs/plans/api-token-expiration/evidence/desktop/agent-default.png": "a354ad71f87b5a5f409dedebd8688755f61b65f19d04278922d0cf5e11058e41",
+      "docs/plans/api-token-expiration/evidence/desktop/agent-list.png": "ba0c4590daf4758db374fec2ed5691990902e3b1852c37ab909ce4d8ba7e91d4",
+      "docs/plans/api-token-expiration/evidence/desktop/preset.png": "b498155f21f7d8fbb6d4c969240860dcc38b97b7ea7ef8712f1faa222bb803d9",
+      "docs/plans/api-token-expiration/evidence/desktop/unlimited.png": "6475fea63e54472c6b042e6e7082708b23343f78fb27766a7538f8d8d0b0ffc8",
+      "docs/plans/api-token-expiration/evidence/docs-checks.txt": "5ade125b0986bb108dcb7bfa133247b01fa2ba536a230686c6d3ffba543bb6d3",
+      "docs/plans/api-token-expiration/evidence/frontend-checks.txt": "b152bf7458d37e245e7c3f7a8f9b80f917a4a5e7d5e983c61f02275d53010ad1",
+      "docs/plans/api-token-expiration/evidence/mobile-e2e.txt": "0350ca9e1909a98dba0dd853b1acd7ff1e460556de8dc40168717b50a0a57e66",
+      "docs/plans/api-token-expiration/evidence/phone/agent-default.png": "f15c60edc0307a3ccfd206728d4a14a440caeac5028ec00ac87f8f5c20db3a98",
+      "docs/plans/api-token-expiration/evidence/phone/agent-list.png": "b520cba190b71d327eccc712b6d4ccda50ebf0e0a9161f2daa2fb0810167310a",
+      "docs/plans/api-token-expiration/evidence/phone/preset.png": "ed22a4fb204075f9425640c197bbc26c42ca2015f3a6763025ca79ea3257318d",
+      "docs/plans/api-token-expiration/evidence/phone/unlimited.png": "ffda6035445f9dcfe7d1238133337293aa54da30a22682137e213edc3cb0bc8e",
+      "docs/plans/api-token-expiration/evidence/attempt-3-docs-checks.txt": "5ade125b0986bb108dcb7bfa133247b01fa2ba536a230686c6d3ffba543bb6d3"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/agent-default": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/agent-default.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The external default clearly shows 30 days and estimated expiry before workspace and access choices.",
+        "visual_verdict": "pass",
+        "visual": "Field order is clear, the estimate sits under the select, and dialog actions remain visible."
+      },
+      "desktop/preset": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/preset.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Selecting 7 days updates the visible estimate while preserving name and grants.",
+        "visual_verdict": "pass",
+        "visual": "The updated preset and estimate read clearly with no layout shift or clipping."
+      },
+      "desktop/unlimited": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/unlimited.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Explicit No expiration shows Valid until revoked while management choices stay intact.",
+        "visual_verdict": "pass",
+        "visual": "The expiration state is prominent at the top, grants remain scannable, and actions stay fixed."
+      },
+      "desktop/agent-list": {
+        "capture": "docs/plans/api-token-expiration/evidence/desktop/agent-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reloaded list shows saved No expiration metadata and the Revoke action.",
+        "visual_verdict": "pass",
+        "visual": "Row metadata wraps cleanly with workspace, grant and expiry information legible."
+      },
+      "phone/agent-default": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/agent-default.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer shows the 30-day default and estimated expiry with main fields visible and touch-sized actions.",
+        "visual_verdict": "pass",
+        "visual": "Header, fields and footer fit the viewport without horizontal overflow."
+      },
+      "phone/preset": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/preset.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The 7-day preset updates the estimate within the drawer while preserving the rest of the form.",
+        "visual_verdict": "pass",
+        "visual": "The preset and estimate are readable and contained with footer actions unchanged."
+      },
+      "phone/unlimited": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/unlimited.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Explicit No expiration and Valid until revoked are visible near the top of the phone drawer.",
+        "visual_verdict": "pass",
+        "visual": "The no-expiration state is clear above workspace controls, with footer actions visible and contained."
+      },
+      "phone/agent-list": {
+        "capture": "docs/plans/api-token-expiration/evidence/phone/agent-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reloaded phone list shows No expiration metadata with Revoke reachable.",
+        "visual_verdict": "pass",
+        "visual": "Wrapped metadata remains readable and the touch-sized Revoke action clears edge overflow."
+      }
+    },
+    "resolution": "Resolved the CodeRabbit documentation finding: clarified that losing access to a selected workspace does not revoke the token, workspace discovery returns an empty list while access is unavailable, access can resume if the workspace returns, and revocation prevents later use. Docs-only correction; public-doc/spec validators and diff check reran. Optional variadic-signature and comment-width style nits retained without behavior change."
   }
 ]
 ```
