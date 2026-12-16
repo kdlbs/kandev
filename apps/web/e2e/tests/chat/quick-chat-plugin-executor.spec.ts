@@ -39,7 +39,7 @@ test.describe("Quick Chat on a plugin executor", () => {
 
       const setupError = dialog.getByTestId("quick-chat-setup-error");
       await expect(setupError).toContainText(
-        "Add a profile for this plugin in Settings > Executors.",
+        "Add a profile for this executor in Settings > Executors.",
       );
       await expect(dialog.getByTestId("task-description-input")).toHaveValue(draft);
       await expect(dialog.getByText(attachmentName, { exact: true })).toBeVisible();

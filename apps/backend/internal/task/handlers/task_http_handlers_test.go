@@ -140,7 +140,7 @@ func TestParseHTTPWorkspaceSourcesPreservesSnakeCaseFields(t *testing.T) {
 	assert.Equal(t, "account-1", sources[0].ProviderScope)
 }
 
-func TestQuickChatResolveParamsForcesWorktreeForRepositoryContext(t *testing.T) {
+func TestQuickChatResolveParamsRetainsCandidateForRepositoryContext(t *testing.T) {
 	defaultExecutor := models.ExecutorIDLocal
 	body := httpStartQuickChatRequest{
 		AgentProfileID: "profile-1",
@@ -150,7 +150,7 @@ func TestQuickChatResolveParamsForcesWorktreeForRepositoryContext(t *testing.T) 
 
 	params := body.resolveParams(&models.Workspace{DefaultExecutorID: &defaultExecutor})
 
-	assert.Equal(t, models.ExecutorIDWorktree, params.executorID)
+	assert.Equal(t, models.ExecutorIDLocal, params.executorID)
 }
 
 type quickChatHandlerRepo struct {
@@ -164,11 +164,19 @@ type quickChatHandlerRepo struct {
 	deleteTaskOnSettle  bool
 	defaultExecutorID   string
 	noDefaultExecutor   bool
+	executorLookupErr   error
 	profilesByExecutor  map[string][]*models.ExecutorProfile
 	listProfilesErr     error
 	listProfilesCalls   []string
 	mergedMetadata      []map[string]interface{}
 	mergeMetadataErr    error
+}
+
+func (r *quickChatHandlerRepo) GetExecutor(ctx context.Context, id string) (*models.Executor, error) {
+	if r.executorLookupErr != nil {
+		return nil, r.executorLookupErr
+	}
+	return r.mockRepository.GetExecutor(ctx, id)
 }
 
 func (r *quickChatHandlerRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {

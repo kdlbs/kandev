@@ -14,6 +14,16 @@ An executor determines where Kandev creates a task environment and runs `agentct
 3. Choose Docker, Kubernetes, SSH, or Sprites when the host boundary or remote location is part of the requirement.
 4. Review credentials, scripts, mounts, and network policy as part of the executor trust boundary.
 
+## Quick Chat executor selection
+
+After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
+
+API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
+
+Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
+
+Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+
 ## Stable remote helpers
 
 Stable standard installs include a manifest for remote helpers. They do not include the helper
