@@ -67,14 +67,15 @@ func ValidateEntryOptions(options *EntryOptions, change MoveChange) error {
 
 // EntryOptionsRequireRecipient reports whether these options carry
 // agent-facing values that need an active session or an auto-starting target.
-// skip_step_prompt alone never does: it only suppresses a launch, so it stays
-// valid even when the destination definition no longer starts an agent.
+// skip_step_prompt and auto_start false never do: they only suppress a launch,
+// so they stay valid even when the destination no longer starts an agent.
 func EntryOptionsRequireRecipient(options *EntryOptions) bool {
 	normalized := normalizedCopy(options)
 	if normalized == nil {
 		return false
 	}
-	return normalized.ResetContext || normalized.Instructions != ""
+	normalized.AutoStart = nil
+	return normalized.ResetContext || normalized.Instructions != "" || normalized.HasSessionOverrides()
 }
 
 // ValidateEntryTarget rejects agent-facing entry options when the target step is

@@ -75,8 +75,13 @@ test("shows plan mode a mobile move turned on for a step without its own plan mo
   seedData,
 }) => {
   const fixture = await seedMoveOverrideFixture(testPage, apiClient, seedData, "Mobile Plan Mode");
-  const planToggle = testPage.getByTestId("plan-mode-toggle-button");
+  // The phone composer keeps the plan-mode toggle in its More actions sheet.
+  const moreActions = testPage.getByRole("dialog", { name: "More actions" });
+  const planToggle = moreActions.getByTestId("plan-mode-toggle-button");
+  await testPage.getByTestId("phone-composer-more").tap();
   await expect(planToggle).toHaveAttribute("data-plan-enabled", "false", { timeout: 15_000 });
+  await testPage.keyboard.press("Escape");
+  await expect(moreActions).toBeHidden();
 
   await longPress(testPage, testPage.getByTestId("proceed-next-step"));
   await expect(testPage.getByTestId("workflow-move-options")).toBeVisible();
@@ -88,5 +93,7 @@ test("shows plan mode a mobile move turned on for a step without its own plan mo
   await testPage.getByTestId("workflow-move-submit").tap();
   expect((await moveRequest).postDataJSON().entry_options).toEqual({ plan_mode: true });
 
+  await expect(testPage.getByTestId("workflow-move-options")).toBeHidden();
+  await testPage.getByTestId("phone-composer-more").tap();
   await expect(planToggle).toHaveAttribute("data-plan-enabled", "true", { timeout: 30_000 });
 });
