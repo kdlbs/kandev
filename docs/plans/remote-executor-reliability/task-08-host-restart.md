@@ -94,6 +94,7 @@ A mocked restart can conceal transport failure. Record real shutdown timestamps,
 [Requirements](../../specs/platform/requirements/remote-executor-continuity.md) · [Design](../../specs/platform/system-design/remote-executor-continuity.md) · [Provider matrix](plan.md#technical-approach). Include new source and test paths in scenario inputs before recording results.
 
 ## Results
+- The Kubernetes Sandbox suspension scenario passed in CI. A separate shared-pod restart test timed out twice before passing on retry. Both failed runs discarded completion callbacks with an empty resume identity. The focused raced-resume test reproduced the missing identity and passed after binding the restored execution before checking readiness. The resume, cancellation and recovery checks passed locally. This does not cover the unattended provider trials.
 
 
 - Added `TestSpritesE2ERemoteContinuity` in `executor_sprites_e2e_test.go` (under `sprites_e2e`) with `HostRestartRecovery`, `HostRestartFailure`, `RestartNoDispatch` and `Overnight` subcases, using the shared restart harness.
