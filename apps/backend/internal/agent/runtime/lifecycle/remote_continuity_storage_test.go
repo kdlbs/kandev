@@ -233,6 +233,78 @@ func testRemoteContinuityStorageSSHFailure(t *testing.T) {
 	})
 }
 
+func TestRemoteContinuityStorageSSHRequiresRecordedJournalForPreviousExecution(t *testing.T) {
+	t.Run("missing promised binding fails closed", func(t *testing.T) {
+		taskDir, _ := writeSSHDirtyFixture(t)
+		server := newFakeSSHServer(t, (&localSSHJournalHandler{}).handle)
+		request := &ExecutorCreateRequest{
+			InstanceID: "execution-ssh-missing-binding", TaskID: "task-ssh-missing-binding",
+			SessionID: "session-ssh-missing-binding", PreviousExecutionID: "previous-execution",
+			DurableJournalOwnerID: "session-ssh-missing-binding",
+			Metadata: map[string]interface{}{
+				MetadataKeySSHRemoteTaskDir:  taskDir,
+				MetadataKeyDeliveryRetention: DeliveryRetentionJournaled,
+			},
+		}
+
+		err := prepareSSHJournalStorage(context.Background(), server.dial(t), taskDir, request, SSHRemotePlatform{})
+		require.ErrorIs(t, err, errSSHJournalUnavailable)
+		require.ErrorIs(t, verifySSHJournalBinding(
+			context.Background(), nil, request.Metadata, taskDir, SSHRemotePlatform{},
+		), errSSHJournalUnavailable)
+		require.Empty(t, getMetadataString(request.Metadata, MetadataKeyDurableJournalPath))
+		require.Empty(t, buildSSHCreateInstanceRequest(request, taskDir, "/remote/agentctl").DurableJournalPath)
+		_, statErr := os.Stat(filepath.Join(taskDir, ".kandev", "agentctl-journals", request.DurableJournalOwnerID))
+		require.ErrorIs(t, statErr, os.ErrNotExist, "missing binding must not create a fresh journal owner")
+	})
+
+	t.Run("legacy owner without journal promise stays limited", func(t *testing.T) {
+		taskDir, _ := writeSSHDirtyFixture(t)
+		server := newFakeSSHServer(t, (&localSSHJournalHandler{}).handle)
+		request := &ExecutorCreateRequest{
+			InstanceID: "execution-ssh-legacy-owner", PreviousExecutionID: "previous-execution",
+			DurableJournalOwnerID: "session-ssh-legacy-owner",
+			Metadata:              map[string]interface{}{MetadataKeySSHRemoteTaskDir: taskDir},
+		}
+		err := prepareSSHJournalStorage(context.Background(), server.dial(t), taskDir, request, SSHRemotePlatform{})
+		require.NoError(t, err)
+		require.Equal(t, DeliveryRetentionLimited, getMetadataString(request.Metadata, MetadataKeyDeliveryRetention))
+		require.Empty(t, getMetadataString(request.Metadata, MetadataKeyDurableJournalPath))
+		require.Empty(t, buildSSHCreateInstanceRequest(request, taskDir, "/remote/agentctl").DurableJournalPath)
+		_, statErr := os.Stat(filepath.Join(taskDir, ".kandev", "agentctl-journals", request.DurableJournalOwnerID))
+		require.ErrorIs(t, statErr, os.ErrNotExist, "legacy metadata must not create a fresh journal owner")
+	})
+
+	t.Run("fresh owner remains journaled", func(t *testing.T) {
+		taskDir, _ := writeSSHDirtyFixture(t)
+		server := newFakeSSHServer(t, (&localSSHJournalHandler{}).handle)
+		request := &ExecutorCreateRequest{
+			InstanceID: "execution-ssh-fresh-binding", TaskID: "task-ssh-fresh-binding",
+			SessionID: "session-ssh-fresh-binding", DurableJournalOwnerID: "session-ssh-fresh-binding",
+			Metadata: map[string]interface{}{MetadataKeySSHRemoteTaskDir: taskDir},
+		}
+
+		err := prepareSSHJournalStorage(context.Background(), server.dial(t), taskDir, request, SSHRemotePlatform{})
+		require.NoError(t, err)
+		createRequest := buildSSHCreateInstanceRequest(request, taskDir, "/remote/agentctl")
+		require.NotEmpty(t, createRequest.DurableJournalPath)
+		require.NotNil(t, createRequest.DurableJournalInitialize)
+		require.True(t, *createRequest.DurableJournalInitialize)
+	})
+
+	t.Run("legacy ownerless execution stays limited", func(t *testing.T) {
+		taskDir, _ := writeSSHDirtyFixture(t)
+		request := &ExecutorCreateRequest{
+			InstanceID: "execution-ssh-legacy", PreviousExecutionID: "previous-execution",
+			Metadata: map[string]interface{}{MetadataKeySSHRemoteTaskDir: taskDir},
+		}
+		err := prepareSSHJournalStorage(context.Background(), nil, taskDir, request, SSHRemotePlatform{})
+		require.NoError(t, err)
+		require.Equal(t, DeliveryRetentionLimited, getMetadataString(request.Metadata, MetadataKeyDeliveryRetention))
+		require.Empty(t, buildSSHCreateInstanceRequest(request, taskDir, "/remote/agentctl").DurableJournalPath)
+	})
+}
+
 func kubernetesContinuityRequest(mode kubeexecutor.WorkspaceMode, layout kubeexecutor.StorageLayout, owner string) *ExecutorCreateRequest {
 	request := validKubernetesCreateRequest()
 	request.DurableJournalOwnerID = owner
@@ -318,6 +390,54 @@ func testRemoteContinuityStorageKubernetesRecovery(t *testing.T) {
 			require.Empty(t, fixture.resources.deletedPods)
 			require.Empty(t, fixture.resources.deletedPVCs)
 			got.DiscardRecovery()
+		})
+	}
+}
+
+func TestRemoteContinuityStorageKubernetesFreshJournalInitialization(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		retained       bool
+		wantInitialize bool
+	}{
+		{name: "fresh PVC owner", wantInitialize: true},
+		{name: "retained PVC owner", retained: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := kubernetesContinuityRequest(
+				kubeexecutor.WorkspaceModeExistingClaim,
+				kubeexecutor.StorageLayoutLegacy,
+				"session-k8s-initialize",
+			)
+			if tc.retained {
+				request.Metadata[MetadataKeyDurableJournalPath] =
+					"/workspace/.kandev/agentctl-journals/session-k8s-initialize/delivery.bbolt"
+				request.Metadata[MetadataKeyDurableJournalOwnerID] = request.DurableJournalOwnerID
+				request.Metadata[MetadataKeyDeliveryRetention] = DeliveryRetentionJournaled
+			}
+			executorConfig, err := kubernetesExecutorConfigFromMetadata(request.Metadata)
+			require.NoError(t, err)
+			profile, err := kubernetesProfileConfigFromMetadata(request.Metadata)
+			require.NoError(t, err)
+			launch, err := newKubernetesFreshLaunch(nil, nil, request, executorConfig, profile)
+			require.NoError(t, err)
+			var checkpointMetadata map[string]interface{}
+			request.CheckpointRuntimeInventory = func(_ context.Context, metadata map[string]interface{}) error {
+				checkpointMetadata = cloneKubernetesMetadata(metadata)
+				return nil
+			}
+			require.NoError(t, launch.checkpoint(
+				context.Background(), KubernetesInventoryStatePVCAdmitted, nil, nil, true, 0,
+			))
+			expectedPath := "/workspace/.kandev/agentctl-journals/session-k8s-initialize/delivery.bbolt"
+			require.Equal(t, expectedPath, getMetadataString(checkpointMetadata, MetadataKeyDurableJournalPath))
+			createRequest := buildReconnectCreateInstanceRequest(request, request.InstanceID)
+			applyKubernetesDurableJournalPathWithInitialize(
+				createRequest, request, launch.durableJournalInitialize,
+			)
+			require.Equal(t, expectedPath, createRequest.DurableJournalPath)
+			require.NotNil(t, createRequest.DurableJournalInitialize)
+			require.Equal(t, tc.wantInitialize, *createRequest.DurableJournalInitialize)
 		})
 	}
 }

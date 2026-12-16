@@ -369,7 +369,8 @@ func validateExistingOwnerMarkers(path string) error {
 
 func journalInitializedMarkerPath(path string) string {
 	dir := filepath.Dir(path)
-	sum := sha256.Sum256([]byte(dir))
+	// Distinct journal files can share a parent directory.
+	sum := sha256.Sum256([]byte(filepath.Clean(path)))
 	return filepath.Join(filepath.Dir(dir), journalInitializedMarkerPrefix+fmt.Sprintf("%x", sum[:8]))
 }
 

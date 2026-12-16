@@ -135,28 +135,24 @@ func validateFreshOwnerMarkers(dir, owner string) error {
 	if err := rejectFreshLostMarker(dir); err != nil {
 		return err
 	}
-	ownerExists, ownerRegular, err := journalMarkerStatus(dir, ownerMarkerName)
-	if err != nil {
-		return err
-	}
-	if ownerExists {
-		if !ownerRegular {
-			return fmt.Errorf("journal owner marker is not a regular file")
-		}
-		existing, err := os.ReadFile(filepath.Join(dir, ownerMarkerName))
+	for _, name := range []string{ownerMarkerName, InitializeMarkerName} {
+		exists, regular, err := journalMarkerStatus(dir, name)
 		if err != nil {
-			return fmt.Errorf("read journal owner marker: %w", err)
+			return err
+		}
+		if !exists {
+			continue
+		}
+		if !regular {
+			return fmt.Errorf("journal marker %s is not a regular file", name)
+		}
+		existing, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return fmt.Errorf("read journal marker %s: %w", name, err)
 		}
 		if strings.TrimSpace(string(existing)) != owner {
-			return fmt.Errorf("journal owner marker does not match owner directory")
+			return fmt.Errorf("journal marker %s does not match owner directory", name)
 		}
-	}
-	initExists, initRegular, err := journalMarkerStatus(dir, InitializeMarkerName)
-	if err != nil {
-		return err
-	}
-	if initExists && !initRegular {
-		return fmt.Errorf("journal initialization marker is not a regular file")
 	}
 	return nil
 }
@@ -190,6 +186,11 @@ func ensureFreshJournalAbsent(path string) error {
 		return fmt.Errorf("fresh journal path already exists")
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect fresh journal path: %w", err)
+	}
+	if _, err := os.Lstat(journalInitializedMarkerPath(path)); err == nil {
+		return fmt.Errorf("journal owner was already initialized")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect journal initialized marker: %w", err)
 	}
 	return nil
 }

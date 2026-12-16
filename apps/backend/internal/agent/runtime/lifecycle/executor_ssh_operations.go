@@ -966,7 +966,12 @@ func buildSSHCreateInstanceRequest(
 		Env:                        selectedCheckoutAgentEnv(sshRemoteContributionEnv(req, agentctlBin), req.Metadata),
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
-	if req.DurableJournalOwnerID != "" && journal.ValidOwnerID(req.DurableJournalOwnerID) {
+	recordedJournalPath := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath))
+	missingRetainedJournal := req.PreviousExecutionID != "" && recordedJournalPath == ""
+	missingPromisedJournal := recordedJournalPath == "" &&
+		strings.EqualFold(getMetadataString(req.Metadata, MetadataKeyDeliveryRetention), DeliveryRetentionJournaled)
+	if req.DurableJournalOwnerID != "" && journal.ValidOwnerID(req.DurableJournalOwnerID) &&
+		!missingRetainedJournal && !missingPromisedJournal {
 		// The SSH task directory is the stable remote environment. Keep the
 		// journal below it so agentctl replacement does not move delivery state
 		// with the process or session directory.

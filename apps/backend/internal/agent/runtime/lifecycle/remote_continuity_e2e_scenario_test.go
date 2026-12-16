@@ -51,11 +51,32 @@ func createRemoteContinuityFixtureWithPrompt(
 	if task.SessionID == "" {
 		task.SessionID = waitRemoteContinuitySession(t, controller, task.ID)
 	}
+	if controller.Harness.Spec.Sprites {
+		recordRemoteContinuitySpriteName(t, controller, task.SessionID)
+	}
 	return remoteContinuityFixtureResources{
 		WorkspaceID: workspaceID, WorkflowID: workflowID, StepID: stepID,
 		ExecutorID: executorID, ProfileID: profileID, TaskID: task.ID,
 		SessionID: task.SessionID, AgentID: agentProfileID,
 	}
+}
+
+func recordRemoteContinuitySpriteName(t *testing.T, controller *remoteContinuityController, sessionID string) {
+	t.Helper()
+	var spriteName string
+	waitRemoteContinuityCondition(t, 2*time.Minute, func() bool {
+		if controller.queryInt(t, `SELECT COUNT(*) FROM executors_running WHERE session_id = ?`, sessionID) == 0 {
+			return false
+		}
+		metadata := controller.queryString(t, `SELECT metadata FROM executors_running WHERE session_id = ?`, sessionID)
+		var decoded map[string]any
+		if json.Unmarshal([]byte(metadata), &decoded) != nil {
+			return false
+		}
+		spriteName, _ = decoded[MetadataKeySpriteName].(string)
+		return spriteName != ""
+	})
+	controller.Harness.SpritesToCleanup = append(controller.Harness.SpritesToCleanup, spriteName)
 }
 
 func createRemoteContinuityExecutor(t *testing.T, controller *remoteContinuityController) string {
@@ -200,8 +221,8 @@ func signalName(sig syscall.Signal) string {
 func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProviderSpec, sig syscall.Signal) {
 	t.Helper()
 	cfg := requireRemoteContinuityHarness(t, spec)
-	registerRemoteContinuityCleanup(t, cfg)
 	root := t.TempDir()
+	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
 	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
@@ -233,16 +254,6 @@ func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProvider
 	verifyRemoteContinuityRestartResult(t, controller, resources, hashes)
 	t.Logf("continuity evidence provider=%s signal=%s first_shutdown=%s second_shutdown=%s execution_id=%s session_id=%s sql_projection_complete=true",
 		spec.Name, signalName(sig), firstShutdown.Format(time.RFC3339Nano), secondShutdown.Format(time.RFC3339Nano), executionID, resources.SessionID)
-}
-
-func registerRemoteContinuityCleanup(t *testing.T, cfg *remoteContinuityHarnessConfig) {
-	t.Helper()
-	if cfg.CleanupCommand == "" {
-		return
-	}
-	t.Cleanup(func() {
-		(&remoteContinuityController{Harness: cfg}).runShellCommand(t, "cleanup", cfg.CleanupCommand)
-	})
 }
 
 func waitRemoteContinuityMidReplay(t *testing.T, controller *remoteContinuityController, sessionID string) {
@@ -327,8 +338,8 @@ func verifyRemoteContinuityRestartResult(
 func runRemoteContinuityAbsentWorkerScenario(t *testing.T, spec remoteContinuityProviderSpec) {
 	t.Helper()
 	cfg := requireRemoteContinuityHarness(t, spec)
-	registerRemoteContinuityCleanup(t, cfg)
 	root := t.TempDir()
+	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
 	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
@@ -369,8 +380,8 @@ func removeRemoteContinuityWorker(t *testing.T, controller *remoteContinuityCont
 func runRemoteContinuityExplicitStopScenario(t *testing.T, spec remoteContinuityProviderSpec) {
 	t.Helper()
 	cfg := requireRemoteContinuityHarness(t, spec)
-	registerRemoteContinuityCleanup(t, cfg)
 	root := t.TempDir()
+	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
 	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
@@ -400,8 +411,8 @@ func runRemoteContinuityExplicitStopScenario(t *testing.T, spec remoteContinuity
 func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteContinuityProviderSpec) {
 	t.Helper()
 	cfg := requireRemoteContinuityHarness(t, spec)
-	registerRemoteContinuityCleanup(t, cfg)
 	root := t.TempDir()
+	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
 	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
@@ -545,8 +556,8 @@ func runRemoteContinuityOvernightScenario(t *testing.T, spec remoteContinuityPro
 		t.Fatalf("prerequisite invalid: overnight continuity run must last at least 8h, got %s", duration)
 	}
 	cfg := requireRemoteContinuityHarness(t, spec)
-	registerRemoteContinuityCleanup(t, cfg)
 	root := t.TempDir()
+	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
 	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })

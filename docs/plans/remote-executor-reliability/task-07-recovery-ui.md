@@ -147,6 +147,8 @@ Visibility assertions missed clipping. Save screenshots, measured text bounds, f
 
 ## Results
 
+- The desktop session fixture initially opened an empty task shell because the seeded session was not primary. After selecting that session explicitly, both detached-episode specs passed all three cases with zero retries on desktop Chromium and emulated mobile Chrome. This targeted rerun used the existing backend built from be4b7e352d4f with local changes and the freshness check disabled. It establishes fixture behavior only. Current full-stack verification and the duplicate-send check remain open.
+
 
 - Implemented authorized profile preflight estimates (`RecoveryEstimateDTO`), closed-state session recovery summaries and revisioned generation ordering (`remote_continuity_projection.go`, `dto/remote_continuity.go`, event/WS notification action), including confirmed-absence markers and storage-error blocking.
 - Implemented the desktop and phone UI: task-create selector estimates/details, live/composer recovery summary, independent workspace/output/history/turn/offline facts, accessible details popover/sheet with focus return, 44px touch targets, safe Resume/Start fresh actions, disabled sending while blocked, and wrapping status copy. Added copy to all eight locales and regenerated pseudo.

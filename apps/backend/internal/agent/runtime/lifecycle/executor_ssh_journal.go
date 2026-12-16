@@ -54,8 +54,13 @@ func prepareSSHJournalStorage(
 		return nil
 	}
 	owner := strings.TrimSpace(req.DurableJournalOwnerID)
+	recorded := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath))
+	retention := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDeliveryRetention))
 	if owner == "" {
-		if req.Metadata != nil && getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "" {
+		if recorded != "" || strings.EqualFold(retention, DeliveryRetentionJournaled) {
+			return fmt.Errorf("%w: recorded journal binding is incomplete", errSSHJournalUnavailable)
+		}
+		if req.Metadata != nil && retention == "" {
 			req.Metadata[MetadataKeyDeliveryRetention] = DeliveryRetentionLimited
 		}
 		return nil
@@ -64,9 +69,17 @@ func prepareSSHJournalStorage(
 	if err != nil {
 		return err
 	}
-	recorded := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath))
 	if recorded != "" {
 		return reconcileSSHJournalReconnect(ctx, client, taskDir, req, platform, owner, recorded, expected)
+	}
+	if strings.EqualFold(retention, DeliveryRetentionJournaled) {
+		return fmt.Errorf("%w: journaled execution has no recorded journal path", errSSHJournalUnavailable)
+	}
+	if req.PreviousExecutionID != "" {
+		if req.Metadata != nil {
+			req.Metadata[MetadataKeyDeliveryRetention] = DeliveryRetentionLimited
+		}
+		return nil
 	}
 	return prepareSSHJournalFresh(ctx, client, taskDir, req, platform, owner, expected)
 }
@@ -137,6 +150,9 @@ func verifySSHJournalBinding(
 ) error {
 	recorded := strings.TrimSpace(getMetadataString(metadata, MetadataKeyDurableJournalPath))
 	if recorded == "" {
+		if strings.EqualFold(getMetadataString(metadata, MetadataKeyDeliveryRetention), DeliveryRetentionJournaled) {
+			return fmt.Errorf("%w: journaled execution has no recorded journal path", errSSHJournalUnavailable)
+		}
 		return nil
 	}
 	owner := strings.TrimSpace(getMetadataString(metadata, MetadataKeyDurableJournalOwnerID))

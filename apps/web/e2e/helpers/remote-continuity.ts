@@ -448,6 +448,7 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
         state: "WAITING_FOR_INPUT",
         agentProfileId: seedData.agentProfileId,
       });
+      await apiClient.setPrimarySession(sessionId);
       seedRemoteContinuityTaskState({
         backend,
         taskId: task.id,

@@ -82,6 +82,7 @@ type remoteContinuityHarnessConfig struct {
 	RemoveWorkerCommand  string
 	CleanupCommand       string
 	SpritesToken         string
+	SpritesToCleanup     []string
 	DisposableMarkerUsed bool
 }
 
@@ -176,7 +177,7 @@ func requirePluginFixtureConfig(t *testing.T, cfg *remoteContinuityHarnessConfig
 	}
 	cfg.ProfileConfig = parseRemoteContinuityJSONMap(t, envKey(cfg.Spec, remoteContinuityProfileConfigSuffix), cfg.Prefix, defaultProfile)
 	cfg.RemoveWorkerCommand = requiredEnvValue(t, envKey(cfg.Spec, remoteContinuityRemoveWorkerSuffix), cfg.Prefix)
-	cfg.CleanupCommand = strings.TrimSpace(os.Getenv(envKey(cfg.Spec, remoteContinuityCleanupSuffix)))
+	cfg.CleanupCommand = requiredRemoteContinuityCleanupCommand(t, cfg)
 }
 
 func requireDisposableRemoteContinuityConfig(t *testing.T, cfg *remoteContinuityHarnessConfig) {
@@ -186,7 +187,7 @@ func requireDisposableRemoteContinuityConfig(t *testing.T, cfg *remoteContinuity
 	cfg.ProfileConfig = requiredRemoteContinuityJSONMap(t, envKey(cfg.Spec, remoteContinuityProfileConfigSuffix), cfg.Prefix)
 	cfg.ProfileEnv = parseProfileEnvVarList(t, envKey(cfg.Spec, remoteContinuityProfileEnvSuffix), cfg.Prefix)
 	cfg.RemoveWorkerCommand = requiredEnvValue(t, envKey(cfg.Spec, remoteContinuityRemoveWorkerSuffix), cfg.Prefix)
-	cfg.CleanupCommand = strings.TrimSpace(os.Getenv(envKey(cfg.Spec, remoteContinuityCleanupSuffix)))
+	cfg.CleanupCommand = requiredRemoteContinuityCleanupCommand(t, cfg)
 	validateDisposableTargetConfig(t, cfg)
 }
 
@@ -426,6 +427,7 @@ func (c *remoteContinuityController) buildEnvironment() []string {
 		"KANDEV_BACKEND_PORT=", "KANDEV_E2E_MOCK=", "KANDEV_DOCKER_ENABLED=",
 		"KANDEV_WORKTREE_", "KANDEV_REPOCLONE_", "KANDEV_AGENTCTL_LINUX_BINARY=",
 		"KANDEV_PLUGIN_DATA_DIR=", "KANDEV_PLUGIN_FIXTURE_TEST_LOOPBACK=", "KANDEV_LOG_LEVEL=",
+		"SPRITES_API_TOKEN=",
 	}
 	environment := make([]string, 0, len(os.Environ())+len(overrides)+2)
 	for _, entry := range os.Environ() {
@@ -782,13 +784,6 @@ func (c *remoteContinuityController) runShellCommand(t *testing.T, label, comman
 		t.Fatalf("continuity %s command failed: %v: %s", label, err, output)
 	}
 	t.Logf("continuity %s command completed: %s", label, strings.TrimSpace(string(output)))
-}
-
-func (c *remoteContinuityController) cleanupFixtureResources(t *testing.T) {
-	t.Helper()
-	if c.Harness.CleanupCommand != "" {
-		c.runShellCommand(t, "cleanup", c.Harness.CleanupCommand)
-	}
 }
 
 func waitRemoteContinuityCondition(t *testing.T, timeout time.Duration, condition func() bool) {
