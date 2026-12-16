@@ -89,10 +89,12 @@ test. Measure the visual viewport and the visible composer bounds after each
 change. Assert Send's center hit before the tap. Retain the existing resized
 layout test for browsers that shrink the layout viewport.
 
-Run from the repository root. Capture the phone states from the new case and
-the desktop dock panel in the existing composer test.
+Run from the repository root. In a fresh worktree, install the locked workspace
+dependencies first. Capture the phone states from the new case and the desktop
+dock panel in the existing composer test.
 
 ```bash
+systemd-run --user --wait --pipe --collect -p MemoryMax=8G --working-directory="$PWD/apps" --setenv=PATH="$PATH" pnpm install --frozen-lockfile
 systemd-run --user --wait --pipe --collect -p MemoryMax=8G --working-directory="$PWD" --setenv=PATH="$PATH" --setenv=GOMAXPROCS=1 --setenv=GOFLAGS=-p=1 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-prompt-mention-composer.spec.ts tests/cli-mode/mobile-passthrough-composer.spec.ts tests/canvas/mobile-plugin-canvas.spec.ts
 systemd-run --user --wait --pipe --collect -p MemoryMax=8G --working-directory="$PWD" --setenv=PATH="$PATH" --setenv=GOMAXPROCS=1 --setenv=GOFLAGS=-p=1 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/chat/chat-input-font-size.spec.ts
 ```
