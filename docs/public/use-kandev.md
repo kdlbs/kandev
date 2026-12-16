@@ -359,6 +359,16 @@ Large user messages keep their complete source for storage, agent input, copying
 
 See [Sessions and review](sessions-and-review.md) for the workbench and [Tasks and workflows](tasks-and-workflows.md) for transitions, plans, workflow automation, and the current document and label limitations.
 
+## Ask a question with repository context
+
+Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent and use **Add repository** to select imported workspace repositories and their branches. Context contains committed branch state; uncommitted local changes are excluded and your source checkout stays unchanged.
+
+When several environments are available, use **Run on** to choose a host worktree or a Kubernetes profile. On a phone, tap the destination to open the list. If adding a repository changes execution from SSH or Sprites to the Kandev host, you will see a warning before you send. Remove the repository to use your usual chat environment.
+
+Kubernetes requires a cloneable remote for each repository. Configure a missing profile in **Settings > Executors**. A Kubernetes repository chat works with host execution disabled. A clone, credential or cluster failure never switches execution to the host. See [Executors](executors.md#quick-chat-executor-selection).
+
+Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Existing Worktree chats remain Worktree chats. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate it.
+
 ## Credentials and security boundaries
 
 - Prefer Kandev secret references and provider-native login over plaintext environment values. Scope tokens to the required repositories and API operations.

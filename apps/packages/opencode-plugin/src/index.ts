@@ -12,7 +12,11 @@ const plugin: OpenCode.Plugin.Plugin = {
   id: "kandev",
   async setup(context) {
     try {
-      return await startCore(context as unknown as OpenCodePluginContext, productionBehaviors());
+      const runtimeVersion = context.app?.version ?? "";
+      return await startCore(
+        context as unknown as OpenCodePluginContext,
+        productionBehaviors(runtimeVersion),
+      );
     } catch {
       // A failed integration must never make the ACP conversation unusable.
       console.warn("[kandev-opencode-plugin] integration_unavailable");

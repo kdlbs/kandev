@@ -1009,6 +1009,9 @@ const (
 	// TurnMetaKeyCodexNativeTurnID binds a Kandev turn to the native provider
 	// turn required for safe conversation forks. It is backend-only metadata.
 	TurnMetaKeyCodexNativeTurnID = "codex_native_turn_id"
+	// TurnMetaKeyScheduledTurnID binds a lazily created turn to the attributed
+	// OpenCode scheduled run that owns its terminal settlement.
+	TurnMetaKeyScheduledTurnID = "scheduled_turn_id"
 
 	// SessionMetaKeyCodexForkRequestPrefix names per-request, at-most-once fork
 	// records on the source session. Ambiguous provider responses remain

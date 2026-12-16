@@ -146,6 +146,7 @@ func (a *Adapter) finishNewSession(span trace.Span, resp acp.NewSessionResponse,
 		a.resetPromptSuggestionOrigin(priorPromptTurn)
 	}
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
+	a.invalidateScheduledTurnOwnership()
 	if !a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents) {
 		a.discardPendingSessionStartupWarnings()
 		barrierErr := context.Cause(a.lifetimeCtx)
@@ -224,6 +225,7 @@ func (a *Adapter) finishSessionLoad(span trace.Span, resp acp.LoadSessionRespons
 		a.resetPromptSuggestionOrigin(priorPromptTurn)
 	}
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
+	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, true, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)

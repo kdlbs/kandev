@@ -1227,6 +1227,7 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		return resp
 	}
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
@@ -1323,6 +1324,7 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	}
 	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{
 		Success:             true,
 		SessionID:           req.SessionID,
@@ -1389,6 +1391,7 @@ func (s *Server) handleWSResumeSession(ctx context.Context, msg *ws.Message) *ws
 		)
 		return resp
 	}
+	s.procMgr.SyncOpenCodePluginSession(adapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, ResumeSessionResponse{
 		Success: true, SessionID: req.SessionID, ModelState: sessionModelState(adapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
@@ -1413,6 +1416,24 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	if sessionID == "" {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "no active session - call new_session first", nil)
 		return resp
+	}
+	var releasePromptAdmission func()
+	if reserver, ok := adapter.(interface{ ReserveOpenCodePluginPrompt() (func(), bool) }); ok {
+		release, reserved := reserver.ReserveOpenCodePluginPrompt()
+		if !reserved {
+			resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
+				"scheduled turn in progress", map[string]interface{}{"kind": "scheduled_turn_active"})
+			return resp
+		}
+		releasePromptAdmission = release
+	}
+	promptAdmissionTransferred := false
+	if releasePromptAdmission != nil {
+		defer func() {
+			if !promptAdmissionTransferred {
+				releasePromptAdmission()
+			}
+		}()
 	}
 
 	// The retained slot belongs to the previous terminal turn. Clear it before
@@ -1463,7 +1484,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
 	pendingCanvas := s.pendingCanvasGuidance.Load()
+	promptAdmissionTransferred = true
 	go func() {
+		if releasePromptAdmission != nil {
+			defer releasePromptAdmission()
+		}
 		prompt := func(promptCtx context.Context) error {
 			return s.promptWithCanvasGuidance(promptCtx, adapter, req, pendingCanvas)
 		}
@@ -1937,6 +1962,7 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 		return resp
 	}
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,

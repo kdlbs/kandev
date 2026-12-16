@@ -77,23 +77,23 @@ A task carries two independent assignees: the **agent** that runs it, and the **
 
 It works the same on both boards.
 
-On a **kanban** task, the assignee sits in the task's top bar. Open the control to pick a colleague, or choose **Assign to me** to take the task over.
+On a **kanban** task, the human assignee sits in the task's top bar when other people can reach the workspace. An unassigned task shows a person-plus icon; an assigned task shows the owner's initials avatar. Open it to search eligible colleagues, choose **Assign to me**, or clear the assignment with **Unassigned**.
 
-![The kanban task top bar showing the workflow stepper and, on the right, an assignee control reading Bruno Costa.](../screenshots/team-access-kanban-assignee-topbar.png)
+![The kanban task top bar showing the workflow stepper and, on the right, an initials avatar for the assigned owner Bruno Costa.](../screenshots/team-access-kanban-assignee-topbar.png)
 
 Cards on the board carry the same name, so you can see who is on what without opening anything.
 
 ![A kanban card titled Upgrade the Postgres driver with an avatar and the name Bruno Costa under the title.](../screenshots/team-access-kanban-assignee-card.png)
 
-In **office**, it is the **Assigned to** row in the task properties panel, next to the agent **Assignee** row.
+In **office**, it is the **Assigned to** row in the task properties panel, next to the agent **Assignee** row. The row appears when the task already has an owner or another person can reach the workspace; in a workspace only you can reach, an unassigned task omits the row.
 
-![The task properties panel showing an Assignee row set to No assignee above an Assigned to row with an Assign to me button and the human assignee Bruno Costa.](../screenshots/team-access-task-assignee.png)
+![The task properties panel showing an Assignee row set to No assignee above an Assigned to row with the human assignee Bruno Costa selected.](../screenshots/team-access-task-assignee.png)
 
-The list offers everyone in the user directory, because who reaches a workspace is not something the browser can work out on its own. The server is the authority: assigning someone who cannot reach it is refused with "that person cannot see this workspace", so a task is never parked on somebody who will never find it.
+The list offers only active people you can see who can reach the workspace. The server is the authority: assigning someone who cannot reach it is refused with "that person cannot see this workspace", so a task is never parked on somebody who will never find it. An existing owner stays visible and clearable even after they lose access.
 
-Assignment is advisory. It records who owns the work and gates nothing: anybody with `task.write` can reassign anything, including to themselves, and doing so takes no lock and interrupts no running session. That is the whole of takeover, and it is why the button needs no confirmation.
+Assignment is advisory. It records who owns the work and gates nothing: anybody with `task.write` can reassign anything, including to themselves, and doing so takes no lock and interrupts no running session. That is the whole of takeover, and it is why assigning needs no confirmation.
 
-The control is hidden when authentication is disabled, because then every visitor is the same anonymous user and there is nobody to assign to.
+The controls are hidden when authentication is disabled, because then every visitor is the same anonymous user and there is nobody to assign to.
 
 ## Roles
 

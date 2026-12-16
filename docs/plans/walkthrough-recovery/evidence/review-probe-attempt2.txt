@@ -1,0 +1,27 @@
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+1 0 1
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+2500 0 1
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: cancelled run
+-1 0 0
+providerID=opencode modelID=demo free_tier_exhausted
+providerID=other modelID=demo None
+providerID=other context=opencode/demo None
+modelID=demo model_quota

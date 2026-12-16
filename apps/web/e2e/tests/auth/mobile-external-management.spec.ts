@@ -58,6 +58,7 @@ test.describe.serial("external management token settings on phone", () => {
         capture,
         scopeMode: "selected",
         enableSensitiveOptIns: true,
+        expiration: "No expiration",
       });
       expect(token).toMatch(/^kandev_agent_/);
       await expect(row).toContainText("Configure agent execution");

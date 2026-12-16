@@ -1715,6 +1715,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		now := time.Now()
 		exec.FinishedAt = &now
 	})
+	m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped: %w", executionID, ErrExecutionNotFound))
 	preservePassthroughConversation := reason == StopReasonBackendShutdown && execution.IsPassthrough
 
 	// Persist terminal runtime state before publishing the stop event so
@@ -3379,6 +3380,7 @@ func (m *Manager) markStoppedDuringShutdownWithTerminalEvent(
 		zap.Int("exit_code", exitCode),
 		zap.String("error", errorMessage))
 
+	m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped during shutdown: %w", execution.ID, ErrExecutionNotFound))
 	execution.EndSessionSpan()
 	m.persistExecutorRunning(context.Background(), execution)
 	m.releaseActivity(executionActivityKey(execution.ID))

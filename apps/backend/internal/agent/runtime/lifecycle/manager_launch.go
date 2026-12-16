@@ -3303,9 +3303,6 @@ func (m *Manager) buildExecutionAgentCommand(
 	// back to the resolver once; cold launches always carry one.
 	if execReq.ManagedRuntimeVersion == "" && execReq.ManagedRuntimeFamily == "" &&
 		execReq.NativeRuntimeVersion == "" && execReq.NativeRuntimeVersionEvidence == "" {
-		if execReq.PreferACPV2 {
-			preferNative = false
-		}
 		return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
 	}
 	effective := agents.CommandOptions{
@@ -3314,9 +3311,6 @@ func (m *Manager) buildExecutionAgentCommand(
 		ManagedRuntimeSource:         execReq.ManagedRuntimeSource,
 		NativeRuntimeVersion:         execReq.NativeRuntimeVersion,
 		NativeRuntimeVersionEvidence: execReq.NativeRuntimeVersionEvidence,
-	}
-	if execReq.PreferACPV2 {
-		preferNative = false
 	}
 	return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, preferNative, effective)
 }

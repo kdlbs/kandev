@@ -1,0 +1,110 @@
+{
+  "scenario": "deny",
+  "attempt": 4,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.2",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "review_fix": "Resolve empty newer-run associations for matching head/repository before checking jobs; keep skipped jobs non-superseding. Re-resolve refreshed source association and reject ambiguous, changed, or mismatched PR/head/repository identity before dispatch.",
+  "sanitized_skips": [
+    {
+      "case": "automation disabled",
+      "api_requests": 0,
+      "post_requests": 0,
+      "reason": "automation disabled"
+    },
+    {
+      "case": "cancelled run",
+      "post_requests": 0,
+      "reason": "cancelled run"
+    },
+    {
+      "case": "handled model error",
+      "post_requests": 0,
+      "reason": "run conclusion not failure: success"
+    },
+    {
+      "case": "failed install",
+      "post_requests": 0,
+      "reason": "step signature mismatch: Install OpenCode concluded failure"
+    },
+    {
+      "case": "failed publication",
+      "post_requests": 0,
+      "reason": "generation job not failed: success"
+    },
+    {
+      "case": "ambiguous run-linked pull request",
+      "post_requests": 0,
+      "reason": "ambiguous linked pull request"
+    },
+    {
+      "case": "missing run and commit association",
+      "post_requests": 0,
+      "reason": "missing linked pull request"
+    },
+    {
+      "case": "missing fork association",
+      "post_requests": 0,
+      "reason": "malformed source head repository"
+    },
+    {
+      "case": "stale head",
+      "post_requests": 0,
+      "reason": "pull request head changed"
+    },
+    {
+      "case": "closed pull request",
+      "post_requests": 0,
+      "reason": "pull request closed"
+    },
+    {
+      "case": "draft pull request",
+      "post_requests": 0,
+      "reason": "pull request is draft"
+    },
+    {
+      "case": "malformed labels",
+      "post_requests": 0,
+      "reason": "malformed pull request labels"
+    },
+    {
+      "case": "unauthorized fork",
+      "post_requests": 0,
+      "reason": "fork approval missing or revoked"
+    },
+    {
+      "case": "revocation before dispatch",
+      "pull_request_reads": 2,
+      "post_requests": 0,
+      "reason": "fork approval missing or revoked"
+    },
+    {
+      "case": "newer eligible linked run",
+      "post_requests": 0,
+      "reason": "superseded by newer run 49658838768"
+    },
+    {
+      "case": "newer eligible empty-association run",
+      "post_requests": 0,
+      "reason": "superseded by newer run 49658838768",
+      "jobs_checked": true
+    }
+  ],
+  "newer_run_eligibility": {
+    "empty_association_active_generation": "commit lookup resolves unique PR, newer jobs checked, source skipped with zero POST",
+    "empty_association_skipped_job": "commit lookup resolves unique PR, newer jobs checked, source dispatches one POST",
+    "linked_association_skipped_job": "ignored, source dispatches one POST"
+  },
+  "refreshed_source_identity": {
+    "ambiguous_association": "zero POST, reason ambiguous linked pull request",
+    "changed_linked_pr": "zero POST, refreshed linked pull request mismatch",
+    "changed_head": "zero POST, head mismatch",
+    "same_unique_pr_head_repository": "POST one"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/review-renew-cross-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/review-fix3-probe-attempt4.txt"
+  ]
+}

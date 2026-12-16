@@ -251,6 +251,14 @@ type AgentExecution struct {
 	promptTurnID      string
 	promptTurnIDs     map[uint64]string
 	promptLifecycleMu ctxmutex.Mutex
+	// scheduledTurnID names the active OpenCode scheduled root run that owns
+	// automatic-turn settlement. It is independent of prompt generations so a
+	// pending foreground admission cannot be mistaken for the automatic owner.
+	scheduledTurnID         string
+	scheduledTurnUncertain  bool
+	scheduledTurnReason     string
+	scheduledTurnRelease    *scheduledTurnRelease
+	scheduledTurnPublishing bool
 	// cancelEscalatedPromptGeneration identifies a prompt whose cancellation
 	// released the execution locally before the agentctl stream closed. The
 	// resulting disconnect is expected teardown and must not replace the
