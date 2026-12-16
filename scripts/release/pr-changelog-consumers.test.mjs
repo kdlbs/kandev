@@ -74,10 +74,11 @@ test("the signed-tag publication selector and both in-app generators share the s
   const read = (name) => JSON.parse(readFileSync(join(web, "generated", name), "utf8"));
   const { notes, commits } = read("release-notes.json");
   assert.match(notes, /Warning/);
+  assert.doesNotMatch(notes, /kandev-prs|All merged PRs/);
   assert.match(commits, /reconnect/);
   assert.equal(read("changelog.json")[0].notes, notes);
   assert.equal(read("changelog.json")[0].commits, commits);
-  assert.equal([...body.matchAll(/\/pull\/42\)/g)].length, 1);
+  assert.equal([...body.matchAll(/\/pull\/42\)/g)].length, 2);
   assert.match(body, /Reconnects remote agents/);
 
   const encoded = Buffer.from("- A commit-only release").toString("base64");

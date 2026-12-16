@@ -964,6 +964,25 @@ func (c *GHClient) ListWorkflowRuns(ctx context.Context, owner, repo, headSHA st
 	return runs, nil
 }
 
+// GetWorkflowRun reads one Actions run by ID. The head_sha listing can omit a
+// run that check-suite evidence reports, so approval verifies it separately.
+func (c *GHClient) GetWorkflowRun(ctx context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	endpoint := fmt.Sprintf("repos/%s/%s/actions/runs/%d", owner, repo, runID)
+	out, err := c.run(ctx, "api", endpoint)
+	if err != nil {
+		if apiErr := ghClassifyContentsErr(err, endpoint); apiErr != nil {
+			return nil, apiErr
+		}
+		return nil, fmt.Errorf("read workflow run %d: %w", runID, err)
+	}
+	var raw ghWorkflowRun
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		return nil, fmt.Errorf("parse workflow run: %w", err)
+	}
+	run := convertRawWorkflowRun(raw)
+	return &run, nil
+}
+
 func (c *GHClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
 	endpoint := fmt.Sprintf("repos/%s/%s/actions/runs/%d/jobs?per_page=100", owner, repo, runID)
 	if attempt > 0 {

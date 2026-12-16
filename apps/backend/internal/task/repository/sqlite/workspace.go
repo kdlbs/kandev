@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -67,7 +68,7 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 
 // GetWorkspace retrieves a workspace by ID
 func (r *Repository) GetWorkspace(ctx context.Context, id string) (*models.Workspace, error) {
-	workspace, err := scanWorkspaceRow(r.ro.QueryRowContext(ctx, r.ro.Rebind("SELECT "+workspaceSelectColumns+" FROM workspaces WHERE id = ?"), id))
+	workspace, err := scanWorkspaceRow(db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind("SELECT "+workspaceSelectColumns+" FROM workspaces WHERE id = ?"), id))
 	if err == sql.ErrNoRows {
 		return nil, workspaceNotFoundError(id)
 	}

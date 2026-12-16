@@ -145,8 +145,8 @@ func (s *Service) GetOrgSecret(ctx context.Context, id string) (*Secret, error) 
 		return nil, err
 	}
 	var visible []string
-	v, err := store.GetOrg(ctx, id, identity.OrgID, func(v *Secret) error {
-		current, e := s.orgManagerContext(ctx, identity.OrgID)
+	v, err := store.GetOrg(ctx, id, identity.OrgID, func(checkCtx context.Context, v *Secret) error {
+		current, e := s.orgManagerContext(checkCtx, identity.OrgID)
 		if e != nil {
 			return e
 		}
@@ -209,7 +209,7 @@ func (s *Service) orgPolicyAllows(ctx context.Context, identity authn.Identity, 
 			return false, nil
 		}
 		d, e := s.sharedDecision(ctx, workspaceID, identity.UserID)
-		return e == nil && (d.Role == authz.WorkspaceRoleOwner || d.Role == authz.WorkspaceRoleCollaborator), e
+		return e == nil && (d.Role == authz.WorkspaceRoleOwner || d.Role == authz.WorkspaceRoleCollaborator || d.Role == authz.WorkspaceRoleMaintainer), e
 	default:
 		return false, nil
 	}
@@ -226,7 +226,7 @@ func (s *Service) GetOrgReference(ctx context.Context, id, workspaceID string) (
 	if err != nil {
 		return nil, err
 	}
-	v, err := store.GetOrg(ctx, id, identity.OrgID, s.orgUseCheck(ctx, workspaceID, identity.UserID))
+	v, err := store.GetOrg(ctx, id, identity.OrgID, s.orgUseCheck(workspaceID, identity.UserID))
 	if err != nil {
 		return nil, err
 	}
@@ -234,9 +234,9 @@ func (s *Service) GetOrgReference(ctx context.Context, id, workspaceID string) (
 	return v, nil
 }
 
-func (s *Service) orgUseCheck(ctx context.Context, workspaceID, userID string) func(*Secret) error {
-	return func(v *Secret) error {
-		usable, err := s.OrgSecretUsable(ctx, v, workspaceID, userID)
+func (s *Service) orgUseCheck(workspaceID, userID string) func(context.Context, *Secret) error {
+	return func(checkCtx context.Context, v *Secret) error {
+		usable, err := s.OrgSecretUsable(checkCtx, v, workspaceID, userID)
 		if err != nil {
 			return err
 		}
@@ -291,13 +291,13 @@ func (s *Service) UpdateOrgSecret(ctx context.Context, id string, req *UpdateSec
 	if err != nil {
 		return nil, err
 	}
-	var merge func([]string) ([]string, error)
+	var merge func(context.Context, []string) ([]string, error)
 	if req.AllowedWorkspaceIDs != nil {
 		if err = s.checkOrgWorkspaces(ctx, *req.AllowedWorkspaceIDs); err != nil {
 			return nil, err
 		}
-		merge = func(existing []string) ([]string, error) {
-			current, e := s.orgManagerContext(ctx, identity.OrgID)
+		merge = func(mergeCtx context.Context, existing []string) ([]string, error) {
+			current, e := s.orgManagerContext(mergeCtx, identity.OrgID)
 			if e != nil {
 				return nil, e
 			}
@@ -305,8 +305,8 @@ func (s *Service) UpdateOrgSecret(ctx context.Context, id string, req *UpdateSec
 		}
 	}
 	var visible []string
-	v, err := store.UpdateOrg(ctx, id, identity.OrgID, req, merge, func(v *Secret) error {
-		current, e := s.orgManagerContext(ctx, identity.OrgID)
+	v, err := store.UpdateOrg(ctx, id, identity.OrgID, req, merge, func(checkCtx context.Context, v *Secret) error {
+		current, e := s.orgManagerContext(checkCtx, identity.OrgID)
 		if e != nil {
 			return e
 		}
@@ -333,7 +333,10 @@ func (s *Service) RevealOrgSecret(ctx context.Context, id string) (string, error
 	if err != nil {
 		return "", err
 	}
-	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, func(*Secret) error { _, e := s.orgManagerContext(ctx, identity.OrgID); return e })
+	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
+		_, e := s.orgManagerContext(checkCtx, identity.OrgID)
+		return e
+	})
 	return value, err
 }
 
@@ -360,7 +363,10 @@ func (s *Service) DeleteOrgSecret(ctx context.Context, id string, force bool) er
 			return &InUseError{References: refs}
 		}
 	}
-	return store.DeleteOrg(ctx, id, identity.OrgID, func(*Secret) error { _, e := s.orgManagerContext(ctx, identity.OrgID); return e })
+	return store.DeleteOrg(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
+		_, e := s.orgManagerContext(checkCtx, identity.OrgID)
+		return e
+	})
 }
 
 // ListOrgSecrets returns management metadata or eligible workspace-picker metadata.
@@ -417,7 +423,7 @@ func (s *Service) ResolveOrgValue(ctx context.Context, use WorkspaceSecretUse, i
 	if err != nil {
 		return "", err
 	}
-	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, s.orgUseCheck(ctx, workspaceID, identity.UserID))
+	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, s.orgUseCheck(workspaceID, identity.UserID))
 	if err != nil {
 		return "", err
 	}

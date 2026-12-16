@@ -89,6 +89,7 @@ export async function expectBootConversationRoute(
   });
   const viewer = new SessionPage(page);
   await page.goto(`/t/${task.id}?sessionId=${sourceId}`);
+  await waitForActiveTaskSession(page, task.id, sourceId);
   await expect(viewer.activeChat()).toHaveAttribute("data-session-id", sourceId);
   if (maximized === "hidden") {
     await viewer.sessionTabCloseButton(requested.session_id).click();
@@ -106,6 +107,18 @@ export async function expectBootConversationRoute(
           `[data-testid="session-chat"][data-session-id="${requested.session_id}"]:visible`,
         ),
       ).toBeVisible();
+      // Maximizing parks the split. Wait for the debounced save of both groups first.
+      await expect
+        .poll(async () => {
+          const layout = await page.evaluate(
+            (id) => sessionStorage.getItem(`kandev.dockview.env-layout-v3.${id}`),
+            environment.id,
+          );
+          return [sourceId, requested.session_id].filter((id) =>
+            layout?.includes(`"activeView":"session:${id}"`),
+          );
+        })
+        .toEqual([sourceId, requested.session_id]);
     }
     await page
       .locator(".dv-tabs-and-actions-container")
@@ -150,6 +163,7 @@ export async function expectBootConversationRoute(
   });
   const requestedBefore = (await sessionReadState(api, requested.session_id)).cursor;
   await page.goto(`/t/${task.id}`);
+  await waitForActiveTaskSession(page, task.id, sourceId);
   await expect(viewer.activeChat()).toHaveAttribute("data-session-id", sourceId);
   await expect(viewer.sessionTabBySessionId(requested.session_id)).toHaveCount(liveOverlay ? 1 : 0);
   expect((await sessionReadState(api, requested.session_id)).cursor).toBe(requestedBefore);

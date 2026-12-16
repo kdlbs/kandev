@@ -273,7 +273,8 @@ func (c *Controller) createDynamicProfile(
 	if !c.dynamicAgentRoutingEnabled {
 		return nil, ErrDynamicAgentRoutingDisabled
 	}
-	if err := c.prepareTierSelections(nil, req.Dynamic); err != nil {
+	tiersActivation, err := c.prepareTierSelections(nil, "", req.Dynamic)
+	if err != nil {
 		return nil, err
 	}
 	dynamicRepo, err := c.dynamicProfileRepository()
@@ -305,7 +306,11 @@ func (c *Controller) createDynamicProfile(
 	if err := c.repo.CreateAgentProfile(ctx, profile); err != nil {
 		return nil, err
 	}
-	dynamic := &models.DynamicAgentProfile{ProfileID: profile.ID, Version: 1}
+	dynamic := &models.DynamicAgentProfile{
+		ProfileID: profile.ID, Version: 1,
+		MidTurnFailoverEnabled: boolValue(req.Dynamic.MidTurnFailoverEnabled),
+		TiersActivation:        tiersActivation,
+	}
 	if err := dynamicRepo.CreateDynamicAgentProfile(ctx, dynamic, routes); err != nil {
 		if cleanupErr := c.repo.DeleteAgentProfile(ctx, profile.ID); cleanupErr != nil {
 			return nil, fmt.Errorf("%w; cleanup dynamic profile parent: %v", err, cleanupErr)
@@ -470,9 +475,28 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 	if profile == nil {
 		return nil, nil
 	}
+	midTurnFailoverEnabled := profile.MidTurnFailoverEnabled
+	activation := profile.TiersActivation
+	if activation == "" {
+		hasTiers := false
+		for _, route := range routes {
+			policy, decodeErr := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
+			if decodeErr != nil {
+				continue
+			}
+			object, objectErr := tierObject(policy.Selection)
+			if objectErr == nil && hasOwnedTierFields(object) {
+				hasTiers = true
+				break
+			}
+		}
+		activation = models.NormalizeTiersActivation("", hasTiers)
+	}
 	result := &dto.DynamicAgentProfileDTO{
-		Version:    profile.Version,
-		Candidates: make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
+		Version:                profile.Version,
+		Candidates:             make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
+		MidTurnFailoverEnabled: &midTurnFailoverEnabled,
+		TiersActivation:        activation,
 	}
 	for _, route := range routes {
 		policy, err := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
@@ -487,6 +511,37 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 		})
 	}
 	return result, nil
+}
+
+// applyDynamicProfileSettings fills the profile-level routing settings of an
+// update. An omitted setting keeps the value stored at the expected version;
+// when the stored version has moved on, the versioned write rejects the update
+// anyway, so a stale editor never overwrites a newer value.
+func applyDynamicProfileSettings(
+	ctx context.Context,
+	repo store.DynamicProfileRepository,
+	dynamic *models.DynamicAgentProfile,
+	request *dto.DynamicAgentProfileDTO,
+) error {
+	if request.MidTurnFailoverEnabled != nil {
+		dynamic.MidTurnFailoverEnabled = *request.MidTurnFailoverEnabled
+		return nil
+	}
+	stored, _, err := repo.GetDynamicAgentProfile(ctx, dynamic.ProfileID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored != nil && stored.Version == request.Version {
+		dynamic.MidTurnFailoverEnabled = stored.MidTurnFailoverEnabled
+	}
+	return nil
+}
+
+func boolValue(value *bool) bool {
+	return value != nil && *value
 }
 
 type UpdateProfileRequest struct {
@@ -606,11 +661,16 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err != nil {
 			return nil, err
 		}
-		_, storedRoutes, loadErr := dynamicRepo.GetDynamicAgentProfile(ctx, profile.ID)
+		storedDynamic, storedRoutes, loadErr := dynamicRepo.GetDynamicAgentProfile(ctx, profile.ID)
 		if loadErr != nil {
 			return nil, loadErr
 		}
-		if err := c.prepareTierSelections(storedRoutes, req.Dynamic); err != nil {
+		storedActivation := ""
+		if storedDynamic != nil {
+			storedActivation = storedDynamic.TiersActivation
+		}
+		tiersActivation, err := c.prepareTierSelections(storedRoutes, storedActivation, req.Dynamic)
+		if err != nil {
 			return nil, err
 		}
 		dynamicRoutes, err = c.validateDynamicCandidates(ctx, profile.ID, req.Dynamic)
@@ -621,7 +681,11 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err != nil {
 			return nil, err
 		}
-		dynamic = &models.DynamicAgentProfile{ProfileID: profile.ID}
+		dynamic = &models.DynamicAgentProfile{ProfileID: profile.ID, TiersActivation: tiersActivation}
+		if err := applyDynamicProfileSettings(ctx, dynamicRepo, dynamic, req.Dynamic); err != nil {
+			return nil, err
+		}
+		dynamic.TiersActivation = tiersActivation
 	}
 	if req.Name != nil {
 		profile.Name = *req.Name

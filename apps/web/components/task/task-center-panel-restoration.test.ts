@@ -219,6 +219,49 @@ it("reuses free restoration slots while preserving order and skipping failures",
   ]);
   expect(loaded?.every((tab) => tab.repo === "docs" && tab.renderedPreview)).toBe(true);
 });
+it("starts the visible saved file before inactive restoration slots", async () => {
+  mockGetWebSocketClient.mockReturnValue(CLIENT);
+  const tabs = Array.from({ length: 6 }, (_, index) => ({
+    path: `source-${index}.ts`,
+    name: `source-${index}.ts`,
+    repo: "app",
+  }));
+  const pending = tabs.map(() => {
+    let resolve!: (value: { content: string; is_binary: boolean }) => void;
+    const promise = new Promise<{ content: string; is_binary: boolean }>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  });
+  mockRequestFileContent
+    .mockReset()
+    .mockImplementation(
+      (_client, _session, path) => pending[tabs.findIndex((tab) => tab.path === path)].promise,
+    );
+
+  const loading = loadSavedFileTabs(SESSION_ID, tabs, `file:app\u0000${tabs[4].path}`);
+  expect(mockRequestFileContent.mock.calls.map((call) => call[2])).toEqual([
+    tabs[4].path,
+    tabs[0].path,
+    tabs[1].path,
+    tabs[2].path,
+  ]);
+  pending.forEach((entry, index) => entry.resolve({ content: `${index}`, is_binary: false }));
+  const loaded = await loading;
+  expect(loaded?.map((tab) => tab.path)).toEqual(tabs.map((tab) => tab.path));
+});
+
+it("abandons a stale restoration visit without starting reads", async () => {
+  mockGetWebSocketClient.mockReturnValue(CLIENT);
+  mockRequestFileContent.mockReset();
+  const tabs = [{ path: "stale.ts", name: "stale.ts", repo: "app" }];
+
+  const loaded = await loadSavedFileTabs(SESSION_ID, tabs, undefined, () => false);
+
+  expect(mockRequestFileContent).not.toHaveBeenCalled();
+  expect(loaded).toEqual([]);
+});
+
 it("restores read-failure discovery tabs while skipping source-file read failures", async () => {
   mockGetWebSocketClient.mockReturnValue(CLIENT);
   mockRequestFileContent.mockRejectedValue(Error("read limit"));

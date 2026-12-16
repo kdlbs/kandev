@@ -70,28 +70,12 @@ Capabilities distinguish observation and action:
   unknown row, never a command. Unknown action identifiers are rejected.
   Other jobs remain accessible in the shared list without pretending to be shells.
 
-The initial implementation introduced `features.agentBackgroundWork` /
-`KANDEV_FEATURES_AGENT_BACKGROUND_WORK` with all shipped defaults false.
-The [default-on promotion](../../../plans/opencode-background-continuity/task-07-default-on-rollout.md)
-changes prod, dev, and e2e defaults to true after its targeted checks pass.
-Retain the restart-required registry entry and backend/frontend gates as an
-operator off switch during rollout. Explicit environment and SQLite overrides
-retain their current precedence. Browser fallback defaults stay false until
-the backend supplies authoritative feature state.
-
-Use the existing typed registry and embedded-profile synchronization. A later
-flag retirement removes the gates and appends both identities to the retired
-registry. That retirement is outside the current package.
-`features.codexAppServer` still controls native Codex startup; both are needed
-for new native controls. The shared feature is independent of that gate for ACP.
-Do not change the Claude background prompt-handoff flag or its admission policy.
-
-Gate the new producer/projection subscription, reads, output subscriptions,
-control dispatch, and UI at the backend composition boundary. Disabled requests
-fail before provider RPC, new projection writes, or output capture; existing
-messages, attestation, usage, and process cleanup continue unchanged. Do not add
-an MCP or agent-tool control endpoint in this package. Migrations may install
-empty schema while disabled; enabling does not backfill historical liveness.
+[Platform](../../platform/system-design/background-work-graduation.md) retires
+the shared switch. Managed launches set `agentBackgroundWorkEnabled` to true.
+Omitted and false launch values retain legacy behavior. Inspection does not
+backfill liveness or enable native Codex, OpenCode plugins or Claude prompt
+handoff. Session permissions and current provider capabilities govern controls.
+A targeted stop with both work and run IDs must match the same terminal.
 
 ## Identity and persistence
 
@@ -409,7 +393,7 @@ localized count, accessible name, summary rows, and header describe that same
 list. Remove waiting/unknown count badges and the history-chip variant.
 History never appears in this summary. View all opens the full overview.
 
-Add a feature-gated Background Work item to `dockview-add-panel-items.tsx`.
+Add a Background Work item to `dockview-add-panel-items.tsx`.
 Use `addBackgroundWorkPanel({sessionId, inCenter: true})` for the selected managed
 session, including empty lists. Preserve the session ID through card-to-detail
 navigation and reuse existing panel identity/activation.
@@ -417,7 +401,7 @@ navigation and reuse existing panel identity/activation.
 Extend the built-in-tools branch of `PluginPanelPicker` and
 `SessionMobileBottomNav` with Background Work, available without plugins,
 canvases, or ports. Close the picker before opening inspection. Preserve
-feature-disabled and passthrough behavior.
+passthrough behavior.
 
 ### Overview tabs and details
 

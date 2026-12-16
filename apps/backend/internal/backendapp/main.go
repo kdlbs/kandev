@@ -360,14 +360,6 @@ func setBuildInfo(build BuildInfo) {
 
 // run initializes all services and runs the server. Returns false on fatal startup error.
 func run(cfg *config.Config, log *logger.Logger, cleanups *[]func() error, runCleanups func()) bool {
-	// Organizations without authentication is the one configuration that
-	// cannot work: a tenant boundary needs identities to belong to it. Refuse
-	// at startup rather than booting an instance whose boundary is decorative.
-	if err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth); err != nil {
-		log.Error("Invalid feature configuration", zap.Error(err))
-		return false
-	}
-
 	addCleanup := func(fn func() error) { *cleanups = append(*cleanups, fn) }
 
 	// 3. Create context with cancellation
@@ -403,17 +395,40 @@ func startTaskBackgroundWorkers(ctx context.Context, taskSvc *taskservice.Servic
 // applies them to the config, returning false if resolution fails. It is a
 // no-op when no runtime-flag repository is configured.
 func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Repositories, log *logger.Logger) bool {
-	if repos.RuntimeFlags == nil {
+	if repos.RuntimeFlags != nil {
+		svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
+		states, err := svc.ListStates(ctx)
+		if err != nil {
+			log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			return false
+		}
+		runtimeflags.ApplyStatesToConfig(cfg, states)
+	}
+	// Resolve the four coordinator compatibility bits into one cumulative
+	// level before any service, route, tool, job, or feature boot data reads
+	// them. Mixed persisted bits never grant a higher level than their prefix.
+	runtimeflags.NormalizeCoordinatorFeatures(&cfg.Features)
+	return true
+}
+
+const featurePairRecovery = "Block remote access before restarting. Temporarily set KANDEV_FEATURES_MULTI_TENANCY=false " +
+	"and unset KANDEV_FEATURES_AUTH. Enable Authentication & users in Settings > System > Feature Toggles, " +
+	"restart and verify sign-in. Restore the Organizations setting, restart and verify sign-in before reopening access."
+
+// validateResolvedFeaturePair refuses organizations without authentication
+// after every source has been resolved. Booting would create a tenant boundary
+// with no identity behind it, so the process stops before serving or migrating.
+func validateResolvedFeaturePair(cfg *config.Config, log *logger.Logger) bool {
+	err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth)
+	if err == nil {
 		return true
 	}
-	svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
-	states, err := svc.ListStates(ctx)
-	if err != nil {
-		log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
-		return false
-	}
-	runtimeflags.ApplyStatesToConfig(cfg, states)
-	return true
+	log.Error("Invalid feature configuration: Organizations require Authentication & users",
+		zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
+		zap.Bool("features.auth", cfg.Features.Auth),
+		zap.String("recovery", featurePairRecovery),
+		zap.Error(err))
+	return false
 }
 
 // startServices initializes task-level services and all downstream infrastructure.
@@ -447,6 +462,12 @@ func startServices( //nolint:cyclop
 	}
 	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
+		return false
+	}
+	// Validate the resolved pair after persisted overrides are applied: an
+	// explicit Organizations environment value can be satisfied by an
+	// authentication override stored in the database.
+	if !validateResolvedFeaturePair(cfg, log) {
 		return false
 	}
 
@@ -905,6 +926,7 @@ func startAgentInfrastructure(
 			newRepositoryCloneCredentialProvider(services.GitHub, services.Plugins),
 		)
 	}
+	services.Task.SetRemoteOriginBranchLister(repoCloner)
 	if services.Plugins != nil {
 		repoCloner.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
 		services.Task.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
@@ -1560,7 +1582,7 @@ func startGatewayAndServe(
 	var tierUsage *tierUsageSnapshot
 	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
 	// start reading DynamicProfileResolver concurrently.
-	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+	if cfg.Features.DynamicAgentRouting && services.DynamicProfileResolver != nil {
 		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
 		tierUsage = newTierUsageSnapshot(usageAdapter)
 		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
@@ -1639,11 +1661,16 @@ func startGatewayAndServe(
 		closeBoundListeners(server, listeners, log)
 		return false
 	}
-	scheduling := startSchedulingRuntime(
+	scheduling, err := startSchedulingRuntime(
 		ctx, repos, services, eventBus, orchestratorSvc, runProcessorSvc, log,
 		runsscheduler.TickIntervalFromConfig(cfg.Office.SchedulerTickMs),
 		launchSafetyLimitsFromConfig(cfg),
 	)
+	if err != nil {
+		log.Error("Failed to start scheduling runtime", zap.Error(err))
+		closeBoundListeners(server, listeners, log)
+		return false
+	}
 	addCleanup(scheduling.Stop)
 	var restoreQuiesceOnce sync.Once
 	var restoreQuiesceErr error
@@ -1939,7 +1966,6 @@ func constructOfficeServices(
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
-	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -1956,7 +1982,7 @@ func constructOfficeServices(
 	// Build feature-package services and wire all inter-service dependencies.
 	services.OfficeSvcs = buildOfficeFeatureServices(
 		repos.Office, repos.Task, repos.AgentSettings, cfgLoader, cfgWriter, configBasePath,
-		agentRegistry, log, services, lifecycleMgr, cfg.Office.JWTSigningKey,
+		agentRegistry, log, services, lifecycleMgr, eventBus, cfg.Office.JWTSigningKey,
 	)
 	wireOfficeSvcsDependencies(services, repos, eventBus, orchestratorSvc, agentRegistry)
 
@@ -2052,7 +2078,7 @@ func newRunProcessorService(
 		CfgWriter:          cfgWriter,
 		WorkspaceCreator:   &taskWorkspaceCreatorAdapter{taskSvc: services.Task},
 		TaskWorkspace:      services.Task,
-		TaskCreator:        &taskCreatorAdapter{taskSvc: services.Task},
+		TaskCreator:        &taskCreatorAdapter{taskSvc: services.Task, policy: repos.Office},
 		TaskPRs:            &taskPRListerAdapter{gh: services.GitHub},
 		APIBaseURL:         fmt.Sprintf("http://localhost:%d/api/v1", apiPort),
 		TaskStarter:        newOfficeTaskStarter(orchestratorSvc),
@@ -2346,7 +2372,8 @@ func launchSafetyLimitsFromConfig(cfg *config.Config) launchSafetyLimits {
 
 // startSchedulingRuntime wires the backend-wide runs service, workflow engine
 // dispatcher, runs scheduler, and shared cron loop. Office recovery is attached
-// only when Office feature services were initialized.
+// only when Office feature services were initialized and runs after dispatcher
+// wiring but before scheduling workers start.
 func startSchedulingRuntime(
 	ctx context.Context,
 	repos *Repositories,
@@ -2357,7 +2384,7 @@ func startSchedulingRuntime(
 	log *logger.Logger,
 	tickInterval time.Duration,
 	safetyLimits launchSafetyLimits,
-) *schedulingRuntime {
+) (*schedulingRuntime, error) {
 	log.Info("Global run processor wired to orchestrator StartTask")
 	orchScheduler := officeservice.NewSchedulerIntegration(
 		runProcessorSvc, tickInterval,
@@ -2424,6 +2451,14 @@ func startSchedulingRuntime(
 			services.OfficeSvcs.Onboarding.SetWorkflowStepGetter(services.Workflow)
 		}
 	}
+	if services.Office != nil {
+		// Settle deferred agent failures only after the workflow engine
+		// dispatcher is wired, so a restored permanent failure can dispatch its
+		// configured on_agent_error workflow before scheduling workers start.
+		if err := services.Office.ReconcileAgentErrorSessionVerdicts(ctx); err != nil {
+			return nil, fmt.Errorf("reconcile Office agent-error session verdicts: %w", err)
+		}
+	}
 	// Start the runs scheduler (tick + signal listener). It drives
 	// orchScheduler.Tick on both periodic ticks and event-driven signals.
 	runScheduler := runsscheduler.New(
@@ -2449,7 +2484,7 @@ func startSchedulingRuntime(
 	cronLoop := startCronScheduler(
 		ctx, repos, engineDispatcher, officeRoutines, officeRecovery, parentWakeReconciler, log,
 	)
-	return &schedulingRuntime{runs: runScheduler, cron: cronLoop}
+	return &schedulingRuntime{runs: runScheduler, cron: cronLoop}, nil
 }
 
 // wireWorkflowEngineForOffice composes the Phase 2 (ADR-0004)
@@ -2488,7 +2523,7 @@ func wireWorkflowEngineForOffice(
 	ceo := officeengineadapters.NewCEOAgentAdapter(repos.Office)
 	// Phase 8 delegation adapters: task creator + workflow switcher.
 	taskCreator := officeengineadapters.NewTaskCreatorAdapter(
-		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc})
+		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc, policy: repos.Office})
 	// AC-OFFICE-RUN-CAUSATION-001.24: a child task created by a workflow
 	// step's create_child_task action must carry its parent's causation
 	// lineage forward instead of silently rooting at depth 0.
@@ -2917,6 +2952,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		Attachments:          launch.Attachments,
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
+		TargetSessionID:      launch.TargetSessionID,
 	}
 }
 
@@ -3047,6 +3083,7 @@ func buildOfficeFeatureServices(
 	log *logger.Logger,
 	services *Services,
 	lifecycleMgr *lifecycle.Manager,
+	eventBus bus.EventBus,
 	jwtSigningKey string,
 ) *office.Services {
 	activity := officeshared.NewActivityLogger(repo, log)
@@ -3057,6 +3094,7 @@ func buildOfficeFeatureServices(
 	}
 
 	agentSvc := officeagents.NewAgentService(repo, log, activity)
+	agentSvc.SetEventBus(eventBus)
 	agentSvc.SetProfileStore(settingsRepo)
 	agentSvc.SetAuth(newAgentAuth(jwtSigningKey, log))
 	if services.Office != nil {
@@ -3092,7 +3130,7 @@ func buildOfficeFeatureServices(
 		dispatcher: routineWakeupDispatcher,
 	})
 	routineSvc.SetWorkflowEnsurer(&workflowEnsurerAdapter{repo: taskRepo})
-	routineSvc.SetTaskCreator(&taskCreatorAdapter{taskSvc: services.Task})
+	routineSvc.SetTaskCreator(&taskCreatorAdapter{taskSvc: services.Task, policy: repo})
 	// office-routine-runs: closes out a heavy routine run when its
 	// linked task reaches a terminal step, so the routine's next fire
 	// isn't gated by a task that already finished.
@@ -3101,7 +3139,11 @@ func buildOfficeFeatureServices(
 		services.Office.SetRoutineRunTaskStateReader(taskRepo)
 	}
 	approvalSvc := officeapprovals.NewApprovalService(repo, log, activity, services.Office)
+	approvalSvc.SetEventBus(eventBus)
 	approvalSvc.SetAgentWriter(agentSvc)
+	skillSvc.SetGovernanceSettings(repo)
+	skillSvc.SetApprovalCreator(approvalSvc)
+	approvalSvc.SetSkillApprovalApplier(skillSvc)
 	channelSvc := officechannels.NewChannelService(repo, log, activity, agentSvc)
 	configSvc := officeconfig.NewConfigService(repo, cfgLoader, cfgWriter, log, activity)
 	dashboardSvc := buildOfficeDashboardService(
@@ -3116,7 +3158,7 @@ func buildOfficeFeatureServices(
 		agentSvc, settingsRepo, agentSvc,
 		&taskWorkspaceCreatorAdapter{taskSvc: services.Task},
 		&workflowEnsurerAdapter{repo: taskRepo},
-		&taskCreatorAdapter{taskSvc: services.Task},
+		&taskCreatorAdapter{taskSvc: services.Task, policy: repo},
 		services.Office,
 		&configSyncerAdapter{svc: configSvc},
 	)

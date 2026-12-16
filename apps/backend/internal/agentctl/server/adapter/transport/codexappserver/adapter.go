@@ -351,14 +351,14 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 			if flushErr := client.FlushInbound(context.Background()); flushErr != nil {
 				a.log.Warn("failed to flush Codex events before turn error", zap.Error(flushErr))
 			}
-			a.emitTerminal(threadID, "", generation, err.Error())
+			a.emitTerminal(threadID, "", generation, err.Error(), streams.ReplyDispositionExcluded)
 			return
 		}
 		if isTerminal(response.Turn.Status) {
 			if err := client.FlushInbound(context.Background()); err != nil {
 				a.log.Warn("failed to flush Codex events before turn completion", zap.Error(err))
 			}
-			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn))
+			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn), codexReplyDisposition(response.Turn.Status))
 		}
 	}()
 	return nil
@@ -579,7 +579,7 @@ func (a *Adapter) handleTurnCompleted(params map[string]any, threadID, rootThrea
 		a.emitChildStatus(threadID, turn.Status)
 		return
 	}
-	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn))
+	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn), codexReplyDisposition(turn.Status))
 	go a.refreshBackgroundTerminals(context.Background(), rootThreadID)
 }
 
@@ -636,7 +636,7 @@ func (a *Adapter) emitItem(params map[string]any, rootThreadID, sourceThreadID, 
 	_ = sourceThreadID
 }
 
-func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, message string) {
+func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, message string, disposition streams.ReplyDisposition) {
 	a.mu.Lock()
 	if generation == 0 {
 		generation = a.activeGeneration
@@ -659,9 +659,25 @@ func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, messa
 	}
 	a.mu.Unlock()
 	if message != "" {
-		a.emit(streams.AgentEvent{Type: streams.EventTypeError, SessionID: threadID, OperationID: turnID, PromptGeneration: generation, Error: message})
+		a.emit(streams.AgentEvent{
+			Type: streams.EventTypeError, SessionID: threadID, OperationID: turnID,
+			PromptGeneration: generation, Error: message, ReplyDisposition: streams.ReplyDispositionExcluded,
+		})
 	}
-	a.emit(streams.AgentEvent{Type: streams.EventTypeComplete, SessionID: threadID, OperationID: turnID, PromptGeneration: generation})
+	a.emit(streams.AgentEvent{
+		Type: streams.EventTypeComplete, SessionID: threadID, OperationID: turnID,
+		PromptGeneration: generation, ReplyDisposition: disposition,
+	})
+}
+
+// codexReplyDisposition preserves the root turn's native status as presentation
+// evidence. Only an ordinary completed turn establishes success; interrupted,
+// failed, cancelled and unknown statuses are excluded even without error text.
+func codexReplyDisposition(status string) streams.ReplyDisposition {
+	if strings.EqualFold(status, "completed") {
+		return streams.ReplyDispositionCompleted
+	}
+	return streams.ReplyDispositionExcluded
 }
 
 func (a *Adapter) emit(event streams.AgentEvent) {

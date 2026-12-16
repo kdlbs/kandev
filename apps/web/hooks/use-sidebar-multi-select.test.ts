@@ -17,7 +17,6 @@ vi.mock("./use-task-actions", () => ({
   useArchiveAndSwitchTask: () => archiveAndSwitch,
 }));
 vi.mock("./use-task-removal", () => ({
-  useTaskRemovalSuccessNotifier: () => vi.fn(),
   useTaskRemoval: () => ({ removeTaskFromBoard, runTaskRemovalBatch }),
 }));
 vi.mock("./use-task-workflow-move", () => ({ useTaskWorkflowMove: () => moveTasks }));
@@ -155,6 +154,7 @@ describe("useSidebarMultiSelect — bulk archive", () => {
     expect(result.current.selectedIds).toEqual(new Set(["b"]));
     // The title used to build its own "s" in a template literal. It now resolves
     // through _one/_other, and the English must be unchanged.
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
       title: "Failed to archive 1 task",
       variant: "error",
@@ -222,6 +222,7 @@ describe("useSidebarMultiSelect — bulk delete", () => {
       await result.current.bulkDelete(["a", "b"]);
     });
     expect(result.current.selectedIds).toEqual(new Set(["b"]));
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({
       title: "Failed to delete 1 task",
       variant: "error",

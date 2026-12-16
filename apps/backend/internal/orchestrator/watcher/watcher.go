@@ -55,6 +55,11 @@ type AgentEventData struct {
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
+	ScheduledTurnCompletion   bool                                  `json:"scheduled_turn_completion,omitempty"`
+	ScheduledTurnID           string                                `json:"scheduled_turn_id,omitempty"`
+	ScheduledTurnError        string                                `json:"scheduled_turn_error,omitempty"`
+	ScheduledTurnReason       string                                `json:"scheduled_turn_reason,omitempty"`
+	ScheduledTurnUncertain    bool                                  `json:"scheduled_turn_uncertain,omitempty"`
 	DetachedAtCommit          bool                                  `json:"detached_at_commit,omitempty"`
 	CommittedAt               *time.Time                            `json:"committed_at,omitempty"`
 	CancelCause               string                                `json:"cancel_cause,omitempty"`
@@ -77,6 +82,7 @@ type AgentEventData struct {
 	SessionAuthMethods        []streams.AuthMethodInfo         `json:"-"`
 	ProviderError             *streams.ProviderError           `json:"provider_error,omitempty"`
 	PromptFailureDisposition  streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ReplyDisposition          streams.ReplyDisposition         `json:"reply_disposition,omitempty"`
 	SessionSettingsPolicy     streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
 	PromptGeneration          uint64                           `json:"prompt_generation,omitempty"`
 	RecoveredAvailabilityOnly bool                             `json:"recovered_availability_only,omitempty"`

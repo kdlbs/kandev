@@ -109,7 +109,7 @@ function SendSubmitButton({
           size="icon"
           className={cn(
             presentation === "mobile"
-              ? "min-h-11 min-w-11 rounded-full cursor-pointer"
+              ? "phone-action min-h-11 min-w-11 rounded-full cursor-pointer"
               : "h-7 w-7 rounded-full cursor-pointer",
             planModeEnabled && "bg-violet-600 hover:bg-violet-500",
           )}
@@ -193,7 +193,7 @@ export function SubmitButton({
               variant="secondary"
               size="icon"
               className={cn(
-                presentation === "mobile" ? "min-h-11 min-w-11" : "h-7 w-7",
+                presentation === "mobile" ? "phone-action min-h-11 min-w-11" : "h-7 w-7",
                 "rounded-full cursor-pointer bg-destructive/10 text-destructive hover:bg-destructive/20 disabled:cursor-not-allowed disabled:opacity-70",
               )}
               onClick={handleCancelClick}

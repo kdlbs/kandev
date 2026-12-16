@@ -184,7 +184,7 @@ func (s *Service) acknowledgeTerminalSendNowClaims(
 		if claim.Identity.SessionID != sessionID || claim.DeliverySubmissionID != dispatchAttemptID {
 			continue
 		}
-		if err := s.messageQueue.AcknowledgeSendNowClaim(ctx, claim); err != nil {
+		if err := s.acknowledgeSendNowClaim(ctx, claim); err != nil {
 			return false, err
 		}
 		changed = true

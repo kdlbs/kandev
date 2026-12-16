@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
@@ -13,7 +14,7 @@ test("copies multi-root Files paths from the visible phone row menu", async ({
   test.setTimeout(120_000);
   const { session, sessionId, gateway, root, filePath, folderPath, fileName, repoPath, contents } =
     await setupPathCopyTask(testPage, apiClient, seedData, backend);
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   await session.fileTree.waitForFileTreeNode(root);
   await session.fileTreeNode(root).tap();
   await session.fileTree.waitForFileTreeNode(folderPath);

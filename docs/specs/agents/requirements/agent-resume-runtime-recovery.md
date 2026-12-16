@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-07-27
-updated: 2026-11-13
+updated: 2026-12-15
 owners:
   - Kandev
 ---
@@ -32,6 +32,7 @@ Preserve the observable behavior documented for Agent Resume and Runtime Recover
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.8:** **GIVEN** a valid OpenCode resume token, **WHEN** the OpenCode child exits before answering ACP `initialize`, **THEN** Kandev shows the normal recovery action and retains the same token for the next Resume attempt.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.9:** When a resumed session re-enters workspace preparation, Kandev shall publish a terminal preparation result after preparation finishes. A session that has returned to `WAITING_FOR_INPUT` without detached activity shall not remain visibly preparing or appear to have background work.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.10:** Automatic resume on task open shall not fail because workspace views register an execution concurrently; identity is judged once it settles.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11** When a lookup overlaps a change to a live execution's native conversation, it shall return one complete identifier held by that execution during the lookup, or report no identifier if it was unbound. Once the replacement is published, subsequent lookups shall return it until the next change. A temporary gap during restart shall not clear the stored resume token.
 
 ### REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002: Visible resume failure feedback
 

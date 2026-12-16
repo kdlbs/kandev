@@ -17,6 +17,12 @@ func (s *Service) CopyConfigToWorkspace(ctx context.Context, sourceWorkspaceID, 
 	if sourceWorkspaceID == "" || targetWorkspaceID == "" {
 		return nil, ErrWorkspaceRequired
 	}
+	if err := s.authorizeWorkspaceAccess(ctx, sourceWorkspaceID); err != nil {
+		return nil, err
+	}
+	if err := s.authorizeWorkspaceAccess(ctx, targetWorkspaceID); err != nil {
+		return nil, err
+	}
 	if sourceWorkspaceID == targetWorkspaceID {
 		return nil, ErrSameWorkspace
 	}
@@ -37,12 +43,21 @@ func (s *Service) copyConfigLocked(ctx context.Context, sourceWorkspaceID, targe
 	if store == nil {
 		return errors.New("gitlab store not configured")
 	}
+	if _, err := s.authorizeConfigManagement(ctx, sourceWorkspaceID, nil); err != nil {
+		return err
+	}
+	if _, err := s.authorizeConfigManagement(ctx, targetWorkspaceID, nil); err != nil {
+		return err
+	}
 	source, err := snapshotWorkspaceConnection(ctx, store, secrets, sourceWorkspaceID)
 	if err != nil {
 		return err
 	}
 	if source.config == nil {
 		return ErrNothingToCopy
+	}
+	if err := s.authorizeAmbientConfig(ctx, targetWorkspaceID, source.config.AuthMethod); err != nil {
+		return err
 	}
 	token := ""
 	if source.config.AuthMethod == AuthMethodPAT {

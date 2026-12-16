@@ -207,6 +207,7 @@ function triggerDetails(
 }
 
 export type ModelConfigSelectorProps = {
+  renderPhoneOptions?: (close: () => void) => ReactNode;
   modelOptions: ModelSelectorOption[];
   currentModel: string | null;
   configOptions?: DynamicConfigOption[];
@@ -627,7 +628,16 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
-      content={content}
+      content={
+        isMobile && props.renderPhoneOptions ? (
+          <>
+            {props.renderPhoneOptions(() => onOpenChange(false))}
+            {content}
+          </>
+        ) : (
+          content
+        )
+      }
       triggerRef={triggerRef}
       align={popoverAlign}
       side={popoverSide}

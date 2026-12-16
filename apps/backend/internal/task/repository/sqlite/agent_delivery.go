@@ -563,7 +563,7 @@ func (r *Repository) ListUnprojectedAgentDeliveryEvents(ctx context.Context, str
 }
 
 func (r *Repository) ProjectAgentDeliveryEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (bool, error) {
-	projected, _, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	projected, _, err := r.projectAgentDeliveryEvent(ctx, event, effect, models.SessionNoticeVisibilityDecision{})
 	return projected, err
 }
 
@@ -583,7 +583,19 @@ func (r *Repository) ProjectSessionNoticeEvent(
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
 ) (models.SessionNoticeProjection, error) {
-	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect, models.SessionNoticeVisibilityDecision{})
+	return projection, err
+}
+
+// ProjectSessionNoticeEventWithVisibility projects one notice using the
+// lifecycle-owned visibility decision for the current startup attempt.
+func (r *Repository) ProjectSessionNoticeEventWithVisibility(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+	decision models.SessionNoticeVisibilityDecision,
+) (models.SessionNoticeProjection, error) {
+	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect, decision)
 	return projection, err
 }
 
@@ -591,6 +603,7 @@ func (r *Repository) projectAgentDeliveryEvent(
 	ctx context.Context,
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
+	noticeVisibility models.SessionNoticeVisibilityDecision,
 ) (bool, models.SessionNoticeProjection, error) {
 	var projection models.SessionNoticeProjection
 	if event == nil {
@@ -630,7 +643,7 @@ func (r *Repository) projectAgentDeliveryEvent(
 		return false, projection, err
 	}
 	if streams.IsSessionNoticeEvent(stored.EventType) {
-		projection, err = r.projectSessionNoticeTx(ctx, tx, stored)
+		projection, err = r.projectSessionNoticeTx(ctx, tx, stored, noticeVisibility)
 		if err != nil {
 			return false, models.SessionNoticeProjection{}, err
 		}

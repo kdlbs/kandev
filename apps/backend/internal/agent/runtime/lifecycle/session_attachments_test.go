@@ -46,6 +46,7 @@ func TestDispatchInitialPromptReportsDeliveryFailure(t *testing.T) {
 		"deliver this prompt",
 		nil,
 		func(string) error { return errors.New("mark ready must not run") },
+		0,
 	)
 
 	select {
@@ -110,6 +111,7 @@ func TestDispatchInitialPromptAdmissionRejectionDoesNotFailExecutionOrPersistPro
 		"unsent replacement prompt",
 		nil,
 		func(string) error { markReadyCalled = true; return nil },
+		0,
 	)
 	select {
 	case <-admissionCleanup:
@@ -185,11 +187,11 @@ func TestMaterializeAttachmentsStreamsClaimedDescriptor(t *testing.T) {
 	sm := NewSessionManager(logger.Default(), nil)
 	sm.SetAttachmentReader(testAttachmentReader{})
 	execution := &AgentExecution{
-		TaskID:       "task-1",
-		SessionID:    "session-1",
-		ACPSessionID: "acp-session",
-		agentctl:     agentctl.NewClient(parsed.Hostname(), port, logger.Default()),
+		TaskID:    "task-1",
+		SessionID: "session-1",
+		agentctl:  agentctl.NewClient(parsed.Hostname(), port, logger.Default()),
 	}
+	execution.setACPSessionID("acp-session")
 
 	attachments, err := sm.materializeAttachments(context.Background(), execution, []v1.MessageAttachment{
 		{AttachmentID: "attachment-1", Type: "resource", Name: "bundle.zip", SizeBytes: 16},
@@ -225,9 +227,10 @@ func TestMaterializeAttachmentsPreservesPromptDeliveryMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	execution := &AgentExecution{
-		TaskID: "task-1", SessionID: "session-1", ACPSessionID: "acp-session",
+		TaskID: "task-1", SessionID: "session-1",
 		agentctl: agentctl.NewClient(parsed.Hostname(), port, logger.Default()),
 	}
+	execution.setACPSessionID("acp-session")
 	attachments, err := sm.materializeAttachments(context.Background(), execution, []v1.MessageAttachment{
 		{AttachmentID: "attachment-1", Type: "image", Name: "photo.png", DeliveryMode: "prompt"},
 	})

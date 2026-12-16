@@ -38,12 +38,12 @@ func TestReuseExistingAdoptsWithoutInitialize(t *testing.T) {
 		AgentProfileID: "profile-1",
 		AgentCommand:   "auggie",
 		WorkspacePath:  "/workspace",
-		ACPSessionID:   "native-1",
 		metadata: map[string]interface{}{
 			MetadataKeyReuseExistingProcess: true,
 		},
 		agentctl: createTestClient(t, peer.server.URL),
 	}
+	execution.setACPSessionID("native-1")
 	t.Cleanup(execution.agentctl.Close)
 	if err := manager.executionStore.Add(execution); err != nil {
 		t.Fatalf("register execution: %v", err)
@@ -55,8 +55,8 @@ func TestReuseExistingAdoptsWithoutInitialize(t *testing.T) {
 	if got := peer.getActionLog(); len(got) != 0 {
 		t.Fatalf("ACP actions on existing agent = %v, want none", got)
 	}
-	if execution.ACPSessionID != "native-1" || !execution.isSessionInitialized() {
-		t.Fatalf("reattached session = %q, initialized=%t", execution.ACPSessionID, execution.isSessionInitialized())
+	if execution.ACPSessionID() != "native-1" || !execution.isSessionInitialized() {
+		t.Fatalf("reattached session = %q, initialized=%t", execution.ACPSessionID(), execution.isSessionInitialized())
 	}
 	if execution.DeliveryMode != DurableDeliveryV1 || execution.DeliveryStreamID != "stream-1" {
 		t.Fatalf("restored delivery = %q/%q, want durable stream-1", execution.DeliveryMode, execution.DeliveryStreamID)
@@ -83,13 +83,13 @@ func TestReuseExistingIdentityMismatchPreservesPeer(t *testing.T) {
 	execution := &AgentExecution{
 		ID:           "execution-1",
 		SessionID:    "session-1",
-		ACPSessionID: "native-1",
 		AgentCommand: "auggie",
 		metadata: map[string]interface{}{
 			MetadataKeyReuseExistingProcess: true,
 		},
 		agentctl: createTestClient(t, peer.server.URL),
 	}
+	execution.setACPSessionID("native-1")
 	if err := manager.executionStore.Add(execution); err != nil {
 		t.Fatalf("register execution: %v", err)
 	}

@@ -42,9 +42,9 @@ func TestHandleSessionFocus_IsAckOnly(t *testing.T) {
 
 	// The ACK is a control frame, not a replayed session notification.
 	select {
-	case data := <-c.send:
+	case frame := <-c.send:
 		var response ws.Message
-		if err := json.Unmarshal(data, &response); err != nil {
+		if err := json.Unmarshal(frame.data, &response); err != nil {
 			t.Fatalf("decode ACK: %v", err)
 		}
 		if response.Type != ws.MessageTypeResponse || response.Action != "session.focus" {
@@ -104,7 +104,7 @@ func TestHandleSessionDataRefresh_ReplaysExplicitSnapshot(t *testing.T) {
 
 	c := newTestClient("c-refresh")
 	c.hub = h
-	c.controlSend = make(chan []byte, 16)
+	c.controlSend = make(chan outboundNotification, 16)
 
 	payload, _ := json.Marshal(SessionSubscribeRequest{SessionID: sessionID})
 	msg := &ws.Message{ID: "req-refresh", Type: ws.MessageTypeRequest, Action: ws.ActionSessionDataRefresh, Payload: payload}
@@ -114,9 +114,9 @@ func TestHandleSessionDataRefresh_ReplaysExplicitSnapshot(t *testing.T) {
 		t.Fatal("session data provider should be invoked by explicit refresh")
 	}
 	select {
-	case data := <-c.controlSend:
+	case frame := <-c.controlSend:
 		var response ws.Message
-		if err := json.Unmarshal(data, &response); err != nil {
+		if err := json.Unmarshal(frame.data, &response); err != nil {
 			t.Fatalf("decode refresh ACK: %v", err)
 		}
 		if response.Type != ws.MessageTypeResponse || response.Action != ws.ActionSessionDataRefresh {
@@ -126,9 +126,9 @@ func TestHandleSessionDataRefresh_ReplaysExplicitSnapshot(t *testing.T) {
 		t.Fatal("expected refresh ACK in control queue")
 	}
 	select {
-	case data := <-c.send:
+	case frame := <-c.send:
 		var notification ws.Message
-		if err := json.Unmarshal(data, &notification); err != nil {
+		if err := json.Unmarshal(frame.data, &notification); err != nil {
 			t.Fatalf("decode refreshed session data: %v", err)
 		}
 		if notification.Action != "session.git.event" {
@@ -154,7 +154,7 @@ func TestHandleSessionGitRefresh_SendsOnlyGitData(t *testing.T) {
 
 	c := newTestClient("c-git-refresh")
 	c.hub = h
-	c.controlSend = make(chan []byte, 16)
+	c.controlSend = make(chan outboundNotification, 16)
 	payload, _ := json.Marshal(SessionSubscribeRequest{SessionID: sessionID})
 	c.handleSessionGitRefresh(&ws.Message{
 		ID:      "req-git-refresh",
@@ -164,9 +164,9 @@ func TestHandleSessionGitRefresh_SendsOnlyGitData(t *testing.T) {
 	})
 
 	select {
-	case data := <-c.controlSend:
+	case frame := <-c.controlSend:
 		var response ws.Message
-		if err := json.Unmarshal(data, &response); err != nil {
+		if err := json.Unmarshal(frame.data, &response); err != nil {
 			t.Fatalf("decode refresh response: %v", err)
 		}
 		if response.Action != ws.ActionSessionGitRefresh {
@@ -188,9 +188,9 @@ func TestHandleSessionGitRefresh_SendsOnlyGitData(t *testing.T) {
 		t.Fatal("expected correlated refresh response")
 	}
 	select {
-	case data := <-c.send:
+	case frame := <-c.send:
 		var notification ws.Message
-		if err := json.Unmarshal(data, &notification); err != nil {
+		if err := json.Unmarshal(frame.data, &notification); err != nil {
 			t.Fatalf("decode git notification: %v", err)
 		}
 		if notification.Action != ws.ActionSessionGitEvent {
@@ -200,8 +200,8 @@ func TestHandleSessionGitRefresh_SendsOnlyGitData(t *testing.T) {
 		t.Fatal("expected git notification")
 	}
 	select {
-	case data := <-c.send:
-		t.Fatalf("unexpected non-git refresh data: %s", data)
+	case frame := <-c.send:
+		t.Fatalf("unexpected non-git refresh data: %s", frame.data)
 	default:
 	}
 }
@@ -215,7 +215,7 @@ func TestHandleSessionGitRefreshForwardsRecoveryMode(t *testing.T) {
 	})
 	c := newTestClient("c-git-recover")
 	c.hub = h
-	c.controlSend = make(chan []byte, 4)
+	c.controlSend = make(chan outboundNotification, 4)
 	payload, _ := json.Marshal(SessionSubscribeRequest{SessionID: "sess-git-recover", Mode: "recover"})
 	c.handleSessionGitRefresh(&ws.Message{ID: "req-recover", Action: ws.ActionSessionGitRefresh, Payload: payload})
 	select {
@@ -240,7 +240,7 @@ func TestSessionGitRefreshIsCanceledWithConnection(t *testing.T) {
 	})
 	c := newTestClient("c-git-cancel")
 	c.hub = h
-	c.controlSend = make(chan []byte, 4)
+	c.controlSend = make(chan outboundNotification, 4)
 	payload, _ := json.Marshal(SessionSubscribeRequest{SessionID: "sess-git-cancel"})
 	go c.handleSessionGitRefresh(&ws.Message{ID: "req-cancel", Action: ws.ActionSessionGitRefresh, Payload: payload})
 	select {
@@ -269,7 +269,7 @@ func TestSessionGitRefreshAdmissionIsBoundedPerConnection(t *testing.T) {
 	})
 	c := newTestClient("c-git-refresh-cap")
 	c.hub = h
-	c.controlSend = make(chan []byte, maxConcurrentSessionGitRefreshes+2)
+	c.controlSend = make(chan outboundNotification, maxConcurrentSessionGitRefreshes+2)
 	payload, _ := json.Marshal(SessionSubscribeRequest{SessionID: "sess-git-cap"})
 	var workers sync.WaitGroup
 	for i := 0; i < maxConcurrentSessionGitRefreshes; i++ {
@@ -297,9 +297,9 @@ func TestSessionGitRefreshAdmissionIsBoundedPerConnection(t *testing.T) {
 	}
 	c.handleSessionGitRefresh(&ws.Message{ID: "req-over-cap", Action: ws.ActionSessionGitRefresh, Payload: payload})
 	select {
-	case data := <-c.controlSend:
+	case frame := <-c.controlSend:
 		var response ws.Message
-		if err := json.Unmarshal(data, &response); err != nil {
+		if err := json.Unmarshal(frame.data, &response); err != nil {
 			t.Fatalf("decode capacity response: %v", err)
 		}
 		if response.Type != ws.MessageTypeError || response.ID != "req-over-cap" {
@@ -343,7 +343,7 @@ func TestHandleSessionSubscribe_DuplicateDoesNotReplaySnapshot(t *testing.T) {
 
 	c := newTestClient("c-subscribe")
 	c.hub = h
-	c.controlSend = make(chan []byte, 16)
+	c.controlSend = make(chan outboundNotification, 16)
 	payload, _ := json.Marshal(SessionSubscribeRequest{SessionID: sessionID})
 
 	for index := 1; index <= 2; index++ {

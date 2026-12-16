@@ -893,9 +893,30 @@ registry.registerRepositoryProvider({
   id: "acme",
   label: "Acme",
   icon: AcmeIcon,
+  getAvailability: async ({ workspaceId, signal }) => {
+    const response = await host.api.invokeAction(
+      "connection-status",
+      { workspaceId },
+      { signal },
+    );
+    return {
+      configured: true,
+      enabled: true,
+      tested: response.connected === true,
+    };
+  },
   // listRepositories, listBranches, and inspectURL omitted here
 });
 ```
+
+The native repository picker calls `getAvailability` before it calls
+`listRepositories`. The callback is workspace-scoped and must not return
+credentials. Set all three fields to `true` only after a current connection
+check succeeds. A missing callback, a disabled provider, an unconfigured
+workspace, or a failed check keeps the provider out of the browse tabs. The
+host does not use an empty or successful repository list as an authentication
+test. When the host aborts the supplied `AbortSignal`, stop or cancel the
+provider request.
 
 Kandev accepts only supported host locale IDs, at most 1,000 messages per
 locale, safe flat keys, and messages up to 4,096 characters. An invalid
@@ -3121,11 +3142,19 @@ requires `taskId` (an optional matching `workspaceId` is checked) and may includ
 include `sessionId` only when that session belongs to the task. When both are present,
 Kandev verifies the repository worktree and derives its non-empty head branch; a
 `repository` action requires `workspaceId` and `repositoryId`. The plugin gets
-only host-verified `actorID`, `workspaceID`, `taskID`, `sessionID`, `repositoryID`,
+host-verified `actorID`, `workspaceID`, `taskID`, `sessionID`, `repositoryID`,
 and derived `headBranch` plus
 the bounded JSON `Body`. Unknown actions return 404; bad envelopes and
 scope-selector combinations return 400; unauthenticated calls return 401; and
 members calling an `admin` action receive 403.
+
+A task action with `api_read: session_usage` can set `live_usage_source: true`.
+When Usage History is off and the request selects a session, a compatible Host
+provides `VerifiedActionContext.LiveUsageSource`. The status is `eligible`,
+`no_transcript`, or `ineligible`. Only `eligible` carries a transcript ID.
+Use it for a live estimate for that session. Saved usage and historical import
+still require Usage History. Hosts that lack the field and Hosts with Usage
+History enabled omit it.
 
 The host gives each action 15 seconds and cancels its RPC when the browser
 abandons the request. Pass the `AbortSignal` supplied to your UI calls, and in
@@ -4426,8 +4455,7 @@ registry.registerTaskPanel({
 });
 ```
 
-On a phone, all `mobileEnabled` panels appear under one **Panels** bottom-nav
-action. The picker uses a touch-sized, internally scrolling sheet with each
+On a phone, eligible `mobileEnabled` panels appear in **Views** in the task header. The picker uses a touch-sized, internally scrolling sheet with each
 panel's icon and title; selecting a row dismisses the picker and focuses that
 panel as the single full-height mobile surface. The component receives
 `presentation: "mobile"`; desktop dockview receives `presentation: "desktop"`.
@@ -4920,6 +4948,11 @@ visible cards can show Busy; collapse the active card and retry the other one.
 No additional plugin capability or MCP schema field is needed. Follow the
 plugin template's opt-in `recipes/file-viewer` example for read/disposal wiring.
 
+## Data-only themes
+
+Theme packages use `distribution.kind: theme` and declare palette variants,
+without a runtime or executable contributions. See [Theme package reference](themes-authoring.md)
+and [Appearance and themes](appearance.md) for the format and import flow.
 
 ## Publish plugin changelog entries
 

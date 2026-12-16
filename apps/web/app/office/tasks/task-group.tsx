@@ -36,7 +36,7 @@ export function TaskGroup({ groupBy, onGroupByChange }: IssueGroupProps) {
               aria-label={t("office:groupBy")}
               variant={groupBy !== "none" ? "secondary" : "ghost"}
               size="icon-sm"
-              className={controlSizingClassName("icon", "cursor-pointer")}
+              className={controlSizingClassName("icon", "phone-action cursor-pointer")}
             >
               <IconLayoutRows className="h-4 w-4" />
             </Button>

@@ -34,6 +34,40 @@ func (m *memoryStore) DeleteOverride(_ context.Context, key string) error {
 	return nil
 }
 
+func (m *memoryStore) ApplyOverrides(_ context.Context, set map[string]bool, remove []string) error {
+	if m.values == nil {
+		m.values = map[string]bool{}
+	}
+	for key, value := range set {
+		m.values[key] = value
+	}
+	for _, key := range remove {
+		delete(m.values, key)
+	}
+	return nil
+}
+
+func (m *memoryStore) SetOverrideValidated(
+	_ context.Context, key string, value *bool, validate func(map[string]bool) error,
+) error {
+	proposed := make(map[string]bool, len(m.values)+1)
+	for k, v := range m.values {
+		proposed[k] = v
+	}
+	if value == nil {
+		delete(proposed, key)
+	} else {
+		proposed[key] = *value
+	}
+	if validate != nil {
+		if err := validate(proposed); err != nil {
+			return err
+		}
+	}
+	m.values = proposed
+	return nil
+}
+
 func TestServiceOverrideWinsOverProfileDefault(t *testing.T) {
 	svc := NewService(&memoryStore{values: map[string]bool{"features.office": true}}, Options{
 		DefaultValues: map[string]bool{"features.office": false},
@@ -169,7 +203,7 @@ func TestServiceNilStoreFailsFast(t *testing.T) {
 	if _, err := svc.ListStates(context.Background()); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("ListStates error = %v, want %v", err, ErrStoreUnset)
 	}
-	if _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
+	if _, _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("SetOverride error = %v, want %v", err, ErrStoreUnset)
 	}
 }

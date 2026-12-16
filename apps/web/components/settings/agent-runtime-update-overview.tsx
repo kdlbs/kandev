@@ -178,6 +178,21 @@ function RuntimeBatchOverview({
   );
 }
 
+function previewFailureCoverage(
+  bulk: RuntimeUpdateBulkProps | undefined,
+  rows: RuntimeUpdateManagerModel["rows"],
+): { rowCount: number; groupCount: number; uncovered: boolean } {
+  if (!bulk) return { rowCount: 0, groupCount: 0, uncovered: false };
+  const availableKeys = new Set(rows.map((row) => row.key));
+  const failures = Object.keys(bulk.previewFailures);
+  const rowCount = failures.filter((key) => availableKeys.has(key)).length;
+  const uncovered = failures.length > rowCount;
+  let groupCount = 0;
+  if (uncovered) groupCount = failures.length;
+  else if (rowCount > 1) groupCount = rowCount;
+  return { rowCount, groupCount, uncovered };
+}
+
 function RuntimeReviewOverview({
   model,
   bulk,
@@ -204,6 +219,9 @@ function RuntimeReviewOverview({
   onGroupOpenChange: (group: RuntimeUpdateGroup, open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const failures = previewFailureCoverage(bulk, model.groups.available);
+  const singleRowFailure = failures.rowCount === 1 && !failures.uncovered;
+  const previewCheckPending = statusLoading || refreshing;
   return (
     <>
       <RuntimeOverviewStatus
@@ -224,13 +242,23 @@ function RuntimeReviewOverview({
       )}
       {bulk?.batch.status === "review" && (
         <>
-          <RuntimeReviewHeader bulk={bulk} loading={statusLoading || refreshing} />
+          <RuntimeReviewHeader
+            bulk={bulk}
+            loading={previewCheckPending}
+            previewFailureCount={failures.groupCount}
+            showPreviewWarning={failures.uncovered || failures.groupCount > 1}
+          />
           <RuntimeReviewNotices bulk={bulk} />
         </>
       )}
       {model.groups.available.length > 0 && (
         <div aria-labelledby="runtime-manager-available">
-          <RuntimeRowList rows={model.groups.available} {...listProps} />
+          <RuntimeRowList
+            rows={model.groups.available}
+            {...listProps}
+            previewFailureCount={singleRowFailure ? 1 : 0}
+            previewCheckPending={previewCheckPending}
+          />
         </div>
       )}
       {model.individualOnlyCount > 0 && (

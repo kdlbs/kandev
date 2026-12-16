@@ -38,7 +38,8 @@ func selectRelevantTaskPRs(
 		prNumber := taskRepositoryPRNumber(taskRepository.Metadata)
 		if prNumber > 0 {
 			for _, pr := range prs {
-				if pr == nil || pr.RepositoryID != taskRepository.RepositoryID || pr.PRNumber != prNumber {
+				if pr == nil || github.IsObservationTaskPR(pr) ||
+					pr.RepositoryID != taskRepository.RepositoryID || pr.PRNumber != prNumber {
 					continue
 				}
 				matches = append(matches, taskPRMatch{
@@ -54,7 +55,8 @@ func selectRelevantTaskPRs(
 			continue
 		}
 		for _, pr := range prs {
-			if pr == nil || pr.RepositoryID != taskRepository.RepositoryID {
+			if pr == nil || github.IsObservationTaskPR(pr) ||
+				pr.RepositoryID != taskRepository.RepositoryID {
 				continue
 			}
 			if normalizeTaskPRBranch(pr.HeadBranch) != checkoutBranch {

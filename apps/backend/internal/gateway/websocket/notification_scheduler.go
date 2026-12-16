@@ -25,6 +25,8 @@ type outboundNotification struct {
 	action    string
 	sessionID string
 	messageID string
+	lane      deliveryLane
+	trace     *deliveryFrameTrace
 }
 
 type replaceableNotificationKey struct {
@@ -118,12 +120,17 @@ func (c *Client) signalNotificationWake() {
 func (c *Client) enqueueNotification(frame outboundNotification) bool {
 	key, replaceable := frame.replaceableKey()
 	if replaceable {
+		frame.lane = deliveryLaneReplaceable
 		return c.enqueueReplaceable(frame, key)
 	}
+	frame.lane = deliveryLaneSemantic
 
 	c.mu.Lock()
 	if c.closed || c.send == nil {
 		c.mu.Unlock()
+		c.recordDelivery(
+			deliveryStageEnqueue, frame.lane, frame.action, len(frame.data), 0, 0, "closed", 0,
+		)
 		return false
 	}
 	c.ensureNotificationSchedulerLocked()
@@ -145,6 +152,10 @@ func (c *Client) enqueueNotification(frame outboundNotification) bool {
 // must run instead of leaving surfaces silently stale.
 func (c *Client) dropSemanticLocked(reason string, frame outboundNotification) {
 	c.droppedSemantic++
+	c.recordDelivery(
+		deliveryStageEnqueue, deliveryLaneSemantic, frame.action, len(frame.data), 0, 0,
+		"rejected:"+reason, 0,
+	)
 	if c.logger != nil {
 		c.logger.Warn("Semantic websocket notification dropped; closing connection",
 			queueActionField(frame.action),
@@ -160,8 +171,11 @@ func (c *Client) enqueueSemanticLocked(frame outboundNotification) bool {
 		c.droppedSemantic++
 		return false
 	}
+	depth := len(c.send)
+	frame.trace = c.beginFrameTrace()
 	select {
-	case c.send <- frame.data:
+	case c.send <- frame:
+		c.recordFrameEnqueue(frame, depth+1, "queued")
 		return true
 	default:
 		c.dropSemanticLocked("send_buffer_full", frame)
@@ -178,6 +192,9 @@ func (c *Client) enqueueSemanticBarrierLocked(frame outboundNotification) bool {
 		c.dropSemanticLocked("semantic_queue_full", frame)
 		return false
 	}
+	depth := c.scheduledSemantic + 1
+	frame.trace = c.beginFrameTrace()
+	c.recordFrameEnqueue(frame, depth, "queued")
 	c.replaceableBySession[frame.sessionID] = append(
 		c.replaceableBySession[frame.sessionID],
 		sessionNotificationQueueItem{kind: semanticQueueItem, frame: frame},
@@ -202,16 +219,21 @@ func (c *Client) enqueueReplaceable(frame outboundNotification, key replaceableN
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
+		c.recordDelivery(
+			deliveryStageEnqueue, frame.lane, frame.action, len(frame.data), 0, 0, "closed", 0,
+		)
 		return false
 	}
 	c.ensureNotificationSchedulerLocked()
 	if queuedKey, exists := c.replaceableCurrentByKey[key]; exists {
 		// Keep the key in its current segment position: a full-state update is
 		// replaceable, but it must not cross a semantic barrier.
+		frame.trace = c.beginFrameTrace()
 		c.replaceableByKey[queuedKey] = frame
 		c.replaceableReplacements++
 		depth := len(c.replaceableByKey)
 		c.mu.Unlock()
+		c.recordFrameEnqueue(frame, depth, "replacement")
 		c.logReplaceablePressure("replacement", frame, depth)
 		c.signalNotificationWake()
 		return true
@@ -226,6 +248,7 @@ func (c *Client) enqueueReplaceable(frame outboundNotification, key replaceableN
 			c.replaceableRejected++
 			depth := len(c.replaceableByKey)
 			c.mu.Unlock()
+			c.recordFrameEnqueue(frame, depth, "rejected")
 			c.logReplaceablePressure("rejected", frame, depth)
 			return false
 		}
@@ -234,6 +257,7 @@ func (c *Client) enqueueReplaceable(frame outboundNotification, key replaceableN
 		}
 		queue = c.replaceableBySession[frame.sessionID]
 	}
+	frame.trace = c.beginFrameTrace()
 	c.nextReplaceableSequence++
 	queuedKey := queuedReplaceableKey{
 		replaceableNotificationKey: key,
@@ -250,6 +274,7 @@ func (c *Client) enqueueReplaceable(frame outboundNotification, key replaceableN
 	c.replaceableCurrentByKey[key] = queuedKey
 	depth := len(c.replaceableByKey)
 	c.mu.Unlock()
+	c.recordFrameEnqueue(frame, depth, "queued")
 	c.logReplaceablePressure("queued", frame, depth)
 	c.signalNotificationWake()
 	return true

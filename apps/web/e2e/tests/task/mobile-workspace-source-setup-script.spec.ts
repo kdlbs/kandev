@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,6 +9,7 @@ import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { addWorkspaceSourceLocalRepository } from "../../helpers/workspace-source-picker";
 
 const WORKSPACE_SOURCES_PATH = /^\/api\/v1\/tasks\/[^/]+\/workspace-sources$/;
 const SETUP_MARKER = "issue5151-setup-ok";
@@ -140,7 +142,7 @@ test("mobile drawer attaches a script-enabled repository and keeps the session c
   const session = new SessionPage(testPage);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 60_000 });
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
 
   const entryPoint = testPage.getByTestId("files-create-menu");
   await expect(entryPoint).toBeVisible();
@@ -151,12 +153,8 @@ test("mobile drawer attaches a script-enabled repository and keeps the session c
   const drawer = testPage.getByTestId("add-workspace-sources-drawer");
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(drawer);
-  await drawer.getByRole("button", { name: "Add repository", exact: true }).tap();
-  await testPage.getByRole("menuitem", { name: "Workspace repository" }).tap();
+  await addWorkspaceSourceLocalRepository(testPage, drawer, REPOSITORY_NAME, { mobile: true });
   const row = drawer.getByTestId("workspace-source-row").first();
-  await row.getByTestId("repo-chip-trigger").tap();
-  await testPage.getByPlaceholder("Search repositories...", { exact: true }).fill(REPOSITORY_NAME);
-  await testPage.keyboard.press("Enter");
   await expect(row.getByTestId("branch-chip-trigger")).toContainText("main");
   await drawer.getByRole("radio", { name: /Inside the current/ }).tap();
   const submit = drawer.getByTestId("add-workspace-sources-submit");
@@ -216,7 +214,7 @@ test("mobile drawer attaches a script-enabled repository and keeps the session c
 
   await testPage.reload();
   await session.waitForLoad();
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   await expect(await session.fileTree.waitForFileTreeNode(WORKTREE_NAME)).toBeVisible();
   const persisted = await apiClient.listSessionMessages(task.session_id);
   expect(setupStatus(setupMessages(persisted.messages)[0]!)).toBe("exited");
@@ -224,7 +222,7 @@ test("mobile drawer attaches a script-enabled repository and keeps the session c
   const turnsBeforePrompt = new Set(
     (await apiClient.listSessionTurns(task.session_id)).turns.map((turn) => turn.id),
   );
-  await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Chat");
   await session.waitForChatIdle({ timeout: 30_000 });
   await session.sendMessageViaButton("/e2e:simple-message");
   await expect
@@ -247,7 +245,7 @@ test("mobile drawer attaches a script-enabled repository and keeps the session c
     )
     .toMatch(/\S/);
 
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   await entryPoint.tap();
   const reopened = testPage.getByRole("menuitem", { name: "Add repositories or folders" });
   await expect(reopened).toBeEnabled();

@@ -21,7 +21,7 @@ import { TaskSort } from "./task-sort";
 import { TaskGroup } from "./task-group";
 import { useTranslation } from "react-i18next";
 
-const VIEW_BUTTON_CLASS = controlSizingClassName("icon", "cursor-pointer");
+const VIEW_BUTTON_CLASS = controlSizingClassName("icon", "phone-action cursor-pointer");
 
 type IssuesToolbarProps = {
   viewMode: TaskViewMode;
@@ -59,6 +59,8 @@ function ViewModeToggles({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
+            aria-label={t("office:listView")}
+            aria-pressed={viewMode === "list"}
             variant={viewMode === "list" ? "secondary" : "ghost"}
             size="icon-sm"
             className={VIEW_BUTTON_CLASS}
@@ -73,6 +75,8 @@ function ViewModeToggles({
         <TooltipTrigger asChild>
           <Button
             data-testid="task-view-board"
+            aria-label={t("office:boardView")}
+            aria-pressed={viewMode === "board"}
             variant={viewMode === "board" ? "secondary" : "ghost"}
             size="icon-sm"
             className={VIEW_BUTTON_CLASS}
@@ -83,11 +87,13 @@ function ViewModeToggles({
         </TooltipTrigger>
         <TooltipContent>{t("office:boardView")}</TooltipContent>
       </Tooltip>
-      <Separator orientation="vertical" className="h-6 mx-1" />
+      <Separator orientation="vertical" className="hidden md:block h-6 mx-1" />
       {viewMode === "list" && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
+              aria-label={t("office:toggleNesting")}
+              aria-pressed={nestingEnabled}
               variant={nestingEnabled ? "secondary" : "ghost"}
               size="icon-sm"
               className={VIEW_BUTTON_CLASS}
@@ -143,7 +149,10 @@ export function TasksToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-      <Button className={controlSizingClassName("standard", "cursor-pointer")} onClick={onNewIssue}>
+      <Button
+        className={controlSizingClassName("standard", "phone-action cursor-pointer")}
+        onClick={onNewIssue}
+      >
         <IconPlus className="h-4 w-4 mr-1" />
         {t("office:newTask")}
       </Button>
@@ -164,7 +173,7 @@ export function TasksToolbar({
         />
         {t("office:showSystemTasks")}
       </Label>
-      <div className="order-3 flex w-full flex-wrap items-center gap-1 md:order-none md:ml-auto md:w-auto md:flex-nowrap">
+      <div className="order-3 flex w-full flex-wrap items-center md:gap-1 md:order-none md:ml-auto md:w-auto md:flex-nowrap">
         <ViewModeToggles
           viewMode={viewMode}
           nestingEnabled={nestingEnabled}

@@ -51,6 +51,9 @@ func (s *Service) handleTaskPRWorkflowEvent(ctx context.Context, pr *github.Task
 // The stored PR row must still report the event's outcome: a delayed or
 // retried snapshot of a PR that has since been reopened does not fire.
 func (s *Service) processTaskPRWorkflowEvent(ctx context.Context, pr *github.TaskPR) (bool, error) {
+	if github.IsObservationTaskPR(pr) {
+		return false, nil
+	}
 	trigger, ok := taskPRWorkflowTrigger(pr)
 	if !ok || !s.taskPRWorkflowWired() {
 		return false, nil
@@ -186,7 +189,7 @@ func (s *Service) linkedTaskPRs(ctx context.Context, pr *github.TaskPR) ([]*gith
 	found := false
 	linked := make([]*github.TaskPR, 0, len(prsByTask[pr.TaskID]))
 	for _, candidate := range prsByTask[pr.TaskID] {
-		if candidate == nil {
+		if candidate == nil || github.IsObservationTaskPR(candidate) {
 			continue
 		}
 		if sameTaskPR(candidate, pr) {

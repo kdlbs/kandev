@@ -50,7 +50,7 @@ func (m *Manager) RebindWorkspaceForSession(ctx context.Context, sessionID, work
 	if execution.Status != v1.AgentStatusReady {
 		return fmt.Errorf("workspace rebind requires an idle ready execution")
 	}
-	oldPath, acpID := execution.WorkspacePath, execution.ACPSessionID
+	oldPath, acpID := execution.WorkspacePath, execution.ACPSessionID()
 	oldRoots := append([]string(nil), execution.WorkspaceSourceRoots...)
 	newRoots := optionalWorkspaceSourceRoots(oldRoots, sourceRoots)
 	originalPath := execution.OriginalWorkspacePath
@@ -238,7 +238,7 @@ func (m *Manager) restoreReboundACPSession(ctx context.Context, execution *Agent
 	if _, err := client.Initialize(ctx, "kandev", "1.0.0"); err != nil {
 		return fmt.Errorf("initialize restarted ACP adapter: %w", err)
 	}
-	attemptID, err := client.LoadSessionWithResult(operation.context(ctx), acpID, operation.servers, streams.SessionSettingsPolicyStrict)
+	attemptID, err := client.LoadSessionWithResultAndAdditionalDirectories(operation.context(ctx), acpID, operation.servers, streams.SessionSettingsPolicyStrict, execution.ProjectWritableRoots)
 	if err != nil {
 		return err
 	}

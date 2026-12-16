@@ -118,9 +118,13 @@ function StepDetails({
         />
       </div>
       <div>
-        <Label>{t("office:assignee")}</Label>
+        <Label htmlFor="routine-assignee">{t("office:assignee")}</Label>
         <Select value={state.assignee} onValueChange={(v) => onUpdate({ assignee: v })}>
-          <SelectTrigger className="cursor-pointer mt-1.5">
+          <SelectTrigger
+            id="routine-assignee"
+            className="cursor-pointer mt-1.5"
+            aria-label={t("office:assignee")}
+          >
             <SelectValue placeholder={t("office:selectAgent")} />
           </SelectTrigger>
           <SelectContent>
@@ -196,18 +200,21 @@ function TriggerFields({
         <div>
           <Label>{t("office:triggerType")}</Label>
           <Select value={state.triggerKind} onValueChange={(v) => onUpdate({ triggerKind: v })}>
-            <SelectTrigger className="cursor-pointer mt-1.5">
+            <SelectTrigger className="cursor-pointer mt-1.5" aria-label={t("office:triggerType")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="cron" className="cursor-pointer">
                 {t("office:cron")}
               </SelectItem>
-              <SelectItem value="webhook" className="cursor-pointer">
+              <SelectItem value="webhook" className="cursor-pointer" disabled>
                 {t("office:webhook")}
               </SelectItem>
             </SelectContent>
           </Select>
+          <p className="text-xs text-muted-foreground mt-1.5">
+            {t("office:webhookCreationUnsupported")}
+          </p>
         </div>
         {state.triggerKind === "cron" && (
           <div>

@@ -55,7 +55,7 @@ through explicit modules with their own contracts.
 - **AC-AGENTS-OPENCODE-PLUGIN-002.1:** When Kandev adds a compatible behavior, it shall reuse plugin installation, ownership, authentication, delivery, and cleanup.
 - **AC-AGENTS-OPENCODE-PLUGIN-002.2:** When one behavior is disabled or unsupported, the integration shall not activate it. Independently supported behaviors shall remain available.
 - **AC-AGENTS-OPENCODE-PLUGIN-002.3:** When a behavior or its contract version is unknown, the receiver shall reject its effects without granting another capability.
-- **AC-AGENTS-OPENCODE-PLUGIN-002.4:** When the initial plugin runs, it shall expose only the approved shell-outcomes behavior. Extension support shall not expose arbitrary commands, scripts, prompts, or host mutations.
+- **AC-AGENTS-OPENCODE-PLUGIN-002.4:** The plugin shall expose only negotiated shell outcomes and scheduled turn observations. Extension support shall not expose arbitrary commands, scripts, prompts, or host mutations.
 - **AC-AGENTS-OPENCODE-PLUGIN-002.5:** When a behavior reports an error, ordinary ACP conversation shall remain available. The integration shall report the affected capability as unavailable.
 
 ### REQ-AGENTS-OPENCODE-PLUGIN-003: Owned and reliable observations
@@ -85,6 +85,13 @@ through explicit modules with their own contracts.
 - **AC-AGENTS-OPENCODE-PLUGIN-004.8:** When a process is eligible, Kandev shall enable a plugin behavior only after that process starts its event subscription and confirms the behavior contract.
 - **AC-AGENTS-OPENCODE-PLUGIN-004.9:** When Kandev evaluates an enabled integration launch, diagnostics shall distinguish version eligibility from plugin readiness and identify the reason for a skip or startup error.
 
+### REQ-AGENTS-OPENCODE-PLUGIN-005: Scheduled execution visibility
+
+**Intent:** Observe native scheduled activity under the shared automatic turn contract.
+
+- **AC-AGENTS-OPENCODE-PLUGIN-005.1:** When a supported native automation starts a new execution in the bound root session, desktop and phone shall show one active turn with its tools and assistant output in that conversation, even over ACP v1. The system shall never resubmit the automation prompt.
+- **AC-AGENTS-OPENCODE-PLUGIN-005.2:** Success, interruption or failure shall settle only the matching run once. Reopening the conversation shall preserve committed history. Automatic observations alone shall never advance workflow placement or answer permission requests.
+
 ## Initial behavior and related requirements
 
 [Background-work requirements](background-work.md) own shell outcomes, history,
@@ -94,7 +101,8 @@ This document does not duplicate those criteria.
 
 ## Out of scope
 
-Automatic assistant-response delivery, active-background liveness, process
+The [automatic delivery contract](background-work.md) covers scheduled turns.
+Unrelated automatic responses, detached shell liveness, process
 controls, live output, transcript recovery, historical backfill, and OpenCode v1
 plugins remain outside this package. The plugin does not become a general remote
 command service. Future behaviors require explicit requirements and evidence.

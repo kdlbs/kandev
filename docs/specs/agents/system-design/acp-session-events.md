@@ -108,6 +108,13 @@ Provider metadata cannot supply a Kandev row key.
   `session.warning` with a nonblank `warningType` and bounded message. The two
   recognized conditions below use stable keys. Other advisory categories use
   occurrence keys and the shared warning label.
+- For an eligible root `managed_connectors_unavailable` warning, keep the
+  original message as the notice title and retain its per-receipt identity.
+  Pass the same unmodified message to the [startup binding and echo
+  matcher](#startup-binding-and-echo-consumption) used for `skill_budget`.
+  Only these two exact categories can arm the matcher, after the active
+  session or pending binding buffer accepts the notice. All other categories
+  leave subsequent assistant text untouched.
 
 Use the ordered ACP worker and its binding barrier for notices received before
 the native session is bound. Stage bounded data and release it only for the
@@ -152,6 +159,92 @@ suppresses lifecycle callbacks. Include the same rows in authorized session
 detail reads and their ETag. Include the active session in task boot state and
 the authorized sessions in the quick-chat boot and resync payloads. Reads
 supply the committed values after a dropped publication, reconnect, or restart.
+
+### Startup model warnings
+
+For AC-AGENTS-ACP-SESSION-EVENTS-003.9 through 003.12, Agents owns provider
+interpretation and settings settlement. Preserve [executor authority](../../../decisions/2026-08-15-executor-authoritative-model-selection.md)
+and [explicit recovery](explicit-resume-settings.md).
+
+#### Identify a candidate
+
+Use [provider dialects](../../../decisions/0044-acp-agent-compatibility-dialects.md)
+and carry optional internal evidence (recorded and provisional model IDs)
+alongside the original validated notice through the journal. Keep the condition
+empty for per-receipt identity. Invalid evidence leaves the notice intact.
+Provider metadata cannot set visibility or ownership.
+
+Prefer documented structured signals. For Codex ACP match the complete observed
+warning title, with two distinct bounded IDs in backticks and a recommendation
+repeating the recorded ID. Reject extra advice, a description, malformed IDs
+or other severity. Keep that text rule local to Codex. Never infer a mismatch
+from generic fallback text, assistant output or another dialect's wording.
+Preserve binding, load replay exclusion and raw diagnostics.
+
+#### Decide once per occurrence
+
+Open a configuration window before native start or restore, including automatic
+and manual resume. Scope it to the session incarnation, execution, delivery
+stream and startup attempt. Capture the effective request after runtime override
+precedence and before fallback. Serialize admission and settlement per attempt.
+Register pending work before projection, release the state lock before I/O
+and recheck the decision after commit in case settlement raced the insert.
+A late receipt may use the completed decision only with proof of the same
+startup origin. Otherwise deliver immediately. Never block stream processing
+on a future model event.
+
+For notices staged during native start or resume, capture the operation ID and
+binding phase when the notification enters the adapter queue. A notice queued
+before a restore cannot acquire that restore's origin when the worker processes
+it later. Use the host attachment attempt from the operation context and match
+it to the accepted operation returned to the lifecycle window. Keep this ID
+separate from the lifecycle attempt key. Carry it with recognized model
+evidence through binding, normalization and the durable journal. Clear staging
+identity on success, failure and replacement. Never derive it from provider
+fields or assign it at processing or queue-drain time.
+
+After readiness, a delayed live occurrence with this matching origin can use
+the same settled decision as a timely occurrence. Preserve ordinary delivery
+for later live notices even with identical text and session ID. Missing or
+stale origin cannot authorize late suppression. A staged occurrence whose
+origin names a replaced operation cannot enter a successor window, even before
+that successor accepts its own operation. Keep the existing replay checks and
+committed visibility. Arrival time at SQL cannot establish when the adapter
+received the warning.
+
+Cover immediate `AgentExecution.SettleConfigOptions` in
+`publishSettledConfigOptions` and deferred `SetModelStateApplyingSettlement`
+in `manager_events.go`. Native resume success precedes configuration.
+Require successful settings application and fresh provider evidence of the
+final live model from this attempt. Use an authoritative config response or
+current-model update tied to the applied selection. Exclude optimistic writes,
+display-only values, catalogs, old snapshots and conflicting evidence.
+
+Hide only when recorded, requested and confirmed IDs all agree. Preserve the
+warning on fallback, skipped overrides, a different selection or failure.
+Close admission by prompt dispatch or ready-for-input at the latest. If proof
+still lags then, expose the warning and keep that decision. Close on error,
+timeout, cancellation or replacement too. Add no timers or prompt gates.
+
+#### Durable visibility
+
+In `projectSessionNoticeTx` keep the existing receipt, effect and cursor
+transaction. Add an internal visibility field to `task_session_notices`
+defaulting to visible for existing and ordinary rows, plus a pending attempt
+key. Pending and suppressed rows retain their occurrence keys as retention
+proof. Exclude both from single and batch reads and changed callbacks.
+This lets later events advance without losing an accepted warning on a crash.
+
+Resolve only pending rows for the matching owner and attempt in an idempotent
+transaction. Keep original text and receipt time. Publish newly visible rows
+after commit through `session.notice_changed`. Both desktop and mobile reuse
+existing rendering and hydration. Keep internal fields off the wire. Leave
+prior visible history alone. Stale receipts still follow the skipped rule.
+
+Recover abandoned pending rows as visible for surviving sessions before
+hydration, without borrowing successor settings or reviving deleted sessions.
+Retry failed writes through existing recovery. Log decision reasons without
+copying provider text.
 
 ### Render the session view
 
@@ -254,9 +347,11 @@ match, record the notice at debug level and emit no message event.
 
 Copilot reports this condition natively as `session.warning` with
 `warningType: managed_plugins`. Its ACP fallback is a single text chunk with
-an omitted `messageId`. Match the fixed continuation wording and marketplace
-failure form from a sanitized frame in the Copilot dialect. Anchor the match to
-the full warning shape. Treat the remote-specific details as opaque input.
+an omitted `messageId`. Match the exact prefix
+`Warning: Some plugins required by your organization admin could not be prepared`
+at the start of the trimmed chunk. The prefix qualifies the entire chunk.
+For earlier warning forms, match the fixed continuation wording and the
+known marketplace failure shape.
 
 The native event and the verified fallback normalize to the same
 `managed_plugins` condition on the [session notice path](#notices-as-status-messages).

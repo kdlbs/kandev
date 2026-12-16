@@ -15,6 +15,8 @@ type OnCommentPayload struct {
 	CommentID                     string
 	AuthorID                      string
 	Body                          string
+	TargetAgentProfileID          string
+	TargetSessionID               string
 	RetryWorkflowStepID           string
 	RetryWorkflowStepTransitionID int64
 }

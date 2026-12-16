@@ -99,10 +99,13 @@ export function StackedBars({
       </div>
       {!hideLabels && (
         <div className="flex gap-[2px] w-full mt-1" data-testid="stacked-bars-labels">
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <div
               key={row.id}
-              className="flex-1 min-w-0 text-[10px] text-muted-foreground text-center"
+              className={cn(
+                "flex-1 min-w-0 text-[10px] text-muted-foreground text-center",
+                index % 2 === 1 && "max-sm:invisible",
+              )}
               data-bar-id={row.id}
             >
               <div className="truncate">{row.label}</div>

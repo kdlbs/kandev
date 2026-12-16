@@ -48,8 +48,12 @@ type AgentEventPayload struct {
 	StartupFailureNPMCode      string                              `json:"startup_npm_code,omitempty"`
 	ProviderError              *streams.ProviderError              `json:"provider_error,omitempty"`
 	PromptFailureDisposition   streams.PromptFailureDisposition    `json:"prompt_failure_disposition,omitempty"`
-	CausingRunID               string                              `json:"causing_run_id,omitempty"`
-	TerminalCausingRunID       string                              `json:"terminal_causing_run_id,omitempty"`
+	// ReplyDisposition is transport-normalized terminal evidence for the
+	// completed prompt. It is set only on a successful ready event and is
+	// bound to the same prompt generation as the turn identity.
+	ReplyDisposition     streams.ReplyDisposition `json:"reply_disposition,omitempty"`
+	CausingRunID         string                   `json:"causing_run_id,omitempty"`
+	TerminalCausingRunID string                   `json:"terminal_causing_run_id,omitempty"`
 	// SessionSettingsPolicy is a host-owned snapshot of the policy used by this
 	// execution's startup. It lets delayed lifecycle callbacks retain their
 	// startup provenance after the orchestrator releases the admission attempt.
@@ -85,6 +89,13 @@ type AgentEventPayload struct {
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
 	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
+	// settle the conversation without evaluating workflow placement.
+	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`
+	ScheduledTurnID         string `json:"scheduled_turn_id,omitempty"`
+	ScheduledTurnError      string `json:"scheduled_turn_error,omitempty"`
+	ScheduledTurnReason     string `json:"scheduled_turn_reason,omitempty"`
+	ScheduledTurnUncertain  bool   `json:"scheduled_turn_uncertain,omitempty"`
 }
 
 // PromptAttemptEvidence is the immutable lifecycle snapshot attached to a
@@ -253,6 +264,7 @@ type AgentStreamEventData struct {
 	ToolStatus                  string                           `json:"tool_status,omitempty"`
 	Error                       string                           `json:"error,omitempty"`
 	PromptFailureDisposition    streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ReplyDisposition            streams.ReplyDisposition         `json:"reply_disposition,omitempty"`
 	ProviderError               *streams.ProviderError           `json:"provider_error,omitempty"`
 	SessionStatus               string                           `json:"session_status,omitempty"` // "resumed" or "new" for session_status events
 	SessionSettingsPolicy       streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`

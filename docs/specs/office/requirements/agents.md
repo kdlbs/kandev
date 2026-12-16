@@ -28,6 +28,9 @@ Kandev has execution profiles (configuration templates for a concrete CLI, accou
 - **AC-OFFICE-AGENTS-001.7:** **Permissions**: JSON object controlling what the instance can do.
 - **AC-OFFICE-AGENTS-001.8:** **Budget**: remaining spend allowance (see [costs](costs.md)).
 
+- **AC-OFFICE-AGENTS-001.9:** When a CEO already exists, creation must explain that limit before submission and preserve input on a concurrent conflict. A user can create an Assistant reporting to the CEO and discover its actual permissions. Naming an agent Chief of Staff grants no extra authority.
+- **AC-OFFICE-AGENTS-001.10:** The current agent section must be visible on direct links on desktop and phone. Users must be able to reach instructions, skills, runs and permissions by keyboard or touch. Create, edit and navigation controls have accessible names and visible focus.
+
 ### REQ-OFFICE-AGENT-NAMES-001: Workspace agent name admission
 
 **Intent:** An Office identity must remain distinguishable within its workspace

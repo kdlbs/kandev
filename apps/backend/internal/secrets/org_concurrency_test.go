@@ -42,13 +42,20 @@ func TestOrgSecretPostgresConcurrentEligibilityAndRollback(t *testing.T) {
 	})
 	go func() {
 		defer workers.Done()
-		_, updateErr := store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{}, func(ids []string) ([]string, error) { close(locked); <-release; return append(ids, "first"), nil })
+		_, updateErr := store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{}, func(_ context.Context, ids []string) ([]string, error) {
+			close(locked)
+			<-release
+			return append(ids, "first"), nil
+		})
 		firstDone <- updateErr
 	}()
 	<-locked
 	go func() {
 		defer workers.Done()
-		_, updateErr := store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{}, func(ids []string) ([]string, error) { secondRead <- struct{}{}; return append(ids, "second"), nil })
+		_, updateErr := store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{}, func(_ context.Context, ids []string) ([]string, error) {
+			secondRead <- struct{}{}
+			return append(ids, "second"), nil
+		})
 		secondDone <- updateErr
 	}()
 	// Wait for the competing transaction at the actual advisory lock, without
@@ -74,7 +81,7 @@ func TestOrgSecretPostgresConcurrentEligibilityAndRollback(t *testing.T) {
 	before := *got
 	next := "after"
 	injected := errors.New("eligibility rejected")
-	_, err = store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{Value: &next}, func([]string) ([]string, error) { return nil, injected })
+	_, err = store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{Value: &next}, func(_ context.Context, _ []string) ([]string, error) { return nil, injected })
 	require.ErrorIs(t, err, injected)
 	got, err = store.GetOrg(ctx, v.ID, "tenant")
 	require.NoError(t, err)
@@ -100,7 +107,11 @@ func TestOrgSecretPostgresTenantDeletionDoesNotResurrectEligibility(t *testing.T
 	release := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		_, updateErr := store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{}, func([]string) ([]string, error) { close(read); <-release; return []string{"workspace"}, nil })
+		_, updateErr := store.UpdateOrg(ctx, v.ID, "tenant", &UpdateSecretRequest{}, func(_ context.Context, _ []string) ([]string, error) {
+			close(read)
+			<-release
+			return []string{"workspace"}, nil
+		})
 		done <- updateErr
 	}()
 	<-read

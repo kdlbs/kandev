@@ -14,7 +14,16 @@ const (
 	SessionNoticeError          = "error"
 	SessionNoticeInfo           = "info"
 	SessionNoticeMaxTextBytes   = 4 << 10
+	sessionNoticeMaxModelBytes  = 128
 )
+
+// SessionNoticeStartupModel is provider evidence that a restored conversation
+// was recorded with a different model than the one starting. It is internal
+// evidence used only to decide whether the accompanying warning is transient.
+type SessionNoticeStartupModel struct {
+	RecordedModel string `json:"recorded_model"`
+	StartingModel string `json:"starting_model"`
+}
 
 // SessionNotice is user-facing advisory data from an authenticated session
 // adapter. AgentType and Condition are assigned by the adapter.
@@ -24,6 +33,32 @@ type SessionNotice struct {
 	Severity    string `json:"severity" db:"severity"`
 	Title       string `json:"title,omitempty" db:"title"`
 	Description string `json:"description,omitempty" db:"description"`
+	// StartupModel carries adapter-recognized startup model evidence. It never
+	// determines visibility or ownership by itself.
+	StartupModel *SessionNoticeStartupModel `json:"startup_model,omitempty" db:"-"`
+}
+
+// ValidSessionNoticeStartupModel reports whether the provider evidence has two
+// distinct, bounded model identifiers.
+func ValidSessionNoticeStartupModel(evidence SessionNoticeStartupModel) bool {
+	if evidence.RecordedModel == "" || evidence.StartingModel == "" ||
+		evidence.RecordedModel == evidence.StartingModel {
+		return false
+	}
+	return validSessionNoticeModelID(evidence.RecordedModel) &&
+		validSessionNoticeModelID(evidence.StartingModel)
+}
+
+func validSessionNoticeModelID(model string) bool {
+	if len(model) > sessionNoticeMaxModelBytes || !utf8.ValidString(model) {
+		return false
+	}
+	for _, char := range model {
+		if char <= ' ' || char == '`' || char == '\x7f' {
+			return false
+		}
+	}
+	return true
 }
 
 func IsSessionNoticeEvent(eventType string) bool {
@@ -51,8 +86,14 @@ func NormalizeSessionNotice(notice SessionNotice) (SessionNotice, bool) {
 		notice.Severity = SessionNoticeInfo
 	}
 	if notice.Condition == "" {
+		if notice.StartupModel != nil {
+			if notice.Severity != SessionNoticeWarning || !ValidSessionNoticeStartupModel(*notice.StartupModel) {
+				notice.StartupModel = nil
+			}
+		}
 		return notice, notice.Title != ""
 	}
+	notice.StartupModel = nil
 	if notice.AgentType != SessionNoticeCopilotAgent {
 		return SessionNotice{}, false
 	}

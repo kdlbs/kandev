@@ -18,7 +18,7 @@ import (
 const mcpDefinitionColumns = `
 	id, workspace_id, runtime_name, normalized_runtime_name, display_name,
 	description, enabled, execution_mode, transport, configuration_json,
-	secret_bindings_json, source, source_identity, revision, created_at, updated_at`
+	secret_bindings_json, source, source_identity, revision, created_at, updated_at, team_managed`
 
 var _ mcpconfig.CatalogRepository = (*sqliteRepository)(nil)
 
@@ -63,13 +63,13 @@ func (r *sqliteRepository) CreateMCPServerDefinition(ctx context.Context, defini
 		INSERT INTO mcp_server_definitions
 		(id, workspace_id, runtime_name, normalized_runtime_name, display_name, description,
 		 enabled, execution_mode, transport, configuration_json, secret_bindings_json,
-		 source, source_identity, revision, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 source, source_identity, revision, created_at, updated_at, team_managed)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), definition.ID, definition.WorkspaceID, definition.RuntimeName,
 		definition.NormalizedRuntimeName, definition.DisplayName, definition.Description,
 		dialect.BoolToInt(definition.Enabled), definition.ExecutionMode, definition.Transport,
 		configuration, bindings, definition.Source, definition.SourceIdentity,
-		definition.Revision, definition.CreatedAt, definition.UpdatedAt)
+		definition.Revision, definition.CreatedAt, definition.UpdatedAt, dialect.BoolToInt(definition.TeamManaged))
 	if isMCPDefinitionUniqueError(err) {
 		return mcpconfig.ErrMCPRuntimeNameConflict
 	}
@@ -166,18 +166,19 @@ type mcpDefinitionScanner interface {
 
 func scanMCPServerDefinition(scanner mcpDefinitionScanner) (*mcpconfig.MCPServerDefinition, error) {
 	var definition mcpconfig.MCPServerDefinition
-	var enabled int
+	var enabled, teamManaged int
 	var executionMode, transport string
 	var configurationJSON, bindingsJSON string
 	err := scanner.Scan(&definition.ID, &definition.WorkspaceID, &definition.RuntimeName,
 		&definition.NormalizedRuntimeName, &definition.DisplayName, &definition.Description,
 		&enabled, &executionMode, &transport, &configurationJSON, &bindingsJSON,
 		&definition.Source, &definition.SourceIdentity, &definition.Revision,
-		&definition.CreatedAt, &definition.UpdatedAt)
+		&definition.CreatedAt, &definition.UpdatedAt, &teamManaged)
 	if err != nil {
 		return nil, err
 	}
 	definition.Enabled = enabled == 1
+	definition.TeamManaged = teamManaged == 1
 	definition.ExecutionMode = mcpconfig.ExecutionMode(executionMode)
 	definition.Transport = mcpconfig.ServerType(transport)
 	if err := json.Unmarshal([]byte(configurationJSON), &definition.Configuration); err != nil {

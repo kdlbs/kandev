@@ -164,10 +164,12 @@ Use this structure:
 ````markdown
 ---
 id: "01-<slug>"
+specification_version: 1
 title: "<Title>"
 status: pending
 wave: 1
 depends_on: []
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-<SYSTEM>-<CAPABILITY>-001
@@ -201,7 +203,21 @@ For a UI work order, include its relevant view or excerpt from the plan with
 the same view label, a link to the full preview, and applicable AC references.
 Omit for work orders without rendered UI changes.
 
+## Scenarios
+
+Replace this example with one entry per mandatory scenario. List all relevant
+repo-relative source and test files in inputs, including untracked files once
+created. Exclude reports and progress notes. Use an empty surfaces array only
+when nothing visible changes. Keep each block under 64 KiB.
+
+```json
+{"version":1,"inputs":["scripts/plan.py"],"scenarios":[{"id":"reload","ac":["AC-<SYSTEM>-<CAPABILITY>-001.1"],"owner":"01-<slug>","setup":"seed one task","action":"reload","expected":"one card","check":"managed Playwright","surfaces":["desktop","phone"]}]}
+```
+
 ## Verification
+
+List each required scenario with its AC, setup, action, observable effect
+and check per [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence).
 
 ```bash
 <exact targeted command>
@@ -227,6 +243,11 @@ Name prior work orders or write `None`.
 
 - Requirement and system-design sections.
 - Existing code and test patterns.
+
+## Resume
+
+Replace at handoff with completed work, evidence, remaining work, blockers
+and next action. Omit before work starts.
 
 ## Results
 
@@ -288,11 +309,22 @@ plan's system-design list. Run the repository's PR-documentation coverage
 preflight when one is available; `list-docs` and specification lint alone do
 not prove this cross-reference coverage.
 
-Do not add generic QA, review, simplify, security, or full-verification tasks.
-Task checks provide pre-PR evidence. Configured PR reviewers provide semantic
-review after the PR opens.
+Do not add generic QA, review, simplify, security or full verification as work orders.
+For [feature analysis](../feature-workflow/references/analysis.md),
+identify the highest-risk journey, a plausible failure and expected proof
+in the owning order's Verification section. List the affected source, tests
+and fixtures in scenario inputs. The checker includes linked requirements
+and designs automatically. For nonvisual checks use `"surfaces":[]` and name
+the boundary in the check. Reserve surfaces for rendered layouts. Keep
+reviewer judgments separate from the implementer's Results.
 
 ### 5. End the design turn
+
+For a requested feature package run the [planning check](../feature-workflow/references/analysis.md).
+List each required layout and state as a distinct surface key, for example
+`phone/overlay` and `phone/resized`. Include a fenced bash or sh command in
+Verification. Declare deleted base files under optional `deleted` beside
+`inputs`. Keep future files in `inputs`.
 
 Leave the full design package, including requirements, system designs, ADRs,
 plan, and work orders, unstaged and uncommitted so the user can review its diff

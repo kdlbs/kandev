@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -91,6 +92,68 @@ func TestInboxAttentionRefreshDeduplicatesProviderTargetAndUpdatesSiblings(t *te
 		require.NoError(t, err)
 		require.Equal(t, prStateClosed, stored.State)
 	}
+}
+
+func TestInboxAttentionRefreshConfirmsSelectedCheckActivity(t *testing.T) {
+	ctx := t.Context()
+	s, tasks := newInboxTestService(t)
+	row := seedInboxRefreshPR(t, s, tasks, "url-mixed", 1)
+	client := &graphQLMockClient{MockClient: NewMockClient()}
+	configureTestWorkspaceAuth(t, s, client, "workspace")
+	client.AddPR(&PR{Number: 1, State: prStateOpen, RepoOwner: row.Owner, RepoName: row.Repo, HeadSHA: row.HeadSHA, HeadBranch: row.HeadBranch, BaseBranch: row.BaseBranch})
+	client.ReplaceCheckRuns(row.Owner, row.Repo, row.HeadSHA, []CheckRun{
+		{Name: "lint", Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+		{Name: "test", Status: checkStatusInProgress},
+	})
+	failures := 1
+	client.prResponses = []string{escalationBatchResponseWithCounts(t, &failures, 1, []escalationBatchPR{
+		{Number: 1, Head: row.HeadSHA, Branch: row.HeadBranch, Title: row.PRTitle},
+	})}
+	require.NoError(t, s.refreshInboxAssociations(ctx, "workspace", []*TaskPR{row}))
+	require.Equal(t, 1, client.statusCalls)
+	stored := mustGetTaskPR(t, s.store, ctx, row.ID)
+	require.True(t, stored.CheckSummary.Display.IsFailureWithActiveChecks())
+	require.Equal(t, row.ChecksTotal, stored.ChecksTotal)
+}
+
+type inboxSlowConfirmationClient struct {
+	*graphQLMockClient
+}
+
+func (c *inboxSlowConfirmationClient) GetPRStatus(ctx context.Context, _, _ string, _ int) (*PRStatus, error) {
+	c.statusCalls++
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.21
+func TestInboxAttentionRefreshPersistsBatchAfterConfirmationTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, tasks := newInboxTestService(t)
+		first := seedInboxRefreshPR(t, s, tasks, "slow-confirmation", 1)
+		second := seedInboxRefreshPR(t, s, tasks, "other-pr", 2)
+		failures := 1
+		client := &inboxSlowConfirmationClient{graphQLMockClient: &graphQLMockClient{
+			MockClient: NewMockClient(),
+			prResponses: []string{escalationBatchResponseWithCounts(t, &failures, 1, []escalationBatchPR{
+				{Number: 1, Head: first.HeadSHA, Branch: first.HeadBranch, Title: "Batch PR one"},
+				{Number: 2, Head: second.HeadSHA, Branch: second.HeadBranch, Title: "Batch PR two"},
+			})},
+		}}
+		configureTestWorkspaceAuth(t, s, client, "workspace")
+
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+		defer cancel()
+		require.NoError(t, s.refreshInboxAssociations(ctx, "workspace", []*TaskPR{first, second}))
+		require.Equal(t, 1, client.statusCalls)
+		for i, row := range []*TaskPR{first, second} {
+			stored := mustGetTaskPR(t, s.store, t.Context(), row.ID)
+			require.Equal(t, []string{"Batch PR one", "Batch PR two"}[i], stored.PRTitle)
+			require.Equal(t, checkDisplaySourceRollup, stored.CheckSummary.Display.Source)
+			require.Equal(t, checkConclusionFail, stored.CheckSummary.Display.State)
+			require.False(t, stored.CheckSummary.Display.HasActiveChecks)
+		}
+	})
 }
 
 func TestInboxAttentionRefreshFailedAttemptCannotStaleNewerObservation(t *testing.T) {

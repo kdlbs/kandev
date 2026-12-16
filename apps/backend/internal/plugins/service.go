@@ -50,6 +50,8 @@ type userStateCleanupStore interface {
 //     (e.g. proxies checking a plugin's manifest/capabilities without
 //     going through Service's error-wrapping Get).
 type Service struct {
+	themes                                themeState
+	themeReviews                          themeReviewStore
 	filePreviewWorkspaceAuthorizer        func(context.Context, string) error
 	filePreviewPolicies                   *filePreviewPolicies
 	filePreviewBackend                    func(context.Context, string, string, string) (*FilePreviewSource, error)
@@ -189,6 +191,7 @@ type Service struct {
 	agentProfiles          agentProfileDataSource
 	sessionCodeStats       sessionCodeStatsSource
 	usage                  sessionUsageSource
+	liveUsageSource        liveUsageSourceReader
 	messageData            messageDataSource
 	interactionData        interactionDataSource
 	pendingTaskTransitions pendingTaskTransitionSource
@@ -230,6 +233,10 @@ type Service struct {
 	// login directive is rejected.
 	authLogin AuthLoginBridge
 
+	// Only the private exchange tests supply a current approval. An attempt
+	// cannot establish its own authority, and production leaves this nil.
+	currentSSOV2Binding func() (SSOV2Binding, bool)
+
 	// kandevVersion is the currently running kandev build version, used to
 	// enforce a package's manifest.min_kandev_version at Install (see
 	// SetKandevVersion / checkMinKandevVersion). Empty (the default, e.g. in
@@ -265,6 +272,7 @@ type ReferenceIdentity struct {
 // directly for tests that want a fake store.Store/PluginRuntime.
 func NewService(pluginStore store.Store, registry *Registry, eventBus bus.EventBus, log *logger.Logger) *Service {
 	service := &Service{
+		themes:                          themeState{bootID: uuid.NewString(), entries: map[string][]themeEntry{}},
 		store:                           pluginStore,
 		registry:                        registry,
 		eventBus:                        eventBus,

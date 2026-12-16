@@ -1,6 +1,8 @@
 import type { TFunction } from "i18next";
+import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
 import type { useToast } from "@/components/toast-provider";
 import type { AppState, WorkspaceState } from "@/lib/state/store";
+import { canConfigureWorkspace } from "@/lib/types/team-access";
 
 type Workspace = WorkspaceState["items"][number];
 
@@ -79,6 +81,10 @@ export function buildWorkspaceSaveHandler({
 }: WorkspaceSaveHandlerOptions) {
   return async () => {
     if (!isDirty) return;
+    const workspace = storeApi
+      .getState()
+      .workspaces.items.find((w) => w.id === currentWorkspace.id);
+    if (!canConfigureWorkspace(workspace?.scopes)) throw new SettingsSaveDeferredError();
     try {
       const updates = buildWorkspaceUpdates(draft, savedState);
       const updated = await saveWorkspaceRequest.run(currentWorkspace.id, updates);

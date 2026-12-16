@@ -48,6 +48,11 @@ export function PRWorkflowAttentionNotice({
                     : "github:workflowNeedsAttention",
                 )}
           </p>
+          {isWorkflowApprovalRequired(attention) ? (
+            <p data-testid="pr-workflow-approval-explanation" className="text-muted-foreground">
+              {t("github:workflowApprovalExplanation")}
+            </p>
+          ) : null}
           {attention.runs.map((run) => {
             const approvalErrorKey =
               approvalError?.runID === run.run_id && approvalError.runAttempt === run.run_attempt

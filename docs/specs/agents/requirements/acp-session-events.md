@@ -89,7 +89,7 @@ supported agents.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** When an agent reports a supported
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** Subject to 003.9 and 003.10, when an agent reports a supported
   advisory, chat shall show a status row with its title and optional description.
   The row shall be available at startup, during a turn, and while idle.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.2:** The row shall distinguish info, warning, and
@@ -113,6 +113,29 @@ supported agents.
   standard ACP notice capability shall use the same path.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.8:** The row shall wrap within the transcript
   with at least 4.5:1 text contrast on desktop and phone.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.9:** During task session startup or resume,
+  Kandev shall withhold a recognized warning about a temporary difference
+  between the recorded and starting models while settings settle. If the
+  provider confirms the recorded model as the final model requested for this
+  attempt, the warning shall remain absent from live chat and reloaded history
+  on desktop and phone, without briefly appearing.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.10:** If the mismatch persists, the requested
+  model differs from the recorded model, confirmation is missing or ambiguous,
+  or configuration fails or is cancelled, Kandev shall show the original
+  warning once per accepted occurrence when the attempt ends or recovers.
+  An intentional switch can still carry a provider advisory about prior context.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.11:** Unrecognized advisories, unrelated
+  warnings, errors and notices received after configuration settles, including
+  during turns, shall retain normal delivery without waiting for model checks.
+  Existing diagnostics shall retain the original provider event in all cases.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.12:** A retry, replay or concurrent session
+  shall neither duplicate a decision nor use another attempt's model as proof.
+  Recovery shall preserve committed outcomes and expose unresolved accepted
+  warnings for the surviving session without altering prompt admission.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.13:** When Copilot reports a Connected
+  Connectors load warning together with its paired text, chat shall show one
+  warning per occurrence and zero assistant messages for the pair. Text received
+  without a matching advisory shall follow ordinary message handling.
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-004: Scoped capability advertisement
 

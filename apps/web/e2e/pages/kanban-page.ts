@@ -196,7 +196,7 @@ export class KanbanPage {
     if (!(await this.contextChangeWorkflow().isVisible())) {
       await this.openSubmenu(this.contextMoveTo(), this.contextChangeWorkflow());
     }
-    await this.contextChangeWorkflow().click();
+    await this.selectMenuItem(this.contextChangeWorkflow());
     await expect(this.page.getByTestId("change-workflow-form")).toBeVisible();
   }
 

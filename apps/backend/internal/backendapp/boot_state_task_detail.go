@@ -256,6 +256,9 @@ func resolveTaskDetailSessionID(task *taskmodels.Task, sessions []*taskmodels.Ta
 	}
 	for _, session := range sessions {
 		if session != nil && session.TaskID == task.ID && session.IsPrimary {
+			if session.DefaultSessionID != "" {
+				return session.DefaultSessionID
+			}
 			return session.ID
 		}
 	}
@@ -498,6 +501,7 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 		if session == nil {
 			continue
 		}
+		destination := session.DefaultSessionID
 		isActive := session.ID == activeSessionID
 		if isActive && activeSession != nil {
 			session = activeSession
@@ -505,7 +509,9 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 		summaryDTO := taskdto.FromTaskSessionSummary(session)
 		var item any
 		if isActive {
-			item = b.taskDetailActiveSessionDTO(ctx, session, pendingActionsBySession, projections)
+			full := b.taskDetailActiveSessionDTO(ctx, session, pendingActionsBySession, projections)
+			full.DefaultSessionID = destination
+			item = full
 		} else {
 			enrichBootSessionRuntime(&summaryDTO, projections)
 			summaryDTO.PendingAction = bootPendingActionPtr(&session.ID, pendingActionsBySession)

@@ -34,6 +34,48 @@ Use a separate work order when work has an independent result or verification
 boundary. Do not split work only by backend and frontend layers when a vertical
 slice can remain functional.
 
+## Execution and evidence
+
+Use the exact sibling work-order ID or an explicit relative path to a
+sibling initiative's work order. Only done satisfies a dependency.
+`depends_on` gates starting and optional `finishes_after` gates completion.
+Waves describe opportunities and never authorize execution.
+
+For new orders use `specification_version: 1` and the
+[scenario template](../../../.agents/skills/plan/SKILL.md#3-write-work-orders).
+Declare all relevant repository files in inputs, including files to be
+created. Missing inputs block completion. Use a single fenced JSON block
+per Scenarios, Results or paused Resume section. See the [result format
+and continuation rules](../../../.agents/skills/planner-orchestration/SKILL.md#continue-an-authorized-package).
+Legacy orders remain readable with unknown evidence. A versioned order
+requires verified prerequisites. The latest passing attempt must provide a
+`sha256` map keyed by each evidence and capture path. Use nonempty files
+inside the repository or `~/.cache/kdev-control/runs/` without symlinks. Validate the selected package again
+after updating proof, scope or dependencies.
+
+Assign each required scenario once to the order that can observe the effect.
+Record its AC, setup, user action, expected effect and exact check or
+inspection procedure. Reuse an existing test that proves the effect. Check
+independent readback for writes, the consuming surface for asynchronous
+actions and comparable before/after measurements for performance.
+For visible changes include the [UI review](../../../.agents/skills/qa/references/ui-review.md)
+in that check. This does not require another broad audit.
+
+Start pending work as in_progress. At a handoff or interruption replace
+**Resume** with completed changes, evidence, remaining work, blockers and
+the next concrete action. Keep in_progress when continuing. For a deliberate
+pause use paused with a nonempty `pause_reason` in frontmatter. Resume only
+once resolved. For explicitly removed scope use cancelled with a documented
+disposition in Results and reconcile affected criteria and dependencies
+before closing the package.
+
+In Results, record each scenario's ID, command or steps, revision including
+dirty inputs, observed effect, verdict and evidence location. Keep a textual
+conclusion even if artifacts expire. Retain failures and explain retries.
+After edits invalidate and repeat affected checks. Failed, blocked, unrun
+or stale required scenarios prevent done. Check off the matching plan item
+only on completion. Review retained criteria before promoting the package.
+
 ## ASCII UI previews
 
 When a feature or fix package creates or changes rendered UI, include an

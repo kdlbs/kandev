@@ -31,6 +31,8 @@ const AGENT_SELECTOR_TEST_ID = "agent-profile-selector";
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
+      executors: { items: [{ id: "exec-worktree", type: "worktree" }] },
+      settingsData: { executorsLoaded: true },
       features: { dynamicAgentRouting: true },
       userSettings: { chatSubmitKey },
       agentProfiles: { items: agentProfiles },
@@ -544,3 +546,10 @@ describe("QuickChatSetup launch errors", () => {
     expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+vi.mock("@/hooks/domains/system/use-executor-policy", () => ({
+  useExecutorAvailabilityQuery: () => ({ data: { effective: {} } }),
+}));
+vi.mock("@/hooks/domains/settings/use-remote-auth-specs", () => ({
+  useRemoteAuthSpecs: () => ({ loaded: true, specs: [] }),
+}));

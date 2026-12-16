@@ -145,7 +145,7 @@ type Adapter struct {
 	copilotNativeActive atomic.Bool
 
 	// pendingCopilotWarningEcho is the one paired assistant chunk expected
-	// after a native skill budget warning. Guarded by mu.
+	// after an eligible native Copilot warning. Guarded by mu.
 	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
 
 	// pendingCopilotNative buffers bounded vendor events that arrive while the
@@ -163,6 +163,11 @@ type Adapter struct {
 	// bindingCopilotNative holds vendor events while a session/new response is
 	// establishing the native conversation identity.
 	bindingCopilotNative bool
+	// bindingStartupNoticeOrigin is the host attachment attempt that owns
+	// recognized startup model notices staged during the current native
+	// session start, load, or resume. It is never derived from provider
+	// fields and is cleared when the binding barrier settles.
+	bindingStartupNoticeOrigin string
 	// onNativeBindingInstalled is a test hook that runs on the update worker
 	// after the binding is published and before buffered events drain.
 	onNativeBindingInstalled func()
@@ -471,7 +476,13 @@ type Adapter struct {
 	// foreground handoff may transfer the existing token directly to one waiting
 	// human successor while the old RPC returns; synthetic wakeups never observe
 	// that handoff and continue waiting for the owning RPC to finish.
+	// An admitted scheduled turn also holds this token so foreground prompt
+	// admission cannot overlap or inherit the automatic turn's terminal.
 	promptGate chan struct{}
+	// scheduledTurn is guarded by promptTurnMu and owns promptGate while an
+	// admitted OpenCode scheduled root run is active.
+	scheduledTurn           *scheduledTurnOwner
+	pendingPromptAdmissions int
 
 	// asyncTurnFinalizers synthesize a turn completion for ACP updates that
 	// arrive while no session/prompt RPC is active. Claude's Monitor tool can
@@ -1141,6 +1152,7 @@ func (a *Adapter) Close() error {
 	}
 	claudeReaders := a.cancelClaudeMonitorReadersLocked("")
 	a.mu.Unlock()
+	a.invalidateScheduledTurnOwnership()
 	for _, reader := range claudeReaders {
 		_ = reader.Close()
 	}

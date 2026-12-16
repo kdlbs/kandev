@@ -762,12 +762,13 @@ function buildTaskPlanReadActions(get: ImmerGet) {
         taskId: string,
         token: symbol,
         plan?: Parameters<SessionSlice["setTaskPlan"]>[1],
+        markSeen = true,
       ) => {
         if (pendingReads.get(taskId) !== token) return false;
         pendingReads.delete(taskId);
         if (plan !== undefined) {
           get().setTaskPlan(taskId, plan);
-          get().markTaskPlanSeen(taskId);
+          if (markSeen) get().markTaskPlanSeen(taskId);
         } else {
           get().setTaskPlanLoading(taskId, false);
         }

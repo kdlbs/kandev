@@ -385,5 +385,6 @@
   "presetAssigned": "할당됨",
   "presetAuthored": "작성함",
   "presetCreated": "생성함",
-  "presetReviewRequested": "리뷰 요청됨"
+  "presetReviewRequested": "리뷰 요청됨",
+  "replacementTokenRequiredForHost": "새 GitLab 호스트의 개인 액세스 토큰을 입력하세요."
 }

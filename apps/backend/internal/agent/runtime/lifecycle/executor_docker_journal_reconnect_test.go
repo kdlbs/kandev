@@ -221,11 +221,12 @@ func TestDockerReconnectReconcilesPreviousJournalOwner(t *testing.T) {
 	server := newReconnectStatusServer(t, control)
 	exec, req, docker := reconnectRequest(t, server, "exec-new", "exec-old", "session-1")
 
-	port, reusing, instanceID, scopedMCPRoutes, err := exec.findExistingInstance(
+	port, reusing, instanceID, scopedMCPRoutes, created, err := exec.findExistingInstance(
 		context.Background(), docker, control, req, "container-1", "172.17.0.2", "exec-new", "token",
 	)
 	require.NoError(t, err)
 	require.False(t, reusing, "a stopped owner must be disposed before a replacement is created")
+	require.True(t, created, "the replacement helper was created by this attempt")
 	require.Equal(t, 42001, port)
 	require.Equal(t, "exec-new", instanceID)
 	require.True(t, scopedMCPRoutes, "replacement response must carry the accepted route mode")
@@ -252,11 +253,12 @@ func TestDockerReconnectAdoptsLivePreviousJournalOwner(t *testing.T) {
 	server := newReconnectStatusServer(t, control)
 	exec, req, docker := reconnectRequest(t, server, "exec-new", "exec-old", "session-1")
 
-	port, reusing, instanceID, scopedMCPRoutes, err := exec.findExistingInstance(
+	port, reusing, instanceID, scopedMCPRoutes, created, err := exec.findExistingInstance(
 		context.Background(), docker, control, req, "container-1", "172.17.0.2", "exec-new", "token",
 	)
 	require.NoError(t, err)
 	require.True(t, reusing, "a live initialized owner must be adopted without a second journal open")
+	require.False(t, created, "an adopted helper must not carry creation ownership")
 	require.Equal(t, 41001, port)
 	require.Equal(t, "exec-old", instanceID, "adoption must keep the agentctl instance identity")
 	require.False(t, scopedMCPRoutes, "old helper InstanceInfo defaults to legacy routes")
@@ -278,11 +280,12 @@ func TestDockerReconnectKeepsDistinctSessionJournalOwner(t *testing.T) {
 	server := newReconnectStatusServer(t, control)
 	exec, req, docker := reconnectRequest(t, server, "exec-new", "exec-old", "session-1")
 
-	port, reusing, instanceID, _, err := exec.findExistingInstance(
+	port, reusing, instanceID, _, created, err := exec.findExistingInstance(
 		context.Background(), docker, control, req, "container-1", "172.17.0.2", "exec-new", "token",
 	)
 	require.NoError(t, err)
 	require.False(t, reusing)
+	require.True(t, created, "a distinct-session replacement was created by this attempt")
 	require.Equal(t, 42001, port)
 	require.Equal(t, "exec-new", instanceID)
 	require.True(t, control.hasMethod("CREATE exec-new"))
@@ -305,7 +308,7 @@ func TestDockerReconnectBlocksOnUnresolvedOwner(t *testing.T) {
 	server := newReconnectStatusServer(t, control)
 	exec, req, docker := reconnectRequest(t, server, "exec-new", "stopped-exec", "session-1")
 
-	_, _, _, _, err := exec.findExistingInstance(
+	_, _, _, _, _, err := exec.findExistingInstance(
 		context.Background(), docker, control, req, "container-1", "172.17.0.2", "exec-new", "token",
 	)
 	require.Error(t, err)
@@ -325,7 +328,7 @@ func TestDockerReconnectFailedDisposalBlocksReplacement(t *testing.T) {
 	server := newReconnectStatusServer(t, control)
 	exec, req, docker := reconnectRequest(t, server, "exec-new", "exec-old", "session-1")
 
-	_, _, _, _, err := exec.findExistingInstance(
+	_, _, _, _, _, err := exec.findExistingInstance(
 		context.Background(), docker, control, req, "container-1", "172.17.0.2", "exec-new", "token",
 	)
 	require.Error(t, err)
@@ -345,7 +348,7 @@ func TestJournalFailureCannotSelectLegacyReconnect(t *testing.T) {
 	server := newReconnectStatusServer(t, control)
 	exec, req, docker := reconnectRequest(t, server, "exec-new", "", "session-1")
 
-	_, _, _, _, err = exec.findExistingInstance(
+	_, _, _, _, _, err = exec.findExistingInstance(
 		context.Background(), docker, control, req, "container-1", "172.17.0.2", "exec-new", "token",
 	)
 	require.Error(t, err, "a journal acquisition failure must not downgrade to legacy delivery")

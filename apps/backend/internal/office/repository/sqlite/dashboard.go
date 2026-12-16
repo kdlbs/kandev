@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/office/models"
 )
 
@@ -21,19 +22,36 @@ type RunActivityRow struct {
 func (r *Repository) QueryRunActivity(ctx context.Context, workspaceID string, days int) ([]RunActivityRow, error) {
 	cutoff := time.Now().UTC().AddDate(0, 0, -days).Format("2006-01-02")
 	var rows []RunActivityRow
+	taskIDExpr := dialect.JSONExtract(r.ro.DriverName(), "runs.payload", "task_id")
 	err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(`
-		SELECT DATE(ts.started_at) as date,
-		       SUM(CASE WHEN ts.state = 'COMPLETED' THEN 1 ELSE 0 END) as succeeded,
-		       SUM(CASE WHEN ts.state = 'FAILED' THEN 1 ELSE 0 END) as failed,
-		       COUNT(*) - SUM(CASE WHEN ts.state IN ('COMPLETED','FAILED') THEN 1 ELSE 0 END) as other
-		FROM task_sessions ts
-		WHERE ts.started_at >= ?
-		  AND ts.task_id IN (
-		      SELECT id FROM tasks WHERE workspace_id = ? AND is_ephemeral = 0`+andNotAutomationOrigin+`
-		  )
-		GROUP BY DATE(ts.started_at)
+		SELECT date,
+		       SUM(succeeded) as succeeded,
+		       SUM(failed) as failed,
+		       SUM(other) as other
+		FROM (
+			SELECT DATE(ts.started_at) as date,
+			       CASE WHEN ts.state = 'COMPLETED' THEN 1 ELSE 0 END as succeeded,
+			       CASE WHEN ts.state = 'FAILED' THEN 1 ELSE 0 END as failed,
+			       CASE WHEN ts.state NOT IN ('COMPLETED','FAILED') THEN 1 ELSE 0 END as other
+			FROM task_sessions ts
+			WHERE ts.started_at >= ?
+			  AND ts.task_id IN (
+			      SELECT id FROM tasks WHERE workspace_id = ? AND is_ephemeral = 0`+andNotAutomationOrigin+`
+			  )
+			UNION ALL
+			SELECT DATE(runs.requested_at) as date,
+			       CASE WHEN runs.status = 'finished' THEN 1 ELSE 0 END as succeeded,
+			       CASE WHEN runs.status = 'failed' THEN 1 ELSE 0 END as failed,
+			       CASE WHEN runs.status NOT IN ('finished','failed') THEN 1 ELSE 0 END as other
+			FROM runs
+			JOIN agent_profiles ap ON ap.id = runs.agent_profile_id
+			WHERE runs.requested_at >= ?
+			  AND ap.workspace_id = ?
+			  AND COALESCE(`+taskIDExpr+`, '') = ''
+		) activity
+		GROUP BY date
 		ORDER BY date
-	`), cutoff, workspaceID)
+	`), cutoff, workspaceID, cutoff, workspaceID)
 	if err != nil {
 		return nil, err
 	}

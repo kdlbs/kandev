@@ -227,12 +227,12 @@ type blockingForkRunClient struct {
 	release chan struct{}
 }
 
-func (c *blockingForkRunClient) ListWorkflowRuns(
-	ctx context.Context, owner, repo, headSHA string,
-) ([]WorkflowRun, error) {
+func (c *blockingForkRunClient) GetWorkflowRun(
+	ctx context.Context, owner, repo string, runID int64,
+) (*WorkflowRun, error) {
 	close(c.entered)
 	<-c.release
-	return c.MockClient.ListWorkflowRuns(ctx, owner, repo, headSHA)
+	return c.MockClient.GetWorkflowRun(ctx, owner, repo, runID)
 }
 
 type wrongNumberForkHeadLister struct {

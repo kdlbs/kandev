@@ -1,24 +1,50 @@
-import { createContext, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const markdownSpy = vi.fn();
+const SANDBOX_LABEL = "Sandbox export";
+const PREVIEW_PATH = "preview.png";
+const REPLAY_CONTENT = [
+  `[${SANDBOX_LABEL}](sandbox:/mnt/data/${PREVIEW_PATH})`,
+  `[View image](./${PREVIEW_PATH})`,
+].join("\n\n");
 
-vi.mock("react-markdown", () => ({
-  default: ({ children }: { children: string }) => {
-    markdownSpy(children);
-    return <div data-testid="md">{children}</div>;
-  },
-}));
+vi.mock("react-markdown", async () => {
+  const actual = await vi.importActual<typeof import("react-markdown")>("react-markdown");
+  const { createElement } = await vi.importActual<typeof import("react")>("react");
+  type MockAnchor = (props: { href?: string; children?: ReactNode }) => ReactNode;
+  return {
+    default: ({ children, components }: { children: string; components?: { a?: MockAnchor } }) => {
+      markdownSpy(children);
+      const links = [...children.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)];
+      const Anchor = components?.a;
+      if (links.length > 0 && Anchor) {
+        return createElement(
+          "div",
+          { "data-testid": "md" },
+          links.map((match, index) => {
+            const [, label, rawHref] = match;
+            return createElement(
+              "p",
+              { key: index },
+              createElement(Anchor, { href: actual.defaultUrlTransform(rawHref) }, label),
+            );
+          }),
+        );
+      }
+      return createElement("div", { "data-testid": "md" }, children);
+    },
+  };
+});
 
-// Stub the component overrides so the test stays light (no shiki / mermaid).
-vi.mock("@/components/shared/markdown-components", () => ({
-  MarkdownFileLinkContext: createContext({}),
-  MarkdownTaskContext: createContext(null),
-  markdownComponents: {},
-  rehypePlugins: [],
-  remarkPlugins: [],
-}));
+// Use the real component overrides so replay tests exercise MarkdownLink itself.
+vi.mock("@/components/shared/markdown-components", async () => {
+  const actual = await vi.importActual<typeof import("./markdown-components")>(
+    "@/components/shared/markdown-components",
+  );
+  return { ...actual };
+});
 
 let cacheableMarkdownComponents: typeof import("./memoized-markdown").cacheableMarkdownComponents;
 let MemoizedMarkdown: typeof import("./memoized-markdown").MemoizedMarkdown;
@@ -34,17 +60,17 @@ function Parent({ content }: { content: string }) {
   );
 }
 
+beforeEach(async () => {
+  vi.resetModules();
+  ({ MemoizedMarkdown, cacheableMarkdownComponents } = await import("./memoized-markdown"));
+});
+
+afterEach(() => {
+  cleanup();
+  markdownSpy.mockClear();
+});
+
 describe("MemoizedMarkdown", () => {
-  beforeEach(async () => {
-    vi.resetModules();
-    ({ MemoizedMarkdown, cacheableMarkdownComponents } = await import("./memoized-markdown"));
-  });
-
-  afterEach(() => {
-    cleanup();
-    markdownSpy.mockClear();
-  });
-
   it("does not re-render markdown when the parent re-renders with same content", () => {
     const { getByText } = render(<Parent content="hello world" />);
     expect(markdownSpy).toHaveBeenCalledTimes(1);
@@ -118,5 +144,41 @@ describe("MemoizedMarkdown", () => {
     first.unmount();
     render(<MemoizedMarkdown content={content} />);
     expect(markdownSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("MemoizedMarkdown link replay", () => {
+  it("keeps stripped links inert and rebinds valid links on replay", () => {
+    const firstOpen = vi.fn();
+    const secondOpen = vi.fn();
+    const first = render(
+      <MemoizedMarkdown
+        content={REPLAY_CONTENT}
+        worktreePath="/workspace/first"
+        onOpenFile={firstOpen}
+      />,
+    );
+    expect(first.getByText(SANDBOX_LABEL)).toBeTruthy();
+    expect(first.queryByRole("link", { name: SANDBOX_LABEL })).toBeNull();
+    fireEvent.click(first.getByRole("link", { name: "View image" }));
+    expect(firstOpen).toHaveBeenCalledTimes(1);
+    expect(firstOpen).toHaveBeenCalledWith(PREVIEW_PATH);
+    expect(secondOpen).not.toHaveBeenCalled();
+    first.unmount();
+
+    const second = render(
+      <MemoizedMarkdown
+        content={REPLAY_CONTENT}
+        worktreePath="/workspace/second"
+        onOpenFile={secondOpen}
+      />,
+    );
+    expect(second.getByText(SANDBOX_LABEL)).toBeTruthy();
+    expect(second.queryByRole("link", { name: SANDBOX_LABEL })).toBeNull();
+    fireEvent.click(second.getByRole("link", { name: "View image" }));
+    expect(secondOpen).toHaveBeenCalledTimes(1);
+    expect(secondOpen).toHaveBeenCalledWith(PREVIEW_PATH);
+    expect(firstOpen).toHaveBeenCalledTimes(1);
+    expect(markdownSpy).toHaveBeenCalledOnce();
   });
 });

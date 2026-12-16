@@ -31,6 +31,9 @@ type Skill struct {
 	// kandev-task-ops) rather than a user-authored one. The deployer
 	// includes system skills only when the launch has Office runtime support.
 	IsSystem bool
+	// ApprovalState gates agent-authored proposals. Empty legacy/system rows
+	// are treated as approved by the deployer.
+	ApprovalState string
 }
 
 // SkillFile is a supporting file inside a skill package. Paths are

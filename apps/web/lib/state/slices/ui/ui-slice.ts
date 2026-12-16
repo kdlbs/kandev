@@ -130,7 +130,7 @@ export const defaultUIState: UISliceState = {
   },
   rightPanel: { activeTabBySessionId: {} },
   diffs: { files: [] },
-  connection: { status: "disconnected", error: null, issueSeverity: "none" },
+  connection: { status: "disconnected", error: null, issueSeverity: "none", generation: 0 },
   mobileKanban: {
     activeStepIdByWorkflowId: {},
     isMenuOpen: false,
@@ -467,6 +467,7 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
     set((draft) => {
       draft.connection.status = status;
       draft.connection.error = error ?? null;
+      draft.connection.generation = (draft.connection.generation ?? 0) + 1;
     }),
   setConnectionIssueSeverity: (severity) =>
     set((draft) => {

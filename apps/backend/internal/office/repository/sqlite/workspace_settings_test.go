@@ -16,6 +16,14 @@ func TestWorkspaceGovernance_Defaults(t *testing.T) {
 	if got {
 		t.Error("expected false (default), got true")
 	}
+
+	skills, err := repo.GetRequireApprovalForSkillChanges(ctx, "ws-1")
+	if err != nil {
+		t.Fatalf("GetRequireApprovalForSkillChanges: %v", err)
+	}
+	if !skills {
+		t.Error("expected skill-change approval default true")
+	}
 }
 
 func TestWorkspaceGovernance_SetAndGet(t *testing.T) {

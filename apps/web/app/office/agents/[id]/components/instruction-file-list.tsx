@@ -50,10 +50,11 @@ export function InstructionFileList({
         <Button
           variant="ghost"
           size="icon"
-          className="h-6 w-6 cursor-pointer"
+          className="h-6 w-6 cursor-pointer max-md:min-h-11 max-md:min-w-11"
           onClick={() => setShowInput(!showInput)}
+          aria-label={t("office:addInstructionFile")}
         >
-          <IconPlus className="h-4 w-4" />
+          <IconPlus className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
       {showInput && (

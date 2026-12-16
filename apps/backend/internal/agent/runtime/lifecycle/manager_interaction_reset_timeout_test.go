@@ -32,13 +32,13 @@ func TestManager_ResetAgentContext_ResetRequestTimeout(t *testing.T) {
 		TaskID:             "task-reset-timeout",
 		SessionID:          "session-reset-timeout",
 		AgentProfileID:     "profile-reset-timeout",
-		ACPSessionID:       "old-session",
 		AgentCommand:       "auggie --model test",
 		Status:             v1.AgentStatusRunning,
 		WorkspacePath:      "/workspace",
 		sessionInitialized: true,
 		agentctl:           client,
 	}
+	exec.setACPSessionID("old-session")
 	require.NoError(t, mgr.executionStore.Add(exec))
 
 	requestCtx, requestCancel := context.WithCancel(context.Background())
@@ -109,13 +109,13 @@ func TestManager_ResetAgentContext_CallerDeadlinePrecedesRequestTimeout(t *testi
 		TaskID:             "task-reset-caller-deadline",
 		SessionID:          "session-reset-caller-deadline",
 		AgentProfileID:     "profile-reset-caller-deadline",
-		ACPSessionID:       "old-session",
 		AgentCommand:       "auggie --model test",
 		Status:             v1.AgentStatusRunning,
 		WorkspacePath:      "/workspace",
 		sessionInitialized: true,
 		agentctl:           client,
 	}
+	exec.setACPSessionID("old-session")
 	require.NoError(t, mgr.executionStore.Add(exec))
 
 	requestCtx, requestCancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -166,13 +166,13 @@ func TestManager_ResetAgentContext_DelayedProviderSessionIsFenced(t *testing.T) 
 		TaskID:             "task-reset-delayed",
 		SessionID:          "session-reset-delayed",
 		AgentProfileID:     "profile-reset-delayed",
-		ACPSessionID:       "old-session",
 		AgentCommand:       "auggie --model test",
 		Status:             v1.AgentStatusRunning,
 		WorkspacePath:      "/workspace",
 		sessionInitialized: true,
 		agentctl:           client,
 	}
+	exec.setACPSessionID("old-session")
 	exec.SetModelState(&CachedModelState{
 		CurrentModelID: "old-model",
 		Models:         []streams.SessionModelInfo{{ModelID: "old-model"}},
@@ -209,7 +209,7 @@ func TestManager_ResetAgentContext_DelayedProviderSessionIsFenced(t *testing.T) 
 
 	state := exec.GetModelState()
 	require.Nil(t, state, "late setup events must not repopulate the discarded reset catalog")
-	require.Equal(t, "old-session", exec.ACPSessionID)
+	require.Equal(t, "old-session", exec.ACPSessionID())
 	_, err := mgr.PromptAgent(context.Background(), exec.ID, "late prompt", nil, true)
 	require.ErrorIs(t, err, ErrContextResetFenced)
 }

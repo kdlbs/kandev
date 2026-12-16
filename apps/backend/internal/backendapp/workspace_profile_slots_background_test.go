@@ -13,12 +13,17 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/orchestrator"
+	orchestratorexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
-func backgroundSlotServices(t *testing.T, f *workspaceSlotRuntimeFixture) (*automation.Service, *orchestrator.Service) {
+func backgroundSlotServices(
+	t *testing.T,
+	f *workspaceSlotRuntimeFixture,
+	managerClients ...orchestratorexecutor.AgentManagerClient,
+) (*automation.Service, *orchestrator.Service) {
 	t.Helper()
 	events := f.events
 	store, err := automation.NewStore(f.h.db, f.h.db)
@@ -30,7 +35,11 @@ func backgroundSlotServices(t *testing.T, f *workspaceSlotRuntimeFixture) (*auto
 	automated.SetCredentialValidator(validator)
 	automated.SetPersonalCredentialBindingValidator(validator)
 	f.manager.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: automated})
-	service := orchestrator.NewService(orchestrator.DefaultServiceConfig(), events, f.adapter, &taskRepositoryAdapter{repo: f.h.taskRepo, svc: f.h.taskSvc}, f.h.taskRepo, nil, nil, nil, f.log)
+	managerClient := orchestratorexecutor.AgentManagerClient(f.adapter)
+	if len(managerClients) > 0 && managerClients[0] != nil {
+		managerClient = managerClients[0]
+	}
+	service := orchestrator.NewService(orchestrator.DefaultServiceConfig(), events, managerClient, &taskRepositoryAdapter{repo: f.h.taskRepo, svc: f.h.taskSvc}, f.h.taskRepo, nil, nil, nil, f.log)
 	service.SetTurnService(newTurnServiceAdapter(f.h.taskSvc))
 	service.SetTaskEventPublisher(f.h.taskSvc)
 	service.SetMessageCreator(&messageCreatorAdapter{svc: f.h.taskSvc, logger: f.log})
@@ -45,6 +54,15 @@ func backgroundSlotServices(t *testing.T, f *workspaceSlotRuntimeFixture) (*auto
 		}
 	})
 	return automated, service
+}
+
+func waitForWorkspaceSlotRunning(t *testing.T, f *workspaceSlotRuntimeFixture, sessionID string) {
+	t.Helper()
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		session, err := f.h.taskRepo.GetTaskSession(t.Context(), sessionID)
+		require.NoError(collect, err)
+		assert.Equal(collect, models.TaskSessionStateRunning, session.State)
+	}, 5*time.Second, 20*time.Millisecond, "session %s must finish startup", sessionID)
 }
 
 // @covers AC-WORKSPACES-PROFILE-SLOTS-003.1
@@ -66,11 +84,7 @@ func TestWorkspaceProfileSlotsBackgroundNativeDispatch(t *testing.T) {
 		return err == nil && run != nil && run.SessionID != ""
 	}, 10*time.Second, 20*time.Millisecond)
 	require.NotEmpty(t, run.TaskID)
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		session, err := f.h.taskRepo.GetTaskSession(t.Context(), run.SessionID)
-		require.NoError(collect, err)
-		assert.Equal(collect, models.TaskSessionStateRunning, session.State)
-	}, 5*time.Second, 20*time.Millisecond, "initial startup must finish before restart")
+	waitForWorkspaceSlotRunning(t, f, run.SessionID)
 	require.Equal(t, 1, f.backend.CreateCount())
 	actor, err := f.h.taskRepo.GetTaskExecutorActor(t.Context(), run.TaskID)
 	require.NoError(t, err)

@@ -748,6 +748,7 @@ function IssueDetailBody({ id }: { id: string }) {
   const advancedSlot = hasSession ? (
     <TaskAdvancedMode
       task={task}
+      comments={comments}
       onToggleSimple={() => setMode("simple")}
       preferredSessionId={preferredSessionId}
     />

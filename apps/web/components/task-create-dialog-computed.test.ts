@@ -12,12 +12,9 @@ import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 const URL_A = "github.com/a/b";
 const URL_B = "github.com/c/d";
 
-// Minimal fs stub for the two pure helpers below. Each function only reads
-// `noRepository`, `useRemote`, `remoteRepos`, and `repositories`, so we cast a
-// partial through `unknown` to avoid having to materialise the full
-// DialogFormState surface in tests.
 function fsStub(overrides: {
   noRepository?: boolean;
+  repositorySelections?: DialogFormState["repositorySelections"];
   useRemote?: boolean;
   remoteRepos?: Array<{ url?: string; branch?: string }>;
   repositories?: Array<{ repositoryId?: string; localPath?: string; branch?: string }>;
@@ -80,6 +77,17 @@ describe("computeHasRepositorySelection", () => {
     ).toBe(false);
   });
 
+  it("accepts a repository-free draft but still blocks an unfilled row", () => {
+    expect(computeHasRepositorySelection(fsStub({ repositorySelections: [] }))).toBe(true);
+    expect(
+      computeHasRepositorySelection(
+        fsStub({
+          repositorySelections: [{ kind: "local", key: "pending", branch: "" }],
+        }),
+      ),
+    ).toBe(false);
+  });
+
   it("returns false on the empty form", () => {
     expect(computeHasRepositorySelection(fsStub({}))).toBe(false);
   });
@@ -114,6 +122,15 @@ describe("computeSelectedRepoCount", () => {
     // Half-filled rows (no repositoryId, no localPath) shouldn't count
     // toward the multi-repo gate even though they exist in the array.
     expect(computeSelectedRepoCount(fsStub({ repositories: [{ branch: "main" }] }))).toBe(0);
+  });
+
+  it("does not count local folders as repositories", () => {
+    expect(
+      computeSelectedRepoCount({
+        ...fsStub({}),
+        repositorySelections: [{ kind: "folder", key: "folder-1", localPath: "/work/docs" }],
+      }),
+    ).toBe(0);
   });
 
   it("Remote mode: counts non-empty URL rows only", () => {

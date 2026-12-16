@@ -11,12 +11,17 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 const (
 	sessionNoticeColumns           = "notice_key, agent_type, condition, severity, title, description, first_at, revision"
+	sessionNoticeInternalColumns   = "visibility, pending_attempt, pending_recorded_model"
 	sessionNoticeSkippedKey        = "skipped"
+	sessionNoticeVisibilityVisible = "visible"
+	sessionNoticeVisibilityPending = "pending"
+	sessionNoticeSuppressed        = "suppressed"
 	copilotManagedPluginsNoticeKey = "condition:" + streams.SessionNoticeCopilotAgent + ":" + streams.SessionNoticeManagedPlugins
 )
 
@@ -32,6 +37,9 @@ func (r *Repository) initSessionNoticeSchema() error {
 			description TEXT NOT NULL,
 			first_at TIMESTAMP NOT NULL,
 			revision BIGINT NOT NULL DEFAULT 0,
+			visibility TEXT NOT NULL DEFAULT '`+sessionNoticeVisibilityVisible+`',
+			pending_attempt TEXT NOT NULL DEFAULT '',
+			pending_recorded_model TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (session_id, notice_key)
 		);
 		CREATE INDEX IF NOT EXISTS idx_task_session_notices_time
@@ -39,21 +47,60 @@ func (r *Repository) initSessionNoticeSchema() error {
 	`); err != nil {
 		return fmt.Errorf("create session notice table: %w", err)
 	}
-	return r.migrate.Apply("task_session_notices.backfill_copilot", `
+	for _, column := range []struct {
+		name string
+		sql  string
+	}{
+		{"visibility", `ALTER TABLE task_session_notices ADD COLUMN visibility TEXT NOT NULL DEFAULT '` + sessionNoticeVisibilityVisible + `'`},
+		{"pending_attempt", `ALTER TABLE task_session_notices ADD COLUMN pending_attempt TEXT NOT NULL DEFAULT ''`},
+		{"pending_recorded_model", `ALTER TABLE task_session_notices ADD COLUMN pending_recorded_model TEXT NOT NULL DEFAULT ''`},
+	} {
+		exists, err := db.ColumnExistsContext(r.migrationContext(), r.db, "task_session_notices", column.name)
+		if err != nil {
+			return fmt.Errorf("inspect session notice column %s: %w", column.name, err)
+		}
+		if !exists {
+			if err := r.migrate.Apply("task_session_notices."+column.name, column.sql); err != nil {
+				return fmt.Errorf("add session notice column %s: %w", column.name, err)
+			}
+		}
+	}
+	if err := r.migrate.Apply("task_session_notices.backfill_copilot", `
 		INSERT INTO task_session_notices(session_id, `+sessionNoticeColumns+`)
 		SELECT id, '`+copilotManagedPluginsNoticeKey+`',
 		       '`+streams.SessionNoticeCopilotAgent+`', '`+streams.SessionNoticeManagedPlugins+`',
 		       'warning', '', '', copilot_managed_plugins_warning_at, 0
 		FROM task_sessions WHERE copilot_managed_plugins_warning_at IS NOT NULL
 		ON CONFLICT (session_id, notice_key) DO NOTHING
-	`)
+	`); err != nil {
+		return fmt.Errorf("backfill managed plugin notices: %w", err)
+	}
+	// A pending row belongs to the startup attempt that wrote it. After a
+	// backend restart no live attempt can resolve it, so expose it once for the
+	// surviving session before any hydration read.
+	if err := r.recoverPendingSessionNotices(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *Repository) recoverPendingSessionNotices() error {
+	if err := r.migrate.Apply("task_session_notices.recover_pending", `
+		UPDATE task_session_notices
+		SET visibility = '`+sessionNoticeVisibilityVisible+`', pending_attempt = ''
+		WHERE visibility = '`+sessionNoticeVisibilityPending+`'
+	`); err != nil {
+		return fmt.Errorf("recover pending session notices: %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) ListTaskSessionNotices(ctx context.Context, sessionID string) ([]models.SessionNotice, error) {
 	var notices []models.SessionNotice
 	err := r.ro.SelectContext(ctx, &notices, r.ro.Rebind(`
 		SELECT `+sessionNoticeColumns+` FROM task_session_notices
-		WHERE session_id = ? ORDER BY first_at, notice_key`), sessionID)
+		WHERE session_id = ? AND visibility = '`+sessionNoticeVisibilityVisible+`'
+		ORDER BY first_at, notice_key`), sessionID)
 	return notices, err
 }
 
@@ -62,7 +109,8 @@ func (r *Repository) ListTaskSessionNoticesBySession(ctx context.Context, sessio
 		return nil, nil
 	}
 	query, args, err := sqlx.In(`SELECT session_id, `+sessionNoticeColumns+` FROM task_session_notices
-		WHERE session_id IN (?) ORDER BY session_id, first_at, notice_key`, sessionIDs)
+		WHERE session_id IN (?) AND visibility = '`+sessionNoticeVisibilityVisible+`'
+		ORDER BY session_id, first_at, notice_key`, sessionIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +148,7 @@ func (r *Repository) projectSessionNoticeTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	stored models.AgentDeliveryEvent,
+	decision models.SessionNoticeVisibilityDecision,
 ) (models.SessionNoticeProjection, error) {
 	var result models.SessionNoticeProjection
 	notice, err := readDeliverySessionNotice(stored)
@@ -114,7 +163,7 @@ func (r *Repository) projectSessionNoticeTx(
 	proofKey := sessionNoticeSkippedKey
 	if current && valid {
 		proofKey = sessionNoticeKey(notice, stored.StreamID, stored.Sequence)
-		result, err = r.putSessionNoticeTx(ctx, tx, stored.SessionID, proofKey, notice, stored.ReceivedAt)
+		result, err = r.putSessionNoticeTx(ctx, tx, stored.SessionID, proofKey, notice, stored.ReceivedAt, decision)
 		if err != nil {
 			return result, err
 		}
@@ -143,35 +192,112 @@ func (r *Repository) putSessionNoticeTx(
 	sessionID, key string,
 	notice streams.SessionNotice,
 	at time.Time,
+	decision models.SessionNoticeVisibilityDecision,
 ) (models.SessionNoticeProjection, error) {
 	var projection models.SessionNoticeProjection
-	err := tx.GetContext(ctx, &projection.Notice, r.db.Rebind(`
-		INSERT INTO task_session_notices (session_id, `+sessionNoticeColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+	visibility, attemptKey, recordedModel := sessionNoticeVisibilityFor(decision)
+	var row struct {
+		models.SessionNotice
+		Visibility string `db:"visibility"`
+	}
+	err := tx.GetContext(ctx, &row, r.db.Rebind(`
+		INSERT INTO task_session_notices (session_id, `+sessionNoticeColumns+`, `+sessionNoticeInternalColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
 		ON CONFLICT (session_id, notice_key) DO UPDATE SET
 		    severity = EXCLUDED.severity, title = EXCLUDED.title,
 		    description = EXCLUDED.description, revision = task_session_notices.revision + 1
 		WHERE task_session_notices.condition = '`+streams.SessionNoticeSkillBudget+`'
 		  AND task_session_notices.description <> EXCLUDED.description
-		RETURNING `+sessionNoticeColumns),
+		RETURNING `+sessionNoticeColumns+`, visibility`),
 		sessionID, key, notice.AgentType, notice.Condition, notice.Severity,
-		notice.Title, notice.Description, at.UTC())
+		notice.Title, notice.Description, at.UTC(), visibility, attemptKey, recordedModel)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = tx.GetContext(ctx, &projection.Notice, r.db.Rebind(`
-			SELECT `+sessionNoticeColumns+` FROM task_session_notices
+		err = tx.GetContext(ctx, &row, r.db.Rebind(`
+			SELECT `+sessionNoticeColumns+`, visibility FROM task_session_notices
 			WHERE session_id = ? AND notice_key = ?`), sessionID, key)
+		projection.Notice = row.SessionNotice
 		return projection, err
 	}
 	if err != nil {
 		return projection, err
 	}
-	projection.Changed = true
+	projection.Notice = row.SessionNotice
+	projection.Changed = row.Visibility == sessionNoticeVisibilityVisible
+	projection.Withheld = !projection.Changed
 	if notice.Condition == streams.SessionNoticeManagedPlugins {
 		_, err = tx.ExecContext(ctx, r.db.Rebind(`
 			UPDATE task_sessions SET copilot_managed_plugins_warning_at = ? WHERE id = ?`),
 			projection.Notice.FirstAt, sessionID)
 	}
 	return projection, err
+}
+
+func sessionNoticeVisibilityFor(decision models.SessionNoticeVisibilityDecision) (visibility, attemptKey, recordedModel string) {
+	switch {
+	case decision.Suppress:
+		return sessionNoticeSuppressed, decision.AttemptKey, decision.RecordedModel
+	case decision.Pending:
+		return sessionNoticeVisibilityPending, decision.AttemptKey, decision.RecordedModel
+	default:
+		return sessionNoticeVisibilityVisible, "", ""
+	}
+}
+
+// ResolveSessionNoticeAttempt makes every pending notice for one startup
+// attempt visible unless the provider recorded the confirmed model. The update
+// is idempotent and keeps the original receipt text and timestamp.
+func (r *Repository) ResolveSessionNoticeAttempt(
+	ctx context.Context,
+	sessionID, attemptKey, requestedModel, confirmedModel string,
+) ([]models.SessionNotice, error) {
+	if sessionID == "" || attemptKey == "" {
+		return nil, nil
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), sessionID); err != nil {
+		return nil, err
+	}
+	hideModel := ""
+	if requestedModel != "" && requestedModel == confirmedModel {
+		hideModel = confirmedModel
+	}
+	rows, err := tx.QueryxContext(ctx, r.db.Rebind(`
+		UPDATE task_session_notices
+		SET visibility = CASE
+		        WHEN ? <> '' AND pending_recorded_model = ? THEN '`+sessionNoticeSuppressed+`'
+		        ELSE '`+sessionNoticeVisibilityVisible+`'
+		    END,
+		    pending_attempt = ''
+		WHERE session_id = ? AND visibility = '`+sessionNoticeVisibilityPending+`' AND pending_attempt = ?
+		RETURNING `+sessionNoticeColumns+`, visibility`),
+		hideModel, hideModel, sessionID, attemptKey)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	exposed := make([]models.SessionNotice, 0)
+	for rows.Next() {
+		var notice models.SessionNotice
+		var visibility string
+		if err := rows.Scan(&notice.Key, &notice.AgentType, &notice.Condition, &notice.Severity,
+			&notice.Title, &notice.Description, &notice.FirstAt, &notice.Revision, &visibility); err != nil {
+			return nil, err
+		}
+		if visibility == sessionNoticeVisibilityVisible {
+			exposed = append(exposed, notice)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return exposed, nil
 }
 
 func (r *Repository) recordLegacyManagedPluginsNotice(
@@ -206,7 +332,8 @@ func (r *Repository) recordLegacyManagedPluginsNotice(
 		}
 		return result, err
 	}
-	result, err = r.putSessionNoticeTx(ctx, tx, sessionID, copilotManagedPluginsNoticeKey, notice, at)
+	result, err = r.putSessionNoticeTx(ctx, tx, sessionID, copilotManagedPluginsNoticeKey, notice, at,
+		models.SessionNoticeVisibilityDecision{})
 	if err != nil {
 		return models.SessionNoticeProjection{}, err
 	}

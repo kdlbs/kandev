@@ -66,6 +66,7 @@ func dispatchRemoteCommand(
 		"workspaces":   runWorkspaces,
 		"workflows":    runWorkflows,
 		"profiles":     runProfiles,
+		"mcp":          runMCP,
 		"agents":       runAgents,
 		"task-options": runTaskOptions,
 		"tasks":        runTasks,
@@ -96,8 +97,12 @@ Usage:
   kandev remote workflows steps list|create|reorder --workspace ID --workflow ID [--body-file PATH]
   kandev remote workflows steps get|update|delete --workspace ID --workflow ID --id STEP_ID [--body-file PATH]
   kandev remote profiles list|create|update|delete --agent AGENT_ID [--id PROFILE_ID] [--body-file PATH]
+      [--include-execution]
   kandev remote profiles office list|create --workspace WORKSPACE_ID [--body-file PATH]
   kandev remote profiles office update|delete --workspace WORKSPACE_ID --agent AGENT_ID --id PROFILE_ID [--body-file PATH]
+  kandev remote mcp list|create --workspace WORKSPACE_ID [--body-file PATH]
+  kandev remote mcp get|update --workspace WORKSPACE_ID --id SERVER_ID [--body-file PATH]
+  kandev remote mcp selections get|replace --workspace WORKSPACE_ID --profile PROFILE_ID [--body-file PATH]
   kandev remote tasks list --workspace ID [--archive active|archived|all] [--page N] [--page-size N]
   kandev remote tasks get --workspace ID --id TASK_ID
   kandev remote tasks create --workspace ID --title TITLE --external-id ID

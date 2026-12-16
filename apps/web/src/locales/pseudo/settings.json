@@ -1605,5 +1605,7 @@
   "orgSecretReadOnly": "Ŕēàď ōńĺŷ",
   "orgSecretLoadFailed": "Ćōũĺď ńōţ ĺōàď śēćŕēţ ōƥţĩōńś. Ēxĩśţĩńĝ ŕēƒēŕēńćēś àŕē ƥŕēśēŕvēď.",
   "orgSecretConfirmationTitle": "Ēxƥàńď ćŕēďēńţĩàĺ àććēśś?",
-  "orgSecretConfirmationConfirm": "Ćōńƒĩŕḿ àććēśś"
+  "orgSecretConfirmationConfirm": "Ćōńƒĩŕḿ àććēśś",
+  "protectedConfiguration": "Ḿàńàĝēď ƀŷ ţĥē ŵōŕķśƥàćē ōŵńēŕ.",
+  "teamManagedConfiguration": "Ḿàńàĝēď ƀŷ ŵōŕķśƥàćē ḿàĩńţàĩńēŕś."
 }

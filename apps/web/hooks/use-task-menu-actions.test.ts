@@ -152,7 +152,6 @@ describe("shared task menu removal", () => {
         expect(operations).toHaveLength(1);
         expect(operations[0]).toMatchObject({ taskIds: ["A"], departure: null });
         expect(store.getState().kanban.tasks).toEqual(tasks);
-        expect(toastCallsWithVariant("loading")).toHaveLength(Number(method === "runArchive"));
       } finally {
         await act(async () => {
           release();
@@ -163,7 +162,7 @@ describe("shared task menu removal", () => {
       expect(store.getState().kanban.tasks.map(({ id }) => id)).toEqual(["B"]);
       expect(store.getState().taskRemoval.operationsByToken).toEqual({});
       expect(api.softNavigate).not.toHaveBeenCalled();
-      expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success" }));
+      expect(api.toast).not.toHaveBeenCalled();
     },
   );
 

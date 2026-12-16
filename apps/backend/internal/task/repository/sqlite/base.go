@@ -69,6 +69,10 @@ type Repository struct {
 	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
 	// admission so tests can prove an idle pass opens none. Nil in production.
 	agentDeliveryRetentionBeginTxHook func()
+	// agentDeliveryRetentionForceFullPath makes benchmarks run the ordinary
+	// locked proof path even when the preflight proved a protected page. False
+	// in production.
+	agentDeliveryRetentionForceFullPath bool
 	// agentDeliveryCombinedProjectionFailpoint injects a combined
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.
@@ -354,4 +358,10 @@ func (r *Repository) Close() error {
 // DB returns the underlying sql.DB instance for shared access
 func (r *Repository) DB() *sql.DB {
 	return r.db.DB
+}
+
+// DBX returns the writer for repositories that share the task database and
+// need dialect-aware query rebinding.
+func (r *Repository) DBX() *sqlx.DB {
+	return r.db
 }

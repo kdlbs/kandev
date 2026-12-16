@@ -192,17 +192,20 @@ it counts the failing check runs and status contexts in complete batch
 counters; an incomplete counter set leaves the count unknown. Both use the
 failure classification in `check_display.go`.
 
-A rollup failure for the same head is *covered* when the stored display came
-from selection, that selection has settled (it is not `pending`), the rollup
-carries a positive `failure_records` count, and that count is not greater than
-the stored count. Only rollup samples can be covered; a detailed failure always
-replaces older evidence, including when it counts the same failures. A covered
-rollup failure adds no failure evidence, so the stored display stays and no
-event is published. This is the storage boundary's preservation rule for rollup
-evidence that reaches it without an escalation, such as a capped cycle or a
-failed read. Failures accumulate per head, so a new failing record raises the
-count. A rollup failure without a count, including every GitHub Enterprise read
-that omits the bounded counters, is never covered: it is persisted as before.
+A same-head rollup failure is covered when the stored display came from
+selection and the positive rollup failure count is at most the number of raw
+failures that selection already examined. For a pending selection, also
+require a known positive active count from complete current-head counters.
+This keeps a superseded failure from turning ongoing CI red between detailed
+reads. Zero or unknown activity cannot extend pending status. Raw activity
+alone cannot establish pending status or a combined failure badge.
+
+At the storage boundary, keep the covered selection and its original timestamp
+when validation is capped, deferred or unsuccessful. A repeated observation
+alone causes no display change. A larger or unknown failure count retains
+the existing failure fallback. A newer detailed result always wins, including
+a real failure with the same count. Keep the active validation interval below
+so equal counts cannot suppress revalidation.
 
 A rollup failure with a positive counter-derived count validates the selection
 once for its watch, head, and count before it is persisted. The count comparison
@@ -223,9 +226,53 @@ unchanged. The numbered phase validates the first observation of each watch,
 head, and count; during that settlement the stored selected display stays
 authoritative, and the next validation, a hover refresh, or a backend restart
 updates it. This bounded staleness is the accepted cost of not running a full
-status read on every poll. When escalation is skipped or fails, the rollup
-failure is persisted as before. Missing evidence never erases a failure.
+status read on every poll. When escalation is skipped or fails, apply the coverage
+rule above. Missing evidence never erases a failure.
 Provider `checks_state` and merge and automation eligibility are unchanged.
+
+### Revalidation of check activity
+
+The [CI badge design](github-pr-ci-bubble.md#failure-with-active-checks)
+uses selected checks to establish concurrent failure and activity.
+`convertBatchedCheckDisplay` also reports the known active count from
+complete, current-head counters. This count guides refresh and supplies a
+definite zero when every check has settled. Positive raw counts can include
+superseded checks. The batch cannot use them to set `has_active_checks`.
+
+The numbered watch phase uses its existing selected-read budget. Include the
+active count in the latest settlement for a watch and head. A change to that
+count warrants validation even if the failure count stays the same. Invalidate
+settlement on a head change or a complete observation with no failure. An
+earlier signature must not suppress validation when that signature recurs.
+For raw failure with ongoing activity, reuse a successful validation only
+within `PRSyncFreshnessWindow`. An unchanged count can conceal replacement
+jobs. Use the existing poll cycle and give the oldest eligible validation
+attempts priority within the cap. A failure-only observation uses the
+settlement interval above.
+
+The existing full Inbox refresh uses the same bounded validation for batched
+URL-only associations with evidence of failure and activity. Key its
+settlement by the admitted workspace, credential scope, provider target, and
+head. The lifecycle-only sweep stays on the lightweight read. A validation
+added for the badge copies display evidence alone. Normal failing-rollup
+escalation continues to apply its existing check fields. Both paths accept
+the selected result only if its PR head matches the batch.
+
+Inbox confirmation leaves time on the refresh deadline to apply the batch.
+When confirmation times out, apply the returned observations using the
+parent context. Later targets in the batch can still reuse eligible evidence.
+
+A newer, complete zero-active count clears a retained mixed indicator even
+when the detailed read is deferred. The existing failure coverage rules
+still determine the single-state display in that case. Apply the clear in the
+same head and timestamp comparison that protects display writes. Each covered
+zero count advances the observation time for a selected failure, including when
+it is already inactive. This prevents a delayed selected sample from restoring
+activity that a later batch cleared. A later positive batch count cannot
+restore it. Missing or invalid counters use the
+normal rollup fallback if there is no eligible selected observation.
+GitHub Enterprise batches that omit counters depend on existing detailed reads
+for combined evidence.
 
 Use the same validated display state for the compact task projection and the
 hydrated sidebar, topbar, composer, and status disclosures. The compact

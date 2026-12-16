@@ -264,6 +264,34 @@ describe("StatusMessage workflow review skips", () => {
   });
 });
 
+describe("StatusMessage workflow replacement attach failures", () => {
+  it("localizes the stable kind instead of the backend fallback and offers no recovery control", () => {
+    const comment: Message = {
+      id: "workflow-replacement-attach-failed:task-1:session-destination",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Backend fallback content that must not be rendered.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: {
+        kind: "workflow_replacement_attach_failed",
+        variant: "warning",
+        status: "failed",
+        destination_session_id: "session-destination",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(
+      screen.getByText("The next step couldn't start. Workspace attachment failed."),
+    ).toBeTruthy();
+    expect(screen.queryByText(comment.content)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
 describe("StatusMessage explicit resume recovery", () => {
   it("uses only the notice's confirmed provider model and explains preserved conversation", () => {
     const backendContent =
