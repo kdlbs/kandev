@@ -87,6 +87,10 @@ export function buildTaskTopBarProps(params: {
     ),
     workflowId: taskProps.workflowId,
     taskState: params.task?.state ?? null,
+    isAgentProjectTask: Boolean(params.task?.agent_project_id),
+    isAgentProjectWorker: Boolean(
+      params.task?.agent_project_id && params.task.agent_project_tier !== "coordinator",
+    ),
     workspaceId: taskProps.workspaceId,
     projectId: taskProps.projectId,
     issueUrl: taskProps.issueUrl,

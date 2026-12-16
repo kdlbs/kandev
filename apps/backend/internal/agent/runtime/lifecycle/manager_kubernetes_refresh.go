@@ -282,9 +282,10 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 		}()
 	}
 	acpSessionID := execution.ACPSessionID()
-	result, err := m.sessionManager.InitializeSession(
+	result, err := m.sessionManager.InitializeSessionWithDirectories(
 		ctx, execution, client, refresh.AgentConfig, acpSessionID,
 		execution.WorkspacePath, kubernetesRefreshMcpServers(refresh.McpServers),
+		execution.ProjectWritableRoots,
 		RestoreIdentity{
 			SessionID:            execution.SessionID,
 			NativeSessionID:      acpSessionID,

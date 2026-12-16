@@ -2599,6 +2599,9 @@ func (s *Service) finishQueuedMessageExecution(
 		)
 		return
 	}
+	if err == nil || errors.As(err, &acceptedDispatch) {
+		s.recordProjectQueueConsumed(ctx, queuedMsg)
+	}
 	if queuedMsg.IsDurableDelivery() {
 		if exactReservation {
 			s.acknowledgeLifecycleQueueEntryForSession(ctx, reservation.identity, queuedMsg)

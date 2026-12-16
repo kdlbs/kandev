@@ -181,12 +181,13 @@ type NewSessionResponse struct {
 
 // createSessionRequest sends a session creation request and parses the response.
 // Used by both NewSession and ResetSession which share the same payload/response format.
-func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer) (NewSessionResponse, error) {
+func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer, additionalDirectories []string) (NewSessionResponse, error) {
 	payload := struct {
-		Cwd           string                       `json:"cwd"`
-		McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
-		MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{Cwd: cwd, McpServers: mcpServers, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		Cwd                   string                       `json:"cwd"`
+		McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
+		AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
+		MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{Cwd: cwd, McpServers: mcpServers, AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, action, payload)
@@ -223,6 +224,13 @@ func (c *Client) NewSession(ctx context.Context, cwd string, mcpServers []types.
 	return result.SessionID, err
 }
 
+// NewSessionWithAdditionalDirectories creates a new ACP session with
+// server-granted writable roots.
+func (c *Client) NewSessionWithAdditionalDirectories(ctx context.Context, cwd string, mcpServers []types.McpServer, directories []string) (string, error) {
+	result, err := c.NewSessionWithResultAndAdditionalDirectories(ctx, cwd, mcpServers, directories)
+	return result.SessionID, err
+}
+
 // ResetSession creates a new session on the same connection, resetting context without
 // restarting the subprocess. Returns the new session ID or an error if not supported.
 func (c *Client) ResetSession(ctx context.Context, cwd string, mcpServers []types.McpServer) (string, error) {
@@ -232,19 +240,39 @@ func (c *Client) ResetSession(ctx context.Context, cwd string, mcpServers []type
 
 // NewSessionWithResult returns the identity from this exact request.
 func (c *Client) NewSessionWithResult(ctx context.Context, cwd string, servers []types.McpServer) (NewSessionResponse, error) {
-	return c.createSessionRequest(ctx, agentSessionNewAction, cwd, servers)
+	return c.NewSessionWithResultAndAdditionalDirectories(ctx, cwd, servers, nil)
+}
+
+// NewSessionWithResultAndAdditionalDirectories returns the identity from this exact request with writable roots.
+func (c *Client) NewSessionWithResultAndAdditionalDirectories(ctx context.Context, cwd string, servers []types.McpServer, directories []string) (NewSessionResponse, error) {
+	return c.createSessionRequest(ctx, agentSessionNewAction, cwd, servers, directories)
 }
 
 // ResetSessionWithResult returns the identity from this exact reset.
 func (c *Client) ResetSessionWithResult(ctx context.Context, cwd string, servers []types.McpServer) (NewSessionResponse, error) {
-	return c.createSessionRequest(ctx, agentSessionResetAction, cwd, servers)
+	return c.ResetSessionWithResultAndAdditionalDirectories(ctx, cwd, servers, nil)
+}
+
+// ResetSessionWithResultAndAdditionalDirectories returns the identity from this exact reset with writable roots.
+func (c *Client) ResetSessionWithResultAndAdditionalDirectories(ctx context.Context, cwd string, servers []types.McpServer, directories []string) (NewSessionResponse, error) {
+	return c.createSessionRequest(ctx, agentSessionResetAction, cwd, servers, directories)
+}
+
+// ResetSessionWithAdditionalDirectories resets the session with server-granted writable roots.
+func (c *Client) ResetSessionWithAdditionalDirectories(ctx context.Context, cwd string, mcpServers []types.McpServer, directories []string) (string, error) {
+	result, err := c.ResetSessionWithResultAndAdditionalDirectories(ctx, cwd, mcpServers, directories)
+	return result.SessionID, err
 }
 
 // LoadSession resumes an existing ACP session via the agent WebSocket stream.
 // mcpServers are forwarded to the agentctl handler so agents that receive MCP configs
 // via the protocol (e.g. Auggie) can reconnect to MCP servers on the new instance.
 func (c *Client) LoadSession(ctx context.Context, sessionID string, mcpServers []types.McpServer) error {
-	return c.LoadSessionWithPolicy(ctx, sessionID, mcpServers, streams.SessionSettingsPolicyStrict)
+	return c.LoadSessionWithPolicyAndAdditionalDirectories(ctx, sessionID, mcpServers, streams.SessionSettingsPolicyStrict, nil)
+}
+
+func (c *Client) LoadSessionWithAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, directories []string) error {
+	return c.LoadSessionWithPolicyAndAdditionalDirectories(ctx, sessionID, mcpServers, streams.SessionSettingsPolicyStrict, directories)
 }
 
 // LoadSessionWithPolicy restores an existing ACP session while carrying the
@@ -260,6 +288,35 @@ func (c *Client) LoadSessionWithPolicy(
 }
 
 func (c *Client) LoadSessionWithResult(ctx context.Context, sessionID string, mcpServers []types.McpServer, policy streams.SessionSettingsPolicy) (string, error) {
+	return c.loadSessionRequest(ctx, sessionID, mcpServers, policy, nil)
+}
+
+// LoadSessionWithResultAndAdditionalDirectories restores the session with
+// server-granted writable roots and returns the attachment attempt identity.
+func (c *Client) LoadSessionWithResultAndAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, policy streams.SessionSettingsPolicy, directories []string) (string, error) {
+	return c.loadSessionRequest(ctx, sessionID, mcpServers, policy, directories)
+}
+
+// LoadSessionWithPolicyAndAdditionalDirectories applies the host-selected
+// settings policy and writable roots to a restored ACP session.
+func (c *Client) LoadSessionWithPolicyAndAdditionalDirectories(
+	ctx context.Context,
+	sessionID string,
+	mcpServers []types.McpServer,
+	policy streams.SessionSettingsPolicy,
+	directories []string,
+) error {
+	_, err := c.loadSessionRequest(ctx, sessionID, mcpServers, policy, directories)
+	return err
+}
+
+func (c *Client) loadSessionRequest(
+	ctx context.Context,
+	sessionID string,
+	mcpServers []types.McpServer,
+	policy streams.SessionSettingsPolicy,
+	directories []string,
+) (string, error) {
 	if policy != streams.SessionSettingsPolicyStrict && policy != streams.SessionSettingsPolicyProviderRestored {
 		return "", fmt.Errorf("unsupported session settings policy %q", policy)
 	}
@@ -267,8 +324,9 @@ func (c *Client) LoadSessionWithResult(ctx context.Context, sessionID string, mc
 		SessionID             string                        `json:"session_id"`
 		McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
 		MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+		AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
 		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
-	}{SessionID: sessionID, McpServers: mcpServers, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+	}{SessionID: sessionID, McpServers: mcpServers, AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 	if policy != streams.SessionSettingsPolicyStrict {
 		payload.SessionSettingsPolicy = policy
 	}

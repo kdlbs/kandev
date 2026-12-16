@@ -5092,6 +5092,19 @@ func (m *Manager) handlePermissionRequest(ctx context.Context, req *adapter.Perm
 		zap.Bool("human_input", req.HumanInput),
 		zap.Bool("auto_approve", m.cfg.AutoApprovePermissions))
 
+	if m.requiresProjectDelegationEnforcement() {
+		if response, approved := m.autoApproveProjectDelegationPermission(req); approved {
+			return response, nil
+		}
+		toolName := ""
+		if req != nil && req.ToolName != nil {
+			toolName = *req.ToolName
+		}
+		m.logger.Warn("enforced project delegation denied a permission request",
+			zap.String("reason", "project_delegation_tool_denied"),
+			zap.String("tool_name", toolName))
+		return &adapter.PermissionResponse{Cancelled: true}, nil
+	}
 	// A native human question is classified before every automatic policy
 	// branch. Coordinator, managed-MCP, and blanket auto-approval would
 	// otherwise select an offered allow option, which is the user's answer.

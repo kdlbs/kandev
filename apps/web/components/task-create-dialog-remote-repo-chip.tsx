@@ -27,6 +27,7 @@ import type { TaskRemoteRepoRow } from "@/components/task-create-dialog-types";
 import { RemoteProviderConnectionError } from "./task-create-dialog-remote-provider-error";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { RemoteRepoPill } from "./task-create-dialog-remote-repo-picker";
+export { RemoteRepoPickerContent } from "./task-create-dialog-remote-repo-picker";
 
 export { selectedRemoteRepositoryIdentity } from "./task-create-dialog-remote-repo-identity";
 export {
