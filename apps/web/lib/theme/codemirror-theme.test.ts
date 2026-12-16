@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { tags } from "@lezer/highlight";
+import * as vscode from "@uiw/codemirror-theme-vscode";
 import { EditorState, Compartment } from "@codemirror/state";
 import { codeMirrorTheme } from "./codemirror-theme";
 it("reconfigures an existing document and selection with a contributed palette", () => {
@@ -27,4 +29,29 @@ it("reconfigures an existing document and selection with a contributed palette",
   state = state.update({ effects: slot.reconfigure(make("b", "light")) }).state;
   expect(state.doc.toString()).toBe(before);
   expect(state.selection).toEqual(selection);
+});
+
+it("keeps the ordinary variable color when a theme also styles parameters", () => {
+  const init = vi.spyOn(vscode, "vscodeDarkInit");
+  try {
+    codeMirrorTheme({
+      reference: "theme:test/night",
+      base: "dark",
+      digest: "distinct-roles",
+      status: "ready",
+      definition: {
+        schema_version: 1,
+        base: "dark",
+        syntax: {
+          variable: { foreground: "#123456" },
+          parameter: { foreground: "#abcdef" },
+        },
+      },
+    });
+    const styles = init.mock.calls[0][0]?.styles ?? [];
+    const variables = styles.filter(({ tag }) => tag === tags.variableName);
+    expect(variables.map(({ color }) => color)).toEqual(["#123456"]);
+  } finally {
+    init.mockRestore();
+  }
 });

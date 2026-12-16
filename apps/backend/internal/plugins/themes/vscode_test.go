@@ -11,7 +11,9 @@ func TestConvertVSCodeJSONC(t *testing.T) {
 	data := []byte(`{ // a real exported palette
  "name":"Example","type":"dark",
  "colors":{"editor.background":"#272822","editor.foreground":"#f8f8f2","unknown.id":"bad"},
- "tokenColors":[{"name":"Comments","scope":["comment","string"],"settings":{"foreground":"#a6e22e","fontStyle":"italic"}},],
+ "tokenColors":[{"name":"Comments","scope":["comment","string"],"settings":{"foreground":"#a6e22e","fontStyle":"italic"}},
+ {"scope":["keyword","variable"],"settings":{"foreground":"#123456"}},
+ {"scope":["keyword.operator.js","variable.parameter"],"settings":{"foreground":"#abcdef"}},],
  "semanticTokenColors":{"variable.readonly":{"foreground":"#f92672","bold":true}},
  }`)
 	imported, err := ConvertVSCode(data, "")
@@ -20,6 +22,13 @@ func TestConvertVSCodeJSONC(t *testing.T) {
 	}
 	if imported.Definition.UI["background"] != "#272822" || imported.Definition.Syntax["comment"].Foreground != "#a6e22e" || imported.Report.Ignored != 1 {
 		t.Fatalf("conversion = %+v", imported)
+	}
+	for role, want := range map[string]string{
+		"keyword": "#123456", "variable": "#123456", "operator": "#abcdef", "parameter": "#abcdef",
+	} {
+		if got := imported.Definition.Syntax[role].Foreground; got != want {
+			t.Errorf("%s foreground = %q, want %q", role, got, want)
+		}
 	}
 	if imported.Definition.Semantic["variable.readonly"].FontStyle != boldFontStyle {
 		t.Fatal("semantic style lost")

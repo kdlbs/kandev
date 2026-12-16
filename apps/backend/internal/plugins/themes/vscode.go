@@ -196,19 +196,24 @@ func convertTokens(value any, result *Import) error {
 func convertScopedToken(scopes []string, style Style, result *Import) {
 	result.Definition.Textmate = append(result.Definition.Textmate, TokenRule{Scope: scopes, Settings: style})
 	for _, scope := range scopes {
-		mapped := false
-		for alias, role := range scopeAliases {
-			if scope == alias || strings.HasPrefix(scope, alias+".") {
-				result.Definition.Syntax[role] = style
-				mapped = true
-			}
-		}
-		if mapped {
+		if role := portableScopeRole(scope); role != "" {
+			result.Definition.Syntax[role] = style
 			result.Report.add("mapped", scope, "Portable syntax approximation; TextMate rule retained")
 		} else {
 			result.Report.add("approximate", scope, "TextMate retained; Monaco and CodeMirror use portable fallback")
 		}
 	}
+}
+
+// A specific TextMate selector contributes to only its closest portable role.
+func portableScopeRole(scope string) string {
+	var best string
+	for alias := range scopeAliases {
+		if len(alias) > len(best) && (scope == alias || strings.HasPrefix(scope, alias+".")) {
+			best = alias
+		}
+	}
+	return scopeAliases[best]
 }
 
 func validateTokenSettings(value any) error {
