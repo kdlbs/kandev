@@ -80,6 +80,21 @@ Return focus to the visible opener after dismissal. Clear transient sheet
 navigation on session switch. Keep existing session-scoped mutations and
 error handling, including failed saves and unavailable catalogs.
 
+## Task Chat keyboard clearance
+
+For .8, `MobilePanelArea` uses the existing `useVisualViewportOffset` result
+to clear an overlay keyboard in managed Chat. Apply the larger of the bottom
+safe area and the reported bottom occlusion while the keyboard is open. The
+hook measures the gap below the visual viewport, including its vertical
+offset. When the browser resizes the layout viewport itself, the gap is zero
+and normal safe-area padding suffices.
+
+Keep the composer in the existing flex layout. The transcript scroll area
+absorbs the height change and the editor keeps its draft and focus. Reuse the
+passthrough Chat clearance as the nearby layout precedent. The task header
+continues to host Views. See [phone task view switching](mobile-task-view-switcher.md)
+and [composer suggestion overlays](composer-suggestion-overlays.md).
+
 ## Verification
 
 Exercise the [composer work order](../../../plans/mobile-action-density/task-02-composer.md)
