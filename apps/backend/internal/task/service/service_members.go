@@ -151,6 +151,171 @@ func (s *Service) ListDirectoryUsers(ctx context.Context) ([]DirectoryUser, erro
 	return s.userDirectory.ListDirectory(ctx, callerOrgID(ctx))
 }
 
+// ListTaskAssignees returns active people visible to the caller who can reach
+// the workspace, in the same reduced shape as the member directory. Reach is
+// resolved from one workspace read, one member read, one directory read, and
+// one inherited-unit reader query rather than per candidate.
+func (s *Service) ListTaskAssignees(ctx context.Context, workspaceID string) ([]DirectoryUser, error) {
+	workspace, err := s.workspaces.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if workspace == nil {
+		return nil, repoerrors.ErrWorkspaceNotFound
+	}
+	if err := s.authorizeTaskAssigneeRead(ctx, workspace); err != nil {
+		return nil, err
+	}
+	directory, err := s.callerDirectory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.workspaces.ListWorkspaceMembers(ctx, workspace.ID)
+	if err != nil {
+		return nil, err
+	}
+	candidates, err := s.taskAssigneeCandidates(ctx, workspace, directory, members)
+	if err != nil {
+		return nil, err
+	}
+	reachesAll, reachable, err := s.taskAssigneeReach(ctx, workspace, members)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DirectoryUser, 0, len(candidates))
+	for _, candidate := range candidates {
+		if reachesAll || hasReachableUser(reachable, candidate.ID) {
+			out = append(out, candidate)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) authorizeTaskAssigneeRead(ctx context.Context, workspace *models.Workspace) error {
+	if !s.needsWorkspaceAuthorization(ctx) {
+		return nil
+	}
+	decision, lookupErr := s.workspaceDecisionResult(ctx, workspace)
+	if !decision.CanRead() {
+		return accessDenial(repoerrors.ErrWorkspaceNotFound, lookupErr)
+	}
+	return s.authorizeWorkspaceCollaboration(ctx, workspace.ID, models.CollaborationRead)
+}
+
+func (s *Service) callerDirectory(ctx context.Context) ([]DirectoryUser, error) {
+	if s.userDirectory == nil {
+		return []DirectoryUser{}, nil
+	}
+	return s.userDirectory.ListDirectory(ctx, callerOrgID(ctx))
+}
+
+func (s *Service) taskAssigneeCandidates(
+	ctx context.Context, workspace *models.Workspace,
+	directory []DirectoryUser, members []*models.WorkspaceMember,
+) ([]DirectoryUser, error) {
+	candidates := make([]DirectoryUser, 0, len(directory)+len(members)+1)
+	seen := make(map[string]struct{}, len(directory)+len(members)+1)
+	for _, user := range directory {
+		if user.ID == "" {
+			continue
+		}
+		if _, ok := seen[user.ID]; ok {
+			continue
+		}
+		seen[user.ID] = struct{}{}
+		candidates = append(candidates, user)
+	}
+	extra := make([]string, 0, len(members)+1)
+	for _, member := range members {
+		if member == nil || member.UserID == "" {
+			continue
+		}
+		if authz.NormalizeWorkspaceRole(member.Role) == authz.WorkspaceRoleNone {
+			continue
+		}
+		extra = addTaskAssigneeID(extra, seen, member.UserID)
+	}
+	if callerID, ok := callerScope(ctx); ok && callerID != "" {
+		extra = addTaskAssigneeID(extra, seen, callerID)
+	}
+	for _, userID := range extra {
+		allowed, err := s.isActiveTaskAssignee(ctx, workspace, userID)
+		if err != nil {
+			return nil, err
+		}
+		if allowed {
+			candidates = append(candidates, DirectoryUser{ID: userID})
+		}
+	}
+	return candidates, nil
+}
+
+func addTaskAssigneeID(extra []string, seen map[string]struct{}, userID string) []string {
+	if _, ok := seen[userID]; ok {
+		return extra
+	}
+	seen[userID] = struct{}{}
+	return append(extra, userID)
+}
+
+func (s *Service) isActiveTaskAssignee(ctx context.Context, workspace *models.Workspace, userID string) (bool, error) {
+	status, _, ok, err := s.lookupUser(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	if !ok || status == "disabled" {
+		return false, nil
+	}
+	if workspace.OrgID == "" {
+		return true, nil
+	}
+	if s.userOrgs == nil {
+		return false, nil
+	}
+	orgID, err := s.userOrgs(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return orgID == workspace.OrgID, nil
+}
+
+func (s *Service) taskAssigneeReach(
+	ctx context.Context, workspace *models.Workspace, members []*models.WorkspaceMember,
+) (bool, map[string]struct{}, error) {
+	reachable := make(map[string]struct{}, len(members))
+	if workspace.OwnerID == "" {
+		return true, reachable, nil
+	}
+	reachable[workspace.OwnerID] = struct{}{}
+	for _, member := range members {
+		if member == nil || member.UserID == "" {
+			continue
+		}
+		if authz.NormalizeWorkspaceRole(member.Role) == authz.WorkspaceRoleNone {
+			continue
+		}
+		reachable[member.UserID] = struct{}{}
+	}
+	if workspace.UnitID == "" || s.unitReach == nil {
+		return false, reachable, nil
+	}
+	readers, err := s.unitReach.UnitReaders(ctx, workspace.UnitID)
+	if err != nil {
+		return false, nil, err
+	}
+	for _, id := range readers {
+		if id != "" {
+			reachable[id] = struct{}{}
+		}
+	}
+	return false, reachable, nil
+}
+
+func hasReachableUser(reachable map[string]struct{}, userID string) bool {
+	_, ok := reachable[userID]
+	return ok
+}
+
 // requireMemberManage resolves the workspace and enforces member.manage.
 func (s *Service) requireMemberManage(ctx context.Context, workspaceID string) (*models.Workspace, error) {
 	workspace, err := s.workspaces.GetWorkspace(ctx, workspaceID)
