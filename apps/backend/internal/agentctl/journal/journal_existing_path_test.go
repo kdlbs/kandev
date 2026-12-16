@@ -142,30 +142,47 @@ func TestOpenStandardOwnerPathRequiresPreparedMarkers(t *testing.T) {
 }
 
 func TestPrepareFreshOwnerPreservesExistingDirectoryOnRejection(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "agentctl-journals", "owner")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "delivery.bbolt")
-	if err := os.WriteFile(path, []byte("retained journal"), 0o640); err != nil {
-		t.Fatal(err)
-	}
-	if err := PrepareFreshOwner(path); err == nil {
-		t.Fatal("fresh owner preparation accepted an existing journal")
-	}
-	info, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o750 {
-		t.Fatalf("rejected preparation changed directory mode to %o, want 750", info.Mode().Perm())
-	}
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != "retained journal" {
-		t.Fatalf("rejected preparation changed journal contents to %q", content)
+	for _, tc := range []string{"existing-journal", "foreign-owner", "lost-marker"} {
+		t.Run(tc, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "agentctl-journals", "owner")
+			if err := os.MkdirAll(dir, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "delivery.bbolt")
+			switch tc {
+			case "existing-journal":
+				if err := os.WriteFile(path, []byte("retained journal"), 0o640); err != nil {
+					t.Fatal(err)
+				}
+			case "foreign-owner":
+				if err := os.WriteFile(filepath.Join(dir, ownerMarkerName), []byte("foreign\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "lost-marker":
+				if err := os.WriteFile(filepath.Join(dir, lostMarkerName), []byte("lost\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := PrepareFreshOwner(path); err == nil {
+				t.Fatalf("fresh owner preparation accepted %s", tc)
+			}
+			info, err := os.Stat(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o750 {
+				t.Fatalf("rejected preparation changed directory mode to %o, want 750", info.Mode().Perm())
+			}
+			if tc == "existing-journal" {
+				content, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(content) != "retained journal" {
+					t.Fatalf("rejected preparation changed journal contents to %q", content)
+				}
+			}
+		})
 	}
 }
 
