@@ -66,14 +66,14 @@ Task links use the existing mobile touch targets. Names and values are examples.
 Desktop
 [Workspace picker > Workspace overview]              [Refresh]
 Tasks waiting for input  2  [Partial]
-Engineering                                           2
+Engineering                                           2 tasks waiting for input
   Review the release checklist                        Waiting for input
 Support                                               Unknown
 
 Phone
 [Menu] Workspace overview   [Refresh]
 Tasks waiting for input  2  [Partial]
-Engineering                        2
+Engineering                        2 tasks waiting for input
   Review the release checklist
   Waiting for input
 Support                      Unknown
@@ -87,6 +87,7 @@ PR verifies UI-02 with counts and reasons applied to the same visible rows.
 
 - [x] [Task 01: Expose batched counts in the task service](task-01-task-owned-counts.md)
 - [x] [Task 02: Narrow #4628 to read APIs](task-02-split-control-ui.md)
+- [x] [Task 03: Show Workspace overview from the workspace picker](task-03-picker-overview.md)
 
 ## Tests
 

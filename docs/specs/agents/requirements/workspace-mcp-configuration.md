@@ -44,7 +44,7 @@ editing agent-specific JSON.
 #### Acceptance criteria
 
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-001.1:** An authorized workspace
-  member can list definitions. MCP mutations require workspace `secret.manage`; selection permissions remain separate.
+  member can list definitions. Mutations need `secret.manage`, or `team.config.manage` for team-managed rows. Creates/installs follow [resource authority](../../auth/system-design/workspace-maintainer.md). Selection is separate.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-001.2:** A custom MCP definition can
   describe a remote endpoint, a managed package, or an existing executable.
   It can include non-secret settings and workspace-secret bindings.

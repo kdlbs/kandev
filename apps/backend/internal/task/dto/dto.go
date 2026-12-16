@@ -422,6 +422,7 @@ type SessionRecoveryBlockDTO struct {
 }
 
 type TaskSessionDTO struct {
+	DefaultSessionID            string `json:"default_session_id,omitempty"`
 	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
 	ID                          string `json:"id"`
@@ -516,7 +517,8 @@ type TaskSessionDTO struct {
 	// CopilotManagedPluginsWarningAt is the first committed non-blocking
 	// Copilot managed-plugin refresh warning. Omitted when never observed so a
 	// partial session merge never clears a live value.
-	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+	CopilotManagedPluginsWarningAt *time.Time             `json:"copilot_managed_plugins_warning_at,omitempty"`
+	SessionNotices                 []models.SessionNotice `json:"session_notices,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.
@@ -639,6 +641,7 @@ func WorkspaceRecoveryFromOperation(
 // TaskSessionSummaryDTO is a lightweight version of TaskSessionDTO without snapshot fields.
 // Used for list endpoints where snapshots are not needed, reducing response size by ~40-60%.
 type TaskSessionSummaryDTO struct {
+	DefaultSessionID            string `json:"default_session_id"`
 	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
 	ID                          string `json:"id"`
@@ -866,6 +869,17 @@ type RepositoryBranchesResponse struct {
 type LocalRepositoryStatusResponse struct {
 	CurrentBranch string   `json:"current_branch"`
 	DirtyFiles    []string `json:"dirty_files"`
+}
+
+// LocalRepositoryCloneSourceResponse is the safe, read-only origin inspection
+// used before a local checkout is offered to a remote executor.
+type LocalRepositoryCloneSourceResponse struct {
+	Ready         bool        `json:"ready"`
+	Origin        string      `json:"origin,omitempty"`
+	Reason        string      `json:"reason,omitempty"`
+	CurrentBranch string      `json:"current_branch,omitempty"`
+	DefaultBranch string      `json:"default_branch,omitempty"`
+	Branches      []BranchDTO `json:"branches"`
 }
 
 type LocalRepositoryDTO struct {
@@ -1286,6 +1300,7 @@ func observedExecutionRuntimePtr(runtime string) *string {
 // FromTaskSessionSummary converts a session model to a summary DTO (no snapshot fields).
 func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 	result := TaskSessionSummaryDTO{
+		DefaultSessionID:            session.DefaultSessionID,
 		ID:                          session.ID,
 		TaskID:                      session.TaskID,
 		QueueIncarnationID:          session.QueueIncarnationID,

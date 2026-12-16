@@ -194,7 +194,10 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	if err := json.Unmarshal(secondaryJSON, &smallPayload); err != nil {
 		t.Fatalf("decode 4 KiB summary payload: %v", err)
 	}
-	for _, key := range []string{"ID", "State", "IsPrimary"} {
+	if got.DefaultSessionID != got.ID || secondary.DefaultSessionID != secondary.ID {
+		t.Fatal("healthy sessions must retain their own navigation destinations")
+	}
+	for _, key := range []string{"ID", "DefaultSessionID", "State", "IsPrimary"} {
 		delete(largePayload, key)
 		delete(smallPayload, key)
 	}

@@ -1,0 +1,80 @@
+# Independent review
+
+Read the original request, design, acceptance criteria and
+[evidence handoff](evidence-handoff.md). Revalidate the package and compare
+the actual changes with the intended behavior. Record the base and reviewed
+HEAD SHAs. Inspect commits since the merge base plus staged, unstaged and
+untracked changes, even when the working tree is clean.
+
+For a versioned package, rerun the [implementation check](evidence-handoff.md#implementation-check)
+on entry. An automatic transition does not establish readiness. If the
+check fails, keep Review open, report the exact gaps and continue feasible
+independent checks. Require a fresh passing check before approval.
+
+Keep the review checkout read-only. Run checks that can write files in an
+isolated disposable checkout matching the reviewed inputs, including local
+changes. If isolation or input parity is unavailable, block that check.
+
+Run [`/code-review`](../../code-review/SKILL.md) and [`/qa`](../../qa/SKILL.md)
+as one review. Reuse valid evidence for unchanged behavior. Independently
+exercise the main outcome and the most consequential plausible failure.
+Include a reviewer-designed adversarial probe as specified in QA. Rerunning
+the implementer's suite alone leaves independent QA blocked.
+Continue every feasible authorized check before returning. If a physical
+device is unavailable, exercise the available browsers and report the
+device gap separately. Do not pause merely because a check remains to run.
+Use [selection and rechecks](../../qa/references/ui-review.md#select-and-recheck)
+to classify changed paths. Combine applicable rows.
+
+| Risk | Independent probe |
+|---|---|
+| Instructions or documentation | Check links, commands, a representative example and an invalid or blocked case. |
+| CLI | Check exit status, output and effects in a disposable environment. Exercise an invalid invocation without changing the host. |
+| API, persistence or integration | Exercise the boundary, read back the effect independently and check invalid input or dependency failure. |
+| Rendered UI | Walk primary and recovery paths with [isolated controls](../../control-kandev/SKILL.md). Inspect actual desktop and applicable phone views with the [UI guide](../../qa/references/ui-review.md). |
+| Mobile interaction | Check touch targets, keyboard, focus, navigation and layout using [mobile parity](../../mobile-parity/SKILL.md). |
+| Lifecycle, streaming or isolation | Interrupt and resume. Check persisted state, duplicate delivery, stale events and workspace isolation. |
+| Shared architecture or tooling | Probe affected consumers. Name uncovered risks and recommend [broad verification](../../verify/SKILL.md) when focused checks cannot establish compatibility. |
+
+Run `/verify` only with explicit authorization or when PR/CI remediation
+requires it. Its formatter requires isolation. Report failures and formatting
+diffs to the implementer without fixing or committing them. Block any
+required outcome that remains unproven.
+
+## Verdict and correction loop
+
+Give each judgment its own **pass**, **fail** or **blocked** verdict and
+cite the supporting observation. Missing required proof blocks approval.
+
+- **Correctness** — report the primary outcome and independent probe.
+- **Acceptance coverage** — map each criterion to observed behavior.
+- **Regression protection** — for a documented TDD exemption, assess the
+  replacement checks. Otherwise check the failing and passing case. If
+  test-first evidence is missing, disclose the gap and independently
+  demonstrate the regression test catches the defect in isolation.
+- **Evidence** — match the tested inputs, open the proof and check freshness.
+
+For visible changes, independently inspect desktop and applicable phone
+layouts, including recovery states. For each, cite a capture and give
+separate **simplicity** and **visual quality** verdicts. Explain whether
+the next action is obvious and whether hierarchy, spacing and legibility
+hold up. Explain inapplicable layouts. Separate optional polish from defects.
+
+1. For a failure, give the implementer the scenario, reproduction steps,
+   expected and observed outcome, severity and evidence. For a blocker,
+   name the missing prerequisite and next safe action.
+2. Keep Review open. Use an authorized handoff to the existing implementer.
+   If authority, recipient or delivery is uncertain, report the findings
+   and pause. Never assume a sent message means a fix was made.
+3. Check returned proof against the changed inputs. Independently repeat
+   failed and adjacent scenarios and preserve the original finding. Pause
+   on recurring failure or scope changes.
+4. Only the assigned reviewer may pass Review. Validate the private
+   [review report](review-report.md) for a versioned package before
+   approval or a completion signal. Require exit zero, `action=approved`
+   and every applicable judgment to pass. Send the verdict, tested inputs,
+   evidence pointers and nonblocking limitations to delivery.
+
+For example, a required phone capture that cannot be opened blocks the
+visual verdict even when the browser test passed. Inspect a fresh capture
+and recheck the affected interaction before approving.

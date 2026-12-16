@@ -36,8 +36,8 @@ type SharedSecretUsePolicy string
 const (
 	// UsePolicyOwner allows only the current workspace owner to use the secret.
 	UsePolicyOwner SharedSecretUsePolicy = "owner"
-	// UsePolicyCollaborators allows the owner and collaborators to use the
-	// secret. Viewers are never eligible.
+	// UsePolicyCollaborators allows the owner, maintainers and collaborators
+	// to use the secret. Viewers are never eligible.
 	UsePolicyCollaborators SharedSecretUsePolicy = "collaborators"
 )
 
@@ -68,6 +68,7 @@ type SecretListOptions struct {
 
 // Secret represents stored secret metadata (without the value).
 type Secret struct {
+	TeamManaged         bool                  `json:"team_managed" db:"team_managed"`
 	OrgID               string                `json:"-" db:"org_id"`
 	AccessPolicy        OrgSecretAccessPolicy `json:"access_policy,omitempty" db:"access_policy"`
 	AllowedWorkspaceIDs []string              `json:"allowed_workspace_ids,omitempty" db:"-"`
@@ -90,6 +91,7 @@ type SecretWithValue struct {
 
 // SecretListItem is returned by list endpoints — never contains the value.
 type SecretListItem struct {
+	TeamManaged         bool                  `json:"team_managed" db:"team_managed"`
 	OrgID               string                `json:"-" db:"org_id"`
 	AccessPolicy        OrgSecretAccessPolicy `json:"access_policy,omitempty" db:"access_policy"`
 	AllowedWorkspaceIDs []string              `json:"allowed_workspace_ids,omitempty" db:"-"`
@@ -107,6 +109,7 @@ type SecretListItem struct {
 
 // CreateSecretRequest is the request body for creating a secret.
 type CreateSecretRequest struct {
+	TeamManaged         bool                  `json:"team_managed"`
 	AccessPolicy        OrgSecretAccessPolicy `json:"access_policy,omitempty" db:"access_policy"`
 	AllowedWorkspaceIDs []string              `json:"allowed_workspace_ids,omitempty" db:"-"`
 	Name                string                `json:"name"`

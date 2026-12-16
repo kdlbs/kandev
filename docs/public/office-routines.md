@@ -32,7 +32,7 @@ Use a five-field cron expression such as `0 9 * * 1-5` for 09:00 Monday through 
 
 ![Office routine detail showing general settings, concurrency and catch-up policies, and schedule configuration](../screenshots/office-routine.png)
 
-The UI also offers a webhook trigger. Selecting it does not configure an external service to send requests; verify the endpoint and authentication for your deployment before relying on inbound delivery. Use cron for a first scheduled evaluation.
+Existing webhook routines remain readable, but the editor does not create or convert a routine to a webhook trigger yet. Use cron for a first scheduled evaluation and configure inbound delivery only where the deployment already supports it.
 
 ## Connect recurring work to its project and source results
 
@@ -92,6 +92,8 @@ If no run appears, check workspace pause state and the saved trigger. If a run e
 
 ## Edit or pause a routine
 
-Open the routine, edit its fields, and select **Save**. Check the resulting schedule status, last fire, and next fire rather than assuming a saved description also updated the trigger successfully. The UI reports schedule reconciliation errors separately; reload and resolve them before relying on the new timing.
+Open the routine, edit its fields, and select **Save**. Check the resulting schedule status, last fire, and next fire rather than assuming a saved description also updated the trigger successfully.
+
+Changing an existing cron schedule to an unsupported trigger kind, or clearing its expression, is rejected instead of reported as saved. The routine keeps its previous schedule and shows the active expression with a **Pause routine** action. A routine with no schedule can still save unrelated fields. Paused routines show no next firing time until you resume them.
 
 Set the routine status to **Paused** when you want to suspend that routine. Use **Archived** when it should leave active use. To stop all Office work in a workspace, including event-driven wakes and manual routine launches, use the [workspace pause](office-operations.md#pause-and-resume-a-workspace).

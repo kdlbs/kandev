@@ -60,6 +60,21 @@ func (m *Manager) applyPendingSessionMCP(ctx context.Context, sessionID string) 
 		return m.saveDeferredSessionMCP(ctx, sessionID)
 	}
 
+	// Background reconfiguration takes the shared operation lease before the
+	// startup callback lease so an in-place reset cannot publish a replacement
+	// while provider work still targets the old native session. Prompt paths
+	// already hold this admission lease and call applyPendingSessionMCPAdmitted
+	// directly.
+	operationRelease, err := execution.acquireContextResetOperation(ctx)
+	if err != nil {
+		return err
+	}
+	defer operationRelease()
+	return m.applyPendingSessionMCPAdmitted(ctx, execution)
+}
+
+func (m *Manager) applyPendingSessionMCPAdmitted(ctx context.Context, execution *AgentExecution) error {
+	sessionID := execution.SessionID
 	generation := execution.startupAttemptSnapshot()
 	var applyErr error
 	accepted := execution.withStartupAttempt(generation, func(string) { applyErr = m.applyPendingSessionMCPLeased(ctx, execution) })
@@ -94,17 +109,18 @@ func (m *Manager) applyPendingSessionMCPLeased(ctx context.Context, execution *A
 	}
 	client, release := execution.AcquireAgentCtlClient()
 	defer release()
-	if execution.IsPassthrough || client == nil || execution.ACPSessionID == "" {
+	acpSessionID := execution.ACPSessionID()
+	if execution.IsPassthrough || client == nil || acpSessionID == "" {
 		return m.saveDeferredSessionMCP(ctx, sessionID)
 	}
 	if !client.SupportsSessionResume() && !client.SupportsSessionLoad() {
 		return m.saveDeferredSessionMCP(ctx, sessionID)
 	}
 
-	return m.reconfigureIdleSessionMCP(ctx, execution, state, client)
+	return m.reconfigureIdleSessionMCP(ctx, execution, state, client, acpSessionID)
 }
 
-func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *AgentExecution, state mcpconfig.SessionMCPSelectionState, client *agentctl.Client) error {
+func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *AgentExecution, state mcpconfig.SessionMCPSelectionState, client *agentctl.Client, acpSessionID string) error {
 	sessionID := execution.SessionID
 
 	// session/load and session/resume can reset provider-owned runtime settings.
@@ -135,21 +151,21 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 	if !captured {
 		revision = state.DesiredRevision
 	}
-	attemptID, mcpErr := m.applySessionMCPWithAgent(operation.context(ctx), client, execution, operation.servers)
+	attemptID, mcpErr := m.applySessionMCPWithAgent(operation.context(ctx), client, execution, acpSessionID, operation.servers)
 	if mcpErr != nil {
 		return m.saveFailedSessionMCP(ctx, sessionID, revision, mcpErr)
 	}
-	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, execution.ACPSessionID, runtimeConfig); err != nil {
+	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
 		return m.saveFailedSessionMCP(ctx, sessionID, state.DesiredRevision, err)
 	}
 	return m.saveAppliedSessionMCP(ctx, sessionID, revision, attemptID, setup)
 }
 
-func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl.Client, execution *AgentExecution, servers []agentctltypes.McpServer) (string, error) {
+func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl.Client, execution *AgentExecution, acpSessionID string, servers []agentctltypes.McpServer) (string, error) {
 	var err error
 	var attemptID string
 	if client.SupportsSessionResume() {
-		attemptID, err = client.ResumeSessionWithResult(ctx, execution.ACPSessionID, execution.WorkspacePath, servers)
+		attemptID, err = client.ResumeSessionWithResult(ctx, acpSessionID, execution.WorkspacePath, servers)
 		if err == nil {
 			return attemptID, nil
 		}
@@ -158,7 +174,7 @@ func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl
 		}
 	}
 	if client.SupportsSessionLoad() {
-		attemptID, err = client.LoadSessionWithResult(ctx, execution.ACPSessionID, servers, streams.SessionSettingsPolicyStrict)
+		attemptID, err = client.LoadSessionWithResult(ctx, acpSessionID, servers, streams.SessionSettingsPolicyStrict)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", sessionMCPFailureLoad, err)
 		}

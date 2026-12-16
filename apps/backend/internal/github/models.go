@@ -136,6 +136,8 @@ const (
 // workspace. Long-lived secret material is stored separately under a
 // deterministic workspace-scoped secret key.
 type WorkspaceConnection struct {
+	TeamManaged              bool             `json:"team_managed" db:"team_managed"`
+	CanManage                bool             `json:"can_manage" db:"-"`
 	WorkspaceID              string           `json:"workspace_id" db:"workspace_id"`
 	Source                   ConnectionSource `json:"source" db:"source"`
 	GitHubHost               string           `json:"github_host" db:"github_host"`
@@ -186,6 +188,7 @@ const (
 )
 
 type AuthFlow struct {
+	TeamManaged                        bool             `json:"-" db:"team_managed"`
 	RedirectURI                        string           `json:"redirect_uri" db:"redirect_uri"`
 	ExpectedAppCredentialGeneration    int64            `json:"app_credential_generation" db:"app_credential_generation"`
 	GitHubHost                         string           `json:"github_host" db:"github_host"`
@@ -679,7 +682,16 @@ const (
 	TaskPRSourceWatch = "watch"
 	// TaskPRSourceURLLink is a PR the user explicitly linked by URL.
 	TaskPRSourceURLLink = "url_link"
+	// TaskPRSourceObservation is a read-only PR association registered by an
+	// agent for work undertaken on the task. Observations never create watches,
+	// select comparison targets, or grant automation.
+	TaskPRSourceObservation = "observation"
 )
+
+// IsObservationTaskPR reports whether the row is a read-only observation.
+func IsObservationTaskPR(tp *TaskPR) bool {
+	return tp != nil && tp.Source == TaskPRSourceObservation
+}
 
 // TaskPR associates a PR with a task. RepositoryID identifies which task
 // repository this PR belongs to (multi-repo tasks can have one PR per repo).

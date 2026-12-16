@@ -33,7 +33,7 @@ func contextContinuedNativeResumeHistory(ctx context.Context, execution *AgentEx
 	if _, err := authenticatedNativeResumeCursor(ctx, repository, status); err != nil {
 		return nil, err
 	}
-	ids, err := reader.ListContextContinuedSubmissionIDs(ctx, execution.SessionID, status.IncarnationID, execution.ACPSessionID, int64(status.HarnessGeneration))
+	ids, err := reader.ListContextContinuedSubmissionIDs(ctx, execution.SessionID, status.IncarnationID, execution.ACPSessionID(), int64(status.HarnessGeneration))
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,10 @@
 package statussummary
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
 
 type displayCIFixture struct {
 	head          string
@@ -90,25 +94,25 @@ func TestPullRequestDisplayChecksProjection(t *testing.T) {
 			name:          "display progress outranks a failing aggregate",
 			fixture:       displayCIFixture{head: "head-a", checksState: "failure", displayState: "pending", display: true, total: 4, passing: 1},
 			wantState:     prCIStateInProgress,
-			wantAggregate: prStateFailure,
+			wantAggregate: prStatePending,
 		},
 		{
 			name:          "display success outranks a failing aggregate",
 			fixture:       displayCIFixture{head: "head-a", checksState: "failure", displayState: "success", display: true, total: 4, passing: 1},
 			wantState:     prCIStateNone,
-			wantAggregate: prStateFailure,
+			wantAggregate: prStatePassing,
 		},
 		{
 			name:          "explicit empty display outranks older counts",
 			fixture:       displayCIFixture{head: "head-a", checksState: "failure", displayState: "", display: true, total: 4, passing: 1},
 			wantState:     prCIStateNone,
-			wantAggregate: prStateFailure,
+			wantAggregate: prStateNeutral,
 		},
 		{
 			name:          "display pending outranks older passing counts",
 			fixture:       displayCIFixture{head: "head-a", checksState: "", displayState: "pending", display: true, total: 4, passing: 4},
 			wantState:     prCIStateInProgress,
-			wantAggregate: prStateReady,
+			wantAggregate: prStatePending,
 		},
 		{
 			name:          "real display failure stays failed",
@@ -161,7 +165,7 @@ func TestPullRequestDisplayChecksProjection(t *testing.T) {
 	}
 }
 
-func TestPullRequestDisplayChecksExplicitEmptyKeepsProviderReadiness(t *testing.T) {
+func TestPullRequestDisplayChecksExplicitEmptyOutranksProviderFailure(t *testing.T) {
 	fixture := displayCIFixture{
 		head: "head-a", checksState: "failure", displayState: "", display: true, total: 4, passing: 1,
 	}
@@ -176,10 +180,50 @@ func TestPullRequestDisplayChecksExplicitEmptyKeepsProviderReadiness(t *testing.
 	if rebuilt.CIState != prCIStateNone || event.CIState != prCIStateNone {
 		t.Fatalf("explicit empty display ci_state = (%q, %q), want none", rebuilt.CIState, event.CIState)
 	}
-	if rebuilt.AggregateState != prStateFailure || event.AggregateState != prStateFailure {
-		t.Fatalf("provider failure aggregate = (%q, %q), want failure", rebuilt.AggregateState, event.AggregateState)
+	if rebuilt.AggregateState != prStateNeutral || event.AggregateState != prStateNeutral {
+		t.Fatalf("explicit empty display aggregate = (%q, %q), want neutral", rebuilt.AggregateState, event.AggregateState)
 	}
 	if !rebuilt.Attention || !event.Attention {
 		t.Fatalf("provider failure lost attention: rebuilt=%+v event=%+v", rebuilt, event)
+	}
+}
+
+func TestPullRequestDisplayChecksProjectsSelectedActivity(t *testing.T) {
+	fixture := displayCIFixture{
+		head: "head-a", checksState: "failure", displayState: "failure", display: true,
+	}
+	event := displayCIEvent(fixture)
+	event["pr_number"] = 43
+	display := event["check_summary"].(map[string]interface{})["display"].(map[string]interface{})
+	display["source"] = "selected"
+	display["has_active_checks"] = true
+	failure := displayCIEvent(fixture)
+	running := displayCIEvent(displayCIFixture{
+		head: "head-b", checksState: "pending", displayState: "pending", display: true,
+	})
+	running["pr_number"] = 44
+	summary := summarizeCIEvent(t, failure, event, running)
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.CIState != prCIStateFailed || summary.CIPRNumber != 43 || !bytes.Contains(encoded, []byte(`"ci_has_active_checks":true`)) {
+		t.Fatalf("want compact failure with selected activity, got %s", encoded)
+	}
+	input := displayPullRequestInput(fixture)
+	input.CheckDisplayActive = true
+	rebuilt := BuildFromAuthoritative(RebuildInput{PRObserved: true, PullRequests: []PullRequestInput{input}}).PullRequest
+	if !rebuilt.CIHasActiveChecks {
+		t.Fatal("rebuild lost selected activity")
+	}
+	clear := displayCIEvent(fixture)
+	clear["pr_number"] = 43
+	cleared := summarizeCIEvent(t, failure, running, event, clear)
+	if cleared.CIHasActiveChecks || cleared.CIPRNumber != 42 || cleared.CIState != prCIStateFailed {
+		t.Fatalf("activity clear combined sibling PRs: %+v", cleared)
+	}
+	event["head_sha"] = "head-b"
+	if wrongHead := summarizeCIEvent(t, event); wrongHead.CIHasActiveChecks {
+		t.Fatalf("wrong-head event supplied activity: %+v", wrongHead)
 	}
 }

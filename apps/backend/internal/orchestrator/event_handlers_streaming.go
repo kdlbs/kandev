@@ -107,6 +107,12 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	}
 	taskID := payload.TaskID
 	sessionID := payload.SessionID
+	if eventType == agentEventComplete && streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		// The scheduled AgentReady settlement owns terminal persistence and
+		// queue release; the companion complete frame must not settle a turn a
+		// second time or drain input after uncertainty.
+		return
+	}
 	if eventType == agentEventComplete &&
 		payload.Data.PromptFailureDisposition == streams.PromptFailureDispositionRetainRuntime {
 		// The following AgentTurnFailed event owns this failed turn's durable
@@ -295,6 +301,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	case streams.EventTypeBackgroundWorkOutput:
 		s.handleBackgroundWorkOutputEvent(ctx, payload)
 
+	case streams.EventTypeScheduledTurnUncertain:
+		s.handleScheduledTurnUncertainStreamEvent(ctx, payload)
+		return
+
 	case streams.EventTypeForegroundIdle:
 		if !s.foregroundIdleOwnsCurrentPrompt(payload) {
 			return
@@ -334,6 +344,16 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		s.handleAgentLogEvent(ctx, payload)
 
 	case streams.EventTypeTurnStarted:
+		if streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+			if !s.scheduledTurnStartAllowed(payload.SessionID, payload.Data.OperationID) {
+				s.logger.Debug("ignoring late scheduled turn start after completion",
+					zap.String("task_id", taskID),
+					zap.String("session_id", sessionID),
+					zap.String("scheduled_turn_id", payload.Data.OperationID))
+				return
+			}
+			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
+		}
 		s.persistNativeCodexTurnID(ctx, payload)
 		s.retireCountedEmptyTurn(sessionID)
 		// D3: the single turn boundary for the whole feature. Clearing here,
@@ -523,6 +543,9 @@ func (s *Service) completeTurnForStreamEvent(
 	}
 	if capturedTurnID != "" && payload.Data != nil && payload.Data.TurnID == capturedTurnID {
 		ctx = withConfigurationCommandResult(ctx, payload.Data.ConfigurationCommandResult)
+	}
+	if capturedTurnID != "" && payload.Data != nil {
+		ctx = withReplyDisposition(ctx, payload.Data.ReplyDisposition)
 	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, payload.TaskID, payload.SessionID, capturedTurnID)
 	if capturedTurnID != "" {
@@ -842,6 +865,12 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
 	if created {
 		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	}
+	if payload != nil && payload.Data != nil &&
+		streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		s.recordScheduledTurnTurnID(
+			ctx, payload.SessionID, payload.Data.OperationID, turnID, created,
+		)
 	}
 	return turnID
 }
@@ -1572,6 +1601,7 @@ func (s *Service) updateTaskSessionStateWithHook(
 		onChanged()
 	}
 	if isTerminalSessionState(nextState) {
+		s.resetMidTurnFailoverChain(sessionID)
 		if err := s.expireTerminalClarificationWaiters(ctx, sessionID); err != nil {
 			s.logger.Error("failed to expire clarification on terminal session; response claims remain quarantined",
 				zap.String("task_id", taskID),
@@ -2400,9 +2430,11 @@ func (s *Service) publishTaskSessionStateChanged(
 }
 
 // maybePromotePrimary promotes the next best active session to primary when the
-// current primary session enters a terminal state (COMPLETED, FAILED, CANCELLED).
+// current primary session enters a terminal state (COMPLETED, FAILED, CANCELLED),
+// and promotes a newer session that becomes live over a dead primary.
 func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID string, newState models.TaskSessionState) {
 	if !isTerminalSessionState(newState) {
+		s.maybePromoteNewerLiveSession(ctx, taskID, sessionID, newState)
 		return
 	}
 	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {

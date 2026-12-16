@@ -685,6 +685,18 @@ func (c *PATClient) ListWorkflowRuns(ctx context.Context, owner, repo, headSHA s
 	return runs, nil
 }
 
+// GetWorkflowRun reads one Actions run by ID. The head_sha listing can omit a
+// run that check-suite evidence reports, so approval verifies it separately.
+func (c *PATClient) GetWorkflowRun(ctx context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, repo, runID)
+	var raw ghWorkflowRun
+	if err := c.get(ctx, endpoint, &raw); err != nil {
+		return nil, fmt.Errorf("read workflow run %d: %w", runID, err)
+	}
+	run := convertRawWorkflowRun(raw)
+	return &run, nil
+}
+
 func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
 	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/jobs?per_page=100", owner, repo, runID)
 	if attempt > 0 {

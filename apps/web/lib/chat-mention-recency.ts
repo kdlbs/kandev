@@ -149,6 +149,16 @@ function buildBaseline(items: MentionItem[], query: string): ScoredMentionItem[]
     .sort((a, b) => b.score - a.score || a.baselineIndex - b.baselineIndex);
 }
 
+function putSavedPromptsFirst(items: MentionItem[]): MentionItem[] {
+  const prompts: MentionItem[] = [];
+  const otherItems: MentionItem[] = [];
+  for (const item of items) {
+    const group = item.kind === "prompt" ? prompts : otherItems;
+    group.push(item);
+  }
+  return prompts.concat(otherItems);
+}
+
 export function rankMentionItems(
   items: MentionItem[],
   query: string,
@@ -157,7 +167,9 @@ export function rankMentionItems(
 ): MentionItem[] {
   const baseline = buildBaseline(items, query);
   const normalizedRecentEntries = normalizeChatMentionRecentEntries(recentEntries);
-  if (normalizedRecentEntries.length === 0) return baseline.map(({ item }) => item);
+  if (normalizedRecentEntries.length === 0) {
+    return putSavedPromptsFirst(baseline.map(({ item }) => item));
+  }
 
   const recentPositions = new Map(
     normalizedRecentEntries.map((entry, index) => [recentEntryKey(entry), index]),
@@ -180,7 +192,6 @@ export function rankMentionItems(
   });
 
   const ranked = candidates.map(({ item }) => item);
-  if (!plan) return ranked;
-  ranked.splice(Math.min(planIndex, ranked.length), 0, plan.item);
-  return ranked;
+  if (plan) ranked.splice(Math.min(planIndex, ranked.length), 0, plan.item);
+  return putSavedPromptsFirst(ranked);
 }

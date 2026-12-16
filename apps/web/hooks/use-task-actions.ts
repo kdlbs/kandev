@@ -1,10 +1,10 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { archiveTask, deleteTask, moveTask, updateTask } from "@/lib/api";
 import type { DeleteTaskParams, WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import { isTaskDeleteDirtyWorktreeError } from "@/lib/api/task-delete-errors";
 import { useAppStoreApi } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "@/hooks/use-task-removal";
+import { useTaskRemoval } from "@/hooks/use-task-removal";
 import { useTranslation } from "react-i18next";
 
 type MovePayload = {
@@ -23,9 +23,8 @@ export type TaskActionOptions = {
 };
 
 export function useTaskActions() {
-  const { toast, dismissToast } = useToast();
+  const { toast } = useToast();
   const { t } = useTranslation();
-  const archiveProgressRef = useRef({ count: 0, toastId: null as string | null });
 
   const moveTaskById = useCallback(async (taskId: string, payload: MovePayload) => {
     return moveTask(taskId, payload);
@@ -65,29 +64,9 @@ export function useTaskActions() {
     [t, toast],
   );
 
-  const archiveTaskById = useCallback(
-    async (taskId: string, opts?: TaskActionOptions) => {
-      const progress = archiveProgressRef.current;
-      progress.count += 1;
-      if (progress.count === 1) {
-        progress.toastId = toast({
-          title: t("tasks:archivingInProgress"),
-          variant: "loading",
-        });
-      }
-
-      try {
-        return await archiveTask(taskId, opts);
-      } finally {
-        progress.count -= 1;
-        if (progress.count === 0 && progress.toastId) {
-          dismissToast(progress.toastId);
-          progress.toastId = null;
-        }
-      }
-    },
-    [dismissToast, t, toast],
-  );
+  const archiveTaskById = useCallback(async (taskId: string, opts?: TaskActionOptions) => {
+    return archiveTask(taskId, opts);
+  }, []);
 
   const renameTaskById = useCallback(async (taskId: string, title: string) => {
     return updateTask(taskId, { title });
@@ -108,12 +87,10 @@ function useSwitchAfterTaskAction(
   opts?: { useLayoutSwitch?: boolean; stayOnListing?: boolean },
 ) {
   const store = useAppStoreApi();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
   const { runTaskRemoval } = useTaskRemoval({
     store,
     useLayoutSwitch: opts?.useLayoutSwitch,
     stayOnListing: opts?.stayOnListing,
-    notifySuccess,
   });
 
   return useCallback(

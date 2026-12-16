@@ -80,8 +80,9 @@ catalog, replacing the fixed block-list authoring model for new output.
 - **AC-AGENTS-AGENT-RICH-OUTPUT-002.7:** Composition shall preserve all chart, motion, file-preview lifetime, authorization, and unavailable-state behavior in requirement 001. Two distinct file elements referencing the same target shall remain independent.
 - **AC-AGENTS-AGENT-RICH-OUTPUT-002.8:** On phones, horizontal groups shall become vertical groups in their declared order. Desktop and phone views shall share content and local state; changing viewport shall not reset an expanded preview or chart filter, or overwrite a desktop preference.
 - **AC-AGENTS-AGENT-RICH-OUTPUT-002.9:** New compositions shall work through the existing trusted Kandev tool identity in both task and Office transcripts. A foreign tool with a similar name or an incomplete provider envelope shall not select this presentation.
-- **AC-AGENTS-AGENT-RICH-OUTPUT-002.10:** Agent-facing discovery shall identify the catalog, accepted properties, and limits. The authoring guide shall provide version 2 examples for inline charts, CSV charts, and metrics. Task and Office guidance shall direct agents to the authoring shape and retain explicit-request routing within the existing instruction budgets.
+- **AC-AGENTS-AGENT-RICH-OUTPUT-002.10:** Discovery shall identify the catalog, properties, and limits. The authoring guide shall show version 2 inline charts, CSV charts, metrics, and an image preview. Task and Office guidance shall route explicit requests to discovery within the instruction budgets.
 - **AC-AGENTS-AGENT-RICH-OUTPUT-002.11:** Rendering a composition shall not create task mutations or agent callbacks. File disclosure, opening, and chart legend filtering shall remain host-owned. Images may expand automatically under REQ-AGENTS-IMAGE-PREVIEW-DEFAULTS-001; manual toggles, opening and filtering shall be initiated by the user.
+- **AC-AGENTS-AGENT-RICH-OUTPUT-002.12:** With Rich Output, Task and Office guidance and discovery shall direct agents to preview workspace screenshots with `FilePreview`. Task guidance without Rich Output shall show a workspace-relative Markdown image.
 
 ### REQ-AGENTS-AGENT-RICH-OUTPUT-003: Structured evidence components
 
@@ -126,6 +127,7 @@ contracts rather than exposing a general-purpose UI library automatically.
 
 ## Implementation plans
 
+- [Screenshot preview guidance](../../../plans/screenshot-preview-guidance/plan.md)
 - [Rich-output failure disclosure](../../../plans/rich-output-failure-disclosure/plan.md)
 
 - [Copilot rich-output identity repair](../../../plans/copilot-rich-output-identity/plan.md)

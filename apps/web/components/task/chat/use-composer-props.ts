@@ -5,6 +5,7 @@ import type {
   ChatSubmitResult,
 } from "@/components/task/chat/chat-input-container";
 import type { ChatPanelState } from "./use-chat-panel-state";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { useComposerPromptSuggestion } from "./use-composer-prompt-suggestion";
@@ -30,7 +31,7 @@ type ComposerPropsArgs = {
   onRequestChangesTooltipDismiss?: () => void;
   onClarificationResolved: () => void;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   hideAgentControls?: boolean;
   hidePlanMode?: boolean;
 };
@@ -110,7 +111,7 @@ export function useComposerProps(args: ComposerPropsArgs) {
     onRequestChangesTooltipDismiss,
     onClarificationResolved,
     hideSessionsDropdown,
-    minimalToolbar,
+    toolbarVariant,
     hideAgentControls,
     hidePlanMode,
   } = args;
@@ -186,7 +187,7 @@ export function useComposerProps(args: ComposerPropsArgs) {
     onAddContextFile: panelState.handleAddContextFile,
     onImplementPlan: implementPlanHandler,
     hideSessionsDropdown,
-    minimalToolbar,
+    toolbarVariant,
     hideAgentControls,
     hidePlanMode,
   };

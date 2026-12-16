@@ -400,6 +400,14 @@ deleted. Safety-validation or deletion failures may leave entries visible and re
 override bypasses only the retention timestamp; path, ownership, state, and filesystem safety
 checks still apply.
 
+Workspaces often contain owner read-only directories, such as Bazel outputs or a Go module cache.
+On macOS and Linux, permanent deletion and archive cleanup grant owner access (`rwx`) to
+service-user-owned directories inside the tree being removed when a permission error occurs, so
+they no longer stay in quarantine with a `permission denied` failure. Deletion can still fail for
+directories without owner read permission, entries owned by another user, or immutable flags, and
+those failures remain retryable. Symlink targets and paths outside the removed tree keep their
+permissions.
+
 ![Settings > System > Storage showing quarantined resources with restore, delete, and force-clear controls.](../screenshots/system-quarantine.png)
 
 New Go-cache cleanup does not rotate or retain cache generations. Historical Go-cache quarantine

@@ -74,6 +74,28 @@ export async function acceptInvite(
   expect(res.ok(), `invite accept failed: ${res.status()} ${await res.text()}`).toBeTruthy();
 }
 
+/** Creates an active account as an authenticated admin and returns its id. */
+export async function createAccount(
+  context: BrowserContext,
+  baseUrl: string,
+  creds: Credentials,
+  role: "member" | "admin" | "guest" = "member",
+): Promise<string> {
+  const res = await context.request.post(`${baseUrl}/api/v1/users`, {
+    data: {
+      email: creds.email,
+      password: creds.password,
+      display_name: creds.displayName ?? "",
+      role,
+    },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  const body = (await res.json()) as { user?: { id?: string }; id?: string };
+  const id = body.user?.id ?? body.id;
+  expect(id, "created account response must carry an id").toBeTruthy();
+  return id as string;
+}
+
 /** Fetches the boot payload the SPA would hydrate from. */
 export async function fetchBootState(
   context: BrowserContext,

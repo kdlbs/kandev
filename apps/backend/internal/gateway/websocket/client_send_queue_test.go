@@ -11,7 +11,7 @@ import (
 
 func TestClient_ControlResponseIsNotBlockedByStreamBacklog(t *testing.T) {
 	c := newTestClient("control-priority")
-	c.controlSend = make(chan []byte, controlSendBufferSize)
+	c.controlSend = make(chan outboundNotification, controlSendBufferSize)
 
 	for index := 0; index < cap(c.send); index++ {
 		if !c.sendBytes([]byte("stream")) {
@@ -26,9 +26,9 @@ func TestClient_ControlResponseIsNotBlockedByStreamBacklog(t *testing.T) {
 	c.sendMessage(response)
 
 	select {
-	case data := <-c.controlSend:
+	case frame := <-c.controlSend:
 		var got ws.Message
-		if err := json.Unmarshal(data, &got); err != nil {
+		if err := json.Unmarshal(frame.data, &got); err != nil {
 			t.Fatalf("decode control frame: %v", err)
 		}
 		if got.ID != "request-1" || got.Type != ws.MessageTypeResponse {
@@ -41,7 +41,7 @@ func TestClient_ControlResponseIsNotBlockedByStreamBacklog(t *testing.T) {
 
 func TestClient_ControlOverflowClosesConnection(t *testing.T) {
 	c := newTestClient("control-overflow")
-	c.controlSend = make(chan []byte, 1)
+	c.controlSend = make(chan outboundNotification, 1)
 
 	first, err := ws.NewResponse("request-1", "message.add", map[string]any{"accepted": true})
 	if err != nil {
@@ -249,6 +249,9 @@ func TestClient_ReplaceableQueueBoundsNoisySessionOnly(t *testing.T) {
 	if accepted := c.sendNotification([]byte(`{"type":"notification","action":"session.message.updated","payload":{"session_id":"other","message_id":"o1"}}`), ws.ActionSessionMessageUpdated); accepted {
 		t.Fatal("global overflow should reject a new session rather than evict another session")
 	}
+	if c.closed {
+		t.Fatal("replaceable eviction and rejection must not close the connection")
+	}
 
 	stats := c.notificationQueueStats()
 	if stats.Depth != 4 || stats.Evictions != 2 || stats.Rejected != 1 {
@@ -379,14 +382,73 @@ func TestClient_SemanticBarrierPartitionsReplacementUpdates(t *testing.T) {
 
 func TestClient_SemanticDropsAreCounted(t *testing.T) {
 	c := newTestClient("semantic-drop-count")
-	c.send = make(chan []byte, 1)
-	c.send <- []byte("occupied")
+	c.send = make(chan outboundNotification, 1)
+	c.controlSend = make(chan outboundNotification, 1)
+	c.send <- outboundNotification{data: []byte("occupied")}
 
 	if c.sendNotification([]byte(`{"type":"notification","action":"session.state_updated"}`), "session.state_updated") {
 		t.Fatal("semantic frame should be rejected when the queue is full")
 	}
 	if got := c.notificationQueueStats().DroppedSemantic; got != 1 {
 		t.Fatalf("dropped semantic count = %d, want 1", got)
+	}
+	if !c.closed {
+		t.Fatal("semantic drop should close the connection")
+	}
+	if got := <-c.send; string(got.data) != "occupied" {
+		t.Fatalf("buffered send frame = %q, want occupied", got.data)
+	}
+	if _, ok := <-c.send; ok {
+		t.Fatal("send queue remained open after semantic drop")
+	}
+	if _, ok := <-c.controlSend; ok {
+		t.Fatal("control queue remained open after semantic drop")
+	}
+}
+
+func TestClient_SemanticBarrierOverflowClosesConnection(t *testing.T) {
+	c := newTestClient("semantic-barrier-overflow")
+	c.send = make(chan outboundNotification, 1)
+	c.controlSend = make(chan outboundNotification, 1)
+
+	replaceable, err := ws.NewNotification(ws.ActionSessionMessageUpdated, map[string]any{
+		"session_id": "session-1", "message_id": "message-1",
+	})
+	if err != nil {
+		t.Fatalf("build replaceable frame: %v", err)
+	}
+	replaceableData, _ := json.Marshal(replaceable)
+	if !c.sendNotification(replaceableData, replaceable.Action) {
+		t.Fatal("replaceable frame should be accepted")
+	}
+
+	barrier, err := ws.NewNotification(ws.ActionSessionMessageDeleted, map[string]any{
+		"session_id": "session-1", "message_id": "message-1",
+	})
+	if err != nil {
+		t.Fatalf("build semantic barrier: %v", err)
+	}
+	barrierData, _ := json.Marshal(barrier)
+	if !c.sendNotification(barrierData, barrier.Action) {
+		t.Fatal("first semantic barrier should be accepted")
+	}
+	if c.closed {
+		t.Fatal("first semantic barrier should not close the connection")
+	}
+	if c.sendNotification(barrierData, barrier.Action) {
+		t.Fatal("barrier past capacity should be rejected")
+	}
+	if got := c.notificationQueueStats().DroppedSemantic; got != 1 {
+		t.Fatalf("dropped semantic count = %d, want 1", got)
+	}
+	if !c.closed {
+		t.Fatal("barrier overflow should close the connection")
+	}
+	if _, ok := <-c.send; ok {
+		t.Fatal("send queue remained open after barrier overflow")
+	}
+	if _, ok := <-c.controlSend; ok {
+		t.Fatal("control queue remained open after barrier overflow")
 	}
 }
 

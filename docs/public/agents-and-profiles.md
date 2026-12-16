@@ -68,9 +68,13 @@ Enable **ACP v2 preview** in **Settings > System > Feature Toggles**, then
 restart Kandev. You can also set `KANDEV_FEATURES_ACP_V2=true` in the process
 environment. The preview starts off in all shipped profiles.
 
-The preview covers structured task chat on local and worktree executors.
-Use a managed Claude ACP 0.109.0 or 0.109.1 bridge, or a managed Codex ACP
-2.8.0 or 2.9.0 bridge. Sign in locally or configure the provider's API key.
+The preview covers every eligible structured ACP task chat launch on local and
+worktree executors with ordinary local credentials, including managed and
+user-installed binaries. Kandev offers v2 without changing the selected
+executable, arguments, installation policy, or optional provider features. A
+candidate that selects v1 or returns a recognizable legacy initialization
+response restarts once on a fresh v1 connection before any session operation.
+An ambiguous handshake fails the launch instead of guessing the protocol.
 
 To return to ACP v1, disable **ACP v2 preview** in Feature Toggles and restart
 Kandev. If the environment locks the toggle, set `KANDEV_FEATURES_ACP_V2` to
@@ -95,12 +99,12 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or the phone **Panels** menu in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The chip is enabled by default in the shipped profiles; the operator toggle is **Agent background work** in **Settings > System > Feature Toggles**. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or **Views** in the phone task header in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
-- **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
+- **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
 - **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
@@ -128,13 +132,23 @@ Requirements and behavior:
   only after the plugin starts its event subscription and confirms the behavior
   contract. A startup error, a missing behavior, or a version mismatch keeps
   ordinary ACP behavior for that launch.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also reports
+  attributed native scheduled executions in the bound root session over either
+  the negotiated ACP v2 connection or the fresh v1 fallback. The existing
+  conversation shows one active turn with its tool and assistant output, then
+  retains that output after completion, failure, or interruption. If a restart
+  loses scheduled ownership, committed history is retained and uncertainty is
+  disclosed even when no further native event arrives; queued input stays
+  parked until explicit evidence settles the run. Automatic observations never
+  resubmit the automation prompt, answer permission requests, or advance
+  workflow placement. Shell outcomes remain available on 2.2.0 and later;
+  unsupported scheduled observations leave ordinary chat and shell behavior
+  unchanged.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
   and MCP settings keep their meaning. A malformed or conflicting inline
   configuration disables only this integration for that launch.
-- The shared **Agent background work** feature must also be on. Turning it off
-  prevents shell claims and workload observations.
 - A terminal result can arrive after the foreground prompt. Intermediate
   activity can still show unknown. Output streaming, process controls, and
   automatic assistant follow-ups remain unavailable.
@@ -211,19 +225,21 @@ portable credentials. No provider or account fallback is injected on failure.
 
 ### Claude Code and Codex CLI version and model discovery
 
-Agent cards show the **Session runtime** selected for new structured sessions. For a
-runtime managed by Kandev, the card names the npm package and selected version.
-A native CLI or custom command is identified separately; unavailable identity or
-version information is shown as unknown. This label does not confirm authentication
-or a successful launch, and does not describe existing sessions or passthrough commands.
+Select the info icon on an agent card in **Settings > Agents** to open
+**Runtime details**. Under **For new sessions**, you can see which runtime
+Kandev selects. Managed runtimes show the npm package and effective version.
+The Codex ACP entry names the bridge and its package. Unavailable runtime or
+version information appears as unknown.
 
-Expand **Diagnostics** to see the detected local CLI path. For Claude and Codex,
-this also shows the installed vendor CLI version, or an unknown version with the
-reason discovery failed. This local installation may differ from the session runtime.
-The card's install action refreshes discovery without a backend restart.
+In the same view, **Diagnostics** shows the detected local CLI path when
+available. For Claude and Codex, it also shows the local CLI version or the
+reason the version check failed. The local CLI can have a different version
+from the selected session runtime. Installing an agent refreshes discovery
+without a backend restart.
 
-The profile editor's Start model dropdown includes suggestions from the host CLI. The Codex
-CLI publishes a model list (`codex app-server`), so its dropdown shows that
+The profile editor's Start model dropdown includes suggestions from the host CLI.
+Suggestions discovered from the host CLI are labeled **Host CLI** inside the picker.
+The Codex CLI publishes a model list (`codex app-server`), so its dropdown shows that
 list merged with the models the running session already advertises, and a
 note under the selector states the source and CLI version. The Claude Code
 CLI does not publish a model list, so the dropdown keeps the session's list
@@ -413,9 +429,10 @@ external guidance, unavailable runtimes, and active maintenance do not increase
 it. On a phone the same button appears below the page heading.
 
 The manager groups available updates first. Each row shows the agent, current and
-available versions, and the supported actions. Up-to-date, unknown, externally
-managed, and unavailable registrations stay available in separate groups. Source
-and ownership information remain inside each runtime's details.
+available versions, and the supported actions. A confirmed managed Codex app-server
+row also names Kandev as its owner. Up-to-date, unknown, externally
+managed, and unavailable registrations stay available in separate groups. For
+every other runtime, its details hold the source and ownership information.
 
 The update icon on a managed agent card, **Manage versions**, and the manager row
 all open that agent's details in the same desktop dialog or phone drawer. Closing
@@ -735,6 +752,11 @@ repair, and unknown checks keep their individual actions. A runtime with unsaved
 automatic-update changes must Save or Reset that policy before it can join bulk
 approval.
 
+When a bulk preview check fails, that row cannot join approval. One failed check
+shows its reason in the row with **Retry check** and, when available, **Manage
+versions**. Multiple failed checks share one summary with a group retry. Both retry
+actions perform only a check; they do not install an update.
+
 Each approved target is attempted once through the normal per-runtime validation
 path. If the runtime identity, family, source, selection, or target changes after
 review, that row fails and requires a new review. One failed admission does not
@@ -1009,6 +1031,17 @@ candidate is eligible, the session waits for a recovery action. After the
 current turn settles, use **Retry current agent** or **Try next agent** in the
 session recovery surface. These actions use the current route generation, so a
 stale browser action does not replace a newer route decision.
+
+Each dynamic profile has a **Try the next candidate after a provider limit**
+toggle in its profile editor, below the candidate list (off by default; shown
+while dynamic routing is enabled). When it is on for the profile that drives a
+task, a rate limit, exhausted quota, overloaded or unavailable provider, or
+model capacity error that stops a turn which already produced output or edited
+files performs **Try next agent** once for
+you after the turn settles. The next candidate continues from the saved task
+context; the failed request is not sent again. If the same candidate fails the
+same way again in that chain, or no candidate is left, the session waits for
+you as before.
 
 #### Release a provider account hold
 

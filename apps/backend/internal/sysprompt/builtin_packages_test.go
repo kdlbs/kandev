@@ -24,6 +24,16 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 		for _, optional := range []string{"call show_rich_output_kandev", "- show_rich_output_kandev:", "- show_walkthrough_kandev", "kandev-configuration", "kandev-diagnostics"} {
 			require.Equal(t, selected, strings.Contains(text, optional), optional)
 		}
+		if selected {
+			require.Contains(t, text, "Screenshots: save the image in the current workspace")
+			require.Contains(t, text, "workspace-relative path to FilePreview")
+			require.Contains(t, text, "Workspace-relative [View image](./preview.png); avoid /mnt/data exports; sandboxUri declares exact alias")
+		} else {
+			require.Contains(t, text, "![Screenshot](previews/view.png)")
+			require.NotContains(t, text, "[View image](./preview.png)")
+			require.NotContains(t, text, "/mnt/data")
+			require.NotContains(t, text, "sandbox URLs")
+		}
 		require.Contains(t, text, "supersedes earlier optional-tool guidance")
 		require.NotContains(t, text, "Selected tools from \"kandev\".")
 		require.NotContains(t, text, "Use callable tools from \"kandev\" with")
@@ -52,6 +62,8 @@ func TestBuiltinOfficeGuidanceKeepsRequiredTools(t *testing.T) {
 	manifest.Origins[p.PackageRichOutput] = "workspace"
 	selected := FormatOfficeContextWithPackages("task", "session", OfficeContextOptions{RequiresCompletionSignal: true, BuiltinPackages: manifest})
 	require.Contains(t, selected, "show_rich_output_kandev")
+	require.Contains(t, selected, "Save screenshots in the workspace")
+	require.Contains(t, selected, "workspace-relative path to FilePreview")
 	require.NotContains(t, selected, "from the \"kandev\" server")
 	require.Contains(t, selected, "client-specific callable names")
 	require.Contains(t, FormatOfficeContext("task", "session"), "from the \"kandev\" server")

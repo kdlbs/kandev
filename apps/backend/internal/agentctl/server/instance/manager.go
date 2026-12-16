@@ -448,6 +448,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		DisableAskQuestion:           req.DisableAskQuestion,
 		PromptSuggestions:            req.PromptSuggestions,
 		CopilotNativeSessionEvents:   req.CopilotNativeSessionEvents,
+		SessionNotices:               req.SessionNotices,
 		AssumeMcpSse:                 req.AssumeMcpSse,
 		AssumeMcpHttp:                req.AssumeMcpHttp,
 		McpMode:                      req.McpMode,

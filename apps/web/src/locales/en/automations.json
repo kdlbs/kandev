@@ -14,6 +14,7 @@
   "automationCreated": "Automation created",
   "automations": "Automations",
   "availablePlaceholders": "Available placeholders",
+  "new": "New",
   "showPlaceholders": "Show placeholders",
   "baseBranchesLabel": "Base branches (comma-separated)",
   "boardMoveNoticeBody": "Automations here used to create a card on the kanban when they ran. They still run, but their reports now live with the automation; open one to read what it found. Cards already on the board are unaffected.",

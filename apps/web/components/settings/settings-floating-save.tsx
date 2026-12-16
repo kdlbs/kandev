@@ -22,12 +22,14 @@ import { settingsActionClassName } from "@/components/settings/settings-control"
 
 export type SettingsSaveStatus = "dirty" | "saving" | "saved" | "error";
 export type SettingsSaveErrorKind = "save" | "reset";
-export type SettingsSavePlacement = "content" | "viewport" | "panel";
+export type SettingsSavePlacement = "column" | "content" | "viewport" | "panel";
 
 function standalonePositioningClass(placement: SettingsSavePlacement): string {
   if (placement === "panel") return "shrink-0 px-1 py-3";
-  if (placement === "content") {
+  if (placement === "content")
     return "absolute inset-x-0 bottom-[calc(5rem_+_env(safe-area-inset-bottom))] pl-[calc(1rem_+_env(safe-area-inset-left))] pr-[calc(1rem_+_env(safe-area-inset-right))] md:bottom-[calc(1.6875rem_+_env(safe-area-inset-bottom))]";
+  if (placement === "column") {
+    return "shrink-0 pb-[calc(0.5rem_+_env(safe-area-inset-bottom))] md:pb-0 md:absolute md:inset-x-0 pl-[calc(1rem_+_env(safe-area-inset-left))] pr-[calc(1rem_+_env(safe-area-inset-right))] md:bottom-[calc(1.6875rem_+_env(safe-area-inset-bottom))]";
   }
   return "fixed inset-x-0 bottom-[calc(5.25rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] pl-[calc(1rem_+_env(safe-area-inset-left))] pr-[calc(1rem_+_env(safe-area-inset-right))]";
 }
@@ -73,11 +75,13 @@ function SaveActionButtons({
 }: SaveActionButtonsProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex shrink-0 gap-2">
+    <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1 md:shrink-0 md:gap-2">
       <Button
         type="button"
         variant="outline"
-        className={settingsActionClassName("shrink-0 cursor-pointer px-3 text-sm")}
+        className={settingsActionClassName(
+          "phone-action max-md:border-transparent max-md:shadow-none! shrink-0 cursor-pointer px-3 text-sm max-sm:px-2",
+        )}
         disabled={isBusy || isSaved}
         onClick={() => void onReset()}
       >
@@ -87,14 +91,23 @@ function SaveActionButtons({
         type="button"
         data-testid={saveTestId}
         className={settingsActionClassName(
-          "shrink-0 cursor-pointer bg-success px-3 text-sm text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
+          "phone-action shrink-0 cursor-pointer bg-success px-3 text-sm max-sm:px-2 text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
         )}
         disabled={isBusy || isSaved || isInvalid}
         aria-label={accessibleLabel}
         onClick={() => void primaryAction()}
       >
-        <SaveButtonIcon status={status} />
-        {t(labelKey)}
+        <span className="hidden md:contents">
+          <SaveButtonIcon status={status} />
+        </span>
+        {status === "dirty" ? (
+          <>
+            <span className="md:hidden">{t("common:save")}</span>
+            <span className="hidden md:inline">{t(labelKey)}</span>
+          </>
+        ) : (
+          t(labelKey)
+        )}
       </Button>
     </div>
   );
@@ -121,7 +134,7 @@ export function SettingsFloatingSave({
   const isInvalid = !canSave || Boolean(invalidReason);
   const isBusy = isSaving || isDiscarding;
   const { label: labelKey, accessible: accessibleKey } = saveButtonKeys(status, errorKind);
-  const errorMessage = errorMessageKeys(errorKind);
+
   const accessibleLabel = t(accessibleKey);
   const configChatFloatingActionsHost = useConfigChatFloatingActionsHost();
   const isHostedByConfigChat = placement !== "panel" && configChatFloatingActionsHost !== null;
@@ -138,28 +151,10 @@ export function SettingsFloatingSave({
       data-status={status}
     >
       <div
-        className="pointer-events-auto flex w-fit max-w-full items-center gap-1 rounded-lg border border-border/80 bg-card/95 px-1 shadow-md backdrop-blur-sm md:py-1"
+        className="pointer-events-auto flex w-full flex-wrap md:w-fit md:flex-nowrap max-w-full items-center gap-x-1 rounded-lg border border-border/80 bg-card/95 px-1 shadow-md backdrop-blur-sm md:py-1"
         data-testid="settings-floating-save-surface"
       >
-        <div className="min-w-0 max-w-52 flex-1 space-y-0.5 px-1">
-          {status === "error" ? (
-            <span className="flex items-center gap-1 text-xs text-destructive" role="status">
-              <Trans i18nKey={errorMessage.labelKey}>
-                <IconAlertCircle className="size-4" />
-                {t(errorMessage.fallbackKey)}
-              </Trans>
-            </span>
-          ) : (
-            <span className="text-sm font-medium text-foreground">
-              {isSaved ? t("settings:saved") : t("common:unsavedChanges")}
-            </span>
-          )}
-          {invalidReason && (
-            <span className="block max-w-64 text-xs text-destructive" role="status">
-              {invalidReason}
-            </span>
-          )}
-        </div>
+        <SaveMessage status={status} errorKind={errorKind} invalidReason={invalidReason} />
         <SaveActionButtons
           saveTestId={saveTestId}
           isBusy={isBusy}
@@ -295,4 +290,45 @@ function errorMessageKeys(errorKind: SettingsSaveErrorKind | null | undefined): 
     return { labelKey: "settings:couldnTReset", fallbackKey: "settings:couldnTReset2" };
   }
   return { labelKey: "settings:couldnTSave", fallbackKey: "settings:couldnTSave2" };
+}
+
+function SaveMessage({
+  status,
+  errorKind,
+  invalidReason,
+}: Pick<SettingsFloatingSaveProps, "status" | "errorKind" | "invalidReason">) {
+  const { t } = useTranslation();
+  const errorMessage = errorMessageKeys(errorKind);
+  const isSaved = status === "saved";
+  return (
+    <div
+      className={cn(
+        "min-w-0 space-y-0.5 px-1 md:max-w-52 md:flex-1",
+        invalidReason || status === "error" ? "max-md:w-full max-md:pt-2" : "flex-auto",
+      )}
+    >
+      {status === "error" ? (
+        <span className="flex items-center gap-1 text-xs text-destructive" role="status">
+          <Trans i18nKey={errorMessage.labelKey}>
+            <IconAlertCircle className="size-4" />
+            {t(errorMessage.fallbackKey)}
+          </Trans>
+        </span>
+      ) : (
+        <span
+          className={cn(
+            "text-sm font-medium text-foreground max-sm:text-xs",
+            invalidReason && "max-md:hidden",
+          )}
+        >
+          {isSaved ? t("settings:saved") : t("common:unsavedChanges")}
+        </span>
+      )}
+      {invalidReason && (
+        <span className="block md:max-w-64 text-xs text-destructive" role="status">
+          {invalidReason}
+        </span>
+      )}
+    </div>
+  );
 }

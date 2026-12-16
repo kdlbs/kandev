@@ -22,13 +22,15 @@ function TaskBadges({ item }: { item: RecentTaskDisplayItem }) {
   const { t } = useTranslation();
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <Badge
-        variant={item.statusBadge.variant}
-        data-testid="recent-task-switcher-badge-status"
-        className="max-w-full"
-      >
-        {t(item.statusBadge.labelKey)}
-      </Badge>
+      {item.statusBadge && (
+        <Badge
+          variant={item.statusBadge.variant}
+          data-testid="recent-task-switcher-badge-status"
+          className="max-w-full"
+        >
+          {t(item.statusBadge.labelKey)}
+        </Badge>
+      )}
       {item.repositoryPath && (
         <Badge
           variant="outline"

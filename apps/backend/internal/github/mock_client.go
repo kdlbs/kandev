@@ -141,6 +141,7 @@ type MockClient struct {
 	checks               map[checkKey][]CheckRun
 	workflowRuns         map[workflowRunKey][]WorkflowRun
 	workflowJobs         map[workflowJobKey][]WorkflowJob
+	hiddenWorkflowRuns   map[int64]struct{}
 	files                map[prKey][]PRFile
 	commits              map[prKey][]PRCommitInfo
 	prCommitsFailures    map[prKey]int
@@ -204,6 +205,7 @@ func NewMockClient() *MockClient {
 		checks:               make(map[checkKey][]CheckRun),
 		workflowRuns:         make(map[workflowRunKey][]WorkflowRun),
 		workflowJobs:         make(map[workflowJobKey][]WorkflowJob),
+		hiddenWorkflowRuns:   make(map[int64]struct{}),
 		files:                make(map[prKey][]PRFile),
 		commits:              make(map[prKey][]PRCommitInfo),
 		prCommitsFailures:    make(map[prKey]int),
@@ -632,7 +634,58 @@ func (m *MockClient) ListWorkflowRuns(_ context.Context, owner, repo, headSHA st
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	runs := m.workflowRuns[workflowRunKey{Owner: owner, Repo: repo, HeadSHA: headSHA}]
-	return append([]WorkflowRun(nil), runs...), nil
+	if len(m.hiddenWorkflowRuns) == 0 {
+		return append([]WorkflowRun(nil), runs...), nil
+	}
+	visible := make([]WorkflowRun, 0, len(runs))
+	for _, run := range runs {
+		if _, hidden := m.hiddenWorkflowRuns[run.ID]; hidden {
+			continue
+		}
+		visible = append(visible, run)
+	}
+	return visible, nil
+}
+
+// GetWorkflowRun returns the latest attempt for one run ID across stored
+// heads, including runs hidden from ListWorkflowRuns.
+func (m *MockClient) GetWorkflowRun(_ context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var current *WorkflowRun
+	for key, runs := range m.workflowRuns {
+		if !strings.EqualFold(key.Owner, owner) || !strings.EqualFold(key.Repo, repo) {
+			continue
+		}
+		for index := range runs {
+			run := runs[index]
+			if run.ID != runID {
+				continue
+			}
+			if current == nil || run.RunAttempt > current.RunAttempt ||
+				(run.RunAttempt == current.RunAttempt && run.UpdatedAt.After(current.UpdatedAt)) {
+				candidate := run
+				current = &candidate
+			}
+		}
+	}
+	if current == nil {
+		return nil, &GitHubAPIError{
+			StatusCode: 404,
+			Endpoint:   fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, repo, runID),
+		}
+	}
+	run := *current
+	run.PullRequests = append([]WorkflowRunPullRequest(nil), current.PullRequests...)
+	return &run, nil
+}
+
+// HideWorkflowRunFromListing hides runID from ListWorkflowRuns while keeping
+// it readable by ID. It reproduces GitHub's head_sha listing omission.
+func (m *MockClient) HideWorkflowRunFromListing(runID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.hiddenWorkflowRuns[runID] = struct{}{}
 }
 
 func (m *MockClient) ListWorkflowRunJobs(_ context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
@@ -1364,6 +1417,7 @@ func (m *MockClient) Reset() {
 	m.checks = make(map[checkKey][]CheckRun)
 	m.workflowRuns = make(map[workflowRunKey][]WorkflowRun)
 	m.workflowJobs = make(map[workflowJobKey][]WorkflowJob)
+	m.hiddenWorkflowRuns = make(map[int64]struct{})
 	m.files = make(map[prKey][]PRFile)
 	m.commits = make(map[prKey][]PRCommitInfo)
 	m.prCommitsFailures = make(map[prKey]int)

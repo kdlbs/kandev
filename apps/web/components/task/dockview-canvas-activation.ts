@@ -320,6 +320,7 @@ type CanvasLifecycleActivationProps = {
   workspaceId: string | null;
   sessionId?: string | null;
   isMobile: boolean;
+  skipAutomaticPresentation?: boolean;
   userId?: string | null;
   taskCanvases?: readonly Canvas[];
   taskCanvasesStatus?: TaskCanvasesLoadStatus;
@@ -463,6 +464,7 @@ export function useTaskCanvasLifecycleActivation({
   workspaceId,
   sessionId,
   isMobile,
+  skipAutomaticPresentation = false,
   userId,
   taskCanvases,
   taskCanvasesStatus,
@@ -500,7 +502,7 @@ export function useTaskCanvasLifecycleActivation({
   const reconcileRef = useRef<ReconcileRef["current"]>(null);
 
   useCanvasActivationEffect({
-    enabled,
+    enabled: enabled && !skipAutomaticPresentation,
     taskId,
     workspaceId,
     sessionId,

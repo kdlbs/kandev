@@ -156,3 +156,63 @@ it("only pauses following for input that moves toward earlier transcript content
   expect(isNearBottomRef.current).toBe(false);
   unmount();
 });
+
+function createResizeFixture(initial: { blocked?: boolean; nearBottom?: boolean } = {}) {
+  const el = document.createElement("div");
+  const content = document.createElement("div");
+  content.dataset.chatContent = "";
+  el.append(content);
+  Object.defineProperties(el, {
+    scrollHeight: { configurable: true, value: 1000 },
+    clientHeight: { configurable: true, value: 200 },
+  });
+  const isNearBottomRef = { current: initial.nearBottom ?? true };
+  let blocked = initial.blocked ?? false;
+  const instant = vi.fn((element: HTMLElement) => {
+    element.scrollTop = 800;
+  });
+  const scrollRef = { current: el };
+  const options = {
+    scrollRef,
+    motionEnabled: false,
+    enabled: true,
+    isVisible: true,
+    sessionId: "s",
+    isNearBottomRef,
+    isBlocked: () => blocked,
+    instant,
+  };
+  return {
+    el,
+    isNearBottomRef,
+    instant,
+    options,
+    setBlocked: (next: boolean) => {
+      blocked = next;
+    },
+  };
+}
+
+it("drops a queued resize follow when the reader pauses before returning to the bottom", () => {
+  const fixture = createResizeFixture({ nearBottom: false });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  fixture.isNearBottomRef.current = true;
+  hook.rerender(fixture.options);
+  expect(fixture.instant).not.toHaveBeenCalled();
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).toHaveBeenCalledTimes(1);
+  hook.unmount();
+});
+
+it("retains a resize follow while loading blocks following and applies it on release", () => {
+  const fixture = createResizeFixture({ blocked: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  fixture.setBlocked(false);
+  hook.rerender(fixture.options);
+  expect(fixture.instant).toHaveBeenCalledTimes(1);
+  hook.unmount();
+});

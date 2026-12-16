@@ -8,7 +8,12 @@ test.describe("Antigravity runtime setup on desktop", () => {
     await testPage.goto("/settings/agents");
 
     const card = testPage.getByTestId("agent-group-antigravity-acp");
-    await expect(card).toContainText("Antigravity CLI");
+    const info = card.getByRole("button", { name: "Antigravity runtime details" });
+    const details = testPage.getByRole("dialog", { name: "Antigravity runtime details" });
+    await info.click();
+    await expect(details.getByTestId("antigravity-runtime-label")).toContainText("Antigravity CLI");
+    await testPage.keyboard.press("Escape");
+    await expect(details).toBeHidden();
     const authAction = card.getByTestId("auth-icon-antigravity-acp");
     const loginStarted = waitForHttp(
       testPage,
@@ -31,7 +36,8 @@ test.describe("Antigravity runtime setup on desktop", () => {
     expect(new URL(modelRefreshResponse.url()).searchParams.get("refresh")).toBe("true");
 
     await expect(card.getByTestId("auth-icon-antigravity-acp")).toHaveCount(0);
-    await expect(card).toContainText("Antigravity CLI");
+    await info.click();
+    await expect(details.getByTestId("antigravity-runtime-label")).toContainText("Antigravity CLI");
     expect(fixture.modelRefreshes()).toBe(1);
   });
 

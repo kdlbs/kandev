@@ -58,7 +58,8 @@
 #       trusted_default_producer_exact_current_head_reviews,
 #       blocked_exact_current_head_reviews, blocked_exact_current_head_review_count,
 #       active_changes_requested, active_changes_requested_count, trusted_producer }
-#   - actionable_issue_comment_count: <N>
+#   - issue_comments: full bodies in the selected time window for manual triage, regardless of author
+#   - actionable_issue_comment_count: <N> (automated signals only)
 #   - summary_notes: [<short human-readable notes>]
 #   - errors: [{ source, message }]
 #
@@ -393,7 +394,9 @@ extract_issue_comments_json() {
       created_at: (.createdAt // .created_at // null),
       url: (.url // null),
       actionable: (
-        (((.author.login // "unknown") == "github-actions") or ((.author.login // "unknown") == "github-actions[bot]"))
+        # Reviewers also publish verdicts as ordinary conversation comments.
+        ((.body // "") | test("(?im)^\\s*(?:\\|\\s*blockers?\\s*\\|\\s*[1-9][0-9]*\\s*\\||[*_]*verdict[*_: ]+\\s*(?:blocked|changes requested|must fix)\\b)"))
+        or (((.author.login // "unknown") == "github-actions") or ((.author.login // "unknown") == "github-actions[bot]"))
         and (
           (((.body // "") | contains("<!-- kandev-docs-cloudflare-preview -->")) | not)
           and
@@ -674,6 +677,7 @@ summarize_state_json() {
       unresolved_review_thread_count,
       filtered_review_thread_count,
       review_evidence,
+      issue_comments,
       actionable_issue_comment_count: ([.issue_comments[] | select(.actionable)] | length),
       unresolved_threads: [
         .review_threads[]

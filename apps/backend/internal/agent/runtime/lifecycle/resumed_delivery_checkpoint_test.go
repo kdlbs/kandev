@@ -21,7 +21,8 @@ func TestResumedDeliveryCheckpointReceivesAuthenticatedFirstEvent(t *testing.T) 
 			require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: "session", TaskID: "task", QueueIncarnationID: "incarnation"}))
 			require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{ID: "running", TaskID: "task", SessionID: "session", AgentExecutionID: "execution"}))
 			require.NoError(t, repo.CreateHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{SessionID: "session", IncarnationID: "incarnation", Generation: 1, NativeSessionID: "native", CreationReason: "native_started"}))
-			execution := &AgentExecution{ID: "execution", TaskID: "task", SessionID: "session", ACPSessionID: "native", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 1, DeliveryStreamID: "incarnation:g1"}
+			execution := &AgentExecution{ID: "execution", TaskID: "task", SessionID: "session", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 1, DeliveryStreamID: "incarnation:g1"}
+			execution.setACPSessionID("native")
 			execution.deliveryBootstrap.Store(true)
 			descriptor := agentctl.DeliveryStatus{StorageCapability: journal.StorageCapability{Version: journal.CurrentVersion, Durable: true}, SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 1, StreamID: "incarnation:g1",
 				Stream: &journal.Stream{SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 1, StreamID: "incarnation:g1", HighWater: 2, FirstRetained: 1}, SubmissionCount: 1}
@@ -33,7 +34,7 @@ func TestResumedDeliveryCheckpointReceivesAuthenticatedFirstEvent(t *testing.T) 
 			case "pruned":
 				descriptor.Stream.FirstRetained = 2
 			case "foreign_native":
-				execution.ACPSessionID = "other-native"
+				execution.setACPSessionID("other-native")
 			case "foreign_execution":
 				execution.ID = "other-execution"
 			case "foreign_event":

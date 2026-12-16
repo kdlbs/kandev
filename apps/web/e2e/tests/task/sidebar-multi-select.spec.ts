@@ -4,6 +4,7 @@
  */
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import { observeToasts } from "../../helpers/toast-observation";
 import { SessionPage } from "../../pages/session-page";
 import { SidebarTasksPage } from "../../pages/sidebar-tasks-page";
 
@@ -158,10 +159,16 @@ test.describe("Sidebar selection-aware context menu", () => {
 
     const confirm = sidebar.bulkArchiveConfirm();
     await expect(confirm).toBeVisible({ timeout: 5_000 });
-    await confirm.click();
+    const observation = await observeToasts(testPage);
+    try {
+      await confirm.click();
 
-    await expect(sidebar.row(a.id)).not.toBeVisible({ timeout: 10_000 });
-    await expect(sidebar.row(b.id)).not.toBeVisible({ timeout: 5_000 });
+      await expect(sidebar.row(a.id)).not.toBeVisible({ timeout: 10_000 });
+      await expect(sidebar.row(b.id)).not.toBeVisible({ timeout: 5_000 });
+      expect(await observation.read()).toEqual({ messages: [], announcements: [] });
+    } finally {
+      await observation.dispose();
+    }
   });
 
   test("multi-selection menu offers only bulk-valid actions", async ({
@@ -214,10 +221,16 @@ test.describe("Sidebar selection-aware context menu", () => {
     await expect(confirm).toBeVisible({ timeout: 5_000 });
     await expect(confirm).toBeEnabled();
     await expect(testPage.getByTestId("delete-discard-worktree-checkbox")).toHaveCount(0);
-    await confirm.click();
+    const observation = await observeToasts(testPage);
+    try {
+      await confirm.click();
 
-    await expect(sidebar.row(a.id)).not.toBeVisible({ timeout: 10_000 });
-    await expect(sidebar.row(b.id)).not.toBeVisible({ timeout: 5_000 });
+      await expect(sidebar.row(a.id)).not.toBeVisible({ timeout: 10_000 });
+      await expect(sidebar.row(b.id)).not.toBeVisible({ timeout: 5_000 });
+      expect(await observation.read()).toEqual({ messages: [], announcements: [] });
+    } finally {
+      await observation.dispose();
+    }
   });
 
   test("bulk Pin pins all selected rows", async ({ testPage, apiClient, seedData }) => {

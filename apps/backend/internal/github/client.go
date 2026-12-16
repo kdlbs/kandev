@@ -40,6 +40,13 @@ type ForkPRHeadLister interface {
 	ListPRsByHeadAllStates(ctx context.Context, owner, repo, headOwner, headRepo, branch string) ([]*PR, bool, error)
 }
 
+// WorkflowRunReader reads one Actions run by ID. GitHub's head_sha listing can
+// omit a run that check-suite evidence reports, so approval candidates are
+// re-read by ID before any provider write.
+type WorkflowRunReader interface {
+	GetWorkflowRun(ctx context.Context, owner, repo string, runID int64) (*WorkflowRun, error)
+}
+
 type MergeOutcome string
 
 const (

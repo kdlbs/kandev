@@ -444,7 +444,7 @@ describe("SessionConfigRuleCard save coordination", () => {
 });
 
 describe("SessionConfigRuleCard resolution status", () => {
-  it("shows loading status when a dynamic-only agent has no baseline options", async () => {
+  it("shows inline loading feedback before the unavailable note for a dynamic-only agent", async () => {
     let resolveResponse: ((value: unknown) => void) | undefined;
     const response = new Promise((resolve) => {
       resolveResponse = resolve;
@@ -459,12 +459,15 @@ describe("SessionConfigRuleCard resolution status", () => {
       />,
     );
 
-    expect(await screen.findByTestId("model-config-resolution-loading")).toBeTruthy();
+    const loading = await screen.findByTestId("model-config-resolution-loading");
+    expect(loading.getAttribute("role")).toBe("status");
+    expect(loading.textContent).toContain("Loading model options…");
+    expect(loading.querySelector("svg.tabler-icon-loader")).toBeTruthy();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Model options are unavailable for this agent. Refresh agent capabilities before saving this condition.",
       ),
-    ).toBeTruthy();
+    ).toBeNull();
 
     await act(async () => {
       resolveResponse?.({
@@ -475,6 +478,13 @@ describe("SessionConfigRuleCard resolution status", () => {
         error: "provider unavailable",
       });
     });
+
+    await waitFor(() => expect(screen.queryByTestId("model-config-resolution-loading")).toBeNull());
+    expect(
+      screen.getByText(
+        "Model options are unavailable for this agent. Refresh agent capabilities before saving this condition.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows a retryable failure and loads options after retry for a dynamic-only agent", async () => {

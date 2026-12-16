@@ -10,12 +10,15 @@ import type { RuntimeUpdateBulkProps } from "./agent-runtime-update-rows";
 export function RuntimeReviewHeader({
   bulk,
   loading,
+  previewFailureCount,
+  showPreviewWarning,
 }: {
   bulk: RuntimeUpdateBulkProps;
   loading: boolean;
+  previewFailureCount: number;
+  showPreviewWarning: boolean;
 }) {
   const { t } = useTranslation();
-  const failures = Object.keys(bulk.previewFailures).length;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -35,13 +38,14 @@ export function RuntimeReviewHeader({
           </span>
         )}
       </div>
-      {failures > 0 && (
+      {showPreviewWarning && (
         <div
           className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2"
           role="alert"
+          data-testid="runtime-bulk-preview-warning"
         >
           <p className="text-xs text-amber-700 dark:text-amber-400">
-            {t("agents:runtimeUpdatePreviewFailed", { count: failures })}
+            {t("agents:runtimeUpdatePreviewFailed", { count: previewFailureCount })}
           </p>
           <p className="text-xs text-muted-foreground">{t("agents:runtimeUpdatePreviewHelp")}</p>
           <Button

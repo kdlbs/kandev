@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import {
   GitHelper,
@@ -9,7 +10,7 @@ import { expectTouchControl } from "../../helpers/control-sizing";
 import path from "node:path";
 
 async function openMobileChangesPanel(page: Parameters<typeof openTaskSession>[0]) {
-  await page.getByRole("button", { name: "Changes" }).tap();
+  await switchMobileTaskView(page, "Changes");
   await expect(page.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
 }
 

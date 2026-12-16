@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconUpload } from "@tabler/icons-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@kandev/ui/dropdown-menu";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useAutomationExport } from "./automations-export-button";
+import { IconDots, IconDownload, IconUpload } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import {
@@ -152,6 +160,9 @@ export function ManagedAutomationImportDialog({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const { isMobile } = useResponsiveBreakpoint();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { downloading, handleExport } = useAutomationExport(workspaceId);
   const state = useManagedAutomationImport(workspaceId, create);
   return (
     <Dialog
@@ -161,18 +172,59 @@ export function ManagedAutomationImportDialog({
         if (!nextOpen) state.reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          data-testid="import-managed-automation-button"
-          className="min-h-11"
-        >
-          <IconUpload className="mr-2 size-4" aria-hidden />
-          {t("automations:importAutomations")}
-        </Button>
-      </DialogTrigger>
+      {isMobile ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={trigger}
+              type="button"
+              className="phone-action"
+              variant="outline"
+              size="icon"
+              aria-label={t("task:moreActions")}
+              data-testid="automation-transfer-menu"
+            >
+              <IconDots />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (open) event.preventDefault();
+            }}
+          >
+            <DropdownMenuItem
+              disabled={downloading}
+              onSelect={() => void handleExport()}
+              data-testid="export-automations-button"
+            >
+              <IconDownload />
+              {t("automations:exportZip")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => setOpen(true)}
+              data-testid="import-managed-automation-button"
+            >
+              <IconUpload />
+              {t("automations:importAutomations")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <DialogTrigger asChild>
+          <Button type="button" variant="outline" data-testid="import-managed-automation-button">
+            <IconUpload className="mr-2 size-4" aria-hidden />
+            {t("automations:importAutomations")}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (trigger.current) {
+            event.preventDefault();
+            trigger.current.focus();
+          }
+        }}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
         data-testid="managed-automation-import-dialog"
       >

@@ -1593,5 +1593,7 @@
   "orgSecretReadOnly": "읽기 전용",
   "orgSecretLoadFailed": "시크릿 옵션을 불러올 수 없습니다. 기존 참조는 유지됩니다.",
   "orgSecretConfirmationTitle": "자격 증명 접근 권한을 확대할까요?",
-  "orgSecretConfirmationConfirm": "접근 권한 확인"
+  "orgSecretConfirmationConfirm": "접근 권한 확인",
+  "protectedConfiguration": "워크스페이스 소유자가 관리합니다.",
+  "teamManagedConfiguration": "워크스페이스 유지 관리자가 관리합니다."
 }

@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -32,11 +33,127 @@ func (r *Repository) insertTaskComment(ctx context.Context, db sqlx.ExecerContex
 	_, err := db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_comments (
 			id, task_id, author_type, author_id, body,
-			source, reply_channel_id, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			source, reply_channel_id, target_agent_profile_id, target_session_id, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), comment.ID, comment.TaskID, comment.AuthorType, comment.AuthorID,
-		comment.Body, comment.Source, comment.ReplyChannelID, comment.CreatedAt)
+		comment.Body, comment.Source, comment.ReplyChannelID,
+		comment.TargetAgentProfileID, comment.TargetSessionID, comment.CreatedAt)
 	return err
+}
+
+// ErrCommentAdmissionConflict means the task assignee or selected session no
+// longer matches the comment's admitted binding.
+var ErrCommentAdmissionConflict = errors.New("comment recipient binding is stale")
+
+// SetTaskCommentDispatchState records whether wake dispatch for a submitted
+// comment has completed. A replay of a pending row resumes dispatch instead of
+// leaving an accepted comment without a wake.
+func (r *Repository) SetTaskCommentDispatchState(ctx context.Context, commentID, state string) error {
+	_, err := r.db.ExecContext(ctx, r.db.Rebind(
+		`UPDATE task_comments SET dispatch_state = ? WHERE id = ?`), state, commentID)
+	return err
+}
+
+// CreateTaskCommentIfAdmitted inserts a comment only when the task's current
+// runner and the selected session still match the admitted binding. Admission
+// and insertion therefore share one statement, so a concurrent reassignment
+// cannot redirect the message.
+func (r *Repository) CreateTaskCommentIfAdmitted(
+	ctx context.Context, comment *models.TaskComment,
+) (bool, *models.TaskComment, error) {
+	if comment.ID == "" {
+		comment.ID = uuid.New().String()
+	}
+	if comment.CreatedAt.IsZero() {
+		comment.CreatedAt = time.Now().UTC()
+	} else {
+		comment.CreatedAt = comment.CreatedAt.UTC()
+	}
+	assigneeExpr := RunnerProjection("t")
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		INSERT INTO task_comments (
+			id, task_id, author_type, author_id, body,
+			source, reply_channel_id, target_agent_profile_id, target_session_id,
+			dispatch_state, created_at
+		)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?
+		WHERE (? = '' OR EXISTS (
+			SELECT 1 FROM tasks t WHERE t.id = ? AND COALESCE(`+assigneeExpr+`, '') = ?
+		))
+		AND (? = '' OR EXISTS (
+			SELECT 1 FROM task_sessions s
+			WHERE s.id = ? AND s.task_id = ?
+			  AND (? = '' OR s.agent_profile_id = ?)
+		))
+		ON CONFLICT (id) DO NOTHING
+	`), comment.ID, comment.TaskID, comment.AuthorType, comment.AuthorID,
+		comment.Body, comment.Source, comment.ReplyChannelID,
+		comment.TargetAgentProfileID, comment.TargetSessionID, comment.CreatedAt,
+		comment.TargetAgentProfileID, comment.TaskID, comment.TargetAgentProfileID,
+		comment.TargetSessionID, comment.TargetSessionID, comment.TaskID,
+		comment.TargetAgentProfileID, comment.TargetAgentProfileID,
+	)
+	if err != nil {
+		return false, nil, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, nil, err
+	}
+	if rows > 0 {
+		return true, nil, nil
+	}
+	existing, getErr := r.GetTaskComment(ctx, comment.ID)
+	if getErr == nil && existing != nil {
+		return false, existing, nil
+	}
+	return false, nil, ErrCommentAdmissionConflict
+}
+
+// CreateTaskCommentIfAbsent atomically inserts a comment unless its ID already
+// exists, returning the committed row on replay. Concurrent retries therefore
+// observe exactly one inserted comment.
+func (r *Repository) CreateTaskCommentIfAbsent(
+	ctx context.Context, comment *models.TaskComment,
+) (created bool, existing *models.TaskComment, err error) {
+	if comment.ID == "" {
+		comment.ID = uuid.New().String()
+	}
+	if comment.CreatedAt.IsZero() {
+		comment.CreatedAt = time.Now().UTC()
+	} else {
+		comment.CreatedAt = comment.CreatedAt.UTC()
+	}
+	if comment.ChatSourceRunID != "" {
+		if err := r.createChatHandoff(ctx, comment); err != nil {
+			return false, nil, err
+		}
+		return true, nil, nil
+	}
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		INSERT INTO task_comments (
+			id, task_id, author_type, author_id, body,
+			source, reply_channel_id, target_agent_profile_id, target_session_id, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO NOTHING
+	`), comment.ID, comment.TaskID, comment.AuthorType, comment.AuthorID,
+		comment.Body, comment.Source, comment.ReplyChannelID,
+		comment.TargetAgentProfileID, comment.TargetSessionID, comment.CreatedAt)
+	if err != nil {
+		return false, nil, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, nil, err
+	}
+	if rows > 0 {
+		return true, nil, nil
+	}
+	existing, err = r.GetTaskComment(ctx, comment.ID)
+	if err != nil {
+		return false, nil, err
+	}
+	return false, existing, nil
 }
 
 // GetTaskComment returns a single comment by ID.

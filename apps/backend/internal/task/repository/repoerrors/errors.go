@@ -227,3 +227,6 @@ var ErrTaskHierarchyConflict = errors.New("task has children at final deletion; 
 
 // ErrChatTaskWriteScope reports that an Office chat no longer has write scope for a task.
 var ErrChatTaskWriteScope = errors.New("task out of scope")
+
+// ErrRepositoryActiveTaskSessions reports a conditional delete blocked by active sessions.
+var ErrRepositoryActiveTaskSessions = errors.New("repository has active task sessions")

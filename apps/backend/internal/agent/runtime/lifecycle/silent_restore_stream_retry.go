@@ -11,7 +11,7 @@ import (
 func (m *Manager) RecoverSilentRestoreCandidateStream(ctx context.Context, sessionID, executionID, nativeID string) error {
 	execution, exists := m.GetExecutionBySessionID(sessionID)
 	if !exists || execution.ID != executionID || nativeID == "" ||
-		execution.RequiredNativeConversationID != nativeID || execution.ACPSessionID != nativeID ||
+		execution.RequiredNativeConversationID != nativeID || execution.ACPSessionID() != nativeID ||
 		!execution.isSessionInitialized() {
 		return ErrDeliveryOwnerMismatch
 	}
@@ -27,7 +27,7 @@ func canReplaySilentRestoreSetup(
 	ctx context.Context, execution *AgentExecution, delivery AgentDeliveryRepository, status *agentctl.DeliveryStatus,
 ) bool {
 	if !execution.isSessionInitialized() || execution.RequiredNativeConversationID == "" ||
-		execution.ACPSessionID != execution.RequiredNativeConversationID ||
+		execution.ACPSessionID() != execution.RequiredNativeConversationID ||
 		status.Stream == nil || status.Stream.FirstRetained != 1 || status.Stream.Acknowledged != 0 ||
 		status.SubmissionCount != 0 || len(status.Submissions) != 0 || status.SubmissionsTruncated {
 		return false

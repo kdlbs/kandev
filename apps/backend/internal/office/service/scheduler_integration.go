@@ -539,12 +539,75 @@ func (si *SchedulerIntegration) admitRunAgent(ctx context.Context, run *runsmode
 	return agent
 }
 
+// admitTargetSession resolves the exact session a comment selected. A run
+// without target_session_id keeps the normal task/agent selection. A run with a
+// target must still point at the same task and recipient; otherwise the wake is
+// cancelled instead of being redirected to another conversation.
+func (si *SchedulerIntegration) admitTargetSession(
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance, taskID string,
+) (string, error) {
+	sessionID := strings.TrimSpace(ParseRunPayload(run.Payload)["target_session_id"])
+	if sessionID == "" {
+		return "", nil
+	}
+	if taskID == "" {
+		return "", fmt.Errorf("target session %s requires a task", sessionID)
+	}
+	sessionTaskID, sessionAgentID, err := si.svc.repo.GetTaskSessionBinding(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("target session %s is unavailable: %w", sessionID, err)
+	}
+	if sessionTaskID != taskID || sessionAgentID != agent.ID {
+		return "", fmt.Errorf("target session %s no longer belongs to task %s and agent %s",
+			sessionID, taskID, agent.ID)
+	}
+	return sessionID, nil
+}
+
+// cancelTargetSessionRun terminally cancels a run whose admitted session target
+// no longer matches. Falling back to the current primary session would deliver
+// the message to the wrong conversation.
+func (si *SchedulerIntegration) cancelTargetSessionRun(
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance, reason string,
+) {
+	si.logger.Warn("cancelling run with stale target session",
+		zap.String("run_id", run.ID),
+		zap.String("agent", agent.Name),
+		zap.String("reason", reason))
+	si.releaseCheckoutIfNeeded(ctx, run)
+	si.svc.clearAgentWorking(ctx, agent.ID, run.ID)
+	cancelled, err := si.svc.repo.CancelRun(ctx, run.ID, reason)
+	if err != nil {
+		si.logger.Error("failed to cancel stale target-session run",
+			zap.String("run_id", run.ID), zap.Error(err))
+		return
+	}
+	if !cancelled {
+		return
+	}
+	si.svc.recordTerminalShape(ctx, run, RunStatusCancelled, nil)
+	si.svc.publishRunProcessed(ctx, run.ID, RunStatusCancelled, run)
+	si.svc.LogActivityWithRun(ctx, agent.WorkspaceID,
+		"scheduler", "office-scheduler",
+		"run_cancelled_target_session", "run", run.ID,
+		mustJSON(map[string]string{
+			"agent":    agent.Name,
+			"agent_id": agent.ID,
+			"reason":   reason,
+		}), run.ID, "")
+}
+
 // prepareAndLaunch builds the skill manifest, env vars, prompt, and launches the
 // agent. Extracted from processRun to keep it within funlen limits.
 func (si *SchedulerIntegration) prepareAndLaunch(
 	ctx context.Context, run *runsmodels.Run,
 	agent *models.AgentInstance, taskID string,
 ) {
+	targetSessionID, targetErr := si.admitTargetSession(ctx, run, agent, taskID)
+	if targetErr != nil {
+		si.cancelTargetSessionRun(ctx, run, agent, targetErr.Error())
+		return
+	}
 	runCtx, err := (&officeruntime.ContextBuilder{
 		Agents:       si.svc,
 		Runs:         si.svc.repo,
@@ -627,6 +690,7 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		Env:                  env,
 		ProfileID:            profileID,
 		AdditionalSkillSlugs: decisionSkillSlugs(runCtx.AvailableActions),
+		TargetSessionID:      targetSessionID,
 	}
 
 	// Final pause gate, immediately before the launch that actually

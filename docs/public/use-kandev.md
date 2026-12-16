@@ -279,7 +279,7 @@ Scripts execute in agent workspaces and therefore belong to the trust boundary. 
 
 Repositories saved by an older Kandev version may still contain a path spelling with symbolic-link components. If branch operations report that such a saved path resolves to a different location after upgrading, edit and save the repository path again to record its current canonical location. Kandev does not silently accept the new resolution because that would also accept a saved path whose symbolic-link target was changed after registration.
 
-**Add repository > Remote repository** registers a provider-hosted repository without creating a task. The picker is the same one the **Remote** tab in **New Task** uses: search configured GitHub and GitLab repositories, repositories from a connected plugin provider, or paste a supported provider URL, then choose the default base branch. Kandev validates built-in provider URLs and resolves plugin repositories through the connected provider before saving. A self-managed GitLab picker selection or pasted project URL must match the scheme, host, and port configured for that workspace's GitLab connection; a URL without a scheme is treated as HTTPS. Optional branch-list lookups do not block a picked repository; pasted plugin URLs must finish provider inspection before registration. A repository the workspace already has is reused rather than duplicated. Issue and PR URLs are still added from **New Task**. See [Integrations](integrations.md) and [Tasks and workflows](tasks-and-workflows.md).
+**Add repository > Remote repository** registers a provider-hosted repository without creating a task. Search configured GitHub and GitLab repositories or a connected plugin provider. You can also paste a supported provider URL. Choose a default base branch before saving. Kandev validates built-in provider URLs and resolves plugin repositories through the connected provider before saving. A self-managed GitLab picker selection or pasted project URL must match the scheme, host, and port configured for that workspace's GitLab connection; a URL without a scheme is treated as HTTPS. Optional branch-list lookups do not block a picked repository; pasted plugin URLs must finish provider inspection before registration. A repository the workspace already has is reused rather than duplicated. Issue and PR URLs are still added from **New Task**. See [Integrations](integrations.md) and [Tasks and workflows](tasks-and-workflows.md).
 
 ## Configure an agent profile
 
@@ -307,7 +307,11 @@ Use the example below with a test repository that has no `kandev-first-task.txt`
    Edit only this file. Leave the change uncommitted.
    ```
 
-3. Under **Repo**, select the workspace repository and base branch. To start a new project, open the repository selector, choose **Create new repository**, enter one folder name, and select its parent folder. Kandev creates an empty `main` repository with one empty initial commit and no project files. Select **None** only for work that genuinely needs a plain workspace directory.
+3. Open **Repositories**, select the test repository, and choose its base branch.
+   The picker also supports multiple local and remote repositories with separate branch settings.
+   To start a new project, choose **Create new repository** in the picker.
+   Enter a folder name and select its parent folder. Kandev initializes `main` with one empty commit.
+   Leave the picker empty for a task that needs only a scratch workspace.
 4. If the workflow picker appears, choose **Development**. When the picker is hidden, Kandev selects the only available workflow automatically. Choose an agent profile. For an existing repository, choose the Worktree executor profile. For a newly initialized repository, keep the Local profile that Kandev selects automatically. Kandev remembers compatible recent choices, so re-check them after changing repository, agent, or trust boundary.
 5. Select **Start task**. Its menu also offers **Start task in plan mode** and **Create without starting agent**. On an empty description, the primary action is **Start Plan Mode**.
 
@@ -354,6 +358,16 @@ for supported files and reload behavior.
 Large user messages keep their complete source for storage, agent input, copying, editing, and delivery. Kandev shortens the rendered transcript, raw text, workflow instructions, pinned prompt, and queued-message previews when they exceed the display limit. Select **Download full text** below a shortened preview to save the complete message.
 
 See [Sessions and review](sessions-and-review.md) for the workbench and [Tasks and workflows](tasks-and-workflows.md) for transitions, plans, workflow automation, and the current document and label limitations.
+
+## Ask a question with repository context
+
+Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent and use **Add repository** to select imported workspace repositories and their branches. Context contains committed branch state; uncommitted local changes are excluded and your source checkout stays unchanged.
+
+When several environments are available, use **Run on** to choose a host worktree or a Kubernetes profile. On a phone, tap the destination to open the list. If adding a repository changes execution from SSH or Sprites to the Kandev host, you will see a warning before you send. Remove the repository to use your usual chat environment.
+
+Kubernetes requires a cloneable remote for each repository. Configure a missing profile in **Settings > Executors**. A Kubernetes repository chat works with host execution disabled. A clone, credential or cluster failure never switches execution to the host. See [Executors](executors.md#quick-chat-executor-selection).
+
+Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Existing Worktree chats remain Worktree chats. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate it.
 
 ## Credentials and security boundaries
 

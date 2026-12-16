@@ -82,6 +82,10 @@ func (c *Controller) action(ctx *gin.Context) {
 
 	invokeCtx, cancel := context.WithTimeout(ctx.Request.Context(), pluginActionTimeout)
 	defer cancel()
+	liveUsage, ok := c.prepareLiveUsageAction(invokeCtx, ctx, record, declared, &verified)
+	if !ok {
+		return
+	}
 	resp, err := c.actionInvoker.InvokeAction(invokeCtx, record.ID, dispatchGeneration(record), &pluginsdk.PluginActionRequest{
 		ActionKey: ctx.Param("key"),
 		Context:   verified,
@@ -112,6 +116,9 @@ func (c *Controller) action(ctx *gin.Context) {
 	}
 	if formatterCurrent != nil && !formatterCurrent() {
 		ctx.JSON(http.StatusConflict, gin.H{actionErrorField: "notification formatter binding changed"})
+		return
+	}
+	if liveUsage != nil && !c.revalidateLiveUsageAction(invokeCtx, ctx, verified, *liveUsage) {
 		return
 	}
 	c.writeActionResponse(ctx, resp)

@@ -60,8 +60,12 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 		return
 	}
 	if event.ProtocolMessageID != "" {
-		m.flushPendingLegacyMessage(execution, execution.promptGenerationSnapshot(), event.AttemptID)
-		m.publishProtocolMessage(execution, event.ProtocolMessageID, event.Text, execution.promptGenerationSnapshot(), event.AttemptID)
+		promptGeneration := execution.promptGenerationSnapshot()
+		if streams.IsOpencodeScheduledTurnData(event.Data) {
+			promptGeneration = 0
+		}
+		m.flushPendingLegacyMessage(execution, promptGeneration, event.AttemptID)
+		m.publishProtocolMessage(execution, event.ProtocolMessageID, event.Text, promptGeneration, event.AttemptID)
 		return
 	}
 
@@ -94,7 +98,7 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 // publishStreamEvidence keeps source diagnostic observations separate from
 // the already-persisted transcript notification.
 func (m *Manager) publishStreamEvidence(execution *AgentExecution, event agentctl.AgentEvent) {
-	if event.PromptGeneration == 0 {
+	if event.PromptGeneration == 0 && !streams.IsOpencodeScheduledTurnData(event.Data) {
 		event.PromptGeneration = execution.promptGenerationSnapshot()
 	}
 	if event.Type == agentEventReasoning {
@@ -163,7 +167,7 @@ func (m *Manager) publishCanonicalMessageSnapshot(execution *AgentExecution, eve
 	}
 	m.flushStreamCoalescer(execution)
 	trackCanonicalResponseAttemptMessage(execution, event.CanonicalMessageID, event.CanonicalMessageAppend)
-	if event.PromptGeneration == 0 {
+	if event.PromptGeneration == 0 && !streams.IsOpencodeScheduledTurnData(event.Data) {
 		event.PromptGeneration = execution.promptGenerationSnapshot()
 	}
 	m.publishStreamingContentNowWithProjection(
@@ -231,7 +235,7 @@ func (m *Manager) handleCompleteEventMarkState(
 			zap.String("event_text", event.Text),
 			zap.Any("event_data", event.Data),
 			zap.String("agent_command", execution.AgentCommand),
-			zap.String("acp_session_id", execution.ACPSessionID))
+			zap.String("acp_session_id", execution.ACPSessionID()))
 		if err := m.markCompletedWithTurnIDAndAttempt(
 			execution.ID, 1, errorMsg, event.TurnID, failureEvidence, event.AttemptID, event,
 		); err != nil {
@@ -304,6 +308,15 @@ type promptCompletionClaim struct {
 	runningPayload AgentEventPayload
 	publishRunning bool
 	locked         bool
+}
+
+// validReplyDisposition keeps only recognized transport evidence; an absent or
+// malformed value cannot establish an outcome for the prompt.
+func validReplyDisposition(disposition streams.ReplyDisposition) streams.ReplyDisposition {
+	if disposition.Valid() {
+		return disposition
+	}
+	return ""
 }
 
 func (m *Manager) claimPromptCompletion(
@@ -407,7 +420,401 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 	claim.readyPayload.PromptGeneration = 0
 	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
 	claim.readyPayload.NativeAsyncCompletion = isNativeAsyncIdleCompletion(event)
+	if streams.IsOpencodeScheduledTurnData(event.Data) {
+		claim.readyPayload.ScheduledTurnCompletion = true
+		claim.readyPayload.ScheduledTurnID = event.OperationID
+		claim.readyPayload.ScheduledTurnError = scheduledTurnErrorMessage(event)
+		claim.readyPayload.ScheduledTurnReason = scheduledTurnReason(event)
+		claim.readyPayload.ScheduledTurnUncertain = scheduledTurnUncertain(event)
+	}
+	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
 	return claim
+}
+
+func scheduledTurnErrorMessage(event *agentctl.AgentEvent) string {
+	if event == nil {
+		return ""
+	}
+	if event.Error != "" {
+		return event.Error
+	}
+	if data, ok := event.Data["error"].(string); ok {
+		return data
+	}
+	return ""
+}
+
+func scheduledTurnReason(event *agentctl.AgentEvent) string {
+	if event == nil {
+		return ""
+	}
+	if data, ok := event.Data["reason"].(string); ok {
+		return data
+	}
+	if data, ok := event.Data[streams.AgentEventDataScheduledTurnReason].(string); ok {
+		return data
+	}
+	return ""
+}
+
+func scheduledTurnUncertain(event *agentctl.AgentEvent) bool {
+	if event == nil {
+		return false
+	}
+	uncertain, _ := event.Data[streams.AgentEventDataScheduledTurnUncertain].(bool)
+	return uncertain
+}
+
+func scheduledTurnEventID(event *agentctl.AgentEvent) string {
+	if event == nil {
+		return ""
+	}
+	if event.OperationID != "" {
+		return event.OperationID
+	}
+	automationID, _ := event.Data["automation_id"].(string)
+	run, _ := event.Data["automation_run"].(int64)
+	if automationID == "" || run <= 0 {
+		if value, ok := event.Data["automation_run"].(int); ok {
+			run = int64(value)
+		} else if value, ok := event.Data["automation_run"].(float64); ok {
+			run = int64(value)
+		}
+	}
+	if automationID == "" || run <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("opencode-scheduled:%s:%d", automationID, run)
+}
+
+func (m *Manager) scheduledForegroundPromptActiveLocked(execution *AgentExecution) bool {
+	if execution == nil || execution.promptGeneration == 0 ||
+		execution.promptCompletionGeneration == execution.promptGeneration {
+		return false
+	}
+	return execution.dispatchedPromptGeneration == execution.promptGeneration ||
+		execution.dispatchedPromptPending.Load()
+}
+
+type scheduledTurnRelease struct {
+	done   chan struct{}
+	err    error
+	closed bool
+}
+
+func newScheduledTurnRelease() *scheduledTurnRelease {
+	return &scheduledTurnRelease{done: make(chan struct{})}
+}
+
+func closeScheduledTurnRelease(release *scheduledTurnRelease, err error) {
+	if release == nil || release.closed {
+		return
+	}
+	release.err = err
+	release.closed = true
+	close(release.done)
+}
+
+func resetScheduledTurnOwnershipLocked(execution *AgentExecution) {
+	execution.scheduledTurnID = ""
+	execution.scheduledTurnUncertain = false
+	execution.scheduledTurnReason = ""
+}
+
+func clearScheduledTurnLocked(execution *AgentExecution) {
+	resetScheduledTurnOwnershipLocked(execution)
+	release := execution.scheduledTurnRelease
+	execution.scheduledTurnRelease = nil
+	execution.scheduledTurnPublishing = false
+	closeScheduledTurnRelease(release, nil)
+}
+
+func beginScheduledTurnLocked(execution *AgentExecution, id string) {
+	clearScheduledTurnLocked(execution)
+	execution.scheduledTurnID = id
+	execution.scheduledTurnRelease = newScheduledTurnRelease()
+}
+
+func (m *Manager) releaseExecutionScheduledTurn(execution *AgentExecution, err error) {
+	if execution == nil {
+		return
+	}
+	if !execution.promptLifecycleMu.TryLock() {
+		// Stop and removal must not wait behind a prompt lifecycle operation.
+		go func() {
+			execution.promptLifecycleMu.Lock()
+			releaseScheduledTurnOwnershipLocked(execution, err)
+			execution.promptLifecycleMu.Unlock()
+		}()
+		return
+	}
+	releaseScheduledTurnOwnershipLocked(execution, err)
+	execution.promptLifecycleMu.Unlock()
+}
+
+func releaseScheduledTurnOwnershipLocked(execution *AgentExecution, err error) {
+	resetScheduledTurnOwnershipLocked(execution)
+	release := execution.scheduledTurnRelease
+	execution.scheduledTurnRelease = nil
+	execution.scheduledTurnPublishing = false
+	closeScheduledTurnRelease(release, err)
+}
+
+func (m *Manager) noteForegroundTurnStarted(execution *AgentExecution) {
+	if execution == nil {
+		return
+	}
+	execution.promptLifecycleMu.Lock()
+	if execution.scheduledTurnID != "" {
+		m.logger.Debug("fencing scheduled turn after foreground prompt started",
+			zap.String("execution_id", execution.ID),
+			zap.String("scheduled_turn_id", execution.scheduledTurnID))
+		clearScheduledTurnLocked(execution)
+	}
+	execution.promptLifecycleMu.Unlock()
+}
+
+func (sm *SessionManager) waitForScheduledTurnRelease(
+	ctx context.Context, execution *AgentExecution, promptGeneration uint64,
+) error {
+	if execution == nil {
+		return nil
+	}
+	execution.promptLifecycleMu.Lock()
+	if execution.scheduledTurnID == "" && !execution.scheduledTurnPublishing {
+		execution.promptLifecycleMu.Unlock()
+		// The adapter can refuse admission before its scheduled start event
+		// reaches lifecycle and creates the release channel. Wait briefly before
+		// retrying so rejection cannot spin ahead of the RUNNING projection.
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+			return nil
+		}
+	}
+	release := execution.scheduledTurnRelease
+	if release == nil {
+		release = newScheduledTurnRelease()
+		execution.scheduledTurnRelease = release
+	}
+	execution.promptLifecycleMu.Unlock()
+	for {
+		select {
+		case <-release.done:
+			return release.err
+		case <-ctx.Done():
+			return ctx.Err()
+		case signal := <-execution.promptDoneCh:
+			if err, handled := scheduledWaitSignalError(signal, promptGeneration); handled {
+				return err
+			}
+		}
+	}
+}
+
+func scheduledWaitSignalError(
+	signal PromptCompletionSignal, promptGeneration uint64,
+) (error, bool) {
+	if signal.PromptGeneration != promptGeneration || (!signal.IsError && signal.Error == "") {
+		return nil, false
+	}
+	if signal.Error == "" {
+		return ErrCancelEscalated, true
+	}
+	if isCancelReleaseError(signal.Error) {
+		return errors.Join(ErrCancelEscalated, errors.New(signal.Error)), true
+	}
+	return errors.New(signal.Error), true
+}
+
+// admitScheduledTurnEvent claims or validates ownership for one scheduled
+// stream event. It never claims a prompt generation: a pending foreground
+// prompt waits on agentctl admission while the automatic run owns the turn.
+func (m *Manager) admitScheduledTurnEvent(execution *AgentExecution, event *agentctl.AgentEvent) bool {
+	if execution == nil || event == nil {
+		return false
+	}
+	id := scheduledTurnEventID(event)
+	if id == "" {
+		return false
+	}
+	execution.promptLifecycleMu.Lock()
+	defer execution.promptLifecycleMu.Unlock()
+	if event.Type == streams.EventTypeTurnStarted {
+		if execution.scheduledTurnID != "" || execution.scheduledTurnPublishing ||
+			m.scheduledForegroundPromptActiveLocked(execution) {
+			m.logger.Debug("ignoring overlapping scheduled turn start",
+				zap.String("execution_id", execution.ID),
+				zap.String("scheduled_turn_id", id))
+			return false
+		}
+		beginScheduledTurnLocked(execution, id)
+		return true
+	}
+	if execution.scheduledTurnID == "" || execution.scheduledTurnID != id {
+		m.logger.Debug("ignoring stale scheduled observation",
+			zap.String("execution_id", execution.ID),
+			zap.String("scheduled_turn_id", id),
+			zap.String("active_scheduled_turn_id", execution.scheduledTurnID))
+		return false
+	}
+	if event.Type == streams.EventTypeScheduledTurnUncertain {
+		execution.scheduledTurnUncertain = true
+		execution.scheduledTurnReason = scheduledTurnReason(event)
+	}
+	return true
+}
+
+type scheduledTerminalPublication struct {
+	ready          AgentEventPayload
+	running        AgentEventPayload
+	publishRunning bool
+	statusUpdated  bool
+}
+
+// handleScheduledTurnComplete settles the owning scheduled run without
+// touching any pending foreground prompt generation. A terminal from a run
+// superseded by a successor prompt is fenced and has no effect.
+func (m *Manager) handleScheduledTurnComplete(
+	execution *AgentExecution, event agentctl.AgentEvent, attemptID string,
+) bool {
+	if execution == nil {
+		return false
+	}
+	id := scheduledTurnEventID(&event)
+	if id == "" {
+		return false
+	}
+	execution.promptLifecycleMu.Lock()
+	if m.fenceScheduledTerminalLocked(execution, id) {
+		execution.promptLifecycleMu.Unlock()
+		return false
+	}
+	uncertain := scheduledTurnUncertain(&event) || execution.scheduledTurnUncertain
+	reason := scheduledTurnReason(&event)
+	if reason == "" {
+		reason = execution.scheduledTurnReason
+	}
+	// A prompt generation that has not been accepted by agentctl yet remains
+	// independent and keeps its Running status for its eventual dispatch.
+	pendingPrompt := scheduledTurnPendingPrompt(execution)
+	release := execution.scheduledTurnRelease
+	if release == nil {
+		release = newScheduledTurnRelease()
+		execution.scheduledTurnRelease = release
+	}
+	resetScheduledTurnOwnershipLocked(execution)
+	execution.scheduledTurnPublishing = true
+	publication, err := m.settleScheduledTerminalLocked(
+		execution, &event, attemptID, id, reason, uncertain, pendingPrompt,
+	)
+	execution.promptLifecycleMu.Unlock()
+	published := false
+	if err == nil && publication.ready.AgentExecutionID != "" {
+		m.publishScheduledTerminal(execution, event, attemptID, publication)
+		published = true
+	}
+	releaseErr := err
+	if releaseErr == nil && !published {
+		releaseErr = ErrExecutionNotFound
+	}
+	execution.promptLifecycleMu.Lock()
+	if execution.scheduledTurnRelease == release {
+		execution.scheduledTurnPublishing = false
+		execution.scheduledTurnRelease = nil
+	}
+	closeScheduledTurnRelease(release, releaseErr)
+	execution.promptLifecycleMu.Unlock()
+	return true
+}
+
+func (m *Manager) fenceScheduledTerminalLocked(execution *AgentExecution, id string) bool {
+	if execution.scheduledTurnID != "" && execution.scheduledTurnID == id &&
+		!m.scheduledForegroundPromptActiveLocked(execution) {
+		return false
+	}
+	m.logger.Debug("fencing scheduled turn terminal without current ownership",
+		zap.String("execution_id", execution.ID),
+		zap.String("scheduled_turn_id", id),
+		zap.String("active_scheduled_turn_id", execution.scheduledTurnID))
+	if execution.scheduledTurnID == id {
+		clearScheduledTurnLocked(execution)
+	}
+	return true
+}
+
+func scheduledTurnPendingPrompt(execution *AgentExecution) bool {
+	return execution.promptGeneration > 0 &&
+		execution.promptCompletionGeneration != execution.promptGeneration &&
+		execution.dispatchedPromptGeneration != execution.promptGeneration &&
+		!execution.dispatchedPromptPending.Load()
+}
+
+func (m *Manager) settleScheduledTerminalLocked(
+	execution *AgentExecution, event *agentctl.AgentEvent, attemptID, id, reason string,
+	uncertain, pendingPrompt bool,
+) (scheduledTerminalPublication, error) {
+	var publication scheduledTerminalPublication
+	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+		if current != execution || current.scheduledTurnID != "" {
+			return
+		}
+		if !pendingPrompt {
+			if current.Status == v1.AgentStatusReady {
+				publication.publishRunning = true
+				publication.running = newAgentEventPayloadWithTurnID(current, event.TurnID)
+				publication.running.AttemptID = attemptID
+				publication.running.PromptGeneration = 0
+			}
+			current.Status = v1.AgentStatusReady
+			publication.statusUpdated = true
+		}
+		publication.ready = newAgentEventPayloadWithTurnID(current, event.TurnID)
+		publication.ready.AttemptID = attemptID
+		publication.ready.PromptGeneration = 0
+		copyDeliveryTerminalIdentity(&publication.ready, event, current)
+		publication.ready.ScheduledTurnCompletion = true
+		publication.ready.ScheduledTurnID = id
+		publication.ready.ScheduledTurnError = scheduledTurnErrorMessage(event)
+		publication.ready.ScheduledTurnReason = reason
+		publication.ready.ScheduledTurnUncertain = uncertain
+	})
+	return publication, err
+}
+
+func (m *Manager) publishScheduledTerminal(
+	execution *AgentExecution, event agentctl.AgentEvent, attemptID string,
+	publication scheduledTerminalPublication,
+) {
+	if publication.statusUpdated {
+		m.persistExecutorRunning(context.Background(), execution)
+	}
+	if publication.publishRunning {
+		m.publishScheduledAgentEvent(events.AgentRunning, publication.running)
+	}
+	m.publishScheduledAgentEvent(events.AgentReady, publication.ready)
+	m.requestBackgroundSessionMCPReconfiguration(context.Background(), execution.SessionID)
+	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
+}
+
+func (m *Manager) publishScheduledAgentEvent(eventType string, payload AgentEventPayload) {
+	if err := m.eventPublisher.publishAgentEventPayload(context.Background(), eventType, payload); err != nil {
+		m.logger.Warn("failed to publish scheduled turn event",
+			zap.String("event_type", eventType),
+			zap.String("execution_id", payload.AgentExecutionID),
+			zap.Error(err))
+	}
+}
+
+func (m *Manager) handleScheduledOwnedEvent(
+	execution *AgentExecution, event *agentctl.AgentEvent, attemptID string,
+) bool {
+	if event.Type == streams.EventTypeComplete {
+		m.handleScheduledTurnComplete(execution, *event, attemptID)
+		return true
+	}
+	return !m.admitScheduledTurnEvent(execution, event)
 }
 
 // isNativeAsyncIdleCompletion identifies the live, successful idle terminal
@@ -503,6 +910,7 @@ func claimNumberedPromptCompletionState(
 		result := *event.ConfigurationCommandResult
 		claim.readyPayload.ConfigurationCommandResult = &result
 	}
+	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
 	// The Office cause belongs to the launch's first turn. Preserve it on
 	// that completion event, then clear it so later user turns on this
 	// session cannot inherit stale run causation.
@@ -1719,6 +2127,13 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		}
 		event.Data = withoutCopilotInterruptionNotice(event.Data)
 	}
+	if streams.IsOpencodeScheduledTurnData(event.Data) {
+		if m.handleScheduledOwnedEvent(execution, &event, attemptID) {
+			return
+		}
+	} else if event.Type == streams.EventTypeTurnStarted {
+		m.noteForegroundTurnStarted(execution)
+	}
 	if event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError) {
 		m.recordActivity(execution, event)
 	}
@@ -1932,6 +2347,9 @@ func (m *Manager) handleAgentEventWithoutPublication(execution *AgentExecution, 
 }
 
 func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentctl.AgentEvent) agentctl.AgentEvent {
+	if streams.IsOpencodeScheduledTurnData(event.Data) {
+		return event
+	}
 	switch event.Type {
 	case streams.EventTypePromptSuggestion:
 		// Bound only to its originating prompt; an unknown origin gets no turn.
@@ -1996,6 +2414,12 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 				event.Data = make(map[string]any)
 			}
 			event.Data["config_options_settled"] = true
+			if execution.startupModelNoticeAttemptCurrent(
+				event.AttemptID, event.SessionSettingsSourceGeneration,
+			) {
+				m.settleStartupModelNotices(execution,
+					startupModelProofFromState(execution.GetModelState(), 0))
+			}
 		}
 	case streams.EventTypeForegroundIdle:
 		m.handlePromptHandoffEvent(execution, event)

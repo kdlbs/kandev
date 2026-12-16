@@ -603,6 +603,8 @@ and before the end receipt, history is also unavailable for that turn.
 
 After creation, Kandev copies any repository-configured files and runs its setup script. Setup-script failure is non-fatal: the worktree remains and the session surfaces a warning. Cleanup scripts run before worktree removal, but their failure also does not prevent removal.
 
+Use the cleanup script for tool caches that live outside the worktree but are keyed by its path. Kandev deletes only the worktree, so those caches outlive it. For example, Bazel keeps one output base per workspace path (run `bazel info output_base` to inspect its location), so a Bazel repository can use `bazel clean --expunge` as its cleanup script to remove the output base before worktree deletion. The script runs in the worktree, only for worktrees that Kandev recorded, not for checkouts an agent created on its own.
+
 ### Deleting a task with local worktree changes
 
 Normal task deletion checks every owned worktree before it changes the task or

@@ -367,5 +367,16 @@
   "importReviewDescription": "在创建工作流之前，请先查看这些提示。",
   "advancedSettings": "高级设置",
   "autoApproveForkCI": "自动批准 Fork CI",
-  "autoApproveForkCIHelp": "当 GitHub 要求维护者批准时，启动已关联 Fork PR 的 GitHub Actions。"
+  "autoApproveForkCIHelp": "当 GitHub 要求维护者批准时，启动已关联 Fork PR 的 GitHub Actions。",
+  "blockerActionFailed": "无法解析此任务。请重试。",
+  "blockerArchive": "归档",
+  "blockerArchived": "任务已归档。",
+  "blockerArchiveFailed": "无法归档此任务。请重试。",
+  "blockerArchiving": "正在归档...",
+  "blockerMove": "移动",
+  "blockerRefreshFailed": "无法刷新任务。",
+  "blockerInstructions": "此工作流已从同步源中移除。请移动或归档以下任务，然后重新同步。",
+  "blockerResolved": "没有阻塞任务。",
+  "blockerRetry": "重试",
+  "blockerChanged": "此任务已更改。列表已刷新。"
 }

@@ -23,8 +23,8 @@ All provider collection, caching, freshness, and projection contracts retain the
 | --- | --- |
 | 001.1, 001.6, 001.7, 001.10 | Provider evidence |
 | 001.2, 001.4 | Status and automation |
-| 001.5 | Storage and recovery |
-| 001.3, 001.8 | Presentation |
+| 001.5, 001.11 | Storage and recovery, Incomplete PR association in REST |
+| 001.3, 001.8, 001.12, 003.9 | Presentation |
 | 001.9 | Monitored workflow phase |
 
 All criteria reference `AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION`.
@@ -53,7 +53,11 @@ For that case, require matching head SHA, head repository, head branch, and the 
 Extend the PR transport shape with head repository identity where necessary.
 
 For selected `action_required` runs, fetch current-attempt job counts.
-A completed fork `pull_request` run with `action_required` and no jobs supplies the approval classification for this defect.
+A completed fork run with `action_required` and no jobs supplies the approval classification for this defect.
+The run's event must be `pull_request`, `pull_request_review`, or `pull_request_review_comment`, and its source must be the PR's fork.
+REST reports the base repository as the source of review-event runs, so they stay ambiguous there. The monitored workflow phase
+carries the suite's PR association and fork identity and classifies them as approval.
+Fetch job counts for every selected run that can meet this rule, including review-event suites in the monitored phase.
 This is an interpretation of combined provider evidence, not an explicit approval-reason field.
 Other action-required runs use the generic attention classification.
 Unknown job counts must not become zero. Missing runs, `waiting`, and `UNSTABLE` alone never prove approval.
@@ -91,6 +95,25 @@ same run is preserved alongside independently matched runs. A complete
 observation or an authoritative REST observation for a different run can still
 clear that run. A new head clears the old reason through the existing head guard.
 See the [stable PR check status plan](../../../plans/github-pr-status-stability/plan.md).
+
+For a selected ambiguous REST run, keep the exact-attempt match in
+`mergeAmbiguousWorkflowAttention`. Also retain a verified approval reason
+when the previous GraphQL attempt is unknown (0) and REST reports the first
+attempt (1) for the same positive run ID. Require the existing workspace,
+repository, PR and head guards. Carry the REST attempt and metadata forward.
+Zero is never a wildcard for reruns. Preserve the existing generic fallback
+for ambiguity without proof. Recompute the aggregate from the resulting runs.
+Never infer approval from the workflow name, check success or comment text.
+
+Use the same reconciliation for the feedback returned by the fetch closure
+in `service_pr.go`. While `persistPRFeedbackState` has the scoped PR rows,
+resolve the fresh ambiguous observation against their same-head evidence
+before losing the internal ambiguity markers. Return a copy with the resolved
+display reason only when the matching evidence agrees. Keep per-row sync
+independent. Never mutate a shared cache entry, copy another task's run list,
+or restamp an observation. Preserve the existing unknown, explicit clear
+and ordering rules. A failed or conflicting lookup cannot upgrade ambiguity.
+Keep approval claims, job cache keys and action revalidation unchanged.
 
 ## Data contract
 
@@ -146,6 +169,26 @@ Display precedence remains terminal, active queue, draft, actual blocking failur
 An approval row remains visible alongside independent failure rows.
 
 ## Presentation
+
+For each open PR, align `statussummary.pullRequestAggregateState` with
+`getPRStatusColor`. After lifecycle, queue, draft and blocking failures,
+map eligible same-head workflow approval or action required to the existing
+yellow `pending` aggregate before considering review wait or success.
+Use the existing head-checked predicates. Keep `ci_state` independent so the
+marker can distinguish approval, attention and activity. Preserve explicit
+display failures, merge conflicts and the existing multi-PR ranking.
+Apply the rule to both rebuild and live event input. Persisted summaries
+converge through the existing rebuild and event paths. Use the same freshness
+winner for the icon and explanation. Keep review information in details.
+
+In `PRWorkflowAttentionNotice`, include localized guidance for a confirmed
+approval hold, for example "A maintainer must approve this workflow before it can run."
+Use the existing separate check section for the current result. This avoids
+restating a result from a different snapshot or claiming success for skipped
+checks. Preserve the workflow link, stale explanation and automation errors.
+Avoid claims about branch requirements or merge permission. Use all shipped
+locales. The [indicator plan](../../../plans/github-pr-indicator-parity/plan.md)
+covers the provider and UI regression cases.
 
 `pr-task-status-summary.tsx` adds a warning CI row: "Awaiting maintainer approval".
 For approval-only evidence, suppress the redundant raw `unstable` merge row.
@@ -270,10 +313,11 @@ responses. Selecting `checkRuns` together with `workflowRun` across 20 PRs
 exceeded GitHub's resource limits.
 
 Step 2 runs only when step 1 found `COMPLETED` / `ACTION_REQUIRED` suites from
-`pull_request` events on fork PRs. One `nodes(ids:)` query, chunked at 50 suite
-IDs, reads `checkRuns(first: 0, filterBy: {checkType: LATEST}) { totalCount }`
-for each one. A zero count is the jobless approval signature. Suites outside that
-filter need no step-2 read, because they cannot qualify for approval.
+`pull_request`, `pull_request_review`, or `pull_request_review_comment` events
+on fork PRs. One `nodes(ids:)` query, chunked at 50 suite IDs, reads
+`checkRuns(first: 0, filterBy: {checkType: LATEST}) { totalCount }` for each
+one. A zero count is the jobless approval signature. Suites outside that rule
+need no step-2 read, because they cannot qualify for approval.
 
 ### Classification
 
@@ -337,12 +381,11 @@ Aggregate eligibility across open PRs independently from the status-color calcul
 The `ciState` glyph prop defaults to `none`.
 Other glyph callers remain compatible; the topbar, subtask, and composer glyphs consume the same CI state through the [CI bubble package](github-pr-ci-bubble.md).
 
-Use Tabler `IconLockFilled` in the shared 10px upper-right CI bubble wrapper.
-Keep the glyph at 8px.
+Use Tabler `IconLockFilled` with the dimensions in the [shared badge design](github-pr-ci-bubble.md#shared-presentation).
 Use `text-[#D97706] dark:text-[#FBBF24]` and the existing `bg-background` halo.
 Explicit colors preserve the accepted palette independently of Tailwind's amber token version.
-Keep the PR color and automation dot positions intact. Do not add animation or a separate badge interaction target.
-When conflicts coexist with approval, the conflict triangle owns the shared upper-right slot and hides the lock.
+Preserve PR color. Place the lock below any active spinner using the shared geometry. The whole PR control remains the interaction target.
+When conflicts coexist with approval, the conflict triangle owns the stationary symbol slot and hides the lock.
 Retain both facts in text and accessible names. After conflict resolution, show the lock if approval remains the selected CI state.
 Conflict placement, CI priority, and skipped-check neutrality belong to the [CI bubble design](github-pr-ci-bubble.md).
 

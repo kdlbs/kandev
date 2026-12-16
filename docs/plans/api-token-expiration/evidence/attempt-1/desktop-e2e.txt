@@ -1,0 +1,13 @@
+Command: (cd apps/web && CAPTURE_PR_ASSETS=true pnpm e2e:run --host --shards 1 --project auth tests/auth/api-token-repeat.spec.ts tests/auth/external-agent-access.spec.ts tests/auth/external-management.spec.ts)
+Exit: 0
+
+Running 5 tests using 1 worker
+
+Owned fixture root: /tmp/kandev-e2e-0-ckyChb
+  ✓  1 [auth] › e2e/tests/auth/api-token-repeat.spec.ts:19:7 › repeat API token creation › creates a second token after closing the first result (8.9s)
+  ✓  2 [auth] › e2e/tests/auth/external-agent-access.spec.ts:24:7 › external agent access › creates a scoped token, submits, replays, and revokes it (5.2s)
+  ✓  3 [auth] › e2e/tests/auth/external-agent-access.spec.ts:130:7 › external agent access without authentication › shows the enablement prompt on a direct visit (2.3s)
+  ✓  4 [auth] › e2e/tests/auth/external-management.spec.ts:79:7 › external management token settings › issues a scoped management token, archives and restores a task, and enforces reach (7.6s)
+  ✓  5 [auth] › e2e/tests/auth/external-management.spec.ts:151:5 › a workspace owner can mint with the management preset and recover from token errors (5.6s)
+
+  5 passed (45.3s)

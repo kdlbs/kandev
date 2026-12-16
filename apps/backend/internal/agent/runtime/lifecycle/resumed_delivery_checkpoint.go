@@ -49,7 +49,7 @@ func (sm *StreamManager) receiveResumedBootstrapCheckpoint(
 
 func resumedBootstrapCheckpointEligible(execution *AgentExecution, stream *journal.Stream) bool {
 	return execution.deliveryBootstrap.Load() && execution.DeliveryHarnessGeneration == 1 &&
-		execution.ACPSessionID != "" && execution.TaskID != "" && execution.ID != "" &&
+		execution.ACPSessionID() != "" && execution.TaskID != "" && execution.ID != "" &&
 		stream != nil && stream.FirstRetained == 1 && stream.Acknowledged == 0 && stream.HighWater > 0
 }
 
@@ -63,7 +63,7 @@ func validateResumedBootstrapGeneration(ctx context.Context, execution *AgentExe
 		return err
 	}
 	if generation == nil || generation.Generation != 1 || generation.SessionID != execution.SessionID ||
-		generation.IncarnationID != execution.DeliveryIncarnationID || generation.NativeSessionID != execution.ACPSessionID {
+		generation.IncarnationID != execution.DeliveryIncarnationID || generation.NativeSessionID != execution.ACPSessionID() {
 		return ErrDurableAdoptionIdentityMismatch
 	}
 	return nil

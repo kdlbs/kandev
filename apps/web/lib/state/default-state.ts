@@ -1,3 +1,4 @@
+import type { ThemeInventory } from "@/lib/theme/theme-types";
 import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
@@ -55,6 +56,7 @@ function mergeHydratedAgentProfiles(initialState: HydrationState): DefaultState[
 }
 
 export const defaultState = {
+  themeInventory: null as ThemeInventory | null,
   kanban: defaultKanbanState.kanban,
   kanbanMulti: defaultKanbanState.kanbanMulti,
   sidebarArchivedTasks: defaultKanbanState.sidebarArchivedTasks,
@@ -65,6 +67,7 @@ export const defaultState = {
   workflowSessionFocus: defaultKanbanState.workflowSessionFocus,
   taskRemoval: defaultKanbanState.taskRemoval,
   workspaces: defaultWorkspaceState.workspaces,
+  workspaceRunningTaskCounts: defaultWorkspaceState.workspaceRunningTaskCounts,
   repositories: defaultWorkspaceState.repositories,
   repositorySets: defaultWorkspaceState.repositorySets,
   repositoryBranchPolicies: defaultWorkspaceState.repositoryBranchPolicies,
@@ -481,6 +484,10 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     workspaceContextGeneration: mergeWorkspaceContextGeneration(initialState),
     tasks: { ...defaultState.tasks, ...initialState.tasks },
     workspaces: { ...defaultState.workspaces, ...initialState.workspaces },
+    workspaceRunningTaskCounts: {
+      ...defaultState.workspaceRunningTaskCounts,
+      ...initialState.workspaceRunningTaskCounts,
+    },
     repositories: { ...defaultState.repositories, ...initialState.repositories },
     repositorySets: { ...defaultState.repositorySets, ...initialState.repositorySets },
     repositoryBranchPolicies: {

@@ -159,6 +159,7 @@ type MarketplaceEntry struct {
 
 // InstallRequest selects one reviewed cached choice for workspace installation.
 type InstallRequest struct {
+	TeamManaged      bool
 	WorkspaceID      string
 	Identity         string
 	ExpectedRevision int64

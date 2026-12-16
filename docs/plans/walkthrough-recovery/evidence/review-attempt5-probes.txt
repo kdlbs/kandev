@@ -1,0 +1,58 @@
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+new-signature eligible 0 1 [] job rerun requested
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: pull request closed
+new-signature closed 0 0 [] pull request closed
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+new-signature linked-newer 0 0 ['/repos/kdlbs/kandev/actions/runs/49658838768/attempts/1/jobs'] superseded by newer run 49658838768
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+new-signature empty-newer 0 0 ['/repos/kdlbs/kandev/actions/runs/49658838768/attempts/1/jobs'] superseded by newer run 49658838768
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+new-signature empty-skipped 0 1 ['/repos/kdlbs/kandev/actions/runs/49658838768/attempts/1/jobs'] job rerun requested
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: ambiguous linked pull request
+new-signature refreshed-ambiguous 0 0 [] ambiguous linked pull request
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: missing generation job step: Verify live eligibility on rerun
+old-signature eligible 0 0 missing generation job step: Verify live eligibility on rerun
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: missing generation job step: Verify live eligibility on rerun
+old-signature linked-newer 0 0 missing generation job step: Verify live eligibility on rerun

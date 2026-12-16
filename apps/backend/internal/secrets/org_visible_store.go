@@ -19,7 +19,7 @@ func (s *UserVisibleStore) CreateOrg(ctx context.Context, v *SecretWithValue, va
 	}
 	return store.CreateOrg(ctx, v, validate...)
 }
-func (s *UserVisibleStore) GetOrg(ctx context.Context, id, orgID string, checks ...func(*Secret) error) (*Secret, error) {
+func (s *UserVisibleStore) GetOrg(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, error) {
 	if IsInternalID(id) {
 		return nil, ErrNotFound
 	}
@@ -39,7 +39,7 @@ func (s *UserVisibleStore) RevealOrg(ctx context.Context, id, orgID string) (str
 	}
 	return store.RevealOrg(ctx, id, orgID)
 }
-func (s *UserVisibleStore) UpdateOrg(ctx context.Context, id, orgID string, req *UpdateSecretRequest, merge func([]string) ([]string, error), checks ...func(*Secret) error) (*Secret, error) {
+func (s *UserVisibleStore) UpdateOrg(ctx context.Context, id, orgID string, req *UpdateSecretRequest, merge func(context.Context, []string) ([]string, error), checks ...func(context.Context, *Secret) error) (*Secret, error) {
 	if IsInternalID(id) {
 		return nil, ErrNotFound
 	}
@@ -49,7 +49,7 @@ func (s *UserVisibleStore) UpdateOrg(ctx context.Context, id, orgID string, req 
 	}
 	return store.UpdateOrg(ctx, id, orgID, req, merge, checks...)
 }
-func (s *UserVisibleStore) DeleteOrg(ctx context.Context, id, orgID string, checks ...func(*Secret) error) error {
+func (s *UserVisibleStore) DeleteOrg(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) error {
 	if IsInternalID(id) {
 		return ErrNotFound
 	}
@@ -82,7 +82,7 @@ func (s *UserVisibleStore) DeleteOrgSecrets(ctx context.Context, orgID string) e
 	return store.DeleteOrgSecrets(ctx, orgID)
 }
 
-func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(*Secret) error) (*Secret, string, error) {
+func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, string, error) {
 	if IsInternalID(id) {
 		return nil, "", ErrNotFound
 	}

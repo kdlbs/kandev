@@ -9,7 +9,7 @@ import (
 func unassociatedReviewCommentRun(id int64, created time.Time, conclusion string) WorkflowRun {
 	return WorkflowRun{
 		ID: id, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
-		Event: workflowEventPullRequestReview, Status: workflowStatusCompleted,
+		Event: workflowEventPullRequestReviewComment, Status: workflowStatusCompleted,
 		Conclusion: conclusion, HeadSHA: "head-a", HeadBranch: "feature/approval",
 		HeadRepoOwner: "acme", HeadRepoName: "widget",
 		CreatedAt: created, UpdatedAt: created,
@@ -148,7 +148,7 @@ func TestWorkflowAttention_UnassociatedReviewCommentIsGenericAttention(t *testin
 	}
 }
 
-func TestWorkflowAttention_AssociatedReviewCommentKeepsPositiveEvidence(t *testing.T) {
+func TestWorkflowAttention_AssociatedReviewCommentIsApprovalHold(t *testing.T) {
 	run := unassociatedReviewCommentRun(7, time.Now().UTC(), workflowConclusionActionRequired)
 	run.HeadRepoOwner, run.HeadRepoName = "contributor", "widget-fork"
 	run.PullRequests = []WorkflowRunPullRequest{{
@@ -156,8 +156,9 @@ func TestWorkflowAttention_AssociatedReviewCommentKeepsPositiveEvidence(t *testi
 		HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
 	}}
 	attention := classifyAttentionForTest(t, openAttentionTestPR(), []WorkflowRun{run})
-	if attention.State != WorkflowAttentionActionRequired || len(attention.Runs) != 1 {
-		t.Fatalf("attention = %#v, want matched action_required evidence", attention)
+	if attention.State != WorkflowAttentionApprovalRequired || len(attention.Runs) != 1 ||
+		attention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("attention = %#v, want a jobless review-event approval hold", attention)
 	}
 }
 
@@ -340,6 +341,100 @@ func TestTaskPRWorkflowAttentionMixedFeedbackPersists(t *testing.T) {
 	}
 	if len(got.WorkflowAttention.Runs) != 1 || got.WorkflowAttention.Runs[0].RunID != 9 {
 		t.Fatalf("persisted runs = %#v, want the ambiguous run only", got.WorkflowAttention.Runs)
+	}
+}
+
+func TestResolveTaskPRWorkflowAttentionPreservesUnknownGraphQLAttempt(t *testing.T) {
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	previous := &TaskPR{
+		HeadSHA: "head-a",
+		WorkflowAttention: &WorkflowAttention{
+			State: WorkflowAttentionApprovalRequired, HeadSHA: "head-a", ObservedAt: base,
+			Runs: []WorkflowAttentionRun{{
+				RunID: 9, RunAttempt: 0, WorkflowID: 77, Name: "Claude Code",
+				URL:    "https://example.test/run/9",
+				Reason: workflowAttentionApprovalRequiredReason,
+			}},
+		},
+	}
+	run := unassociatedReviewCommentRun(9, base, workflowConclusionActionRequired)
+	run.HTMLURL = "https://example.test/run/9-attempt1"
+	incoming := classifyAttentionForTest(t, openAttentionTestPR(), []WorkflowRun{run})
+	resolved := resolveTaskPRWorkflowAttention(previous, &PRStatus{
+		WorkflowAttention:          incoming,
+		WorkflowAttentionPopulated: true,
+	}, "head-a")
+	if resolved == nil || resolved.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("resolved attention = %#v, want preserved approval", resolved)
+	}
+	if resolved.ObservedAt != incoming.ObservedAt {
+		t.Fatalf("observed_at = %v, want incoming %v", resolved.ObservedAt, incoming.ObservedAt)
+	}
+	if len(resolved.Runs) != 1 {
+		t.Fatalf("resolved runs = %#v, want one run", resolved.Runs)
+	}
+	got := resolved.Runs[0]
+	if got.RunAttempt != 1 || got.Reason != workflowAttentionApprovalRequiredReason ||
+		got.URL != "https://example.test/run/9-attempt1" {
+		t.Fatalf("resolved run = %#v, want attempt-1 approval metadata", got)
+	}
+}
+
+func TestResolveTaskPRWorkflowAttentionDoesNotPreserveUnknownAttemptForRerun(t *testing.T) {
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	previous := &TaskPR{
+		HeadSHA: "head-a",
+		WorkflowAttention: &WorkflowAttention{
+			State: WorkflowAttentionApprovalRequired, HeadSHA: "head-a", ObservedAt: base,
+			Runs: []WorkflowAttentionRun{{
+				RunID: 9, RunAttempt: 0, WorkflowID: 77, Name: "Claude Code",
+				Reason: workflowAttentionApprovalRequiredReason,
+			}},
+		},
+	}
+	run := unassociatedReviewCommentRun(9, base, workflowConclusionActionRequired)
+	run.RunAttempt = 2
+	incoming := classifyAttentionForTest(t, openAttentionTestPR(), []WorkflowRun{run})
+	resolved := resolveTaskPRWorkflowAttention(previous, &PRStatus{
+		WorkflowAttention:          incoming,
+		WorkflowAttentionPopulated: true,
+	}, "head-a")
+	if resolved == nil || resolved.State != WorkflowAttentionActionRequired {
+		t.Fatalf("resolved attention = %#v, want current action_required", resolved)
+	}
+	if len(resolved.Runs) != 1 || resolved.Runs[0].RunAttempt != 2 ||
+		resolved.Runs[0].Reason != workflowAttentionActionRequiredReason {
+		t.Fatalf("resolved runs = %#v, want attempt-2 generic attention", resolved.Runs)
+	}
+}
+
+func TestResolveTaskPRWorkflowAttentionUnknownAttemptRequiresSameHead(t *testing.T) {
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	previous := &TaskPR{
+		HeadSHA: "head-a",
+		WorkflowAttention: &WorkflowAttention{
+			State: WorkflowAttentionApprovalRequired, HeadSHA: "head-a", ObservedAt: base,
+			Runs: []WorkflowAttentionRun{{
+				RunID: 9, RunAttempt: 0, WorkflowID: 77, Name: "Claude Code",
+				Reason: workflowAttentionApprovalRequiredReason,
+			}},
+		},
+	}
+	pr := openAttentionTestPR()
+	pr.HeadSHA = "head-b"
+	run := unassociatedReviewCommentRun(9, base, workflowConclusionActionRequired)
+	run.HeadSHA = "head-b"
+	incoming := classifyAttentionForTest(t, pr, []WorkflowRun{run})
+	resolved := resolveTaskPRWorkflowAttention(previous, &PRStatus{
+		WorkflowAttention:          incoming,
+		WorkflowAttentionPopulated: true,
+	}, "head-b")
+	if resolved == nil || resolved.State != WorkflowAttentionActionRequired || resolved.HeadSHA != "head-b" {
+		t.Fatalf("resolved attention = %#v, want generic attention on head-b", resolved)
+	}
+	if len(resolved.Runs) != 1 || resolved.Runs[0].RunAttempt != 1 ||
+		resolved.Runs[0].Reason != workflowAttentionActionRequiredReason {
+		t.Fatalf("resolved runs = %#v, want incoming attempt-1 metadata", resolved.Runs)
 	}
 }
 

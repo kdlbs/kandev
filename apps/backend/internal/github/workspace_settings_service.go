@@ -109,7 +109,30 @@ func (s *Service) UpdateWorkspaceSettings(ctx context.Context, req *UpdateWorksp
 	if err := s.validateExpectedGitHubHost(ctx, req.WorkspaceID); err != nil {
 		return nil, err
 	}
+	if err := s.authorizeTaskGitModeChange(ctx, req); err != nil {
+		return nil, err
+	}
+
 	return s.store.PatchWorkspaceSettings(ctx, req)
+}
+
+func (s *Service) authorizeTaskGitModeChange(ctx context.Context, req *UpdateWorkspaceSettingsRequest) error {
+	if req.TaskGitCredentialsMode == nil {
+		return nil
+	}
+	current, err := s.store.GetWorkspaceSettings(ctx, req.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	if strings.ToLower(strings.TrimSpace(*req.TaskGitCredentialsMode)) == current.TaskGitCredentialsMode {
+		return nil
+	}
+	connection, err := s.store.GetWorkspaceConnection(ctx, req.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	_, err = s.authorizeConnectionManagement(ctx, req.WorkspaceID, connection, nil)
+	return err
 }
 
 func isValidTaskGitCredentialsMode(mode string) bool {

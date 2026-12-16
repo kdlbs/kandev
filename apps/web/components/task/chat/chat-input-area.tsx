@@ -33,6 +33,7 @@ import { isMessageSendError, MessageSendError } from "@/lib/chat/message-send-er
 import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api";
 import type { ReviewComment, AgentMessageComment } from "@/lib/state/slices/comments";
 import type { ChatPanelState } from "./use-chat-panel-state";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { useComposerProps } from "./use-composer-props";
 import { cn } from "@/lib/utils";
 import { useComposerWorkspace } from "@/hooks/domains/task/use-composer-workspace";
@@ -279,12 +280,15 @@ async function submitChatPayload({
     ...(planCommentRefs.length > 0 ? { planCommentRefs } : {}),
     ...(previewFeedbackRefs.length > 0 ? { previewFeedbackRefs } : {}),
   };
-  let submissionResult: void | boolean;
+  let submissionResult: ChatSubmitResult;
   if (onSend && !pendingClarification) {
     const taskContext = payload.inlineTaskMentions?.length
       ? buildTaskMentionsContext(payload.inlineTaskMentions, storeApi.getState())
       : "";
     submissionResult = await onSend({ ...outbound, message: finalMessage + taskContext });
+    if (submissionResult === "fallback") {
+      submissionResult = await handleSendMessage(outbound);
+    }
   } else {
     submissionResult = await handleSendMessage(outbound);
   }
@@ -411,7 +415,7 @@ type ChatInputAreaProps = {
   /** The task-owned launch card renders recovery for the failed start. */
   launchErrorOwned?: boolean;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   /** Hide ACP/session-specific controls (model picker, mode, MCP, reset context,
    *  sessions, enhance, plugin actions) while keeping Plan, attachment and
    *  context controls. Surfaces whose agent only exists for the length of a turn
