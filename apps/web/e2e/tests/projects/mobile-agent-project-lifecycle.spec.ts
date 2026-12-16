@@ -169,6 +169,11 @@ test("phone project manager supports worker review and explains blocked enforcem
     await prCapture.screenshot("agent-project-lifecycle-phone-enforcement", {
       caption: "Phone project settings with enforced delegation unavailable for this profile",
     });
+    await dismiss.tap();
+    await expect(lifecycle).toBeHidden();
+    await expect(
+      testPage.getByRole("button", { name: `Actions for ${project.name}`, exact: true }),
+    ).toBeFocused();
   } finally {
     await testPage.setViewportSize(normalViewport);
     await fixture.cleanup(projectId || undefined);

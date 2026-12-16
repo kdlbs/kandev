@@ -165,20 +165,15 @@ function useLifecycleDialogFocus(open: boolean, projectId: string | null) {
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const skipFocusRestore = useRef(false);
   useEffect(() => {
-    if (open) skipFocusRestore.current = false;
-  }, [open]);
-  useEffect(() => {
     if (!open) return;
-    const projectRowTestId = `agent-project-row-${projectId ?? ""}`;
-    const projectRow = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-testid^="agent-project-row-"]'),
-    ).find((element) => element.getAttribute("data-testid") === projectRowTestId);
-    const projectActions = projectRow?.querySelector<HTMLElement>('button[aria-haspopup="menu"]');
-    const projectAction = projectActions ?? null;
-    const mobileNavigation = document.querySelector<HTMLElement>('[data-testid="app-nav-trigger"]');
-    if (isVisibleElement(projectAction)) focusReturnRef.current = projectAction;
-    else if (isVisibleElement(mobileNavigation)) focusReturnRef.current = mobileNavigation;
-    else focusReturnRef.current = null;
+    skipFocusRestore.current = false;
+    const rowId = `agent-project-row-${projectId}`;
+    const rows = document.querySelectorAll<HTMLElement>('[data-testid^="agent-project-row-"]');
+    const row = Array.from(rows).find(
+      (element) => element.dataset.testid === rowId && isVisibleElement(element),
+    );
+    focusReturnRef.current =
+      row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ?? null;
   }, [open, projectId]);
   const closeFocus = (event: Event) => {
     if (skipFocusRestore.current) {
