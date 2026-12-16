@@ -1,13 +1,16 @@
 package lifecycle
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 	"strings"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	corev1 "k8s.io/api/core/v1"
 )
 
 func kubernetesWorkspaceMode(metadata map[string]interface{}) kubeexecutor.WorkspaceMode {
@@ -161,6 +164,40 @@ func validateKubernetesRecordedJournal(recorded kubernetesRecordedState) error {
 	}
 	if journaled && recorded.journalPath == "" {
 		return errors.New("kubernetes lifecycle: journaled workspace has no recorded journal path")
+	}
+	return nil
+}
+
+// Suspension can retire a session's runtime row while its PVC retains the
+// journal. Only an absent owner directory permits first use by a new sibling.
+func prepareSharedKubernetesJournal(ctx context.Context, streams kubeexecutor.PodExecutor, req *ExecutorCreateRequest, pod *corev1.Pod, container string) error {
+	if req.DurableJournalOwnerID == "" || getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) != "" {
+		return nil
+	}
+	layout, err := kubeexecutor.ParseStorageLayout(getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout))
+	if err != nil {
+		return err
+	}
+	file, err := kubernetesJournalPathFor(kubernetesWorkspaceMode(req.Metadata), layout, req.DurableJournalOwnerID)
+	if err != nil || file == "" {
+		return err
+	}
+	var output strings.Builder
+	err = streams.Exec(ctx, kubeexecutor.ExecRequest{
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
+		Command: []string{"sh", "-c", `if [ -e "$1" ] || [ -L "$1" ]; then printf owner-present; else printf owner-absent; fi`, "sh", path.Dir(file)},
+		Stdout:  &output, Stderr: io.Discard,
+	})
+	if err != nil {
+		return fmt.Errorf("inspect Kubernetes journal owner: %w", err)
+	}
+	switch output.String() {
+	case "owner-present":
+		req.DurableJournalInitialize = boolPtr(false)
+	case "owner-absent":
+		req.DurableJournalInitialize = boolPtr(true)
+	default:
+		return errors.New("kubernetes journal owner state is unknown")
 	}
 	return nil
 }

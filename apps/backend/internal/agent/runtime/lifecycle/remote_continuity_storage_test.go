@@ -588,3 +588,44 @@ func TestRemoteContinuityStorageKubernetesInventoryDoesNotShareJournal(t *testin
 	require.Equal(t, map[string]interface{}{MetadataKeyKubernetesPodName: "shared"}, kubernetesEnvironmentInventoryMetadata(metadata))
 	require.Equal(t, "private", metadata[MetadataKeyDurableJournalPath])
 }
+
+func TestRemoteContinuityStorageKubernetesSharedJournalAfterSuspension(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	pod := &corev1.Pod{}
+	pod.Name = "sandbox"
+	pod.Namespace = "tasks"
+	streams := &recordingKubernetesExec{execFunc: func(ctx context.Context, r kubeexecutor.ExecRequest) error {
+		require.Equal(t, pod.Name, r.Pod)
+		require.Equal(t, "worker", r.Container)
+		args := append([]string(nil), r.Command...)
+		args[len(args)-1] = filepath.Join(root, args[len(args)-1])
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Stdout = r.Stdout
+		return cmd.Run()
+	}}
+	attach := func(owner string) string {
+		req := kubernetesContinuityRequest(kubeexecutor.WorkspaceModeManagedPVC, kubeexecutor.StorageLayoutLegacy, owner)
+		req.SessionID = owner
+		ctl := &sharedKubernetesControlStub{}
+		_, _, err := getOrCreateSharedKubernetesInstance(ctx, ctl, req, "helper", func() error {
+			return prepareSharedKubernetesJournal(ctx, streams, req, pod, "worker")
+		})
+		require.NoError(t, err)
+		create := ctl.createRequest
+		require.NotNil(t, create.DurableJournalInitialize)
+		local := filepath.Join(root, create.DurableJournalPath)
+		if *create.DurableJournalInitialize {
+			require.NoError(t, journal.PrepareFreshOwner(local))
+		}
+		db, err := journal.Open(journal.Config{Path: local, ExistingOnly: !*create.DurableJournalInitialize})
+		require.NoError(t, err)
+		require.NoError(t, db.Close())
+		return local
+	}
+	first := attach("first")
+	sibling := attach("sibling")
+	require.NotEqual(t, first, sibling)
+	require.Equal(t, sibling, attach("sibling"))
+	require.Equal(t, first, attach("first"))
+}
