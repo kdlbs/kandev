@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { shallow } from "zustand/shallow";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { ApiError } from "@/lib/api/client";
 import { fetchTask } from "@/lib/api/domains/kanban-api";
@@ -8,6 +9,7 @@ import { selectTaskStatusSummary } from "@/lib/task-status-summary";
 import type { AppState } from "@/lib/state/store";
 import { isStaleTaskOverviewPatch } from "@/lib/state/slices/task-overview-merge";
 import type { Task } from "@/lib/types/http";
+import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { RecentTaskStatusSource } from "./recent-task-switcher-model";
 
 type StatusStore = Pick<
@@ -24,14 +26,23 @@ type StatusRead =
   | { kind: "checking"; revision?: number }
   | { kind: "loaded"; task: StatusSnapshot; revision?: number }
   | { kind: "denied" };
-type StatusBatch = { request: StatusRequest; reads: Record<string, StatusRead> };
+type StatusBatch = {
+  request: StatusRequest;
+  reads: Record<string, StatusRead>;
+  summaries: Record<string, TaskStatusSummary>;
+};
 type StatusOpening = {
   controller: AbortController;
   admitted: Set<string>;
   refreshAll: boolean;
 };
 
-function readLiveStatus(state: StatusStore, entry: RecentTaskEntry, snapshot?: StatusSnapshot) {
+function readLiveStatus(
+  state: StatusStore,
+  entry: RecentTaskEntry,
+  snapshot?: StatusSnapshot,
+  retained?: TaskStatusSummary,
+) {
   const overview = state.taskOverview.byId[entry.taskId];
   const activeWorkspace = state.workspaces.activeId;
   const workspaceId = snapshot?.workspace_id ?? overview?.workspaceId ?? entry.workspaceId;
@@ -39,7 +50,7 @@ function readLiveStatus(state: StatusStore, entry: RecentTaskEntry, snapshot?: S
     overview && (!workspaceId || !overview.workspaceId || overview.workspaceId === workspaceId)
       ? overview
       : undefined;
-  const summary = selectTaskStatusSummary(undefined, [
+  const summary = selectTaskStatusSummary(retained, [
     task?.statusSummary,
     state.sidebarStatusSummaryByWorkspaceId[workspaceId ?? activeWorkspace ?? ""]?.[entry.taskId],
   ]);
@@ -86,17 +97,40 @@ function resolveStatus(
   entry: RecentTaskEntry,
   request: StatusRequest,
   read: StatusRead | undefined,
+  retained: TaskStatusSummary | undefined,
 ): RecentTaskStatusSource | undefined {
   if (read?.kind === "denied") return undefined;
   if (read?.kind === "loaded")
-    return resolveSnapshotStatus(readLiveStatus(state, entry, read.task), read);
+    return resolveSnapshotStatus(readLiveStatus(state, entry, read.task, retained), read);
 
-  const live = readLiveStatus(state, entry);
+  const live = readLiveStatus(state, entry, undefined, retained);
   if (read?.kind === "checking" && (live.summary?.revision ?? -1) <= (read.revision ?? -1)) {
     return undefined;
   }
   if (!read && requiresStatusRead(request.connected, live)) return undefined;
   return { taskState: live.task?.state, summary: live.summary };
+}
+
+function resolveVisibleStatuses(
+  state: StatusStore | null,
+  entries: RecentTaskEntry[],
+  request: StatusRequest | null,
+  batch: StatusBatch | undefined,
+) {
+  if (!request || !state) return {};
+  const current = batch?.request === request ? batch : undefined;
+  return Object.fromEntries(
+    entries.map((entry) => [
+      entry.taskId,
+      resolveStatus(
+        state,
+        entry,
+        request,
+        current?.reads[entry.taskId],
+        current?.summaries[entry.taskId],
+      ),
+    ]),
+  );
 }
 
 async function loadStatus(
@@ -170,6 +204,7 @@ export function useRecentTaskStatuses(entries: RecentTaskEntry[], open: boolean)
       setBatch((active) => ({
         request: current,
         reads: active?.request === current ? { ...active.reads, ...reads } : reads,
+        summaries: active?.request === current ? active.summaries : {},
       }));
 
       for (const [taskId, read] of Object.entries(reads)) {
@@ -178,7 +213,7 @@ export function useRecentTaskStatuses(entries: RecentTaskEntry[], open: boolean)
           if (result && !signal.aborted) {
             setBatch((active) =>
               active?.request === current
-                ? { request: current, reads: { ...active.reads, [taskId]: result } }
+                ? { ...active, reads: { ...active.reads, [taskId]: result } }
                 : active,
             );
           }
@@ -190,7 +225,10 @@ export function useRecentTaskStatuses(entries: RecentTaskEntry[], open: boolean)
   useEffect(() => {
     const previous = previousRequest.current;
     previousRequest.current = request;
-    if (!request) return;
+    if (!request) {
+      setBatch(undefined);
+      return;
+    }
     const controller = new AbortController();
     opening.current = {
       controller,
@@ -207,14 +245,23 @@ export function useRecentTaskStatuses(entries: RecentTaskEntry[], open: boolean)
     if (request && opening.current) begin(request, opening.current);
   }, [request, entries]);
 
-  return useMemo(() => {
-    if (!request || !state) return {};
-    const reads = batch?.request === request ? batch.reads : undefined;
-    return Object.fromEntries(
-      entries.map((entry) => [
-        entry.taskId,
-        resolveStatus(state, entry, request, reads?.[entry.taskId]),
-      ]),
+  const statuses = useMemo(
+    () => resolveVisibleStatuses(state, entries, request, batch),
+    [state, entries, request, batch],
+  );
+
+  useEffect(() => {
+    if (!request) return;
+    const summaries: Record<string, TaskStatusSummary> = {};
+    for (const [taskId, status] of Object.entries(statuses)) {
+      if (status?.summary) summaries[taskId] = status.summary;
+    }
+    setBatch((active) =>
+      active?.request === request && !shallow(active.summaries, summaries)
+        ? { ...active, summaries }
+        : active,
     );
-  }, [batch, entries, request, state]);
+  }, [request, statuses]);
+
+  return statuses;
 }

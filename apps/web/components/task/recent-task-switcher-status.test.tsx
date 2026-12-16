@@ -81,6 +81,12 @@ it("keeps the newer live status when an older read arrives and another row fails
   expect(result.current.statuses.previous?.summary?.primary_session?.state).toBe(
     "WAITING_FOR_INPUT",
   );
+  act(() => {
+    result.current.store.setState({ sidebarStatusSummaryByWorkspaceId: {} });
+  });
+  expect(result.current.statuses.previous?.summary?.primary_session?.state).toBe(
+    "WAITING_FOR_INPUT",
+  );
   expect(result.current.statuses.other).toBeUndefined();
   expect(fetchTask).toHaveBeenCalledTimes(2);
 });

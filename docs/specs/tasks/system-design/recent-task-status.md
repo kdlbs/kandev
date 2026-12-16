@@ -51,9 +51,11 @@ rows usable. Reopen or reconnect to retry. Match the response to its task
 and workspace context. A current authorized response can resolve an entry
 whose old workspace is absent or outdated.
 
-Apply newer live summaries while the menu stays open. Reject an older
-response when a newer summary revision already exists. Keep task state and
-summary freshness independent. Use the existing task timestamp merge rules
+Apply newer live summaries while the menu stays open. Retain the newest
+accepted summary for each visible row through cache eviction. Release it
+when the row leaves the list or the opening ends. Reject an older response
+when a newer summary revision already exists. Keep task state and summary
+freshness independent. Use the existing task timestamp merge rules
 for task fields. On close or context change, cancel outstanding reads and
 ignore late responses. Never restore a removed row from a status response.
 These reads do not load session detail or open session subscriptions.
