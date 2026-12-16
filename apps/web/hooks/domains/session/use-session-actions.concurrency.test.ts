@@ -320,6 +320,33 @@ describe("session shutdown reconciliation coordination", () => {
     });
   });
 
+  it.each([
+    { sessions: [{}], total: 1 },
+    { sessions: [], total: 1 },
+    { sessions: [{ id: "s2", task_id: "other", state: "FAILED" }], total: 1 },
+    { sessions: null, total: 1 },
+  ])(
+    "rejects inconclusive membership %# as read-only Refresh without removal",
+    async (response) => {
+      setShutdownSession("FAILED");
+      mockRequest.mockRejectedValueOnce(new WebSocketRequestTimeoutError(SESSION_DELETE));
+      mockListTaskSessions.mockResolvedValueOnce(response);
+      const actions = renderActions();
+      await act(async () => {
+        expect(await actions.result.current.remove({ feedback: "inline" })).toBe(false);
+      });
+      expect(mockConfirmRemoval).not.toHaveBeenCalled();
+      expect(mockRemoveTaskSession).not.toHaveBeenCalled();
+      expect(mockState.setTaskSessionsForTask).not.toHaveBeenCalled();
+      expect(actions.result.current.shutdownFeedback).toMatchObject({
+        phase: "failed",
+        reason: "checking_failed",
+        retryable: false,
+        canRefresh: true,
+      });
+    },
+  );
+
   it("forwards captured identity on Retry and distinguishes empty captured incarnation", async () => {
     setShutdownSession("RUNNING", "inc-1", "exec-old");
     mockRequest.mockRejectedValueOnce(

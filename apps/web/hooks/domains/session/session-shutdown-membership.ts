@@ -34,6 +34,28 @@ function storedRows(state: AppState, taskId: string): TaskSession[] {
   return state.taskSessionsByTask?.itemsByTaskId?.[taskId] ?? [];
 }
 
+function validMembershipRow(value: unknown, taskId: string, ids: Set<string>): boolean {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<TaskSession>;
+  if (typeof row.id !== "string" || row.id.trim() === "" || ids.has(row.id)) return false;
+  if (typeof row.task_id !== "string" || row.task_id !== taskId) return false;
+  if (typeof row.state !== "string" || row.state.trim() === "") return false;
+  ids.add(row.id);
+  return true;
+}
+
+function validMembershipSessions(response: unknown, taskId: string): TaskSession[] | null {
+  if (!response || typeof response !== "object") return null;
+  const { sessions, total } = response as { sessions?: unknown; total?: unknown };
+  if (!Array.isArray(sessions)) return null;
+  if (!Number.isInteger(total) || total !== sessions.length) return null;
+  const ids = new Set<string>();
+  for (const value of sessions) {
+    if (!validMembershipRow(value, taskId, ids)) return null;
+  }
+  return sessions as TaskSession[];
+}
+
 /**
  * Reads current membership through the shared task-session read owner, merges
  * sessions added during the request, and refuses to publish or prove absence
@@ -65,7 +87,7 @@ export async function readReconcileMembership(
     if (!isCurrentOperation() || !reads.isCurrent(entry.taskId, generation)) {
       return { kind: "stale" };
     }
-    const sessions = Array.isArray(response?.sessions) ? response.sessions : null;
+    const sessions = validMembershipSessions(response, entry.taskId);
     if (!sessions) return { kind: "checking_failed" };
     const fetched = new Set(sessions.map((row) => row.id));
     const addedDuringRead = storedRows(store.getState(), entry.taskId).filter(
