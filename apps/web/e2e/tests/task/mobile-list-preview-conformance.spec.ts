@@ -134,6 +134,7 @@ async function expectCompactViewOptions(page: import("@playwright/test").Page) {
   expect(
     await card.evaluate((element) => element.getBoundingClientRect().height / innerHeight),
   ).toBeLessThanOrEqual(0.75);
+  await expect(page.getByTestId("mobile-list-view-editor-scroll")).toHaveCSS("overflow-y", "auto");
 }
 
 async function setPhoneTheme(page: import("@playwright/test").Page, dark: boolean) {

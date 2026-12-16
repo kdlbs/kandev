@@ -690,6 +690,9 @@ func (c *Client) promptOnce(
 		if isDeliveryRecoveringRefusal(errPayload) {
 			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message, ErrDeliveryRecovering)
 		}
+		if kind, _ := errPayload.Details["kind"].(string); kind == "scheduled_turn_active" {
+			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message, ErrScheduledTurnActive)
+		}
 		return fmt.Errorf("prompt failed: %s", errPayload.Message)
 	}
 

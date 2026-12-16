@@ -1,0 +1,140 @@
+{
+  "scenario": "deny",
+  "attempt": 3,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.2",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "review_fix": "Reject missing, ambiguous, malformed, or mismatched commit associations; ignore newer in-progress runs whose generation job is skipped; match labels and allowlist logins case-insensitively.",
+  "sanitized_skips": [
+    {
+      "case": "automation disabled",
+      "api_requests": 0,
+      "post_requests": 0,
+      "reason": "automation disabled"
+    },
+    {
+      "case": "cancelled run",
+      "post_requests": 0,
+      "reason": "cancelled run"
+    },
+    {
+      "case": "handled model error",
+      "post_requests": 0,
+      "reason": "run conclusion not failure: success"
+    },
+    {
+      "case": "failed install",
+      "post_requests": 0,
+      "reason": "step signature mismatch: Install OpenCode concluded failure"
+    },
+    {
+      "case": "failed publication",
+      "post_requests": 0,
+      "reason": "generation job not failed: success"
+    },
+    {
+      "case": "ambiguous run-linked pull request",
+      "post_requests": 0,
+      "reason": "ambiguous linked pull request"
+    },
+    {
+      "case": "missing run and commit association",
+      "post_requests": 0,
+      "reason": "missing linked pull request"
+    },
+    {
+      "case": "missing fork association",
+      "post_requests": 0,
+      "reason": "malformed source head repository"
+    },
+    {
+      "case": "stale head",
+      "post_requests": 0,
+      "reason": "pull request head changed"
+    },
+    {
+      "case": "closed pull request",
+      "post_requests": 0,
+      "reason": "pull request closed"
+    },
+    {
+      "case": "draft pull request",
+      "post_requests": 0,
+      "reason": "pull request is draft"
+    },
+    {
+      "case": "malformed labels",
+      "post_requests": 0,
+      "reason": "malformed pull request labels"
+    },
+    {
+      "case": "unauthorized fork",
+      "post_requests": 0,
+      "reason": "fork approval missing or revoked"
+    },
+    {
+      "case": "revocation before dispatch",
+      "pull_request_reads": 2,
+      "post_requests": 0,
+      "reason": "fork approval missing or revoked"
+    },
+    {
+      "case": "newer eligible run",
+      "post_requests": 0,
+      "reason": "superseded by newer run 49658838768"
+    }
+  ],
+  "commit_association_skips": [
+    {
+      "case": "ambiguous commit associations",
+      "post_requests": 0,
+      "reason": "ambiguous linked pull request"
+    },
+    {
+      "case": "commit head mismatch",
+      "post_requests": 0,
+      "reason": "linked pull request head mismatch"
+    },
+    {
+      "case": "commit head repository mismatch",
+      "post_requests": 0,
+      "reason": "linked pull request head repository mismatch"
+    },
+    {
+      "case": "commit base repository mismatch",
+      "post_requests": 0,
+      "reason": "linked pull request base repository mismatch"
+    },
+    {
+      "case": "malformed commit association response",
+      "post_requests": 0,
+      "reason": "malformed commit pull request association"
+    },
+    {
+      "case": "malformed commit association entry",
+      "post_requests": 0,
+      "reason": "malformed linked pull request"
+    }
+  ],
+  "newer_run_eligibility": {
+    "in_progress_eligible_generation_job": "supersedes source with zero POST",
+    "in_progress_skipped_generation_job": "ignored, source dispatches one POST",
+    "completed_skipped_generation_job": "ignored"
+  },
+  "case_insensitive_approval": {
+    "label_Safe_To_Review": "recovery dispatched and verify-live eligible",
+    "allowlist_ALICE_for_login_alice": "recovery dispatched",
+    "allowlist_Alice_for_login_alice": "verify-live eligible"
+  },
+  "live_eligibility": {
+    "eligible_same_repository": "result eligible, exit 0",
+    "fork_label_approval": "result eligible, exit 0",
+    "fork_allowlist_approval": "result eligible, exit 0",
+    "revoked_fork_approval": "result denied, exit 1, zero context step ordering verified",
+    "stale_head_draft_closed_bad_allowlist": "result denied, exit 1"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt3.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt3.txt"
+  ]
+}

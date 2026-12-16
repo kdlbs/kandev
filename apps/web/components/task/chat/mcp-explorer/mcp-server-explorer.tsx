@@ -127,10 +127,14 @@ function DesktopExplorer({
 }
 
 export function McpServerExplorer({
+  phoneFocusRef,
+  phoneLauncher,
   trigger,
   servers,
   selection,
 }: {
+  phoneFocusRef?: React.RefObject<HTMLButtonElement | null>;
+  phoneLauncher?: (launch: () => void, open: boolean) => ReactNode;
   trigger: ReactNode;
   servers: MCPAttachmentServer[];
   selection?: TaskSessionMCPSelection | null;
@@ -179,23 +183,34 @@ export function McpServerExplorer({
     );
   }
   return (
-    <Drawer open={open} onOpenChange={changeOpen}>
-      <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-      <DrawerContent
-        data-testid="mcp-server-explorer"
-        className={cn(
-          "flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]",
-          isMobile ? "h-[100dvh] !max-h-[100dvh]" : "h-[80dvh] !max-h-[80dvh]",
-        )}
-      >
-        <McpExplorerHeader onClose={() => setOpen(false)} mobile />
-        <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 text-[13px] leading-5">
-          <ExplorerViews {...views} touch>
-            <ExplorerBody servers={servers} navigation={navigation} touch />
-          </ExplorerViews>
-        </div>
-      </DrawerContent>
-    </Drawer>
+    <>
+      {phoneLauncher?.(() => changeOpen(true), open)}
+      <Drawer open={open} onOpenChange={changeOpen}>
+        {trigger && <DrawerTrigger asChild>{trigger}</DrawerTrigger>}
+        <DrawerContent
+          onCloseAutoFocus={
+            phoneFocusRef
+              ? (event) => {
+                  event.preventDefault();
+                  phoneFocusRef.current?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
+          data-testid="mcp-server-explorer"
+          className={cn(
+            "flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]",
+            isMobile ? "h-[100dvh] !max-h-[100dvh]" : "h-[80dvh] !max-h-[80dvh]",
+          )}
+        >
+          <McpExplorerHeader onClose={() => setOpen(false)} mobile />
+          <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 text-[13px] leading-5">
+            <ExplorerViews {...views} touch>
+              <ExplorerBody servers={servers} navigation={navigation} touch />
+            </ExplorerViews>
+          </div>
+        </DrawerContent>
+      </Drawer>
+    </>
   );
 }
 

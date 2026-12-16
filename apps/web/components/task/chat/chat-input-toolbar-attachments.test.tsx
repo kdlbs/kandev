@@ -218,6 +218,9 @@ describe("ChatInputToolbar standard fallback", () => {
     renderStandardToolbar({ toolbarVariant: undefined });
 
     expect(screen.getByTestId("mobile-chat-input-toolbar")).toBeTruthy();
-    expectStandardControls({ includeSessions: false });
+    expect(screen.getByTestId(ATTACHMENTS_BUTTON_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId("phone-composer-more")).toBeTruthy();
+    expect(screen.getByTestId("mock-model-selector")).toBeTruthy();
+    expect(screen.queryByTestId("mock-sessions-dropdown")).toBeNull();
   });
 });

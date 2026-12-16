@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockAppState = vi.hoisted(() => ({
   status: { enabled: false, issueSeverity: "none", openStatusDrawer: () => {} },
-  features: { agentBackgroundWork: true },
   taskOverview: {
     byId: { "task-1": { workspaceId: "workspace-1" } } as Record<string, { workspaceId?: string }>,
   },

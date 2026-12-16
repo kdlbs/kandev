@@ -1,0 +1,58 @@
+{
+  "scenario": "bounded",
+  "attempt": 4,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.2",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "sanitized_traces": [
+    {
+      "case": "large history with source followed by older IDs",
+      "total_count": 2500,
+      "pages_requested": 1,
+      "result": "dispatched",
+      "post_requests": 1
+    },
+    {
+      "case": "large history with newer eligible run",
+      "total_count": 2500,
+      "pages_requested": 1,
+      "result": "skipped",
+      "post_requests": 0
+    },
+    {
+      "case": "large history reaches source on later page",
+      "total_count": 2500,
+      "pages_requested": 2,
+      "result": "dispatched",
+      "post_requests": 1
+    },
+    {
+      "case": "duplicate delivery after rerun",
+      "first_result": "dispatched",
+      "second_result": "skipped",
+      "total_post_requests": 1
+    },
+    {
+      "case": "manual rerun second attempt",
+      "result": "skipped",
+      "post_requests": 0
+    },
+    {
+      "case": "lost rerun response",
+      "result": "failed",
+      "post_requests": 1,
+      "secrets_in_summary": false
+    },
+    {
+      "case": "api failure",
+      "result": "failed",
+      "post_requests": 0,
+      "payload_in_summary": false,
+      "secrets_in_summary": false
+    }
+  ],
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt"
+  ]
+}

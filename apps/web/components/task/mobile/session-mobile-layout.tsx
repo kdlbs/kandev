@@ -58,7 +58,6 @@ import { useTranslation } from "react-i18next";
 import { takeFileViewerReturn } from "@/lib/plugins/file-viewer-return";
 import { previewFileState } from "@/lib/plugins/file-viewer-selection";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { LaunchQueueStatus } from "../launch-queue-status";
 import { WipQueueStatus } from "../wip-queue-status";
 import type { TaskTopbarRepository } from "../task-page-content-helpers";
@@ -895,10 +894,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
   if (effectiveSessionId) {
     sessionKind = isPassthroughMode ? "passthrough" : "managed";
   }
-  const backgroundWorkEnabled = useFeature("agentBackgroundWork");
-  const backgroundWorkAvailable = Boolean(
-    effectiveSessionId && sessionKind === "managed" && backgroundWorkEnabled,
-  );
+  const backgroundWorkAvailable = Boolean(effectiveSessionId && sessionKind === "managed");
   const { reviews, selectedReview, selectReview, effectiveMobilePanel, handleMobilePanelChange } =
     useMobileReviewPanelState({
       activeTaskId,

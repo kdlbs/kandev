@@ -108,6 +108,24 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.1:** After implementation authorization the agent shall select a ready in-scope order, verify its criteria, record results and recompute readiness before continuing. On resume it shall reconcile the checkpoint and skip work with valid proof.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.2:** The agent shall respect review and permission boundaries, report stale proof or exhausted retries, and stop with a reason and next action when no authorized progress remains. It shall never launch another session or delegate based on readiness.
 
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-011: Check repository handoffs
+
+**Intent:** A contributor can distinguish a usable plan from a verified implementation.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-011.1:** After an explicit planning request, the planning check shall require an on-disk manifest, versioned orders, linked requirements and designs, mapped criteria, runnable checks and a ready starting order. It shall allow missing future implementation files and report invalid inputs with corrective guidance. Discussion alone shall create no package.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-011.2:** The implementation check shall reject incomplete or invalid scope, stale proof and changed source, test or helper files missing from the package inputs. It shall identify each gap and require fresh proof before handoff.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-012: Verify independent review
+
+**Intent:** A reviewer can demonstrate which outcomes were independently checked and why a result is still blocked.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-012.1:** The reviewer shall continue feasible authorized checks when another is blocked. Approval shall require current implementation proof, a separate reviewer record, a reviewer-designed adversarial probe and supported verdicts for correctness, acceptance coverage, regression protection and evidence.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-012.2:** Each required rendered layout and state shall have inspected evidence and separate simplicity and visual judgments. A failed or unverified required state shall prevent approval even when another layout or simulation passes. The reviewer shall distinguish simulation from actual device testing.
+
 ## Out of scope
 
 Product UI or backend changes, changes to provider behavior, blanket historical plan migration, enabling schedules by default or automatic external publication.

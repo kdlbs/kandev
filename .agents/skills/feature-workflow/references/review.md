@@ -6,6 +6,11 @@ the actual changes with the intended behavior. Record the base and reviewed
 HEAD SHAs. Inspect commits since the merge base plus staged, unstaged and
 untracked changes, even when the working tree is clean.
 
+For a versioned package, rerun the [implementation check](evidence-handoff.md#implementation-check)
+on entry. An automatic transition does not establish readiness. If the
+check fails, keep Review open, report the exact gaps and continue feasible
+independent checks. Require a fresh passing check before approval.
+
 Keep the review checkout read-only. Run checks that can write files in an
 isolated disposable checkout matching the reviewed inputs, including local
 changes. If isolation or input parity is unavailable, block that check.
@@ -15,6 +20,9 @@ as one review. Reuse valid evidence for unchanged behavior. Independently
 exercise the main outcome and the most consequential plausible failure.
 Include a reviewer-designed adversarial probe as specified in QA. Rerunning
 the implementer's suite alone leaves independent QA blocked.
+Continue every feasible authorized check before returning. If a physical
+device is unavailable, exercise the available browsers and report the
+device gap separately. Do not pause merely because a check remains to run.
 Use [selection and rechecks](../../qa/references/ui-review.md#select-and-recheck)
 to classify changed paths. Combine applicable rows.
 
@@ -61,9 +69,11 @@ hold up. Explain inapplicable layouts. Separate optional polish from defects.
 3. Check returned proof against the changed inputs. Independently repeat
    failed and adjacent scenarios and preserve the original finding. Pause
    on recurring failure or scope changes.
-4. Only the assigned reviewer may pass Review. Require every applicable
-   judgment to pass. Send the verdict, tested inputs, evidence pointers
-   and nonblocking limitations to delivery.
+4. Only the assigned reviewer may pass Review. Validate the private
+   [review report](review-report.md) for a versioned package before
+   approval or a completion signal. Require exit zero, `action=approved`
+   and every applicable judgment to pass. Send the verdict, tested inputs,
+   evidence pointers and nonblocking limitations to delivery.
 
 For example, a required phone capture that cannot be opened blocks the
 visual verdict even when the browser test passed. Inspect a fresh capture

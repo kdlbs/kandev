@@ -38,12 +38,7 @@ type AgentctlStartupConfig struct {
 	// "disabled for this launch" answer agentctl must not second-guess with
 	// its own default.
 	AgentSurvivalEnabled bool `json:"agentSurvivalEnabled"`
-	// AgentBackgroundWorkEnabled carries the effective
-	// features.agentBackgroundWork runtime flag for this launch. As with
-	// AgentSurvivalEnabled, a managed launch always sets Configured=true, so
-	// false is a meaningful "disabled for this launch" answer and never an
-	// unresolved value. A backend older than this field omits it, which decodes
-	// as false and keeps the provider-neutral behavior.
+	// Managed launches enable inspection. Older peers may omit this field or send false.
 	AgentBackgroundWorkEnabled bool `json:"agentBackgroundWorkEnabled"`
 	// OpenCodePluginEnabled carries the effective features.opencodePlugin value
 	// for this launch. A backend older than this field omits it, which decodes
@@ -75,7 +70,7 @@ func (c *Config) ManagedAgentctlStartupConfig() AgentctlStartupConfig {
 		UnownedPeriod:              c.Agentctl.UnownedPeriod,
 		DetachedEventLimit:         c.Agentctl.DetachedEventLimit,
 		AgentSurvivalEnabled:       c.Features.AgentSurvival,
-		AgentBackgroundWorkEnabled: c.Features.AgentBackgroundWork,
+		AgentBackgroundWorkEnabled: true,
 		OpenCodePluginEnabled:      c.Features.OpenCodePlugin,
 		PromptCancelJoinTimeout:    e2ePromptCancelJoinTimeout(),
 	}

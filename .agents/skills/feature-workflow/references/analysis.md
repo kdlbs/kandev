@@ -14,6 +14,15 @@ persisted card. Cancel another creation and check that no card appears.
 Capture the relevant desktop and phone states. A successful API response
 alone does not establish either board outcome.
 
-Validate the package. Present paths, assumptions, risks and required UI
+Compare each linked criterion with the requested journey. For example,
+unsubmitted draft cancellation cannot prove recovery of a submitted task.
+A task-board plan alone is insufficient. Run from the repository root:
+
+```sh
+python3 scripts/plan.py handoff "docs/plans/<initiative>" --phase plan --json
+```
+
+Replace the placeholder. Require exit zero and `action=ready`. Resolve
+errors and rerun before the handoff. Present paths, assumptions, risks and required UI
 previews to the user. Stop at the design checkpoint until a later explicit
 implementation request.

@@ -1,0 +1,5 @@
+python3 scripts/review-handoff.test.py -v
+Before record checks the identity-only prototype approved reports missing a layout or judgment. Both tests failed.
+After validation all three tests passed including test_layout_handoff, test_review_handoff and test_strict_scope_and_malformed_report.
+Traced the review instructions for a missing physical device. Available desktop checks continue while physical verification stays blocked.
+These are temporary CLI fixtures. No live agent or hardware verification is claimed.

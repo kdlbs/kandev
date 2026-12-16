@@ -13,6 +13,22 @@
 
 A fresh worktree does not share `apps/node_modules/`. Run `pnpm install --frozen-lockfile` from `apps/` before pnpm commands or commits. Missing dependencies also break the commit hook.
 
+### Isolating Git checks
+
+Run candidate merge checks from a real checkout. In Kandev, create any linked
+worktree inside the task workspace and register it with the task. If that is
+unavailable, use a disposable repository with its own Git metadata or stop.
+Never pass a live `GIT_DIR` with a temporary `GIT_WORK_TREE` to tests. Even
+`git init` in another directory can rewrite the shared `core.worktree`.
+
+Clear inherited repository overrides in the child running the checks. For
+Python test repositories use `git_fixture_env()` from `scripts/git_fixture.py`
+for both Git commands and the tools they launch. Keep real hook inputs intact.
+Before setup and after cleanup, compare `git rev-parse --show-toplevel`,
+`git config --local --get core.worktree` (usually unset) and `git status --short`
+in the original checkout without temporary overrides. Stop and report unexpected
+changes before attempting repairs.
+
 ### Go build caches
 
 Build/test targets use `-trimpath` so identical packages can reuse cached artifacts across worktrees. Selected-package lint defaults `GOFLAGS` to `-trimpath` when it is unset or empty. Non-empty caller flags retain control of trimpath, including `-trimpath=false` for diagnostics that need absolute paths.
