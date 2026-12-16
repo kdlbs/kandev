@@ -44,6 +44,7 @@ No schema, migration, endpoint, or event change is needed.
 | 4 | [task-04-e2e-docs-and-promotion](task-04-e2e-docs-and-promotion.md) | 03 |
 | 5 | [task-05-defaults-original-and-deferred](task-05-defaults-original-and-deferred.md) | 04 |
 | 6 | [task-06-drop-set-as-original](task-06-drop-set-as-original.md) | 05 |
+| 7 | [task-07-changed-markers-and-resets](task-07-changed-markers-and-resets.md) | 06 |
 
 The work orders run in sequence. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so
@@ -128,6 +129,32 @@ footer is fixed. The body is the only vertical scroll region.
 - Required: one column with a label above each control, 44-pixel targets, no
   horizontal overflow, and the same draft state and payload as desktop
   (AC-006.5).
+
+### UI-03: Changed controls, desktop
+
+Work order 07 replaces the **Use step default** text links. A changed control
+has an amber label and border and a reset icon. The header counts changed
+controls and offers **Reset all**.
+
+```text
+| v Step settings              2 changed  [Reset all] |
+|   Agent profile                                    |
+|   [ Step default (mock-fast)                  v ]  |
+|   Model  (amber)                            [<-]   |
+|   [ Mock Smart * effort: high                v ]   |  <- amber border
+|   Start agent  (amber)                      [<-]   |
+|   ( On | Off )                                     |
+|   On because this move switches to another agent   |
+|   session.                                         |
+```
+
+- Required: amber marks every changed control and only those; each changed
+  control has a reset icon named **Use step default**; **Reset all** appears
+  only while something is changed; on touch devices the icons and **Reset
+  all** are 44-pixel targets (AC-006.5, AC-006.9).
+- The Start agent hint appears only while its default is On because of a
+  session switch (AC-006.10).
+- Illustrative: the icon glyph and the exact amber shade.
 
 ## Risks
 

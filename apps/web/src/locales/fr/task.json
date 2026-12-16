@@ -1219,6 +1219,8 @@
   "workflowMoveStepSettingsOverridden_other": "{{count}} modifiés",
   "workflowMoveStepDefault": "Valeur de l'étape",
   "workflowMoveUseStepDefault": "Utiliser la valeur de l'étape",
+  "workflowMoveResetAll": "Tout réinitialiser",
+  "workflowMoveStartAgentSwitchHint": "Activé, car ce déplacement passe à une autre session d'agent.",
   "workflowMoveAgentProfile": "Profil d'agent",
   "workflowMoveModel": "Modèle",
   "workflowMoveSessionMode": "Mode de session",

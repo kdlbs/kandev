@@ -37,7 +37,7 @@ test("shows plan mode a move turned on for a step without its own plan mode", as
 
 /**
  * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4,
- * AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7
+ * AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.10
  */
 test("predicts the agent start a profile switch causes on a step without auto-start", async ({
   testPage,
@@ -71,6 +71,9 @@ test("predicts the agent start a profile switch causes on a step without auto-st
     await expect(startOn).toHaveAttribute("data-state", "on", { timeout: 15_000 });
     await expect(startReset).toBeHidden({ timeout: 15_000 });
     await expect(changed).toContainText("1 changed");
+    await expect(
+      testPage.getByText("On because this move switches to another agent session."),
+    ).toBeVisible();
 
     const moveRequest = waitForMoveRequest(testPage, fixture.taskId);
     await testPage.getByTestId("workflow-move-submit").click();

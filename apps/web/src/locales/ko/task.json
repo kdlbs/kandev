@@ -1143,6 +1143,8 @@
   "workflowMoveStepSettingsOverridden_other": "{{count}}개 변경됨",
   "workflowMoveStepDefault": "단계 기본값",
   "workflowMoveUseStepDefault": "단계 기본값 사용",
+  "workflowMoveResetAll": "모두 재설정",
+  "workflowMoveStartAgentSwitchHint": "이 이동이 다른 에이전트 세션으로 전환하므로 켜져 있습니다.",
   "workflowMoveAgentProfile": "에이전트 프로필",
   "workflowMoveModel": "모델",
   "workflowMoveSessionMode": "모드",

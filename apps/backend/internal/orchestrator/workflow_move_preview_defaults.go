@@ -9,11 +9,16 @@ import (
 )
 
 // WorkflowMovePreviewToggle is a predicted on/off setting. Known is false when
-// the preview cannot tell.
+// the preview cannot tell. Reason names a cause the step itself does not show.
 type WorkflowMovePreviewToggle struct {
-	Known   bool `json:"known"`
-	Enabled bool `json:"enabled"`
+	Known   bool   `json:"known"`
+	Enabled bool   `json:"enabled"`
+	Reason  string `json:"reason,omitempty"`
 }
+
+// WorkflowMovePreviewToggleReasonSessionSwitch marks an agent start that only
+// the switch to another session causes.
+const WorkflowMovePreviewToggleReasonSessionSwitch = "session_switch"
 
 // WorkflowMovePreviewDefaults are the values each step-settings control shows
 // before the user overrides it: what the entry would use if that control were
@@ -34,7 +39,7 @@ func (s *Service) previewMoveDefaults(
 ) (*WorkflowMovePreviewDefaults, error) {
 	options := request.EntryOptions
 	if options == nil || !options.HasSessionOverrides() {
-		return previewDefaultsFrom(preview, preview), nil
+		return previewDefaultsFrom(preview, preview, destination), nil
 	}
 	profileOnly := previewDefaultsBase(options, options.AgentProfileID)
 	settingsPass, err := s.previewMovePass(ctx, request, task, destination, profileOnly)
@@ -47,7 +52,7 @@ func (s *Service) previewMoveDefaults(
 			return nil, err
 		}
 	}
-	return previewDefaultsFrom(profilePass, settingsPass), nil
+	return previewDefaultsFrom(profilePass, settingsPass, destination), nil
 }
 
 func (s *Service) previewMovePass(
@@ -77,11 +82,16 @@ func previewDefaultsBase(options *workflowmove.EntryOptions, profileID string) *
 	return base
 }
 
-func previewDefaultsFrom(profilePass, settingsPass *WorkflowMovePreview) *WorkflowMovePreviewDefaults {
+func previewDefaultsFrom(
+	profilePass, settingsPass *WorkflowMovePreview, destination *wfmodels.WorkflowStep,
+) *WorkflowMovePreviewDefaults {
 	defaults := &WorkflowMovePreviewDefaults{
 		Model:     settingsPass.Model.After,
 		PlanMode:  settingsPass.PlanMode,
 		AutoStart: previewAutoStartFromDispatch(settingsPass.Dispatch),
+	}
+	if defaults.AutoStart.Enabled && !destination.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+		defaults.AutoStart.Reason = WorkflowMovePreviewToggleReasonSessionSwitch
 	}
 	if profilePass.Recipient != nil {
 		defaults.ProfileID = profilePass.Recipient.ProfileID

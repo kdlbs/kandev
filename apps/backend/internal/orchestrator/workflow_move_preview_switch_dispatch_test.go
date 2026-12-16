@@ -72,3 +72,35 @@ func TestBuildWorkflowMovePreview_SameSessionWithoutAutoStartSendsNoPrompt(t *te
 		t.Fatalf("outcome/dispatch = %q/%q, want reuse_current/no_prompt", preview.Outcome, preview.Dispatch)
 	}
 }
+
+// Start agent's default names a session switch as its only cause.
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.10
+func TestPreviewDefaults_AutoStartNamesSessionSwitch(t *testing.T) {
+	current := &models.TaskSession{
+		ID: "session-current", TaskID: "task-1", AgentProfileID: "profile-a",
+		State: models.TaskSessionStateWaitingForInput, IsPrimary: true,
+	}
+	review := &wfmodels.WorkflowStep{ID: "step-review", Prompt: "review it"}
+	autoStart := &wfmodels.WorkflowStep{ID: "step-implement", Prompt: "implement it",
+		Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}}}
+	for _, tc := range []struct {
+		name        string
+		destination *wfmodels.WorkflowStep
+		want        string
+	}{
+		{name: "switch only", destination: review, want: WorkflowMovePreviewToggleReasonSessionSwitch},
+		{name: "step auto-starts", destination: autoStart},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			preview := buildWorkflowMovePreview(workflowMovePreviewInput{
+				TaskID: "task-1", SourceSession: current, Sessions: []*models.TaskSession{current},
+				Destination: tc.destination, TargetProfileID: "profile-b",
+				StartPolicy: models.WorkflowProfileSessionStartPolicyReuse,
+			})
+			defaults := previewDefaultsFrom(preview, preview, tc.destination)
+			if !defaults.AutoStart.Enabled || defaults.AutoStart.Reason != tc.want {
+				t.Fatalf("auto_start = %+v, want on with reason %q", defaults.AutoStart, tc.want)
+			}
+		})
+	}
+}

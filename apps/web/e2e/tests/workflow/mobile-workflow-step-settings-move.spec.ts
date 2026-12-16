@@ -9,7 +9,10 @@ import {
 } from "./workflow-step-move-overrides-helpers";
 import { expandStepSettings } from "./workflow-step-settings-move-helpers";
 
-/** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5 */
+/**
+ * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5,
+ * AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9
+ */
 test("advances from the mobile Drawer without starting the agent", async ({
   testPage,
   apiClient,
@@ -32,6 +35,13 @@ test("advances from the mobile Drawer without starting the agent", async ({
   expect((await startAgentOff.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await startAgentOff.tap();
   await expect(startAgentOff).toHaveAttribute("data-state", "on");
+  for (const control of [
+    testPage.getByTestId("workflow-move-start-agent-reset"),
+    testPage.getByRole("button", { name: "Reset all" }),
+  ]) {
+    await expect(control).toBeVisible();
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
   await assertNoDocumentHorizontalOverflow(testPage);
 
   const moveRequest = waitForMoveRequest(testPage, fixture.taskId);

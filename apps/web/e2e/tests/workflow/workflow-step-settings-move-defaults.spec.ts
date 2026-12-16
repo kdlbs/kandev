@@ -70,3 +70,45 @@ test("opens on predicted defaults and keeps the original model after a model mov
     .toBe(MOVE_MODEL_ID);
   expect(await sessionOriginalModel(apiClient, fixture.primarySessionId)).toBe(originalModel);
 });
+
+/** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9 */
+test("marks changed controls and resets one or all of them", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const fixture = await seedMoveOverrideFixture(testPage, apiClient, seedData, "Desktop Resets");
+  await testPage.getByTestId("proceed-next-step").hover();
+  await expect(testPage.getByTestId("proceed-next-step-options")).toBeVisible();
+  await expandStepSettings(testPage);
+  const header = testPage.getByTestId("workflow-move-step-settings-toggle");
+  const resetAll = testPage.getByRole("button", { name: "Reset all" });
+  const field = (testId: string) =>
+    testPage.locator("[data-changed]").filter({ has: testPage.getByTestId(testId) });
+  await expect(resetAll).toBeHidden();
+
+  await chooseMoveModel(testPage, /Mock Smart/);
+  await testPage.getByTestId("workflow-move-start-agent-off").click();
+  await expect(header).toContainText("2 changed");
+  await expect(field("workflow-move-model")).toHaveAttribute("data-changed", "true");
+  await expect(field("workflow-move-start-agent")).toHaveAttribute("data-changed", "true");
+  await expect(field("workflow-move-plan-mode")).toHaveAttribute("data-changed", "false");
+  await expect(testPage.getByRole("button", { name: "Use step default" })).toHaveCount(2);
+
+  await testPage.getByTestId("workflow-move-model-reset").click();
+  await expect(header).toContainText("1 changed");
+  await expect(field("workflow-move-model")).toHaveAttribute("data-changed", "false");
+
+  await resetAll.click();
+  await expect(header).not.toContainText("changed");
+  await expect(resetAll).toBeHidden();
+  await expect(testPage.getByTestId("workflow-move-start-agent-on")).toHaveAttribute(
+    "data-state",
+    "on",
+  );
+
+  const moveRequest = waitForMoveRequest(testPage, fixture.taskId);
+  await testPage.getByTestId("workflow-move-submit").click();
+  const payload = (await moveRequest).postDataJSON() as { entry_options?: unknown };
+  expect(payload.entry_options ?? {}).toEqual({});
+});

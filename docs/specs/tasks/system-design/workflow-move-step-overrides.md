@@ -263,6 +263,9 @@ The preview response gains `defaults` and `plan_mode`:
   (`create_new` or `reuse_other`) on a step with a prompt, unless the move
   sets `NoAutoStart`. This mirrors `launchAfterOnEnterDispatch`, which starts
   the switched-to agent on the step prompt.
+- `defaults.auto_start.reason` is `session_switch` when the default is on but
+  the destination has no `auto_start_agent` action, so only the session switch
+  starts the agent. The frontend explains the default with that reason.
 
 ## Original configuration
 
@@ -314,8 +317,14 @@ step, and on launches it even on a step that normally waits.
     of `components/settings/workflow-session-config-rule-card.tsx`, so the
     move form and the step editor share one model picker.
   - Mode select from the recipient agent's `available_modes`.
-  - Plan mode and Start agent On/Off switches, each with a changed marker and
-    **Use step default**.
+  - Plan mode and Start agent On/Off switches. Start agent shows a hint when
+    its default has the `session_switch` reason.
+  - Every control whose draft value is set is changed: its label and control
+    are amber, and an icon button named **Use step default** clears its draft
+    value. `stepSettingsChangedFields` lists changed controls, so the model
+    and its agent options count as one. The header shows the count and a
+    **Reset all** button, outside the collapsible trigger, that restores the
+    empty draft.
 - When a step entry turns plan mode on, the orchestrator also writes the
   step's ID to the session's `plan_mode_step_id` metadata and clears it when
   plan mode turns off. The chat panel (`use-chat-panel-state.ts`) applies plan

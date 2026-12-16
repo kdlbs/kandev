@@ -1167,6 +1167,8 @@
   "workflowMoveStepSettingsOverridden_other": "{{count}} 件変更",
   "workflowMoveStepDefault": "ステップの既定値",
   "workflowMoveUseStepDefault": "ステップの既定値を使用",
+  "workflowMoveResetAll": "すべてリセット",
+  "workflowMoveStartAgentSwitchHint": "この移動で別のエージェントセッションに切り替わるため、オンです。",
   "workflowMoveAgentProfile": "エージェントプロファイル",
   "workflowMoveModel": "モデル",
   "workflowMoveSessionMode": "モード",

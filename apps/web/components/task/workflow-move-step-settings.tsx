@@ -1,43 +1,46 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
 import { useAppStore } from "@/components/state-provider";
 import { SessionConfigSetRuleSettings } from "@/components/settings/workflow-session-config-rule-card";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
-import type {
-  WorkflowMovePreviewDefaults,
-  WorkflowMovePreviewToggle,
-} from "@/lib/api/domains/kanban-api";
+import type { WorkflowMovePreviewDefaults } from "@/lib/api/domains/kanban-api";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { AvailableAgent } from "@/lib/types/http";
 import type { ConfigureSessionRule } from "@/lib/types/workflow-actions";
 import { cn } from "@/lib/utils";
 import { useHandoffProfiles } from "./handoff-profile-menu-items";
 import {
+  CHANGED_TEXT_CLASS,
+  Field,
+  selectChange,
+  selectValue,
+  STEP_DEFAULT_VALUE,
+  ToggleField,
+} from "./workflow-move-step-settings-fields";
+import {
+  STEP_SETTINGS_RESET,
   stepSettingsChangesModel,
   stepSettingsOverrideCount,
   stepSettingsProfilePatch,
-  stepSettingsToggleValue,
   stepSettingsTogglesAtDefault,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 
-// Select needs a non-empty value for "keep the step's own setting".
-const STEP_DEFAULT_VALUE = "__step_default__"; // i18n-exempt: select sentinel value
-const TOGGLE_ON = "on"; // i18n-exempt: toggle value
-const TOGGLE_OFF = "off"; // i18n-exempt: toggle value
+const SESSION_SWITCH_REASON = "session_switch"; // i18n-exempt: preview reason token
 const noopPendingChange = () => undefined;
+
+type OnChange = (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
 
 type StepSettingsProps = {
   taskId: string;
   settings: WorkflowMoveStepSettingsDraft;
-  onChange: (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
+  onChange: OnChange;
   /** What each control shows before an override, as the preview predicts it. */
   defaults?: WorkflowMovePreviewDefaults;
   /** The preview is loading or failed, so defaults are not current. */
@@ -50,23 +53,49 @@ type StepSettingsProps = {
  * the value the entry would use without it, and only changes are sent.
  */
 export function WorkflowMoveStepSettings(props: StepSettingsProps) {
-  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const isOffice = useAppStore((s) => s.taskOverview.byId[props.taskId]?.isFromOffice === true);
   const defaults = useSettledDefaults(props.defaults, Boolean(props.pending));
   useClearTogglesAtDefault(props.settings, defaults, props.onChange);
   if (isOffice) return null;
-  const overridden = stepSettingsOverrideCount(props.settings);
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid="workflow-move-step-settings">
+      <StepSettingsHeader
+        open={open}
+        changed={stepSettingsOverrideCount(props.settings)}
+        isTouchSurface={props.isTouchSurface}
+        onResetAll={() => props.onChange(STEP_SETTINGS_RESET)}
+      />
+      <CollapsibleContent className="min-w-0">
+        <StepSettingsFields {...props} defaults={defaults} />
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** The collapsible trigger with the change count, and Reset all beside it. */
+function StepSettingsHeader({
+  open,
+  changed,
+  isTouchSurface,
+  onResetAll,
+}: {
+  open: boolean;
+  changed: number;
+  isTouchSurface: boolean;
+  onResetAll: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex min-w-0 items-center gap-1">
       <CollapsibleTrigger asChild>
         <Button
           type="button"
           variant="ghost"
           size="sm"
           className={cn(
-            "w-full cursor-pointer justify-between px-1",
-            props.isTouchSurface && "min-h-11",
+            "min-w-0 flex-1 cursor-pointer justify-between px-1",
+            isTouchSurface && "min-h-11",
           )}
           data-testid="workflow-move-step-settings-toggle"
         >
@@ -78,17 +107,26 @@ export function WorkflowMoveStepSettings(props: StepSettingsProps) {
             )}
             {t("task:workflowMoveStepSettings")}
           </span>
-          {overridden > 0 && (
-            <span className="text-muted-foreground">
-              {t("task:workflowMoveStepSettingsOverridden", { count: overridden })}
+          {changed > 0 && (
+            <span className={CHANGED_TEXT_CLASS}>
+              {t("task:workflowMoveStepSettingsOverridden", { count: changed })}
             </span>
           )}
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className="min-w-0">
-        <StepSettingsFields {...props} defaults={defaults} />
-      </CollapsibleContent>
-    </Collapsible>
+      {changed > 0 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={cn("shrink-0 cursor-pointer", isTouchSurface && "min-h-11")}
+          onClick={onResetAll}
+          data-testid="workflow-move-step-settings-reset-all"
+        >
+          {t("task:workflowMoveResetAll")}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -108,7 +146,7 @@ function useSettledDefaults(defaults: WorkflowMovePreviewDefaults | undefined, p
 function useClearTogglesAtDefault(
   settings: WorkflowMoveStepSettingsDraft,
   defaults: WorkflowMovePreviewDefaults | undefined,
-  onChange: StepSettingsProps["onChange"],
+  onChange: OnChange,
 ) {
   useEffect(() => {
     const patch = stepSettingsTogglesAtDefault(settings, defaults);
@@ -134,12 +172,15 @@ function StepSettingsFields({
   const configurable = Boolean(recipient && !recipient.cli_passthrough);
   const changeProfile = (agentProfileId: string) =>
     onChange(stepSettingsProfilePatch(profiles, settings, agentProfileId, defaultProfileId));
+  const switchStarts =
+    settings.autoStart === undefined && defaults?.auto_start.reason === SESSION_SWITCH_REASON;
   return (
     <div className={cn("grid min-w-0 gap-3 pt-2", isTouchSurface && "gap-4")}>
       <ProfileField
         taskId={taskId}
         value={settings.agentProfileId}
         defaultValue={defaultProfileId}
+        isTouchSurface={isTouchSurface}
         onChange={changeProfile}
       />
       {configurable && recipient && (
@@ -156,6 +197,7 @@ function StepSettingsFields({
             agent={agent}
             value={settings.sessionMode}
             defaultValue={defaults?.model.mode}
+            isTouchSurface={isTouchSurface}
             onChange={onChange}
           />
         </>
@@ -173,6 +215,7 @@ function StepSettingsFields({
         testId="workflow-move-start-agent"
         value={settings.autoStart}
         fallback={defaults?.auto_start}
+        hint={switchStarts ? t("task:workflowMoveStartAgentSwitchHint") : undefined}
         isTouchSurface={isTouchSurface}
         onChange={(autoStart) => onChange({ autoStart })}
       />
@@ -183,63 +226,17 @@ function StepSettingsFields({
   );
 }
 
-function FieldLabel({ id, children }: { id: string; children: string }) {
-  return (
-    <span id={id} className="font-medium">
-      {children}
-    </span>
-  );
-}
-
-/** A labelled field whose control is named by the visible label. */
-function Field({
-  label,
-  action,
-  children,
-}: {
-  label: string;
-  action?: ReactNode;
-  children: (labelId: string) => ReactNode;
-}) {
-  const labelId = useId();
-  return (
-    <div className="grid min-w-0 gap-1.5">
-      {action ? (
-        <div className="flex items-center justify-between gap-2">
-          <FieldLabel id={labelId}>{label}</FieldLabel>
-          {action}
-        </div>
-      ) : (
-        <FieldLabel id={labelId}>{label}</FieldLabel>
-      )}
-      {children(labelId)}
-    </div>
-  );
-}
-
-/**
- * Select value for a field that opens on its default: the user's change, else
- * the default when the list offers it, else the step-default sentinel.
- */
-function selectValue(value: string, defaultValue: string | undefined, offered: string[]) {
-  if (value) return value;
-  return defaultValue && offered.includes(defaultValue) ? defaultValue : STEP_DEFAULT_VALUE;
-}
-
-/** Choosing the default, or the step-default sentinel, clears the change. */
-function selectChange(next: string, defaultValue: string | undefined) {
-  return next === STEP_DEFAULT_VALUE || next === defaultValue ? "" : next;
-}
-
 function ProfileField({
   taskId,
   value,
   defaultValue,
+  isTouchSurface,
   onChange,
 }: {
   taskId: string;
   value: string;
   defaultValue?: string;
+  isTouchSurface: boolean;
   onChange: (agentProfileId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -249,8 +246,14 @@ function ProfileField({
     defaultValue,
     profiles.map((profile) => profile.id),
   );
+  const change = {
+    changed: Boolean(value),
+    onReset: () => onChange(""),
+    resetTestId: "workflow-move-agent-profile-reset",
+    isTouchSurface,
+  };
   return (
-    <Field label={t("task:workflowMoveAgentProfile")}>
+    <Field label={t("task:workflowMoveAgentProfile")} change={change}>
       {(labelId) => (
         <Select
           value={current}
@@ -294,7 +297,7 @@ function ModelField({
   availableAgents: AvailableAgent[];
   settings: WorkflowMoveStepSettingsDraft;
   defaults?: WorkflowMovePreviewDefaults;
-  onChange: (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
+  onChange: OnChange;
 }) {
   const { t } = useTranslation();
   const fallback = defaults?.model.known ? defaults.model : undefined;
@@ -307,15 +310,14 @@ function ModelField({
       ? { config_options: settings.configOptions }
       : {}),
   };
-  const reset = stepSettingsChangesModel(settings) && (
-    <UseDefaultButton
-      isTouchSurface={isTouchSurface}
-      testId="workflow-move-model-reset"
-      onClick={() => onChange({ model: "", configOptions: {}, modelBaseline: undefined })}
-    />
-  );
+  const change = {
+    changed: stepSettingsChangesModel(settings),
+    onReset: () => onChange({ model: "", configOptions: {}, modelBaseline: undefined }),
+    resetTestId: "workflow-move-model-reset",
+    isTouchSurface,
+  };
   return (
-    <Field label={t("task:workflowMoveModel")} action={reset}>
+    <Field label={t("task:workflowMoveModel")} change={change}>
       {(labelId) => (
         <div role="group" aria-labelledby={labelId} data-testid="workflow-move-model">
           <SessionConfigSetRuleSettings
@@ -346,12 +348,14 @@ function ModeField({
   agent,
   value,
   defaultValue,
+  isTouchSurface,
   onChange,
 }: {
   agent: AvailableAgent | undefined;
   value: string;
   defaultValue?: string;
-  onChange: (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
+  isTouchSurface: boolean;
+  onChange: OnChange;
 }) {
   const { t } = useTranslation();
   const modes = agent?.model_config?.available_modes ?? [];
@@ -361,8 +365,14 @@ function ModeField({
     defaultValue,
     modes.map((mode) => mode.id),
   );
+  const change = {
+    changed: Boolean(value),
+    onReset: () => onChange({ sessionMode: "" }),
+    resetTestId: "workflow-move-session-mode-reset",
+    isTouchSurface,
+  };
   return (
-    <Field label={t("task:workflowMoveSessionMode")}>
+    <Field label={t("task:workflowMoveSessionMode")} change={change}>
       {(labelId) => (
         <Select
           value={current}
@@ -388,101 +398,6 @@ function ModeField({
             ))}
           </SelectContent>
         </Select>
-      )}
-    </Field>
-  );
-}
-
-function UseDefaultButton({
-  isTouchSurface,
-  testId,
-  onClick,
-}: {
-  isTouchSurface: boolean;
-  testId: string;
-  onClick: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      type="button"
-      variant="link"
-      size="sm"
-      className={cn("h-auto cursor-pointer p-0 text-xs", isTouchSurface && "min-h-11")}
-      onClick={onClick}
-      data-testid={testId}
-    >
-      {t("task:workflowMoveUseStepDefault")}
-    </Button>
-  );
-}
-
-function toggleState(value: boolean | undefined, fallback: WorkflowMovePreviewToggle | undefined) {
-  const effective = value ?? (fallback?.known ? fallback.enabled : undefined);
-  if (effective === undefined) return "";
-  return effective ? TOGGLE_ON : TOGGLE_OFF;
-}
-
-/**
- * An On/Off choice that opens on the predicted default. Choosing the default
- * clears the change; an unknown default reads as the step default.
- */
-function ToggleField({
-  label,
-  testId,
-  value,
-  fallback,
-  isTouchSurface,
-  onChange,
-}: {
-  label: string;
-  testId: string;
-  value: boolean | undefined;
-  fallback: WorkflowMovePreviewToggle | undefined;
-  isTouchSurface: boolean;
-  onChange: (value: boolean | undefined) => void;
-}) {
-  const { t } = useTranslation();
-  let action: ReactNode;
-  if (value !== undefined) {
-    action = (
-      <UseDefaultButton
-        isTouchSurface={isTouchSurface}
-        testId={`${testId}-reset`}
-        onClick={() => onChange(undefined)}
-      />
-    );
-  } else if (!fallback?.known) {
-    action = (
-      <span className="text-muted-foreground text-xs">{t("task:workflowMoveStepDefault")}</span>
-    );
-  }
-  return (
-    <Field label={label} action={action}>
-      {(labelId) => (
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          value={toggleState(value, fallback)}
-          className="w-full"
-          aria-labelledby={labelId}
-          data-testid={testId}
-          onValueChange={(next) =>
-            next && onChange(stepSettingsToggleValue(next === TOGGLE_ON, fallback))
-          }
-        >
-          {[TOGGLE_ON, TOGGLE_OFF].map((state) => (
-            <ToggleGroupItem
-              key={state}
-              value={state}
-              data-testid={`${testId}-${state}`}
-              className={cn("flex-1 cursor-pointer", isTouchSurface && "min-h-11")}
-            >
-              {state === TOGGLE_ON ? t("task:workflowMoveTriOn") : t("task:workflowMoveTriOff")}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
       )}
     </Field>
   );

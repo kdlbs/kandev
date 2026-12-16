@@ -1170,6 +1170,8 @@
   "workflowMoveStepSettingsOverridden_other": "{{count}} changed",
   "workflowMoveStepDefault": "Step default",
   "workflowMoveUseStepDefault": "Use step default",
+  "workflowMoveResetAll": "Reset all",
+  "workflowMoveStartAgentSwitchHint": "On because this move switches to another agent session.",
   "workflowMoveAgentProfile": "Agent profile",
   "workflowMoveModel": "Model",
   "workflowMoveSessionMode": "Mode",

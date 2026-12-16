@@ -31,6 +31,14 @@ export const EMPTY_STEP_SETTINGS: WorkflowMoveStepSettingsDraft = {
   sessionMode: "",
 };
 
+/** Patch that returns every control to its default, naming each optional field. */
+export const STEP_SETTINGS_RESET: Partial<WorkflowMoveStepSettingsDraft> = {
+  ...EMPTY_STEP_SETTINGS,
+  planMode: undefined,
+  autoStart: undefined,
+  modelBaseline: undefined,
+};
+
 /** The model and options that differ from the baseline. */
 function modelChanges(draft: WorkflowMoveStepSettingsDraft) {
   return stepSettingsModelPatch(
@@ -60,9 +68,25 @@ export function stepSettingsPayload(
   return payload;
 }
 
-/** Number of step settings that differ from the predicted defaults. */
+export type StepSettingsField = "profile" | "model" | "mode" | "planMode" | "autoStart";
+
+/** Controls whose value differs from the default; a model and its options are one. */
+export function stepSettingsChangedFields(
+  draft: WorkflowMoveStepSettingsDraft,
+): StepSettingsField[] {
+  const changed: [StepSettingsField, boolean][] = [
+    ["profile", Boolean(draft.agentProfileId)],
+    ["model", stepSettingsChangesModel(draft)],
+    ["mode", Boolean(draft.sessionMode)],
+    ["planMode", draft.planMode !== undefined],
+    ["autoStart", draft.autoStart !== undefined],
+  ];
+  return changed.filter(([, isChanged]) => isChanged).map(([field]) => field);
+}
+
+/** Number of step settings controls that differ from the predicted defaults. */
 export function stepSettingsOverrideCount(draft: WorkflowMoveStepSettingsDraft): number {
-  return Object.keys(stepSettingsPayload(draft)).length;
+  return stepSettingsChangedFields(draft).length;
 }
 
 /** Draft value for an On/Off choice: choosing the known default clears it. */

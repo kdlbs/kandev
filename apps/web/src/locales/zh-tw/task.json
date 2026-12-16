@@ -1086,6 +1086,8 @@
   "workflowMoveStepSettingsOverridden_other": "已更改 {{count}} 項",
   "workflowMoveStepDefault": "步驟預設值",
   "workflowMoveUseStepDefault": "使用步驟預設值",
+  "workflowMoveResetAll": "全部重置",
+  "workflowMoveStartAgentSwitchHint": "已開啟，因為本次移動會切換到另一個代理程式工作階段。",
   "workflowMoveAgentProfile": "代理程式設定檔",
   "workflowMoveModel": "模型",
   "workflowMoveSessionMode": "模式",

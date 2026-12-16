@@ -1087,6 +1087,8 @@
   "workflowMoveStepSettingsOverridden_other": "{{count}} alteradas",
   "workflowMoveStepDefault": "Predefinição do passo",
   "workflowMoveUseStepDefault": "Usar a predefinição do passo",
+  "workflowMoveResetAll": "Repor tudo",
+  "workflowMoveStartAgentSwitchHint": "Ligado porque esta movimentação muda para outra sessão de agente.",
   "workflowMoveAgentProfile": "Perfil do agente",
   "workflowMoveModel": "Modelo",
   "workflowMoveSessionMode": "Modo",

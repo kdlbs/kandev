@@ -4,11 +4,13 @@ import type { WorkflowMovePreviewDefaults } from "@/lib/api/domains/kanban-api";
 import { WorkflowMoveStepSettings } from "./workflow-move-step-settings";
 import {
   EMPTY_STEP_SETTINGS,
+  stepSettingsOverrideCount,
   stepSettingsProfilePatch,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 
 const TASK_ID = "task-1";
+const SETTINGS_TOGGLE = "workflow-move-step-settings-toggle";
 const CLAUDE_PROFILE = { id: "p-claude", agent_name: "claude", cli_passthrough: false };
 const CLAUDE_FAST_PROFILE = { id: "p-claude-fast", agent_name: "claude", cli_passthrough: false };
 const CODEX_PROFILE = { id: "p-codex", agent_name: "codex", cli_passthrough: false };
@@ -63,7 +65,7 @@ function renderSettings(
       isTouchSurface={false}
     />,
   );
-  fireEvent.click(screen.getByTestId("workflow-move-step-settings-toggle"));
+  fireEvent.click(screen.getByTestId(SETTINGS_TOGGLE));
   return onChange;
 }
 
@@ -107,7 +109,7 @@ describe("WorkflowMoveStepSettings", () => {
     const { rerender } = render(
       <WorkflowMoveStepSettings {...props} defaults={previewDefaults()} />,
     );
-    fireEvent.click(screen.getByTestId("workflow-move-step-settings-toggle"));
+    fireEvent.click(screen.getByTestId(SETTINGS_TOGGLE));
     rerender(<WorkflowMoveStepSettings {...props} pending />);
     expect(screen.getByTestId("model-config-selector")).toBeTruthy();
   });
@@ -139,7 +141,7 @@ describe("WorkflowMoveStepSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith({ autoStart: false });
     fireEvent.click(screen.getByTestId("workflow-move-plan-mode-reset"));
     expect(onChange).toHaveBeenLastCalledWith({ planMode: undefined });
-    expect(screen.getByTestId("workflow-move-step-settings-toggle").textContent).toContain("1");
+    expect(screen.getByTestId(SETTINGS_TOGGLE).textContent).toContain("1");
   });
 
   it("shows Step default when the preview cannot predict a setting", () => {
@@ -151,15 +153,69 @@ describe("WorkflowMoveStepSettings", () => {
     expect(screen.getByTestId("workflow-move-start-agent-on").getAttribute("data-state")).toBe(
       "off",
     );
-    expect(screen.getByTestId("workflow-move-start-agent").parentElement?.textContent).toContain(
-      "Step default",
-    );
+    expect(
+      screen.getByTestId("workflow-move-start-agent").closest("[data-changed]")?.textContent,
+    ).toContain("Step default");
   });
 
   // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
   it("clears an On/Off choice once the default changes to the chosen value", () => {
     const onChange = renderSettings({ ...EMPTY_STEP_SETTINGS, autoStart: true, planMode: true });
     expect(onChange).toHaveBeenCalledWith({ autoStart: undefined });
+  });
+});
+
+describe("WorkflowMoveStepSettings changes", () => {
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9
+  it("marks only changed controls and resets each one", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    const onChange = renderSettings({
+      ...EMPTY_STEP_SETTINGS,
+      sessionMode: "plan",
+      autoStart: false,
+    });
+    const changed = (testId: string) =>
+      screen.getByTestId(testId).closest("[data-changed]")?.getAttribute("data-changed");
+    expect(changed("workflow-move-session-mode")).toBe("true");
+    expect(changed("workflow-move-start-agent")).toBe("true");
+    expect(changed("workflow-move-plan-mode")).toBe("false");
+    expect(changed("workflow-move-agent-profile")).toBe("false");
+    expect(screen.queryByTestId("workflow-move-plan-mode-reset")).toBeNull();
+
+    const resets = screen.getAllByRole("button", { name: "Use step default" });
+    expect(resets).toHaveLength(2);
+    fireEvent.click(screen.getByTestId("workflow-move-session-mode-reset"));
+    expect(onChange).toHaveBeenLastCalledWith({ sessionMode: "" });
+  });
+
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9
+  it("offers Reset all only while something is changed", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    renderSettings();
+    expect(screen.queryByRole("button", { name: "Reset all" })).toBeNull();
+    cleanup();
+
+    const changed = { ...EMPTY_STEP_SETTINGS, model: "sonnet", planMode: true, autoStart: false };
+    const onChange = renderSettings(changed);
+    expect(screen.getByTestId(SETTINGS_TOGGLE).textContent).toContain("3 changed");
+    fireEvent.click(screen.getByRole("button", { name: "Reset all" }));
+    const merged = { ...changed, ...onChange.mock.lastCall?.[0] };
+    expect(stepSettingsOverrideCount(merged)).toBe(0);
+  });
+
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.10
+  it("explains a Start agent default that a session switch causes", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    const hint = "On because this move switches to another agent session.";
+    renderSettings();
+    expect(screen.queryByText(hint)).toBeNull();
+    cleanup();
+
+    renderSettings(EMPTY_STEP_SETTINGS, {
+      ...previewDefaults(),
+      auto_start: { known: true, enabled: true, reason: "session_switch" },
+    });
+    expect(screen.getByText(hint)).toBeTruthy();
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_STEP_SETTINGS,
+  stepSettingsChangedFields,
   stepSettingsModelPatch,
   stepSettingsOverrideCount,
   stepSettingsPayload,
@@ -65,5 +66,24 @@ describe("step settings defaults", () => {
     ).toBeNull();
     expect(stepSettingsTogglesAtDefault(draft, undefined)).toBeNull();
     expect(stepSettingsOverrideCount(draft)).toBe(2);
+  });
+});
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9
+describe("changed step settings", () => {
+  it("lists each changed control once, with the model and its options as one", () => {
+    const draft = {
+      ...EMPTY_STEP_SETTINGS,
+      agentProfileId: "profile-qa",
+      model: "sonnet",
+      configOptions: { effort: "low" },
+      autoStart: false,
+    };
+    expect(stepSettingsChangedFields(draft)).toEqual(["profile", "model", "autoStart"]);
+    expect(stepSettingsOverrideCount(draft)).toBe(3);
+    expect(
+      stepSettingsChangedFields({ ...EMPTY_STEP_SETTINGS, sessionMode: "plan", planMode: true }),
+    ).toEqual(["mode", "planMode"]);
+    expect(stepSettingsChangedFields(EMPTY_STEP_SETTINGS)).toEqual([]);
   });
 });

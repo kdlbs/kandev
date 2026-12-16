@@ -1170,6 +1170,8 @@
   "workflowMoveStepSettingsOverridden_other": "{{count}} ćĥàńĝēď",
   "workflowMoveStepDefault": "Śţēƥ ďēƒàũĺţ",
   "workflowMoveUseStepDefault": "Ũśē śţēƥ ďēƒàũĺţ",
+  "workflowMoveResetAll": "Ŕēśēţ àĺĺ",
+  "workflowMoveStartAgentSwitchHint": "Ōń ƀēćàũśē ţĥĩś ḿōvē śŵĩţćĥēś ţō àńōţĥēŕ àĝēńţ śēśśĩōń.",
   "workflowMoveAgentProfile": "Àĝēńţ ƥŕōƒĩĺē",
   "workflowMoveModel": "Ḿōďēĺ",
   "workflowMoveSessionMode": "Ḿōďē",

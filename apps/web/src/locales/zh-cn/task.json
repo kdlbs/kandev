@@ -1086,6 +1086,8 @@
   "workflowMoveStepSettingsOverridden_other": "已更改 {{count}} 项",
   "workflowMoveStepDefault": "步骤默认值",
   "workflowMoveUseStepDefault": "使用步骤默认值",
+  "workflowMoveResetAll": "全部重置",
+  "workflowMoveStartAgentSwitchHint": "已开启，因为本次移动会切换到另一个智能体会话。",
   "workflowMoveAgentProfile": "智能体配置",
   "workflowMoveModel": "模型",
   "workflowMoveSessionMode": "模式",

@@ -234,6 +234,15 @@ before they submit.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6:** The form shall hide the
   session mode, model, and option controls for passthrough recipients, and
   the whole Step settings section for Office tasks.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9:** Each control whose value
+  differs from its displayed default shall be marked in amber and show a reset
+  icon button named **Use step default** that returns it to the default. The
+  section header shall count changed controls, one per control, and show
+  **Reset all** while any control is changed. **Reset all** shall return every
+  control to its default.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.10:** When **Start agent**
+  defaults to On only because the move switches to another agent session, the
+  control shall say so.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007: Original session configuration
 
