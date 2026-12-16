@@ -6,6 +6,7 @@ import { captureTaskSessionHydrationEpochs } from "@/lib/state/slices/session/hy
 import { getTaskSessionReads, publishTaskSessionMembership } from "@/lib/state/task-session-reads";
 import { raceSharedRead } from "@/lib/state/shared-resource-reads";
 import { applyMembership, isForbiddenError, isOffline } from "./session-shutdown-effects";
+import type { SessionShutdownEntry } from "@/lib/session/session-shutdown-state";
 import type { SessionShutdownDeps } from "./session-shutdown-types";
 
 export const RECONCILIATION_MEMBERSHIP_TIMEOUT_MS = 15_000;
@@ -39,6 +40,22 @@ function storedRows(state: AppState, taskId: string): TaskSession[] {
   return state.taskSessionsByTask?.itemsByTaskId?.[taskId] ?? [];
 }
 
+function withPreservedDeleteTarget(
+  store: StoreApi<AppState>,
+  entry: Pick<SessionShutdownEntry, "taskId" | "sessionId" | "action">,
+  sessions: TaskSession[],
+): TaskSession[] {
+  if (entry.action !== "delete" || sessions.some((row) => row.id === entry.sessionId)) {
+    return sessions;
+  }
+  const currentRows = storedRows(store.getState(), entry.taskId);
+  const targetIndex = currentRows.findIndex((row) => row.id === entry.sessionId);
+  if (targetIndex < 0) return sessions;
+  const preserved = [...sessions];
+  preserved.splice(Math.min(targetIndex, preserved.length), 0, currentRows[targetIndex]);
+  return preserved;
+}
+
 function validMembershipRow(value: unknown, taskId: string, ids: Set<string>): boolean {
   if (!value || typeof value !== "object") return false;
   const row = value as Partial<TaskSession>;
@@ -68,7 +85,7 @@ function validMembershipSessions(response: unknown, taskId: string): TaskSession
  */
 export async function readReconcileMembership(
   deps: SessionShutdownDeps,
-  entry: { taskId: string },
+  entry: Pick<SessionShutdownEntry, "taskId" | "sessionId" | "action">,
   isCurrentOperation: () => boolean,
 ): Promise<MembershipReadOutcome> {
   const store: StoreApi<AppState> = deps.store;
@@ -99,7 +116,8 @@ export async function readReconcileMembership(
       (row) => !idsAtStart.has(row.id) && !fetched.has(row.id),
     );
     const merged = [...sessions, ...addedDuringRead];
-    applyMembership(store, entry.taskId, merged, epochs);
+    const applied = withPreservedDeleteTarget(store, entry, merged);
+    applyMembership(store, entry.taskId, applied, epochs);
     publishTaskSessionMembership(store, reads, entry.taskId, generation, response);
     if (!isCurrentOperation()) return { kind: "stale" };
     if (!reads.isCurrent(entry.taskId, generation)) return { kind: "checking_failed" };

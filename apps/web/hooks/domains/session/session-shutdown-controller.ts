@@ -6,6 +6,7 @@ import { isSessionRestartPending } from "@/lib/session/session-restart-state";
 import {
   clearSessionShutdownEntry,
   getSessionShutdownEntryFromStore,
+  isSessionShutdownEntryInProgress,
   setSessionShutdownEntry,
   type SessionShutdownAction,
   type SessionShutdownEntry,
@@ -361,10 +362,6 @@ function toastDepsForRetry(
   return deps;
 }
 
-function entryInProgress(entry: SessionShutdownEntry | undefined): boolean {
-  return entry?.phase === "pending" || entry?.phase === "checking";
-}
-
 function shutdownIdentity(args: ShutdownArgs, session: TaskSession | undefined): ShutdownIdentity {
   return {
     incarnationId: args.expectedIdentity?.incarnationId ?? session?.queue_incarnation_id ?? "",
@@ -471,7 +468,8 @@ export async function runSessionShutdown(
   const store = deps.store;
   if (!sessionId || !taskId) return false;
   const existing = getSessionShutdownEntryFromStore(store, taskId, sessionId);
-  if (entryInProgress(existing) || isSessionRestartPending(store, sessionId)) return false;
+  if (isSessionShutdownEntryInProgress(existing) || isSessionRestartPending(store, sessionId))
+    return false;
   const session = findSession(store.getState(), taskId, sessionId);
   const confirmRemoval = prepareRemovalForRun(store, args);
   const entry = beginShutdown(deps, { ...args, feedback }, existing, session);
@@ -507,7 +505,7 @@ export async function retrySessionShutdown(
 ): Promise<boolean> {
   const store = deps.store;
   const entry = getSessionShutdownEntryFromStore(store, taskId, sessionId);
-  if (!entry || !entry.retryable || entryInProgress(entry)) return false;
+  if (!entry || !entry.retryable || isSessionShutdownEntryInProgress(entry)) return false;
   if (isSessionRestartPending(store, sessionId)) return false;
   const current = findSession(store.getState(), taskId, sessionId);
   if (!current || relationChanged(entry, current)) {
