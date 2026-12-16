@@ -25,6 +25,11 @@ type StatusRead =
   | { kind: "loaded"; task: StatusSnapshot; revision?: number }
   | { kind: "denied" };
 type StatusBatch = { request: StatusRequest; reads: Record<string, StatusRead> };
+type StatusOpening = {
+  controller: AbortController;
+  admitted: Set<string>;
+  refreshAll: boolean;
+};
 
 function readLiveStatus(state: StatusStore, entry: RecentTaskEntry, snapshot?: StatusSnapshot) {
   const overview = state.taskOverview.byId[entry.taskId];
@@ -145,20 +150,27 @@ export function useRecentTaskStatuses(entries: RecentTaskEntry[], open: boolean)
     ),
   );
   const previousRequest = useRef<StatusRequest | null>(null);
+  const opening = useRef<StatusOpening | null>(null);
   const [batch, setBatch] = useState<StatusBatch>();
   const begin = useEffectEvent(
-    (current: StatusRequest, signal: AbortSignal, refreshAll: boolean) => {
+    (current: StatusRequest, { controller, admitted, refreshAll }: StatusOpening) => {
+      const { signal } = controller;
       const latest = store.getState();
       const reads: Record<string, StatusRead> = Object.create(null);
       for (const entry of entries) {
-        if (Object.hasOwn(reads, entry.taskId)) continue;
+        if (admitted.has(entry.taskId)) continue;
+        admitted.add(entry.taskId);
         const live = readLiveStatus(latest, entry);
         reads[entry.taskId] =
           refreshAll || requiresStatusRead(current.connected, live)
             ? { kind: "checking", revision: live.summary?.revision }
             : { kind: "covered" };
       }
-      setBatch({ request: current, reads });
+      if (Object.keys(reads).length === 0) return;
+      setBatch((active) => ({
+        request: current,
+        reads: active?.request === current ? { ...active.reads, ...reads } : reads,
+      }));
 
       for (const [taskId, read] of Object.entries(reads)) {
         if (read.kind !== "checking") continue;
@@ -180,9 +192,20 @@ export function useRecentTaskStatuses(entries: RecentTaskEntry[], open: boolean)
     previousRequest.current = request;
     if (!request) return;
     const controller = new AbortController();
-    begin(request, controller.signal, previous?.connected === false && request.connected);
-    return () => controller.abort();
+    opening.current = {
+      controller,
+      admitted: new Set(),
+      refreshAll: previous?.connected === false && request.connected,
+    };
+    return () => {
+      controller.abort();
+      opening.current = null;
+    };
   }, [request]);
+
+  useEffect(() => {
+    if (request && opening.current) begin(request, opening.current);
+  }, [request, entries]);
 
   return useMemo(() => {
     if (!request || !state) return {};

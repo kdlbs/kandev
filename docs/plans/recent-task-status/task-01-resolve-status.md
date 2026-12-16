@@ -112,8 +112,9 @@ before the response arrives.
 ## Results
 
 - The two model regressions reproduced stale Running before the fix.
-- The focused Vitest run passed 31 tests across four files. Coverage includes
-  stale local history, a newer live summary, and cancellation on close.
+- The focused Vitest run passed 32 tests across four files. Coverage includes
+  stale local history, a newer live summary, cancellation on close, and rows
+  added while the switcher is open.
 - Web typecheck, scoped Oxlint, specification lint, and documentation coverage
   passed.
 - The Chromium switcher suite passed all five tests. The Mobile Chrome

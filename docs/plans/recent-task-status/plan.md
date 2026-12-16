@@ -77,7 +77,7 @@ Covers `AC-TASKS-RECENT-STATUS-001.1` through `.3`.
 
 ## Verification results
 
-The focused Vitest run passed 31 tests. Chromium passed five switcher tests,
+The focused Vitest run passed 32 tests. Chromium passed five switcher tests,
 and Mobile Chrome passed the phone command test. Both browser regressions
 reproduced the saved Running badge on the old build. The work order records
 the verification commands and the local fixture limits.

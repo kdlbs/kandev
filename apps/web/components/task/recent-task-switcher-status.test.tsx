@@ -103,3 +103,23 @@ it("cancels a closed opening and ignores its late response after reopening", asy
     "WAITING_FOR_INPUT",
   );
 });
+
+it("loads a row added while open without restarting existing reads", async () => {
+  const previous = Promise.withResolvers<Task>();
+  vi.mocked(fetchTask).mockImplementation((id) =>
+    id === "previous" ? previous.promise : Promise.resolve(snapshot(id, 3, "WAITING_FOR_INPUT")),
+  );
+  const { result, rerender } = renderHook(({ rows }) => useRecentTaskStatuses(rows, true), {
+    initialProps: { rows: entries.slice(0, 1) },
+    wrapper: Wrapper,
+  });
+  const firstSignal = vi.mocked(fetchTask).mock.calls[0]?.[1]?.init?.signal;
+
+  rerender({ rows: entries });
+  await waitFor(() => expect(result.current.other?.summary?.revision).toBe(3));
+  expect(vi.mocked(fetchTask).mock.calls.map(([id]) => id)).toEqual(["previous", "other"]);
+  expect(firstSignal?.aborted).toBe(false);
+
+  await act(async () => previous.resolve(snapshot("previous", 2, "WAITING_FOR_INPUT")));
+  expect(result.current.previous?.summary?.revision).toBe(2);
+});

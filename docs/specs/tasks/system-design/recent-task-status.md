@@ -40,10 +40,10 @@ the status in the controller's data hook. Reuse connected, current-workspace
 projections for covered rows. Refresh uncovered rows, rows outside the
 current workspace feed, and cached active session indicators on open. The
 refresh uses the existing authorized `fetchTask` read, which returns an
-enriched task snapshot. It reads only recent IDs, up to 12, once per opening.
-A connection recovery while open can run another bounded refresh. Key the
-work by the open dialog, task IDs, and context. Changes to badge text and
-keyboard cycling must not restart reads.
+enriched task snapshot. The recent list holds up to 12 tasks. Read each ID
+at most once per opening, including rows added by another tab. A connection
+recovery while open can run another refresh. Key the work by the open dialog,
+task IDs, and context. Badge changes and keyboard cycling keep existing reads.
 
 A row awaiting verification omits its status badge until a fresh response or
 an accepted live update supplies status. One failed read leaves the other
