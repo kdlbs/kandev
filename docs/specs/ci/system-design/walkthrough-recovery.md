@@ -3,7 +3,6 @@ status: current
 system: ci
 requirements:
   - REQ-CI-WALKTHROUGH-RECOVERY-001
-  - REQ-CI-WALKTHROUGH-RECOVERY-002
 ---
 
 # Walkthrough generation recovery
@@ -12,14 +11,15 @@ requirements:
 
 Keep recovery outside the failed runner. Preserve the [walkthrough supervisor](../../ui/system-design/pr-walkthrough.md),
 the [model decision](../../../decisions/2026-10-28-pr-walkthrough-model-fallback.md)
-and existing trust gates. CI controls which attempts are eligible.
+and existing trust gates. CI controls which attempts are eligible. Free-model
+eligibility and fallback behavior remain owned by the
+[walkthrough model contract](../../ui/system-design/pr-walkthrough.md#model-discovery-and-fallback).
 
 ## Requirement mapping
 
 | Requirement | Design |
 | --- | --- |
 | REQ-CI-WALKTHROUGH-RECOVERY-001 | [Interrupted generation](#interrupted-generation) |
-| REQ-CI-WALKTHROUGH-RECOVERY-002 | [Free capacity](#free-capacity) |
 
 ## Interrupted generation
 
@@ -33,9 +33,12 @@ Never load PR code, artifacts, caches, logs or event strings as commands.
    completed failure, attempt one and enabled flag. Read the source run and
    attempt jobs from GitHub using numeric IDs and the fixed repository.
    Require one failed pr-walkthrough-generate job with successful setup through
-   installation, cancelled Run OpenCode walkthrough and skipped staging,
-   upload and reporting. This matches [the incident](https://github.com/kdlbs/kandev/actions/runs/49658838758/job/152951595587).
-   The signature indicates interruption without proving its cause.
+   installation, skipped Verify live eligibility on rerun, cancelled Run OpenCode
+   walkthrough and skipped staging, upload and reporting. The cancelled step
+   pattern matches [the incident](https://github.com/kdlbs/kandev/actions/runs/49658838758/job/152951595587);
+   the skipped live step rejects older workflow versions that cannot repeat
+   live eligibility checks on rerun. The signature indicates interruption
+   without proving its cause.
 2. Require one linked PR and matching original and live head SHA and repository.
    Use the run association when present; when run metadata omits it, resolve
    the exact head SHA through the commit pull-request association endpoint and
@@ -56,20 +59,6 @@ Never load PR code, artifacts, caches, logs or event strings as commands.
    gates. A rerun uses the original event, so repeat live eligibility checks
    inside retried generation before sending context. Never grant the generator
    actions write. No second automatic retry, including after a lost response.
-
-## Free capacity
-
-In the existing provider error parser retain scope only for an attributable
-selected free model error with an explicit tier-wide signal such as
-FreeUsageLimitError. Validate the signal against a sanitized provider fixture.
-Keep generic model_quota, insufficient_quota, Go usage errors and repeated
-model failures distinct. Do not infer scope from counts, PR text, title-agent
-errors or arbitrary log substrings.
-
-After process cleanup, skip the remaining free candidates for this invocation
-only. Reuse the configured Go candidate, authentication, clean attempt state,
-deadline and completion verification. Record the scope and skipped count in
-sanitized diagnostics. Retain ordinary rotation when scope is uncertain.
 
 ## Failure and recovery
 

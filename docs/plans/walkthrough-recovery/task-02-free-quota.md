@@ -8,12 +8,12 @@ depends_on: []
 finishes_after: []
 plan: plan.md
 requirements:
-  - REQ-CI-WALKTHROUGH-RECOVERY-002
+  - REQ-UI-PR-WALKTHROUGH-001
 acceptance_criteria:
-  - AC-CI-WALKTHROUGH-RECOVERY-002.1
-  - AC-CI-WALKTHROUGH-RECOVERY-002.2
+  - AC-UI-PR-WALKTHROUGH-001.16
+  - AC-UI-PR-WALKTHROUGH-001.17
 system_design:
-  - ../../specs/ci/system-design/walkthrough-recovery.md
+  - ../../specs/ui/system-design/pr-walkthrough.md
 ---
 
 # Task 02: Skip exhausted free models
@@ -52,7 +52,8 @@ Retry dispatch, new models and pricing changes.
     {
       "id": "shared",
       "ac": [
-        "AC-CI-WALKTHROUGH-RECOVERY-002.1"
+        "AC-UI-PR-WALKTHROUGH-001.16",
+        "AC-UI-PR-WALKTHROUGH-001.17"
       ],
       "owner": "02-free-quota",
       "setup": "Three free candidates and Go with a verified tier-wide error on the first",
@@ -64,7 +65,7 @@ Retry dispatch, new models and pricing changes.
     {
       "id": "local",
       "ac": [
-        "AC-CI-WALKTHROUGH-RECOVERY-002.2"
+        "AC-UI-PR-WALKTHROUGH-001.16"
       ],
       "owner": "02-free-quota",
       "setup": "Model quota, generic quota, rate limit, unavailable and unrelated error fixtures",
@@ -76,7 +77,7 @@ Retry dispatch, new models and pricing changes.
     {
       "id": "guards",
       "ac": [
-        "AC-CI-WALKTHROUGH-RECOVERY-002.2"
+        "AC-UI-PR-WALKTHROUGH-001.17"
       ],
       "owner": "02-free-quota",
       "setup": "Tier exhaustion with each stop condition",
@@ -93,6 +94,17 @@ Retry dispatch, new models and pricing changes.
 
 Record passing cases and sanitized model order, stop reasons and cleanup evidence for every scenario.
 
+Focused methods: `test_sanitized_free_tier_fixture_skips_remaining_free_models_and_uses_go`
+(shared, AC-UI-PR-WALKTHROUGH-001.16/.17); `test_provider_error_classification_matches_cli_signatures`,
+`test_free_tier_scope_requires_explicit_matching_provider_and_model`,
+`test_contradictory_provider_free_tier_signal_does_not_rotate_or_escalate`,
+`test_generic_quota_keeps_free_rotation_even_with_go_available`,
+`test_injected_free_tier_text_does_not_authorize_paid_fallback` (local, .16);
+`test_free_tier_exhaustion_without_credentials_skips_paid_fallback`,
+`test_free_tier_exhaustion_cleanup_failure_prevents_paid_fallback`,
+`test_free_tier_exhaustion_after_deadline_prevents_paid_fallback`,
+`test_free_tier_exhaustion_cancellation_prevents_paid_fallback` (guards, .17).
+
 ```bash
 python3 .github/scripts/pr-walkthrough-runner_test.py
 python3 .github/scripts/pr-walkthrough-workflow-contract_test.py
@@ -104,6 +116,8 @@ git diff --check
 - `.github/scripts/pr-walkthrough-runner.py`
 - `.github/scripts/pr-walkthrough-runner_test.py`
 - `.github/scripts/pr-walkthrough-workflow-contract_test.py`
+- `docs/specs/ui/requirements/pr-walkthrough.md`
+- `docs/specs/ui/system-design/pr-walkthrough.md`
 
 ## Dependencies
 
@@ -119,8 +133,9 @@ Sequential delivery avoids overlapping workflow contract test edits.
 
 ## Inputs
 
-[Requirements](../../specs/ci/requirements/walkthrough-recovery.md) and
-[design](../../specs/ci/system-design/walkthrough-recovery.md) for REQ-CI-WALKTHROUGH-RECOVERY-002. Reuse the walkthrough workflow contract fixtures.
+[Requirements](../../specs/ui/requirements/pr-walkthrough.md) and
+[design](../../specs/ui/system-design/pr-walkthrough.md) for AC-UI-PR-WALKTHROUGH-001.16
+and .17. Reuse the walkthrough workflow contract fixtures.
 
 ## Results
 
@@ -354,6 +369,65 @@ Sequential delivery avoids overlapping workflow contract test edits.
       "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt": "f4df57af3e9a3a879fd92eb4a3788b1a5ceb8772529f30080d9cdd1a86efd373",
       "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt4.json": "bf84c21be84e3667eed5bafe22100006094b6b82113f471bb09b226b51f8f566",
       "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt": "1ec46e57d8e38bd3b1de157e6f718787d4a302f06f6267d8d29f390e39e16a35"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "shared",
+    "attempt": 5,
+    "revision": "e836c44c0b42+working-tree-attempt5",
+    "digest": "e958a3254985d8af47887d00977ed9a261afde900416d3f663b30b6c7b6490d7",
+    "resolution": "Refreshed evidence after moving free-model eligibility ownership to the canonical walkthrough requirement and documenting provider compatibility.",
+    "observed": "61 runner tests and 35 workflow contract tests passed. With canonical AC-UI-PR-WALKTHROUGH-001.16/.17 ownership, shared free-tier exhaustion still reaps the hanging first process, skips remaining free models, invokes only Go next, records scope/skipped count, and verifies Go output without credentials in diagnostics.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-shared-trace-attempt5.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt": "ccd46e9c48a5d4b1f6b958f5049b693302c522d40d495e924ba499b99a78e7d1",
+      "docs/plans/walkthrough-recovery/evidence/task-02-shared-trace-attempt5.json": "6ee87d81c4c80c75bcc1aaee226168d00d7987f0c89f5224ad143f259253a07d",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "local",
+    "attempt": 5,
+    "revision": "e836c44c0b42+working-tree-attempt5",
+    "digest": "e958a3254985d8af47887d00977ed9a261afde900416d3f663b30b6c7b6490d7",
+    "resolution": "Refreshed classification evidence and mapped annotations to the canonical UI requirement.",
+    "observed": "61 runner tests and 35 workflow contract tests passed. Provider/model identity matching, contradictory and absent identity cases, injected text controls, generic rotation, rate limits, and unavailable handling remained green with test annotations mapped to AC-UI-PR-WALKTHROUGH-001.16.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-local-trace-attempt5.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt": "ccd46e9c48a5d4b1f6b958f5049b693302c522d40d495e924ba499b99a78e7d1",
+      "docs/plans/walkthrough-recovery/evidence/task-02-local-trace-attempt5.json": "a5182fa9d9f61df7bd5db7b324011d1b6e1a0a5eda8e605bf1c94e9f960d4dfd",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt": "048414502572d2a3420667d63157b882b4bace74b799670a928eb35c968fc90c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "guards",
+    "attempt": 5,
+    "revision": "e836c44c0b42+working-tree-attempt5",
+    "digest": "e958a3254985d8af47887d00977ed9a261afde900416d3f663b30b6c7b6490d7",
+    "resolution": "Refreshed guard evidence and mapped annotations to the canonical UI requirement.",
+    "observed": "61 runner tests and 35 workflow contract tests passed. Cancellation, cleanup failure, missing credentials, and expired deadline continued to prevent a new paid attempt after tier exhaustion with test annotations mapped to AC-UI-PR-WALKTHROUGH-001.17.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt5.json",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt": "ccd46e9c48a5d4b1f6b958f5049b693302c522d40d495e924ba499b99a78e7d1",
+      "docs/plans/walkthrough-recovery/evidence/task-02-guards-trace-attempt5.json": "9149bd634bf0a16ac53c175820b33bfa8a5cf5ff4906699f37a767e40ea17e2a",
+      "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523"
     },
     "verdict": "pass"
   }

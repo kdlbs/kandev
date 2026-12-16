@@ -1046,6 +1046,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(first["verification_result"], "not_run")
         self.assertEqual(self.outcome(2)["verification_result"], "passed")
 
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
     def test_provider_error_classification_matches_cli_signatures(self) -> None:
         candidate = runner.Candidate(PREFERRED, frozenset({"high"}), "free")
         prefix = (
@@ -1113,7 +1114,7 @@ if model == {PREFERRED!r}:
             "model_quota",
         )
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
     def test_free_tier_scope_requires_explicit_matching_provider_and_model(self) -> None:
         candidate = runner.Candidate("opencode/demo", frozenset(), "free")
 
@@ -1140,7 +1141,7 @@ if model == {PREFERRED!r}:
                     expected,
                 )
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
     def test_contradictory_provider_free_tier_signal_does_not_rotate_or_escalate(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(
@@ -1168,7 +1169,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(len(self.attempt_dirs()), 1)
         self.assertEqual(self.outcome()["verification_result"], "passed")
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.1
+    # @covers AC-UI-PR-WALKTHROUGH-001.16, AC-UI-PR-WALKTHROUGH-001.17
     def test_sanitized_free_tier_fixture_skips_remaining_free_models_and_uses_go(self) -> None:
         second = "opencode/next-free"
         third = "opencode/third-free"
@@ -1240,7 +1241,7 @@ if model == {PREFERRED!r}:
         self.assertIn("free tier exhausted; skipped 2 free model(s)", summary)
         self.assertNotIn("test-key", summary)
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
     def test_generic_quota_keeps_free_rotation_even_with_go_available(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(
@@ -1270,7 +1271,7 @@ if model == {PREFERRED!r}:
         self.assertNotIn("provider_error_scope", first)
         self.assertEqual(self.outcome(2)["verification_result"], "passed")
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
     def test_injected_free_tier_text_does_not_authorize_paid_fallback(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(
@@ -1299,7 +1300,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(len(self.attempt_dirs()), 1)
         self.assertEqual(self.outcome()["verification_result"], "passed")
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
     def test_free_tier_exhaustion_without_credentials_skips_paid_fallback(self) -> None:
         second = "opencode/next-free"
         third = "opencode/third-free"
@@ -1331,7 +1332,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(first["provider_error_scope"], "free_tier")
         self.assertEqual(first["skipped_free_models"], 2)
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
     def test_free_tier_exhaustion_cleanup_failure_prevents_paid_fallback(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(
@@ -1366,7 +1367,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(self.outcome()["stop_reason"], "cleanup_failure")
         self.assertEqual(self.outcome()["verification_result"], "cleanup failed")
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
     def test_free_tier_exhaustion_after_deadline_prevents_paid_fallback(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(
@@ -1403,7 +1404,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(len(self.attempt_dirs()), 1)
         self.assertEqual(self.outcome()["stop_reason"], "free_tier_exhausted")
 
-    # @covers AC-CI-WALKTHROUGH-RECOVERY-002.2
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
     def test_free_tier_exhaustion_cancellation_prevents_paid_fallback(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(

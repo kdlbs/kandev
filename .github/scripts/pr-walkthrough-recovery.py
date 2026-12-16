@@ -20,6 +20,7 @@ SETUP_STEPS = (
     "Prepare trusted walkthrough context",
     "Install OpenCode",
 )
+LIVE_ELIGIBILITY_STEP = "Verify live eligibility on rerun"
 RUN_STEP = "Run OpenCode walkthrough"
 POST_STEPS = (
     "Stage walkthrough artifact",
@@ -440,11 +441,17 @@ def validate_generation_job(
         if not isinstance(step, dict) or not isinstance(step.get("name"), str):
             raise SkipRecovery("malformed generation job step")
         name = step["name"]
-        if name in {*SETUP_STEPS, RUN_STEP, *POST_STEPS}:
+        if name in {*SETUP_STEPS, LIVE_ELIGIBILITY_STEP, RUN_STEP, *POST_STEPS}:
             if name in named:
                 raise SkipRecovery(f"duplicate generation job step: {name}")
             named[name] = (index, step)
-    expected_order = [*SETUP_STEPS, RUN_STEP, *POST_STEPS]
+    expected_order = [
+        SETUP_STEPS[0],
+        LIVE_ELIGIBILITY_STEP,
+        *SETUP_STEPS[1:],
+        RUN_STEP,
+        *POST_STEPS,
+    ]
     missing = [name for name in expected_order if name not in named]
     if missing:
         raise SkipRecovery(f"missing generation job step: {missing[0]}")
@@ -458,6 +465,12 @@ def validate_generation_job(
                 f"step signature mismatch: {name} concluded "
                 f"{safe_value(step.get('conclusion'))}"
             )
+    live_step = named[LIVE_ELIGIBILITY_STEP][1]
+    if live_step.get("status") != "completed" or live_step.get("conclusion") != "skipped":
+        raise SkipRecovery(
+            f"step signature mismatch: {LIVE_ELIGIBILITY_STEP} concluded "
+            f"{safe_value(live_step.get('conclusion'))}"
+        )
     run_step = named[RUN_STEP][1]
     if run_step.get("status") != "completed" or run_step.get("conclusion") != "cancelled":
         raise SkipRecovery(

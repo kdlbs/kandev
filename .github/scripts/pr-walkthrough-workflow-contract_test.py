@@ -681,6 +681,13 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
             "python3 .github/scripts/pr-walkthrough-recovery.py",
         ):
             self.assertIn(value, self.recovery)
+        recovery_helper = (
+            REPO_ROOT / ".github" / "scripts" / "pr-walkthrough-recovery.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            'LIVE_ELIGIBILITY_STEP = "Verify live eligibility on rerun"',
+            recovery_helper,
+        )
         run_step = self.recovery.split(
             "- name: Recover interrupted walkthrough generation", 1
         )[1].split("\n      - name:", 1)[0]

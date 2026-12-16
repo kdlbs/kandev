@@ -95,6 +95,28 @@ Model selection and changes to artifact publication.
 
 Record passing cases and sanitized API request counts, target IDs and skip reasons for every scenario.
 
+Focused methods: `test_recovers_incident_interruption_with_one_job_rerun`,
+`test_resolves_missing_run_association_from_exact_head_commit`,
+`test_bounds_large_run_history_after_reaching_source_run`,
+`test_large_run_history_reaches_source_on_later_page` (recover, AC-CI-WALKTHROUGH-RECOVERY-001.1);
+`test_skips_denied_source_states_and_signatures`,
+`test_rejects_old_generation_signature_without_live_eligibility_step`,
+`test_rejects_live_eligibility_step_that_ran_on_first_attempt`,
+`test_skips_ambiguous_or_mismatched_commit_associations`,
+`test_live_approval_matches_labels_and_allowlist_case_insensitively`,
+`test_refreshes_authorization_immediately_before_dispatch`,
+`test_refreshes_attempt_state_immediately_before_dispatch`,
+`test_refreshed_ambiguous_source_association_skips_dispatch`,
+`test_refreshed_changed_source_association_skips_dispatch`,
+`test_skips_superseded_work_for_a_newer_eligible_run`,
+`test_resolves_empty_newer_association_and_checks_generation_job`,
+`test_empty_newer_association_with_skipped_job_still_dispatches`,
+`test_ignores_newer_in_progress_run_with_skipped_generation_job`,
+`test_duplicate_delivery_after_successful_rerun_does_not_post_again`,
+`test_manual_rerun_second_attempt_is_not_dispatched_again`,
+`test_lost_rerun_response_fails_visibly_without_a_second_post`,
+`test_api_failure_is_summarized_without_payload_or_token` (deny/bounded, .2).
+
 ```bash
 python3 .github/scripts/pr-walkthrough-recovery_test.py
 python3 .github/scripts/pr-walkthrough-workflow-contract_test.py
@@ -363,6 +385,69 @@ Sequential delivery avoids overlapping workflow contract test edits.
       "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt": "00660e811a9d8fc07447567e0a2f02ceb0411e165063d21f09f783a20162712c",
       "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt4.json": "be1c256fd8247651a0ff2dc2bcb19478fde379e126b22813dad2be816fa0ae52",
       "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt": "1236e6d45ee3e3b884b028c75898eac86f5f17b9af55757f9e802b5cdb5e63ac"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "recover",
+    "attempt": 5,
+    "revision": "e836c44c0b42+working-tree-attempt5",
+    "digest": "618a8b95293375b3936fed8ccb8c0864e4f6446616a27c7fdf4de379a99298b7",
+    "resolution": "Required the skipped live eligibility step in the first-attempt generation signature so only workflow versions with the live rerun gate can recover; refreshed cross-check and old-signature rejection evidence.",
+    "observed": "29 recovery tests and 35 workflow contract tests passed. Updated reviewer cross-check with the skipped Verify live eligibility on rerun step recorded eligible 0 1 [], closed 0 0 [], linked-newer 0 0 [jobs], empty-newer 0 0 [jobs], empty-skipped 0 1 [jobs], and refreshed-ambiguous 0 0 []. Pre-deployment job metadata missing the live step was rejected with zero POSTs for both eligible and linked-newer cases.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-recover-trace-attempt5.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt": "5029606d57252d12c29f1a2507507b621247f02cec130f706fb12bcebd348e98",
+      "docs/plans/walkthrough-recovery/evidence/task-01-recover-trace-attempt5.json": "2776c777d13290779da593311347cd8a578980a4d6cca9b7ab0c317bf5eb1f6e",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt": "611a7aa15d6947cdca28be2b623f801be8a7e3b3ee5b002ca4592f2838cc03fe"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "deny",
+    "attempt": 5,
+    "revision": "e836c44c0b42+working-tree-attempt5",
+    "digest": "618a8b95293375b3936fed8ccb8c0864e4f6446616a27c7fdf4de379a99298b7",
+    "resolution": "Required the skipped live eligibility step in the signature and moved free-model eligibility ownership to the canonical UI requirement without changing tested behavior.",
+    "observed": "29 recovery tests and 35 workflow contract tests passed. Added regressions rejecting old generation jobs missing Verify live eligibility on rerun and rejecting that step with a non-skipped conclusion on attempt one, both with zero POSTs and visible reasons. All prior denial, empty newer association, refreshed identity, case-insensitive approval, and association fallback cases remain green.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-deny-trace-attempt5.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt": "5029606d57252d12c29f1a2507507b621247f02cec130f706fb12bcebd348e98",
+      "docs/plans/walkthrough-recovery/evidence/task-01-deny-trace-attempt5.json": "63d0425b7907ea2c380da687db0724260ef15ddf845248b2231b37484765abcf",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt": "611a7aa15d6947cdca28be2b623f801be8a7e3b3ee5b002ca4592f2838cc03fe"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "bounded",
+    "attempt": 5,
+    "revision": "e836c44c0b42+working-tree-attempt5",
+    "digest": "618a8b95293375b3936fed8ccb8c0864e4f6446616a27c7fdf4de379a99298b7",
+    "resolution": "Reran bounded and retry-bound regressions after automated review fixes.",
+    "observed": "29 recovery tests and 35 workflow contract tests passed. Large-history pagination bounds, attempt limits, duplicate delivery, lost response, and API failure regressions remain green with sanitized diagnostics.",
+    "evidence": [
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt5.json",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt",
+      "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt"
+    ],
+    "sha256": {
+      "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt": "5029606d57252d12c29f1a2507507b621247f02cec130f706fb12bcebd348e98",
+      "docs/plans/walkthrough-recovery/evidence/task-01-bounded-trace-attempt5.json": "2d73bf37aab9b0c60ceb42a81fc89f8b2119a099f602c940e0ae27c441d3d449",
+      "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt": "1bc1044f710d70ce2d0add4b9ec791d34ac776f1781e4b35e692d8f5e9439523",
+      "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt": "611a7aa15d6947cdca28be2b623f801be8a7e3b3ee5b002ca4592f2838cc03fe"
     },
     "verdict": "pass"
   }

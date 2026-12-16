@@ -243,6 +243,7 @@ def generation_job(
 ) -> dict[str, object]:
     conclusions = {
         "Checkout trusted workflow": "success",
+        "Verify live eligibility on rerun": "skipped",
         "Fetch trusted and PR history": "success",
         "Prepare trusted walkthrough context": "success",
         "Install OpenCode": "success",
@@ -447,6 +448,50 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
             2,
         )
         self.assertNotIn(TOKEN, summary)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_rejects_old_generation_signature_without_live_eligibility_step(self) -> None:
+        job = generation_job()
+        job["steps"] = [
+            step
+            for step in job["steps"]
+            if step["name"] != "Verify live eligibility on rerun"
+        ]
+        self.register(jobs=jobs_response(jobs=[job]))
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: skipped", summary)
+        self.assertIn(
+            "missing generation job step: Verify live eligibility on rerun",
+            summary,
+        )
+        self.assertEqual(self.fake.post_count(), 0)
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_rejects_live_eligibility_step_that_ran_on_first_attempt(self) -> None:
+        self.register(
+            jobs=jobs_response(
+                jobs=[
+                    generation_job(
+                        step_conclusions={
+                            "Verify live eligibility on rerun": "success"
+                        }
+                    )
+                ]
+            )
+        )
+
+        code, summary = self.invoke_recover()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Result: skipped", summary)
+        self.assertIn(
+            "step signature mismatch: Verify live eligibility on rerun concluded success",
+            summary,
+        )
+        self.assertEqual(self.fake.post_count(), 0)
 
     # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
     def test_skips_disabled_automation_without_api_requests(self) -> None:
