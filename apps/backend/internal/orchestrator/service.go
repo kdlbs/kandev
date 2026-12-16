@@ -1373,6 +1373,10 @@ type Service struct {
 
 	// Active turns map: sessionID -> turnID
 	activeTurns sync.Map
+	// scheduledTurnOrder serializes scheduled completion against late start
+	// frames across independent stream and agent-ready subscriptions.
+	scheduledTurnOrderMu sync.Mutex
+	scheduledTurnOrder   map[string]*scheduledTurnOrderState
 	// reservedPromptTurns keeps durably created turns private until agentctl
 	// accepts their prompt. Each reservation broadcasts its accepted-or-rolled-
 	// back result so a concurrent ready event can wait, then revalidate prompt

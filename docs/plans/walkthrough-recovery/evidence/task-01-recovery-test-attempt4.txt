@@ -1,0 +1,357 @@
+test_api_failure_is_summarized_without_payload_or_token (__main__.PRWalkthroughRecoveryTest.test_api_failure_is_summarized_without_payload_or_token) ... ok
+test_bounds_large_run_history_after_reaching_source_run (__main__.PRWalkthroughRecoveryTest.test_bounds_large_run_history_after_reaching_source_run) ... ok
+test_cli_reads_trusted_environment_and_writes_step_summary (__main__.PRWalkthroughRecoveryTest.test_cli_reads_trusted_environment_and_writes_step_summary) ... ok
+test_duplicate_delivery_after_successful_rerun_does_not_post_again (__main__.PRWalkthroughRecoveryTest.test_duplicate_delivery_after_successful_rerun_does_not_post_again) ... ok
+test_empty_newer_association_with_skipped_job_still_dispatches (__main__.PRWalkthroughRecoveryTest.test_empty_newer_association_with_skipped_job_still_dispatches) ... ok
+test_ignores_newer_in_progress_run_with_skipped_generation_job (__main__.PRWalkthroughRecoveryTest.test_ignores_newer_in_progress_run_with_skipped_generation_job) ... ok
+test_ignores_newer_ineligible_or_unrelated_runs (__main__.PRWalkthroughRecoveryTest.test_ignores_newer_ineligible_or_unrelated_runs) ... ok
+test_large_run_history_detects_newer_eligible_run (__main__.PRWalkthroughRecoveryTest.test_large_run_history_detects_newer_eligible_run) ... ok
+test_large_run_history_reaches_source_on_later_page (__main__.PRWalkthroughRecoveryTest.test_large_run_history_reaches_source_on_later_page) ... ok
+test_live_approval_matches_labels_and_allowlist_case_insensitively (__main__.PRWalkthroughRecoveryTest.test_live_approval_matches_labels_and_allowlist_case_insensitively) ... ok
+test_lost_rerun_response_fails_visibly_without_a_second_post (__main__.PRWalkthroughRecoveryTest.test_lost_rerun_response_fails_visibly_without_a_second_post) ... ok
+test_manual_rerun_second_attempt_is_not_dispatched_again (__main__.PRWalkthroughRecoveryTest.test_manual_rerun_second_attempt_is_not_dispatched_again) ... ok
+test_recovers_incident_interruption_with_one_job_rerun (__main__.PRWalkthroughRecoveryTest.test_recovers_incident_interruption_with_one_job_rerun) ... ok
+test_refreshed_ambiguous_source_association_skips_dispatch (__main__.PRWalkthroughRecoveryTest.test_refreshed_ambiguous_source_association_skips_dispatch) ... ok
+test_refreshed_changed_source_association_skips_dispatch (__main__.PRWalkthroughRecoveryTest.test_refreshed_changed_source_association_skips_dispatch) ... ok
+test_refreshed_changed_source_head_skips_dispatch (__main__.PRWalkthroughRecoveryTest.test_refreshed_changed_source_head_skips_dispatch) ... ok
+test_refreshes_attempt_state_immediately_before_dispatch (__main__.PRWalkthroughRecoveryTest.test_refreshes_attempt_state_immediately_before_dispatch) ... ok
+test_refreshes_authorization_immediately_before_dispatch (__main__.PRWalkthroughRecoveryTest.test_refreshes_authorization_immediately_before_dispatch) ... ok
+test_resolves_empty_newer_association_and_checks_generation_job (__main__.PRWalkthroughRecoveryTest.test_resolves_empty_newer_association_and_checks_generation_job) ... ok
+test_resolves_missing_run_association_from_exact_head_commit (__main__.PRWalkthroughRecoveryTest.test_resolves_missing_run_association_from_exact_head_commit) ... ok
+test_skips_ambiguous_or_mismatched_commit_associations (__main__.PRWalkthroughRecoveryTest.test_skips_ambiguous_or_mismatched_commit_associations) ... ok
+test_skips_denied_source_states_and_signatures (__main__.PRWalkthroughRecoveryTest.test_skips_denied_source_states_and_signatures) ... ok
+test_skips_disabled_automation_without_api_requests (__main__.PRWalkthroughRecoveryTest.test_skips_disabled_automation_without_api_requests) ... ok
+test_skips_superseded_work_for_a_newer_eligible_run (__main__.PRWalkthroughRecoveryTest.test_skips_superseded_work_for_a_newer_eligible_run) ... ok
+test_skips_unauthorized_fork_and_accepts_label_or_allowlist (__main__.PRWalkthroughRecoveryTest.test_skips_unauthorized_fork_and_accepts_label_or_allowlist) ... ok
+test_verify_live_accepts_eligible_pr_and_denies_revoked_access (__main__.PRWalkthroughRecoveryTest.test_verify_live_accepts_eligible_pr_and_denies_revoked_access) ... ok
+test_verify_live_denies_stale_head_draft_closed_and_bad_allowlist (__main__.PRWalkthroughRecoveryTest.test_verify_live_denies_stale_head_draft_closed_and_bad_allowlist) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 0.911s
+
+OK
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: unknown
+Result: failed
+Reason: GitHub API GET /repos/kdlbs/kandev/actions/runs/49658838758 failed: HTTP 500
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 2
+Result: skipped
+Reason: source run attempt is 2, not first
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough live eligibility
+
+PR: #42
+Result: eligible
+Reason: live pull request is open, non-draft, authorized, and head matches
+## PR walkthrough live eligibility
+
+PR: #42
+Result: eligible
+Reason: live pull request is open, non-draft, authorized, and head matches
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: failed
+Reason: GitHub API POST /repos/kdlbs/kandev/actions/jobs/152951595587/rerun failed: transport error
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 2
+Result: skipped
+Reason: source run attempt is 2, not first
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: ambiguous linked pull request
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: refreshed linked pull request mismatch
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: source run head changed during refresh
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: source run attempt is 2, not first
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: fork approval missing or revoked
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: ambiguous linked pull request
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: linked pull request head mismatch
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: linked pull request head repository mismatch
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: linked pull request base repository mismatch
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: malformed commit pull request association
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: malformed linked pull request
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: cancelled run
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: run conclusion not failure: success
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: step signature mismatch: Install OpenCode concluded failure
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: generation job not failed: success
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: ambiguous linked pull request
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: missing linked pull request
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: malformed source head repository
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: pull request head changed
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: pull request closed
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: pull request is draft
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: malformed pull request labels
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: unknown
+Result: skipped
+Reason: automation disabled
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: fork approval missing or revoked
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+## PR walkthrough live eligibility
+
+PR: #42
+Result: eligible
+Reason: live pull request is open, non-draft, authorized, and head matches
+## PR walkthrough live eligibility
+
+PR: #42
+Result: denied
+Reason: fork approval missing or revoked
+## PR walkthrough live eligibility
+
+PR: #42
+Result: eligible
+Reason: live pull request is open, non-draft, authorized, and head matches
+## PR walkthrough live eligibility
+
+PR: #42
+Result: eligible
+Reason: live pull request is open, non-draft, authorized, and head matches
+## PR walkthrough live eligibility
+
+PR: #42
+Result: denied
+Reason: pull request head changed
+## PR walkthrough live eligibility
+
+PR: #42
+Result: denied
+Reason: pull request is draft
+## PR walkthrough live eligibility
+
+PR: #42
+Result: denied
+Reason: pull request closed
+## PR walkthrough live eligibility
+
+PR: #42
+Result: denied
+Reason: pull request head changed
+## PR walkthrough live eligibility
+
+PR: #42
+Result: denied
+Reason: malformed contributor allowlist

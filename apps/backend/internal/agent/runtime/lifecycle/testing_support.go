@@ -18,6 +18,18 @@ func (ae *AgentExecution) SetAgentCtlClientForTesting(client *agentctl.Client) {
 	ae.agentctl = client
 }
 
+// MarkSessionInitializedForTesting lets dependent package tests drive the
+// live event path with a synthetic initialized execution.
+func (ae *AgentExecution) MarkSessionInitializedForTesting() {
+	ae.setSessionInitialized(true)
+}
+
+// HandleAgentEventForTesting feeds one normalized agent event through the real
+// lifecycle event path without requiring a live agentctl WebSocket.
+func (m *Manager) HandleAgentEventForTesting(execution *AgentExecution, event agentctl.AgentEvent) {
+	m.handleAgentEvent(execution, event)
+}
+
 // SetACPSessionIDForTesting seeds the native conversation ID on a synthetic
 // execution built by a test in a dependent package. Production access stays
 // behind the execution's synchronization helpers.

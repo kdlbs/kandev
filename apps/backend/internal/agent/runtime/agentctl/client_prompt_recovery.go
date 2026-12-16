@@ -17,6 +17,10 @@ import (
 // output. Offering the same prompt again is safe.
 var ErrDeliveryRecovering = errors.New("agentctl delivery journal is recovering")
 
+// ErrScheduledTurnActive marks a prompt refused before provider admission
+// because a native scheduled turn owns the foreground connection.
+var ErrScheduledTurnActive = errors.New("scheduled turn is active")
+
 // promptRecoveryBackoff is the wait before each further attempt after a
 // recovering refusal; its length bounds the number of retries.
 var promptRecoveryBackoff = []time.Duration{

@@ -138,17 +138,26 @@ const (
 
 	// EventTypeBackgroundWorkOutput carries a chunk of stdout/stderr from an active background workload.
 	EventTypeBackgroundWorkOutput = "background_work_output"
+
+	// EventTypeScheduledTurnUncertain reports that an owned automatic run lost
+	// ordered evidence and its remaining activity is uncertain.
+	EventTypeScheduledTurnUncertain = "scheduled_turn_uncertain"
 )
 
 const (
-	AgentEventDataSynthetic                 = "synthetic"
-	AgentEventDataSyntheticReason           = "synthetic_reason"
-	SyntheticReasonAsyncTurnIdle            = "async_turn_idle"
-	SyntheticReasonScheduleWakeup           = "schedule_wakeup"
-	AgentEventDataCopilotInterruptionNotice = "copilot_interruption_notice"
-	CopilotInterruptionClarification        = "clarification"
-	CopilotInterruptionTool                 = "tool"
-	EventTypeCopilotInterruptionNotice      = "copilot_interruption_notice"
+	AgentEventDataSynthetic                    = "synthetic"
+	AgentEventDataSyntheticReason              = "synthetic_reason"
+	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
+	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
+	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	AgentEventDataScheduledTurn                = "scheduled_turn"
+	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
+	AgentEventDataScheduledTurnReason          = "scheduled_turn_reason"
+	AgentEventDataScheduledTurnUncertainReason = "uncertain_reason"
+	AgentEventDataCopilotInterruptionNotice    = "copilot_interruption_notice"
+	CopilotInterruptionClarification           = "clarification"
+	CopilotInterruptionTool                    = "tool"
+	EventTypeCopilotInterruptionNotice         = "copilot_interruption_notice"
 
 	// AgentEventDataCopilotManagedPluginsWarning carries the verified warning
 	// kind. AgentEventDataCopilotManagedPluginsWarningFirst marks the delivery
@@ -169,6 +178,21 @@ func IsSyntheticAsyncTurnIdle(data any) bool {
 	synthetic, _ := values[AgentEventDataSynthetic].(bool)
 	reason, _ := values[AgentEventDataSyntheticReason].(string)
 	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsOpencodeScheduledTurnData reports whether event data belongs to an
+// attributed OpenCode scheduled-run observation rather than a dispatched
+// foreground prompt or ordinary client run.
+func IsOpencodeScheduledTurnData(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	if scheduled, _ := values[AgentEventDataScheduledTurn].(bool); scheduled {
+		return true
+	}
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return reason == SyntheticReasonOpencodeScheduledTurn
 }
 
 // CopilotInterruptionNoticeType returns the supported classification carried by

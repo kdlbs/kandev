@@ -25,7 +25,7 @@ This document is the migrated task-system source for the capability. The source 
 
 ### REQ-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002: Quick Chat executor selection
 
-Users can start an ordinary Quick Chat on their configured plugin executor.
+Users can start an ordinary Quick Chat on their configured executor, including Kubernetes repository context.
 
 #### Acceptance criteria
 
@@ -39,18 +39,30 @@ Users can start an ordinary Quick Chat on their configured plugin executor.
   keep the draft and attachments. The error shall direct the user to
   Executors settings if no profile is available, or to New Task if a choice
   is required.
-- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.3:** A retry of the same creation
-  shall keep its recorded executor profile after changes to the workspace
-  default or profile list. Launch shall check that the user can still use
-  the recorded profile.
-- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.4:** If the user selects a
-  repository, Quick Chat shall use the built-in Worktree executor. Before
-  selection, the desktop and phone pickers shall explain that Worktree runs
-  on the Kandev host.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.3:** Retry and resume shall preserve
+  recorded task/session executor and profile bindings after changes to workspace
+  defaults or the profile list. Launch shall check current authorization and
+  executor policy; unavailable recorded bindings shall block without fallback.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.4:** A new repository chat shall
+  use an explicit Kubernetes executor, or the workspace Kubernetes default when
+  no executor is supplied. All other new repository selections shall retain the
+  built-in Worktree fallback, including an explicit host executor over a Kubernetes
+  default. Before repository selection, desktop and phone pickers shall explain
+  the exclusion of uncommitted local changes. Show the effective destination when remote options apply.
 - **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.5:** For a chat without a
   repository on a built-in executor, Quick Chat shall use the profile when the
   requesting user can use exactly one profile for that executor, and shall
   stop before task or session creation when more than one profile is usable.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.6:** A new repository chat on
+  Kubernetes shall accept a selected visible profile belonging to that executor.
+  Without a selection, exactly one visible profile is required.
+  Zero or multiple profiles without a selection shall reject before task/session allocation, retain
+  the draft and attachments, and use the existing Executors settings or New Task
+  guidance. Local and Worktree availability shall not be required for this path.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.7:** Repository context on Kubernetes
+  shall use ordinary remote task preparation with committed selected branches
+  and cloneable remotes. Host-only repositories shall fail preparation without
+  host fallback. Existing chats shall not migrate executors automatically.
 
 See the [Quick Chat opening composer design](../system-design/quick-chat-opening-composer.md#executor-selection-for-ordinary-quick-chat).
 
@@ -74,8 +86,8 @@ context without changing their checked-out branches or creating a kanban task.
   outside the tracked task workflow.
 - Agent and repository fields include concise helper copy. Repository copy explains that the
   optional selection focuses the conversation on specific code and branches.
-- Repo-backed quick chats run in Kandev-owned isolated worktrees. They never switch or modify
-  the branch checked out in the user's source directory.
+- Repo-backed quick chats use isolated host worktrees or Kubernetes clones according to
+  executor selection. They never switch or modify the branch checked out in the user's source directory.
 - Repository context contains committed branch state. Uncommitted files from the user's
   working directory are not copied into the chat.
 - Repo-less quick chats retain their current scratch workspace and default-executor behavior.
@@ -93,7 +105,7 @@ context without changing their checked-out branches or creating a kanban task.
 - The setup flow supports desktop and mobile layouts without horizontal page scrolling or
   hover-only actions. Mobile quick chat remains full-screen and does not expose resize handles.
 
-Decision: [ADR 0038](../../../decisions/0038-quick-chat-repository-isolation.md).
+Decision: [Kubernetes repository isolation](../../../decisions/2026-12-15-quick-chat-kubernetes-repositories.md), superseding [ADR 0038](../../../decisions/0038-quick-chat-repository-isolation.md).
 
 ## API surface
 
@@ -116,8 +128,9 @@ Decision: [ADR 0038](../../../decisions/0038-quick-chat-repository-isolation.md)
 message through the subscribed chat message path. The two paths deliver the full payload once.
 
 `agent_profile_id` is required after workspace-default resolution. `repositories` is optional
-and ordered. The legacy singleton repository fields remain accepted, but callers cannot mix
-the singleton and plural shapes in one request.
+and ordered. Optional `executor_id` selects an executor with the precedence above;
+there is no Quick Chat executor-profile request field. The legacy singleton repository
+fields remain accepted, but callers cannot mix the singleton and plural shapes in one request.
 
 The response remains:
 
@@ -131,7 +144,7 @@ The response remains:
 - A missing agent, foreign repository, duplicate repository, invalid branch, or mixed request
   shape fails validation and does not launch an agent.
 - If repository preparation or agent launch fails before a session is allocated, the backend
-  may roll back the ephemeral task and its materialized worktrees. The setup retains its prompt,
+  may roll back the ephemeral task and its materialized environment resources. The setup retains its prompt,
   files, profile, and repositories for correction or retry.
 - If an agent launch fails after a session is allocated, retain its task, conversation, workspace,
   and safe failure details for inspection and explicit recovery, as specified by
@@ -143,9 +156,9 @@ The response remains:
 
 ## Persistence guarantees
 
-Quick-chat task/session rows and their isolated worktrees survive backend restarts under the
-existing task runtime rules. Closing, deleting, workspace deletion, or idle expiration cleans
-them through the existing quick-chat task deletion path.
+Quick-chat task/session rows and recorded executor/profile bindings survive backend restarts.
+Workspaces follow the existing executor persistence and retention rules. Closing, deleting,
+workspace deletion, or idle expiration cleans them through the existing quick-chat task deletion path.
 
 ## Scenarios
 
@@ -160,7 +173,7 @@ them through the existing quick-chat task deletion path.
 - **GIVEN** the user's source checkout is on another branch or dirty, **WHEN** a repo-backed chat
   starts, **THEN** the source checkout and its uncommitted files remain unchanged.
 - **GIVEN** one repo-backed chat is active, **WHEN** another chat targets the same repository and
-  base branch, **THEN** both start in distinct Kandev-owned worktrees.
+  base branch, **THEN** both start in distinct task-owned workspaces.
 - **GIVEN** an existing quick chat, **WHEN** the user opens a new chat tab, **THEN** the Quick Chat
   versus tracked-task guidance and field helper copy remain visible.
 - **GIVEN** a mobile viewport, **WHEN** the user selects an agent and repository branch, **THEN**

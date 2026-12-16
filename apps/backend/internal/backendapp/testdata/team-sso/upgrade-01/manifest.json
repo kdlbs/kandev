@@ -1,0 +1,9 @@
+{
+  "fixture_revision": "upgrade-01-prior-1",
+  "source_revision": "a56c3eea74571fd69b15190db39f349849bee6da",
+  "basis": "Order 01 changes no persistence schema; this populated baseline schema fixture matches the prior build revision for both SQLite and PostgreSQL.",
+  "engines": {
+    "sqlite": {"fixture": "prior-sqlite.sql"},
+    "postgres": {"fixture": "prior-postgres.sql", "dumped_with": "PostgreSQL 17.12"}
+  }
+}
