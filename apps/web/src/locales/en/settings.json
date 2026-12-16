@@ -1239,8 +1239,6 @@
   "markdownPreviewByDefaultDescription": "Choose the initial mode for newly opened Markdown files. You can switch modes at any time.",
   "promptSyncTitle": "Prompt Sync",
   "promptSyncDescription": "Keep shared prompts as Markdown files in a repository and sync them into Kandev for every workspace.",
-  "promptSyncSetUp": "Set up",
-  "promptSyncConfigure": "Configure",
   "promptSyncWorkspaceLabel": "Credential workspace",
   "promptSyncWorkspacePlaceholder": "Choose a workspace",
   "promptSyncWorkspaceHint": "Prompt Sync reads the repository through this workspace's GitHub or GitLab connection.",

@@ -1239,8 +1239,6 @@
   "markdownPreviewByDefaultDescription": "新しく開く Markdown ファイルの初期モードを選択します。モードはいつでも切り替えられます。",
   "promptSyncTitle": "プロンプト同期",
   "promptSyncDescription": "共有プロンプトをリポジトリの Markdown ファイルとして管理し、すべてのワークスペースの Kandev に同期します。",
-  "promptSyncSetUp": "設定する",
-  "promptSyncConfigure": "構成",
   "promptSyncWorkspaceLabel": "認証情報のワークスペース",
   "promptSyncWorkspacePlaceholder": "ワークスペースを選択",
   "promptSyncWorkspaceHint": "プロンプト同期は、このワークスペースの GitHub または GitLab 接続でリポジトリを読み取ります。",

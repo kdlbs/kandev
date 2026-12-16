@@ -124,7 +124,7 @@ function PromptTransferToolbar({
         data-testid="prompt-sync-open"
       >
         <IconRefresh className="h-4 w-4 mr-2" />
-        {sync.config ? t("settings:promptSyncConfigure") : t("settings:promptSyncSetUp")}
+        {t("settings:promptSyncTitle")}
       </Button>
       <Button
         variant="outline"

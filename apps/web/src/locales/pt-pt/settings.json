@@ -1239,8 +1239,6 @@
   "markdownPreviewByDefaultDescription": "Escolha o modo inicial dos ficheiros Markdown que abrir. Pode mudar de modo a qualquer momento.",
   "promptSyncTitle": "Sincronização de prompts",
   "promptSyncDescription": "Mantenha os prompts partilhados como ficheiros Markdown num repositório e sincronize-os no Kandev para todos os espaços de trabalho.",
-  "promptSyncSetUp": "Configurar",
-  "promptSyncConfigure": "Alterar configuração",
   "promptSyncWorkspaceLabel": "Espaço de trabalho das credenciais",
   "promptSyncWorkspacePlaceholder": "Escolha um espaço de trabalho",
   "promptSyncWorkspaceHint": "A sincronização de prompts lê o repositório através da ligação GitHub ou GitLab deste espaço de trabalho.",

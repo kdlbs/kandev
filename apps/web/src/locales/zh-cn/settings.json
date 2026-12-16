@@ -1239,8 +1239,6 @@
   "markdownPreviewByDefaultDescription": "选择新打开的 Markdown 文件的初始模式。您可以随时切换模式。",
   "promptSyncTitle": "提示词同步",
   "promptSyncDescription": "将共享提示词作为 Markdown 文件保存在仓库中，并同步到 Kandev 的所有工作区。",
-  "promptSyncSetUp": "设置",
-  "promptSyncConfigure": "配置",
   "promptSyncWorkspaceLabel": "凭据工作区",
   "promptSyncWorkspacePlaceholder": "选择工作区",
   "promptSyncWorkspaceHint": "提示词同步通过此工作区的 GitHub 或 GitLab 连接读取仓库。",

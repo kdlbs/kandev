@@ -34,9 +34,9 @@ type PromptSyncSectionProps = {
 };
 
 // PromptSyncSection renders the Prompt Sync state above the prompt list: the
-// configuration dialog (opened from the toolbar's Set up / Configure button)
-// and — once a sync is configured — the shared status card with Sync now and
-// the locally overridden prompt list. Unconfigured workspaces render nothing
+// configuration dialog (opened from the toolbar's Prompt Sync button) and,
+// once a sync is configured, the shared status card with Sync now and the
+// locally overridden prompt list. Unconfigured workspaces render nothing
 // visible.
 export function PromptSyncSection({ entry }: PromptSyncSectionProps) {
   const { t } = useTranslation();

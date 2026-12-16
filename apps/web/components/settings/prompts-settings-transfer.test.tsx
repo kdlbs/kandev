@@ -105,6 +105,7 @@ const promptName = "Review";
 const promptContent = "Review this change";
 const promptRowTestId = "prompt-list-item";
 const promptContentInputTestId = "prompt-content-input";
+const promptSyncLabel = "Prompt Sync";
 const exportAllLabel = "Export all";
 const importLabel = "Import";
 const pasteYamlLabel = "Or paste YAML";
@@ -147,7 +148,7 @@ describe("PromptsSettings prompt transfer toolbar", () => {
     const labels = Array.from(toolbar!.querySelectorAll("button")).map((button) =>
       button.textContent?.trim(),
     );
-    expect(labels).toEqual(["Set up", exportAllLabel, importLabel, "Add prompt"]);
+    expect(labels).toEqual([promptSyncLabel, exportAllLabel, importLabel, "Add prompt"]);
   });
 
   it("opens the Prompt Sync dialog from the toolbar entry", () => {

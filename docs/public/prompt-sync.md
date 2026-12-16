@@ -12,7 +12,7 @@ Saved prompts are shared across the whole installation, so there is exactly one 
 ## Quick path
 
 1. Commit one `<name>.md` file per prompt to a directory such as `.kandev/prompts/` in a GitHub or GitLab repository. That directory can sit next to `.kandev/workflows/`.
-2. Open **Settings → Prompts** and select **Set up** in the toolbar, next to **Export all**.
+2. Open **Settings → Prompts** and select **Prompt Sync** in the toolbar, next to **Export all**.
 3. Choose the provider and the **credential workspace**. Prompt Sync reads the repository through that workspace's existing GitHub or GitLab connection.
 4. Enter the repository, branch, and directory, then **Save**.
 5. If the repository has prompts with the same names as prompts you already have, choose which version to use for each (see [Name conflicts](#name-conflicts)).
@@ -114,7 +114,7 @@ Error messages never include tokens or provider response bodies.
 
 ## Stop syncing
 
-Select **Configure → Remove sync**. Kandev first turns every synced prompt and override into a normal, editable prompt, keeping its name and current content, and then removes the configuration. If that fails, the configuration stays so you can retry.
+Select **Prompt Sync** and then **Remove sync**. Kandev first turns every synced prompt and override into a normal, editable prompt, keeping its name and current content, and then removes the configuration. If that fails, the configuration stays so you can retry.
 
 If any prompt has both your version and a different repository version (a synced prompt where you chose the repository version, or an override, however it got there), **Remove sync** first lists those prompts in the same compact list. Each row starts on the version the prompt uses now; flip a switch to keep the other one. Only the version you choose is kept.
 
