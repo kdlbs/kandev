@@ -14,6 +14,16 @@ An executor determines where Kandev creates a task environment and runs `agentct
 3. Choose Docker, Kubernetes, SSH, or Sprites when the host boundary or remote location is part of the requirement.
 4. Review credentials, scripts, mounts, and network policy as part of the executor trust boundary.
 
+## Quick Chat executor selection
+
+After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
+
+API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
+
+Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
+
+Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+
 ## Stable remote helpers
 
 Stable standard installs include a manifest for remote helpers. They do not include the helper
@@ -73,7 +83,7 @@ Only administrators can create, edit, or test a Remote Docker executor, and only
 
 Remote Docker reaches its daemon over SSH, not over a daemon URL. The profile stores an SSH target, and Kandev rejects any value carrying a scheme, so `tcp://` is excluded by construction. An unsecured daemon port is remote root; `ssh://` needs no extra setup because Docker's SSH transport runs `docker system dial-stdio` over the connection you already have. The older stored fields `docker_host`, `docker_tls_verify`, and `docker_cert_path` are not used by this runtime.
 
-Remote Docker writes nothing to the remote host's filesystem. The `agentctl` helper, the agent's session directory, and the credential and configuration files seeded into it are all delivered into the container through the Docker Engine API, so they live in Docker-managed storage and are removed when the container is. Nothing accumulates in the SSH user's home directory, and archiving or deleting a task removes that agent's credentials with its container. Agent credential delivery applies in **Kandev managed** mode; **Use remote host credentials** reuses the container image's login instead. `agentctl` and selected portable configuration bundles are still delivered in either mode. Selected portable configuration files land at their declared paths under the container agent's home, `/root` for the default root-run image, including for an agent such as Pi that declares no container session-directory target. See [Remote Credentials](#remote-credentials).
+Remote Docker writes nothing to the remote host's filesystem. The `agentctl` helper, the agent's session directory, and the credential and configuration files seeded into it are all delivered into the container through the Docker Engine API, so they live in Docker-managed storage and are removed when the container is. Nothing accumulates in the SSH user's home directory, and archiving or deleting a task removes that agent's credentials with its container. Agent credential delivery applies in **Kandev managed** mode; **Use remote host credentials** reuses the container image's login instead. `agentctl` and selected portable configuration bundles are still delivered in either mode. Selected portable configuration files land at their declared paths under the container agent's home, `/root` for the default root-run image. Managed credential copies honor the profile's file selections; disabling file copying leaves host credential files out of the container. See [Remote Credentials](#remote-credentials).
 
 That makes the remote host's requirements narrow: an SSH account that can run commands (`docker system dial-stdio` and a platform probe) and open TCP forwards, plus access to the Docker socket. Remote Docker needs no SFTP subsystem and no writable home directory, so a minimal or immutable host where Docker is the only management surface is supported. This is the one place Remote Docker is less demanding than SSH, which does require SFTP and a writable workdir root.
 
@@ -147,16 +157,18 @@ Open a saved profile from the Executors hub, the Settings tree, an executor prof
 A profile stores:
 
 - its name;
-- environment variables, either as a literal value or a Kandev secret reference;
+- environment variables, supplied as a literal value, a direct Kandev secret reference, or a workspace-provided input;
 - a prepare script and cleanup script;
 - an MCP policy JSON object;
 - runtime-specific configuration.
 
 Literal environment values are stored with the profile. Use secret references for credentials. Resolved values and copied credential files normally become accessible to the agent and commands in that environment, including repository setup scripts and the terminal panel's shells. A terminal that is already open keeps the environment it started with; open a new terminal after changing the profile. SSH is narrower: its remote agent process and terminals receive only the credential allowlist documented below, not arbitrary profile variables.
 
+Choose **Workspace-provided** on an environment entry to let each consuming workspace select a local Shared or eligible Org secret. Save the profile, then bind the input under **Settings > Workspaces > _workspace_ > Profile credentials**. This also works without a repository. Generic profile configuration and provisioning credentials such as `SPRITES_API_TOKEN` remain outside this mechanism. See [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials) for eligibility and recovery limits.
+
 ### Automation credential bindings
 
-An automation creator can choose a personal Global secret for a supported secret-backed field on a shared agent or executor profile. The creator makes this choice at the field in the automation editor. The choice is stored on that automation and overrides the profile's secret reference for its runs. It does not change the shared profile or another automation. The resolved value is available to the run's agent and commands, subject to the executor's environment boundary. Portable automation exports omit this choice and import disabled for review. See [Automation credentials](automation-and-mcp.md#automation-credentials).
+An automation creator can choose a personal Global secret for a supported secret-backed field on a shared agent or executor profile. The creator makes this choice at the field in the automation editor. The choice is stored on that automation and overrides the profile's secret reference for its runs. It does not change the shared profile or another automation. The resolved value is available to the run's agent and commands, subject to the executor's environment boundary. Portable automation exports omit this choice and import disabled for review. If the profile field becomes workspace-provided, the creator must explicitly remove an existing personal choice before execution can proceed. See [Automation credentials](automation-and-mcp.md#automation-credentials).
 
 The MCP editor checks only that the value is a JSON object. Its presets cover stdio, HTTP, and SSE transport allowances, server allowlists, and URL rewrites. Test restrictive policies with the actual MCP servers the agent needs; see [Automation and MCP](automation-and-mcp.md).
 
@@ -875,7 +887,7 @@ Plain Stop preserves the sandbox and workspace for resume. Archive/delete termin
 
 ## SSH
 
-Guarded workflow changes require a usable selected credential for the destination agent profile. The check uses the current user's personal Global visibility or current Org policy. An agent-profile `ANTHROPIC_API_KEY` binding satisfies the check without a duplicate executor binding. See [Agents and profiles](agents-and-profiles.md#environment-variables-and-secrets) for profile environment guidance.
+Guarded workflow changes require a usable selected credential for the destination agent profile. The check uses the current user's personal Global visibility, current Org policy, or the eligible binding for an effective workspace-provided input. An agent-profile `ANTHROPIC_API_KEY` binding satisfies the check without a duplicate executor binding. See [Agents and profiles](agents-and-profiles.md#environment-variables-and-secrets) for profile environment guidance.
 
 > **Trust boundary:** Verify host fingerprints independently. Managed connections pin both destination and bastion keys. An unknown or changed key requires review in **Access**. Remote credential transfers write sensitive material under the remote user's home.
 
@@ -981,7 +993,7 @@ Org-backed managed authentication rechecks the active actor and the task's curre
 
 For Claude, the card offers two independent stored-secret choices: `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY`. Select the route that matches the account on the remote host. You can save both choices independently; clearing one does not convert or clear the other. The API-key route sets `ANTHROPIC_API_KEY` for the child process and does not create an OAuth credential file. The OAuth route keeps the existing remote credentials-file setup.
 
-Profile environment entries use personal Global or eligible [Org secrets](team-access.md#org-secrets). A selected managed authentication method resolves the stored secret's own scope instead: it can use a Global secret or a Workspace secret that the task's authorized workspace can access, and a foreign or inaccessible Workspace secret blocks admission. Kandev checks the selected binding when it previews or applies a guarded workflow change. A missing, deleted, unreadable, empty, or unauthorized binding blocks the change before the task moves. An agent-profile `ANTHROPIC_API_KEY` binding satisfies this check without a duplicate executor binding. This check validates configuration only. It does not contact Anthropic and does not prove that the provider accepts the credential.
+Profile environment entries use personal Global or eligible [Org secrets](team-access.md#org-secrets) as direct references, or [workspace-provided inputs](team-access.md#workspace-provided-profile-credentials). A selected managed authentication method resolves the stored secret's own scope instead: it can use a Global secret or a Workspace secret that the task's authorized workspace can access, and a foreign or inaccessible Workspace secret blocks admission. Kandev checks the selected binding when it previews or applies a guarded workflow change. A missing, deleted, unreadable, empty, or unauthorized binding blocks the change before the task moves. An agent-profile `ANTHROPIC_API_KEY` binding satisfies this check without a duplicate executor binding. This check validates configuration only. It does not contact Anthropic and does not prove that the provider accepts the credential.
 
 OpenCode V1 credential copies merge top-level provider entries with the existing remote `auth.json`. Remote-only providers remain, and the selected host entry replaces the same provider on the remote. If either file is unreadable or is not a JSON object, Kandev leaves the remote file unchanged and reports the credential-copy error.
 
@@ -1000,7 +1012,7 @@ To reauthenticate or switch accounts in an existing session:
 
 Legacy file transfers write sensitive material under the remote user's home and are best-effort; selected V2 provisioning must succeed before launch. Verify authentication on the remote after saving. Although the profile editor also stores Git name/email controls for SSH, the current SSH runtime does not apply them; configure Git identity on the remote host yourself.
 
-Pi credential copies merge `~/.pi/agent/auth.json` the same way, by provider. Pi can also take an API key for Anthropic, OpenAI, Gemini or OpenRouter from a stored secret; a credential in the remote `auth.json` takes precedence over it. The **Copy Pi settings and models** bundle copies `settings.json` and `models.json` from `~/.pi/agent`; `models.json` can hold inline API keys, which the copy carries. Kandev reads the default agent directory and ignores `PI_CODING_AGENT_DIR`.
+Pi credential copies merge `~/.pi/agent/auth.json` the same way, by provider. Pi can also take an API key for Anthropic, OpenAI, Gemini or OpenRouter from a stored secret; a credential in the remote `auth.json` takes precedence over it. The **Copy Pi settings and models** bundle copies `settings.json` and `models.json` from `~/.pi/agent`; `models.json` can hold inline API keys, which the copy carries. Kandev reads the default agent directory and ignores `PI_CODING_AGENT_DIR`. On Local Docker, managed mode mounts the per-execution session directory at `/root/.pi` and seeds `auth.json` only when the profile selects **Copy auth files**; legacy implicit profiles keep automatic seeding. Executor mode copies only the bundle.
 
 Kandev copies selected bundle files during fresh provisioning or environment reset. A warm resume keeps remote edits to these files.
 

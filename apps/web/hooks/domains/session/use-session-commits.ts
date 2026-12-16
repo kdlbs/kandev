@@ -25,12 +25,18 @@ export function useSessionCommits(sessionId: string | null) {
           sessionId,
           onLoading: (loading) => store.getState().setSessionCommitsLoading(sessionId, loading),
           fetch: withSessionGitReadRetry(async (isCurrent) => {
+            const commitsBeforeRead = store.getState().sessionCommits.byEnvironmentId[envKey];
             const response = await getWebSocketClient()!.request<{
               commits?: SessionCommit[];
               ready?: boolean;
               reason?: string;
             }>("session.git.commits", { session_id: sessionId }, SESSION_GIT_READ_TIMEOUT_MS);
             if (!isCurrent()) return {};
+            if (store.getState().sessionCommits.byEnvironmentId[envKey] !== commitsBeforeRead) {
+              // A live commit replaced the cached list while this read was in
+              // flight; keep it and retry instead of applying a stale snapshot.
+              return { retryAfter: 0 };
+            }
             if (response?.ready === false) {
               return response.reason === "session_terminal" ? {} : { retryAfter: 2000 };
             }

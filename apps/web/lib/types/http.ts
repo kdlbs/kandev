@@ -21,6 +21,12 @@ import type { OnEnterActionType, StepEvents } from "./workflow-actions";
 import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
+export type {
+  AgentProject,
+  AgentProjectContextEntry,
+  AgentProjectContextFile,
+  AgentProjectTaskSummary,
+} from "./http-agent-projects";
 
 export type { TaskStatusSummary } from "./task-status-summary";
 export type * from "./http-mcp";
@@ -464,6 +470,10 @@ export type Task = ActiveSubagentCountFields & {
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
   identifier?: string;
   description: string;
+  /** Bounded list projection marker. Absent on canonical single-task reads. */
+  projection?: "summary" | "full";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  description_truncated?: boolean;
   /** True when the task was created in autopilot mode. Immutable after creation. */
   autopilot?: boolean;
   state: TaskState;
@@ -531,6 +541,9 @@ export type Task = ActiveSubagentCountFields & {
   // Office extensions (mirror TaskDTO Go fields). Empty/undefined for kanban-origin tasks.
   origin?: TaskOrigin;
   project_id?: string;
+  /** Workspace-level Agent Project identity. Independent of Office project_id. */
+  agent_project_id?: string;
+  agent_project_tier?: "coordinator" | "economy" | "frontier";
   // Backend-computed "owned by office" flag: true when project_id is set
   // OR workflow_id matches the workspace's office_workflow_id. See
   // isFromOfficeProjection in the Go task repo for the canonical rule.
@@ -748,7 +761,19 @@ export type RuntimeStorageHealth = {
   epoch: number;
 };
 
+export type SessionNotice = {
+  key: string;
+  first_at: string;
+  revision: number;
+  agent_type: string;
+  severity: "info" | "warning" | "error";
+  condition?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TaskSession = ActiveSubagentCountFields & {
+  default_session_id?: string;
   id: SessionId;
   task_id: TaskId;
   /** Immutable queue ownership identity; changes when a textual session ID is recreated. */
@@ -865,6 +890,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   last_read_message_id?: string;
   /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
   copilot_managed_plugins_warning_at?: string;
+  session_notices?: SessionNotice[];
 };
 
 export type {
@@ -1029,10 +1055,11 @@ export type ListTasksResponse = {
 };
 
 export type SidebarTaskQuery = {
+  query?: string;
   filters: Array<{
     dimension: string;
     op: string;
-    value: string | string[] | boolean;
+    value: string | string[] | boolean | boolean[];
   }>;
   sort: {
     key: string;
@@ -1193,6 +1220,8 @@ export type Executor = {
 
 export type ProfileEnvVar = {
   key: string;
+  workspace_secret_slot_id?: string;
+  workspace_provided?: boolean;
   value?: string;
   secret_id?: string;
 };

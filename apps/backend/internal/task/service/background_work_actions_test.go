@@ -35,6 +35,15 @@ func (m *mockActionDispatcher) ExecuteBackgroundWorkAction(
 	return m.resp, nil
 }
 
+func testActionCapabilities(action streams.WorkloadActionKind) streams.WorkloadCapabilities {
+	return streams.WorkloadCapabilities{
+		Discovery: "snapshot",
+		Actions: map[streams.WorkloadActionKind]streams.ActionCapability{
+			action: {Supported: true, Available: true},
+		},
+	}
+}
+
 func TestBackgroundWorkActionAuthorization(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()
@@ -50,12 +59,13 @@ func TestBackgroundWorkActionAuthorization(t *testing.T) {
 
 	now := time.Now().UTC()
 	obs := streams.WorkloadRunObservation{
-		SessionID: sessionID,
-		WorkID:    workID,
-		Kind:      streams.WorkloadKindShell,
-		Title:     "npm test",
-		State:     streams.RunStateRunning,
-		StartedAt: &now,
+		SessionID:    sessionID,
+		WorkID:       workID,
+		Kind:         streams.WorkloadKindShell,
+		Title:        "npm test",
+		Capabilities: testActionCapabilities(streams.WorkloadActionStop),
+		State:        streams.RunStateRunning,
+		StartedAt:    &now,
 	}
 	_ = svc.RecordBackgroundWorkloadObservation(ctx, obs, taskID, sessionID)
 
@@ -77,8 +87,28 @@ func TestBackgroundWorkActionAuthorization(t *testing.T) {
 	require.Error(t, err)
 	require.Empty(t, dispatcher.dispatched)
 
-	// Owner access succeeds
+	require.NoError(t, repo.UpsertWorkspaceMember(ctx, &models.WorkspaceMember{
+		WorkspaceID: wsID, UserID: "reader", Role: "viewer",
+	}))
+	reader := ctxAs("reader")
+	rows, err := svc.ListBackgroundWorkloads(reader, sessionID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	_, err = svc.ExecuteBackgroundWorkAction(reader, sessionID, streams.BackgroundWorkActionRequest{
+		WorkID: workID, Action: streams.WorkloadActionStop,
+	})
+	require.Error(t, err)
+	require.Empty(t, dispatcher.dispatched)
+
 	ownerCtx := ctxAs("user-a")
+	for _, req := range []streams.BackgroundWorkActionRequest{
+		{WorkID: workID, Action: streams.WorkloadActionWriteInput},
+		{WorkID: workID, Action: streams.WorkloadActionStop, RunID: "missing"},
+	} {
+		_, err = svc.ExecuteBackgroundWorkAction(ownerCtx, sessionID, req)
+		require.Error(t, err)
+		require.Empty(t, dispatcher.dispatched)
+	}
 	resp, err := svc.ExecuteBackgroundWorkAction(ownerCtx, sessionID, streams.BackgroundWorkActionRequest{
 		WorkID: workID,
 		Action: streams.WorkloadActionStop,
@@ -148,12 +178,13 @@ func TestBackgroundWorkActionReceiptReplay(t *testing.T) {
 
 	now := time.Now().UTC()
 	obs := streams.WorkloadRunObservation{
-		SessionID: sessionID,
-		WorkID:    workID,
-		Kind:      streams.WorkloadKindShell,
-		Title:     "running job",
-		State:     streams.RunStateRunning,
-		StartedAt: &now,
+		SessionID:    sessionID,
+		WorkID:       workID,
+		Kind:         streams.WorkloadKindShell,
+		Title:        "running job",
+		Capabilities: testActionCapabilities(streams.WorkloadActionStop),
+		State:        streams.RunStateRunning,
+		StartedAt:    &now,
 	}
 	_ = svc.RecordBackgroundWorkloadObservation(ctx, obs, taskID, sessionID)
 
@@ -211,12 +242,13 @@ func TestBackgroundWorkInputUncertain(t *testing.T) {
 
 	now := time.Now().UTC()
 	obs := streams.WorkloadRunObservation{
-		SessionID: sessionID,
-		WorkID:    workID,
-		Kind:      streams.WorkloadKindShell,
-		Title:     "stdin job",
-		State:     streams.RunStateRunning,
-		StartedAt: &now,
+		SessionID:    sessionID,
+		WorkID:       workID,
+		Kind:         streams.WorkloadKindShell,
+		Title:        "stdin job",
+		Capabilities: testActionCapabilities(streams.WorkloadActionWriteInput),
+		State:        streams.RunStateRunning,
+		StartedAt:    &now,
 	}
 	_ = svc.RecordBackgroundWorkloadObservation(ctx, obs, taskID, sessionID)
 

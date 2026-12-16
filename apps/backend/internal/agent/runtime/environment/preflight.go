@@ -23,7 +23,7 @@ func Preflight(ctx context.Context, definitions []Definition, check PreflightSec
 	available := make(map[string]bool, len(selected))
 	for i, definition := range selected {
 		value, known := definition.Literal, true
-		if definition.SecretID != "" {
+		if definition.IsSecret() {
 			if check == nil {
 				return nil, &SecretError{Key: definition.Key, Origin: definition.Origin, err: fmt.Errorf("secret validator unavailable")}
 			}
@@ -33,6 +33,7 @@ func Preflight(ctx context.Context, definitions []Definition, check PreflightSec
 			}
 			if known {
 				selected[i].SecretID = ""
+				selected[i].WorkspaceSecretSlotID = ""
 				selected[i].Literal = value
 			}
 		}

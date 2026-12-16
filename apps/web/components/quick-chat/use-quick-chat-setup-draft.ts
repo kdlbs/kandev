@@ -21,11 +21,13 @@ import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
 import {
   QUICK_CHAT_RUNTIME_ID,
   type PendingQuickChatCreation,
+  type QuickChatDestination,
   toQuickChatAttachmentDescriptors,
 } from "./quick-chat-creation";
 import { generateUUID } from "@/lib/utils";
 
 export type QuickChatSetupDraft = {
+  destination?: QuickChatDestination;
   message: string;
   attachments: FileAttachment[];
   agentProfileId: string;
@@ -128,6 +130,7 @@ function readQuickChatSetupDraft(workspaceId: string, userId: string): QuickChat
   const preferences = getSessionStorage(preferencesStorageKey(workspaceId, userId), {
     agentProfileId: "",
     agentProfileExplicit: false,
+    destination: null as QuickChatDestination | null,
     repositories: [] as Array<{
       key: string;
       repositoryId: string | null;
@@ -140,6 +143,7 @@ function readQuickChatSetupDraft(workspaceId: string, userId: string): QuickChat
     attachments: restoreSetupAttachments(draftId),
     agentProfileId: preferences.agentProfileId,
     agentProfileExplicit: preferences.agentProfileExplicit,
+    destination: preferences.destination ?? undefined,
     repositories: preferences.repositories.map((row) => ({
       key: row.key,
       repositoryId: row.repositoryId ?? undefined,
@@ -160,6 +164,7 @@ function persistQuickChatSetupDraft(
   setSessionStorage(preferencesStorageKey(workspaceId, userId), {
     agentProfileId: draft.agentProfileId,
     agentProfileExplicit: draft.agentProfileExplicit,
+    destination: draft.destination ?? null,
     repositories: draft.repositories.map((row) => ({
       key: row.key,
       repositoryId: row.repositoryId ?? null,
@@ -290,6 +295,7 @@ function usePendingQuickChatCreation(workspaceId: string, userId: string, scope:
       payload: QuickChatOpeningPayload,
       agentProfileId: string,
       repositories: QuickChatRepositoryInput[],
+      destination?: QuickChatDestination,
     ): PendingQuickChatCreation | null => {
       if (pendingCreationForScope(latestPending.current, scope, workspaceId, userId)) return null;
       const pending: PendingQuickChatCreation = {
@@ -298,6 +304,7 @@ function usePendingQuickChatCreation(workspaceId: string, userId: string, scope:
         message: payload.message,
         attachments: toQuickChatAttachmentDescriptors(payload.attachments),
         agentProfileId,
+        destination,
         repositories: repositories.map((row) => ({ ...row })),
         runtimeId: QUICK_CHAT_RUNTIME_ID,
         state: "submitting",

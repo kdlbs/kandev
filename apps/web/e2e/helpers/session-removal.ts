@@ -10,6 +10,22 @@ import type { StoreApi } from "zustand";
 export const REMOVAL_PRIMARY_TEXT = "Proven primary conversation";
 export const REMOVAL_OTHER_TEXT = "Unproven neighboring conversation";
 
+/** Seed a live sibling that leaves the stopped session as the initial default. */
+export async function seedOlderRemovalSibling(
+  api: ApiClient,
+  seed: SeedData,
+  taskId: string,
+  stoppedSessionId: string,
+) {
+  const { session } = await api.getTaskSession(stoppedSessionId);
+  return api.seedTaskSession(taskId, {
+    sessionId: randomUUID(),
+    agentProfileId: seed.agentProfileId,
+    state: "WAITING_FOR_INPUT",
+    startedAt: new Date(Date.parse(session.started_at) - 60_000).toISOString(),
+  });
+}
+
 export async function seedRemovalChoiceTask(
   api: ApiClient,
   seed: SeedData,
@@ -364,11 +380,7 @@ export async function expectLatePromotionAfterRemoval(
     completedAt: new Date().toISOString(),
     errorMessage: "Stored failure before handoff",
   });
-  const next = await api.seedTaskSession(task.task_id, {
-    sessionId: randomUUID(),
-    agentProfileId: seed.agentProfileId,
-    state: "WAITING_FOR_INPUT",
-  });
+  const next = await seedOlderRemovalSibling(api, seed, task.task_id, old.session_id);
   const text = "Promoted surviving conversation";
   await api.seedSessionMessage(next.session_id, { type: "message", content: text });
   await api.setPrimarySession(old.session_id);

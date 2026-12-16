@@ -67,9 +67,6 @@ describe("useBackgroundWork fetching", () => {
     vi.clearAllMocks();
     listBackgroundWorkloads.mockResolvedValue({ workloads: [] });
     storeState = {
-      features: {
-        agentBackgroundWork: true,
-      },
       backgroundWork: {
         workloadsBySessionId: {},
         activeWorkIdBySessionId: {},
@@ -137,9 +134,6 @@ describe("useBackgroundWork request generations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     storeState = {
-      features: {
-        agentBackgroundWork: true,
-      },
       backgroundWork: {
         workloadsBySessionId: {},
         activeWorkIdBySessionId: {},

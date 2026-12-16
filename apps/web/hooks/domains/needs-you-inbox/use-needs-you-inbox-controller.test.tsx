@@ -12,13 +12,23 @@ vi.mock("@/lib/api/domains/clarification-inbox-api", () => ({
 
 const SESSION_STATE_CHANGED = "session.state_changed";
 
-type WsHandler = () => void;
+type WsMessage = { action?: string; payload?: Record<string, unknown> };
+type WsHandler = (message?: WsMessage) => void;
 const wsMocks = vi.hoisted(() => ({
   handlers: new Map<string, Set<WsHandler>>(),
 }));
 
-function emitWsEvent(type: string) {
-  for (const handler of wsMocks.handlers.get(type) ?? []) handler();
+function emitWsEvent(
+  type: string,
+  payload: Record<string, unknown> = type === SESSION_STATE_CHANGED ? { new_state: "running" } : {},
+) {
+  for (const handler of wsMocks.handlers.get(type) ?? []) {
+    handler({ action: type, payload });
+  }
+}
+
+function emitMetadataOnlyStateChanged(metadata: Record<string, unknown>) {
+  emitWsEvent(SESSION_STATE_CHANGED, { metadata });
 }
 
 vi.mock("@/lib/ws/connection", () => ({
@@ -178,6 +188,39 @@ describe("useNeedsYouInboxController", () => {
       await Promise.resolve();
     });
     expect(result.current.getState().needsYouInbox.byWorkspaceId[WORKSPACE_ID]?.count).toBe(4);
+  });
+});
+
+describe("useNeedsYouInboxController metadata-only WS frames", () => {
+  it("ignores metadata-only session.state_changed frames", async () => {
+    vi.useFakeTimers();
+    renderController(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listClarificationInboxMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      emitMetadataOnlyStateChanged({ context_window: { used_tokens: 1200 } });
+      emitMetadataOnlyStateChanged({ context_compaction_count: 2 });
+      emitWsEvent(SESSION_STATE_CHANGED, { new_state: "" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100);
+    });
+    expect(listClarificationInboxMock).toHaveBeenCalledTimes(1);
+
+    act(() => emitWsEvent(SESSION_STATE_CHANGED, { new_state: "waiting_input" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100);
+    });
+    expect(listClarificationInboxMock).toHaveBeenCalledTimes(2);
+
+    act(() => emitWsEvent("session.pending_action_changed"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100);
+    });
+    expect(listClarificationInboxMock).toHaveBeenCalledTimes(3);
   });
 });
 

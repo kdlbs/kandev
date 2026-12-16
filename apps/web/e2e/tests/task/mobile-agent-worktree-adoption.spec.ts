@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import {
   agentWorktreePrompt,
@@ -11,7 +12,7 @@ import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
 async function openMobilePanel(page: import("@playwright/test").Page, name: RegExp) {
-  await page.getByRole("navigation").getByRole("button", { name }).tap();
+  await switchMobileTaskView(page, name);
 }
 
 test.describe("Mobile agent worktree adoption", () => {

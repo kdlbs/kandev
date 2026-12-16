@@ -685,6 +685,18 @@ func (c *PATClient) ListWorkflowRuns(ctx context.Context, owner, repo, headSHA s
 	return runs, nil
 }
 
+// GetWorkflowRun reads one Actions run by ID. The head_sha listing can omit a
+// run that check-suite evidence reports, so approval verifies it separately.
+func (c *PATClient) GetWorkflowRun(ctx context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, repo, runID)
+	var raw ghWorkflowRun
+	if err := c.get(ctx, endpoint, &raw); err != nil {
+		return nil, fmt.Errorf("read workflow run %d: %w", runID, err)
+	}
+	run := convertRawWorkflowRun(raw)
+	return &run, nil
+}
+
 func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
 	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/jobs?per_page=100", owner, repo, runID)
 	if attempt > 0 {
@@ -752,8 +764,14 @@ func (c *PATClient) GetPRStatus(ctx context.Context, owner, repo string, number 
 func (c *PATClient) ListPRFiles(ctx context.Context, owner, repo string, number int) ([]PRFile, error) {
 	var raw []ghPRFile
 	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/files?per_page=100", owner, repo, number)
-	if err := c.get(ctx, endpoint, &raw); err != nil {
-		return nil, fmt.Errorf("list PR files: %w", err)
+	for endpoint != "" {
+		var page []ghPRFile
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			return nil, fmt.Errorf("list PR files: %w", err)
+		}
+		raw = append(raw, page...)
+		endpoint = next
 	}
 	return convertRawPRFiles(raw), nil
 }

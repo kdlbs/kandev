@@ -634,6 +634,9 @@ func (r *RemoteDockerExecutor) StopInstance(ctx context.Context, instance *Execu
 	// through a fresh connection from the persisted target.
 	defer r.releaseSession(instance.InstanceID)
 	defer r.forgetTarget(instance.InstanceID)
+	if instance.StopReason == stopReasonWorkspacePromotion {
+		return r.stopWorkspaceHelper(ctx, instance)
+	}
 	teardown := instance.StopReason == stopReasonExecutorPolicy || force || shouldTeardownDockerContainer(instance.StopReason) ||
 		(instance.AgentStopFailed && !shouldPreserveRemoteDockerStopReason(instance.StopReason))
 

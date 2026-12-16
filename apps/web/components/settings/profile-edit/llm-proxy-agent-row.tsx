@@ -93,6 +93,16 @@ function offeringMessage(
   return null;
 }
 
+function isRowHidden(
+  binding: LLMProxyBindingDraft | undefined,
+  adapter: LLMProxyAdapter | undefined,
+  catalogState: LLMProxyCatalogLoadState,
+): boolean {
+  if (binding) return false;
+  if (catalogState === "loading") return false;
+  return catalogState !== "ready" || !adapter;
+}
+
 /** Renders one agent's proxy state inside the Remote Credentials accordion. */
 export function LLMProxyAgentRow({
   agentId,
@@ -108,9 +118,8 @@ export function LLMProxyAgentRow({
 }: LLMProxyAgentRowProps) {
   const { t } = useTranslation();
   const adapter = llmProxyAdapterFor(catalog, agentId);
+  if (isRowHidden(binding, adapter, catalogState)) return null;
   const checking = !binding && catalogState === "loading";
-  const hidden = !binding && catalogState !== "ready" && catalogState !== "loading";
-  if (hidden) return null;
   const canConfigure =
     !disabled && authMode === "managed" && catalogState === "ready" && Boolean(adapter?.qualified);
   const message =

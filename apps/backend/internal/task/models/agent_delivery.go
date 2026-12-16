@@ -165,9 +165,6 @@ type CopilotManagedPluginsWarningProjection struct {
 	CommittedAt   time.Time
 }
 
-// AgentDeliveryCursor stores the two independent backend watermarks. A
-// received event is safe to acknowledge after its inbox transaction commits;
-// projection may lag and must never move the received cursor backward.
 type AgentDeliveryCursor struct {
 	SessionID                      string    `json:"session_id"`
 	IncarnationID                  string    `json:"incarnation_id"`

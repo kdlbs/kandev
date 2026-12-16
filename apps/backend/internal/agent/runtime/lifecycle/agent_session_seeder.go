@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
 // agentSessionsRootSubdir is the subdirectory under the kandev home where
@@ -124,7 +125,62 @@ func SeedAgentSessionDir(
 	if len(selectedIDs) > 0 {
 		selected = selectedIDs[0]
 	}
-	return seedAgentSessionDir(ctx, ag, instanceSessionRoot, log, selected, false, nil)
+	return seedAgentSessionDir(ctx, ag, instanceSessionRoot, log, selected, authFileMethodsForAgent(ag), nil)
+}
+
+// authFileMethodsForAgent returns every file method the agent declares for the
+// host OS. Implicit-managed launches keep this legacy automatic seeding.
+func authFileMethodsForAgent(ag agents.Agent) []remoteauth.Method {
+	if ag == nil || ag.RemoteAuth() == nil {
+		return nil
+	}
+	return authMethodsForHost(ag.ID(), ag.RemoteAuth().Methods, runtime.GOOS)
+}
+
+// managedAuthFileMethods returns the file-copy methods a managed Docker launch
+// may seed. An explicit managed profile honors its authorized
+// remote_credentials selection, so disabling file copying, or selecting only
+// environment secrets, leaves host credential files out. An implicit managed
+// profile keeps automatic seeding for profiles created before auth_mode.
+func managedAuthFileMethods(
+	ag agents.Agent,
+	mode authmode.Mode,
+	explicit bool,
+	profileResolved bool,
+	profileConfig map[string]string,
+	metadata map[string]interface{},
+) ([]remoteauth.Method, error) {
+	if ag == nil || mode == authmode.Executor {
+		return nil, nil
+	}
+	all := authFileMethodsForAgent(ag)
+	if !explicit {
+		return all, nil
+	}
+	selected, err := selectedCredentialFilesFrom(profileResolved, profileConfig, metadata)
+	if err != nil {
+		return nil, err
+	}
+	return filterAuthFileMethods(all, selected), nil
+}
+
+// filterAuthFileMethods keeps only the methods named by the authorized
+// selection. An empty selection means file copying is disabled.
+func filterAuthFileMethods(methods []remoteauth.Method, selectedIDs []string) []remoteauth.Method {
+	if len(selectedIDs) == 0 {
+		return nil
+	}
+	selected := make(map[string]struct{}, len(selectedIDs))
+	for _, id := range selectedIDs {
+		selected[id] = struct{}{}
+	}
+	filtered := make([]remoteauth.Method, 0, len(methods))
+	for _, method := range methods {
+		if _, ok := selected[method.MethodID]; ok {
+			filtered = append(filtered, method)
+		}
+	}
+	return filtered
 }
 
 func seedAgentSessionDir(
@@ -133,7 +189,7 @@ func seedAgentSessionDir(
 	instanceSessionRoot string,
 	log *logger.Logger,
 	selectedIDs []string,
-	skipAuth bool,
+	authFileMethods []remoteauth.Method,
 	onWarnings func([]PortableConfigWarning),
 ) error {
 	if ag == nil || instanceSessionRoot == "" {
@@ -148,8 +204,10 @@ func seedAgentSessionDir(
 	}
 
 	var authErr error
-	if !skipAuth {
-		authErr = seedAgentAuthFiles(ctx, ag, instanceSessionRoot, log)
+	if len(authFileMethods) > 0 {
+		authErr = UploadCredentialFiles(
+			ctx, localFileUploader{root: instanceSessionRoot}, authFileMethods, instanceSessionRoot, log,
+		)
 	}
 	if authErr != nil && log != nil {
 		log.Warn("failed to seed agent authentication files; continuing with configuration bundles", zap.Error(authErr))
@@ -165,22 +223,22 @@ func seedAgentSessionDir(
 	return authErr
 }
 
-func seedAgentAuthFiles(ctx context.Context, ag agents.Agent, instanceSessionRoot string, log *logger.Logger) error {
-	auth := ag.RemoteAuth()
-	if auth == nil {
-		return nil
-	}
-	methods := authMethodsForHost(auth.Methods, runtime.GOOS)
-	if len(methods) == 0 {
-		return nil
-	}
-	return UploadCredentialFiles(ctx, localFileUploader{root: instanceSessionRoot}, methods, instanceSessionRoot, log)
-}
-
-func authMethodsForHost(methods []agents.RemoteAuthMethod, hostOS string) []remoteauth.Method {
+// authMethodsForHost resolves the agent's declared file methods for the host
+// OS. Each method carries the same stable ID the remote-auth catalog assigns
+// (agent:<id>:files:<declaration index>), so an authorized selection can be
+// matched without rebuilding the catalog. The index counts every declared
+// files method, including one with no source for this host, exactly as the
+// catalog does.
+func authMethodsForHost(agentID string, methods []agents.RemoteAuthMethod, hostOS string) []remoteauth.Method {
 	selected := make([]remoteauth.Method, 0, len(methods))
+	fileMethodIndex := 0
 	for _, method := range methods {
-		if method.Type != authMethodTypeFiles || len(method.SourceFiles) == 0 {
+		if method.Type != authMethodTypeFiles {
+			continue
+		}
+		methodID := fmt.Sprintf("agent:%s:files:%d", agentID, fileMethodIndex)
+		fileMethodIndex++
+		if len(method.SourceFiles) == 0 {
 			continue
 		}
 		// Resolve the OS-specific source list into a flat one keyed by host
@@ -190,6 +248,7 @@ func authMethodsForHost(methods []agents.RemoteAuthMethod, hostOS string) []remo
 			continue
 		}
 		selected = append(selected, remoteauth.Method{
+			MethodID:           methodID,
 			Type:               method.Type,
 			SourceFiles:        sources,
 			TargetRelDir:       method.TargetRelDir,

@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-15
-updated: 2026-12-05
+updated: 2026-12-09
 owners:
   - kandev
 ---
@@ -73,7 +73,9 @@ bounded instance capacity, so that one installation does not overload its host.
   launches by their stored kind. It shall preserve a record when capacity is
   still full or replay fails for a non-ceiling reason, except for the
   permanent failures in AC-AGENTS-SESSION-CEILING-001.11 and
-  AC-AGENTS-SESSION-CEILING-001.12. The log entry for a preserved non-ceiling
+  AC-AGENTS-SESSION-CEILING-001.12. A `start_created` record with a required
+  `CREATED` state shall stay queued after a state mismatch while its workflow
+  ownership is current or uncertain. The log entry for a preserved non-ceiling
   failure shall name its cause.
 - **AC-AGENTS-SESSION-CEILING-001.6:** A callback from an older execution shall
   not release or confirm a reservation held by a successor execution for the
@@ -118,8 +120,10 @@ bounded instance capacity, so that one installation does not overload its host.
   become valid, the sweep shall drop it as superseded. This covers a legacy
   `start` with no recipient session, a binding that cannot be derived or is
   incomplete, an unrouted entry whose step now routes sessions, and a task with
-  no durable entry identity. A failed step, transition, or task read during that
-  check shall preserve the record for a later pass.
+  no durable entry identity. A committed successor route shall also supersede
+  a record bound to the previous route, including when a state mismatch
+  interrupts replay. A failed step, transition, or task read during that check
+  shall preserve the record for a later pass.
 - **AC-AGENTS-SESSION-CEILING-001.13:** When `create_task_kandev` directly starts
   a task because `start_agent` is true, the ceiling shall admit the start and
   its session-capacity replay as automatic. Replay shall preserve the explicit

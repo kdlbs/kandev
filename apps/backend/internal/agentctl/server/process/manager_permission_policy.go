@@ -198,3 +198,43 @@ func isAllowPermissionKind(kind streams.PermissionOptionKind) bool {
 		return false
 	}
 }
+
+func (m *Manager) requiresProjectDelegationEnforcement() bool {
+	if m == nil || m.cfg == nil || m.cfg.McpProfile == nil || m.cfg.McpProfile.ProjectDelegation == nil {
+		return false
+	}
+	return m.cfg.McpProfile.ProjectDelegation.Enforced
+}
+
+// autoApproveProjectDelegationPermission is the only permission path for an
+// enforced project coordinator. It approves an offered allow option only for
+// the verified host-injected Kandev MCP entry and an exact tool in the
+// backend-owned project catalog; every other request is denied.
+func (m *Manager) autoApproveProjectDelegationPermission(req *adapter.PermissionRequest) (*adapter.PermissionResponse, bool) {
+	if !m.requiresProjectDelegationEnforcement() || req == nil || req.ToolName == nil {
+		return nil, false
+	}
+	policy := m.cfg.McpProfile.ProjectDelegation
+	if policy == nil || policy.Validate() != nil ||
+		m.cfg.McpProfile.Surface != profile.SurfaceProjectCoordinator {
+		return nil, false
+	}
+	if server, tool, option, ok := m.resolveInjectedKandevPermission(req); ok &&
+		server == injectedKandevMCPServerName && policy.Allows(tool) {
+		return &adapter.PermissionResponse{OptionID: option.OptionID}, true
+	}
+	toolName := strings.TrimSpace(*req.ToolName)
+	if !strings.HasPrefix(toolName, injectedKandevMCPServerName+"-") ||
+		!m.cfg.InjectedKandevMCP || !injectedKandevMCPConfigured(m.cfg) {
+		return nil, false
+	}
+	tool := strings.TrimPrefix(toolName, injectedKandevMCPServerName+"-")
+	if !policy.Allows(tool) {
+		return nil, false
+	}
+	option, ok := injectedKandevPermissionOption(req.Options)
+	if !ok {
+		return nil, false
+	}
+	return &adapter.PermissionResponse{OptionID: option.OptionID}, true
+}

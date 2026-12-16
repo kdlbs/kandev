@@ -43,6 +43,7 @@ func (m *Manager) wireKubernetesEnvironmentStore() {
 	runtime.environmentStore, _ = m.runningWriter.(KubernetesEnvironmentStore)
 	runtime.secretStore = m.secretStore
 	runtime.resolveRecoverySecret = m.resolveKubernetesRecoverySecret
+	runtime.restoreWorkspaceSlots = m.restoreKubernetesWorkspaceSlots
 	runtime.recoveryAgent = m.kubernetesRecoveryAgent
 }
 

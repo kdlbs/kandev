@@ -39,7 +39,7 @@ export function SecretChoice({
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         aria-label={t("executors:llmProxySecret")}
-        className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
       >
         <SelectValue placeholder={t("executors:llmProxySelectSecret")} />
       </SelectTrigger>
@@ -121,7 +121,7 @@ export function HandleChoice({
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         aria-label={t("executors:llmProxyHandle")}
-        className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
       >
         <SelectValue placeholder={t("executors:llmProxySelectHandle")} />
       </SelectTrigger>

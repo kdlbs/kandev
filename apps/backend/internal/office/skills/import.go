@@ -173,6 +173,14 @@ func parseYAMLLine(line string) (key, value string) {
 func (s *SkillService) ImportFromSource(
 	ctx context.Context, workspaceID, source string, fetcher GitHubFetcher,
 ) (*SkillImportResult, error) {
+	return s.ImportFromSourceAsActor(ctx, workspaceID, source, "", fetcher)
+}
+
+// ImportFromSourceAsActor imports one or more skills, attributing every row to
+// actorAgentID before persistence so the approval gate sees the real author.
+func (s *SkillService) ImportFromSourceAsActor(
+	ctx context.Context, workspaceID, source, actorAgentID string, fetcher GitHubFetcher,
+) (*SkillImportResult, error) {
 	if fetcher == nil {
 		fetcher = newHTTPFetcher()
 	}
@@ -181,12 +189,12 @@ func (s *SkillService) ImportFromSource(
 		return nil, err
 	}
 	if ps.IsLocal {
-		return s.importLocal(ctx, workspaceID, ps.LocalPath)
+		return s.importLocal(ctx, workspaceID, ps.LocalPath, actorAgentID)
 	}
-	return s.importFromGitHub(ctx, workspaceID, ps, fetcher)
+	return s.importFromGitHub(ctx, workspaceID, ps, fetcher, actorAgentID)
 }
 
-func (s *SkillService) importLocal(ctx context.Context, wsID, localPath string) (*SkillImportResult, error) {
+func (s *SkillService) importLocal(ctx context.Context, wsID, localPath, actorAgentID string) (*SkillImportResult, error) {
 	abs, err := filepath.Abs(localPath)
 	if err != nil {
 		return nil, fmt.Errorf("invalid local path: %w", err)
@@ -218,23 +226,23 @@ func (s *SkillService) importLocal(ctx context.Context, wsID, localPath string) 
 		SourceLocator: abs,
 		Content:       string(content),
 	}
-	if err := s.createImportedSkill(ctx, skill); err != nil {
+	if err := s.createImportedSkill(ctx, skill, actorAgentID); err != nil {
 		return nil, err
 	}
 	return &SkillImportResult{Skills: []*models.Skill{skill}}, nil
 }
 
 func (s *SkillService) importFromGitHub(
-	ctx context.Context, wsID string, ps *ParsedSource, fetcher GitHubFetcher,
+	ctx context.Context, wsID string, ps *ParsedSource, fetcher GitHubFetcher, actorAgentID string,
 ) (*SkillImportResult, error) {
 	if ps.Slug != "" {
-		return s.importSingleSkill(ctx, wsID, ps, fetcher)
+		return s.importSingleSkill(ctx, wsID, ps, fetcher, actorAgentID)
 	}
-	return s.importRepoSkills(ctx, wsID, ps, fetcher)
+	return s.importRepoSkills(ctx, wsID, ps, fetcher, actorAgentID)
 }
 
 func (s *SkillService) importSingleSkill(
-	ctx context.Context, wsID string, ps *ParsedSource, fetcher GitHubFetcher,
+	ctx context.Context, wsID string, ps *ParsedSource, fetcher GitHubFetcher, actorAgentID string,
 ) (*SkillImportResult, error) {
 	content, err := fetchSkillMD(ctx, ps.Owner, ps.Repo, ps.Slug, fetcher)
 	if err != nil {
@@ -254,14 +262,14 @@ func (s *SkillService) importSingleSkill(
 		SourceLocator: locator,
 		Content:       content,
 	}
-	if err := s.createImportedSkill(ctx, skill); err != nil {
+	if err := s.createImportedSkill(ctx, skill, actorAgentID); err != nil {
 		return nil, err
 	}
 	return &SkillImportResult{Skills: []*models.Skill{skill}}, nil
 }
 
 func (s *SkillService) importRepoSkills(
-	ctx context.Context, wsID string, ps *ParsedSource, fetcher GitHubFetcher,
+	ctx context.Context, wsID string, ps *ParsedSource, fetcher GitHubFetcher, actorAgentID string,
 ) (*SkillImportResult, error) {
 	// Try to discover skills by fetching repo tree via GitHub API.
 	slugs, err := discoverSkillSlugs(ctx, ps.Owner, ps.Repo, fetcher)
@@ -277,7 +285,7 @@ func (s *SkillService) importRepoSkills(
 			Owner: ps.Owner, Repo: ps.Repo, Slug: slug,
 			SourceType: ps.SourceType,
 		}
-		r, err := s.importSingleSkill(ctx, wsID, sps, fetcher)
+		r, err := s.importSingleSkill(ctx, wsID, sps, fetcher, actorAgentID)
 		if err != nil {
 			result.Warnings = append(result.Warnings, fmt.Sprintf("failed to import %s: %v", slug, err))
 			continue
@@ -287,7 +295,10 @@ func (s *SkillService) importRepoSkills(
 	return result, nil
 }
 
-func (s *SkillService) createImportedSkill(ctx context.Context, skill *models.Skill) error {
+func (s *SkillService) createImportedSkill(
+	ctx context.Context, skill *models.Skill, actorAgentID string,
+) error {
+	skill.CreatedByAgentProfileID = actorAgentID
 	if err := s.ValidateAndPrepareSkill(ctx, skill); err != nil {
 		return err
 	}

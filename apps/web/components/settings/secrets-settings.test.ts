@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   items: [] as SecretListItem[],
   responsive: { isFinePointer: true },
+  authority: true,
+  authMode: "disabled",
+  page: null as null | { canSave: boolean; onSave: () => Promise<void>; children: ReactNode },
 }));
 
 vi.mock("@/lib/api/domains/secrets-api", () => ({
@@ -41,18 +44,39 @@ vi.mock("@/hooks/domains/settings/use-secrets", () => ({
 }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ addSecret: mocks.addSecret, workspaces: { items: [] } }),
+    selector({
+      auth: { mode: mocks.authMode },
+      addSecret: mocks.addSecret,
+      workspaces: { items: [] },
+    }),
 }));
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => {
+  const canManageProtected = () => mocks.authority && mocks.authMode === "disabled";
+  return {
+    useWorkspaceResourceManagement: () => ({
+      canCreate: mocks.authority,
+      canManage: canManageProtected,
+      canManageProtected,
+    }),
+  };
+});
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => mocks.responsive,
 }));
 vi.mock("@/components/settings/settings-page-template", () => ({
-  SettingsPageTemplate: ({ children }: { children: ReactNode }) =>
-    createElement("div", null, children),
+  SettingsPageTemplate: (props: {
+    children: ReactNode;
+    canSave: boolean;
+    onSave: () => Promise<void>;
+  }) => {
+    mocks.page = props;
+    return createElement("div", null, props.children);
+  },
 }));
 vi.mock("@/components/settings/workspaces/workspace-section-header", () => ({
-  WorkspaceSectionHeader: () => null,
+  WorkspaceSectionHeader: ({ action }: { action?: ReactNode }) =>
+    createElement("div", null, action),
 }));
 vi.mock("./copy-move-secret-dialog", () => ({ CopyMoveSecretDialog: () => null }));
 
@@ -87,6 +111,8 @@ async function openDeleteConfirmation() {
 
 beforeEach(() => {
   mocks.items = [secret];
+  mocks.authority = true;
+  mocks.authMode = "disabled";
   mocks.responsive.isFinePointer = true;
   vi.mocked(createSecret).mockReset();
   mocks.updateSecret.mockReset();
@@ -473,4 +499,24 @@ describe("org default-policy update payloads", () => {
       { cache: "no-store" },
     );
   });
+});
+
+it("blocks an open Shared secret draft after revocation and retains Cancel", async () => {
+  mocks.authMode = "enabled";
+  const props = { scope: "workspace" as const, workspaceId: "workspace", initialItems: [] };
+  const view = render(createElement(SecretsSettings, props));
+  fireEvent.click(screen.getByRole("button", { name: "Add secret" }));
+  const name = screen.getByPlaceholderText("Name (e.g. OpenAI Production Key)");
+  const value = screen.getByPlaceholderText("Secret value");
+  fireEvent.change(name, { target: { value: "Shared draft" } });
+  fireEvent.change(value, { target: { value: "private-draft" } });
+  expect(mocks.page?.canSave).toBe(true);
+  mocks.authority = false;
+  view.rerender(createElement(SecretsSettings, props));
+  expect(name).toHaveProperty("disabled", true);
+  expect(value).toHaveProperty("value", "private-draft");
+  expect(mocks.page?.canSave).toBe(false);
+  expect(createSecret).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByPlaceholderText("Secret value")).toBeNull();
 });

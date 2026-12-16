@@ -80,6 +80,31 @@ describe("useTaskCreateAttachments", () => {
     expect(attachmentSubmissionBlocker(result.current.attachments)).toBeNull();
   });
 
+  it("releases claimed ids and uploads fresh copies for the next submission", async () => {
+    uploadAttachment
+      .mockResolvedValueOnce(uploadedDescriptor("attachment-claimed", 5))
+      .mockResolvedValueOnce(uploadedDescriptor("attachment-fresh", 5));
+    const { result } = renderHook(() => useTaskCreateAttachments({ workspaceId: WORKSPACE_ID }), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.addFiles([textFile()]);
+    });
+    await waitFor(() =>
+      expect(result.current.attachments[0]?.attachmentId).toBe("attachment-claimed"),
+    );
+
+    act(() => result.current.resetAttachmentClaims?.());
+
+    await waitFor(() =>
+      expect(result.current.attachments[0]?.attachmentId).toBe("attachment-fresh"),
+    );
+    expect(result.current.attachments[0]?.uploadStatus).toBe("ready");
+    expect(uploadAttachment).toHaveBeenCalledTimes(2);
+    expect(deleteAttachment).not.toHaveBeenCalled();
+  });
+
   it("blocks submission while an upload is in flight", async () => {
     let resolveUpload: (value: ReturnType<typeof uploadedDescriptor>) => void = () => undefined;
     uploadAttachment.mockReturnValue(

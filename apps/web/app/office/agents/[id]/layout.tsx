@@ -1,6 +1,6 @@
 "use client";
 
-import { use, type ReactNode } from "react";
+import { use, useEffect, useRef, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import { usePathname } from "@/lib/routing/client-router";
 import { IconInfoCircle, IconMessageCircle } from "@tabler/icons-react";
@@ -58,6 +58,17 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
     ),
   );
   const activeSlug = activeSlugFromPath(pathname, id);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  // Direct links and back navigation can land on a tab that sits outside the
+  // phone viewport. Keep the current section visible without moving the page.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollLeft = Math.max(0, left);
+  }, [activeSlug]);
 
   useOfficeTopbar(
     agent
@@ -118,6 +129,7 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
       <AgentRouteStrip agentId={id} />
 
       <nav
+        ref={navRef}
         className="flex overflow-x-auto border-b border-border gap-1"
         aria-label={t("office:agentSections")}
       >
@@ -126,8 +138,9 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
             key={tab.slug}
             href={`/office/agents/${id}/${tab.slug}`}
             data-testid={`agent-tab-${tab.slug}`}
+            aria-current={activeSlug === tab.slug ? "page" : undefined}
             className={cn(
-              "px-3 py-2 text-sm cursor-pointer border-b-2 -mb-px transition-colors",
+              "shrink-0 whitespace-nowrap px-3 py-2 text-sm cursor-pointer border-b-2 -mb-px transition-colors max-md:min-h-11",
               activeSlug === tab.slug
                 ? "border-foreground text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",

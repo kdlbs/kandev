@@ -364,7 +364,7 @@ func (f *kubernetesRecoveryFixture) logRecoveryState(
 		len(instances), outcomes, podRequests, f.servers.controlSnapshot(), f.forwards.remotePorts(), f.row.Metadata)
 }
 
-func newKubernetesRecoveryFixture(t *testing.T, managedPVC bool) *kubernetesRecoveryFixture {
+func newKubernetesRecoveryFixture(t *testing.T, managedPVC bool, configure ...func(*ExecutorCreateRequest)) *kubernetesRecoveryFixture {
 	t.Helper()
 	fixture := &kubernetesRecoveryFixture{
 		servers:   newKubernetesRecoveryAgentctlServers(t),
@@ -378,6 +378,9 @@ func newKubernetesRecoveryFixture(t *testing.T, managedPVC bool) *kubernetesReco
 	request := validKubernetesCreateRequest()
 	if managedPVC {
 		setManagedKubernetesWorkspace(request)
+	}
+	for _, configureRequest := range configure {
+		configureRequest(request)
 	}
 	created, err := initial.CreateInstance(context.Background(), request)
 	require.NoError(t, err)

@@ -678,9 +678,12 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 			h.logger.Warn("opencode plugin claim retirement encode failed",
 				zap.String("behavior", event.BehaviorID), zap.Error(encodeErr))
 		} else {
+			currentRaw := config.raw
 			h.behaviorConfigs[event.BehaviorID] = behaviorConfigState{raw: raw, state: next}
-			h.revision++
-			h.notifyConfigLocked()
+			if string(raw) != string(currentRaw) {
+				h.revision++
+				h.notifyConfigLocked()
+			}
 		}
 	}
 	h.recordReceiptLocked(event.EventID, eventHash)

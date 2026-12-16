@@ -3,15 +3,22 @@ import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
+import type { WebSocketClient } from "@/lib/ws/client";
+import { requestPRFilesFlight, type PRFilesFlightRequest } from "@/lib/ws/pr-files-flight";
 import { resolvePRDiffView, usePRDiff, type KeyedPRDiffState } from "./use-pr-diff";
+import { useActiveTaskPRsWithFiles } from "./use-active-task-pr-files";
 
 const { requestMock, getWebSocketClientMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
   getWebSocketClientMock: vi.fn(),
 }));
 const FIRST_PR_FILENAME = "src/first-pr.ts";
+const WORKSPACE_ID = "workspace-1";
+const SYNC_KEY = "sync-1";
+const GITHUB_HOST = "github.com";
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: getWebSocketClientMock,
+  useWebSocketClient: () => getWebSocketClientMock(),
 }));
 
 function deferred<T>() {
@@ -32,7 +39,8 @@ beforeEach(() => {
 
 function wrapper({ children }: { children: ReactNode }) {
   const initialState = {
-    workspaces: { activeId: "workspace-1" },
+    workspaces: { activeId: WORKSPACE_ID },
+    connection: { status: "connected" },
   } as unknown as Partial<AppState>;
   return createElement(StateProvider, { initialState, children });
 }
@@ -297,5 +305,138 @@ describe("usePRDiff request ownership", () => {
     });
 
     expect(result.current.files[0]?.filename).toBe("src/second-pr.ts");
+  });
+});
+
+describe("shared PR files flight", () => {
+  const request: PRFilesFlightRequest = {
+    workspaceId: "ws-1",
+    expectedHost: GITHUB_HOST,
+    owner: "acme",
+    repo: "app",
+    prNumber: 1,
+    revision: SYNC_KEY,
+  };
+
+  function client(generation = 1) {
+    return {
+      request: requestMock,
+      getConnectionGeneration: () => generation,
+    } as unknown as WebSocketClient;
+  }
+
+  it("gives equal requests one transport owner", async () => {
+    const response = deferred<{ files: KeyedPRDiffState["files"] }>();
+    requestMock.mockReturnValue(response.promise);
+    const shared = client();
+
+    const first = requestPRFilesFlight(shared, "scope", request);
+    const second = requestPRFilesFlight(shared, "scope", request);
+    expect(requestMock).toHaveBeenCalledTimes(1);
+    expect(requestMock).toHaveBeenCalledWith("github.pr_files.get", {
+      workspace_id: "ws-1",
+      expected_host: GITHUB_HOST,
+      owner: "acme",
+      repo: "app",
+      number: 1,
+    });
+
+    response.resolve({ files: staleState.files });
+    await expect(first).resolves.toEqual({ files: staleState.files });
+    await expect(second).resolves.toEqual({ files: staleState.files });
+  });
+
+  it("keeps distinct hosts, workspaces, PRs and refresh generations independent", () => {
+    requestMock.mockReturnValue(new Promise(() => undefined));
+    const shared = client();
+
+    requestPRFilesFlight(shared, "scope", request);
+    requestPRFilesFlight(shared, "scope", { ...request, expectedHost: "github.enterprise" });
+    requestPRFilesFlight(shared, "scope", { ...request, workspaceId: "ws-2" });
+    requestPRFilesFlight(shared, "scope", { ...request, prNumber: 2 });
+    requestPRFilesFlight(shared, "scope", { ...request, revision: "sync-2" });
+    requestPRFilesFlight(shared, "other-scope", request);
+
+    expect(requestMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("settles a waiting reader after the initiating caller detaches", async () => {
+    const response = deferred<{ files: KeyedPRDiffState["files"] }>();
+    requestMock.mockReturnValue(response.promise);
+    const shared = client();
+
+    void requestPRFilesFlight(shared, "scope", request);
+    const waiter = requestPRFilesFlight(shared, "scope", request);
+    response.resolve({ files: staleState.files });
+
+    await expect(waiter).resolves.toEqual({ files: staleState.files });
+  });
+
+  it("releases the flight after an error so a later read retries transport", async () => {
+    requestMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ files: [] });
+    const shared = client();
+
+    await expect(requestPRFilesFlight(shared, "scope", request)).rejects.toThrow("network");
+    await expect(requestPRFilesFlight(shared, "scope", request)).resolves.toEqual({ files: [] });
+    expect(requestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not reuse a flight across a new client or connection generation", () => {
+    requestMock.mockReturnValue(new Promise(() => undefined));
+    let generation = 1;
+    const reconnecting = {
+      request: requestMock,
+      getConnectionGeneration: () => generation,
+    } as unknown as WebSocketClient;
+    const shared = client();
+
+    requestPRFilesFlight(shared, "scope", request);
+    requestPRFilesFlight(client(2), "scope", request);
+    requestPRFilesFlight(reconnecting, "scope", request);
+    generation = 2;
+    requestPRFilesFlight(reconnecting, "scope", request);
+
+    expect(requestMock).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("PR files hook sharing", () => {
+  it("joins the visible-diff hook and the active-task files hook", async () => {
+    requestMock.mockReturnValue(deferred<{ files: KeyedPRDiffState["files"] }>().promise);
+    const taskPR = {
+      id: "pr-1",
+      workspace_id: WORKSPACE_ID,
+      task_id: "task-1",
+      github_host: GITHUB_HOST,
+      owner: "acme",
+      repo: "app",
+      pr_number: 1,
+      last_synced_at: SYNC_KEY,
+    };
+    const state = {
+      workspaces: { activeId: WORKSPACE_ID },
+      tasks: { activeTaskId: "task-1" },
+      connection: { status: "connected" },
+      taskPRs: { byTaskId: { "task-1": [taskPR] } },
+    } as unknown as Partial<AppState>;
+    const integrationWrapper = ({ children }: { children: ReactNode }) =>
+      createElement(StateProvider, { initialState: state, children });
+
+    renderHook(
+      () => ({
+        diff: usePRDiff("acme", "app", 1, SYNC_KEY, GITHUB_HOST),
+        files: useActiveTaskPRsWithFiles(),
+      }),
+      { wrapper: integrationWrapper },
+    );
+
+    await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(1));
+    expect(requestMock).toHaveBeenCalledWith("github.pr_files.get", {
+      workspace_id: WORKSPACE_ID,
+      expected_host: GITHUB_HOST,
+      owner: "acme",
+      repo: "app",
+      number: 1,
+    });
   });
 });

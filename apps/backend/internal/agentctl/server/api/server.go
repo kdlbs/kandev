@@ -110,7 +110,16 @@ func NewServer(cfg *config.InstanceConfig, procMgr *process.Manager, mcpServer *
 		procMgr.SetUserInputRequestHandler(newCodexUserInputRequestHandler(cfg, mcpBackendClient, s.logger))
 	}
 
-	s.router.Use(httpmw.RequestLogger(s.logger, "agentctl-instance"))
+	s.router.Use(httpmw.RequestLoggerWithQuietPaths(
+		s.logger,
+		"agentctl-instance",
+		httpmw.DefaultQuietPathSlowThreshold,
+		"/health",
+		"/api/v1/status",
+		"/api/v1/system/metrics",
+		"/api/v1/agent/delivery",
+		"/api/v1/agent/delivery/stream/ack",
+	))
 	s.router.Use(s.rejectUnboundBuiltinMCPRoutes())
 	// Exempt paths from auth:
 	// - /health: liveness probe
@@ -441,7 +450,7 @@ func (s *Server) handleSetMcpMode(c *gin.Context) {
 	// ModeExternal stays rejected on purpose: it belongs to the backend's own
 	// MCP endpoint for external coding agents, and no launch path can emit it.
 	if !mcpmode.IsInstanceMode(req.Mode) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid mode: must be 'task', 'task-title-pending', 'config', 'office', 'automation', or 'coordinator'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid mode: must be 'task', 'task-title-pending', 'config', 'office', 'automation', 'coordinator', 'project-coordinator', or 'project-worker'"})
 		return
 	}
 	current := s.mcpServer.Profile()

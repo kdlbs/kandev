@@ -22,10 +22,22 @@ core owns transport, revisioning, sequencing, retries, and bounds; it never
 interprets a behavior payload and never accepts a module name from
 configuration.
 
-`src/behaviors/shell-outcomes.ts` is the only production behavior. It retains
-`shell.created` facts, joins `shell.exited` by native shell ID, and emits a
-terminal observation only after an exact ACP-confirmed claim arrives. Deletion
-alone and missing exit evidence stay unknown.
+`src/behaviors/shell-outcomes.ts` retains `shell.created` facts, joins
+`shell.exited` by native shell ID, and emits a terminal observation only after
+an exact ACP-confirmed claim arrives. Deletion alone and missing exit evidence
+stay unknown.
+
+`src/behaviors/scheduled-turns.ts` is compiled for stable OpenCode 2.5.1 and
+later runtimes. It binds to the root session and generation configured after ACP
+setup, requires a positive native automation inbox attribution and a fresh
+execution start, and emits ordered text, tool, and terminal observations for
+that run only. Child sessions, existing executions, ordinary client runs,
+permission events, and mirrored or gapped parts produce no observation. Events
+received before the binding arrives are buffered within the shared bounds and
+replayed once. A binding reconciled after restart emits one stable uncertainty
+observation per durable open run without waiting for a native event and does not
+assign unverified native executions to that run. Older eligible runtimes
+subscribe only to shell outcomes.
 
 The sender outbox applies one awaited, abortable exponential backoff to a failed
 batch. A new enqueue cannot bypass that delay, and a fact leaves the queue only

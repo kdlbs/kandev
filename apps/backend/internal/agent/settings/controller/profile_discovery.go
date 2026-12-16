@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	ErrInvalidProfileDiscovery = errors.New("invalid profile discovery context")
-	ErrProfileDiscoveryMissing = errors.New("profile discovery target not found")
+	errWorkspaceProfileDiscovery = errors.New("workspace credentials require execution context")
+	ErrInvalidProfileDiscovery   = errors.New("invalid profile discovery context")
+	ErrProfileDiscoveryMissing   = errors.New("profile discovery target not found")
 )
 
 const agentAuthenticationRequiredMessage = "agent authentication is required"
@@ -35,13 +36,16 @@ func (c *Controller) FetchProfileDynamicModels(
 		return nil, ErrAgentNotFound
 	}
 	profileContext, err := c.resolveProfileProbeContext(ctx, agentName, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, nil)
-	if err != nil {
+	if err != nil && !errors.Is(err, errWorkspaceProfileDiscovery) {
 		return nil, err
 	}
 	resp := &dto.DynamicModelsResponse{
 		AgentName: agentName, RuntimeVariant: c.localRuntimeVariant(ctx, agentName),
 		Status: string(hostutility.StatusNotConfigured),
 		Models: []dto.ModelEntryDTO{}, Modes: []dto.ModeEntryDTO{},
+	}
+	if errors.Is(err, errWorkspaceProfileDiscovery) {
+		return resp, nil
 	}
 	if c.hostUtility == nil {
 		return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
@@ -143,6 +147,9 @@ func (c *Controller) resolveProfileProbeContext(
 	}
 	if len(launch.copilotPlugins) > 0 && registered.ID() != agents.CopilotACPAgentID {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
+	}
+	if profileProbeHasWorkspaceSlots(profile, launchSettings, launch.envVars) {
+		return hostutility.ProfileProbeContext{}, errWorkspaceProfileDiscovery
 	}
 	definitions := profileProbeEnvironmentDefinitions(inference, launch.envVars)
 	resolvedEnv, _, err := runtimeenv.Resolve(ctx, definitions, c.revealProfileDiscoverySecret)
@@ -402,4 +409,14 @@ func profileFailureMessage(status hostutility.Status) string {
 	default:
 		return "profile discovery failed"
 	}
+}
+
+func profileProbeHasWorkspaceSlots(profile *models.AgentProfile, launch *dto.ProfileLaunchSettingsRequest, entries []dto.ProfileEnvVarDTO) bool {
+	if launch != nil && (launch.ProviderAPIKeyWorkspaceSlotID != "" || (launch.ProviderAPIKeyWorkspaceProvided != nil && *launch.ProviderAPIKeyWorkspaceProvided)) {
+		return true
+	}
+	if profile != nil && profile.ProviderAPIKeyWorkspaceSlotID != "" && (launch == nil || launch.ProviderAPIKeyWorkspaceProvided == nil || *launch.ProviderAPIKeyWorkspaceProvided) {
+		return true
+	}
+	return profileEnvHasWorkspaceSlots(entries)
 }

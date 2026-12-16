@@ -127,10 +127,13 @@ and [GitHub identity ownership](../../../decisions/0047-github-authentication-ow
 Delivery is tracked in the
 [single-user PR-link repair plan](../../../plans/mcp-pr-link-single-user/plan.md).
 
-## Tool example
+## Tool examples
+
+Explicit management keeps its existing tuple contract:
 
 ```json
 {
+  "operation": "link",
   "task_id": "<task-id>",
   "provider": "github",
   "repository_id": "<repository-id>",
@@ -138,8 +141,31 @@ Delivery is tracked in the
 }
 ```
 
-`link_task_pr_kandev` and `unlink_task_pr_kandev` accept this shape;
-`replace_task_pr_kandev` additionally requires the old association triple
+Observation-only agent registration is a distinct link-only input:
+
+```json
+{
+  "operation": "link",
+  "association_mode": "observation",
+  "url": "https://github.com/acme/app/pull/3506"
+}
+```
+
+The observation input is bound to the trusted calling task. The host parses
+the full GitHub URL, checks task and workspace access, resolves exactly one
+authorized workspace repository (including repositories outside the task
+checkout), fetches and verifies the base repository and number through the
+workspace-scoped provider lookup, and rechecks access and unique identity
+before committing. A generic `unavailable` outcome covers denied, unknown,
+or ambiguous targets without exposing provider metadata. `suppressed` marks
+a detached tombstone that registration must not resurrect. `linked` and
+`already_linked` are idempotent successes and preserve any existing active
+row's settings. Observations use the distinct `github_task_prs.source` value
+`observation`, never create watches, never change comparison selection or
+automation, and publish the existing task PR event after commit so reads and
+`useTaskPR` converge on reload.
+
+Replacement additionally requires the old association triple
 (`old_provider`, `old_repository_id`, `old_number`). See
 [docs/public/automation-and-mcp.md](../../../public/automation-and-mcp.md)
 for the operator-facing contract.

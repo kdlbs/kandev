@@ -72,6 +72,10 @@ test.describe("mobile task chat attachment workspace scope", () => {
     const remove = chat.getByTestId("context-chip-remove").first();
     await expect(remove).toBeVisible();
     await expectTouchTarget(remove);
+    const row = chat.getByTestId("composer-context-row");
+    expect((await row.boundingBox())!.height).toBe(44);
+    const chip = remove.locator("..");
+    expect(await chip.evaluate((el) => getComputedStyle(el, "::before").height)).toBe("28px");
     await remove.tap();
     await expect(chat.getByText(/Image \(/)).toHaveCount(0);
 

@@ -10,6 +10,13 @@ import (
 // than persisted, because the summary is display-only evidence.
 const maxCheckSummaryObserved = 10000
 
+// Check display observation sources. A selected sample describes the reduced
+// check set; a rollup sample only carries the provider aggregate counters.
+const (
+	checkDisplaySourceSelected = "selected"
+	checkDisplaySourceRollup   = "rollup"
+)
+
 // CheckDisplayObservation is the display-only classification for one PR head.
 // It is persisted inside CheckSummary so every surface can use the same state
 // even when the persisted provider aggregate cannot describe the check set.
@@ -17,6 +24,23 @@ const maxCheckSummaryObserved = 10000
 type CheckDisplayObservation struct {
 	State      string    `json:"state"`
 	ObservedAt time.Time `json:"observed_at"`
+	// Source records which read produced the sample. Legacy rows omit it and
+	// are treated as rollup evidence that no selected sample can cover.
+	Source string `json:"source,omitempty"`
+	// FailureRecords counts failing check runs and status contexts the read
+	// observed before selection. Rollup counters cannot tell a superseded
+	// failure from a current one, so this count bounds that evidence.
+	FailureRecords int `json:"failure_records,omitempty"`
+	// HasActiveChecks accompanies a failure in the same selected snapshot.
+	HasActiveChecks bool `json:"has_active_checks,omitempty"`
+	// A batch hint from complete current-head counters. Nil means unknown.
+	rollupActiveRecords *int
+}
+
+// IsFailureWithActiveChecks reports when a selected observation establishes both conditions.
+func (d *CheckDisplayObservation) IsFailureWithActiveChecks() bool {
+	return d != nil && d.State == checkConclusionFail && d.Source == checkDisplaySourceSelected &&
+		d.HasActiveChecks && !d.ObservedAt.IsZero()
 }
 
 // CheckSummary is the bounded, head-scoped description of the last selected
@@ -78,7 +102,16 @@ func validCheckDisplayObservation(display *CheckDisplayObservation) *CheckDispla
 	default:
 		return nil
 	}
+	switch display.Source {
+	case "", checkDisplaySourceSelected, checkDisplaySourceRollup:
+	default:
+		return nil
+	}
+	if display.FailureRecords < 0 || display.FailureRecords > maxCheckSummaryObserved {
+		return nil
+	}
 	copy := *display
+	copy.HasActiveChecks = display.IsFailureWithActiveChecks()
 	return &copy
 }
 
@@ -117,7 +150,32 @@ func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
-	return left.State == right.State
+	return left.State == right.State && left.Source == right.Source &&
+		left.FailureRecords == right.FailureRecords && left.HasActiveChecks == right.HasActiveChecks
+}
+
+// coveredRollupFailure reports whether a rollup sample adds no failure evidence
+// beyond a selected sample for the same head. Batch counters cannot identify
+// superseded executions, so they are not authoritative over a selection that
+// already counted at least as many failing records. A pending selection stays
+// covered only while complete counters confirm active work; zero or unknown
+// activity cannot extend it. Detailed samples are never covered, and a rollup
+// failure without a positive count carries no usable evidence.
+func coveredRollupFailure(previous, incoming *CheckDisplayObservation) bool {
+	if previous == nil || incoming == nil {
+		return false
+	}
+	if incoming.State != checkConclusionFail || incoming.Source != checkDisplaySourceRollup ||
+		previous.Source != checkDisplaySourceSelected {
+		return false
+	}
+	if incoming.FailureRecords <= 0 || incoming.FailureRecords > previous.FailureRecords {
+		return false
+	}
+	if previous.State == checkStatusPending {
+		return incoming.rollupActiveRecords != nil && *incoming.rollupActiveRecords > 0
+	}
+	return true
 }
 
 // resolveTaskPRCheckSummary applies the observation-preservation rules at the
@@ -145,7 +203,12 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 	if previousSummary != nil {
 		previousDisplay = previousSummary.Display
 	}
-	chosenDisplay := chooseCheckDisplayObservation(previousDisplay, statusCheckDisplayObservation(status))
+	incomingDisplay := statusCheckDisplayObservation(status)
+	if incomingDisplay != nil && (status.PR == nil || nextHeadSHA == "" || strings.TrimSpace(status.PR.HeadSHA) != nextHeadSHA) {
+		incomingDisplay.HasActiveChecks = false
+		incomingDisplay.rollupActiveRecords = nil
+	}
+	chosenDisplay := chooseCheckDisplayObservation(previousDisplay, incomingDisplay)
 	if next == nil {
 		if chosenDisplay == nil {
 			return nil
@@ -161,17 +224,33 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 
 // chooseCheckDisplayObservation keeps the newer sample for one head. Selected
 // counts can arrive on a populated sync without display metadata; that must not
-// discard or replace newer display evidence observed earlier.
+// discard or replace newer display evidence observed earlier. A covered
+// rollup failure keeps the selected classification and can establish that
+// checks settled.
 func chooseCheckDisplayObservation(
 	previous, incoming *CheckDisplayObservation,
 ) *CheckDisplayObservation {
 	if incoming == nil {
 		return cloneCheckDisplayObservation(previous)
 	}
-	if previous == nil || !incoming.ObservedAt.Before(previous.ObservedAt) {
-		return cloneCheckDisplayObservation(incoming)
+	if previous != nil && incoming.ObservedAt.Before(previous.ObservedAt) {
+		return cloneCheckDisplayObservation(previous)
 	}
-	return cloneCheckDisplayObservation(previous)
+	if coveredRollupFailure(previous, incoming) {
+		return preserveCoveredCheckDisplay(previous, incoming)
+	}
+	return cloneCheckDisplayObservation(incoming)
+}
+
+func preserveCoveredCheckDisplay(previous, incoming *CheckDisplayObservation) *CheckDisplayObservation {
+	next := cloneCheckDisplayObservation(previous)
+	if previous.Source == checkDisplaySourceSelected && previous.State == checkConclusionFail &&
+		incoming.rollupActiveRecords != nil &&
+		*incoming.rollupActiveRecords == 0 && !incoming.ObservedAt.Before(previous.ObservedAt) {
+		next.HasActiveChecks = false
+		next.ObservedAt = incoming.ObservedAt
+	}
+	return next
 }
 
 func cloneCheckDisplayObservation(display *CheckDisplayObservation) *CheckDisplayObservation {

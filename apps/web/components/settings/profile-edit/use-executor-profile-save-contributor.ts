@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useKubernetesSessionImpact } from "@/hooks/domains/settings/use-kubernetes-settings";
+import { executorProfileRevision } from "./executor-profile-revision";
 import type { ProfileEnvVar } from "@/lib/types/http";
 import { saveWithKubernetesSessionConfirmation } from "../kubernetes-save-confirmation";
 import { useSettingsSaveContributor } from "../settings-save-provider";
 import { serializeSettingsRevision } from "../settings-save-revision";
 import {
   payloadAuthMode,
-  stripAuthModeFromPayload,
   useAuthModeSaveContribution,
   type AuthModeDraft,
 } from "./use-auth-mode-save-contribution";
@@ -67,7 +67,7 @@ export function useExecutorProfileSaveContributor({
 }: ExecutorProfileSaveContributorOptions): boolean {
   const sessionImpact = useKubernetesSessionImpact(executorId, enabled && isKubernetes);
   const auth = useAuthModeSaveContribution(authMode);
-  const payloadRevision = serializeSettingsRevision(stripAuthModeFromPayload(payload));
+  const payloadRevision = executorProfileRevision(payload);
   const revision = serializeSettingsRevision({
     payloadRevision,
     authMode: auth.pending ? authMode?.draft : null,

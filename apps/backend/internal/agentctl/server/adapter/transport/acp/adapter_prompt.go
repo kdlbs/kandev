@@ -472,6 +472,7 @@ func (a *Adapter) sendPrompt(
 		PromptGeneration:           promptGeneration,
 		Data:                       promptTerminalEventData(syntheticReason, map[string]any{"stop_reason": stopReason}),
 		ConfigurationCommandResult: configurationResult,
+		ReplyDisposition:           a.dialect.replyDispositionFor(stopReason, resp.Meta),
 		Usage:                      usage,
 	})
 

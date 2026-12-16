@@ -5,7 +5,7 @@ requirements:
   - REQ-TASKS-PROMPT-ATTACHMENTS-001
   - REQ-TASKS-PROMPT-ATTACHMENTS-002
 created: 2026-09-01
-updated: 2026-11-10
+updated: 2026-12-14
 owners:
   - Kandev team
 ---
@@ -296,6 +296,15 @@ remain read-only. The simple Office comment composer is live code. Its
 Markdown/body-only comment API is not a task-session message API. File-backed
 comment claims, retention, and agent delivery require a separate Office design.
 This extension does not claim that comment uploads are fixed.
+
+#### Configuration Chat
+
+For AC-TASKS-PROMPT-ATTACHMENTS-001.15, QuickChatSessionView selects
+submit/stop for explicit hideSessionSelectors, otherwise adds Attach for
+config sessions and keeps standard controls elsewhere. Forward this variant
+to ChatInputToolbar. Reuse AttachFilesButton with the responsive presentation
+and shared picker callback. Paste, drop, task-scoped delivery, setup and MCP
+permissions stay unchanged.
 
 ### Desktop and phone behavior
 

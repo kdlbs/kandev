@@ -18,6 +18,7 @@ export async function startFakeBridge(options = {}) {
     activations: 0,
     configPolls: [],
     events: [],
+    eventRequests: [],
     revision: options.revision ?? 1,
     rejectEvents: options.rejectEvents ?? false,
   };
@@ -72,15 +73,17 @@ export async function startFakeBridge(options = {}) {
     }
     if (request.method === "POST" && url.pathname === "/v1/events") {
       const body = await readJSON(request);
-      state.events.push(...(body.events ?? []));
+      const events = body.events ?? [];
+      state.events.push(...events);
+      state.eventRequests.push(events);
       if (state.rejectEvents) {
         response.writeHead(503).end();
         return;
       }
-      sendJSON(response, 200, {
-        accepted: (body.events ?? []).map((event) => event.eventId),
-        rejected: [],
-      });
+      const result = options.eventResponse
+        ? await options.eventResponse(events)
+        : { accepted: events.map((event) => event.eventId), rejected: [] };
+      sendJSON(response, 200, result);
       return;
     }
     response.writeHead(404).end();

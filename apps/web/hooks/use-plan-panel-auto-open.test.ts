@@ -10,6 +10,11 @@ const mockMarkTaskPlanSeen = vi.fn();
 const mockGetTaskPlan = vi.fn();
 
 let mockActiveTaskId: string | null = "task-1";
+let mockActiveSessionId: string | null = "session-1";
+let mockCurrentLayoutEnvId: string | null = null;
+let mockTaskSessions: Record<string, unknown> = {};
+let mockTaskSessionsByTask: Record<string, unknown[]> = {};
+let mockEnvironmentIdBySessionId: Record<string, string> = {};
 let mockPlan: TaskPlan | null = null;
 let mockLastSeen: string | undefined = undefined;
 let mockIsLoaded = true;
@@ -22,12 +27,16 @@ function makeApi() {
   return {
     getPanel: mockGetPanel,
     activePanel: mockActivePanelId ? { id: mockActivePanelId } : null,
+    panels: [] as Array<{ id: string }>,
   };
 }
 
 function buildState() {
   return {
-    tasks: { activeTaskId: mockActiveTaskId },
+    tasks: { activeTaskId: mockActiveTaskId, activeSessionId: mockActiveSessionId },
+    taskSessions: { items: mockTaskSessions },
+    taskSessionsByTask: { itemsByTaskId: mockTaskSessionsByTask },
+    environmentIdBySessionId: mockEnvironmentIdBySessionId,
     taskPlans: {
       byTaskId: mockActiveTaskId && mockPlan ? { [mockActiveTaskId]: mockPlan } : {},
       loadedByTaskId: mockActiveTaskId ? { [mockActiveTaskId]: mockIsLoaded } : {},
@@ -47,12 +56,16 @@ vi.mock("@/components/state-provider", () => ({
 }));
 
 vi.mock("@/lib/state/dockview-store", () => ({
-  useDockviewStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      api: mockApi,
-      isRestoringLayout: mockIsRestoringLayout,
-      addPlanPanel: mockAddPlanPanel,
-    }),
+  useDockviewStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) =>
+      selector({
+        api: mockApi,
+        currentLayoutEnvId: mockCurrentLayoutEnvId,
+        isRestoringLayout: mockIsRestoringLayout,
+        addPlanPanel: mockAddPlanPanel,
+      }),
+    { getState: () => ({ currentLayoutEnvId: mockCurrentLayoutEnvId }) },
+  ),
 }));
 
 vi.mock("@/lib/api/domains/plan-api", () => ({
@@ -60,6 +73,11 @@ vi.mock("@/lib/api/domains/plan-api", () => ({
 }));
 
 import { usePlanPanelAutoOpen } from "./use-plan-panel-auto-open";
+
+const OTHER_TASK_ID = "task-b";
+const OTHER_SESSION_ID = "session-b";
+const OUTGOING_ENV_ID = "env-old";
+const SHARED_ENV_ID = "env-shared";
 
 const TS = "2026-04-20T00:00:00Z";
 const TS_LATER = "2026-04-20T01:00:00Z";
@@ -80,6 +98,11 @@ describe("usePlanPanelAutoOpen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveTaskId = "task-1";
+    mockActiveSessionId = "session-1";
+    mockCurrentLayoutEnvId = null;
+    mockTaskSessions = { "session-1": { id: "session-1", task_id: "task-1" } };
+    mockTaskSessionsByTask = { "task-1": [{ id: "session-1" }] };
+    mockEnvironmentIdBySessionId = {};
     mockPlan = agentPlan();
     mockLastSeen = undefined;
     mockIsLoaded = true;
@@ -138,12 +161,57 @@ describe("usePlanPanelAutoOpen", () => {
     renderHook(() => usePlanPanelAutoOpen());
     expect(mockAddPlanPanel).not.toHaveBeenCalled();
   });
+
+  it("does not open when the mounted grid belongs to another task environment", () => {
+    mockActiveTaskId = OTHER_TASK_ID;
+    mockActiveSessionId = OTHER_SESSION_ID;
+    mockCurrentLayoutEnvId = OUTGOING_ENV_ID;
+    mockTaskSessions = { [OTHER_SESSION_ID]: { id: OTHER_SESSION_ID, task_id: OTHER_TASK_ID } };
+    mockTaskSessionsByTask = { [OTHER_TASK_ID]: [{ id: OTHER_SESSION_ID }] };
+    mockEnvironmentIdBySessionId = {};
+    mockPlan = { ...agentPlan(), task_id: OTHER_TASK_ID };
+    renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).not.toHaveBeenCalled();
+  });
+
+  it("opens when the rendered task shares the mounted grid environment", () => {
+    mockActiveTaskId = OTHER_TASK_ID;
+    mockActiveSessionId = OTHER_SESSION_ID;
+    mockCurrentLayoutEnvId = SHARED_ENV_ID;
+    mockTaskSessions = { [OTHER_SESSION_ID]: { id: OTHER_SESSION_ID, task_id: OTHER_TASK_ID } };
+    mockTaskSessionsByTask = { [OTHER_TASK_ID]: [{ id: OTHER_SESSION_ID }] };
+    mockEnvironmentIdBySessionId = { [OTHER_SESSION_ID]: SHARED_ENV_ID };
+    mockPlan = { ...agentPlan(), task_id: OTHER_TASK_ID };
+    renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).toHaveBeenCalledWith({ quiet: true, inCenter: true });
+  });
+
+  it("opens after a deferred handoff adopts the active task's environment", () => {
+    mockActiveTaskId = OTHER_TASK_ID;
+    mockActiveSessionId = OTHER_SESSION_ID;
+    mockCurrentLayoutEnvId = "env-a";
+    mockTaskSessions = { [OTHER_SESSION_ID]: { id: OTHER_SESSION_ID, task_id: OTHER_TASK_ID } };
+    mockTaskSessionsByTask = { [OTHER_TASK_ID]: [{ id: OTHER_SESSION_ID }] };
+    mockEnvironmentIdBySessionId = { [OTHER_SESSION_ID]: SHARED_ENV_ID };
+    mockPlan = { ...agentPlan(), task_id: OTHER_TASK_ID };
+    const { rerender } = renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).not.toHaveBeenCalled();
+
+    mockCurrentLayoutEnvId = SHARED_ENV_ID;
+    rerender();
+    expect(mockAddPlanPanel).toHaveBeenCalledWith({ quiet: true, inCenter: true });
+  });
 });
 
 describe("usePlanPanelAutoOpen — eager fetch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveTaskId = "task-1";
+    mockActiveSessionId = "session-1";
+    mockCurrentLayoutEnvId = null;
+    mockTaskSessions = { "session-1": { id: "session-1", task_id: "task-1" } };
+    mockTaskSessionsByTask = { "task-1": [{ id: "session-1" }] };
+    mockEnvironmentIdBySessionId = {};
     mockPlan = agentPlan();
     mockLastSeen = undefined;
     mockIsLoaded = true;
@@ -241,6 +309,11 @@ describe("usePlanPanelAutoOpen — race guards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveTaskId = "task-1";
+    mockActiveSessionId = "session-1";
+    mockCurrentLayoutEnvId = null;
+    mockTaskSessions = { "session-1": { id: "session-1", task_id: "task-1" } };
+    mockTaskSessionsByTask = { "task-1": [{ id: "session-1" }] };
+    mockEnvironmentIdBySessionId = {};
     mockPlan = agentPlan();
     mockLastSeen = undefined;
     mockIsLoaded = true;

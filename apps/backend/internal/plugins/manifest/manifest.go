@@ -5,6 +5,7 @@
 package manifest
 
 import (
+	"bytes"
 	"fmt"
 
 	"gopkg.in/yaml.v3"
@@ -15,6 +16,10 @@ import (
 const MaxActionBodyBytes = 1 << 20
 
 const (
+	// AuthContractV2 declares the private typed verified-claims exchange.
+	// Zero (omitted) preserves legacy webhook auth semantics.
+	AuthContractV2 = 2
+
 	// LegacyAPIVersion preserves the original webhook behavior: an omitted
 	// access field means public.
 	LegacyAPIVersion = 1
@@ -25,13 +30,14 @@ const (
 
 // Manifest is the plugin registration manifest.
 type Manifest struct {
-	ID          string   `yaml:"id" json:"id"`
-	APIVersion  int      `yaml:"api_version" json:"api_version"`
-	Version     string   `yaml:"version" json:"version"`
-	DisplayName string   `yaml:"display_name" json:"display_name"`
-	Description string   `yaml:"description" json:"description"`
-	Author      string   `yaml:"author" json:"author"`
-	Categories  []string `yaml:"categories" json:"categories"`
+	Themes      []ThemeContribution `yaml:"themes,omitempty" json:"themes,omitempty"`
+	ID          string              `yaml:"id" json:"id"`
+	APIVersion  int                 `yaml:"api_version" json:"api_version"`
+	Version     string              `yaml:"version" json:"version"`
+	DisplayName string              `yaml:"display_name" json:"display_name"`
+	Description string              `yaml:"description" json:"description"`
+	Author      string              `yaml:"author" json:"author"`
+	Categories  []string            `yaml:"categories" json:"categories"`
 
 	// Icon is an optional package-relative path (e.g. "icon.svg") to an
 	// image the plugin ships for display in the marketplace and plugin
@@ -78,6 +84,10 @@ type Manifest struct {
 	// webhook keys — the login button navigates to that webhook, which
 	// 302-redirects the browser to the IdP.
 	AuthProviders []AuthProvider `yaml:"auth_providers,omitempty" json:"auth_providers,omitempty"`
+	// AuthContract declares the private verified-claims contract. Omitted (0)
+	// keeps legacy v1 webhook semantics; 2 requires capabilities.auth and a
+	// native binary runtime.
+	AuthContract int `yaml:"auth_contract,omitempty" json:"auth_contract,omitempty"`
 
 	ConfigSchema map[string]any `yaml:"config_schema,omitempty" json:"config_schema,omitempty"`
 	AgentTools   []AgentTool    `yaml:"agent_tools,omitempty" json:"agent_tools,omitempty"`
@@ -287,10 +297,11 @@ func (w Webhook) EffectiveMaxBodyBytes() int64 {
 // actions always pass through Kandev's normal request authentication and
 // resource authorization before reaching the plugin.
 type Action struct {
-	Key           string `yaml:"key" json:"key"`
-	ResourceScope string `yaml:"scope" json:"scope"`
-	Access        string `yaml:"access,omitempty" json:"access,omitempty"`
-	MaxBodyBytes  int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	Key             string `yaml:"key" json:"key"`
+	ResourceScope   string `yaml:"scope" json:"scope"`
+	Access          string `yaml:"access,omitempty" json:"access,omitempty"`
+	MaxBodyBytes    int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	LiveUsageSource bool   `yaml:"live_usage_source,omitempty" json:"live_usage_source,omitempty"`
 }
 
 const (
@@ -321,6 +332,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 		LegacyResourceScope string `yaml:"resource_scope"`
 		Access              string `yaml:"access"`
 		MaxBodyBytes        int    `yaml:"max_body_bytes"`
+		LiveUsageSource     bool   `yaml:"live_usage_source"`
 	}
 	if err := value.Decode(&raw); err != nil {
 		return err
@@ -335,6 +347,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 	}
 	a.Access = raw.Access
 	a.MaxBodyBytes = raw.MaxBodyBytes
+	a.LiveUsageSource = raw.LiveUsageSource
 	return nil
 }
 
@@ -415,6 +428,13 @@ func Parse(data []byte) (*Manifest, error) {
 	var m Manifest
 	if err := yaml.Unmarshal(data, &m); err != nil {
 		return nil, err
+	}
+	if m.IsThemeDistribution() {
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		decoder.KnownFields(true)
+		if err := decoder.Decode(&m); err != nil {
+			return nil, err
+		}
 	}
 	for i := range m.AgentTools {
 		if m.AgentTools[i].InvocationScope == "" {

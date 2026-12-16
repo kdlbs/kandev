@@ -596,3 +596,48 @@ func TestWSDeleteProfileSurfacesRepositoryFailure(t *testing.T) {
 	require.Equal(t, "Failed to delete profile", payload.Message)
 	require.Empty(t, repo.deletedProfile)
 }
+
+// @covers AC-WORKSPACES-PROFILE-SLOTS-001.1
+func TestExecutorProfileSlotRemovalTransports(t *testing.T) {
+	for _, transport := range []string{"http", "websocket"} {
+		t.Run(transport, func(t *testing.T) {
+			repo := executorFixture()
+			repo.profileByID["pr-1"].EnvVars = []models.ProfileEnvVar{{Key: "TOKEN", WorkspaceSecretSlotID: "saved-slot"}}
+			h := newProfileHandlers(t, repo, nil)
+			if transport == "http" {
+				c, rec := newWorkflowRequest(t, http.MethodPatch, "/api/v1/executors/ex-docker/profiles/pr-1", `{"env_vars":[],"removed_workspace_secret_slot_ids":["saved-slot"]}`)
+				c.Params = gin.Params{{Key: "profileId", Value: "pr-1"}}
+				h.httpUpdateProfile(c)
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			} else {
+				response, err := h.wsUpdateProfile(t.Context(), wsWorkflowRequest(t, ws.ActionExecutorProfileUpdate, map[string]any{"id": "pr-1", "env_vars": []any{}, "removed_workspace_secret_slot_ids": []string{"saved-slot"}}))
+				require.NoError(t, err)
+				var updated dto.ExecutorProfileDTO
+				wsWorkflowResponse(t, response, &updated)
+				require.Empty(t, updated.EnvVars)
+			}
+			require.Len(t, repo.updatedProfile, 1)
+			require.Empty(t, repo.updatedProfile[0].EnvVars)
+		})
+	}
+}
+
+func TestHTTPExecutorProfileSlotValidationReturnsBadRequest(t *testing.T) {
+	repo := executorFixture()
+	h := newProfileHandlers(t, repo, nil)
+	c, rec := newWorkflowRequest(t, http.MethodPatch, "/api/v1/executors/ex-docker/profiles/pr-1", `{"env_vars":[{"key":"TOKEN","value":"literal","workspace_provided":true}]}`)
+	c.Params = gin.Params{{Key: "profileId", Value: "pr-1"}}
+	h.httpUpdateProfile(c)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Empty(t, repo.updatedProfile)
+}
+
+func TestHTTPExecutorProfileSlotConflictReturnsConflict(t *testing.T) {
+	repo := executorFixture()
+	repo.updateErr = models.ErrProfileCredentialSourcesChanged
+	h := newProfileHandlers(t, repo, nil)
+	c, rec := newWorkflowRequest(t, http.MethodPatch, "/api/v1/executors/ex-docker/profiles/pr-1", `{"name":"renamed"}`)
+	c.Params = gin.Params{{Key: "profileId", Value: "pr-1"}}
+	h.httpUpdateProfile(c)
+	require.Equal(t, http.StatusConflict, rec.Code)
+}

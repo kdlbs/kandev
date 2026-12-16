@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"go.uber.org/zap"
 
@@ -103,8 +104,8 @@ func (s *Service) sharedDecision(ctx context.Context, workspaceID, userID string
 	return s.sharedAuthority(ctx, workspaceID, userID)
 }
 
-// requireSharedManagement enforces secret.manage for managing one Shared secret.
-func (s *Service) requireSharedManagement(ctx context.Context, workspaceID string) error {
+// requireSharedManagement enforces the immutable management authority of a Shared secret.
+func (s *Service) requireSharedManagement(ctx context.Context, workspaceID string, teamManaged ...bool) error {
 	decision, err := s.sharedDecision(ctx, workspaceID, "")
 	if err != nil {
 		return err
@@ -112,7 +113,7 @@ func (s *Service) requireSharedManagement(ctx context.Context, workspaceID strin
 	if !decision.CanRead() {
 		return ErrWorkspaceAccessDenied
 	}
-	if !decision.Has(authz.ScopeSecretManage) {
+	if !authz.CanManageTeamResource(decision, len(teamManaged) > 0 && teamManaged[0]) {
 		return ErrForbidden
 	}
 	return nil
@@ -155,7 +156,7 @@ func (s *Service) SharedSecretUsable(ctx context.Context, secret *Secret, userID
 	case UsePolicyOwner:
 		return decision.Role == authz.WorkspaceRoleOwner, nil
 	case UsePolicyCollaborators:
-		return decision.Role == authz.WorkspaceRoleOwner || decision.Role == authz.WorkspaceRoleCollaborator, nil
+		return decision.Role == authz.WorkspaceRoleOwner || decision.Role == authz.WorkspaceRoleCollaborator || decision.Role == authz.WorkspaceRoleMaintainer, nil
 	default:
 		return false, nil
 	}
@@ -227,6 +228,9 @@ func (s *Service) ResolveWorkspaceValue(
 	usable, err := s.SharedSecretUsable(ctx, secret, actorUserID)
 	if err != nil || !usable {
 		return "", fmt.Errorf("%w: environment key %q", ErrSharedSecretNotPermitted, use.EnvKey)
+	}
+	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\x00') {
+		return "", ErrSharedSecretNotPermitted
 	}
 	if use.ValidateOnly {
 		return "", nil
@@ -311,7 +315,7 @@ func (s *Service) ListSharedSecretUses(ctx context.Context, secretID, workspaceI
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireSharedManagement(ctx, secret.WorkspaceID); err != nil {
+	if err := s.requireSharedManagement(ctx, secret.WorkspaceID, secret.TeamManaged); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 50 {

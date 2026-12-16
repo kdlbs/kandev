@@ -68,7 +68,7 @@ func TestSessionLaunchWarningReplaysToLateSubscriber(t *testing.T) {
 	select {
 	case data := <-late.send:
 		var got ws.Message
-		if err := json.Unmarshal(data, &got); err != nil {
+		if err := json.Unmarshal(data.data, &got); err != nil {
 			t.Fatalf("decode replay: %v", err)
 		}
 		if got.Action != ws.ActionSessionLaunchWarning {

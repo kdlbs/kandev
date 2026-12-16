@@ -62,6 +62,7 @@ export function RunTranscript({
   const panelState = useChatPanelState({
     sessionId,
     taskId,
+    isEphemeralSurface: true,
     onOpenFile: undefined,
     onOpenFileAtLine: undefined,
   });

@@ -9,6 +9,10 @@
 import type { BackendMessage } from "./backend-message";
 
 export type PluginBackendMessageMap = {
+  "plugin.themes_changed": BackendMessage<
+    "plugin.themes_changed",
+    { boot_id: string; revision: number }
+  >;
   "plugin.sidebar-grouping.updated": BackendMessage<
     "plugin.sidebar-grouping.updated",
     {
@@ -97,6 +101,8 @@ export interface PluginUISection {
  * /api/plugins/{id}/bundle regardless of that path.
  */
 export interface PluginRecord {
+  installation_id?: string;
+  distribution?: { schema_version: number; kind: "theme" | "canvas" };
   id: string;
   api_version: number;
   version: string;
@@ -264,7 +270,7 @@ export interface MarketplacePermissions {
 export interface MarketplaceEntry {
   file_extensions?: string[];
   id: string;
-  kind?: "plugin" | "canvas";
+  kind?: "plugin" | "canvas" | "theme";
   name: string;
   description: string;
   author: string;
@@ -278,6 +284,7 @@ export interface MarketplaceEntry {
   package_url: string;
   package_sha256: string;
   previews?: MarketplacePreview[];
+  changelog?: unknown;
   permissions?: MarketplacePermissions;
   /** Null when the registry couldn't read the repo's star count. */
   stars: number | null;
@@ -310,6 +317,7 @@ export interface MarketplaceSource {
 export interface MarketplaceCatalog {
   plugins: MarketplaceEntry[];
   canvases?: MarketplaceEntry[];
+  themes?: MarketplaceEntry[];
   sources: MarketplaceSource[];
 }
 

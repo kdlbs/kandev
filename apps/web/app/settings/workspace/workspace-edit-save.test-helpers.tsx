@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Window as HappyDOMWindow } from "happy-dom";
+import type { ReactNode } from "react";
 import { expect, vi } from "vitest";
 import { useTranslation } from "react-i18next";
 import { TooltipProvider } from "@kandev/ui/tooltip";
@@ -135,6 +136,7 @@ function transport(current: Fixture, input: RequestInfo | URL, init?: RequestIni
 export async function mountWorkspace(
   overrides: Partial<Workspace> = {},
   auth?: AuthSliceState["auth"],
+  beforeForm?: ReactNode,
 ): Promise<Fixture> {
   const current = {
     tickets: [],
@@ -190,6 +192,7 @@ export async function mountWorkspace(
         <TooltipProvider>
           <SettingsSaveProvider>
             <Observer current={current} />
+            {beforeForm}
             <WorkspaceEditPage workspaceId={TARGET_ID} />
             <AppSidebarWorkspacePicker modal={false} />
           </SettingsSaveProvider>

@@ -66,15 +66,26 @@ type Repository struct {
 	// agentDeliveryRetentionFailpoint injects transaction failures at durable
 	// retention write boundaries for rollback tests.
 	agentDeliveryRetentionFailpoint func(string) error
+	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
+	// admission so tests can prove an idle pass opens none. Nil in production.
+	agentDeliveryRetentionBeginTxHook func()
+	// agentDeliveryRetentionForceFullPath makes benchmarks run the ordinary
+	// locked proof path even when the preflight proved a protected page. False
+	// in production.
+	agentDeliveryRetentionForceFullPath bool
 	// agentDeliveryCombinedProjectionFailpoint injects a combined
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.
 	agentDeliveryCombinedProjectionFailpoint func(string) error
-	agentDeliveryReloadStatements            agentDeliveryReloadStatementCache
-	agentDeliveryOwnerStatements             agentDeliveryOwnerStatementCache
-	agentDeliveryReceiptStatements           agentDeliveryReceiptStatementCache
-	durabilityBarrierOnce                    sync.Once
-	durabilityBarrier                        *db.DurabilityBarrier
+	// agentDeliveryWarningProjectionFailpoint injects a failure after a
+	// Copilot warning writes its session value but before its receipt and
+	// cursor commit, so tests can prove both roll back together.
+	agentDeliveryWarningProjectionFailpoint func(string) error
+	agentDeliveryReloadStatements           agentDeliveryReloadStatementCache
+	agentDeliveryOwnerStatements            agentDeliveryOwnerStatementCache
+	agentDeliveryReceiptStatements          agentDeliveryReceiptStatementCache
+	durabilityBarrierOnce                   sync.Once
+	durabilityBarrier                       *db.DurabilityBarrier
 	// failUsageEventAttempts/failUsageEventErr are a test-only failpoint for
 	// CreateTaskUsageEvent's AC-32 transient-retry loop: while
 	// failUsageEventAttempts > 0, insertUsageEventAndRollup returns
@@ -347,4 +358,10 @@ func (r *Repository) Close() error {
 // DB returns the underlying sql.DB instance for shared access
 func (r *Repository) DB() *sql.DB {
 	return r.db.DB
+}
+
+// DBX returns the writer for repositories that share the task database and
+// need dialect-aware query rebinding.
+func (r *Repository) DBX() *sqlx.DB {
+	return r.db
 }

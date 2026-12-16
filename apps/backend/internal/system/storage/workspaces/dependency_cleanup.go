@@ -186,7 +186,9 @@ func (p *Provider) cleanupDependencyTarget(
 		if isDependencyCleanupContextError(err) {
 			return 0, "", err
 		}
-		return 0, "", fmt.Errorf("measure dependency directory %s: %w", target, err)
+		if !errors.Is(err, os.ErrPermission) {
+			return 0, "", fmt.Errorf("measure dependency directory %s: %w", target, err)
+		}
 	}
 	if err := removeDependencyDirectory(ctx, root.path, target); err != nil {
 		return 0, "", fmt.Errorf("remove dependency directory %s: %w", target, err)

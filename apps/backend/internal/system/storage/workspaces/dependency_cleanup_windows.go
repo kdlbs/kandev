@@ -82,6 +82,12 @@ func removeDependencyDirectoryWithHook(
 	return winpath.MarkForDelete(targetHandle)
 }
 
+// removeQuarantinedTree keeps os.RemoveAll on Windows, where the handle-based
+// remover skips reparse points instead of unlinking them.
+func removeQuarantinedTree(_ context.Context, _, _, target string) error {
+	return os.RemoveAll(target)
+}
+
 func dependencyRelativePath(root, target string) (string, error) {
 	root = filepath.Clean(root)
 	target = filepath.Clean(target)

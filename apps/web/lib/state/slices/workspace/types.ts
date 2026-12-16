@@ -5,6 +5,10 @@ import type {
   RepositoryScript,
   RepositorySet,
 } from "@/lib/types/http";
+import type {
+  WorkspaceRunningTaskCountsActions,
+  WorkspaceRunningTaskCountsState,
+} from "./workspace-running-counts";
 
 export type WorkspaceState = {
   items: Array<{
@@ -92,6 +96,7 @@ export type RepositoryScriptsState = {
 
 export type WorkspaceSliceState = {
   workspaces: WorkspaceState;
+  workspaceRunningTaskCounts: WorkspaceRunningTaskCountsState;
   repositories: RepositoriesState;
   repositorySets: RepositorySetsState;
   repositoryBranchPolicies: RepositoryBranchPoliciesState;
@@ -99,7 +104,7 @@ export type WorkspaceSliceState = {
   repositoryScripts: RepositoryScriptsState;
 };
 
-export type WorkspaceSliceActions = {
+export type WorkspaceSliceActions = WorkspaceRunningTaskCountsActions & {
   setActiveWorkspace: (workspaceId: string | null) => void;
   setWorkspaces: (workspaces: WorkspaceState["items"]) => void;
   setRepositories: (workspaceId: string, repositories: Repository[]) => void;

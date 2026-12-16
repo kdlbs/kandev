@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -133,6 +134,55 @@ func TestGraphQLWorkflowSuites_DecodesForkProbeFixture(t *testing.T) {
 	}
 	if len(observation.SuiteIDs) != 10 {
 		t.Fatalf("job-count suites = %d, want the ten jobless approval candidates", len(observation.SuiteIDs))
+	}
+}
+
+func TestGraphQLWorkflowSuites_ReviewEventHoldNeedsJobCount(t *testing.T) {
+	node := map[string]any{
+		"headRefOid": "head-sha", "headRefName": "feature/approval",
+		"headRepository": map[string]any{
+			"name": "widget-fork", "nameWithOwner": "contributor/widget-fork",
+			"url": "https://github.com/contributor/widget-fork", "owner": map[string]any{"login": "contributor"},
+		},
+		"headRepositoryOwner": map[string]any{"login": "contributor"},
+		"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{
+			"oid": "head-sha",
+			"checkSuites": map[string]any{
+				"pageInfo": map[string]any{"hasNextPage": false},
+				"nodes": []any{map[string]any{
+					"id": "CS_REVIEW_COMMENT", "status": "COMPLETED", "conclusion": "ACTION_REQUIRED",
+					"createdAt": "2026-10-29T00:00:00Z",
+					"workflowRun": map[string]any{
+						"databaseId": 500, "event": "pull_request_review_comment",
+						"url":      "https://github.com/acme/widget/actions/runs/500",
+						"workflow": map[string]any{"databaseId": 77, "name": "Claude Code"},
+					},
+				}},
+			},
+		}}}},
+	}
+	out := workflowSuitesResponse{Data: map[string]json.RawMessage{
+		"repo0": workflowTestJSON(t, map[string]any{"wp0": node}),
+	}}
+	observations, _, err := decodeWorkflowSuitesResponse(
+		out, []graphQLPRRef{{Owner: "acme", Repo: "widget", Number: 42}},
+	)
+	if err != nil {
+		t.Fatalf("decodeWorkflowSuitesResponse: %v", err)
+	}
+	observation := observations[workflowSuiteTargetKey("acme", "widget", 42)]
+	if len(observation.SuiteIDs) != 1 || observation.SuiteIDs[0] != "CS_REVIEW_COMMENT" {
+		t.Fatalf("job-count suites = %#v, want the review-event suite", observation.SuiteIDs)
+	}
+	target := &workflowPhaseTarget{owner: "acme", repo: "widget", number: 42, headSHA: "head-sha"}
+	attention := classifyWorkflowAttentionWithJobs(
+		context.Background(), "acme", "widget",
+		workflowPhasePullRequest(target, observation), observation.Runs,
+		func(context.Context, int64, int) ([]WorkflowJob, error) { return nil, nil },
+	)
+	if attention.State != WorkflowAttentionApprovalRequired || len(attention.Runs) != 1 ||
+		attention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("review-event attention = %#v, want one approval_required run", attention)
 	}
 }
 

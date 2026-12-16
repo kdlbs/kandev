@@ -24,7 +24,7 @@ func TestInitialPromptAdmitsMaterializedPayload(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			sm, execution, repo, mock := initialDeliveryPersistenceFixture(t)
-			execution.ACPSessionID = "native-session"
+			execution.setACPSessionID("native-session")
 			execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, "first-message")
 			sm.SetAttachmentReader(testAttachmentReader{})
 			expectedName := "bundle.zip"
@@ -94,7 +94,7 @@ func TestInitialPromptAdmitsMaterializedPayload(t *testing.T) {
 
 func TestPreparedDeliveryAdmissionFailureNeverDispatches(t *testing.T) {
 	sm, execution, repo, _ := initialDeliveryPersistenceFixture(t)
-	execution.ACPSessionID = "native-session"
+	execution.setACPSessionID("native-session")
 	sm.SetAttachmentReader(testAttachmentReader{})
 	id := initialPromptDeliverySubmissionID(execution)
 	reached := false
@@ -128,7 +128,7 @@ func TestInitialAdmissionPersistenceFailureUsesFailureHandler(t *testing.T) {
 			}, nil, cleanup)
 			agentConfig, ok := newTestRegistry().Get("claude-acp")
 			require.True(t, ok)
-			sm.dispatchInitialPrompt(t.Context(), execution, agentConfig, "initial instruction", nil, func(string) error { return nil })
+			sm.dispatchInitialPrompt(t.Context(), execution, agentConfig, "initial instruction", nil, func(string) error { return nil }, 0)
 			select {
 			case failure := <-failures:
 				require.ErrorIs(t, failure.Err, want)

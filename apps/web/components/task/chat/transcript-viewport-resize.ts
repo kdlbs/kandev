@@ -7,6 +7,7 @@ export type TranscriptViewportOptions = {
   isVisible: boolean;
   initialPlacementPending: boolean;
   isProgrammaticScrollLocked: () => boolean;
+  requestFollow?: () => void;
 };
 
 function readViewport(element: HTMLElement) {
@@ -25,6 +26,7 @@ export function useTranscriptViewportResize({
   isVisible,
   initialPlacementPending,
   isProgrammaticScrollLocked,
+  requestFollow,
 }: TranscriptViewportOptions) {
   useEffect(() => {
     const element = scrollRef.current;
@@ -46,7 +48,8 @@ export function useTranscriptViewportResize({
         previous.atBottom &&
         !isProgrammaticScrollLocked()
       ) {
-        element.scrollTop = element.scrollHeight - element.clientHeight;
+        if (requestFollow) requestFollow();
+        else element.scrollTop = element.scrollHeight - element.clientHeight;
       }
       previous = readViewport(element);
     });
@@ -63,5 +66,6 @@ export function useTranscriptViewportResize({
     isVisible,
     initialPlacementPending,
     isProgrammaticScrollLocked,
+    requestFollow,
   ]);
 }

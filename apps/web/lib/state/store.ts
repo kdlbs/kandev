@@ -25,6 +25,7 @@ import {
   createJiraSlice,
   createLinearSlice,
   createOfficeSlice,
+  createAgentProjectsSlice,
   createFeaturesSlice,
   createAuthSlice,
   createAutomationsSlice,
@@ -62,6 +63,7 @@ export function createAppStore(initialState?: HydrationState) {
         ...createJiraSlice(set, get),
         ...createLinearSlice(set, get),
         ...createOfficeSlice(set, get),
+        ...createAgentProjectsSlice<AppState>(set),
         ...createFeaturesSlice(set),
         ...createAuthSlice(set),
         ...createSystemSlice(set, get),
@@ -108,6 +110,7 @@ export function createAppStore(initialState?: HydrationState) {
       previousAuth = state.auth;
       store.getState().setExecutors([]);
       store.getState().setSettingsData({ executorsLoaded: false });
+      store.getState().resetWorkspaceRunningTaskCounts();
     }
     previousAuth = state.auth;
     syncQuickChatSelectionIdentity(state.auth);

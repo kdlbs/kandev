@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoreApi } from "zustand";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
-import { defaultFeaturesState } from "@/lib/state/slices/features/features-slice";
 import type { AppState } from "@/lib/state/store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
@@ -44,9 +43,7 @@ function CaptureStore() {
 
 async function mountDetail() {
   const result = render(
-    <StateProvider
-      initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-    >
+    <StateProvider>
       <CaptureStore />
       <BackgroundWorkPanel panelId="detail" params={{ sessionId: SESSION, workId: WORK }} />
     </StateProvider>,
@@ -151,9 +148,7 @@ describe("background workload clear with a rolling window", () => {
 describe("background workload view isolation and phone output", () => {
   it("keeps Clear view local to one detail view", async () => {
     render(
-      <StateProvider
-        initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-      >
+      <StateProvider>
         <CaptureStore />
         <BackgroundWorkPanel panelId="first" params={{ sessionId: SESSION, workId: WORK }} />
         <BackgroundWorkPanel panelId="second" params={{ sessionId: SESSION, workId: WORK }} />
@@ -184,9 +179,7 @@ describe("background workload view isolation and phone output", () => {
         ]),
     );
     result.rerender(
-      <StateProvider
-        initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-      >
+      <StateProvider>
         <CaptureStore />
         <BackgroundWorkPanel panelId="detail" params={{ sessionId: SESSION, workId: "second" }} />
       </StateProvider>,
@@ -201,9 +194,7 @@ describe("background workload view isolation and phone output", () => {
         ]),
     );
     result.rerender(
-      <StateProvider
-        initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-      >
+      <StateProvider>
         <CaptureStore />
         <BackgroundWorkPanel
           panelId="detail"
@@ -219,11 +210,7 @@ describe("background workload view isolation and phone output", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     try {
       render(
-        <StateProvider
-          initialState={{
-            features: { ...defaultFeaturesState.features, agentBackgroundWork: true },
-          }}
-        >
+        <StateProvider>
           <CaptureStore />
           <BackgroundWorkChip sessionId={SESSION} />
         </StateProvider>,

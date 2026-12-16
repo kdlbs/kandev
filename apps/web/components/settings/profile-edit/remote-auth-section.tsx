@@ -198,6 +198,7 @@ export function AuthSection({
               fileSelected={selection.fileSelected}
               envSelected={selection.anyEnvSelected}
               hasSecret={selection.anyEnvHasSecret}
+              hasProxyBinding={Boolean(proxy?.binding)}
             />
           )}
         </div>
@@ -452,13 +453,15 @@ function AuthStatusBadge({
   fileSelected,
   envSelected,
   hasSecret,
+  hasProxyBinding = false,
 }: {
   fileSelected: boolean;
   envSelected: boolean;
   hasSecret: boolean;
+  hasProxyBinding?: boolean;
 }) {
   const { t } = useTranslation();
-  if (envSelected && hasSecret) {
+  if (hasProxyBinding || (envSelected && hasSecret)) {
     return (
       <Badge variant="default" className="bg-green-600 text-[10px] px-1.5 py-0">
         {t("executors:configured")}

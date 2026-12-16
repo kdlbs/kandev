@@ -12,7 +12,7 @@ import (
 
 type orgAtomicReadFailureStore struct{ *sqliteStore }
 
-func (s orgAtomicReadFailureStore) GetOrg(context.Context, string, string, ...func(*Secret) error) (*Secret, error) {
+func (s orgAtomicReadFailureStore) GetOrg(context.Context, string, string, ...func(context.Context, *Secret) error) (*Secret, error) {
 	return nil, errors.New("injected metadata read failure")
 }
 

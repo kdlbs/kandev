@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,8 @@ type WorkspaceGroupOwnerSessionResolver interface {
 
 // Service coordinates GitHub integration operations.
 type Service struct {
+	teamManagement              workspacescope.Management
+	installationActorContext    func(context.Context, string) (context.Context, error)
 	executorContext             func(context.Context, string, string) (context.Context, error)
 	mu                          sync.Mutex
 	connectionMutationLocks     [64]sync.Mutex
@@ -203,6 +206,10 @@ type Service struct {
 	// in different goroutines, and the map is shared between them.
 	cleanupFailureMu     sync.Mutex
 	cleanupFailureCounts map[string]int
+
+	// prFailureEscalationMu guards the latest batch validation per scoped PR target.
+	prFailureEscalationMu sync.Mutex
+	prFailureEscalations  map[string]*batchedFailureEscalation
 
 	// inflightWorkspaceRefreshes tracks workspaces whose stale-PR background
 	// refresh is currently running, so overlapping ListWorkspaceTaskPRs polls
@@ -292,6 +299,7 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 		rateCoordinator:              rateCoordinator,
 		prDiscoveryHealth:            newPRDiscoveryHealth(eventBus, log),
 		prDiscoveryAttempts:          make(map[string]*prDiscoveryAttemptResult),
+		prFailureEscalations:         make(map[string]*batchedFailureEscalation),
 		prWatchLifecycleLocks:        make(map[string]*prWatchLifecycleLock),
 		tokenClientFactory:           func(token string) Client { return NewPATClient(token) },
 		ghAccountLister:              ListGHAccounts,
@@ -548,7 +556,11 @@ func (s *Service) ListTaskPRsByTaskIDs(ctx context.Context, taskIDs []string) (m
 	if s.store == nil {
 		return map[string][]*TaskPR{}, nil
 	}
-	return s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	result, err := s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	return s.filterAuthorizedTaskPRs(ctx, result), nil
 }
 
 // ListTaskPRAutomationOptionsByTaskIDs forwards bounded per-PR automation

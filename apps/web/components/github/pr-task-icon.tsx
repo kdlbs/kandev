@@ -30,10 +30,16 @@ import {
   getCompactPRStatusAccessibleLabels,
   getCompactStaleWorkflowPRs,
   getTaskPRIconCIState,
+  getTaskPRIconCorner,
   getTaskPRIconDisclosureProjection,
   isCompactCIAuthoritative,
 } from "./pr-task-workflow-projection";
-import { getDisplayChecksState, getPRCIState, hasDisplayChecksObservation } from "./pr-ci-state";
+import {
+  getDisplayChecksState,
+  getPRCIState,
+  getPRCIStateAccessibleLabel,
+  hasDisplayChecksObservation,
+} from "./pr-ci-state";
 
 export type { TaskPRInfo } from "./pr-task-automation";
 export { getTaskPRAutomationSummary } from "./pr-task-automation";
@@ -141,24 +147,6 @@ function getPRWorkflowAccessibleLabel(
   return t("github:workflowNeedsAttention");
 }
 
-function getPRCIBubbleAccessibleLabel(
-  pr: TaskPR,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (getPRCIState(pr)) {
-    case "failed":
-      return t("github:checksFailed");
-    case "approval_required":
-      return t("github:workflowAwaitingApproval");
-    case "attention":
-      return t("github:workflowNeedsAttention");
-    case "in_progress":
-      return t("github:checksRunning");
-    default:
-      return null;
-  }
-}
-
 function getPRChecksAccessibleLabel(
   pr: TaskPR,
   t: ReturnType<typeof useTranslation>["t"],
@@ -206,12 +194,13 @@ export function getPRStatusAccessibleLabels(
 ): string[] {
   const lifecycleLabel = getPRLifecycleAccessibleLabel(pr, t);
   if (pr.state !== "open") return lifecycleLabel ? [lifecycleLabel] : [];
+  const ciState = getPRCIState(pr);
 
   const labels = [
     lifecycleLabel,
     getPRWorkflowAccessibleLabel(pr, t),
-    getPRChecksAccessibleLabel(pr, t),
-    getPRCIBubbleAccessibleLabel(pr, t),
+    ciState === "failed_in_progress" ? null : getPRChecksAccessibleLabel(pr, t),
+    getPRCIStateAccessibleLabel(ciState, t),
     getPRMergeabilityAccessibleLabel(pr, t),
     getPRReviewAccessibleLabel(pr, t),
   ].filter((label): label is string => label !== null);
@@ -283,7 +272,7 @@ export function isPRWaitingOnBranchProtection(pr: TaskPR): boolean {
 // awaiting-review, so an outstanding review still reads as sky.)
 function openMergeBlockerColor(pr: TaskPR): string | null {
   if (pr.state !== "open") return null;
-  if (pr.mergeable_state === "dirty") return RED_500;
+  if (hasPRMergeConflict(pr)) return RED_500;
   if (pr.mergeable_state === "behind") return YELLOW_500;
   return null;
 }
@@ -425,6 +414,8 @@ type TaskPRIconPresentation = {
   displayState: string | undefined;
   displayCount: number;
   ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
 };
 
@@ -455,8 +446,8 @@ function getTaskPRIconDisplayCount(
   hasFullData: boolean,
   compactWorkflowApprovalAuthoritative: boolean,
 ): number {
-  if (compactWorkflowApprovalAuthoritative) return prInfo?.count ?? 1;
-  return hasFullData ? prs.length : 1;
+  if (!hasFullData || compactWorkflowApprovalAuthoritative) return prInfo?.count ?? 1;
+  return prs.length;
 }
 
 function hasTaskWorkflowApproval(
@@ -489,6 +480,7 @@ function getTaskPRIconPresentation(
   prs: TaskPR[],
   prInfo?: TaskPRInfo,
   compactWorkflowApprovalAuthoritative = false,
+  compactCIAuthoritative = false,
 ): TaskPRIconPresentation {
   const hasFullData = prs.length > 0;
   const singlePR = prs.length === 1 ? prs[0] : null;
@@ -513,6 +505,11 @@ function getTaskPRIconPresentation(
       compactWorkflowApprovalAuthoritative,
     ),
     ciState: getTaskPRIconCIState(prs, prInfo, compactWorkflowApprovalAuthoritative),
+    ...getTaskPRIconCorner(
+      prs,
+      prInfo,
+      compactWorkflowApprovalAuthoritative || compactCIAuthoritative,
+    ),
     hasWorkflowApprovalRequired: hasTaskWorkflowApproval(
       prs,
       prInfo,
@@ -532,7 +529,12 @@ function getTaskPRIconViewModel(
     prInfo,
   );
   const compactCIAuthoritative = isCompactCIAuthoritative(prs, prInfo);
-  const presentation = getTaskPRIconPresentation(prs, prInfo, compactWorkflowApprovalAuthoritative);
+  const presentation = getTaskPRIconPresentation(
+    prs,
+    prInfo,
+    compactWorkflowApprovalAuthoritative,
+    compactCIAuthoritative,
+  );
   const staleWorkflowPRs =
     compactWorkflowApprovalAuthoritative && prInfo
       ? getCompactStaleWorkflowPRs(prInfo)
@@ -561,7 +563,7 @@ function getTaskPRIconViewModel(
   const ariaLabel = buildPRTaskIconAriaLabel({
     t,
     number: statusNumber,
-    statusCount: prs.length > 1 && !compactWorkflowApprovalAuthoritative ? prs.length : undefined,
+    statusCount: presentation.displayCount > 1 ? presentation.displayCount : undefined,
     statusLabels,
     hasConflicts: hasMergeConflicts,
     autoFixEnabled: automation.autoFixEnabled,
@@ -575,7 +577,7 @@ function getTaskPRIconViewModel(
     disclosureSummaries: disclosure.summaries,
     disclosurePRNumber: disclosure.identity?.number,
     disclosurePRRepository: disclosure.identity?.repository,
-    disclosurePRCount: disclosure.count,
+    disclosurePRCount: presentation.displayCount > 1 ? presentation.displayCount : disclosure.count,
     hasMergeConflicts,
     ariaLabel,
   };
@@ -655,6 +657,8 @@ function PRTaskIconView({
     disclosurePRCount,
     hasMergeConflicts,
     ciState,
+    cornerHasProgress,
+    cornerHasFailure,
     ariaLabel,
   } = viewModel;
   const disclosureProps = createPRTaskIconDisclosureProps({
@@ -675,6 +679,8 @@ function PRTaskIconView({
     automation,
     hasMergeConflicts,
     ciState,
+    cornerHasProgress,
+    cornerHasFailure,
     hasWorkflowApprovalRequired,
     summaries: disclosureSummaries,
     staleWorkflowPRs,

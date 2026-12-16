@@ -130,6 +130,7 @@ type PlanFetchOptions = {
   connectionStatus: string;
   isLoaded: boolean;
   isLoading: boolean;
+  markSeenOnRead: boolean;
   setError: (err: string | null) => void;
 };
 
@@ -143,6 +144,7 @@ function usePlanFetch({
   connectionStatus,
   isLoaded,
   isLoading,
+  markSeenOnRead,
   setError,
 }: PlanFetchOptions) {
   const { t } = useTranslation("task");
@@ -174,14 +176,14 @@ function usePlanFetch({
     try {
       const fetchedPlan = await getTaskPlan(taskId);
       // Admission also owns seen/loading state; retired reads publish nothing.
-      finishRead(taskId, token, fetchedPlan);
+      finishRead(taskId, token, fetchedPlan, markSeenOnRead);
     } catch (err) {
       if (finishRead(taskId, token) && isCurrentView()) {
         console.error("Failed to fetch task plan:", err);
         setError(err instanceof Error ? err.message : t("task:failedToFetchPlan"));
       }
     }
-  }, [taskId, beginRead, finishRead, setError, t]);
+  }, [taskId, beginRead, finishRead, markSeenOnRead, setError, t]);
 
   useEffect(() => {
     if (connectionStatus !== "connected") return;
@@ -210,9 +212,12 @@ function usePlanFetch({
  * @param taskId - The task ID to fetch the plan for
  * @param options.visible - When true, refetches the plan (use for tab visibility)
  */
-export function useTaskPlan(taskId: string | null, options?: { visible?: boolean }) {
+export function useTaskPlan(
+  taskId: string | null,
+  options?: { visible?: boolean; markSeenOnRead?: boolean },
+) {
   const { t } = useTranslation("task");
-  const { visible = true } = options ?? {};
+  const { visible = true, markSeenOnRead = true } = options ?? {};
   const plan = useAppStore((state) => (taskId ? state.taskPlans.byTaskId[taskId] : undefined));
   const isLoading = useAppStore((state) =>
     taskId ? (state.taskPlans.loadingByTaskId[taskId] ?? false) : false,
@@ -235,6 +240,7 @@ export function useTaskPlan(taskId: string | null, options?: { visible?: boolean
     connectionStatus,
     isLoaded,
     isLoading,
+    markSeenOnRead,
     setError,
   });
 

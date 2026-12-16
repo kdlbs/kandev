@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,7 @@ type RepositoryLookup interface {
 // Service orchestrates Jira config storage, the cached client, and the
 // fetch/transition operations used by the WebSocket + HTTP handlers.
 type Service struct {
+	teamManagement  workspacescope.Management
 	executorContext func(context.Context, string, string) (context.Context, error)
 	store           *Store
 	secrets         SecretStore
@@ -202,6 +204,7 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 	if err != nil || cfg == nil {
 		return cfg, err
 	}
+	cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
 	if s.secrets == nil {
 		return cfg, nil
 	}
@@ -246,6 +249,12 @@ func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*JiraCo
 
 // SetConfigForWorkspace is upsert for one workspace.
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*JiraConfig, error) {
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
+	return s.setConfigForWorkspaceLocked(ctx, workspaceID, req, false)
+}
+
+func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID string, req *SetConfigRequest, resetHealth bool) (*JiraConfig, error) {
 	workspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -253,9 +262,19 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	if err := validateConfigRequest(req); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidConfig, err.Error())
 	}
-	s.oauthCommitMu.Lock()
-	defer s.oauthCommitMu.Unlock()
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.rejectOrphanCredential(ctx, workspaceID, req); err != nil {
+		return nil, err
+	}
+	existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &JiraConfig{
+		TeamManaged:       team,
 		SiteURL:           normalizeSiteURL(req.SiteURL),
 		Email:             req.Email,
 		AuthMethod:        req.AuthMethod,
@@ -266,22 +285,14 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	// Preserve cloudId for OAuth — it's resolved during the OAuth flow and
 	// shouldn't be overwritten by a regular config save.
 	if req.AuthMethod == AuthMethodOAuth {
-		existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
-		if err != nil {
-			return nil, fmt.Errorf("read existing config: %w", err)
+		if existing == nil || existing.AuthMethod != AuthMethodOAuth {
+			return nil, fmt.Errorf("%w: connect OAuth before saving OAuth settings", ErrInvalidConfig)
 		}
-		if existing != nil {
-			cfg.CloudID = existing.CloudID
-			cfg.TokenExpiresAt = existing.TokenExpiresAt
-		}
+		cfg.CloudID = existing.CloudID
+		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
-	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
-		return nil, fmt.Errorf("upsert jira config: %w", err)
-	}
-	if req.Secret != "" && s.secrets != nil {
-		if err := s.secrets.Set(ctx, SecretKeyForWorkspace(workspaceID), "Jira token", req.Secret); err != nil {
-			return nil, fmt.Errorf("store jira secret: %w", err)
-		}
+	if err := s.persistConfigWithSecret(ctx, workspaceID, cfg, req.Secret, resetHealth); err != nil {
+		return nil, err
 	}
 	// OAuth: client_id is stored in the config row (UpsertConfigForWorkspace
 	// above). No client_secret — the flow uses PKCE with
@@ -317,6 +328,9 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	}
 	s.oauthCommitMu.Lock()
 	defer s.oauthCommitMu.Unlock()
+	if err := s.authorizeExistingConfigManagement(ctx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {
 		return err
 	}
@@ -363,7 +377,13 @@ func (s *Service) TestConnectionForWorkspace(ctx context.Context, workspaceID st
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return nil, err
 	}
+	s.oauthCommitMu.Lock()
+	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+		s.oauthCommitMu.Unlock()
+		return nil, err
+	}
 	cfg, secret, err := s.resolveCredentials(ctx, workspaceID, req)
+	s.oauthCommitMu.Unlock()
 	if err != nil {
 		return &TestConnectionResult{OK: false, Error: err.Error()}, nil
 	}
@@ -459,6 +479,7 @@ func (s *Service) RecordAuthHealthForWorkspace(ctx context.Context, workspaceID 
 		s.log.Warn("jira: resolve workspace for auth health failed", zap.Error(normalizeErr))
 		return
 	}
+	probeStartedAt := time.Now().UTC()
 	probeCtx, cancel := context.WithTimeout(ctx, authProbeTimeout)
 	defer cancel()
 	res, err := s.ProbeAuthForWorkspace(probeCtx, workspaceID)
@@ -476,7 +497,7 @@ func (s *Service) RecordAuthHealthForWorkspace(ctx context.Context, workspaceID 
 	// failed" until the next poll).
 	writeCtx, writeCancel := context.WithTimeout(context.Background(), authHealthWriteTimeout)
 	defer writeCancel()
-	if updateErr := s.store.UpdateAuthHealthForWorkspace(writeCtx, workspaceID, ok, errMsg, time.Now().UTC()); updateErr != nil {
+	if updateErr := s.store.UpdateAuthHealthForWorkspaceSince(writeCtx, workspaceID, ok, errMsg, probeStartedAt, time.Now().UTC()); updateErr != nil {
 		s.log.Warn("jira: update auth health failed", zap.Error(updateErr))
 	}
 	s.fireProbeHook()
@@ -587,6 +608,11 @@ func (s *Service) clientFor(ctx context.Context, workspaceID string) (Client, er
 	if err != nil {
 		return nil, err
 	}
+	// Read config and its token under the same gate as replacement/rollback.
+	// Network operations happen after this method returns.
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
+
 	s.mu.Lock()
 	if s.clients == nil {
 		s.clients = make(map[string]Client)
@@ -696,6 +722,13 @@ func (s *Service) revealSecret(ctx context.Context, workspaceID string) (string,
 	}
 	if !s.legacySecretAppliesTo(workspaceID) {
 		return "", err
+	}
+	cfg, configErr := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if configErr != nil {
+		return "", configErr
+	}
+	if cfg == nil || cfg.TeamManaged {
+		return "", errors.Join(err, ErrNotConfigured)
 	}
 	legacy, legacyErr := s.secrets.Reveal(ctx, SecretKey)
 	if legacyErr == nil && legacy != "" {

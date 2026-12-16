@@ -24,7 +24,7 @@ status so users can recognize both conditions at a glance.
 
 #### Acceptance criteria
 
-- **AC-INTEGRATIONS-GITHUB-PR-CONFLICT-INDICATOR-001.1:** When GitHub confirms that an open linked pull request has merge conflicts, its PR status glyph shall show a warning bubble at the glyph's top-right corner while retaining the icon's existing status color and placement.
+- **AC-INTEGRATIONS-GITHUB-PR-CONFLICT-INDICATOR-001.1:** When GitHub confirms that an open linked pull request has merge conflicts, its PR status glyph shall show a warning bubble at upper right when idle or below the spinner during activity while retaining the icon's existing status color and placement.
 - **AC-INTEGRATIONS-GITHUB-PR-CONFLICT-INDICATOR-001.2:** When failing CI or requested changes coexist with a confirmed conflict, the existing red status and the conflict bubble shall both remain visible. Draft, queued, pending, and other status treatments shall likewise retain their meaning when conflict information is independently available.
 - **AC-INTEGRATIONS-GITHUB-PR-CONFLICT-INDICATOR-001.3:** When several PRs belong to one task, the task-row and top-bar aggregate glyphs shall retain their existing status color and PR count and show the warning if any open PR has a confirmed conflict. The multi-PR top-bar button shall retain its dropdown arrow. Each top-bar PR menu row shall show the warning only for its own conflicted PR. Terminal PRs shall not keep the aggregate warning visible for an open sibling.
 - **AC-INTEGRATIONS-GITHUB-PR-CONFLICT-INDICATOR-001.4:** When GitHub confirms that a conflict cleared, the warning shall disappear after the existing PR update reaches each visible surface. Missing or unknown mergeability shall not create a conflict warning.

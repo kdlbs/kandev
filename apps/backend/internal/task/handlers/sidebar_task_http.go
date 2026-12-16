@@ -53,6 +53,10 @@ type sidebarTaskPageEntryResponse struct {
 }
 
 func (h *TaskHandlers) httpQuerySidebarTasks(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	query, malformed, validationErr := decodeSidebarTaskQuery(c)
 	if abortSidebarRequestIfCanceled(c) {
 		return
@@ -114,7 +118,7 @@ func (h *TaskHandlers) httpQuerySidebarTasks(c *gin.Context) {
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
 	}
-	response, err := h.sidebarTaskPageResponse(c, page)
+	response, err := h.sidebarTaskPageResponse(c, page, summary)
 	if h.abortSidebarRequestAfterRead(c, "failed to enrich sidebar task page", err) {
 		return
 	}
@@ -195,10 +199,17 @@ func decodeSidebarTaskQuery(c *gin.Context) (models.SidebarTaskViewQuery, bool, 
 	return query, false, query.Validate()
 }
 
-func (h *TaskHandlers) sidebarTaskPageResponse(c *gin.Context, page *models.SidebarTaskPageResult) (sidebarTaskPageResponse, error) {
+func (h *TaskHandlers) sidebarTaskPageResponse(
+	c *gin.Context,
+	page *models.SidebarTaskPageResult,
+	summary bool,
+) (sidebarTaskPageResponse, error) {
 	tasks, err := h.toTaskDTOsWithSessionInfo(c.Request.Context(), page.Tasks)
 	if err != nil {
 		return sidebarTaskPageResponse{}, err
+	}
+	if summary {
+		tasks = dto.ProjectTaskListSummaries(tasks)
 	}
 	tasksByID := make(map[string]*dto.TaskDTO, len(tasks))
 	for index := range tasks {

@@ -150,6 +150,15 @@ export type MockRepo = {
   private?: boolean;
 };
 
+export type MockGitHubRepositoryDetails = {
+  full_name: string;
+  owner: string;
+  name: string;
+  clone_url: string;
+  html_url: string;
+  default_branch: string;
+};
+
 export type MockReview = {
   id: number;
   author: string;
@@ -2339,6 +2348,10 @@ export class ApiClient {
     });
   }
 
+  async mockGitHubAddRepositoryDetails(repositories: MockGitHubRepositoryDetails[]): Promise<void> {
+    await this.request("POST", "/api/v1/github/mock/repository-details", { repositories });
+  }
+
   private async seedMockGitHubRepositoryAccess(
     items: Array<{ repo_owner: string; repo_name: string }>,
   ): Promise<void> {
@@ -2384,6 +2397,14 @@ export class ApiClient {
       ref,
       checks,
     });
+  }
+
+  async mockGitHubAddRepoFiles(
+    owner: string,
+    repo: string,
+    files: { path: string; content: string }[],
+  ): Promise<void> {
+    await this.request("POST", "/api/v1/github/mock/repo-files", { owner, repo, files });
   }
 
   async mockGitHubAddPRFiles(
