@@ -433,7 +433,7 @@ test.describe.serial("task assignee eligibility and control", () => {
     await context.close();
   });
 
-  test("desktop topbar assignment trigger stays 44px square on coarse pointers", async ({
+  test("desktop topbar assignment trigger stays 44px square inside the viewport on coarse pointers", async ({
     backend,
     browser,
   }) => {
@@ -452,10 +452,95 @@ test.describe.serial("task assignee eligibility and control", () => {
     const trigger = page.getByTestId("task-assignee-control");
     await expect(trigger).toBeVisible();
     expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const viewport = page.viewportSize();
     const box = await trigger.boundingBox();
+    expect(viewport).not.toBeNull();
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
+    await trigger.tap();
+    await expect(page.getByPlaceholder("Search people")).toBeVisible();
+    await expect(page.getByRole("option").first()).toBeVisible();
+    await context.close();
+  });
+
+  test("pending assignment keeps a centered spinner inside the compact topbar trigger", async ({
+    backend,
+    browser,
+  }) => {
+    await addWorkspaceMember(admin.request, backend.baseUrl, workspaceId, ids.peerId);
+    await setTaskAssignee(admin.request, backend.baseUrl, taskId, ids.ownerId);
+    const context = await createSignedInContext(browser, backend);
+    await signInOwner(context, backend);
+    const page = await context.newPage();
+    const ws = watchWs(page);
+    const trigger = page.getByTestId("task-assignee-control");
+
+    let releasePatch!: () => void;
+    const patchGate = new Promise<void>((resolve) => {
+      releasePatch = resolve;
+    });
+    let markPatchStarted!: () => void;
+    const patchStarted = new Promise<void>((resolve) => {
+      markPatchStarted = resolve;
+    });
+    await page.route(`**/api/v1/tasks/${taskId}`, async (route, request) => {
+      if (request.method() === "PATCH") {
+        markPatchStarted();
+        await patchGate;
+      }
+      await route.continue();
+    });
+
+    const rosterPromise = waitForRoster(page, workspaceId);
+    await openTaskPage(page, taskId, TASK_TITLE);
+    await rosterPromise;
+    await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
+    await expect(page.getByTestId("task-assignee-avatar")).toHaveText("AF");
+    await trigger.click();
+    const saved = waitForHttp(page, "PATCH", new RegExp(`^/api/v1/tasks/${taskId}$`), {
+      predicate: (response) => response.ok(),
+    });
+    const updated = waitForAssigneeUpdate(ws, taskId, ids.peerId);
+    await page.getByRole("option", { name: "Bruno Costa" }).click();
+    await patchStarted;
+    const spinner = trigger.locator(".animate-spin");
+    try {
+      await expect(spinner).toBeVisible();
+      await expect(trigger).toHaveAttribute("aria-label", "Assigned to Ana Ferreira");
+      await expect(page.getByTestId("task-assignee-avatar")).toHaveCount(0);
+      const buttonBox = await trigger.boundingBox();
+      const spinnerBox = await spinner.boundingBox();
+      expect(buttonBox).not.toBeNull();
+      expect(spinnerBox).not.toBeNull();
+      expect(buttonBox!.width).toBeLessThanOrEqual(28.5);
+      expect(buttonBox!.height).toBeLessThanOrEqual(28.5);
+      expect(spinnerBox!.x).toBeGreaterThanOrEqual(buttonBox!.x - 0.01);
+      expect(spinnerBox!.y).toBeGreaterThanOrEqual(buttonBox!.y - 0.01);
+      expect(spinnerBox!.x + spinnerBox!.width).toBeLessThanOrEqual(
+        buttonBox!.x + buttonBox!.width + 0.01,
+      );
+      expect(spinnerBox!.y + spinnerBox!.height).toBeLessThanOrEqual(
+        buttonBox!.y + buttonBox!.height + 0.01,
+      );
+      expect(
+        Math.abs(buttonBox!.x + buttonBox!.width / 2 - (spinnerBox!.x + spinnerBox!.width / 2)),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(buttonBox!.y + buttonBox!.height / 2 - (spinnerBox!.y + spinnerBox!.height / 2)),
+      ).toBeLessThanOrEqual(1);
+      await capture(page, "desktop-pending-contained", page.getByTestId("task-topbar"));
+    } finally {
+      releasePatch();
+    }
+    await Promise.all([saved, updated]);
+    await expect(trigger).toHaveAttribute("aria-label", "Assigned to Bruno Costa");
+    await expect(page.getByTestId("task-assignee-avatar")).toHaveText("BC");
+    await page.unroute(`**/api/v1/tasks/${taskId}`);
     await context.close();
   });
 });

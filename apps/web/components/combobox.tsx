@@ -234,17 +234,25 @@ function ComboboxTrigger({
       disabled={disabled}
       data-testid={testId}
     >
-      <div className={cn("flex min-w-0 flex-1 items-center", !showChevron && "justify-center")}>
-        <TriggerLabel
-          selectedOption={options.find((option) => option.value === value)}
-          plainTrigger={plainTrigger}
-          placeholder={placeholder}
-        />
-      </div>
-      {loading ? (
-        <IconLoader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
+      {loading && !showChevron ? (
+        <div className="flex min-w-0 flex-1 items-center justify-center">
+          <IconLoader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin opacity-50" />
+        </div>
       ) : (
-        showChevron && <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        <>
+          <div className={cn("flex min-w-0 flex-1 items-center", !showChevron && "justify-center")}>
+            <TriggerLabel
+              selectedOption={options.find((option) => option.value === value)}
+              plainTrigger={plainTrigger}
+              placeholder={placeholder}
+            />
+          </div>
+          {loading ? (
+            <IconLoader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
+          ) : (
+            showChevron && <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          )}
+        </>
       )}
     </Button>
   );

@@ -134,9 +134,11 @@ describe("Combobox trigger indicators", () => {
     const trigger = screen.getByRole("combobox", { name: AGENT_COMBOBOX_LABEL });
 
     expect(trigger.querySelector(".animate-spin")).not.toBeNull();
+    expect(trigger.textContent).toBe("");
 
     rerender(view(false));
     expect(trigger.querySelector(".animate-spin")).toBeNull();
     expect(trigger.querySelector("svg")).toBeNull();
+    expect(trigger.textContent).toContain("Current");
   });
 });
