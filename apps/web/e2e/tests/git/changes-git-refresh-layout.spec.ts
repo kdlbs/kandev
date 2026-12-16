@@ -50,7 +50,12 @@ test.describe("Changes panel git refresh", () => {
 
     await testPage.getByTestId("changes-panel-scroll-owner").evaluate((owner) => {
       const reads = { count: 0 };
-      (window as unknown as { __scrollOwnerReads: typeof reads }).__scrollOwnerReads = reads;
+      const state = window as unknown as {
+        __scrollOwnerReads: typeof reads;
+        __instrumentedScrollOwner: Element;
+      };
+      state.__scrollOwnerReads = reads;
+      state.__instrumentedScrollOwner = owner;
       const height = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
       Object.defineProperty(owner, "scrollHeight", {
         configurable: true,
@@ -69,9 +74,19 @@ test.describe("Changes panel git refresh", () => {
     writeFiles(seedData.repositoryPath, 2);
     await expect(firstRow.getByText("+2", { exact: true })).toBeVisible({ timeout: 30_000 });
 
-    const reads = await testPage.evaluate(
-      () => (window as unknown as { __scrollOwnerReads: { count: number } }).__scrollOwnerReads,
-    );
-    expect(reads.count).toBe(0);
+    const result = await testPage.evaluate(() => {
+      const state = window as unknown as {
+        __scrollOwnerReads: { count: number };
+        __instrumentedScrollOwner: Element;
+      };
+      return {
+        reads: state.__scrollOwnerReads.count,
+        ownerIsLive:
+          document.querySelector('[data-testid="changes-panel-scroll-owner"]') ===
+          state.__instrumentedScrollOwner,
+      };
+    });
+    expect(result.ownerIsLive).toBe(true);
+    expect(result.reads).toBe(0);
   });
 });

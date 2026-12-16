@@ -105,6 +105,32 @@ export function captureChangesTimelineAnchor<Row extends TimelineRow>(
   return { key: row.key, index: item.index, viewportOffset: item.start - scrollTop };
 }
 
+export function recordChangesTimelineAnchor<Row extends TimelineRow>(
+  rows: Row[],
+  visibleItems: MeasuredItem[],
+  scrollElement: HTMLDivElement | null,
+  scrollOffsetRef: { current: number | null },
+  virtualizerScrollOffset: number | null,
+): ChangesTimelineAnchor | null {
+  if (!scrollElement) return null;
+  const scrollOffset =
+    scrollOffsetRef.current ?? virtualizerScrollOffset ?? scrollElement.scrollTop;
+  scrollOffsetRef.current ??= scrollOffset;
+  return captureChangesTimelineAnchor(rows, visibleItems, scrollOffset);
+}
+
+export function observeChangesTimelineScrollOffset(
+  element: HTMLDivElement | null,
+  scrollOffsetRef: { current: number | null },
+): (() => void) | undefined {
+  if (!element) return;
+  const recordScrollOffset = () => {
+    scrollOffsetRef.current = element.scrollTop;
+  };
+  element.addEventListener("scroll", recordScrollOffset, { passive: true });
+  return () => element.removeEventListener("scroll", recordScrollOffset);
+}
+
 export function resolveChangesTimelineAnchor<Row extends TimelineRow>(
   rows: Row[],
   anchor: ChangesTimelineAnchor,

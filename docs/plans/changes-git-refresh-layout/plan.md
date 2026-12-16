@@ -28,6 +28,9 @@ layout for the whole page:
   `virtualizer.getOffsetForIndex`, which reads `scrollElement.scrollHeight`,
   even when the anchor row had not moved.
 - `recordTimelineAnchor` read `scrollElement.scrollTop` after every commit.
+- After a corrective scroll write, the virtualizer's cached offset can remain
+  stale until the next scroll event. A second row update in that interval could
+  record a different anchor row and shift the viewport.
 - `beforeLayoutKey` in `apps/web/components/task/changes-panel-body.tsx`
   included `gitStatus.membershipReady`, so every refresh re-ran the working
   tree's scroll-margin effect, which reads `getBoundingClientRect`.
@@ -35,9 +38,10 @@ layout for the whole page:
 ## Technical approach
 
 - Restore the anchor only when the anchor row's measured start differs from
-  the virtualizer's current offset.
-- Record the anchor from `virtualizer.scrollOffset`, falling back to the
-  element before its first scroll event.
+  the current scroll offset. Track the element's actual offset during scroll
+  events and after restoration writes, including browser clamping.
+- Record the anchor using that tracked offset so a second update before the
+  scroll event keeps the same visible row.
 - Keep membership in the layout key only when nothing is listed, the only
   case where it changes what renders above the working tree.
 

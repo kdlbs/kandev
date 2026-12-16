@@ -32,6 +32,7 @@ type GroupedTestRow = { key: string; group: string; kind: string; repository?: s
 type DeepGroupedTestRow = { key: string; section: string; repository: string; commit: string };
 type FocusFallbackRow = { key: string; section: string; label: string };
 const SCROLL_VIEWPORT_TEST_ID = "scroll-viewport";
+const FIRST_TIMELINE_ROW_TEST_ID = "timeline-row-0";
 const TIMELINE_ROW_SELECTOR = "[data-changes-timeline-row]";
 
 const resizeObservers: ControlledResizeObserver[] = [];
@@ -316,7 +317,7 @@ it.each([
   const { rerender } = render(<TestViewport rows={rows} />);
   const scrollViewport = screen.getByTestId(SCROLL_VIEWPORT_TEST_ID);
   act(() => resizeObservers.forEach((observer) => observer.emit()));
-  await waitFor(() => expect(screen.getByTestId("timeline-row-0")).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId(FIRST_TIMELINE_ROW_TEST_ID)).toBeTruthy());
   const reads = vi.fn();
   for (const name of ["scrollTop", "scrollHeight"] as const) {
     const native = Object.getOwnPropertyDescriptor(Element.prototype, name)!;
@@ -338,6 +339,49 @@ it.each([
   }
 
   expect(reads).not.toHaveBeenCalled();
+});
+
+// @covers AC-UI-BOUNDED-CHANGES-001.6
+it("keeps the original anchor through two row updates before the scroll event", async () => {
+  const rows = Array.from({ length: 200 }, (_, index) => ({ key: `row-${index}`, index }));
+  const view = render(<TestViewport rows={rows} />);
+  const scrollViewport = screen.getByTestId(SCROLL_VIEWPORT_TEST_ID);
+  Object.defineProperty(scrollViewport, "scrollTo", {
+    configurable: true,
+    value: ({ top }: ScrollToOptions) => {
+      scrollViewport.scrollTop = top ?? 0;
+    },
+  });
+  act(() => resizeObservers.forEach((observer) => observer.emit()));
+  await waitFor(() => expect(screen.getByTestId("timeline-row-10")).toBeTruthy());
+
+  Object.defineProperty(scrollViewport, "scrollHeight", { configurable: true, value: 5_600 });
+  Object.defineProperty(scrollViewport, "clientHeight", { configurable: true, value: 600 });
+  act(() => {
+    scrollViewport.scrollTop = 280;
+    scrollViewport.dispatchEvent(new Event("scroll"));
+  });
+  await waitFor(() => expect(screen.queryByTestId(FIRST_TIMELINE_ROW_TEST_ID)).toBeNull());
+  view.rerender(<TestViewport rows={rows} />);
+
+  const prepend = (currentRows: TestRow[]) => [
+    { key: `new-${currentRows.length}`, index: -1 },
+    ...currentRows.map((row) => ({ ...row, index: row.index + 1 })),
+  ];
+  view.rerender(<TestViewport rows={prepend(rows)} />);
+  view.rerender(<TestViewport rows={prepend(prepend(rows))} />);
+
+  expect(scrollViewport.scrollTop).toBe(336);
+  const removeEventListener = vi.spyOn(scrollViewport, "removeEventListener");
+  view.unmount();
+  expect(
+    removeEventListener.mock.calls.some(
+      ([type, listener]) =>
+        type === "scroll" &&
+        typeof listener === "function" &&
+        listener.name === "recordScrollOffset",
+    ),
+  ).toBe(true);
 });
 
 it("remeasures rows when width, locale, font, or pointer mode changes and preserves the scroll anchor", async () => {

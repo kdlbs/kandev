@@ -17,6 +17,8 @@ import {
   observeChangesTimelinePresentationChanges,
   refreshChangesTimelineMeasurements,
   resolveChangesTimelineAnchor,
+  recordChangesTimelineAnchor,
+  observeChangesTimelineScrollOffset,
   scrollTopForChangesTimelineAnchor,
   type ChangesTimelineAnchor,
 } from "./changes-timeline-measurement";
@@ -159,6 +161,7 @@ type ViewportFocusState<Row extends ChangesTimelineRowIdentity> = {
   setFocusedRowKey: React.Dispatch<React.SetStateAction<string | null>>;
   pendingFocusKey: string | null;
   setPendingFocusKey: React.Dispatch<React.SetStateAction<string | null>>;
+  scrollOffsetRef: React.MutableRefObject<number | null>;
   lastFocusedGroupKeysRef: React.MutableRefObject<string[]>;
   pendingPresentationAnchorRef: React.MutableRefObject<ChangesTimelineAnchor | null>;
 };
@@ -183,6 +186,7 @@ function useTimelineViewportFocusState<Row extends ChangesTimelineRowIdentity>(
     setFocusedRowKey,
     pendingFocusKey,
     setPendingFocusKey,
+    scrollOffsetRef: useRef<number | null>(null),
   };
 }
 
@@ -240,6 +244,11 @@ function useTimelineViewportLifecycle<Row extends ChangesTimelineRowIdentity>({
     });
   }, [scrollElement, virtualizer]);
 
+  useLayoutEffect(
+    () => observeChangesTimelineScrollOffset(scrollElement, state.scrollOffsetRef),
+    [scrollElement, state.scrollOffsetRef],
+  );
+
   useLayoutEffect(() => cancelFocusRequestFrames, [cancelFocusRequestFrames]);
   useLayoutEffect(() => {
     const contextChanged = resetTimelineContext({
@@ -252,8 +261,8 @@ function useTimelineViewportLifecycle<Row extends ChangesTimelineRowIdentity>({
       cancelFocusRequestFrames,
     });
     if (!contextChanged) {
-      restoreTimelineAnchor(rows, indexByKey, virtualizer, state);
-      restorePresentationAnchor(rows, indexByKey, virtualizer, state);
+      restoreTimelineAnchor(rows, indexByKey, scrollElement, virtualizer, state);
+      restorePresentationAnchor(rows, indexByKey, scrollElement, virtualizer, state);
       scheduleRequestedFocus(
         focusRequest,
         indexByKey,
@@ -274,7 +283,13 @@ function useTimelineViewportLifecycle<Row extends ChangesTimelineRowIdentity>({
       state,
     });
     focusPendingRow(viewportRef, state);
-    recordTimelineAnchor(rows, scrollElement, virtualizer, state);
+    state.anchorRef.current = recordChangesTimelineAnchor(
+      rows,
+      virtualizer.getVirtualItems(),
+      scrollElement,
+      state.scrollOffsetRef,
+      virtualizer.scrollOffset,
+    );
   });
 }
 
@@ -308,6 +323,7 @@ function resetTimelineContext<Row extends ChangesTimelineRowIdentity>({
   state.pendingPresentationAnchorRef.current = null;
   state.anchorRef.current = null;
   if (scrollElement) scrollElement.scrollTop = 0;
+  state.scrollOffsetRef.current = 0;
   virtualizer.scrollToOffset(0);
   return true;
 }
@@ -315,24 +331,26 @@ function resetTimelineContext<Row extends ChangesTimelineRowIdentity>({
 function restoreTimelineAnchor<Row extends ChangesTimelineRowIdentity>(
   rows: Row[],
   indexByKey: Map<string, number>,
+  scrollElement: HTMLDivElement | null,
   virtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, HTMLDivElement>>,
   state: ViewportFocusState<Row>,
 ) {
   const anchor = state.anchorRef.current;
   if (state.previousRowsRef.current === rows || !anchor) return;
-  restoreAnchor(rows, anchor, indexByKey, virtualizer);
+  restoreAnchor(rows, anchor, indexByKey, virtualizer, { scrollElement, state });
 }
 
 function restorePresentationAnchor<Row extends ChangesTimelineRowIdentity>(
   rows: Row[],
   indexByKey: Map<string, number>,
+  scrollElement: HTMLDivElement | null,
   virtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, HTMLDivElement>>,
   state: ViewportFocusState<Row>,
 ) {
   const anchor = state.pendingPresentationAnchorRef.current;
   if (!anchor) return;
   state.pendingPresentationAnchorRef.current = null;
-  restoreAnchor(rows, anchor, indexByKey, virtualizer);
+  restoreAnchor(rows, anchor, indexByKey, virtualizer, { scrollElement, state });
 }
 
 function restoreAnchor<Row extends ChangesTimelineRowIdentity>(
@@ -340,19 +358,23 @@ function restoreAnchor<Row extends ChangesTimelineRowIdentity>(
   anchor: ChangesTimelineAnchor,
   indexByKey: Map<string, number>,
   virtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, HTMLDivElement>>,
+  context: { scrollElement: HTMLDivElement | null; state: ViewportFocusState<Row> },
 ) {
+  const { scrollElement, state } = context;
   const target = resolveChangesTimelineAnchor(rows, anchor, indexByKey);
   const item = target ? virtualizer.measurementsCache[target.index] : undefined;
   if (!target || !item) return;
   // getOffsetForIndex and scrollToOffset read scrollHeight, which forces a layout. Rows get a
   // new array on every git status update, so leave the scroll alone while the anchor row
   // keeps its place.
-  const current = virtualizer.scrollOffset;
+  const current =
+    state.scrollOffsetRef.current ?? virtualizer.scrollOffset ?? scrollElement?.scrollTop ?? null;
   const wanted = item.start - virtualizer.options.scrollPaddingStart - anchor.viewportOffset;
   if (current !== null && Math.abs(wanted - current) < 0.5) return;
   const offset = virtualizer.getOffsetForIndex(target.index, "start")?.[0];
   if (offset !== undefined) {
     virtualizer.scrollToOffset(scrollTopForChangesTimelineAnchor(offset, anchor.viewportOffset));
+    if (scrollElement) state.scrollOffsetRef.current = scrollElement.scrollTop;
   }
 }
 
@@ -422,23 +444,6 @@ function focusPendingRow<Row extends ChangesTimelineRowIdentity>(
   if (!focusTarget) return;
   focusTarget.focus({ preventScroll: true });
   state.setPendingFocusKey(null);
-}
-
-function recordTimelineAnchor<Row extends ChangesTimelineRowIdentity>(
-  rows: Row[],
-  scrollElement: HTMLDivElement | null,
-  virtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, HTMLDivElement>>,
-  state: ViewportFocusState<Row>,
-) {
-  if (!scrollElement) return;
-  // This runs after every commit. Reading scrollTop here forces a full-page layout per
-  // store update (each WebSocket message), so use the offset the virtualizer already
-  // tracks from scroll events; read the element only before its first scroll event.
-  state.anchorRef.current = captureChangesTimelineAnchor(
-    rows,
-    virtualizer.getVirtualItems(),
-    virtualizer.scrollOffset ?? scrollElement.scrollTop,
-  );
 }
 
 function useTimelineViewportHandlers<Row extends ChangesTimelineRowIdentity>({
