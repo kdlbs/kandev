@@ -803,6 +803,7 @@ type ExecutorCreateRequest struct {
 	CopilotNativeSessionEvents bool
 	SessionNotices             bool
 	WorkspaceSourceRoots       []string
+	ProjectWritableRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string
 	Protocol                   string
@@ -1163,6 +1164,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		WorkspacePath:                    workspacePath,
 		OriginalWorkspacePath:            originalWorkspacePath,
 		WorkspaceSourceRoots:             append([]string(nil), workspaceSourceRoots...),
+		ProjectWritableRoots:             append([]string(nil), req.ProjectWritableRoots...),
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,

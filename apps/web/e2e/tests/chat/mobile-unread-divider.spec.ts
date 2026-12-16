@@ -29,6 +29,7 @@ test.describe("Mobile unread divider", () => {
     await apiClient.saveUserSettings({ unread_divider: true });
   });
 
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
   test("scrolls to the New divider on visit start under the mobile chat layout", async ({
     testPage,
     apiClient,

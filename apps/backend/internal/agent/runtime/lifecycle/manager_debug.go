@@ -29,7 +29,7 @@ func (m *Manager) ExportACPDebug(
 		return nil, fmt.Errorf("task session ID is required")
 	}
 	execution, ok := m.GetExecutionBySessionID(taskSessionID)
-	if !ok || execution == nil || execution.ACPSessionID == "" {
+	if !ok || execution == nil {
 		return nil, fmt.Errorf("ACP executor is unavailable")
 	}
 	client, release := execution.AcquireAgentCtlClient()
@@ -37,7 +37,12 @@ func (m *Manager) ExportACPDebug(
 		release()
 		return nil, fmt.Errorf("ACP executor is unavailable")
 	}
-	body, err := client.ExportACPDebug(ctx, execution.ACPSessionID, maxBytes)
+	acpSessionID := execution.ACPSessionID()
+	if acpSessionID == "" {
+		release()
+		return nil, fmt.Errorf("ACP executor is unavailable")
+	}
+	body, err := client.ExportACPDebug(ctx, acpSessionID, maxBytes)
 	if err != nil {
 		release()
 		return nil, err

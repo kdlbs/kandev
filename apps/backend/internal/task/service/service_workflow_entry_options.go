@@ -23,7 +23,8 @@ func (s *Service) validateMoveEntryOptions(
 	}
 	session := s.resolvePrimaryOrActiveSession(ctx, task.ID)
 	waitingStart := models.HasStartWhenUnblockedIntent(task)
-	if !workflowmove.EffectiveAutoStart(targetStep, options) && session == nil && !waitingStart {
+	if workflowmove.EntryOptionsRequireRecipient(options) &&
+		!workflowmove.EffectiveAutoStart(targetStep, options) && session == nil && !waitingStart {
 		return workflowmove.ErrEntryTargetUnavailable
 	}
 	if !options.HasSessionOverrides() {

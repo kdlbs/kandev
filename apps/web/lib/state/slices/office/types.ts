@@ -45,6 +45,9 @@ export type Skill = {
   content?: string;
   fileInventory?: string[];
   createdByAgentProfileId?: string;
+  // Gate for agent-authored changes: pending proposals are not injected into
+  // agent sessions until a human approves them.
+  approvalState?: "pending" | "approved" | "rejected";
   // True iff this row was upserted by the kandev startup system-skill
   // sync. UI hides edit/delete affordances and surfaces a `System`
   // badge.

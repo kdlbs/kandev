@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { IconBolt, IconListDetails, IconLoader2 } from "@tabler/icons-react";
+import { IconBolt, IconListDetails, IconLoader2, IconPlus } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
 import { buildAutomationRows } from "@/components/runs/automation-rows";
@@ -16,6 +16,7 @@ import { usePathname } from "@/lib/routing/client-router";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useNow } from "@/hooks/use-now";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import {
   APP_SIDEBAR_SECTION_IDS,
@@ -23,8 +24,6 @@ import {
   SIDEBAR_ITEM_INACTIVE,
 } from "../app-sidebar-constants";
 import { AppSidebarSection } from "../app-sidebar-section";
-
-const NEW_AUTOMATION_HREF = "/settings/automations";
 
 function OpenAutomationsLink({ active }: { active: boolean }) {
   const { t } = useTranslation();
@@ -100,18 +99,20 @@ function AutomationRowLink({ row, active }: { row: AutomationRow; active: boolea
   );
 }
 
-function EmptyRow() {
+function NewAutomationLink({ href, active }: { href: string; active: boolean }) {
   const { t } = useTranslation();
   return (
     <Link
-      href={NEW_AUTOMATION_HREF}
-      data-testid="sidebar-automations-empty"
+      href={href}
+      aria-current={active ? "page" : undefined}
+      data-testid="sidebar-new-automation"
       className={cn(
-        "px-2.5 py-1.5 text-[13px] rounded-md cursor-pointer",
-        "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+        "flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 [@media(pointer:coarse)]:min-h-11 text-[13px] font-medium rounded-md cursor-pointer",
+        active ? SIDEBAR_ITEM_ACTIVE : SIDEBAR_ITEM_INACTIVE,
       )}
     >
-      {t("automations:setUpAnAutomation")}
+      <IconPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="flex-1 truncate">{t("automations:newAutomation")}</span>
     </Link>
   );
 }
@@ -150,6 +151,9 @@ export function AutomationsSection({ collapsed }: { collapsed: boolean }) {
   useLiveRefresh(showing, refresh);
   useAutomationRunRecorded(summaryScope, undefined, refresh);
   const rows = buildAutomationRows(automations, summaries);
+  const newAutomationHref = workspaceId
+    ? `${workspaceSettingsHref(workspaceId, "automations")}/new`
+    : null;
 
   return (
     <AppSidebarSection
@@ -161,18 +165,17 @@ export function AutomationsSection({ collapsed }: { collapsed: boolean }) {
       defaultExpanded={false}
       collapsedSummary={rows.length > 0 ? rows.length : undefined}
     >
-      {rows.length === 0 ? (
-        <EmptyRow />
-      ) : (
-        rows.map((row) => (
-          <AutomationRowLink
-            key={row.automation.id}
-            row={row}
-            active={pathname === `${AUTOMATIONS_HREF}/${row.automation.id}`}
-          />
-        ))
-      )}
+      {rows.map((row) => (
+        <AutomationRowLink
+          key={row.automation.id}
+          row={row}
+          active={pathname === `${AUTOMATIONS_HREF}/${row.automation.id}`}
+        />
+      ))}
       <OpenAutomationsLink active={pathname === AUTOMATIONS_HREF} />
+      {newAutomationHref && (
+        <NewAutomationLink href={newAutomationHref} active={pathname === newAutomationHref} />
+      )}
     </AppSidebarSection>
   );
 }

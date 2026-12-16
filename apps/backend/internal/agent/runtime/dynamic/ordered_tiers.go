@@ -20,14 +20,20 @@ const (
 	orderedNextTier = "next_tier"
 )
 
-// WithOrderedTiers enables adjacency and durable traversal without replacing
-// the existing generation, policy or circuit owners.
+// WithOrderedTiers enables or disables adjacency and durable traversal without
+// replacing the existing generation, policy or circuit owners. Ordered tiers
+// are part of dynamic routing and default on; this option remains for focused
+// engine tests.
 func WithOrderedTiers(enabled bool) EngineOption {
 	return func(e *Engine) { e.orderedTiers = enabled }
 }
 
-// OrderedTiersEnabled reports the startup-composed feature value.
+// OrderedTiersEnabled reports whether the engine can execute ordered tiers.
 func (e *Engine) OrderedTiersEnabled() bool { return e != nil && e.orderedTiers }
+
+func (e *Engine) usesOrderedTiers(profile Profile) bool {
+	return e != nil && e.orderedTiers && !profile.LegacyFlat && HasTierMetadata(profile.Candidates)
+}
 
 type orderedSelection struct {
 	JoinPrevious bool `json:"join_previous"`
@@ -85,6 +91,7 @@ func deriveOrderedTiers(candidates []Candidate) ([]orderedTier, error) {
 }
 
 type orderedPlan struct {
+	ordered        bool
 	rows           func(func(Candidate, error) bool)
 	chain          SelectionChain
 	paceCandidates map[string]bool
@@ -97,7 +104,7 @@ type orderedPlan struct {
 }
 
 func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profile Profile, generation int64, excluded, preferred, reason string) (orderedPlan, error) {
-	if !e.orderedTiers {
+	if !e.usesOrderedTiers(profile) {
 		return orderedPlan{rows: func(yield func(Candidate, error) bool) {
 			for _, candidate := range profile.Candidates {
 				if !yield(candidate, nil) {
@@ -133,6 +140,7 @@ func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profi
 	remaining := tiers[start:]
 	historyProfileID := profile.historyProfileID()
 	return orderedPlan{
+		ordered:        true,
 		chain:          chain,
 		paceCandidates: paceCandidateIDsForTiers(tiers),
 		rows: orderedRemainingRows(remaining, start, chain.TriedCandidateIDs, preferred, unavailable, func() (map[string]int64, error) {
@@ -186,6 +194,27 @@ func PaceCandidateIDs(candidates []Candidate) map[string]bool {
 		return nil
 	}
 	return paceCandidateIDsForTiers(tiers)
+}
+
+// HasTierMetadata reports whether any candidate carries saved tier selection
+// metadata. Profiles without it keep the legacy flat traversal.
+func HasTierMetadata(candidates []Candidate) bool {
+	for _, candidate := range candidates {
+		if len(candidate.SelectionJSON) == 0 {
+			continue
+		}
+		var selection map[string]json.RawMessage
+		if err := json.Unmarshal(candidate.SelectionJSON, &selection); err != nil || selection == nil {
+			continue
+		}
+		if _, ok := selection["join_previous"]; ok {
+			return true
+		}
+		if _, ok := selection["tier"]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func paceCandidateIDsForTiers(tiers []orderedTier) map[string]bool {

@@ -115,6 +115,7 @@ export async function expectPRProgressRing(icon: Locator, motion: "static" | "an
     await expect(ring).toHaveCSS("animation-name", "none");
   } else {
     await expect(ring).toHaveCSS("animation-name", "spin");
+    await expect(ring).toHaveCSS("animation-duration", "1.39s");
   }
 }
 

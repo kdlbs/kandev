@@ -236,6 +236,10 @@ func (s *Service) updateTaskState(ctx context.Context, id string, state v1.TaskS
 	if err != nil {
 		return nil, err
 	}
+	// Runtime state transitions also schedule workflow-free project sessions.
+	if human && task.AgentProjectID != "" {
+		return nil, ErrAgentProjectWorkflowOperation
+	}
 
 	oldState := task.State
 
@@ -648,6 +652,10 @@ type workflowQueuedPullRepository interface {
 	NextQueuedTaskForStepExcluding(ctx context.Context, feederStepID, destinationStepID string, excludeTaskIDs []string) (*models.Task, error)
 }
 
+type workflowBlockerTaskRepository interface {
+	ListWorkflowBlockerTasks(ctx context.Context, workspaceID string, workflowIDs []string) ([]models.WorkflowSyncBlockerTask, error)
+}
+
 const (
 	priorityMedium = "medium"
 	priorityLow    = "low"
@@ -686,6 +694,9 @@ func (s *Service) MoveTaskWithOptions(
 	}
 	if err != nil {
 		return nil, err
+	}
+	if task.AgentProjectID != "" {
+		return nil, ErrAgentProjectWorkflowOperation
 	}
 	if opts.ExpectedWorkflowID != nil && task.WorkflowID != *opts.ExpectedWorkflowID {
 		// Cheap fast-fail only: this GetTask is not inside a lock, so it
@@ -1880,6 +1891,25 @@ func (s *Service) CountTasksByWorkflow(ctx context.Context, workflowID string) (
 	return s.tasks.CountTasksByWorkflow(ctx, workflowID)
 }
 
+// ListWorkflowBlockerTasks returns the live, visible tasks that block removal
+// of the given synced workflows. The read is workspace-scoped and reuses the
+// exact predicate CountTasksByWorkflow uses, so resolving blockers and
+// deciding deletion can never disagree.
+func (s *Service) ListWorkflowBlockerTasks(
+	ctx context.Context,
+	workspaceID string,
+	workflowIDs []string,
+) ([]models.WorkflowSyncBlockerTask, error) {
+	if err := s.authorizeWorkspaceID(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	repo, ok := s.tasks.(workflowBlockerTaskRepository)
+	if !ok {
+		return nil, fmt.Errorf("workflow blocker reads are unavailable")
+	}
+	return repo.ListWorkflowBlockerTasks(ctx, workspaceID, workflowIDs)
+}
+
 // CountTasksByWorkflowStep returns the number of tasks in a workflow step.
 func (s *Service) CountTasksByWorkflowStep(ctx context.Context, stepID string) (int, error) {
 	if _, scoped := callerScope(ctx); scoped {
@@ -2142,6 +2172,9 @@ func (s *Service) loadSelectedMoveBatch(ctx context.Context, taskIDs []string) (
 		task, err := s.tasks.GetTask(ctx, id)
 		if err != nil {
 			return nil, err
+		}
+		if task.AgentProjectID != "" {
+			return nil, ErrAgentProjectWorkflowOperation
 		}
 		tasks = append(tasks, task)
 	}

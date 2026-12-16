@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useMemo, useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { TooltipProvider } from "@kandev/ui/tooltip";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
-import { TaskOptimisticContextProvider } from "@/hooks/use-optimistic-task-mutation";
+import {
+  TaskOptimisticContextProvider,
+  type TaskOptimisticContextValue,
+} from "@/hooks/use-optimistic-task-mutation";
 import { HumanAssigneePicker } from "./human-assignee-picker";
 import type { Task } from "@/app/office/tasks/[id]/types";
+import type { Person } from "@/hooks/domains/users/use-assignable-people";
 
 vi.mock("@/lib/api/domains/office-extended-api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api/domains/office-extended-api")>(
@@ -13,29 +18,27 @@ vi.mock("@/lib/api/domains/office-extended-api", async () => {
   return { ...actual, updateTask: vi.fn().mockResolvedValue({ ok: true }) };
 });
 
-vi.mock("@/lib/api/domains/team-access-api", () => ({
-  // Ada holds a member row; Bruno reaches the workspace through org
-  // visibility and appears only in the directory. Both must resolve to a
-  // name, which is what the member list alone could not do.
-  listWorkspaceMembers: vi.fn().mockResolvedValue({
-    members: [{ user_id: "user-1", display_name: "Ada Lovelace", role: "owner" }],
-    total: 1,
-  }),
-  listDirectoryUsers: vi.fn().mockResolvedValue({
-    users: [
-      { id: "user-2", display_name: "Grace Hopper" },
-      { id: "user-3", display_name: "Bruno Costa" },
-    ],
-    total: 2,
-  }),
+vi.mock("@/lib/toast/sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
 }));
 
 import { updateTask } from "@/lib/api/domains/office-extended-api";
+import { toast } from "@/lib/toast/sonner";
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
+
+const TRIGGER = "human-assignee-picker-trigger";
+const ADA_NAME = "Ada Lovelace";
+const GRACE_NAME = "Grace Hopper";
+const BRUNO_NAME = "Bruno Costa";
+const PEOPLE: Person[] = [
+  { id: "user-1", name: ADA_NAME },
+  { id: "user-2", name: GRACE_NAME },
+  { id: "user-3", name: BRUNO_NAME },
+];
 
 const baseTask: Task = {
   id: "t-1",
@@ -63,7 +66,7 @@ const initialState = {
     user: {
       id: "user-2",
       email: "grace@example.com",
-      display_name: "Grace Hopper",
+      display_name: GRACE_NAME,
       role: "member",
       status: "active",
     },
@@ -72,75 +75,134 @@ const initialState = {
   workspaces: { activeId: "ws-1", items: [] },
 };
 
-function Wrapper({ children, task }: { children: ReactNode; task: Task }) {
-  const ctx = { task, applyPatch: vi.fn(), restore: vi.fn() };
-  return (
-    <StateProvider initialState={initialState}>
-      <TaskOptimisticContextProvider value={ctx}>{children}</TaskOptimisticContextProvider>
-    </StateProvider>
-  );
+function pickerHarness(options: {
+  initialTask: Task;
+  people?: Person[];
+  ready?: boolean;
+  refresh?: () => void;
+}) {
+  const { initialTask, people = PEOPLE, ready = true, refresh = vi.fn() } = options;
+  const nameFor = (userId: string) => people.find((person) => person.id === userId)?.name ?? userId;
+  function Harness() {
+    const [task, setTask] = useState(initialTask);
+    const ctx = useMemo<TaskOptimisticContextValue>(
+      () => ({
+        task,
+        applyPatch: (patch) => setTask((current) => ({ ...current, ...patch })),
+        restore: (snapshot) => setTask(snapshot),
+      }),
+      [task],
+    );
+    return (
+      <TooltipProvider>
+        <StateProvider initialState={initialState}>
+          <TaskOptimisticContextProvider value={ctx}>
+            <HumanAssigneePicker
+              task={task}
+              people={people}
+              ready={ready}
+              nameFor={nameFor}
+              refresh={refresh}
+            />
+          </TaskOptimisticContextProvider>
+        </StateProvider>
+      </TooltipProvider>
+    );
+  }
+  return { Harness, refresh };
 }
 
 describe("HumanAssigneePicker", () => {
-  it("assigns the task to the signed-in user when Assign to me is clicked", async () => {
-    render(
-      <Wrapper task={baseTask}>
-        <HumanAssigneePicker task={baseTask} />
-      </Wrapper>,
-    );
-    fireEvent.click(screen.getByTestId("assign-to-me"));
+  it("offers one searchable self choice without a separate shortcut", async () => {
+    const { Harness } = pickerHarness({ initialTask: baseTask });
+    render(<Harness />);
+
+    expect(screen.queryByTestId("assign-to-me")).toBeNull();
+    fireEvent.click(screen.getByTestId(TRIGGER));
+    expect(screen.getAllByRole("option")).toHaveLength(4);
+    expect(screen.getByRole("option", { name: "Unassigned" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Assign to me" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: ADA_NAME })).toBeTruthy();
+    expect(screen.getByRole("option", { name: BRUNO_NAME })).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText("Search people"), {
+      target: { value: "Grace" },
+    });
+    const selfOption = await screen.findByRole("option", { name: "Assign to me" });
+    expect(screen.queryByRole("option", { name: ADA_NAME })).toBeNull();
+    fireEvent.click(selfOption);
     await waitFor(() =>
       expect(updateTask).toHaveBeenCalledWith("t-1", { assignee_user_id: "user-2" }),
     );
+    await waitFor(() => expect(screen.getByTestId(TRIGGER).textContent).toContain(GRACE_NAME));
   });
 
-  it("hides Assign to me when the task is already the caller's", () => {
+  it("shows the selected name for self when already assigned", () => {
     const mine: Task = { ...baseTask, assigneeUserId: "user-2" };
-    render(
-      <Wrapper task={mine}>
-        <HumanAssigneePicker task={mine} />
-      </Wrapper>,
-    );
-    expect(screen.queryByTestId("assign-to-me")).toBeNull();
+    const { Harness } = pickerHarness({ initialTask: mine });
+    render(<Harness />);
+
+    const trigger = screen.getByTestId(TRIGGER);
+    expect(trigger.getAttribute("aria-label")).toBe("Assigned to Grace Hopper");
+    expect(trigger.textContent).toContain(GRACE_NAME);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("option", { name: GRACE_NAME })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Assign to me" })).toBeNull();
   });
 
-  it("shows the assignee's display name once members load", async () => {
-    const assigned: Task = { ...baseTask, assigneeUserId: "user-1" };
-    render(
-      <Wrapper task={assigned}>
-        <HumanAssigneePicker task={assigned} />
-      </Wrapper>,
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("human-assignee-picker-trigger").textContent).toContain(
-        "Ada Lovelace",
-      ),
-    );
-  });
+  it("assigns a peer and reflects the persisted name in the text trigger", async () => {
+    const { Harness } = pickerHarness({ initialTask: baseTask });
+    render(<Harness />);
 
-  it("resolves a name for someone who reaches the workspace without a member row", async () => {
-    const assigned: Task = { ...baseTask, assigneeUserId: "user-3" };
-    render(
-      <Wrapper task={assigned}>
-        <HumanAssigneePicker task={assigned} />
-      </Wrapper>,
-    );
+    fireEvent.click(screen.getByTestId(TRIGGER));
+    fireEvent.click(await screen.findByRole("option", { name: BRUNO_NAME }));
     await waitFor(() =>
-      expect(screen.getByTestId("human-assignee-picker-trigger").textContent).toContain(
-        "Bruno Costa",
-      ),
+      expect(updateTask).toHaveBeenCalledWith("t-1", { assignee_user_id: "user-3" }),
     );
+    await waitFor(() => expect(screen.getByTestId(TRIGGER).textContent).toContain(BRUNO_NAME));
   });
 
   it("sends an empty string to unassign, which is distinct from omitting the field", async () => {
     const assigned: Task = { ...baseTask, assigneeUserId: "user-1" };
-    render(
-      <Wrapper task={assigned}>
-        <HumanAssigneePicker task={assigned} />
-      </Wrapper>,
-    );
-    fireEvent.click(screen.getByTestId("human-assignee-picker-trigger"));
-    fireEvent.click(await screen.findByText("Unassigned"));
+    const { Harness } = pickerHarness({ initialTask: assigned });
+    render(<Harness />);
+
+    fireEvent.click(screen.getByTestId(TRIGGER));
+    fireEvent.click(await screen.findByRole("option", { name: "Unassigned" }));
     await waitFor(() => expect(updateTask).toHaveBeenCalledWith("t-1", { assignee_user_id: "" }));
+  });
+
+  it("rolls back optimistically and refreshes when reassignment is rejected", async () => {
+    const assigned: Task = { ...baseTask, assigneeUserId: "user-1" };
+    vi.mocked(updateTask).mockRejectedValueOnce(new Error("that person cannot see this workspace"));
+    const refresh = vi.fn();
+    const { Harness } = pickerHarness({ initialTask: assigned, refresh });
+    render(<Harness />);
+
+    fireEvent.click(screen.getByTestId(TRIGGER));
+    fireEvent.click(await screen.findByRole("option", { name: BRUNO_NAME }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("that person cannot see this workspace"),
+    );
+    await waitFor(() => expect(screen.getByTestId(TRIGGER).textContent).toContain(ADA_NAME));
+    expect(updateTask).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("during a failed lookup shows only the saved owner and Unassigned", () => {
+    const assigned: Task = { ...baseTask, assigneeUserId: "user-1" };
+    const { Harness } = pickerHarness({
+      initialTask: assigned,
+      people: [],
+      ready: false,
+    });
+    render(<Harness />);
+
+    const trigger = screen.getByTestId(TRIGGER);
+    expect(trigger.getAttribute("aria-label")).toBe("Assigned to user-1");
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(screen.getByRole("option", { name: "user-1" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Unassigned" })).toBeTruthy();
   });
 });

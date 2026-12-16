@@ -91,7 +91,7 @@ func (s *Service) handleTaskPRCIAutomation(ctx context.Context, pr *github.TaskP
 }
 
 func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *github.TaskPR, refresh bool) error {
-	if s.githubService == nil || pr == nil {
+	if s.githubService == nil || pr == nil || github.IsObservationTaskPR(pr) {
 		return nil
 	}
 	task, err := s.repo.GetTask(ctx, pr.TaskID)

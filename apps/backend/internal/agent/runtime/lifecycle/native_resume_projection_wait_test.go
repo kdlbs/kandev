@@ -69,10 +69,11 @@ func newProjectionWaitFixture(t *testing.T) (*Manager, *AgentExecution, *project
 	manager := newTestManager(t)
 	manager.SetAgentDeliveryRepository(repository)
 	execution := &AgentExecution{
-		ID: "execution", SessionID: "session", ACPSessionID: "native-conversation",
+		ID: "execution", SessionID: "session",
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream",
 		agentctl: nativeResumeJournalPeer(t, store, false),
 	}
+	execution.setACPSessionID("native-conversation")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 	return manager, execution, repository, store
@@ -84,7 +85,7 @@ func TestNativeResumeProjectionWaitSucceedsFromOneRequest(t *testing.T) {
 	proof, err := manager.GetNativeResumeDeliveryEvidence(t.Context(), execution.SessionID)
 	require.NoError(t, err, "one Resume must wait for verified projection lag")
 	require.Equal(t, int64(3), proof.Cursor.ProjectedSequence)
-	require.Equal(t, execution.ACPSessionID, proof.NativeSessionID)
+	require.Equal(t, execution.ACPSessionID(), proof.NativeSessionID)
 	require.GreaterOrEqual(t, repository.reads, 4, "rebuild the complete proof after the lag clears")
 }
 
@@ -120,7 +121,7 @@ func TestNativeResumeProjectionWaitRejectsCancellationAndChangedOwner(t *testing
 					return nil
 				}
 				if scenario == "owner" && read == 4 {
-					execution.ACPSessionID = "successor-native"
+					execution.setACPSessionID("successor-native")
 				}
 				if scenario == "replacement" && read == 3 {
 					manager.executionStore.Remove(execution.ID)

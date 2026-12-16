@@ -34,6 +34,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const ACTION_BAR_TESTID = "approval-action-bar";
 const COMMENT_FIELD = "approval-action-comment";
 const SUBMIT_BTN = "approval-action-submit";
 const REQUEST_CHANGES_TEXT = "please update docs";
@@ -84,7 +85,7 @@ describe("ApprovalActionBar visibility", () => {
         <ApprovalActionBar task={baseTask} />
       </Wrapper>,
     );
-    expect(screen.queryByTestId("approval-action-bar")).toBeNull();
+    expect(screen.queryByTestId(ACTION_BAR_TESTID)).toBeNull();
   });
 
   it("renders nothing when the task has no reviewers or approvers", () => {
@@ -94,7 +95,44 @@ describe("ApprovalActionBar visibility", () => {
         <ApprovalActionBar task={t} />
       </Wrapper>,
     );
-    expect(screen.queryByTestId("approval-action-bar")).toBeNull();
+    expect(screen.queryByTestId(ACTION_BAR_TESTID)).toBeNull();
+  });
+
+  it("renders the human approval actions when the task snapshotted human approval", () => {
+    const t: Task = { ...baseTask, approvers: [], requiresHumanApproval: true };
+    render(
+      <Wrapper task={t}>
+        <ApprovalActionBar task={t} />
+      </Wrapper>,
+    );
+    expect(screen.getByTestId(ACTION_BAR_TESTID)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+
+  it("hides the human approval actions after the user approves", () => {
+    const decision: TaskDecision = {
+      id: "d-human",
+      taskId: "t-1",
+      deciderType: "user",
+      deciderId: "user",
+      deciderName: "You",
+      role: "approver",
+      decision: "approved",
+      comment: "",
+      createdAt: "2026-05-01T02:00:00Z",
+    };
+    const t: Task = {
+      ...baseTask,
+      approvers: [],
+      requiresHumanApproval: true,
+      decisions: [decision],
+    };
+    render(
+      <Wrapper task={t}>
+        <ApprovalActionBar task={t} />
+      </Wrapper>,
+    );
+    expect(screen.queryByTestId(ACTION_BAR_TESTID)).toBeNull();
   });
 
   it("renders nothing when the user already has an active decision", () => {
@@ -115,7 +153,7 @@ describe("ApprovalActionBar visibility", () => {
         <ApprovalActionBar task={t} />
       </Wrapper>,
     );
-    expect(screen.queryByTestId("approval-action-bar")).toBeNull();
+    expect(screen.queryByTestId(ACTION_BAR_TESTID)).toBeNull();
   });
 });
 

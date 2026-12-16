@@ -24,17 +24,16 @@ import {
  * selection is a callback here rather than logic baked into the rows.
  */
 
-export type WorkspaceType = "kanban" | "office";
+import { workspaceType, type WorkspaceType } from "@/lib/workspaces/workspace-type";
+
+export { workspaceType };
+export type { WorkspaceType };
 
 export type WorkspaceItem = {
   id: string;
   name: string;
   office_workflow_id?: string | null;
 };
-
-export function workspaceType(workspace: WorkspaceItem | undefined): WorkspaceType {
-  return workspace?.office_workflow_id ? "office" : "kanban";
-}
 
 /** Returns a catalog key, not copy: this is a plain function with no hook. */
 function workspaceTypeLabelKey(type: WorkspaceType) {

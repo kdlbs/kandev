@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 const (
@@ -124,11 +126,15 @@ func (s *DashboardService) inboxApprovalItems(ctx context.Context, wsID string) 
 	}
 	items := make([]*models.InboxItem, 0, len(approvals))
 	for _, a := range approvals {
+		status := string(a.Status)
+		if strings.HasPrefix(status, "applying_") {
+			status = "pending"
+		}
 		item := &models.InboxItem{
 			ID:         a.ID,
 			Type:       "approval",
 			Title:      approvalTitle(a),
-			Status:     string(a.Status),
+			Status:     status,
 			EntityID:   a.ID,
 			EntityType: "approval",
 			CreatedAt:  a.CreatedAt,
@@ -332,10 +338,16 @@ func (s *DashboardService) buildReviewRequestItem(
 	ctx context.Context, t *sqlite.TaskRow, viewerAgentID string,
 ) *models.InboxItem {
 	parts, err := s.repo.ListAllTaskParticipants(ctx, t.ID)
-	if err != nil || len(parts) == 0 {
+	if err != nil {
 		return nil
 	}
 	roles := s.viewerRoles(parts, viewerAgentID)
+	if viewerAgentID == "" {
+		metadata, metaErr := s.repo.GetTaskMetadata(ctx, t.ID)
+		if metaErr == nil && taskRequiresHumanApproval(metadata) {
+			roles = ensureApproverRole(roles)
+		}
+	}
 	if len(roles) == 0 {
 		return nil
 	}
@@ -403,16 +415,31 @@ func (s *DashboardService) viewerNeedsDecision(
 	if err != nil {
 		return false
 	}
-	deciderID := viewerAgentID
-	if deciderID == "" {
-		deciderID = userSentinel
-	}
-	for _, d := range decisions {
-		if d.DeciderID == deciderID {
+	for _, decision := range decisions {
+		if decisionMatchesViewer(decision, viewerAgentID) {
 			return false
 		}
 	}
 	return true
+}
+
+func ensureApproverRole(roles []string) []string {
+	for _, role := range roles {
+		if role == models.ParticipantRoleApprover {
+			return roles
+		}
+	}
+	return append(roles, models.ParticipantRoleApprover)
+}
+
+func decisionMatchesViewer(decision *workflowmodels.WorkflowStepDecision, viewerAgentID string) bool {
+	if decision == nil {
+		return false
+	}
+	if viewerAgentID == "" {
+		return decision.DeciderType == models.DeciderTypeUser
+	}
+	return decision.DeciderID == viewerAgentID
 }
 
 // buildReviewRequestTitle composes the inbox row title.

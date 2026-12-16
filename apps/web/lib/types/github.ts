@@ -243,6 +243,8 @@ export type TaskPR = {
   /** ID of the task repository this PR belongs to. Empty for legacy single-repo
    *  tasks persisted before multi-repo support. */
   repository_id?: string;
+  /** Write path that created the association: watch, url_link, or observation. */
+  source?: string;
   owner: string;
   repo: string;
   pr_number: number;
@@ -460,18 +462,7 @@ export type UpdateGitHubWorkspaceSettingsRequest = {
   default_query_presets?: unknown | null;
 };
 
-export type GitHubOrg = {
-  login: string;
-  avatar_url: string;
-};
-
-export type GitHubRepoInfo = {
-  github_host?: string;
-  full_name: string;
-  owner: string;
-  name: string;
-  private: boolean;
-};
+export type { GitHubOrg, GitHubRepoInfo } from "./github-repositories";
 
 export type ReviewScope = "user" | "user_and_teams";
 

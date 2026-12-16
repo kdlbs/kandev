@@ -218,6 +218,11 @@ function renderItemKey(item: RenderItem): string {
   return item.type === "message" ? `m:${item.message.id}` : item.id;
 }
 
+/** Whether the transcript currently includes the preparation status row. */
+export function hasPrepareProgressItem(items: readonly RenderItem[]): boolean {
+  return items.some((item) => item.type === "prepare_progress");
+}
+
 function agentErrorNoticeItemsEqual(a: AgentErrorNoticeItem, b: AgentErrorNoticeItem): boolean {
   return (
     a.id === b.id &&

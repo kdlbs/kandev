@@ -13,7 +13,7 @@ function CIProgressRing({ failed, composer = false }: { failed: boolean; compose
     <span
       data-testid="pr-ci-progress-ring"
       className={cn(
-        "rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin",
+        "rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin motion-safe:[animation-duration:1.39s]",
         composer ? "size-3.5" : "size-2",
         failed ? RED : AMBER,
       )}
@@ -50,12 +50,28 @@ function isRunning(state: PRCIState, conflict: boolean, progress: boolean) {
   );
 }
 
+function renderTaskCount(count: number | undefined, running: boolean, hasSymbol: boolean) {
+  if (!count || count < 2 || count > 9 || (running && hasSymbol)) return null;
+  return (
+    <span
+      className={cn(
+        "absolute -right-[7px] w-2.5 text-center text-[9px] font-semibold leading-none tabular-nums",
+        running || hasSymbol ? "top-[7px]" : "-top-[3px]",
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
 export function PRStatusCorner({
+  count,
   ciState,
   hasMergeConflicts,
   cornerHasProgress,
   cornerHasFailure,
 }: {
+  count?: number;
   ciState: PRCIState;
   hasMergeConflicts: boolean;
   cornerHasProgress: boolean;
@@ -66,33 +82,37 @@ export function PRStatusCorner({
     ? cornerHasFailure
     : ["failed", "failed_in_progress"].includes(ciState);
   const symbol = statusSymbol(ciState, hasMergeConflicts, running);
-  if (!running && !symbol) return null;
+  const digit = renderTaskCount(count, running, Boolean(symbol));
+  if (!running && !symbol) return digit;
   const progressId = failed ? MIXED_ID : "pr-ci-bubble-in-progress";
   return (
-    <span
-      data-testid={symbol?.id ?? progressId}
-      data-combined={running && symbol ? "true" : undefined}
-      data-legacy-testid={
-        symbol === symbols.approval_required ? "pr-workflow-approval-warning" : undefined
-      }
-      className={cn(
-        "absolute inline-flex items-center justify-center rounded-full bg-background",
-        running ? "-right-[7px] -top-1 size-2.5" : "-right-1 -top-[3px] size-2",
-        symbol?.color,
-      )}
-    >
-      {running && <CIProgressRing failed={failed} />}
-      {symbol && (
-        <span
-          data-testid="pr-ci-badge-symbol"
-          className={cn(
-            "inline-flex items-center justify-center",
-            running && "absolute top-[11px] size-2 rounded-full bg-background",
-          )}
-        >
-          <symbol.Icon stroke={4} className="size-1.5" />
-        </span>
-      )}
-    </span>
+    <>
+      {digit}
+      <span
+        data-testid={symbol?.id ?? progressId}
+        data-combined={running && symbol ? "true" : undefined}
+        data-legacy-testid={
+          symbol === symbols.approval_required ? "pr-workflow-approval-warning" : undefined
+        }
+        className={cn(
+          "absolute inline-flex items-center justify-center rounded-full bg-background",
+          running ? "-right-[7px] -top-1 size-2.5" : "-right-1 -top-[3px] size-2",
+          symbol?.color,
+        )}
+      >
+        {running && <CIProgressRing failed={failed} />}
+        {symbol && (
+          <span
+            data-testid="pr-ci-badge-symbol"
+            className={cn(
+              "inline-flex items-center justify-center",
+              running && "absolute top-[11px] size-2 rounded-full bg-background",
+            )}
+          >
+            <symbol.Icon stroke={4} className="size-1.5" />
+          </span>
+        )}
+      </span>
+    </>
   );
 }

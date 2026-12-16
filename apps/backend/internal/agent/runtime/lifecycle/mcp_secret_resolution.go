@@ -33,5 +33,9 @@ func (m *Manager) preparePromptMCP(ctx context.Context, execution *AgentExecutio
 	if m.mcpStateRepo == nil || execution.SessionID == "" {
 		return nil
 	}
-	return m.applyPendingSessionMCP(ctx, execution.SessionID)
+	ctx, cancel := context.WithTimeout(ctx, sessionMCPReconfigurationTimeout)
+	defer cancel()
+	// Prompt admission already holds the execution's context-reset operation
+	// lease. Reuse that admission instead of acquiring a nested read lease.
+	return m.applyPendingSessionMCPAdmitted(ctx, execution)
 }

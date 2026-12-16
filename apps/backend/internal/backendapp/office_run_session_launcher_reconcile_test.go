@@ -62,8 +62,8 @@ func (f *fakeReconcileBackend) Launch(_ context.Context, req *lifecycle.LaunchRe
 		WorkspaceID:    req.WorkspaceID,
 		Status:         v1.AgentStatusRunning,
 		StartedAt:      time.Now().UTC(),
-		ACPSessionID:   "acp-" + id,
 	}
+	exec.SetACPSessionIDForTesting("acp-" + id)
 	f.executions[id] = exec
 	return exec, nil
 }

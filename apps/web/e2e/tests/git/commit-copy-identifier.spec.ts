@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import {
   GitHelper,
@@ -84,7 +85,7 @@ test("keeps a touch-sized target on a narrow fine-pointer phone viewport", async
   const sha = git.commit("Synthetic copy identifier narrow");
   const session = await openTaskSession(testPage, "Copy commit narrow");
   await session.waitForChatIdle({ timeout: 30_000 });
-  await testPage.getByRole("button", { name: "Changes" }).click();
+  await switchMobileTaskView(testPage, /Changes$/);
   const toggle = testPage.getByTestId("commits-section-collapse-toggle");
   await expect(toggle).toBeVisible();
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();

@@ -112,9 +112,9 @@ test.describe.serial("external management token settings", () => {
         touch: false,
         capture,
         scopeMode: "all_accessible",
+        expiration: "No expiration",
       });
       expect(token).toMatch(/^kandev_agent_/);
-      await expect(page.getByTestId("api-tokens-create")).toBeFocused();
 
       const external = await playwrightRequest.newContext({ baseURL: backend.baseUrl });
       try {

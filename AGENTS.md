@@ -107,6 +107,14 @@ When a Kandev system message names an MCP tool that is not visible, use runtime 
 
 ### Single-Session Model Workflow
 
+Keep exploratory discussion open until the user requests planning or action.
+At each feature assignment, including resumed sessions, first read
+[feature-workflow](.agents/skills/feature-workflow/SKILL.md), the assigned
+phase reference and its required skills. Do this before editing files or
+running review checks. Read the contents directly. Before a feature handoff
+or completion signal, run the assigned phase's repository check and resolve
+any gaps. Preserve the current step's ownership and authority.
+
 The user-started primary session owns durable artifacts, integration judgment,
 and user communication. Platform-provided investigation and explorer agents
 remain available. Launch planned native implementation subagents only after the

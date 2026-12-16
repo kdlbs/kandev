@@ -135,6 +135,22 @@ function ChangesPanelTimeline(
   );
 }
 
+export function changesBeforeLayoutKey(
+  props: ChangesPanelBodyProps,
+  workspaceBlocked: boolean | null | undefined,
+) {
+  return [
+    workspaceBlocked ? (props.workspaceRestoration?.status ?? "blocked") : "ready",
+    props.hasPRFiles,
+    props.prFiles.length,
+    props.hasUnstaged,
+    props.hasStaged,
+    // Membership only changes what renders when there is nothing to list. Every git status
+    // update toggles it, so keep it out of the key while the working tree is shown.
+    props.hasAnything || props.gitStatus.membershipReady,
+  ].join(":");
+}
+
 export function ChangesPanelBody(props: ChangesPanelBodyProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const filteredTimelineProps = useFilteredTimelineProps(props, props.fileQuery ?? "");
@@ -162,14 +178,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
   }, []);
   const workspaceBlocked =
     props.workspaceRestoration && props.workspaceRestoration.status !== "ready";
-  const beforeLayoutKey = [
-    workspaceBlocked ? (props.workspaceRestoration?.status ?? "blocked") : "ready",
-    props.hasPRFiles,
-    props.prFiles.length,
-    props.hasUnstaged,
-    props.hasStaged,
-    props.gitStatus.membershipReady,
-  ].join(":");
+  const beforeLayoutKey = changesBeforeLayoutKey(props, workspaceBlocked);
   return (
     <PanelBody scroll={false} className="flex flex-col overflow-hidden">
       <ComparisonTargetNotice

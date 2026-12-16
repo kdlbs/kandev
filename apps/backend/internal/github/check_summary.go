@@ -155,11 +155,12 @@ func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
 }
 
 // coveredRollupFailure reports whether a rollup sample adds no failure evidence
-// beyond a settled selected sample for the same head. Batch counters cannot
-// identify superseded executions, so they are not authoritative over a
-// selection that already counted at least as many failing records. Detailed
-// samples are never covered, and a rollup failure without a positive count
-// carries no usable evidence.
+// beyond a selected sample for the same head. Batch counters cannot identify
+// superseded executions, so they are not authoritative over a selection that
+// already counted at least as many failing records. A pending selection stays
+// covered only while complete counters confirm active work; zero or unknown
+// activity cannot extend it. Detailed samples are never covered, and a rollup
+// failure without a positive count carries no usable evidence.
 func coveredRollupFailure(previous, incoming *CheckDisplayObservation) bool {
 	if previous == nil || incoming == nil {
 		return false
@@ -168,13 +169,13 @@ func coveredRollupFailure(previous, incoming *CheckDisplayObservation) bool {
 		previous.Source != checkDisplaySourceSelected {
 		return false
 	}
+	if incoming.FailureRecords <= 0 || incoming.FailureRecords > previous.FailureRecords {
+		return false
+	}
 	if previous.State == checkStatusPending {
-		return false
+		return incoming.rollupActiveRecords != nil && *incoming.rollupActiveRecords > 0
 	}
-	if incoming.FailureRecords <= 0 {
-		return false
-	}
-	return incoming.FailureRecords <= previous.FailureRecords
+	return true
 }
 
 // resolveTaskPRCheckSummary applies the observation-preservation rules at the

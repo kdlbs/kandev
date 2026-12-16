@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
@@ -56,7 +57,7 @@ test("phone Files action opens the selected repository folder", async ({
     payloads.push(route.request().postDataJSON());
     await route.fulfill({ json: { success: true } });
   });
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   const trigger = testPage.getByTestId("files-workspace-actions");
   await trigger.tap();
   const action = testPage.getByRole("menuitem", { name: "Open workspace folder" });
@@ -129,7 +130,7 @@ test("missing host folder opener disables the action before any picker opens", a
   const session = new SessionPage(testPage);
   await session.waitForLoad();
   await session.waitForChatIdle();
-  await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Files");
   await testPage.getByTestId("files-workspace-actions").tap();
   await expect(testPage.getByRole("menuitem", { name: "Open workspace folder" })).toBeDisabled();
   await expect(testPage.getByRole("dialog", { name: "Choose a folder" })).not.toBeVisible();

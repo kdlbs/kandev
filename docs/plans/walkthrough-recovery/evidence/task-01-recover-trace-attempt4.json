@@ -1,0 +1,42 @@
+{
+  "scenario": "recover",
+  "attempt": 4,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.1",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "review_fix": "Re-resolve refreshed source PR identity (including commit lookup when absent), require the same unique PR and unchanged source head/repository before dispatch; resolve empty newer-run associations consistently.",
+  "sanitized_api_trace": {
+    "repository": "kdlbs/kandev",
+    "source_run_id": 49658838758,
+    "attempt": 1,
+    "target_job_id": 152951595587,
+    "pull_request_number": 42,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "post_requests": 1,
+    "summary_result": "dispatched",
+    "missing_run_association_fallback": {
+      "commit_pull_requests_gets": 2,
+      "ordered_before_initial_and_refreshed_live_pr_reads": true,
+      "resolved_unique_pr": 42
+    },
+    "renewed_reviewer_cross_check": {
+      "eligible": "exit 0, POST 1, newer requests []",
+      "closed": "exit 0, POST 0, newer requests []",
+      "linked-newer": "exit 0, POST 0, newer jobs checked",
+      "empty-newer": "exit 0, POST 0, newer jobs checked",
+      "empty-skipped": "exit 0, POST 1, newer jobs checked",
+      "refreshed-ambiguous": "exit 0, POST 0, newer requests []"
+    }
+  },
+  "gates": {
+    "generation_receipt_and_verification": "retained unchanged",
+    "publication_requires_generated_true": "workflow contract test passes",
+    "link_requires_publication_success_and_head_url": "workflow contract test passes",
+    "retried_generation_live_check_before_context": "workflow contract test passes"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/review-renew-cross-attempt4.txt"
+  ]
+}

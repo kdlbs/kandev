@@ -324,6 +324,7 @@ function MRMenuButton({
 }) {
   const single = mrs.length === 1 ? mrs[0] : null;
   const openReview = useMRDesktopReviewOpener(mobile);
+  const [menuOpen, setMenuOpen] = useState(false);
   const {
     usesTouchDrawer,
     open: popoverOpen,
@@ -334,13 +335,7 @@ function MRMenuButton({
     onContentLeave,
   } = useMRPopoverInteractions();
 
-  // Hover preview only makes sense for the single-MR case (MRCIPopover takes
-  // one TaskMR); a multi-MR aggregate popover is out of scope (§9). On touch
-  // there is no hover at all, so the popover apparatus is skipped entirely —
-  // that path keeps the click-driven dropdown unchanged, below.
-  const showHoverPreview = single != null && !usesTouchDrawer;
-
-  if (showHoverPreview) {
+  if (single && !usesTouchDrawer) {
     // Single MR, desktop: click opens the MR detail panel directly (mirrors
     // GitHub's PRSingleButton) — no intermediate dropdown. Hovering shows a
     // popover with everything else: link/open-in-GitLab/unlink, CI + review
@@ -386,13 +381,20 @@ function MRMenuButton({
   }
 
   return (
-    <DropdownMenu modal={dropdownModal}>
-      <MRMenuTriggerButtonInDropdown
-        single={single}
-        count={mrs.length}
-        compact={compact}
-        mobile={mobile}
-      />
+    <DropdownMenu modal={dropdownModal} open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenuTrigger
+        asChild
+        onPointerDown={usesTouchDrawer ? (event) => event.preventDefault() : undefined}
+        onClick={usesTouchDrawer ? () => setMenuOpen((open) => !open) : undefined}
+      >
+        <MRMenuTriggerButton
+          single={single}
+          count={mrs.length}
+          compact={compact}
+          mobile={mobile}
+          hoverHandlers={{}}
+        />
+      </DropdownMenuTrigger>
       <MRDropdownList
         taskId={taskId}
         mrs={mrs}
@@ -403,30 +405,6 @@ function MRMenuButton({
         onReviewSelected={onReviewSelected}
       />
     </DropdownMenu>
-  );
-}
-
-function MRMenuTriggerButtonInDropdown({
-  single,
-  count,
-  compact,
-  mobile,
-}: {
-  single: TaskMR | null;
-  count: number;
-  compact: boolean;
-  mobile: boolean;
-}) {
-  return (
-    <DropdownMenuTrigger asChild>
-      <MRMenuTriggerButton
-        single={single}
-        count={count}
-        compact={compact}
-        mobile={mobile}
-        hoverHandlers={{}}
-      />
-    </DropdownMenuTrigger>
   );
 }
 

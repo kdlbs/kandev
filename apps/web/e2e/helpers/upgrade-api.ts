@@ -34,3 +34,20 @@ export async function sendUpgradeFollowup(api: ApiClient, taskId: string, sessio
   await api.addUserMessage(taskId, sessionId, "/e2e:simple-message");
   await waitForUpgradeTurn(api, taskId, sessionId, before + 1);
 }
+
+// A session can reach WAITING_FOR_INPUT before its task is reconciled to REVIEW.
+export async function moveUpgradeTask(
+  api: Pick<ApiClient, "getTask" | "moveTask">,
+  taskId: string,
+  workflowId: string,
+  sourceStepId: string,
+  targetStepId: string,
+) {
+  await expect
+    .poll(() => api.getTask(taskId), {
+      timeout: 30_000,
+      message: `task ${taskId} ready to move from ${sourceStepId}`,
+    })
+    .toMatchObject({ workflow_step_id: sourceStepId, state: "REVIEW" });
+  await api.moveTask(taskId, workflowId, targetStepId);
+}

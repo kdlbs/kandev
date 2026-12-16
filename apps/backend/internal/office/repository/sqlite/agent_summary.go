@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/db/dialect"
@@ -396,4 +397,47 @@ type RunSummaryRow struct {
 	RequestedAt    time.Time  `db:"requested_at"`
 	ClaimedAt      *time.Time `db:"claimed_at"`
 	FinishedAt     *time.Time `db:"finished_at"`
+}
+
+// LatestRunsForAgents returns the newest run for each requested agent in one
+// query. The dashboard uses it to keep agent-summary refreshes constant-time.
+func (r *Repository) LatestRunsForAgents(
+	ctx context.Context, agentIDs []string,
+) (map[string]*RunSummaryRow, error) {
+	out := make(map[string]*RunSummaryRow, len(agentIDs))
+	if len(agentIDs) == 0 {
+		return out, nil
+	}
+	placeholders, args := placeholdersFor(agentIDs)
+	rows := []*RunSummaryRow{}
+	query := `
+		SELECT id, agent_profile_id, reason, payload, status,
+		       COALESCE(error_message, '') AS error_message,
+		       COALESCE(output_summary, '') AS output_summary,
+		       requested_at, claimed_at, finished_at
+		FROM (
+			SELECT id, agent_profile_id, reason, payload, status,
+			       error_message, output_summary, requested_at, claimed_at, finished_at,
+			       ROW_NUMBER() OVER (
+			         PARTITION BY agent_profile_id
+			         ORDER BY requested_at DESC, id DESC
+			       ) AS row_num
+			FROM runs
+			WHERE agent_profile_id IN (` + strings.Join(placeholders, ",") + `)
+			  AND ` + r.sharedRunFilter("runs.payload") + `
+			  AND NOT EXISTS (
+			    SELECT 1 FROM tasks t
+			    WHERE t.id = ` + dialect.JSONExtract(r.ro.DriverName(), "runs.payload", "task_id") + `
+			      AND t.origin = 'office_agent_chat'
+			  )
+		) ranked
+		WHERE row_num = 1
+	`
+	if err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), args...); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.AgentProfileID] = row
+	}
+	return out, nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -86,6 +87,8 @@ var scenarioRegistry = map[string]func(e *emitter){
 	liveRepositoryAttachmentScenarioPrefix: scenarioLiveRepositoryAttachment,
 	"agent-worktree-unreported":            scenarioAgentWorktreeUnreported,
 	"agent-worktree-reported":              scenarioAgentWorktreeReported,
+	"agent-project-create-worker":          scenarioAgentProjectCreateWorker,
+	"agent-project-worker-report":          scenarioAgentProjectWorkerReport,
 }
 
 // steerSetupHoldMillis is how long steer-fold-setup and steer-defer-setup
@@ -193,6 +196,51 @@ func scenarioSavedPromptDelivery(e *emitter) {
 // status-less tool update for an already finished tool.
 func scenarioAsyncFollowup(e *emitter) {
 	emitAsyncFollowup(e, "")
+}
+
+func scenarioAgentProjectCreateWorker(e *emitter) {
+	const toolName = "create_agent_project_worker_kandev"
+	args := map[string]any{
+		"tier":   "economy",
+		"title":  "Worker created by the coordinator",
+		"prompt": `e2e:message("Project worker completed.")`,
+	}
+	toolID := nextToolID()
+	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	result, err := e.callMCPToolCtx(e.ctx, "kandev", toolName, args)
+	if err != nil {
+		e.completeTool(toolID, map[string]any{toolKeyError: err.Error()})
+		e.text("The project worker could not be created.")
+		return
+	}
+	e.completeTool(toolID, map[string]any{toolKeyResult: result})
+	var created struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal([]byte(result), &created) != nil || created.ID == "" {
+		e.text("The project worker could not be created: " + strings.TrimSpace(result))
+		return
+	}
+	e.text("The project worker was created.")
+}
+
+func scenarioAgentProjectWorkerReport(e *emitter) {
+	const toolName = "report_agent_project_worker_kandev"
+	args := map[string]any{
+		"submission_id": "e2e-worker-report-v1",
+		"summary":       "The project worker report is ready for review.",
+		"artifacts":     []string{"src/worker-result.ts"},
+	}
+	toolID := nextToolID()
+	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	result, err := e.callMCPToolCtx(e.ctx, "kandev", toolName, args)
+	if err != nil {
+		e.completeTool(toolID, map[string]any{toolKeyError: err.Error()})
+		e.text("The project worker report could not be submitted.")
+		return
+	}
+	e.completeTool(toolID, map[string]any{toolKeyResult: result})
+	e.text("The project worker report was submitted.")
 }
 
 // emitPredefinedScenario dispatches to a named e2e scenario.

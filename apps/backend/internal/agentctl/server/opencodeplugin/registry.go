@@ -22,6 +22,11 @@ type Admission struct {
 	SubmissionID     string
 	PromptGeneration uint64
 	ClaimKey         string
+	Sequence         uint64
+	Scheduled        *ScheduledTurnPayload
+	// Uncertain marks a terminal admitted after ordered evidence was lost.
+	Uncertain       bool
+	UncertainReason string
 	// Check is an optional pre-journal fence. The committer must call it
 	// immediately before durable admission and abort when it returns false.
 	Check func() bool
@@ -58,7 +63,7 @@ func NewRegistry(behaviors ...Behavior) *Registry {
 
 // ProductionRegistry returns the reviewed production behavior set.
 func ProductionRegistry() *Registry {
-	return NewRegistry(ShellOutcomesBehavior{})
+	return NewRegistry(ShellOutcomesBehavior{}, ScheduledTurnsBehavior{})
 }
 
 // Get resolves an exact compiled version.

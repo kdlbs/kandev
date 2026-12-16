@@ -518,11 +518,22 @@ async function enableCredentialAutomation(state: CredentialDraftState): Promise<
   await save;
   await collaboratorPage.goto(`/settings/workspaces/${workspaceId}/automations`);
   const settingsRow = collaboratorPage.getByTestId(`automation-row-${automationId}`);
-  await expect(settingsRow.getByRole("button", { name: "Trigger manually" })).toBeVisible();
+  await expectManualTrigger(collaboratorPage, settingsRow, mobile, true);
   await collaboratorPage.goto(`/automations/${automationId}`);
   await expect(collaboratorPage.getByTestId("automation-run-now")).toBeVisible({ timeout: 20_000 });
 }
 
+async function expectManualTrigger(page: Page, row: Locator, mobile: boolean, allowed: boolean) {
+  if (mobile) {
+    await row.getByRole("button", { name: "More actions" }).tap();
+    await expect(page.getByTestId(/^automation-delete-button-/)).toBeVisible();
+  }
+  const trigger = mobile
+    ? page.getByText("Trigger manually", { exact: true })
+    : row.getByRole("button", { name: "Trigger manually" });
+  if (allowed) await expect(trigger).toBeVisible();
+  else await expect(trigger).toHaveCount(0);
+}
 async function startCredentialRun(state: CredentialDraftState): Promise<string> {
   const { collaboratorPage, collaboratorWs, mobile, automationId } = state;
   const runNow = collaboratorPage.getByTestId("automation-run-now");
@@ -574,7 +585,7 @@ async function verifyMemberCannotControlRun(
   await memberPage.goto(`/settings/workspaces/${state.workspaceId}/automations`);
   const settingsRow = memberPage.getByTestId(`automation-row-${state.automationId}`);
   await expect(settingsRow).toBeVisible();
-  await expect(settingsRow.getByRole("button", { name: "Trigger manually" })).toHaveCount(0);
+  await expectManualTrigger(memberPage, settingsRow, state.mobile, false);
   await memberPage.close();
 }
 

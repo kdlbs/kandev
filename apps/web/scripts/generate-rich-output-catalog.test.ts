@@ -34,8 +34,8 @@ it("generates checked guidance beside the schema, including column and source sh
     expect(() => readFileSync(guidanceTarget, "utf8")).not.toThrow();
     const guidance = readFileSync(guidanceTarget, "utf8");
     expect(guidance).toContain("columns:{key,label}[]");
-    expect(guidance).toContain("rows:string[][] or csv:{path,repo?}");
-    expect(guidance).toContain("leaves children:[]");
+    expect(guidance).toContain("rows:string[][]|csv:{path,repo?}");
+    expect(guidance).toContain("leaves []");
     expect(guidance).toContain(
       "items:{label,status:passed|failed|running|pending|skipped,detail?}[]",
     );

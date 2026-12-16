@@ -7,6 +7,12 @@ import {
 } from "@playwright/test";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { createExternalAgentWorkspace } from "./external-agent-access-helpers";
+import {
+  assertSavedLifetime,
+  captureTokenSurface,
+  formattedLocalExpiry,
+  type SavedTokenRecord,
+} from "./token-expiration-helpers";
 
 export type ExternalManagementWorkspace = Awaited<ReturnType<typeof createExternalAgentWorkspace>>;
 
@@ -58,6 +64,8 @@ async function selectOnlyWorkspace(page: Page, workspaceName: string, touch: boo
   expect(matched, `workspace ${workspaceName} is listed in the current account access`).toBe(true);
 }
 
+type ManagementExpiration = "30 days" | "7 days" | "90 days" | "No expiration";
+
 type MintManagementOptions = {
   page: Page;
   workspaceName: string;
@@ -65,6 +73,7 @@ type MintManagementOptions = {
   capture: PrAssetCapture;
   scopeMode?: "selected" | "all_accessible";
   enableSensitiveOptIns?: boolean;
+  expiration?: ManagementExpiration;
 };
 
 async function openTokenMintForm(page: Page, touch: boolean) {
@@ -104,7 +113,24 @@ async function enableSensitiveGrants(page: Page, touch: boolean) {
 async function configureManagementForm(options: MintManagementOptions) {
   const { page, workspaceName, touch } = options;
   const scopeMode = options.scopeMode ?? "selected";
+  const expiration = options.expiration ?? "30 days";
   await chooseSelect(page, "api-tokens-type", "External agent");
+  await expect(page.getByTestId("api-tokens-expiration")).toContainText("30 days");
+  await expect(page.getByTestId("api-tokens-expiration-summary")).toContainText("Estimated expiry");
+  if (expiration !== "30 days") {
+    await chooseSelect(page, "api-tokens-expiration", expiration);
+    if (expiration === "No expiration") {
+      await expect(page.getByTestId("api-tokens-expiration-summary")).toHaveText(
+        "Valid until revoked.",
+      );
+      await captureTokenSurface(
+        page,
+        options.capture,
+        `${touch ? "phone" : "desktop"}-unlimited`,
+        "Unlimited management token form",
+      );
+    }
+  }
   await page.getByTestId("api-tokens-name").fill("Release helper");
   if (scopeMode === "selected") {
     await selectOnlyWorkspace(page, workspaceName, touch);
@@ -231,10 +257,34 @@ async function focusMintSubmitWithKeyboard(page: Page, submit: Locator) {
   await page.keyboard.press("Enter");
 }
 
-async function mintCopyAndDismiss(page: Page, touch: boolean, create: Locator, dialog: Locator) {
+async function mintCopyAndDismiss(
+  page: Page,
+  touch: boolean,
+  create: Locator,
+  dialog: Locator,
+  expiration: ManagementExpiration,
+) {
   const submit = page.getByTestId("api-tokens-mint-submit");
+  const mintResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/v1/auth/external-agent-tokens") &&
+      response.request().method() === "POST" &&
+      response.status() === 201,
+  );
   if (touch) await submit.tap();
   else await focusMintSubmitWithKeyboard(page, submit);
+  const record = ((await (await mintResponse).json()) as { record: SavedTokenRecord }).record;
+  const expectedHours =
+    expiration === "No expiration" ? null : Number(expiration.split(" ")[0]) * 24;
+  assertSavedLifetime(record, expectedHours);
+  const resultExpiration = page.getByTestId("api-tokens-result-expiration");
+  if (expectedHours === null) {
+    await expect(resultExpiration).toHaveText("No expiration");
+  } else {
+    await expect(resultExpiration).toContainText(
+      await formattedLocalExpiry(page, record.expires_at as string),
+    );
+  }
   const tokenField = page.getByTestId("api-tokens-raw-value");
   await expect(tokenField).toBeVisible();
   const token = await tokenField.inputValue();
@@ -250,12 +300,14 @@ async function mintCopyAndDismiss(page: Page, touch: boolean, create: Locator, d
   if (touch) await done.tap();
   else await done.click();
   await expect(create).toBeFocused();
-  return token;
+  return { token, expiresAt: record.expires_at };
 }
 
 export async function mintManagementTokenInUI(options: MintManagementOptions) {
   const { page, workspaceName, touch, capture } = options;
   const scopeMode = options.scopeMode ?? "selected";
+  const expiration = options.expiration ?? "30 days";
+  const prefix = touch ? "phone" : "desktop";
   const { create, dialog } = await openTokenMintForm(page, touch);
   if (touch) {
     const cancel = page.getByRole("button", { name: "Cancel" });
@@ -276,16 +328,34 @@ export async function mintManagementTokenInUI(options: MintManagementOptions) {
     await assertShortDesktopLayout(options);
     await assertNarrowFinePointerLayout(page, capture);
   }
-  const token = await mintCopyAndDismiss(page, touch, create, dialog);
+  const { token, expiresAt } = await mintCopyAndDismiss(page, touch, create, dialog, expiration);
   const row = page.getByTestId("api-tokens-row").filter({ hasText: "Release helper" });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText(
-    scopeMode === "selected" ? workspaceName : "All workspaces I can access",
+  const assertRowMetadata = async () => {
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(
+      scopeMode === "selected" ? workspaceName : "All workspaces I can access",
+    );
+    await expect(row).toContainText("Manage Kandev");
+    await expect(row).toContainText("Tasks");
+    if (expiration === "No expiration") {
+      await expect(row.getByTestId("api-tokens-row-expiration")).toHaveText("No expiration");
+    } else {
+      await expect(row.getByTestId("api-tokens-row-expiration")).toContainText(
+        await formattedLocalExpiry(page, expiresAt as string),
+      );
+    }
+  };
+  await assertRowMetadata();
+  await page.reload();
+  await expect(page.getByTestId("api-tokens-card")).toBeVisible();
+  await assertRowMetadata();
+  await captureTokenSurface(
+    page,
+    capture,
+    `${prefix}-agent-list`,
+    "External agent list after reload",
   );
-  await expect(row).toContainText("Manage Kandev");
-  await expect(row).toContainText("Tasks");
-  await expect(row).toContainText("Expires");
-  return { token, row };
+  return { token, row, expiresAt };
 }
 
 type ExternalTaskManagementOptions = {

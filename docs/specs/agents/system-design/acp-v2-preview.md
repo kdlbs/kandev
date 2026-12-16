@@ -38,10 +38,13 @@ renders the same toggle on desktop and phone. Runtime precedence follows
 [ADR 0018](../../../decisions/0018-runtime-settings-overrides.md).
 
 The lifecycle manager resolves eligibility before it sends the local standalone
-launch configuration. Eligibility requires the effective flag, a qualified managed
-version of `claude-acp` or `codex-acp`, ordinary local credentials, and ACP chat.
-Use the version already resolved for the launch. Initial qualification targets
-the pins listed in the [plan](../../../plans/acp-v2-preview/plan.md).
+launch configuration. Offer v2 on every local structured ACP task launch with the
+effective preview enabled and ordinary local credentials. Apply the same
+decision to cold, promoted and restored connections. Remove agent ID, package
+version and native binary preference checks from protocol selection. Keep the
+chosen executable, arguments, auth and installation policy unchanged. Never
+force a managed binary just to negotiate v2. Keep provider extensions gated by
+their own advertised capabilities and identity checks.
 The authenticated agent configuration carries the preference to agentctl, including
 when a task starts an agent on a helper that already serves its workspace.
 An absent field means v1. Workspace-only operations, utilities, profile probes,
@@ -186,8 +189,10 @@ explicit `acpdbg` path. The debugger defaults to v1 and can request v2 directly
 with `--protocol-version 2`. For v2 it waits for foreground completion and can
 replay from the start with `session/resume`.
 
-Record the two adapter versions and a v1 comparison in the pilot evidence.
-Keep provider qualification independent of the registry's package version or
-the agent's numeric initialize echo. The [ACP v2 migration guide](https://agentclientprotocol.com/protocol/v2/migration)
+Exercise an unknown provider, the original bridges and a legacy OpenCode
+peer. Check fresh fallback replaces launch-scoped plugin leases and retires
+the old subscription before any session request. Keep the same native
+conversation identity on restore. Validate the response shape even when the
+version number matches. The [ACP v2 migration guide](https://agentclientprotocol.com/protocol/v2/migration)
 and [Preview schema release](https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.1)
 define the wire behavior.

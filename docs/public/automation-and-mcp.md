@@ -73,6 +73,42 @@ Queued creation with `start_agent: false` omits the materialized workspace until
 
 Omit `workspace_mode` to create an isolated subtask by default; send `inherit_parent` to share the parent's existing files and checkout. Use omission instead of an empty string to request defaulting. MCP schema validation rejects empty, whitespace-only, and padded values before backend dispatch, even though the backend policy resolver still trims strings. `shared` and `shared_group` are not supported by this MCP endpoint.
 
+## Agent Project task MCP
+
+When **Agent Projects** is enabled in **Settings > System > Feature Toggles**, a
+coordinator session gets project-scoped MCP tools. A coordinator can read its
+project with `get_agent_project_kandev` and list direct workers with
+`list_agent_project_workers_kandev`.
+
+Use `create_agent_project_worker_kandev` to create and start an economy or
+frontier worker. The project supplies the worker profile and executor. Omit
+`repositories` to use all repositories selected for the project. If you pass a
+repository list, each repository must belong to the project and each selected
+base branch must exist on the remote.
+
+Use `message_agent_project_worker_kandev` or
+`stop_agent_project_worker_kandev` with a direct worker ID returned by the
+project tools. A worker session gets `get_agent_project_task_kandev` to read its
+own task, result, and repository branch status. These tools cannot select an
+arbitrary workspace, parent task, profile, or executor.
+
+A worker sends a summary and optional artifact references with
+`report_agent_project_worker_kandev`. Reuse the same `submission_id` when
+retrying a report. Reserve `ask_parent_question_kandev` for decisions that
+block the worker. The coordinator answers through
+`message_agent_project_worker_kandev` with the matching `reply_to_question_id`.
+
+Use `revise_agent_project_worker_kandev` with a message for another round or
+`accept_agent_project_worker_kandev` to record the handoff. Supply the direct
+worker ID, latest report ID, generation and a stable request ID. Workers
+created with `auto_archive: true` become eligible for cleanup after acceptance.
+Use `retry_agent_project_cleanup_kandev` or `cancel_agent_project_cleanup_kandev`
+when cleanup is blocked.
+
+Read shared notes with `read_agent_project_notes_kandev`. Pass the returned
+revision as `expected_revision` to `write_agent_project_notes_kandev` so a
+concurrent edit cannot silently overwrite newer notes.
+
 ## Quick path
 
 - Use a **workflow event** for predictable transitions on existing tasks.
@@ -527,12 +563,31 @@ requests. Use `get_task_change_requests_kandev` to read the current task's
 linked requests, automation settings, and provider capabilities.
 
 Use `manage_task_change_request_kandev` with `operation` set to `link`, `unlink`,
-or `replace`. Every mutation needs `task_id`, `provider` (`github` or `gitlab`),
-the canonical `repository_id`, and a positive request number. A number by itself
-is rejected, so a fork and its canonical repository can safely have the same
-number.
+or `replace`. Explicit mutations need `task_id`, `provider` (`github` or
+`gitlab`), the canonical `repository_id`, and a positive request number. A
+number by itself is rejected, so a fork and its canonical repository can safely
+have the same number.
 
-For a new `link`, use the Kandev ID in `repositories[].repository_id` from
+For a new observation link, send `operation: "link"`,
+`association_mode: "observation"`, and a full GitHub pull request `url`
+instead. The link binds to the calling task and resolves one unique authorized
+repository in the workspace, which may be outside the task checkout. It is
+idempotent, never changes comparisons or automation, and does not create a PR
+watch. Mixed provider, repository, number, or old-identity fields are rejected;
+unknown or ambiguous targets, revoked access, and detached associations stay
+unlinked with a structured `linked`, `already_linked`, `suppressed`, or
+`unavailable` outcome. For example:
+
+```json
+{
+  "operation": "link",
+  "association_mode": "observation",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
+Explicit management still uses the attached-repository contract. For a new
+`link`, use the Kandev ID in `repositories[].repository_id` from
 `list_tasks_kandev`. The repository must be attached to the target task. An
 unmatched ID returns a validation error for `repository_id`.
 
@@ -560,7 +615,10 @@ For example:
 Replacement supports one provider at a time. Every successful mutation returns
 the resulting active link set, and the target task must be reachable from the
 the calling task's workspace. For replacement, `old_provider` must equal
-`provider`; cross-provider replacement is rejected.
+`provider`; cross-provider replacement is rejected. Observation links appear
+in task reads and the PR menu, can be refreshed read-only or unlinked, and are
+excluded from comparison selection, upstream mutations, automation fan-out,
+workflow triggers, and watch creation.
 
 Use `update_task_change_request_automation_kandev` for an exact association or
 for all current links of explicitly selected providers on the current task.
@@ -726,7 +784,7 @@ before you correct the call.
 | `StatusList` | Up to 20 ordered, static verification findings with visible status labels and icons. |
 | `Callout` | A static info, success, warning or error note with optional title and plain text. |
 | `Metrics` | One to six label/value pairs with optional details. |
-| `FilePreview` | A workspace-relative file path with optional `repo`, title, and caption. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
+| `FilePreview` | A workspace-relative file path with optional `repo`, title, caption, and `sandboxUri` exact export alias. Prefer ordinary relative Markdown links. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
 
 Agents choose hierarchy and ordering from this catalog. Kandev owns styling,
 axes, legends, tooltips, and responsive behavior. HTML, Markdown, JavaScript,
@@ -804,7 +862,9 @@ For inline tables, replace `csv` with `rows`, for example
 `[["API", "00420"], ["Payments", "680"]]` for the two columns above.
 
 A generated image uses `FilePreview` with its workspace-relative path. Save the
-image in the current workspace before calling the tool.
+image in the current workspace before calling the tool. Prefer ordinary
+relative Markdown links; if an export URL must be referenced, declare its exact
+canonical `sandbox:/mnt/data/...` name in `sandboxUri`.
 
 ```json
 {

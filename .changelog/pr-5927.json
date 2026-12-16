@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Chat keeps up with multiline prompts and nested output while auto-scroll is on, and preserves your visible row while a turn finishes."
+}
