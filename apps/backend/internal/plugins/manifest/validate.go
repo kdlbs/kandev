@@ -141,6 +141,7 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateFileViewers()...)
 	errs = append(errs, m.validateWebApps()...)
 	errs = append(errs, m.validateUIKeybindings()...)
+	errs = append(errs, m.validateAuthContract()...)
 	errs = append(errs, m.validateWebhooks()...)
 	errs = append(errs, m.validateActions()...)
 	errs = append(errs, m.validateNotificationFormatters()...)
@@ -719,6 +720,23 @@ func parseKeybindingCombo(combo string) error {
 		return fmt.Errorf("default combo %q: shift+%q is not supported because Shift changes the character reported for this key; remove shift or bind a different key", combo, keyToken)
 	}
 	return nil
+}
+
+func (m *Manifest) validateAuthContract() []error {
+	if m.AuthContract == 0 {
+		return nil
+	}
+	if m.AuthContract != AuthContractV2 {
+		return []error{fmt.Errorf("auth_contract %d is unsupported; omit it for legacy auth or set %d", m.AuthContract, AuthContractV2)}
+	}
+	var errs []error
+	if !m.Capabilities.Auth {
+		errs = append(errs, fmt.Errorf("auth_contract %d requires capabilities.auth", AuthContractV2))
+	}
+	if !m.IsManaged() {
+		errs = append(errs, fmt.Errorf("auth_contract %d requires runtime.type binary", AuthContractV2))
+	}
+	return errs
 }
 
 // validateWebhooks checks for duplicate webhook keys.

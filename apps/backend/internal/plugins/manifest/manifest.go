@@ -15,6 +15,10 @@ import (
 const MaxActionBodyBytes = 1 << 20
 
 const (
+	// AuthContractV2 declares the private typed verified-claims exchange.
+	// Zero (omitted) preserves legacy webhook auth semantics.
+	AuthContractV2 = 2
+
 	// LegacyAPIVersion preserves the original webhook behavior: an omitted
 	// access field means public.
 	LegacyAPIVersion = 1
@@ -78,6 +82,10 @@ type Manifest struct {
 	// webhook keys — the login button navigates to that webhook, which
 	// 302-redirects the browser to the IdP.
 	AuthProviders []AuthProvider `yaml:"auth_providers,omitempty" json:"auth_providers,omitempty"`
+	// AuthContract declares the private verified-claims contract. Omitted (0)
+	// keeps legacy v1 webhook semantics; 2 requires capabilities.auth and a
+	// native binary runtime.
+	AuthContract int `yaml:"auth_contract,omitempty" json:"auth_contract,omitempty"`
 
 	ConfigSchema map[string]any `yaml:"config_schema,omitempty" json:"config_schema,omitempty"`
 	AgentTools   []AgentTool    `yaml:"agent_tools,omitempty" json:"agent_tools,omitempty"`

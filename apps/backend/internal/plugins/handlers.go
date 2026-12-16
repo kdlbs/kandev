@@ -678,14 +678,11 @@ func webhookStatusForResponse(status int32) (int, bool) {
 // HTTP response: an out-of-range Status is rejected as 502 (see
 // webhookStatusForResponse) before ever reaching ctx.Writer.WriteHeader.
 //
-// Before relaying, it consumes the reserved SSO login directive (an
-// auth-capable plugin asserting a validated external identity — OIDC/SAML)
-// and, when accepted, mints and sets the session cookie host-side so the
-// plugin never handles the raw token. Plugin-supplied Set-Cookie headers are
-// dropped: a relayed webhook has no legitimate reason to set browser cookies,
-// and dropping them stops a plugin from overwriting the session cookie the
-// host just minted or fixating any other. Remaining headers, status, and body
-// are relayed verbatim.
+// Before relaying, it consumes the reserved legacy SSO login directive from an
+// auth-capable plugin without a private auth contract. When accepted, the host
+// mints the session cookie so the plugin never handles the raw token. Plugin
+// Set-Cookie headers are dropped. Remaining headers, status, and body are
+// relayed verbatim.
 func (c *Controller) writeWebhookResponse(ctx *gin.Context, record *store.Record, resp *pluginsdk.WebhookResponse) {
 	status, ok := webhookStatusForResponse(resp.Status)
 	if !ok {
@@ -723,11 +720,13 @@ func (c *Controller) writeWebhookResponse(ctx *gin.Context, record *store.Record
 	_, _ = ctx.Writer.Write(resp.Body)
 }
 
-// applyAuthLogin establishes a browser session from a plugin's external-identity
-// assertion. It requires the plugin to declare the `auth` capability and the
-// SSO login bridge to be wired (auth enabled); a plugin that emits the directive
-// without the capability is rejected rather than silently ignored.
+// applyAuthLogin establishes a browser session from a legacy plugin assertion.
+// It only accepts manifests without a private auth contract, with the auth
+// capability declared and the SSO login bridge wired.
 func (c *Controller) applyAuthLogin(ctx *gin.Context, record *store.Record, raw string) error {
+	if record.AuthContract != 0 {
+		return fmt.Errorf("plugin %q cannot use the legacy auth login directive with auth contract %d", record.ID, record.AuthContract)
+	}
 	if !record.Capabilities.Auth {
 		return fmt.Errorf("plugin %q used the auth login directive without the 'auth' capability", record.ID)
 	}
