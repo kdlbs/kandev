@@ -22,6 +22,7 @@ var codexACPLogoLight []byte
 var codexACPLogoDark []byte
 
 const (
+	codexACPID      = "codex-acp"
 	codexACPPackage = "@agentclientprotocol/codex-acp"
 	// Durable-state qualification was recorded at this minimum bridge version
 	// and the Codex CLI bundled by that release. Later versions qualify without
@@ -90,7 +91,7 @@ func NewCodexACP() *CodexACP {
 	}
 }
 
-func (a *CodexACP) ID() string                                { return "codex-acp" }
+func (a *CodexACP) ID() string                                { return codexACPID }
 func (a *CodexACP) SupportsProjectWorkspaceDirectories() bool { return true }
 func (a *CodexACP) Name() string                              { return "Codex ACP Agent" }
 func (a *CodexACP) DisplayName() string                       { return "Codex" }

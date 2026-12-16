@@ -10,6 +10,7 @@ import (
 	agentprojects "github.com/kandev/kandev/internal/projects"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
+	"go.uber.org/zap"
 )
 
 // AgentProjectMCPService exposes only the project operations needed by the
@@ -70,7 +71,7 @@ func (h *Handlers) handleGetAgentProject(ctx context.Context, msg *ws.Message) (
 	}
 	project, err := h.agentProjectSvc.GetCoordinatorProject(ctx, principal.ProjectMainTaskID)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, project)
 }
@@ -82,7 +83,7 @@ func (h *Handlers) handleListAgentProjectWorkers(ctx context.Context, msg *ws.Me
 	}
 	workers, err := h.agentProjectSvc.ListWorkers(ctx, principal.ProjectMainTaskID)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, map[string]interface{}{"workers": workers})
 }
@@ -98,7 +99,7 @@ func (h *Handlers) handleCreateAgentProjectWorker(ctx context.Context, msg *ws.M
 	}
 	worker, err := h.agentProjectSvc.CreateWorker(ctx, principal.ProjectMainTaskID, req)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, worker)
 }
@@ -110,7 +111,7 @@ func (h *Handlers) handleGetAgentProjectTask(ctx context.Context, msg *ws.Messag
 	}
 	worker, err := h.agentProjectSvc.GetCurrentProjectTask(ctx, principal.CallerTaskID)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, worker)
 }
@@ -129,7 +130,7 @@ func (h *Handlers) handleMessageAgentProjectWorker(ctx context.Context, msg *ws.
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "worker_task_id and message are required", nil)
 	}
 	if _, err := h.agentProjectSvc.GetWorker(ctx, principal.ProjectMainTaskID, req.WorkerTaskID); err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	if req.ReplyToQuestionID != "" {
 		if reply, err := h.validateProjectReply(ctx, msg, principal.ProjectMainTaskID, req); reply != nil || err != nil {
@@ -138,7 +139,7 @@ func (h *Handlers) handleMessageAgentProjectWorker(ctx context.Context, msg *ws.
 	}
 	result, err := h.agentProjectSvc.MessageWorker(ctx, principal.ProjectMainTaskID, req)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, result)
 }
@@ -188,7 +189,7 @@ func (h *Handlers) handleReportAgentProjectWorker(ctx context.Context, msg *ws.M
 	}
 	result, err := h.agentProjectSvc.SubmitWorkerReport(ctx, principal.CallerTaskID, principal.CallerSessionID, req)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, result)
 }
@@ -231,7 +232,7 @@ func (h *Handlers) handleProjectReviewAction(
 	}
 	view, err := invoke(ctx, principal.ProjectMainTaskID, req)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, view)
 }
@@ -243,7 +244,7 @@ func (h *Handlers) handleReadAgentProjectNotes(ctx context.Context, msg *ws.Mess
 	}
 	content, revision, err := h.agentProjectSvc.ReadNotes(ctx, principal.ProjectMainTaskID)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, map[string]interface{}{"content": content, "revision": revision})
 }
@@ -265,7 +266,7 @@ func (h *Handlers) handleWriteAgentProjectNotes(ctx context.Context, msg *ws.Mes
 	}
 	revision, err := h.agentProjectSvc.WriteNotes(ctx, principal.ProjectMainTaskID, req.Content, req.ExpectedRevision)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, map[string]interface{}{"revision": revision})
 }
@@ -285,14 +286,14 @@ func (h *Handlers) handleStopAgentProjectWorker(ctx context.Context, msg *ws.Mes
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "worker_task_id is required", nil)
 	}
 	if _, err := h.agentProjectSvc.GetWorker(ctx, principal.ProjectMainTaskID, req.WorkerTaskID); err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	if h.taskStopper == nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "worker stop service is unavailable", nil)
 	}
 	result, err := h.taskStopper.StopTaskForCoordinator(ctx, req.WorkerTaskID)
 	if err != nil {
-		return projectError(msg, err)
+		return h.projectError(msg, err)
 	}
 	return projectResponse(msg, result)
 }
@@ -319,8 +320,8 @@ func projectResponse(msg *ws.Message, value interface{}) (*ws.Message, error) {
 	return ws.NewResponse(msg.ID, msg.Action, value)
 }
 
-func projectError(msg *ws.Message, err error) (*ws.Message, error) {
-	code := ws.ErrorCodeInternalError
+func (h *Handlers) projectError(msg *ws.Message, err error) (*ws.Message, error) {
+	var code string
 	switch {
 	case errors.Is(err, agentprojects.ErrWorkerCapacity), errors.Is(err, agentprojects.ErrStaleWorkerState),
 		errors.Is(err, agentprojects.ErrActionConflict), errors.Is(err, agentprojects.ErrReportConflict),
@@ -336,6 +337,9 @@ func projectError(msg *ws.Message, err error) (*ws.Message, error) {
 		code = ws.ErrorCodeValidation
 	case errors.Is(err, agentprojects.ErrDisabled):
 		code = ws.ErrorCodeForbidden
+	default:
+		h.logger.Error("project operation failed", zap.String("action", msg.Action), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "project operation failed", nil)
 	}
 	return ws.NewError(msg.ID, msg.Action, code, err.Error(), nil)
 }

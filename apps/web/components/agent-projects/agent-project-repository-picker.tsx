@@ -66,7 +66,7 @@ async function inspectPastedRepositoryURL(
     (repository) => normalizeRemoteRepositoryURL(repository.url) === normalized,
   );
   const provider =
-    listed?.provider ?? builtInRepositoryProviderForURL(value, accessible.gitLabHost);
+    listed?.provider ?? builtInRepositoryProviderForURL(value, accessible.gitlabHost);
   if (!provider) return inspectPluginRepositoryURL(workspaceId, value, signal);
   const hints = listed ? repositorySelectionHints(listed) : {};
   return inspectRemoteRepositorySelectionAction(

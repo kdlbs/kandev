@@ -93,7 +93,11 @@ func (s *Service) workerActionAdmission(
 	}, nil
 }
 
-func replayWorkerActionDrain(drain func() error) error {
+// Prompt failures can synchronously complete a turn and re-enter MarkWorkerReportReady.
+// Callers hold workerMu and persist the admission before dispatch.
+func (s *Service) dispatchWorkerUnlocked(drain func() error) error {
+	s.workerMu.Unlock()
+	defer s.workerMu.Lock()
 	if drain == nil {
 		return nil
 	}
@@ -398,7 +402,7 @@ func (s *Service) replayRequestedChanges(ctx context.Context, project *Project, 
 		return view, actionErr
 	}
 	_, drain := s.workerActionAdmission(ctx, project.MainTaskID, task.ID, ActionRequestChanges, req.RequestID, req.Message)
-	if err := replayWorkerActionDrain(drain); err != nil {
+	if err := s.dispatchWorkerUnlocked(drain); err != nil {
 		return view, err
 	}
 	return view, nil
@@ -445,7 +449,7 @@ func (s *Service) admitWorkerRevision(ctx context.Context, project *Project, tas
 		view = nextView
 	}
 	s.publishProjectChanged(ctx, project, task.ID)
-	if err := replayWorkerActionDrain(drain); err != nil {
+	if err := s.dispatchWorkerUnlocked(drain); err != nil {
 		return view, err
 	}
 	return view, nil

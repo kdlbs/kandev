@@ -235,3 +235,10 @@ current task workspace. Reconciled the task hierarchy, queue identity,
 feature toggles, project navigation and context storage. The Projects
 package tests cover disabled mode, reopening and schema upgrades. The
 original PR's QA notes describe the earlier build only.
+
+PR review added atomic updates to coordinator repository attachments and
+worker recovery when the project primary is outside the assigned subset.
+The workspace storage tests cross-compiled for Windows amd64. The Git
+pull tests passed with native paths for local commands and file URLs for
+remotes. The repository picker and remote repository hook suites passed
+with configured GitLab origin and port checks.

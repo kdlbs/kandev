@@ -348,9 +348,11 @@ func formatParentQuestionPrompt(questionID string, parentTask, childTask *models
 	if contextLine == "" {
 		contextLine = "(no additional context)"
 	}
+	heading := "AUTOPILOT CHILD QUESTION"
 	replyInstruction := fmt.Sprintf("Reply to this child with message_task_kandev using task_id=%s, reply_to_question_id=%s, and your answer as the prompt. Do not use ask_user_question_kandev for this child question. The child turn is paused until you answer.", childTask.ID, questionID)
 	if isProjectWorkerTask(childTask) {
+		heading = "PROJECT WORKER QUESTION"
 		replyInstruction = fmt.Sprintf("Reply with message_agent_project_worker_kandev using worker_task_id=%s, reply_to_question_id=%s and message=<answer>. Do not use ask_user_question_kandev for this child question. The worker turn is paused until you answer.", childTask.ID, questionID)
 	}
-	return fmt.Sprintf("CHILD QUESTION\n\nChild task: %s (%s)\nParent task: %s (%s)\nQuestion ID: %s\nContext: %s\n\nQuestions:\n%s\n\n%s", childTask.Title, childTask.ID, parentTask.Title, parentTask.ID, questionID, contextLine, data, replyInstruction)
+	return fmt.Sprintf("%s\n\nChild task: %s (%s)\nParent task: %s (%s)\nQuestion ID: %s\nContext: %s\n\nQuestions:\n%s\n\n%s", heading, childTask.Title, childTask.ID, parentTask.Title, parentTask.ID, questionID, contextLine, data, replyInstruction)
 }

@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 var ErrNotFound = errors.New("agent project not found")
@@ -115,12 +117,17 @@ func (s *Store) List(ctx context.Context, workspaceID string, archived bool) ([]
 	return projects, nil
 }
 
-func (s *Store) Update(ctx context.Context, project *Project, expectedRevision int64) error {
+func (s *Store) Update(ctx context.Context, project *Project, expectedRevision int64, repositories []taskservice.TaskRepositoryInput) error {
 	encodedRepos, err := json.Marshal(project.RepositoryIDs)
 	if err != nil {
 		return fmt.Errorf("encode project repositories: %w", err)
 	}
-	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, s.db.Rebind(`
 		UPDATE agent_projects
 		SET name = ?, repository_ids = ?, primary_repository_id = ?,
 			coordinator_profile_id = ?, economy_profile_id = ?, frontier_profile_id = ?,
@@ -140,6 +147,49 @@ func (s *Store) Update(ctx context.Context, project *Project, expectedRevision i
 	}
 	if affected == 0 {
 		return ErrRevisionConflict
+	}
+	if len(repositories) > 0 {
+		if err := syncCoordinatorRepositories(ctx, tx, project.MainTaskID, repositories); err != nil {
+			return fmt.Errorf("update coordinator repositories: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+func syncCoordinatorRepositories(ctx context.Context, tx *sqlx.Tx, taskID string, repositories []taskservice.TaskRepositoryInput) error {
+	ids := make([]string, len(repositories))
+	for i, r := range repositories {
+		ids[i] = r.RepositoryID
+	}
+	query, args, err := sqlx.In("DELETE FROM task_repositories WHERE task_id = ? AND repository_id NOT IN (?)", taskID, ids)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(query), args...); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for position, r := range repositories {
+		result, err := tx.ExecContext(ctx, tx.Rebind(`
+   UPDATE task_repositories SET position = ?, updated_at = ?
+   WHERE task_id = ? AND repository_id = ?
+  `), position, now, taskID, r.RepositoryID)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count != 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`
+   INSERT INTO task_repositories (id, task_id, repository_id, base_branch, position, created_at, updated_at)
+   VALUES (?, ?, ?, ?, ?, ?, ?)
+  `), uuid.NewString(), taskID, r.RepositoryID, r.BaseBranch, position, now, now); err != nil {
+			return err
+		}
 	}
 	return nil
 }

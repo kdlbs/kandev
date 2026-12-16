@@ -1285,6 +1285,22 @@ func (s *Service) resolveAgentProjectPrimaryRepositoryID(ctx context.Context, ta
 	if err != nil {
 		return "", fmt.Errorf("resolve project primary repository: %w", err)
 	}
+	if task.AgentProjectTier == models.AgentProjectTierCoordinator {
+		return primaryRepositoryID, nil
+	}
+	// Workers can be assigned a subset that excludes the project primary.
+	repositories, err := s.taskRepos.ListTaskRepositories(ctx, task.ID)
+	if err != nil {
+		return "", fmt.Errorf("list worker repositories: %w", err)
+	}
+	for _, repository := range repositories {
+		if repository.RepositoryID == primaryRepositoryID {
+			return primaryRepositoryID, nil
+		}
+	}
+	if len(repositories) > 0 {
+		return repositories[0].RepositoryID, nil
+	}
 	return primaryRepositoryID, nil
 }
 

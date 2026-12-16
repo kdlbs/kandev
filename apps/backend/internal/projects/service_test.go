@@ -135,7 +135,8 @@ func projectFixtureWithProfileWorkspace(t *testing.T, enabled bool, profileWorks
 			agent_project_tier TEXT, agent_project_profile_id TEXT,
 			state TEXT, archived_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP
 		);
-		CREATE TABLE task_sessions (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, state TEXT NOT NULL);
+		CREATE TABLE task_repositories (id TEXT PRIMARY KEY, task_id TEXT, repository_id TEXT, position INTEGER, base_branch TEXT, created_at TIMESTAMP, updated_at TIMESTAMP, UNIQUE(task_id, repository_id));
+ CREATE TABLE task_sessions (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, state TEXT NOT NULL);
 		CREATE TABLE project_worker_reviews (
 			worker_task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
 			generation BIGINT NOT NULL DEFAULT 1, auto_archive BOOLEAN NOT NULL DEFAULT FALSE,
@@ -579,6 +580,20 @@ func TestProjectUpdateUsesRevisionAndProtectsRunningRepositories(t *testing.T) {
 	repositories := []string{"repo-api"}
 	if _, err := svc.Update(ctx, project.WorkspaceID, project.ID, UpdateRequest{Revision: updated.Revision, RepositoryIDs: repositories}); !errors.Is(err, ErrRepositoryInUse) {
 		t.Fatalf("repository edit while running = %v, want ErrRepositoryInUse", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM task_sessions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO task_repositories(id,task_id,repository_id,position) VALUES ('old',?,'repo-api',0)`, project.MainTaskID); err != nil {
+		t.Fatal(err)
+	}
+	primary := "repo-web"
+	if _, err := svc.Update(ctx, project.WorkspaceID, project.ID, UpdateRequest{Revision: updated.Revision, RepositoryIDs: []string{primary}, PrimaryRepositoryID: &primary}); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	if err := db.SelectContext(ctx, &ids, `SELECT repository_id FROM task_repositories WHERE task_id=? ORDER BY position`, project.MainTaskID); err != nil || len(ids) != 1 || ids[0] != primary {
+		t.Fatalf("coordinator selection = %v, err %v", ids, err)
 	}
 }
 

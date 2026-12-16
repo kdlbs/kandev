@@ -2013,6 +2013,23 @@ func TestGetWorkspaceInfoForSession_MultiRepoReturnsTaskRoot(t *testing.T) {
 	}
 }
 
+func TestGetWorkspaceInfoForAgentProjectWorkerSubset(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	if err := repo.CreateRepository(ctx, &models.Repository{ID: "secondary", WorkspaceID: "ws-1", Name: "secondary", LocalPath: "/source/secondary", DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{ID: "attachment", TaskID: "task-123", RepositoryID: "secondary", BaseBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetAgentProjectPrimaryRepositoryIDResolver(func(context.Context, string, string) (string, error) { return "primary", nil })
+	got, err := svc.resolveAgentProjectPrimaryRepositoryID(ctx, &models.Task{ID: "task-123", WorkspaceID: "ws-1", AgentProjectID: "project", AgentProjectTier: models.AgentProjectTierEconomy})
+	if err != nil || got != "secondary" {
+		t.Fatalf("worker primary = %q, err %v", got, err)
+	}
+}
+
 func TestGetWorkspaceInfoForAgentProjectUsesPrimaryRepoAndContextRoots(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()

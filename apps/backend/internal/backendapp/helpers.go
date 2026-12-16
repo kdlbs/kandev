@@ -1958,9 +1958,11 @@ func registerTaskRoutes(
 		p.services.AgentProjects = projectService
 	}
 	projectService.SetContextStore(agentprojects.NewContextStore(filepath.Join(p.homeDir, "agent-projects")))
-	projectService.SetTaskLifecycleCoordinator(projectWorkerArchiveAdapter{
-		handoff: handoffSvc, tasks: p.taskSvc, orchestrator: p.orchestratorSvc,
-	})
+	if handoffSvc != nil {
+		projectService.SetTaskLifecycleCoordinator(projectWorkerArchiveAdapter{
+			handoff: handoffSvc, tasks: p.taskSvc, orchestrator: p.orchestratorSvc,
+		})
+	}
 	p.taskSvc.SetAgentProjectContextPathResolver(projectService.ContextPath)
 	p.taskSvc.SetAgentProjectPrimaryRepositoryIDResolver(projectService.PrimaryRepositoryID)
 	if p.orchestratorSvc != nil {

@@ -267,17 +267,9 @@ func (s *Service) ensureCoordinator(ctx context.Context, project *Project) error
 		return nil
 	}
 
-	repositoryIDs := projectRepositoryIDsWithPrimary(project)
-	taskRepositories := make([]taskservice.TaskRepositoryInput, 0, len(repositoryIDs))
-	for _, repositoryID := range repositoryIDs {
-		repository, err := s.tasks.GetRepository(ctx, repositoryID)
-		if err != nil || repository == nil {
-			return fmt.Errorf("%w: repository %s", ErrDependenciesMissing, repositoryID)
-		}
-		taskRepositories = append(taskRepositories, taskservice.TaskRepositoryInput{
-			RepositoryID: repositoryID,
-			BaseBranch:   repository.DefaultBranch,
-		})
+	taskRepositories, err := s.coordinatorRepositories(ctx, project)
+	if err != nil {
+		return err
 	}
 	created, err := s.tasks.CreateAgentProjectTask(ctx, &taskservice.CreateTaskRequest{
 		WorkspaceID: reqWorkspace(project), AgentProjectID: project.ID,
@@ -300,6 +292,22 @@ func (s *Service) ensureCoordinator(ctx context.Context, project *Project) error
 }
 
 func reqWorkspace(project *Project) string { return project.WorkspaceID }
+
+func (s *Service) coordinatorRepositories(ctx context.Context, project *Project) ([]taskservice.TaskRepositoryInput, error) {
+	repositoryIDs := projectRepositoryIDsWithPrimary(project)
+	taskRepositories := make([]taskservice.TaskRepositoryInput, 0, len(repositoryIDs))
+	for _, repositoryID := range repositoryIDs {
+		repository, err := s.tasks.GetRepository(ctx, repositoryID)
+		if err != nil || repository == nil {
+			return nil, fmt.Errorf("%w: repository %s", ErrDependenciesMissing, repositoryID)
+		}
+		taskRepositories = append(taskRepositories, taskservice.TaskRepositoryInput{
+			RepositoryID: repositoryID,
+			BaseBranch:   repository.DefaultBranch,
+		})
+	}
+	return taskRepositories, nil
+}
 
 func projectRepositoryIDsWithPrimary(project *Project) []string {
 	if project == nil || project.PrimaryRepositoryID == "" {
@@ -375,10 +383,25 @@ func (s *Service) Update(ctx context.Context, workspaceID, projectID string, req
 		}
 		defer release()
 	}
+	before := projectRepositoryIDsWithPrimary(project)
 	if err := s.applyProjectUpdate(ctx, workspaceID, project, req); err != nil {
 		return nil, err
 	}
-	if err := s.store.Update(ctx, project, req.Revision); err != nil {
+	var repositories []taskservice.TaskRepositoryInput
+	if !slices.Equal(before, projectRepositoryIDsWithPrimary(project)) {
+		running, err := s.store.HasRunningTaskSessions(ctx, project.ID)
+		if err != nil {
+			return nil, err
+		}
+		if running {
+			return nil, ErrRepositoryInUse
+		}
+		repositories, err = s.coordinatorRepositories(ctx, project)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := s.store.Update(ctx, project, req.Revision, repositories); err != nil {
 		return nil, err
 	}
 	return s.Get(ctx, workspaceID, projectID)
@@ -397,9 +420,7 @@ func (s *Service) applyProjectUpdate(
 		return fmt.Errorf("%w: name is required", ErrInvalidProject)
 	}
 	if req.RepositoryIDs != nil {
-		if err := s.updateProjectRepositories(ctx, project, req.RepositoryIDs); err != nil {
-			return err
-		}
+		project.RepositoryIDs = normalizeRepositoryIDs(req.RepositoryIDs)
 	}
 	if req.PrimaryRepositoryID != nil {
 		project.PrimaryRepositoryID = strings.TrimSpace(*req.PrimaryRepositoryID)
@@ -427,22 +448,6 @@ func (s *Service) applyProjectUpdate(
 	}
 	project.RepositoryIDs = repositories
 	return s.applyDelegationModeUpdate(ctx, project, req.DelegationMode)
-}
-
-func (s *Service) updateProjectRepositories(ctx context.Context, project *Project, requested []string) error {
-	proposed := normalizeRepositoryIDs(requested)
-	if slices.Equal(project.RepositoryIDs, proposed) {
-		return nil
-	}
-	running, err := s.store.HasRunningTaskSessions(ctx, project.ID)
-	if err != nil {
-		return err
-	}
-	if running {
-		return ErrRepositoryInUse
-	}
-	project.RepositoryIDs = proposed
-	return nil
 }
 
 func (s *Service) applyWorkspaceDefaultExecutor(ctx context.Context, workspaceID string, project *Project) error {

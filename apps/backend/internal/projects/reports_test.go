@@ -85,6 +85,12 @@ func TestProjectReportsDelivery(t *testing.T) {
 		}
 	}
 
+	f.messenger.beforePrompt = func() {
+		if !f.service.workerMu.TryLock() {
+			t.Fatal("worker lock held across synchronous prompt")
+		}
+		f.service.workerMu.Unlock()
+	}
 	// Answering the live question reaches the paused worker before sibling CI ends.
 	result, err := f.service.MessageWorker(ctx, project.MainTaskID, MessageWorkerRequest{
 		WorkerTaskID: workerA.WorkerTaskID, Message: "Use option B",

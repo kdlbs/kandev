@@ -273,3 +273,8 @@ Implemented report and question delivery through the coordinator queue.
 The Projects package tests exercise replay, manual holds, restart and
 explicit open. GET requests leave the queue untouched. Check the real
 provider journey before marking end-to-end delivery complete.
+
+PR review covered synchronous worker prompt callbacks and the accepted
+Send Now recovery path. The Projects and orchestrator tests reproduced
+the held lock and missing delivery receipt and passed after the fixes.
+Autopilot requests keep their original heading and reply tool.

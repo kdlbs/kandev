@@ -17,7 +17,10 @@ var claudeACPLogoLight []byte
 //go:embed logos/claude_code_dark.svg
 var claudeACPLogoDark []byte
 
-const claudeACPPackage = "@agentclientprotocol/claude-agent-acp"
+const (
+	claudeACPID      = "claude-acp"
+	claudeACPPackage = "@agentclientprotocol/claude-agent-acp"
+)
 
 // claudeACPPermSettings maps the profile DangerouslySkipPermissions toggle to
 // the Claude Code CLI's --dangerously-skip-permissions flag in passthrough mode.
@@ -86,7 +89,7 @@ func NewClaudeACP() *ClaudeACP {
 	}
 }
 
-func (a *ClaudeACP) ID() string                                { return "claude-acp" }
+func (a *ClaudeACP) ID() string                                { return claudeACPID }
 func (a *ClaudeACP) SupportsProjectWorkspaceDirectories() bool { return true }
 func (a *ClaudeACP) Name() string                              { return "Claude ACP Agent" }
 func (a *ClaudeACP) DisplayName() string                       { return "Claude" }

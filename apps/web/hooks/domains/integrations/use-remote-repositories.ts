@@ -59,8 +59,6 @@ export type UseRemoteRepositoriesResult = {
   githubHost?: string;
   /** The workspace's GitLab origin, for recognizing pasted project URLs. */
   gitlabHost?: string;
-  /** Compatibility alias used by Agent Project repository selection. */
-  gitLabHost?: string;
 };
 
 export type RemoteRepositorySourceError = {
@@ -206,12 +204,12 @@ function useAllowedRepositoryProviders(providers: UseRemoteRepositoriesOptions["
 
 export function builtInRepositoryProviderForURL(
   value: string,
-  gitLabHost?: string,
+  gitlabHost?: string,
 ): "github" | "gitlab" | "azure_devops" | undefined {
   const scp = value.trim().match(/^git@([^:]+):/i);
   const host = scp?.[1]?.toLowerCase() ?? parseHost(value);
   if (host === "github.com" || host === "www.github.com") return "github";
-  if (host === "gitlab.com" || (gitLabHost !== undefined && host === parseHost(gitLabHost))) {
+  if (host === "gitlab.com" || matchGitLabProjectURL(value, gitlabHost)) {
     return "gitlab";
   }
   if (host === "dev.azure.com" || host === "ssh.dev.azure.com") return "azure_devops";
@@ -304,7 +302,6 @@ export function useRemoteRepositories(
       Boolean(parseGitHubAnyUrl(url, githubHost)) ||
       looksLikeSupportedRemoteURL(url) ||
       Boolean(matchGitLabProjectURL(url, gitlabHost)) ||
-      Boolean(builtInRepositoryProviderForURL(url, gitlabHost)) ||
       pluginProviders.some((provider) => repositoryProviderMatchesURL(provider, url)),
     [githubHost, gitlabHost, pluginProviders],
   );
@@ -322,7 +319,6 @@ export function useRemoteRepositories(
     matchesURL,
     githubHost,
     gitlabHost,
-    gitLabHost: gitlabHost,
   };
 }
 

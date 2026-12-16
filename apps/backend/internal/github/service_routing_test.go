@@ -11,13 +11,17 @@ import (
 type repositoryVisibilityClient struct {
 	Client
 	repos    map[string]GitHubRepo
-	details  map[string]*GitHubRepository
 	prs      []*PR
 	issues   []*Issue
 	paginate bool
 }
 
-func (c repositoryVisibilityClient) GetRepository(
+type repositoryDetailClient struct {
+	repositoryVisibilityClient
+	details map[string]*GitHubRepository
+}
+
+func (c repositoryDetailClient) GetRepository(
 	_ context.Context, owner, repo string,
 ) (*GitHubRepository, error) {
 	detail, ok := c.details[strings.ToLower(owner+"/"+repo)]
@@ -330,8 +334,8 @@ func TestInspectRepositoryUsesExactMetadataWithinWorkspaceVisibility(t *testing.
 		Client: NewMockClient(),
 		repos:  map[string]GitHubRepo{identity: testGitHubRepo("octo", "outside-catalog")},
 	}
-	personal := repositoryVisibilityClient{
-		Client: NewMockClient(),
+	personal := repositoryDetailClient{
+		repositoryVisibilityClient: repositoryVisibilityClient{Client: NewMockClient()},
 		// Deliberately absent from repos, which backs repository autocomplete.
 		details: map[string]*GitHubRepository{identity: {
 			FullName: identity, Owner: "octo", Name: "outside-catalog",

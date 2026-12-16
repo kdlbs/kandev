@@ -407,11 +407,12 @@ func (q *projectDeliveryQueueStub) DrainProjectAutoRun(ctx context.Context, sess
 }
 
 type workerMessengerStub struct {
-	mu         sync.Mutex
-	messages   []string
-	queueIDs   []string
-	drainCalls int
-	err        error
+	beforePrompt func()
+	mu           sync.Mutex
+	messages     []string
+	queueIDs     []string
+	drainCalls   int
+	err          error
 }
 
 func (m *workerMessengerStub) QueueProjectWorkerMessage(
@@ -437,6 +438,9 @@ func (m *workerMessengerStub) DrainProjectWorkerMessage(context.Context, string)
 func (m *workerMessengerStub) MessageProjectWorker(
 	_ context.Context, _, _, message string, _ map[string]interface{},
 ) (string, error) {
+	if m.beforePrompt != nil {
+		m.beforePrompt()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.err != nil {

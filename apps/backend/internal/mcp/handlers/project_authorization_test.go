@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -82,4 +83,13 @@ func TestProjectMCPDispatchAllowsOnlyRoleSpecificActions(t *testing.T) {
 			require.Equal(t, ws.MessageTypeResponse, response.Type)
 		})
 	}
+}
+
+func TestProjectMCPInternalErrorHidesStorageDetails(t *testing.T) {
+	msg := makeWSMessage(t, ws.ActionMCPGetAgentProject, map[string]string{})
+	h := &Handlers{logger: testLogger(t)}
+	response, err := h.projectError(msg, errors.New("open /private/storage/project.db: permission denied"))
+	require.NoError(t, err)
+	assertWSError(t, response, ws.ErrorCodeInternalError)
+	require.NotContains(t, string(response.Payload), "/private/storage")
 }

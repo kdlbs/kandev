@@ -77,7 +77,7 @@ func (s *Service) admitWorkerFollowup(ctx context.Context, coordinator *models.T
 		}
 	}
 	s.publishProjectChanged(ctx, project, task.ID)
-	if err := replayWorkerActionDrain(drain); err != nil {
+	if err := s.dispatchWorkerUnlocked(drain); err != nil {
 		return result, err
 	}
 	return result, nil
@@ -96,7 +96,7 @@ func (s *Service) replayWorkerMessageAction(ctx context.Context, coordinator *mo
 		return nil, true, err
 	}
 	_, drain := s.workerActionAdmission(ctx, coordinator.ID, workerTaskID, workerMessageAction, requestID, message)
-	if err := replayWorkerActionDrain(drain); err != nil {
+	if err := s.dispatchWorkerUnlocked(drain); err != nil {
 		return result, true, err
 	}
 	return result, true, nil
@@ -233,7 +233,11 @@ func (s *Service) sendWorkerQuestionAnswer(ctx context.Context, coordinator *mod
 		"sender_session_id":            coordinator.ID,
 		"worker_session_id":            message.TaskSessionID,
 	}
-	if _, err := s.messenger.MessageProjectWorker(ctx, coordinator.ID, message.TaskID, answer, answerMetadata); err != nil {
+	messenger := s.messenger
+	if err := s.dispatchWorkerUnlocked(func() error {
+		_, err := messenger.MessageProjectWorker(ctx, coordinator.ID, message.TaskID, answer, answerMetadata)
+		return err
+	}); err != nil {
 		message.Metadata = originalMetadata
 		message.RequestsInput = originalRequestsInput
 		if restoreErr := writer.UpdateMessage(ctx, message); restoreErr != nil {

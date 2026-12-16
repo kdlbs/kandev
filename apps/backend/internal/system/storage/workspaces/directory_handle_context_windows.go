@@ -13,6 +13,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/kandev/kandev/internal/common/winpath"
 )
 
 func (h *windowsDirectoryHandle) ReadFileLimit(name string, maxBytes int64) ([]byte, error) {
@@ -88,7 +90,7 @@ func (h *windowsDirectoryHandle) CreateFile(name string, data []byte, _ os.FileM
 	if err := validateDirectoryEntryName(name); err != nil {
 		return err
 	}
-	handle, err := openWindowsDependencyHandleWithDisposition(
+	handle, err := winpath.OpenHandleWithDisposition(
 		h.targetHandle, name, windowsDependencyWriteAccess, windows.FILE_CREATE, windows.FILE_NON_DIRECTORY_FILE,
 	)
 	if err != nil {
@@ -122,7 +124,7 @@ func (h *windowsDirectoryHandle) WriteFileAtomic(name string, data []byte, _ os.
 		return fmt.Errorf("generate temporary file name: %w", err)
 	}
 	tempName := ".context-write-" + hex.EncodeToString(nonce[:])
-	handle, err := openWindowsDependencyHandleWithDisposition(
+	handle, err := winpath.OpenHandleWithDisposition(
 		h.targetHandle, tempName, windowsDependencyWriteAccess|windows.DELETE,
 		windows.FILE_CREATE, windows.FILE_NON_DIRECTORY_FILE,
 	)
@@ -137,7 +139,7 @@ func (h *windowsDirectoryHandle) WriteFileAtomic(name string, data []byte, _ os.
 	renamed := false
 	defer func() {
 		if !renamed {
-			_ = markWindowsDependencyForDelete(handle)
+			_ = winpath.MarkForDelete(handle)
 		}
 		_ = file.Close()
 	}()
