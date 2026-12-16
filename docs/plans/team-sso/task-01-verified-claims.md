@@ -75,6 +75,8 @@ Reviewed [@Fclem’s draft #5934](https://github.com/kdlbs/kandev/pull/5934) at 
     "pluginsdk/plugin.go",
     "pluginsdk/protocol_test.go",
     "apps/backend/internal/plugins/sso.go",
+    "apps/backend/internal/plugins/service.go",
+    "apps/backend/internal/plugins/sso_v2_approval_test.go",
     "apps/backend/internal/plugins/auth_login.go",
     "apps/backend/internal/plugins/auth_login_test.go",
     "apps/backend/internal/plugins/sso_test.go",
@@ -225,6 +227,8 @@ sequential
 The second attempts supersede the interrupted implementation. After the matrix passed, lint required an explicit discard of the disposable database close result. The close call is unchanged. Baseline and candidate use separate binaries. The harness compares the version marker independently and excludes only startup-maintained editor and migration timestamps and the SSH lock revision from content hashes. The service probes check the auth stores and setup state, known revoked sessions and tokens, workspace reads and writes, and legacy webhook login through a restored executable running the pinned SDK in a subprocess. They exercise the production readiness handler with the auth dependency stores. The full HTTP server and unrelated services are outside the harness. SQLite retries wait for the next backup timestamp because same-second retries can collide with an existing backup. Production startup is unchanged. A separate process check exercises the four host/fixture pairs. No real provider or visual surface is involved.
 
 The earlier full backend suite timed out in backendapp and reported PostgreSQL failures in secrets and office/routines. The secrets rerun passed with a keyword DSN. The office fixture still fails on the unchanged prior revision because its schema references a missing tasks table. The focused results below do not claim a green full suite.
+
+Attempt 3 covers the review corrections to PR #5950. The independent probes and local logs use `F=$HOME/.cache/kdev-control/runs/5950-fix`. The host checks a separate approval snapshot on each side of both RPCs. The restart tests reopen the upgraded database without reconstructing its schema. The earlier full-suite limitations remain recorded above.
 
 ```json
 [
@@ -402,6 +406,96 @@ The earlier full backend suite timed out in backendapp and reported PostgreSQL f
       "~/.cache/kdev-control/runs/team-sso-resume/matrix.log": "6e88a4fdf8d2735d01a4e88fbbca88a8b649ff982616add08a16474bd3d52e07",
       "~/.cache/kdev-control/runs/team-sso-resume/report.json": "c2f0f34cf37bf90a031111fa516a7c773d1444741a6a53863db3e256d9df016a",
       "~/.cache/kdev-control/runs/team-sso-resume/baseline-office.log": "66382e607ac0b7ecdd1259f5d4d8f9805c6ff3811760010128a0c35350a6c25e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "claims",
+    "attempt": 3,
+    "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
+    "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
+    "observed": "Changed endpoints, revoked or missing approval and stale revisions returned neither a redirect nor facts. The original endpoint remained usable. Exactly one of eight concurrent callbacks succeeded, followed by a fresh login. All four prior/current host and fixture pairs retained legacy behavior.",
+    "resolution": "The reviewer reproduced acceptance of a changed endpoint and a superseded revision on 531c9afce022. Independently read the synthetic approval before and after each RPC and compare the entire binding. Production has no approval source.",
+    "commands": [
+      "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/green.json\" -count=1 -v -run '^Test(Review.*|SSOV2Contract|WriteWebhookResponseV2RejectsLegacyAuthAndCookies)$' ./internal/plugins)",
+      "(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)",
+      "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture ./internal/plugins/manifest ./internal/plugins/pkgtar ./internal/plugins/runtime ./internal/plugins)",
+      "bash \"$F/pairs.sh\""
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/5950-fix/green.log",
+      "~/.cache/kdev-control/runs/5950-fix/race.log",
+      "~/.cache/kdev-control/runs/5950-fix/packages.log",
+      "~/.cache/kdev-control/runs/5950-fix/ci-plugins.log",
+      "~/.cache/kdev-control/runs/5950-fix/red.log",
+      "~/.cache/kdev-control/runs/5950-fix/pairs.log",
+      "~/.cache/kdev-control/runs/5950-fix/green.json",
+      "~/.cache/kdev-control/runs/5950-fix/reviewer/independent.log",
+      "~/.cache/kdev-control/runs/5950-fix/reviewer/sso_v2_reviewer_test.go"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/5950-fix/green.log": "330dca7610147e2a733576b0e79609522f70eefa824391d7283b804f359a4295",
+      "~/.cache/kdev-control/runs/5950-fix/race.log": "33496a0f6695e0e95819a6d75cc935fa2a7e51a91515d131d284d9da07cb172a",
+      "~/.cache/kdev-control/runs/5950-fix/packages.log": "1df0e886175a37cb83fef2a636a895d33c01a9bbd5b96f41874cdc76c62c5768",
+      "~/.cache/kdev-control/runs/5950-fix/ci-plugins.log": "f76afb29cfdeb28ff515a3fdc0a405e49c668022e4690550550023a51c8a07ed",
+      "~/.cache/kdev-control/runs/5950-fix/red.log": "fb637179952cd925cd30d9d4f6739b7d5604fe68ed5aa0566bafb2fcbeed0341",
+      "~/.cache/kdev-control/runs/5950-fix/pairs.log": "fc41017e34a9facb91965d25ffc509e5d75d7d6a4953922fd073578fc2698acf",
+      "~/.cache/kdev-control/runs/5950-fix/green.json": "9aadb18183a70a82b52347dd92db65073dc0498a24d71220f623b8ccc5626a6f",
+      "~/.cache/kdev-control/runs/5950-fix/reviewer/independent.log": "7c306728aa7d42531c494393a352525d9a9ef714e3ad7e59c0caea0e26c28351",
+      "~/.cache/kdev-control/runs/5950-fix/reviewer/sso_v2_reviewer_test.go": "76b3d0fc10679bc238abee300e6ca5bd35a12d22c9246a1adc749f8ab259226a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "incomplete",
+    "attempt": 3,
+    "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
+    "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
+    "observed": "Incomplete and malformed claims still failed closed. Both valid group boundaries and the optional-method failure case passed under the race detector.",
+    "resolution": "The previous CI shard reported concurrent gRPC server shutdowns in the test harness. Close the client once and let its controller own server shutdown.",
+    "commands": [
+      "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/green.json\" -count=1 -v -run '^Test(Review.*|SSOV2Contract|WriteWebhookResponseV2RejectsLegacyAuthAndCookies)$' ./internal/plugins)",
+      "(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)",
+      "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture ./internal/plugins/manifest ./internal/plugins/pkgtar ./internal/plugins/runtime ./internal/plugins)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/5950-fix/green.log",
+      "~/.cache/kdev-control/runs/5950-fix/race.log",
+      "~/.cache/kdev-control/runs/5950-fix/packages.log",
+      "~/.cache/kdev-control/runs/5950-fix/ci-plugins.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/5950-fix/green.log": "330dca7610147e2a733576b0e79609522f70eefa824391d7283b804f359a4295",
+      "~/.cache/kdev-control/runs/5950-fix/race.log": "33496a0f6695e0e95819a6d75cc935fa2a7e51a91515d131d284d9da07cb172a",
+      "~/.cache/kdev-control/runs/5950-fix/packages.log": "1df0e886175a37cb83fef2a636a895d33c01a9bbd5b96f41874cdc76c62c5768",
+      "~/.cache/kdev-control/runs/5950-fix/ci-plugins.log": "f76afb29cfdeb28ff515a3fdc0a405e49c668022e4690550550023a51c8a07ed"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 3,
+    "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
+    "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
+    "observed": "All ten SQLite and PostgreSQL cells passed without skips, including two restarts, prior restore, unsupported opt-in and both recovery sequences. Newly issued sessions resolved to the expected owners. Seeded credential, login, settings and identity-link outcomes matched explicit expectations. A separate SQLite probe confirmed that an index added on the first candidate boot survived one and two restarts.",
+    "resolution": "The former restart setup lost a candidate-only index when restoring rows onto the prior schema. Use a separate baseline per sequence and restart the same upgraded target before running mutating probes.",
+    "commands": [
+      "(cd apps/backend && go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)",
+      "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/index.json\" -count=1 -v -timeout 15m -run '^TestSSOUpgradeCompatibility$/^sqlite$/^auth-off$/^no-tenancy$' ./internal/backendapp)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/5950-fix/matrix.log",
+      "~/.cache/kdev-control/runs/5950-fix/report.json",
+      "~/.cache/kdev-control/runs/5950-fix/schema-red.log",
+      "~/.cache/kdev-control/runs/5950-fix/index.log",
+      "~/.cache/kdev-control/runs/5950-fix/index_cells.go"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/5950-fix/matrix.log": "f1def83a2b4060cd4903c9ae0b63f92f2444be3993997962e66fb9d9d0e7ea38",
+      "~/.cache/kdev-control/runs/5950-fix/report.json": "29edb389a8217ee7dccb75e39f45e91dfe1f587eb0f8642b92efde2969655c5c",
+      "~/.cache/kdev-control/runs/5950-fix/schema-red.log": "bbe7d1f6d077fc9993d8824d46ccd93ba14546a214ac80ba92b5a10d58202b3d",
+      "~/.cache/kdev-control/runs/5950-fix/index.log": "b2b6dafc8af36fe70975b9bca10283f5cc58194755cedb271074e35b3472fba4",
+      "~/.cache/kdev-control/runs/5950-fix/index_cells.go": "b8e71d620ad5419d6724b493a542321a769cf240d330ac96228b37def7b54008"
     },
     "verdict": "pass"
   }

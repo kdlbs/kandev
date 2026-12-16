@@ -143,7 +143,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Verification results
 
-Order 01 passed the SDK race tests, focused plugin checks and all ten SQLite and PostgreSQL upgrade cases on 2026-12-16. [Task 01](task-01-verified-claims.md#results) records the prior-build comparison, recovery timing limitation and incomplete full backend run. Orders 02–07 remain pending.
+Order 01 passed the SDK race tests, focused plugin checks and all ten SQLite and PostgreSQL upgrade cases on 2026-12-16. [Task 01](task-01-verified-claims.md#results) records the approval and restart rechecks, prior-build comparison, recovery timing limitation and incomplete full backend run. Orders 02–07 remain pending.
 
 ## Risks
 

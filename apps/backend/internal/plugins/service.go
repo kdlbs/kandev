@@ -231,6 +231,10 @@ type Service struct {
 	// login directive is rejected.
 	authLogin AuthLoginBridge
 
+	// Only the private exchange tests supply a current approval. An attempt
+	// cannot establish its own authority, and production leaves this nil.
+	currentSSOV2Binding func() (SSOV2Binding, bool)
+
 	// kandevVersion is the currently running kandev build version, used to
 	// enforce a package's manifest.min_kandev_version at Install (see
 	// SetKandevVersion / checkMinKandevVersion). Empty (the default, e.g. in

@@ -206,11 +206,9 @@ type ssoV2Harness struct {
 func newSSOV2Harness(t *testing.T, impl pluginsdk.Plugin) *ssoV2Harness {
 	t.Helper()
 	gp := &pluginsdk.GRPCPlugin{Impl: impl}
-	client, server := hcplugin.TestPluginGRPCConn(t, false, map[string]hcplugin.Plugin{pluginsdk.PluginMapKey: gp})
-	t.Cleanup(func() {
-		_ = client.Close()
-		server.Stop()
-	})
+	client, _ := hcplugin.TestPluginGRPCConn(t, false, map[string]hcplugin.Plugin{pluginsdk.PluginMapKey: gp})
+	// Close already asks the controller to stop the server.
+	t.Cleanup(func() { _ = client.Close() })
 	raw, err := client.Dispense(pluginsdk.PluginMapKey)
 	require.NoError(t, err)
 	remote, ok := raw.(*pluginsdk.RemotePlugin)
@@ -246,16 +244,19 @@ func newSSOV2HarnessForRemote(t *testing.T, remote *pluginsdk.RemotePlugin, impl
 		Binding: ssoV2BindingID, Revision: ssoV2Revision, Issuer: ssoV2Issuer, Endpoint: ssoV2Endpoint,
 		ClientID: ssoV2ClientID, RedirectURI: ssoV2RedirectURI, GroupClaim: ssoV2GroupClaim,
 	}
-	return &ssoV2Harness{
+	h := &ssoV2Harness{
 		svc: svc, rt: rt, record: record, install: install, binding: binding, plugin: impl,
 		attempt: SSOV2Attempt{Binding: binding, ID: ssoV2AttemptID, State: ssoV2State, Nonce: ssoV2Nonce},
 	}
+	svc.currentSSOV2Binding = func() (SSOV2Binding, bool) { return h.binding, true }
+	return h
 }
 
 const ssoV2TestPluginID = "fixture-auth-v2"
 
 func testSSOV2Claims(t *testing.T) {
 	t.Run("approved fixture yields validated facts", testSSOV2ApprovedFixture)
+	t.Run("current approval", testSSOV2Approval)
 	t.Run("compatibility variants", testSSOV2CompatibilityVariants)
 	t.Run("start rejects stale redirect after RPC", testSSOV2StartInflightReplacement)
 	t.Run("in-flight replacement fails closed", testSSOV2InflightReplacement)
@@ -273,16 +274,18 @@ func testSSOV2ApprovedFixture(t *testing.T) {
 	require.NotZero(t, loaded.Generation)
 	require.NotEmpty(t, loaded.PackageDigest)
 
-	binding := SSOV2Binding{
-		PluginID: record.ID, PackageDigest: loaded.PackageDigest, RuntimeGeneration: loaded.Generation,
-		Binding: ssoV2BindingID, Revision: ssoV2Revision, Issuer: ssoV2Issuer, Endpoint: ssoV2Endpoint,
-		ClientID: ssoV2ClientID, RedirectURI: ssoV2RedirectURI, GroupClaim: ssoV2GroupClaim,
-	}
+	binding := ssoV2FixtureBinding(record, loaded)
 	attempt := SSOV2Attempt{Binding: binding, ID: ssoV2AttemptID, State: ssoV2State, Nonce: ssoV2Nonce}
 	location, err := svc.StartSSOV2(t.Context(), attempt)
 	require.NoError(t, err)
 	require.NoError(t, ValidateSSOV2AuthorizationURL(location, binding.Endpoint, attempt.State, binding.RedirectURI, binding.ClientID, attempt.Nonce))
 	require.Contains(t, location, ssoV2Issuer+"/v1/authorize?")
+
+	changedEndpointAttempt := attempt
+	changedEndpointAttempt.Binding.Endpoint = ssoV2Issuer + "/v2/authorize?client_id=web7&response_type=code&scope=openid%20email%20groups"
+	changedEndpointIdentity, err := svc.FinishSSOV2(t.Context(), changedEndpointAttempt, "q4")
+	require.ErrorIs(t, err, ErrSSOV2BindingRejected)
+	require.Equal(t, SSOV2Identity{}, changedEndpointIdentity)
 
 	identity, err := svc.FinishSSOV2(t.Context(), attempt, "q4")
 	require.NoError(t, err)
@@ -305,15 +308,14 @@ func testSSOV2ApprovedFixture(t *testing.T) {
 	restarted, ok := manager.LoadedIdentity(record.ID)
 	require.True(t, ok)
 	require.Greater(t, restarted.Generation, loaded.Generation)
+	newBinding := ssoV2FixtureBinding(record, restarted)
+	svc.currentSSOV2Binding = func() (SSOV2Binding, bool) { return newBinding, true }
 	_, err = svc.FinishSSOV2(t.Context(), restartAttempt, "q4")
 	require.ErrorIs(t, err, ErrSSOV2BindingRejected)
 	staleIdentity, err := svc.FinishSSOV2(t.Context(), attempt, "q4")
 	require.Error(t, err)
 	require.Equal(t, SSOV2Identity{}, staleIdentity)
 
-	newBinding := binding
-	newBinding.PackageDigest = restarted.PackageDigest
-	newBinding.RuntimeGeneration = restarted.Generation
 	newAttempt := restartAttempt
 	newAttempt.Binding = newBinding
 	afterRestart, err := svc.FinishSSOV2(t.Context(), newAttempt, "q4")
@@ -345,7 +347,19 @@ func newSSOV2FixtureService(t *testing.T) (*Service, *store.Record, *pluginrunti
 	record, err := svc.Install(t.Context(), &archive)
 	require.NoError(t, err)
 	require.Equal(t, StatusActive, record.Status)
+	loaded, ok := manager.LoadedIdentity(record.ID)
+	require.True(t, ok)
+	approvedBinding := ssoV2FixtureBinding(record, loaded)
+	svc.currentSSOV2Binding = func() (SSOV2Binding, bool) { return approvedBinding, true }
 	return svc, record, manager
+}
+
+func ssoV2FixtureBinding(record *store.Record, loaded pluginruntime.LoadedIdentity) SSOV2Binding {
+	return SSOV2Binding{
+		PluginID: record.ID, PackageDigest: loaded.PackageDigest, RuntimeGeneration: loaded.Generation,
+		Binding: ssoV2BindingID, Revision: ssoV2Revision, Issuer: ssoV2Issuer, Endpoint: ssoV2Endpoint,
+		ClientID: ssoV2ClientID, RedirectURI: ssoV2RedirectURI, GroupClaim: ssoV2GroupClaim,
+	}
 }
 
 func buildSSOV2FixtureBinary(t *testing.T) []byte {

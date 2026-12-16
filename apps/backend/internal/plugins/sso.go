@@ -251,6 +251,14 @@ func (s *Service) verifySSOV2Dispatch(
 	if !ok || (expectedRemote != nil && remote != expectedRemote) {
 		return nil, ErrSSOV2BindingRejected
 	}
+	// Read approval independently on both sides of the RPC. The process
+	// can stay unchanged while the host revokes or replaces its binding.
+	if s.currentSSOV2Binding == nil {
+		return nil, ErrSSOV2BindingRejected
+	}
+	if current, approved := s.currentSSOV2Binding(); !approved || current != binding {
+		return nil, ErrSSOV2BindingRejected
+	}
 	return remote, nil
 }
 

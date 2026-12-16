@@ -2,7 +2,6 @@ package backendapp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -299,28 +298,6 @@ type ssoCellProbes struct {
 	SSOProviders    []string          `json:"sso_providers"`
 }
 
-func ssoProbeOutcome(err error) string {
-	if err == nil {
-		return "ok"
-	}
-	switch {
-	case errors.Is(err, auth.ErrInvalidCredentials):
-		return "invalid_credentials"
-	case errors.Is(err, auth.ErrOrgUnavailable):
-		return "org_unavailable"
-	case errors.Is(err, auth.ErrSSONotEnabled):
-		return "sso_not_enabled"
-	case errors.Is(err, auth.ErrValidation):
-		return "validation"
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "deadline"
-	default:
-		return "denied"
-	}
-}
-
 func (rt *ssoUpgradeRuntime) probes(t *testing.T, cell ssoUpgradeCell) *ssoCellProbes {
 	t.Helper()
 	ctx := t.Context()
@@ -344,21 +321,15 @@ func (rt *ssoUpgradeRuntime) probes(t *testing.T, cell ssoUpgradeCell) *ssoCellP
 		report.EngineVersion = "sqlite:" + report.EngineVersion
 	}
 	count, err := rt.repos.Auth.CountAdminIdentities(ctx)
-	if err != nil {
-		report.AdminCount = ssoProbeOutcome(err)
-	} else {
-		report.AdminCount = fmt.Sprintf("%d", count)
-	}
-	for _, key := range []string{"seed.setting.theme", "seed.setting.workspace_order"} {
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+	report.AdminCount = fmt.Sprintf("%d", count)
+	for key, want := range map[string]string{"seed.setting.theme": "dark", "seed.setting.workspace_order": "manual"} {
 		value, found, err := rt.repos.SystemSettings.Get(ctx, key)
-		switch {
-		case err != nil:
-			report.Settings[key] = ssoProbeOutcome(err)
-		case !found:
-			report.Settings[key] = "missing"
-		default:
-			report.Settings[key] = string(value)
-		}
+		require.NoError(t, err)
+		require.True(t, found, key)
+		require.Equal(t, want, string(value), key)
+		report.Settings[key] = string(value)
 	}
 	rt.probeLogins(t, ctx, cell, report)
 	credentialProbes := []struct{ name, kind, token string }{
@@ -378,22 +349,22 @@ func (rt *ssoUpgradeRuntime) probes(t *testing.T, cell ssoUpgradeCell) *ssoCellP
 			continue
 		}
 		identityUserID, ok, err := rt.resolveCredential(ctx, probe.kind, probe.token)
-		if err != nil {
-			report.Credentials[probe.name] = ssoProbeOutcome(err)
-			continue
-		}
-		if ok {
+		require.NoError(t, err, probe.name)
+		if probe.name == "session-valid" || probe.name == "pat-valid" {
+			require.True(t, ok, probe.name)
+			require.Equal(t, ssoSeedAdminUserID, identityUserID, probe.name)
 			report.Credentials[probe.name] = "ok:" + identityUserID
 		} else {
+			require.False(t, ok, probe.name)
+			require.Empty(t, identityUserID, probe.name)
 			report.Credentials[probe.name] = "denied"
 		}
 	}
 	identity, err := rt.repos.Auth.GetIdentityByProviderSubject(ctx, ssoLegacyProvider, ssoLegacySubject)
-	if err != nil {
-		report.IdentityLinks["legacy-subject"] = ssoProbeOutcome(err)
-	} else {
-		report.IdentityLinks["legacy-subject"] = "ok:" + identity.UserID
-	}
+	require.NoError(t, err)
+	require.NotNil(t, identity)
+	require.Equal(t, ssoSeedLegacyUserID, identity.UserID)
+	report.IdentityLinks["legacy-subject"] = "ok:" + identity.UserID
 	users, err := rt.repos.UserAccounts.ListUsers(ctx)
 	require.NoError(t, err)
 	sort.Slice(users, func(i, j int) bool { return users[i].ID < users[j].ID })
@@ -502,32 +473,41 @@ func (rt *ssoUpgradeRuntime) probeLogins(t *testing.T, ctx context.Context, cell
 		}
 		return
 	}
-	for _, probe := range []struct{ name, email, password string }{
-		{"admin-old", "admin@example.test", ssoUpgradeSeedPassword},
-		{"member-new", "member@example.test", ssoUpgradeSeedPassword},
-		{"disabled", "disabled@example.test", ssoUpgradeSeedPassword},
-		{"wrong", "admin@example.test", "wrong-password"},
+	const ip = "127.0.0.1"
+	for _, probe := range []struct{ name, email, owner string }{
+		{"admin-old", "admin@example.test", ssoSeedAdminUserID},
+		{"member-new", "member@example.test", ssoSeedMemberUserID},
 	} {
-		user, _, err := rt.authSvc.Login(ctx, probe.email, probe.password, "upgrade-probe", "127.0.0.1")
-		report.Logins[probe.name] = ssoLoginOutcome(user, err)
+		user, token, err := rt.authSvc.Login(ctx, probe.email, ssoUpgradeSeedPassword, "upgrade-probe", ip)
+		require.NoError(t, err, probe.name)
+		require.NotNil(t, user)
+		require.Equal(t, probe.owner, user.ID, probe.name)
+		identity, valid, err := rt.authSvc.ResolveSessionToken(ctx, token, ip)
+		require.NoError(t, err, probe.name)
+		require.True(t, valid, probe.name)
+		require.Equal(t, probe.owner, identity.UserID, probe.name)
+		report.Logins[probe.name] = "ok:" + identity.UserID
 	}
+	checkDenied := func(email, password string, want error) {
+		t.Helper()
+		user, token, err := rt.authSvc.Login(ctx, email, password, "upgrade-probe", ip)
+		require.ErrorIs(t, err, want)
+		require.Nil(t, user)
+		require.True(t, token == "", "denied login issued a session")
+	}
+	checkDenied("disabled@example.test", ssoUpgradeSeedPassword, auth.ErrInvalidCredentials)
+	report.Logins["disabled"] = "invalid_credentials"
+	checkDenied("admin@example.test", "wrong-password", auth.ErrInvalidCredentials)
+	report.Logins["wrong"] = "invalid_credentials"
 	report.Logins["suspended-tenant"] = "not-applicable"
 	if cell.Mode.MultiTenancy {
-		user, _, err := rt.authSvc.Login(ctx, "foreign@example.test", ssoUpgradeSeedPassword, "upgrade-probe", "127.0.0.1")
-		report.Logins["suspended-tenant"] = ssoLoginOutcome(user, err)
+		checkDenied("foreign@example.test", ssoUpgradeSeedPassword, auth.ErrOrgUnavailable)
+		report.Logins["suspended-tenant"] = "org_unavailable"
 	}
 	report.Logins["legacy-plugin"] = "not-applicable"
 	if cell.Mode.LegacyPlugin {
 		report.Logins["legacy-plugin"] = rt.probeLegacyWebhookLogin(t, ctx)
 	}
-}
-
-func ssoLoginOutcome(user *usermodels.User, err error) string {
-	outcome := ssoProbeOutcome(err)
-	if user != nil && err == nil {
-		return outcome + ":" + user.ID
-	}
-	return outcome
 }
 
 func (rt *ssoUpgradeRuntime) probeManualGrants(t *testing.T) []string {

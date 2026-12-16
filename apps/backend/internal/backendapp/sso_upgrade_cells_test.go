@@ -186,29 +186,25 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		require.Equal(t, baselineProbeDigest, ssoProbeDigest(probes))
 	}
 
-	// Upgrade from the matched prior snapshot.
-	upgradeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	upgradeTarget.restoreSnapshot(t, baselineSnapshot)
-	upgradeRT, err := h.boot(ctx, h.candidate, upgradeTarget, cell)
-	require.NoError(t, err)
-	upgradeSnapshot := upgradeTarget.snapshot(t)
-	upgradeProbes := upgradeRT.probes(t, cell)
-	assertMatchesBaseline("upgrade", upgradeTarget, upgradeSnapshot, upgradeProbes, nil, h.candidate.Revision)
-	require.NoError(t, upgradeRT.close())
-	h.recordCheckpoint(t, cellReport, "upgrade", h.candidate, upgradeTarget, upgradeSnapshot, upgradeProbes, true, nil)
-
-	// Two restarts of the upgraded installation.
-	for _, restart := range []string{"restart-1", "restart-2"} {
-		restartTarget := newSSOUpgradeTarget(t, cell.Engine)
-		restartTarget.restoreSnapshot(t, upgradeSnapshot)
-		restartRT, err := h.boot(ctx, h.candidate, restartTarget, cell)
+	// Login and workspace probes mutate the database. Start each sequence
+	// from its own prior backup, then reopen the same upgraded installation
+	// for every restart so indexes, constraints and triggers survive.
+	for restarts, label := range []string{"upgrade", "restart-1", "restart-2"} {
+		target := newSSOUpgradeTarget(t, cell.Engine)
+		target.restoreSnapshot(t, baselineSnapshot)
+		for range restarts {
+			rt, err := h.boot(ctx, h.candidate, target, cell)
+			require.NoError(t, err)
+			require.NoError(t, rt.close())
+			target.assertSchemaVersion(t, h.candidate.Revision)
+		}
+		rt, err := h.boot(ctx, h.candidate, target, cell)
 		require.NoError(t, err)
-		restartSnapshot := restartTarget.snapshot(t)
-		restartProbes := restartRT.probes(t, cell)
-		assertMatchesBaseline(restart, restartTarget, restartSnapshot, restartProbes, nil, h.candidate.Revision)
-		require.NoError(t, restartRT.close())
-		h.recordCheckpoint(t, cellReport, restart, h.candidate, restartTarget, restartSnapshot, restartProbes, true, nil)
-		upgradeSnapshot = restartSnapshot
+		snapshot := target.snapshot(t)
+		probes := rt.probes(t, cell)
+		assertMatchesBaseline(label, target, snapshot, probes, nil, h.candidate.Revision)
+		require.NoError(t, rt.close())
+		h.recordCheckpoint(t, cellReport, label, h.candidate, target, snapshot, probes, true, nil)
 	}
 
 	// Unsupported opt-in: a declaration alone cannot enable v2 or change legacy behavior.
