@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
 import { StateProvider, useAppStore } from "@/components/state-provider";
 import type { PluginRecord, MarketplaceEntry } from "@/lib/types/plugins";
+import { ApiError } from "@/lib/api/client";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
 
 const removeTheme = vi.fn();
@@ -91,6 +92,7 @@ function activeRecord(overrides: Partial<PluginRecord> = {}): PluginRecord {
 beforeEach(() => {
   prepareThemeURL.mockReset();
   commitThemeReview.mockReset();
+  removeTheme.mockReset();
   loadPlugins.mockClear();
   unloadPlugin.mockClear();
   installPluginFromUrl.mockReset();
@@ -437,17 +439,20 @@ describe("direct theme actions", () => {
       entry.version,
       entry.package_sha256,
     );
-    expect(commitThemeReview).toHaveBeenCalledWith("selected");
+    expect(commitThemeReview).toHaveBeenCalledWith("selected", { createOnly: true });
     expect(result.current.stored?.id).toBe(plugin.id);
     expect(installPluginFromUrl).not.toHaveBeenCalled();
     await act(async () => {
-      await result.current.actions.changeTheme({
-        ...entry,
-        install_state: "update_available",
-        installed_version: plugin.version,
-      });
+      await result.current.actions.changeTheme(
+        {
+          ...entry,
+          install_state: "update_available",
+          installed_version: plugin.version,
+        },
+        "first-instance",
+      );
     });
-    expect(removeTheme).toHaveBeenCalledWith(entry.id, plugin.version);
+    expect(removeTheme).toHaveBeenCalledWith(entry.id, plugin.version, "first-instance");
     expect(result.current.stored).toBeUndefined();
     expect(uninstallPlugin).not.toHaveBeenCalled();
   });
@@ -462,4 +467,27 @@ describe("direct theme actions", () => {
     expect(result.current.themeErrors[themeRelease.id]).toBeTruthy();
     expect(result.current.themeBusy.has(themeRelease.id)).toBe(false);
   });
+});
+
+it("reports incomplete removal targets without sending a delete", async () => {
+  const { result } = renderHook(() => usePluginActions(), { wrapper });
+  await act(async () => {
+    await result.current.changeTheme({ ...themeRelease, install_state: "installed" });
+  });
+  expect(removeTheme).not.toHaveBeenCalled();
+  expect(result.current.themeErrors[themeRelease.id]?.message).toBeTruthy();
+});
+
+it("explains a changed removal target and requests reconciliation", async () => {
+  removeTheme.mockRejectedValueOnce(new ApiError("theme_target_changed", 409, {}));
+  const { result } = renderHook(() => usePluginActions(), { wrapper });
+  await act(async () => {
+    await result.current.changeTheme(
+      { ...themeRelease, name: "Night", install_state: "installed", installed_version: "1.0.0" },
+      "old",
+    );
+  });
+  expect(result.current.themeErrors[themeRelease.id]?.message).toContain("Night changed");
+  expect(result.current.themeRevision).toBe(1);
+  expect(result.current.themeBusy.size).toBe(0);
 });

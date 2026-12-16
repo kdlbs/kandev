@@ -23,8 +23,10 @@ const entry: MarketplaceEntry = {
   min_kandev_version: "",
   install_state: "available",
 };
+const catalogState = { loading: false, error: null as string | null };
 vi.mock("@/hooks/domains/plugins/use-marketplace", () => ({
   useMarketplace: () => ({
+    ...catalogState,
     catalog: { themes: [entry], plugins: [], sources: [] },
     softReload: vi.fn(),
     reload: vi.fn(),
@@ -32,11 +34,16 @@ vi.mock("@/hooks/domains/plugins/use-marketplace", () => ({
 }));
 afterEach(() => {
   cleanup();
+  catalogState.loading = false;
+  catalogState.error = null;
   entry.install_state = "available";
   delete entry.installed_version;
 });
 const props = {
   canManage: true,
+  registryLoading: false,
+  registryError: null,
+  revision: 0,
   onChange: vi.fn(async () => {}),
   busy: new Set<string>(),
   errors: {},
@@ -48,7 +55,7 @@ it("offers only direct installation on the shared card", () => {
   expect(screen.getByTestId("marketplace-entry-night")).toBeTruthy();
   expect(screen.getByText("MIT")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Install" }));
-  expect(props.onChange).toHaveBeenCalledWith(entry);
+  expect(props.onChange).toHaveBeenCalledWith(entry, undefined);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 it("keeps the catalog readable without member mutations", () => {
@@ -80,4 +87,34 @@ it("reconciles an interrupted request without repeating the write or resetting s
   expect(onRefresh).toHaveBeenCalledTimes(2);
   expect(onChange).toHaveBeenCalledOnce();
   expect(search.value).toBe("changed");
+});
+
+it("keeps the focused card and only retries reads after an uncertain action", async () => {
+  const onChange = vi.fn(async () => {});
+  const onRefresh = vi.fn();
+  const cardProps = { ...props, onRefresh, onChange };
+  const view = render(<ThemeMarketplace {...cardProps} />);
+  const button = screen.getByRole("button", { name: "Install" });
+  button.focus();
+  catalogState.loading = true;
+  view.rerender(<ThemeMarketplace {...cardProps} />);
+  fireEvent.click(button);
+  expect(onChange).not.toHaveBeenCalled();
+  catalogState.loading = false;
+  catalogState.error = "Read failed";
+  view.rerender(<ThemeMarketplace {...cardProps} />);
+  expect(document.activeElement).toBe(button);
+  expect(button.textContent).toBe("Try again");
+  fireEvent.click(button);
+  expect(onRefresh).toHaveBeenCalledOnce();
+  catalogState.error = null;
+  view.rerender(<ThemeMarketplace {...cardProps} registryLoading />);
+  fireEvent.click(button);
+  view.rerender(<ThemeMarketplace {...cardProps} registryError="Unavailable" />);
+  fireEvent.click(button);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onRefresh).toHaveBeenCalledTimes(2);
+  view.rerender(<ThemeMarketplace {...cardProps} />);
+  expect(document.activeElement).toBe(button);
+  expect(button.textContent).toBe("Install");
 });

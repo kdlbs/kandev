@@ -39,6 +39,10 @@ canvas instances use task or workspace scope and the human review described in
 3. Let the installer verify package integrity before it extracts or spawns the plugin; review the install result before enabling it.
 4. Disable or uninstall a plugin when it is no longer trusted or needed.
 
+For color themes, open **Settings > Plugins > Themes**. Select **Install**
+or **Remove** on a card, then choose your colors in
+[Appearance](appearance.md#browse-and-manage-themes).
+
 ## How it works
 
 ![Plugin runtime lifecycle: Kandev installs, verifies, extracts, and supervises a plugin subprocess; bus events and external webhooks reach it, it calls the Host API, and the SPA can optionally load its native UI bundle.](../screenshots/plugin-architecture.svg)

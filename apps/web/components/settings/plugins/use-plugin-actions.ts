@@ -6,6 +6,7 @@ import { toast } from "@/lib/toast/sonner";
 // resolves when the action runs rather than at import.
 import { t } from "@/lib/i18n";
 import type { StoreApi } from "zustand";
+import { ApiError } from "@/lib/api/client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
   disablePlugin,
@@ -37,14 +38,16 @@ async function installMarketplaceRelease(entry: MarketplaceEntry): Promise<Insta
   return installThemeRelease(entry);
 }
 
-async function installThemeRelease(entry: MarketplaceEntry) {
+async function installThemeRelease(entry: MarketplaceEntry, createOnly = false) {
   const review = await prepareThemeURL(
     entry.package_url,
     entry.id,
     entry.version,
     entry.package_sha256,
   );
-  return commitThemeReview(review.id);
+  return createOnly
+    ? commitThemeReview(review.id, { createOnly: true })
+    : commitThemeReview(review.id);
 }
 
 function withStatus(plugin: PluginRecord, status: PluginStatus): PluginRecord {
@@ -333,12 +336,20 @@ export type ThemeActionErrors = Record<
   { installing: boolean; message: string } | undefined
 >;
 
+function themeActionMessage(error: unknown, name: string, installing: boolean) {
+  if (error instanceof ApiError && error.status === 409) return t("plugins:themeChanged", { name });
+  return installing
+    ? t("plugins:themeInstallFailed", { name })
+    : t("plugins:failedToUninstall", { name });
+}
+
 function useThemeActions() {
   const store = useAppStoreApi();
   const pending = useRef(new Set<string>());
   const [themeBusy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [themeErrors, setErrors] = useState<ThemeActionErrors>({});
-  const changeTheme = async (entry: MarketplaceEntry) => {
+  const [themeRevision, setThemeRevision] = useState(0);
+  const changeTheme = async (entry: MarketplaceEntry, installationID?: string) => {
     const { id, installed_version: installedVersion } = entry;
     if (pending.current.has(id) || entry.kind !== "theme") return;
     pending.current.add(id);
@@ -347,23 +358,23 @@ function useThemeActions() {
     const installing = entry.install_state === "available";
     try {
       if (installing) {
-        const { plugin } = await installThemeRelease(entry);
+        const { plugin } = await installThemeRelease(entry, true);
         store.getState().upsertPlugin(plugin);
-      } else if (installedVersion) {
-        await removeTheme(id, installedVersion);
+      } else {
+        if (!installedVersion || !installationID) throw new Error("theme_target_required");
+        await removeTheme(id, installedVersion, installationID);
         store.getState().removePlugin(id);
       }
-    } catch {
-      const message = installing
-        ? t("plugins:themeInstallFailed", { name: entry.name })
-        : t("plugins:failedToUninstall", { name: entry.name });
+    } catch (error) {
+      const message = themeActionMessage(error, entry.name, installing);
       setErrors((previous) => ({ ...previous, [id]: { installing, message } }));
     } finally {
+      setThemeRevision((value) => value + 1);
       pending.current.delete(id);
       setBusy(new Set(pending.current));
     }
   };
-  return { changeTheme, themeBusy, themeErrors };
+  return { changeTheme, themeBusy, themeErrors, themeRevision };
 }
 
 export function usePluginActions() {

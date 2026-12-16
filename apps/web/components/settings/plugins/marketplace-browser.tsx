@@ -268,7 +268,7 @@ export function MarketplaceList({
   onRetry,
 }: ListProps) {
   const { t } = useTranslation();
-  if (error) {
+  if (error && (!themes || !entries.length)) {
     return (
       <div
         role="alert"
@@ -305,6 +305,11 @@ export function MarketplaceList({
   }
   return (
     <div className="space-y-3">
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {themes
           ? t("plugins:themesAvailable", { count: entries.length })

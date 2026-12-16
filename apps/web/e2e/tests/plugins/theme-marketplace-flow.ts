@@ -114,7 +114,7 @@ async function shot(page: Page, name: string) {
 
 async function heldAction(page: Page, endpoint: RegExp, label: string, state: string) {
   const button = card(page).getByRole("button", { name: label, exact: true });
-  await expect(button).toBeVisible();
+  await expect(button).toBeEnabled();
   const gate = Promise.withResolvers<void>();
   let count = 0;
   await page.route(endpoint, async (route) => {
@@ -146,7 +146,7 @@ async function heldAction(page: Page, endpoint: RegExp, label: string, state: st
 async function browse(page: Page) {
   await page.goto(tab);
   const install = card(page).getByRole("button", { name: "Install", exact: true });
-  await expect(install).toBeVisible();
+  await expect(install).toBeEnabled();
   await expect(card(page)).toContainText("Studio");
   await expect(card(page)).toContainText("MIT");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -204,24 +204,42 @@ async function recover(page: Page, api: ApiClient) {
   await page.goto(tab);
   // Lose the response after the server commits, then fail the first catalog read.
   const install = card(page).getByRole("button", { name: "Install", exact: true });
-  await expect(install).toBeVisible();
+  await expect(install).toBeEnabled();
+  const gate = Promise.withResolvers<void>();
+  const reading = Promise.withResolvers<void>();
   let writes = 0;
   await page.route(commit, async (route) => {
     writes++;
     expect((await route.fetch()).ok()).toBe(true);
     await page.route(
       /\/api\/plugins\/marketplace\?/,
-      (read) => read.fulfill({ status: 503, json: { error: "Catalog unavailable" } }),
+      async (read) => {
+        reading.resolve();
+        await gate.promise;
+        await read.fulfill({ status: 503, json: { error: "Catalog unavailable" } });
+      },
       { times: 1 },
     );
     await route.abort();
   });
-  await install.click();
-  const retry = page.getByRole("button", { name: "Try again", exact: true });
-  await expect(retry).toBeVisible();
+  await install.press("Enter");
+  try {
+    await reading.promise;
+    const action = card(page).getByRole("button");
+    await expect(action).toBeDisabled();
+    await expect(action).toBeFocused();
+    await action.press("Enter");
+  } finally {
+    gate.resolve();
+  }
+  const retry = card(page).getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
   await shot(page, "retry");
-  await retry.click();
-  await expect(card(page).getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+  await retry.press("Enter");
+  const remove = card(page).getByRole("button", { name: "Remove", exact: true });
+  await expect(remove).toBeEnabled();
+  await expect(remove).toBeFocused();
   expect(await inventory(api)).toBe(2);
   await expect.poll(() => canvasColor(page)).toBe("#272822");
   expect(writes).toBe(1);
@@ -271,7 +289,12 @@ export async function themeJourney(page: Page, api: ApiClient, prCapture: PrAsse
     const prepared = await heldAction(page, prepare, "Install", "installing");
     expect(prepared.request().postDataJSON()).toEqual(release);
     const result = await committed;
-    expect(result.request().postDataJSON()).toEqual({ id: (await prepared.json()).id });
+    expect(result.request().postDataJSON()).toEqual({
+      id: (await prepared.json()).id,
+      create_only: true,
+    });
+    const installationID = (await result.json()).plugin.installation_id;
+    expect(installationID).toBeTruthy();
     await expect(card(page).getByRole("button", { name: "Remove", exact: true })).toBeVisible();
     await expect(page.getByTestId("marketplace-search")).toHaveValue("Monokai");
     expect(await choice(page)).toBe(before);
@@ -294,6 +317,7 @@ export async function themeJourney(page: Page, api: ApiClient, prCapture: PrAsse
     await shot(page, "update-available");
     const deleted = await heldAction(page, /\/themes\/theme-study\?version=/, "Remove", "removing");
     expect(new URL(deleted.url()).searchParams.get("version")).toBe("1.0.0");
+    expect(new URL(deleted.url()).searchParams.get("installation_id")).toBe(installationID);
     await expect(card(page).getByRole("button", { name: "Install", exact: true })).toBeVisible();
     expect(await inventory(api)).toBe(0);
     await recover(page, api);

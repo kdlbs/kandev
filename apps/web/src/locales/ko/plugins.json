@@ -346,6 +346,7 @@
   "themeRemove": "제거",
   "themeRemoving": "제거 중…",
   "themeInstallFailed": "{{name}} 설치에 실패했습니다. 다시 시도하세요.",
+  "themeChanged": "이 페이지를 연 후 {{name}} 테마가 변경되었습니다. 현재 버전을 확인한 후 다시 시도하세요.",
   "themesAvailable_one": "사용 가능한 테마 {{count}}개",
   "themesAvailable_other": "사용 가능한 테마 {{count}}개",
   "sortBy": "정렬 기준",

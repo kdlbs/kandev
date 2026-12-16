@@ -41,8 +41,11 @@ a variant under **Color Theme** and select **Save changes**. Installing a
 package leaves your current colors unchanged.
 
 Select **Remove** on the same card to remove all its variants from the
-instance. Use **Installed** to enable, disable or update a package. Manual and
-automatic theme updates verify the selected release's kind, package ID, version
+instance. If a theme has no marketplace card, as can happen with an imported
+file, open **Settings > Plugins > Installed** and choose **Uninstall** for
+that package. You can also enable, disable or update a theme in **Installed**.
+
+Manual and automatic theme updates verify the selected release's kind, package ID, version
 and SHA-256 digest before installation. A rejected update keeps the installed
 version available.
 

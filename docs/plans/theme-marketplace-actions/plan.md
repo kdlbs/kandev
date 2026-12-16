@@ -44,14 +44,15 @@ and [theme design](../../specs/plugins/system-design/theme-packages.md).
 preview, Save and recovery. No database or preference change is needed.
 
 1. In `apps/backend/internal/plugins/themes_handlers.go`, register an admin-only
-   `DELETE /api/plugins/themes/:packageId?version=...`. In `service_themes.go`,
+   `DELETE /api/plugins/themes/:packageId?version=...&installation_id=...`. In `service_themes.go`,
    use the existing lifecycle lock order from `Service.Uninstall`, verify the
-   current record's kind and installed version, then call `uninstallTheme`.
+   current record's kind, version and installation ID before `uninstallTheme`.
    Return a conflict for a changed target. Keep the unguarded generic DELETE
    out of this flow. Add the typed request to `lib/api/domains/themes-api.ts`.
 2. In `apps/web/components/settings/plugins/use-plugin-actions.ts`, share the
    verified URL preparation and commit used by theme updates. A first install
-   has no existing record. Keep the update-only check in
+   requires an absent record at preparation and under the lifecycle lock.
+   Keep the update-only check in
    `installMarketplaceRelease`. Use the existing plugin store and theme
    inventory refresh. Route only uploaded files through `ThemeImportDialog`
    and `useThemeImport`.
@@ -63,7 +64,7 @@ preview, Save and recovery. No database or preference change is needed.
    Repo link. Keep theme search, sort, refresh and file import. Omit plugin
    extension filters and redundant category choices. Keep source management
    in Browse. Use theme-specific result counts, empty text and errors.
-4. Bind the command to the matching package ID and installed version. Keep
+4. Bind removal to the package, version and installation ID. Keep
    pending state outside the filtered list. Prevent repeats until the outcome
    is known. Reconcile the plugin record, update indicators, current query
    and theme inventory after writes. Keep feedback local to the list and
@@ -177,7 +178,7 @@ Retain existing file-import and Installed update coverage on both viewports.
 
 ## Verification results
 
-The focused Go tests, 42 frontend tests and six Playwright cases passed.
+The focused Go tests, 55 frontend tests and six Playwright cases passed.
 The [work order](task-01-theme-actions.md#results) records both viewport
 checks and the recovery test after a lost response. Screenshots use an
 isolated registry. The phone run used Chromium touch emulation with a

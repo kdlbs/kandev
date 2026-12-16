@@ -88,6 +88,9 @@ export function PluginsSettings() {
           <ThemeMarketplace
             canManage={canManage}
             installed={list.items}
+            registryLoading={list.loading || (!list.loaded && !list.error)}
+            registryError={list.error}
+            revision={actions.themeRevision}
             busy={actions.themeBusy}
             errors={actions.themeErrors}
             onChange={actions.changeTheme}

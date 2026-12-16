@@ -346,6 +346,7 @@
   "themeRemove": "Remover",
   "themeRemoving": "A remover…",
   "themeInstallFailed": "Não foi possível instalar {{name}}. Tente novamente.",
+  "themeChanged": "{{name}} mudou desde que abriu esta página. Verifique a versão atual antes de tentar novamente.",
   "themesAvailable_one": "{{count}} tema disponível",
   "themesAvailable_other": "{{count}} temas disponíveis",
   "sortBy": "Ordenar por",

@@ -346,6 +346,7 @@
   "themeRemove": "移除",
   "themeRemoving": "正在移除…",
   "themeInstallFailed": "無法安裝 {{name}}。請重試。",
+  "themeChanged": "開啟此頁面後，{{name}} 已更改。請檢查目前版本後重試。",
   "themesAvailable_one": "{{count}} 個可用主題",
   "themesAvailable_other": "{{count}} 個可用主題",
   "sortBy": "排序方式",

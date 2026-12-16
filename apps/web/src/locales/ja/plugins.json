@@ -346,6 +346,7 @@
   "themeRemove": "削除",
   "themeRemoving": "削除中…",
   "themeInstallFailed": "{{name}} をインストールできませんでした。もう一度お試しください。",
+  "themeChanged": "ページを開いた後に {{name}} が変更されました。現在のバージョンを確認してから再試行してください。",
   "themesAvailable_one": "利用可能なテーマ {{count}} 件",
   "themesAvailable_other": "利用可能なテーマ {{count}} 件",
   "sortBy": "並べ替え",

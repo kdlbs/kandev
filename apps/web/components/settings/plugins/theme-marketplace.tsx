@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { useOptionalAppStore } from "@/components/state-provider";
 import { useTheme } from "@/components/theme/app-theme";
 import { useMarketplace } from "@/hooks/domains/plugins/use-marketplace";
 import type { CatalogQuery } from "@/lib/api/domains/marketplace-api";
@@ -14,11 +15,24 @@ import type { ThemeActionErrors } from "./use-plugin-actions";
 type ThemeProps = {
   canManage: boolean;
   installed: PluginRecord[];
+  registryLoading: boolean;
+  registryError: string | null;
+  revision: number;
   busy: ReadonlySet<string>;
   errors: ThemeActionErrors;
-  onChange: (entry: MarketplaceEntry) => Promise<void>;
+  onChange: (entry: MarketplaceEntry, installationID?: string) => Promise<void>;
   onRefresh: () => void;
 };
+
+function matchesRecord(entry: MarketplaceEntry, record?: PluginRecord) {
+  if (entry.install_state === "available") return !record;
+  return (
+    record?.distribution?.kind === "theme" &&
+    !!record.installation_id &&
+    !!entry.installed_version &&
+    record.version === entry.installed_version
+  );
+}
 
 function ThemeAction({
   entry,
@@ -27,12 +41,16 @@ function ThemeAction({
   busy,
   onChange,
   onRetry,
+  reading,
+  readFailed,
 }: {
   entry: MarketplaceEntry;
   record?: PluginRecord;
   canManage: boolean;
   busy: boolean;
-  onChange: () => void;
+  reading: boolean;
+  readFailed: boolean;
+  onChange: (installationID?: string) => void;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -41,20 +59,20 @@ function ThemeAction({
     return installed ? (
       <span className="text-xs text-muted-foreground">{t("plugins:installed")}</span>
     ) : null;
-  const matches = installed
-    ? record?.distribution?.kind === "theme" && record.version === entry.installed_version
-    : !record;
+  const matches = !readFailed && matchesRecord(entry, record);
   const label = installed ? t("plugins:themeRemove") : t("plugins:install");
   const progress = installed ? t("plugins:themeRemoving") : t("plugins:installing");
   return (
     <Button
       variant="outline"
-      className="cursor-pointer aria-busy:cursor-wait aria-busy:opacity-60"
+      className="cursor-pointer aria-busy:cursor-wait aria-disabled:opacity-60"
       aria-label={matches || busy ? label : t("plugins:retry")}
-      aria-disabled={busy}
+      aria-disabled={busy || reading}
       aria-busy={busy}
       onClick={() => {
-        if (!busy) (matches ? onChange : onRetry)();
+        if (busy || reading) return;
+        if (matches) onChange(record?.installation_id);
+        else onRetry();
       }}
     >
       {busy ? (
@@ -69,6 +87,9 @@ function ThemeAction({
 export function ThemeMarketplace({
   canManage,
   installed,
+  registryLoading,
+  registryError,
+  revision,
   busy,
   errors,
   onChange,
@@ -78,17 +99,30 @@ export function ThemeMarketplace({
   const [sort, setSort] = useState<CatalogQuery["sort"]>("name");
   const [open, setOpen] = useState(false);
   const { refreshThemes } = useTheme();
-  const { catalog, loading, error, softReload, reload } = useMarketplace({
-    kind: "theme",
-    q: text.trim() || undefined,
-    sort,
-  });
+  const themeInventoryStatus = useOptionalAppStore((s) => s.themeInventoryStatus, "ready");
+  const { catalog, loading, error, softReload, reload } = useMarketplace(
+    {
+      kind: "theme",
+      q: text.trim() || undefined,
+      sort,
+    },
+    revision,
+  );
   const entries = catalog.themes ?? [];
-  const refresh = () => {
-    softReload();
+  const refreshState = () => {
     refreshThemes();
     onRefresh();
   };
+  const refresh = () => {
+    softReload();
+    refreshState();
+  };
+  const reading = loading || registryLoading || themeInventoryStatus === "loading";
+  const { t } = useTranslation();
+  const readError =
+    error ||
+    registryError ||
+    (themeInventoryStatus === "failed" ? t("plugins:failedToLoadPlugins") : null);
   return (
     <section className="min-w-0 space-y-4" data-testid="theme-marketplace">
       <MarketplaceToolbar
@@ -98,7 +132,7 @@ export function ThemeMarketplace({
         onSort={setSort}
         canManage={canManage}
         onRefresh={() => {
-          onRefresh();
+          refreshState();
           void reload();
         }}
         onImport={() => setOpen(true)}
@@ -109,7 +143,7 @@ export function ThemeMarketplace({
         themes
         filtered={!!text.trim()}
         loading={loading}
-        error={error}
+        error={readError}
         onRetry={refresh}
       >
         {entries.map((entry) => {
@@ -118,6 +152,8 @@ export function ThemeMarketplace({
             <MarketplaceEntryRow
               key={`${entry.source_id}:${entry.id}`}
               error={
+                !reading &&
+                !readError &&
                 failure?.installing === (entry.install_state === "available")
                   ? failure.message
                   : undefined
@@ -129,8 +165,12 @@ export function ThemeMarketplace({
                   record={installed.find((p) => p.id === entry.id)}
                   canManage={canManage}
                   busy={busy.has(entry.id)}
+                  reading={reading}
+                  readFailed={!!readError}
                   onRetry={refresh}
-                  onChange={() => void onChange(entry).then(refresh)}
+                  onChange={(installationID) =>
+                    void onChange(entry, installationID).then(refreshState)
+                  }
                 />
               }
             />

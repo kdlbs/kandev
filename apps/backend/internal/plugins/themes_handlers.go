@@ -28,7 +28,12 @@ func (c *Controller) removeTheme(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_version_required"})
 		return
 	}
-	err := c.svc.removeTheme(ctx.Param("packageId"), version)
+	installationID := ctx.Query("installation_id")
+	if installationID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_installation_id_required"})
+		return
+	}
+	err := c.svc.removeTheme(ctx.Param("packageId"), version, installationID)
 	switch {
 	case errors.Is(err, errThemeTargetChanged):
 		ctx.JSON(http.StatusConflict, gin.H{actionErrorField: err.Error()})
@@ -104,13 +109,14 @@ func (c *Controller) themeUpload(ctx *gin.Context) ([]byte, string, *themeURLReq
 func (c *Controller) commitTheme(ctx *gin.Context) {
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 4096)
 	var request struct {
-		ID string `json:"id"`
+		ID         string `json:"id"`
+		CreateOnly bool   `json:"create_only"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_review_id_required"})
 		return
 	}
-	rec, err := c.svc.CommitTheme(ctx.Request.Context(), request.ID)
+	rec, err := c.svc.commitTheme(ctx.Request.Context(), request.ID, request.CreateOnly)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, ErrThemeReviewConflict) {

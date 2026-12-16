@@ -85,7 +85,7 @@ func TestThemeRemovalRecoversAfterCleanupFailure(t *testing.T) {
 	}
 	root := svc.pluginsDir
 	svc.pluginsDir = root + "\x00"
-	err = svc.removeTheme(theme.ID, theme.Version)
+	err = svc.removeTheme(theme.ID, theme.Version, theme.InstallationID)
 	svc.pluginsDir = root
 	if err == nil {
 		t.Fatal("expected filesystem cleanup to fail")
@@ -94,7 +94,7 @@ func TestThemeRemovalRecoversAfterCleanupFailure(t *testing.T) {
 	if err != nil || got == nil || got.Status != StatusDisabled || len(svc.ThemeInventory().Themes) != 0 {
 		t.Fatalf("failed cleanup must leave a disabled package outside inventory: %v, %v", got, err)
 	}
-	if err := svc.removeTheme(theme.ID, theme.Version); err != nil {
+	if err := svc.removeTheme(theme.ID, theme.Version, theme.InstallationID); err != nil {
 		t.Fatalf("retry removal: %v", err)
 	}
 }
