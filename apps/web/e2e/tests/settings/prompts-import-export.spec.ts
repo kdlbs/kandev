@@ -67,9 +67,11 @@ test.describe("Prompts settings transfer", () => {
     const row = promptRow(testPage, "transfer-row-source");
     await expect(row).toBeVisible();
 
+    // The single-prompt export lives under /api/v1/prompts/<id>/export.
     const exportResponse = testPage.waitForResponse(
       (response) =>
-        response.request().method() === "GET" && response.url().includes("/api/v1/prompts/export"),
+        response.request().method() === "GET" &&
+        /\/api\/v1\/prompts\/[^/]+\/export$/.test(response.url()),
     );
     await row.getByTestId("prompt-export-button").click();
     await exportResponse;
