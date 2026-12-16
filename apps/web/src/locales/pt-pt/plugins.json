@@ -341,5 +341,13 @@
   "themeCompatibility": "As cores não suportadas usam a paleta base selecionada. A sintaxe pode variar entre visualizadores. Reveja o contraste antes de guardar.",
   "themeEmpty": "Não foram encontrados temas. Importe um ficheiro de tema ou adicione uma fonte ao mercado.",
   "themeUnavailable": "O tema guardado está indisponível. A usar o aspeto base.",
-  "themeBrowse": "Explorar temas"
+  "themeBrowse": "Explorar temas",
+  "searchThemes": "Pesquisar temas…",
+  "themeRemove": "Remover",
+  "themeRemoving": "A remover…",
+  "themeInstallFailed": "Não foi possível instalar {{name}}. Tente novamente.",
+  "themesAvailable_one": "{{count}} tema disponível",
+  "themesAvailable_other": "{{count}} temas disponíveis",
+  "sortBy": "Ordenar por",
+  "noThemesMatch": "Nenhum tema corresponde à pesquisa."
 }

@@ -19,6 +19,24 @@ func (c *Controller) registerThemeRoutes(api *gin.RouterGroup) {
 	api.GET("/themes/:packageId/:key", c.themeContent)
 	api.POST("/themes/prepare", authn.RequireAdmin(), c.prepareTheme)
 	api.POST("/themes/commit", authn.RequireAdmin(), c.commitTheme)
+	api.DELETE("/themes/:packageId", authn.RequireAdmin(), c.removeTheme)
+}
+
+func (c *Controller) removeTheme(ctx *gin.Context) {
+	version := ctx.Query("version")
+	if version == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_version_required"})
+		return
+	}
+	err := c.svc.removeTheme(ctx.Param("packageId"), version)
+	switch {
+	case errors.Is(err, errThemeTargetChanged):
+		ctx.JSON(http.StatusConflict, gin.H{actionErrorField: err.Error()})
+	case err != nil:
+		c.writeLookupError(ctx, err)
+	default:
+		ctx.JSON(http.StatusOK, gin.H{"deleted": true})
+	}
 }
 
 func (c *Controller) themeContent(ctx *gin.Context) {

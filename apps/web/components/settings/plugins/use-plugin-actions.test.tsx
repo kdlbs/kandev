@@ -5,9 +5,11 @@ import { StateProvider, useAppStore } from "@/components/state-provider";
 import type { PluginRecord, MarketplaceEntry } from "@/lib/types/plugins";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
 
+const removeTheme = vi.fn();
 const prepareThemeURL = vi.fn();
 const commitThemeReview = vi.fn();
 vi.mock("@/lib/api/domains/themes-api", () => ({
+  removeTheme: (...args: unknown[]) => removeTheme(...args),
   prepareThemeURL: (...args: unknown[]) => prepareThemeURL(...args),
   commitThemeReview: (...args: unknown[]) => commitThemeReview(...args),
 }));
@@ -406,5 +408,58 @@ describe("marketplace theme updates", () => {
     expect(installPluginFromUrl).toHaveBeenCalledWith(themeRelease.package_url);
     expect(loadPlugins).toHaveBeenCalledOnce();
     expect(prepareThemeURL).not.toHaveBeenCalled();
+  });
+});
+
+describe("direct theme actions", () => {
+  it("installs the chosen release once and removes the installed version even with an update", async () => {
+    const plugin = activeRecord({
+      ui: undefined,
+      distribution: { schema_version: 1, kind: "theme" },
+    });
+    prepareThemeURL.mockResolvedValue({ id: "selected" });
+    commitThemeReview.mockResolvedValue({ plugin });
+    const { result } = renderHook(
+      () => ({ actions: usePluginActions(), stored: useAppStore((s) => s.plugins.items[0]) }),
+      { wrapper },
+    );
+    const entry = { ...themeRelease, install_state: "available" as const };
+    await act(async () => {
+      await Promise.all([
+        result.current.actions.changeTheme(entry),
+        result.current.actions.changeTheme(entry),
+      ]);
+    });
+    expect(prepareThemeURL).toHaveBeenCalledTimes(1);
+    expect(prepareThemeURL).toHaveBeenCalledWith(
+      entry.package_url,
+      entry.id,
+      entry.version,
+      entry.package_sha256,
+    );
+    expect(commitThemeReview).toHaveBeenCalledWith("selected");
+    expect(result.current.stored?.id).toBe(plugin.id);
+    expect(installPluginFromUrl).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.actions.changeTheme({
+        ...entry,
+        install_state: "update_available",
+        installed_version: plugin.version,
+      });
+    });
+    expect(removeTheme).toHaveBeenCalledWith(entry.id, plugin.version);
+    expect(result.current.stored).toBeUndefined();
+    expect(uninstallPlugin).not.toHaveBeenCalled();
+  });
+  it("never commits or falls back to executable installation after a rejected digest", async () => {
+    prepareThemeURL.mockRejectedValueOnce(new Error("digest"));
+    const { result } = renderHook(() => usePluginActions(), { wrapper });
+    await act(async () => {
+      await result.current.changeTheme({ ...themeRelease, install_state: "available" });
+    });
+    expect(commitThemeReview).not.toHaveBeenCalled();
+    expect(installPluginFromUrl).not.toHaveBeenCalled();
+    expect(result.current.themeErrors[themeRelease.id]).toBeTruthy();
+    expect(result.current.themeBusy.has(themeRelease.id)).toBe(false);
   });
 });

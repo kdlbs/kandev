@@ -341,5 +341,13 @@
   "themeCompatibility": "不支援的顏色使用所選基礎調色板。不同查看器中的語法顏色可能不同。儲存前請檢查對比度。",
   "themeEmpty": "未找到主題。請匯入主題檔案或新增市場來源。",
   "themeUnavailable": "已儲存的主題不可用。正在使用基礎外觀。",
-  "themeBrowse": "瀏覽主題"
+  "themeBrowse": "瀏覽主題",
+  "searchThemes": "搜尋主題…",
+  "themeRemove": "移除",
+  "themeRemoving": "正在移除…",
+  "themeInstallFailed": "無法安裝 {{name}}。請重試。",
+  "themesAvailable_one": "{{count}} 個可用主題",
+  "themesAvailable_other": "{{count}} 個可用主題",
+  "sortBy": "排序方式",
+  "noThemesMatch": "沒有與搜尋條件匹配的主題。"
 }

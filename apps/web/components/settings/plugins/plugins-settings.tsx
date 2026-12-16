@@ -70,30 +70,7 @@ export function PluginsSettings() {
         defaultValue={tab === "themes" || tab === "browse" ? tab : "installed"}
         className="space-y-4"
       >
-        <TabsList className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start [&>[role=tab]]:h-7 [&>[role=tab]]:text-foreground/80 [&>[role=tab][data-state=active]]:bg-background [&>[role=tab][data-state=active]]:text-foreground max-md:[&>[role=tab]]:h-11 [@media(pointer:coarse)]:[&>[role=tab]]:h-11">
-          <TabsTrigger
-            value="installed"
-            data-testid="plugins-tab-installed"
-            className="cursor-pointer"
-          >
-            {t("plugins:tabInstalled")}
-          </TabsTrigger>
-          <TabsTrigger value="browse" data-testid="plugins-tab-browse" className="cursor-pointer">
-            {t("plugins:tabBrowse")}
-          </TabsTrigger>
-          <TabsTrigger value="themes" data-testid="plugins-tab-themes" className="cursor-pointer">
-            {t("plugins:themes")}
-          </TabsTrigger>
-          {canvasesEnabled && (
-            <TabsTrigger
-              value="canvases"
-              data-testid="plugins-tab-canvases"
-              className="cursor-pointer"
-            >
-              {t("plugins:tabCanvases")}
-            </TabsTrigger>
-          )}
-        </TabsList>
+        <PluginTabs canvasesEnabled={canvasesEnabled} />
 
         <TabsContent value="installed" className="space-y-4">
           <InstalledTab
@@ -108,7 +85,17 @@ export function PluginsSettings() {
         </TabsContent>
 
         <TabsContent value="themes">
-          <ThemeMarketplace />
+          <ThemeMarketplace
+            canManage={canManage}
+            installed={list.items}
+            busy={actions.themeBusy}
+            errors={actions.themeErrors}
+            onChange={actions.changeTheme}
+            onRefresh={() => {
+              void list.reload();
+              void updates.reload();
+            }}
+          />
         </TabsContent>
         <TabsContent value="browse">
           <MarketplaceBrowser onInstallUrl={handleMarketplaceInstall} canManage={canManage} />
@@ -360,5 +347,27 @@ function PluginList({
         );
       })}
     </div>
+  );
+}
+
+function PluginTabs({ canvasesEnabled }: { canvasesEnabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <TabsList className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start [&>[role=tab]]:h-7 [&>[role=tab]]:text-foreground/80 [&>[role=tab][data-state=active]]:bg-background [&>[role=tab][data-state=active]]:text-foreground max-md:[&>[role=tab]]:h-11 [@media(pointer:coarse)]:[&>[role=tab]]:h-11">
+      <TabsTrigger value="installed" data-testid="plugins-tab-installed" className="cursor-pointer">
+        {t("plugins:tabInstalled")}
+      </TabsTrigger>
+      <TabsTrigger value="browse" data-testid="plugins-tab-browse" className="cursor-pointer">
+        {t("plugins:tabBrowse")}
+      </TabsTrigger>
+      <TabsTrigger value="themes" data-testid="plugins-tab-themes" className="cursor-pointer">
+        {t("plugins:themes")}
+      </TabsTrigger>
+      {canvasesEnabled && (
+        <TabsTrigger value="canvases" data-testid="plugins-tab-canvases" className="cursor-pointer">
+          {t("plugins:tabCanvases")}
+        </TabsTrigger>
+      )}
+    </TabsList>
   );
 }

@@ -64,3 +64,10 @@ export const commitThemeReview = (id: string) =>
   fetchJson<InstallResult>("/api/plugins/themes/commit", {
     init: { method: "POST", body: JSON.stringify({ id }) },
   });
+
+export function removeTheme(id: string, version: string) {
+  return fetchJson<{ deleted: boolean }>(
+    `/api/plugins/themes/${encodeURIComponent(id)}?version=${encodeURIComponent(version)}`,
+    { init: { method: "DELETE" } },
+  );
+}
