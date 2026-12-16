@@ -2083,13 +2083,27 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   border-left: 3px solid color-mix(in oklab, var(--primary) 72%, transparent) !important;
 }
 
-/* The prompt editor uses the dark editor theme in every app theme. A
-   read-only one sits on a lighter dark surface (keeping the theme's text
-   contrast) without a cursor, inside a dashed frame, so it reads as
-   read-only next to an editable one. */
+/* Keep the read-only surface distinct without changing Monaco's token colors. */
+.settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: #f2f2f2;
+}
+
+.dark .settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: #2a2a2a;
+}
+
+:root[data-code-theme]:not([data-code-theme="light"], [data-code-theme="dark"])
+  .settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: color-mix(
+    in srgb,
+    var(--theme-editor-background, var(--background)) 94%,
+    var(--theme-editor-foreground, var(--foreground))
+  );
+}
+
 .settings-prompt-editor[data-read-only="true"] .monaco-editor {
-  --vscode-editor-background: #2a2a2a !important;
-  --vscode-editorGutter-background: #2a2a2a !important;
+  --vscode-editor-background: var(--prompt-read-only-bg) !important;
+  --vscode-editorGutter-background: var(--prompt-read-only-bg) !important;
 }
 
 .settings-prompt-editor[data-read-only="true"] .monaco-editor .cursors-layer {

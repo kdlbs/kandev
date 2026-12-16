@@ -335,5 +335,19 @@
   "saveDefaults": "Enregistrer les valeurs par défaut",
   "saveDefaultsDescription": "Enregistrez les valeurs par défaut affichées pour terminer la configuration.",
   "saving": "Enregistrement…",
-  "installationStatus": "Installation"
+  "installationStatus": "Installation",
+  "themes": "Thèmes",
+  "themeImport": "Importer un thème",
+  "themeImportDescription": "Vérifiez un paquet de thèmes ou un fichier JSON de VS Code avant de l’installer.",
+  "themeFile": "Fichier de thème (.tar.gz, .json, .jsonc)",
+  "themeBase": "Apparence de base (automatique si précisée)",
+  "themeReview": "Vérifier le thème",
+  "themeInstall": "Installer les thèmes",
+  "themeInstalled": "Installation terminée. Choisissez un thème dans Apparence pour l’appliquer.",
+  "themeDataOnly": "Ce paquet contient uniquement des données de couleur et ne demande aucune autorisation d’exécution.",
+  "themeReport": "Correspondances : {{mapped}}. Approximations : {{approximated}}. Éléments ignorés : {{ignored}}. Rôles de repli : {{fallback}}.",
+  "themeCompatibility": "Les couleurs non prises en charge utilisent la palette de base choisie. La coloration syntaxique peut varier selon la visionneuse. Vérifiez le contraste avant d’enregistrer.",
+  "themeEmpty": "Aucun thème trouvé. Importez un fichier de thème ou ajoutez une source au catalogue.",
+  "themeUnavailable": "Le thème enregistré est indisponible. L’apparence de base est utilisée.",
+  "themeBrowse": "Parcourir les thèmes"
 }
