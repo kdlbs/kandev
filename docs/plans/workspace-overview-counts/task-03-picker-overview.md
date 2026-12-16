@@ -52,7 +52,7 @@ The page reads the merged count route from #4628 and the waiting-task read from
 (cd apps/web && pnpm e2e:run --project mobile-chrome e2e/tests/coordinator/mobile-integrated-control.spec.ts -- --retries=0)
 ```
 
-## Verification results
+## Results
 
 - `pnpm exec vitest run hooks/domains/coordinator/use-workspace-overview.test.tsx components/integrated-control/workspace-overview.test.tsx` passed (9 tests).
 - The hook tests cover an account change with a late task response and workspace deletion. The component test covers a blocked task while the input-wait count is zero and the task read is loading.

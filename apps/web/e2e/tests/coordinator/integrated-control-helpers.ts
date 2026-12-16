@@ -180,6 +180,10 @@ async function workspaceOverviewPicker(
     // The e2e profile enables the Needs-you Inbox, so the total links to it.
     await expect(total.getByRole("link")).toHaveAttribute("href", "/needs-you-inbox");
     await expect(overview.getByTestId("workspace-overview-partial")).toHaveCount(0);
+    await expect(overview.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
+    await expect(overview.getByTestId("workspace-overview-running")).toContainText(
+      "No tasks are running.",
+    );
     await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-workspace-overview`);
     const row = overview.getByTestId(`workspace-overview-row-${seedData.workspaceId}`);
     await expect(row).toContainText("Waiting for input");
@@ -227,14 +231,14 @@ async function navigation(page: Page, mobile: boolean): Promise<Locator> {
   return page.getByTestId("app-sidebar").getByTestId("integrated-control-navigation");
 }
 
-async function openPicker(page: Page, mobile: boolean) {
+export async function openPicker(page: Page, mobile: boolean) {
   if (mobile) {
     await page.getByTestId("app-nav-trigger").click();
     await page.getByTestId("app-nav-sheet").getByTestId("mobile-workspace-trigger").click();
   } else await page.getByTestId("sidebar-workspace-trigger").click();
 }
 
-async function assertTarget(target: Locator, touch: boolean, pointer = true) {
+export async function assertTarget(target: Locator, touch: boolean, pointer = true) {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   expect(box).not.toBeNull();
@@ -433,7 +437,7 @@ export function controlNavigationCases(mobile: boolean) {
     await workspaceOverviewPicker({ testPage, backend, apiClient, seedData }, mobile, prCapture);
   });
 
-  test("OFF retains ordinary navigation and does not read another workspace's coordinators", async ({
+  test("OFF hides the dashboard but exposes Kanban overview without reading coordinators", async ({
     testPage,
     backend,
     apiClient,
@@ -453,9 +457,18 @@ export function controlNavigationCases(mobile: boolean) {
       await expect(context.testPage.getByTestId("workspace-picker-integrated-control")).toHaveCount(
         0,
       );
-      await expect(context.testPage.getByTestId("workspace-picker-workspace-overview")).toHaveCount(
-        0,
-      );
+      const overviewEntry = context.testPage.getByTestId("workspace-picker-workspace-overview");
+      await expect(overviewEntry).toBeVisible();
+      await expect(overviewEntry).toContainText("Kanban overview");
+      await overviewEntry.click();
+      await expect(context.testPage).toHaveURL(/\/control\/workspace-overview$/);
+      await expect(context.testPage.getByTestId("workspace-overview")).toBeVisible();
+      await expect(context.testPage.getByTestId("integrated-control-page")).toHaveCount(0);
+      await expect(
+        context.testPage
+          .getByTestId("workspace-overview")
+          .getByRole("heading", { name: "Needs your attention" }),
+      ).toBeVisible();
       expect(reads).toEqual([]);
     } finally {
       await seeded.dispose();

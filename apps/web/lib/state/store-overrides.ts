@@ -16,6 +16,7 @@ export function buildStateOverrides(m: DefaultState) {
     workflowSessionFocus: m.workflowSessionFocus,
     taskRemoval: m.taskRemoval,
     workspaces: m.workspaces,
+    workspaceRunningTaskCounts: m.workspaceRunningTaskCounts,
     repositories: m.repositories,
     repositoryBranches: m.repositoryBranches,
     repositoryScripts: m.repositoryScripts,

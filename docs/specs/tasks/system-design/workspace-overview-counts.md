@@ -21,18 +21,17 @@ This read supplies waiting-input counts for the picker in #5682.
 
 | Acceptance criteria | Design section |
 | --- | --- |
-| `.1`, `.6` | [Entry points](#entry-points) |
+| `.1`, `.6` | [Entry points](#entry-points), [Default picker entry](#default-picker-entry) |
 | `.2` | [Workspace access](#workspace-access) |
 | `.3`, `.4` | [Count query](#count-query) |
 | `.4`, `.5` | [Result and recovery](#result-and-recovery) |
+| `.7` through `.9` | [Attention and running work](#attention-and-running-work) |
 | `AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.5` | [Tasks heading presentation](#tasks-heading-presentation) |
 
 ## Entry points
 
 Register `GET /api/v1/workspaces/overview/counts` alongside the ordinary workspace
-routes in `internal/task/handlers`. The `backendapp` route assembly registers it
-when `features.integratedControl` is enabled. Both values of `features.office`
-use the same handler. When Integrated Control is disabled, the route returns 404.
+routes in `internal/task/handlers`. Register it and the existing per-workspace overview task read in both Integrated Control flag states, with the existing browser authorization middleware. Both values of `features.office` use the same handlers.
 The handler uses the normal workspace HTTP authentication. When authentication
 is enabled, it requires a browser session cookie. It refuses requests with an
 `Authorization` header in both modes. Auth-disabled local installs use the
@@ -48,7 +47,7 @@ read through its read pool. The route has no WebSocket or agent entry point.
 Use the workspace reach resolver behind `ListWorkspaces` and pass the current
 request identity. Resolve supplied organization, membership, and inherited roles
 through the same policy as ordinary workspace reads. Reuse the set returned by
-that resolver for both the display rows and the query. The endpoint accepts no
+that resolver, filtered to Kanban workspaces using the canonical workspace type and its legacy default, for both the overview rows and the count query. Keep this filtering local to the overview so the ordinary running-task badge continues to cover both products. The endpoint accepts no
 workspace IDs or organization selector from the client.
 
 The new read requires a complete workspace access result. Expose errors from the
@@ -136,3 +135,37 @@ at 20% opacity. Halfway through, it is 13.5px wide at 60% opacity. Apply scale
 and opacity to the halo so the pulse fits the slot and the count and controls
 hold their positions. The halo's base opacity of zero leaves the stationary
 core visible in reduced-motion mode.
+
+
+## Default picker entry
+
+Use the same readable Kanban threshold for both picker layouts and the existing
+`/control/workspace-overview` deep link. Resolve this page independently of the
+coordinator feature gate. A direct visit with fewer than two eligible boards
+shows the existing minimum-workspaces state with Kanban-specific copy. Recheck
+eligibility after an org or workspace change. Only eligible boards appear in
+the activity selector when Office activity is available.
+
+
+## Attention and running work
+
+For AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.7 through .9, compose attention
+rows from the scoped waiting-task reads. Carry the board ID and display name
+alongside each task. Use each filtered result’s total to distinguish an empty
+board from a truncated preview. The primary-session input count alone cannot
+establish an empty attention list because blocked tasks can have zero input
+waits. Keep loading and partial reads distinct from a confirmed quiet state.
+
+Intersect the shared running-count snapshot with eligible Kanban board IDs.
+Count boards with positive known counts. For expanded details, extend the
+existing authorized overview task read with a running filter using the same
+visibility predicate and existence of a running session as the badge. Bound
+per-board detail requests and cancel them on scope changes. Retain the task’s
+canonical destination and identify its board in the expanded list. Keep the
+activity selector scoped to eligible boards below both task sections.
+
+While the overview is open, the shell reconciles running-task invalidations
+from background boards as well as the active board. An expanded list refreshes
+when its running-task snapshot is invalidated, including when a task changes
+on a board that already appears in the list. Closing the overview releases its
+interest in background updates.
