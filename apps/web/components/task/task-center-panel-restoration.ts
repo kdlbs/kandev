@@ -62,14 +62,35 @@ export function toPrimaryTab(savedTab: string) {
   return savedTab === "chat" || savedTab === "changes" ? savedTab : "chat";
 }
 
-export async function loadSavedFileTabs(sessionId: string, savedTabs: StoredFileTab[]) {
+function savedTabMatchesActive(savedTab: StoredFileTab, activeTab?: string) {
+  if (!activeTab?.startsWith("file:")) return false;
+  const key = activeTab.slice("file:".length);
+  return `${savedTab.repo ?? ""}\u0000${savedTab.path}` === key || savedTab.path === key;
+}
+
+function restorationLoadOrder(savedTabs: StoredFileTab[], activeTab?: string) {
+  const order = savedTabs.map((_, index) => index);
+  const activeIndex = savedTabs.findIndex((tab) => savedTabMatchesActive(tab, activeTab));
+  if (activeIndex <= 0) return order;
+  return [activeIndex, ...order.filter((index) => index !== activeIndex)];
+}
+
+export async function loadSavedFileTabs(
+  sessionId: string,
+  savedTabs: StoredFileTab[],
+  activeTab?: string,
+  isCurrent: () => boolean = () => true,
+) {
   const client = getWebSocketClient();
   if (!client) return null;
   const loadedTabs: Array<OpenFileTab | undefined> = new Array(savedTabs.length);
+  const order = restorationLoadOrder(savedTabs, activeTab);
   let nextIndex = 0;
   const worker = async () => {
-    while (nextIndex < savedTabs.length) {
-      const index = nextIndex++;
+    while (isCurrent()) {
+      const position = nextIndex++;
+      if (position >= order.length) return;
+      const index = order[position];
       const savedTab = savedTabs[index];
       try {
         if (shouldOpenFilePreview(savedTab.path)) {
@@ -292,7 +313,12 @@ export function useFileTabRestoration({
       const pending = store
         ? savedTabs.map((tab) => trackRenameOpen(store, activeSessionId, tab.path, tab.repo))
         : [];
-      const loadedTabs = await loadSavedFileTabs(activeSessionId, savedTabs);
+      const loadedTabs = await loadSavedFileTabs(
+        activeSessionId,
+        savedTabs,
+        savedActiveTab,
+        () => current,
+      );
       const invalid = pending.some((entry) => !entry.current());
       pending.forEach((entry) => entry.dispose());
       if (!current) return;

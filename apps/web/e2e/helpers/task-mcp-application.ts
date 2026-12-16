@@ -3,6 +3,7 @@ import type { ApiClient } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
 import type { BuiltinMCPSessionView } from "@/lib/types/builtin-mcp";
 import { SessionPage } from "../pages/session-page";
+import { openComposerMCP } from "./mcp-composer";
 import { activate, builtinView, chooseBuiltin } from "./builtin-mcp-management";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
 
@@ -30,7 +31,7 @@ export async function checkTaskMCPApplication(
   const sessionPage = new SessionPage(page);
   await sessionPage.waitForLoad();
   await sessionPage.waitForChatIdle({ timeout: 30_000 });
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   const explorer = page.getByTestId("mcp-server-explorer");
   await activate(explorer.getByTestId("mcp-customize-tab"), touch);
   await activate(explorer.getByTestId("builtin-mcp-package-configuration"), touch);
@@ -67,21 +68,19 @@ export async function checkTaskMCPApplication(
   });
   // Reopening also proves that status comes from saved evidence rather than local save state.
   await page.keyboard.press("Escape");
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await expect(feedback).toHaveAttribute("data-state", "failed");
   const retry = explorer.getByTestId("builtin-mcp-application-retry");
   if (touch) {
     for (const width of [320, 393, 767, 768, 900]) {
       await page.setViewportSize({ width, height: 852 });
-      if (!(await explorer.isVisible()))
-        await activate(page.getByTestId("mcp-status-trigger"), touch);
+      if (!(await explorer.isVisible())) await openComposerMCP(page);
       await expect(retry).toBeVisible();
       expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await assertNoDocumentHorizontalOverflow(page, `MCP application Retry ${width}`);
     }
     await page.setViewportSize({ width: 393, height: 852 });
-    if (!(await explorer.isVisible()))
-      await activate(page.getByTestId("mcp-status-trigger"), touch);
+    if (!(await explorer.isVisible())) await openComposerMCP(page);
     await expect(retry).toBeVisible();
   }
   await explorer.screenshot({ path: info.outputPath("mcp-application-failed.png") });

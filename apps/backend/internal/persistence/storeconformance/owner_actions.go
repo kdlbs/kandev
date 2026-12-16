@@ -90,6 +90,7 @@ func buildOwnerBehaviors() map[string]ownerBehavior {
 				updateMethod: "UpdateWorkspace", deleteMethod: "DeleteWorkspace",
 			}),
 			taskAction(),
+			profileBindingAction(),
 		}},
 		"workflow": {actions: []apiAction{
 			standardAction(reflectedSpec{
@@ -2914,7 +2915,7 @@ func workflowSyncAction() apiAction {
 		if err != nil {
 			return nil, err
 		}
-		if err := store.(*workflowsync.Store).RecordSyncStatus(s.Context, id, enabled, "", nil, "hash", time.Now().UTC(), authcircuit.State{}); err != nil {
+		if err := store.(*workflowsync.Store).RecordSyncStatus(s.Context, id, enabled, "", nil, nil, "hash", time.Now().UTC(), authcircuit.State{}); err != nil {
 			return nil, err
 		}
 		return readConfig(s, store.(*workflowsync.Store), id)

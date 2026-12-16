@@ -287,5 +287,4 @@ func (m *Manager) initializeProviderChannels() {
 	m.doneCh = make(chan struct{})
 	m.stopChClosed.Store(false)
 	m.shutdownIntent.Store(&atomic.Bool{})
-
 }

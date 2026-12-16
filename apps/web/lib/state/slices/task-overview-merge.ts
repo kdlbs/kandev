@@ -36,14 +36,91 @@ export function isStaleTaskOverviewPatch(
   return before !== null && incoming !== null && incoming < before;
 }
 
+function isNewerTaskOverviewPatch(
+  current: TaskOverviewPatch | undefined,
+  patch: TaskOverviewPatch,
+): boolean {
+  const before = parseStrictRfc3339Timestamp(current?.updatedAt?.replace(" ", "T"));
+  const incoming = parseStrictRfc3339Timestamp(patch.updatedAt?.replace(" ", "T"));
+  return before !== null && incoming !== null && incoming > before;
+}
+
+function hasCanonicalFields(patch: TaskOverviewPatch): boolean {
+  return (
+    Object.hasOwn(patch, "description") ||
+    Object.hasOwn(patch, "metadata") ||
+    Object.hasOwn(patch, "repositories")
+  );
+}
+
+function retainCanonicalOverviewFields(next: TaskOverviewPatch, current: TaskOverviewPatch): void {
+  next.description = current.description;
+  next.descriptionTruncated = false;
+  next.metadata = current.metadata;
+  next.repositories = current.repositories;
+  next.projection = "full";
+}
+
+// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- three-state provenance needs explicit transition handling.
 function mergeTaskOverviewPatch(
   current: TaskOverviewPatch | undefined,
   patch: TaskOverviewPatch,
 ): TaskOverviewPatch {
-  const next = {
-    ...current,
-    ...(isStaleTaskOverviewPatch(current, patch) ? {} : patch),
-  } as TaskOverviewPatch;
+  if (!current) {
+    return { ...patch } as TaskOverviewPatch;
+  }
+  if (isStaleTaskOverviewPatch(current, patch)) {
+    // A stale row must not claim stage or canonical fields, but an
+    // independently fresh status summary still wins.
+    const stale = { ...current } as TaskOverviewPatch;
+    if (Object.hasOwn(patch, "statusSummary") || Object.hasOwn(current, "statusSummary")) {
+      stale.statusSummary = pickFreshestStatusSummary(patch.statusSummary, current.statusSummary);
+    }
+    return stale;
+  }
+
+  const newer = isNewerTaskOverviewPatch(current, patch);
+  const currentProjection = current.projection;
+  const incomingProjection = patch.projection;
+  const next = { ...current, ...patch } as TaskOverviewPatch;
+
+  if (!newer && incomingProjection === "partial") {
+    // A same-version lifecycle event never promotes or downgrades provenance.
+    if (currentProjection) next.projection = currentProjection;
+  } else if (newer && incomingProjection === "partial") {
+    // A newer event-only stub is unconfirmed even when the previous row was
+    // canonical, so the next edit/preview opens a canonical hydration read.
+    if (
+      !hasCanonicalFields(patch) ||
+      currentProjection === "full" ||
+      currentProjection === "summary"
+    ) {
+      next.projection = "partial";
+    }
+    next.descriptionTruncated = false;
+  } else if (!newer && incomingProjection === "summary") {
+    if (currentProjection === "full") {
+      retainCanonicalOverviewFields(next, current);
+    } else {
+      next.projection = "summary";
+      if (patch.descriptionTruncated !== true) next.descriptionTruncated = false;
+    }
+  } else if (!newer && incomingProjection === "full") {
+    next.projection = "full";
+    if (current.descriptionTruncated === true || patch.descriptionTruncated === true) {
+      next.descriptionTruncated = false;
+    }
+  } else if (newer) {
+    next.projection = incomingProjection ?? currentProjection;
+    if (next.projection === "full") {
+      next.descriptionTruncated = false;
+    } else if (next.projection === "summary" && patch.descriptionTruncated !== true) {
+      next.descriptionTruncated = false;
+    }
+  } else if (!incomingProjection && currentProjection) {
+    next.projection = currentProjection;
+  }
+
   if (
     Object.hasOwn(patch, "statusSummary") ||
     (current && Object.hasOwn(current, "statusSummary"))

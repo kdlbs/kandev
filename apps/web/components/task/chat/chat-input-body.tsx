@@ -13,6 +13,8 @@ import { ChatInputFocusHint } from "./chat-input-focus-hint";
 import { ComposerPromptSuggestionHint } from "./composer-prompt-suggestion-hint";
 import { ResizeHandle } from "./resize-handle";
 import { ChatInputToolbar } from "./chat-input-toolbar";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
+import { usePhoneContext } from "./phone-composer-context";
 import { ContextZone } from "./context-items/context-zone";
 import { Button } from "@kandev/ui/button";
 import type { ContextItem } from "@/lib/types/context";
@@ -62,7 +64,7 @@ export type ChatInputEditorAreaProps = {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   showRequestChangesTooltip: boolean;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   hideAgentControls?: boolean;
   hidePlanMode?: boolean;
   isAgentBusy: boolean;
@@ -103,7 +105,7 @@ function EditorWithTooltip({
       <TooltipTrigger asChild>
         <div
           className={cn(
-            "flex-1 min-h-0 transition-opacity",
+            "flex-1 min-h-0 transition-opacity composer-editor-field",
             isEnhancingPrompt && "opacity-50 pointer-events-none",
             className,
           )}
@@ -373,7 +375,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
         isUtilityConfigured={p.isUtilityConfigured}
         onAttachFiles={handleAttachFiles}
         hideSessionsDropdown={p.hideSessionsDropdown}
-        minimalToolbar={p.minimalToolbar}
+        toolbarVariant={p.toolbarVariant}
         hideAgentControls={p.hideAgentControls}
         hidePlanMode={p.hidePlanMode}
       />
@@ -382,6 +384,8 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
 }
 
 export type ChatInputContextAreaProps = {
+  compact?: boolean;
+  leadingContent?: React.ReactNode;
   hasContextZone: boolean;
   allItems: ContextItem[];
   sessionId: string | null;
@@ -390,6 +394,8 @@ export type ChatInputContextAreaProps = {
 };
 
 export function ChatInputContextArea({
+  compact,
+  leadingContent,
   hasContextZone,
   allItems,
   sessionId,
@@ -401,7 +407,14 @@ export function ChatInputContextArea({
   if (!hasContextZone && !scopeError) return null;
   return (
     <>
-      {hasContextZone && <ContextZone items={allItems} sessionId={sessionId} />}
+      {hasContextZone && (
+        <ContextZone
+          items={allItems}
+          sessionId={sessionId}
+          leadingContent={leadingContent}
+          rowClassName={compact ? "phone-context gap-y-0 py-0 px-1" : undefined}
+        />
+      )}
       {scopeError && (
         <div
           role="alert"
@@ -536,6 +549,7 @@ export function ChatInputBody({
   const glowClass = chatInputGlowClass(isAgentBusy, isStarting);
   const hasGlow = Boolean(glowClass);
   const drop = useChatInputDrop(addFiles);
+  const phone = usePhoneContext(contextAreaProps.allItems, editorAreaProps);
 
   return (
     <div className={cn("relative", { isolate: hasGlow })}>
@@ -566,15 +580,16 @@ export function ChatInputBody({
         onDrop={drop.handleDrop}
       >
         <ChatInputFocusHint visible={focusHintVisible} />
-        <ChatInputContextArea {...contextAreaProps} />
+        <ChatInputContextArea {...contextAreaProps} {...phone.context} />
         <div
           ref={containerRef}
           style={{ height }}
           data-testid="chat-input-editor-shell"
-          className="flex flex-col min-h-0 overflow-hidden"
+          className="composer-editor-shell flex flex-col min-h-0 overflow-hidden"
         >
           <ChatInputEditorArea
             {...editorAreaProps}
+            onImplementPlan={phone.toolbarImplement}
             editorClassName={cn(editorAreaProps.editorClassName, focusHintVisible && "pr-28")}
           />
         </div>

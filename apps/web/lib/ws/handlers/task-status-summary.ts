@@ -1,3 +1,4 @@
+import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import { isNewerStatusSummary, pickFreshestStatusSummary } from "@/lib/task-status-summary";
 import {
@@ -177,6 +178,44 @@ function updateTaskStatusSummaryInArchivedCache(
       itemsByWorkspaceId: nextItems,
     },
   };
+}
+
+const runningFlagObservations = new WeakMap<object, Map<string, TaskStatusSummary>>();
+
+/**
+ * Tracks the running evidence independently of task cache hydration. A
+ * hydrated snapshot can carry the newest revision before its WS event arrives,
+ * so cache freshness cannot decide whether the count reader needs a refresh.
+ */
+export function taskRunningFlagChanged(
+  store: StoreApi<AppState>,
+  message: TaskStatusSummaryUpdatedMessage,
+): boolean {
+  const taskId = message.payload.task_id;
+  const nextSummary = message.payload.status_summary;
+  let observations = runningFlagObservations.get(store);
+  if (!observations) {
+    observations = new Map();
+    runningFlagObservations.set(store, observations);
+  }
+  const previous = observations.get(taskId);
+  if (!isNewerStatusSummary(nextSummary, previous)) return false;
+  observations.set(taskId, nextSummary);
+  return summaryRunningFlagChanged(previous, nextSummary);
+}
+
+/** Drops a retired task's observation so the tracker stays bounded. */
+export function forgetTaskRunningFlag(store: StoreApi<AppState>, taskId: string): void {
+  runningFlagObservations.get(store)?.delete(taskId);
+}
+
+export function summaryRunningFlagChanged(
+  previous: TaskStatusSummary | null | undefined,
+  next: TaskStatusSummary,
+): boolean {
+  // A first observation cannot prove the running evidence stayed the same.
+  if (previous?.has_running_session === undefined) return true;
+  return previous.has_running_session !== next.has_running_session;
 }
 
 export function removeArchivedTaskFromCache(state: AppState, taskId: string): AppState {

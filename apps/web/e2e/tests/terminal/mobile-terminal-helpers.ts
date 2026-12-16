@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Shared helpers for the mobile terminal specs (keybar + scroll). Both specs
 // run on the mobile-chrome Playwright project and share the same lazy-mount +
 // shell-connect path, so the connect/readiness helpers live here to avoid
@@ -6,7 +7,7 @@ import { type Page, expect } from "@playwright/test";
 import { dwell } from "../../helpers/causal-waits";
 
 export async function tapTerminalTab(testPage: Page): Promise<void> {
-  await testPage.getByRole("button", { name: "Terminal", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Terminal");
 }
 
 export async function switchToTerminalPanel(testPage: Page): Promise<void> {
@@ -39,9 +40,9 @@ export async function focusTerminalForTyping(testPage: Page): Promise<void> {
 }
 
 async function remountTerminalPanel(testPage: Page): Promise<void> {
-  const chatTab = testPage.getByRole("button", { name: "Chat", exact: true });
-  if (await chatTab.isVisible()) {
-    await chatTab.tap();
+  const views = testPage.getByTestId("mobile-task-views-trigger");
+  if (await views.isVisible()) {
+    await switchMobileTaskView(testPage, "Chat");
     // The point of the detour through Chat is to unmount the terminal panel, so
     // wait for it to be gone. Budgeting for it instead would let a lost tap
     // fall through to `switchToTerminalPanel`, which finds the panel already

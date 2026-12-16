@@ -2,16 +2,27 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { CONTROL_VIEW_LABEL_KEYS, controlView } from "@/lib/navigation/integrated-control";
+import {
+  CONTROL_VIEW_LABEL_KEYS,
+  controlView,
+  isWorkspaceOverviewPath,
+} from "@/lib/navigation/integrated-control";
 import { usePathname, useSearchParams } from "@/lib/routing/client-router";
 import { useIntegratedControl } from "./integrated-control-provider";
 import { IntegratedControlConversation } from "./integrated-control-conversation";
 import { IntegratedControlDashboard } from "./integrated-control-dashboards";
+import { WorkspaceOverview } from "./workspace-overview";
 import type { ControlView } from "@/lib/navigation/integrated-control";
 import type { ControlWorkspace } from "@/hooks/domains/coordinator/use-integrated-control-data";
 import type { Coordinator } from "@/lib/api/domains/coordinator-api";
 
 export function IntegratedControlPage() {
+  const control = useIntegratedControl();
+  if (isWorkspaceOverviewPath(usePathname())) return control?.active ? <WorkspaceOverview /> : null;
+  return <IntegratedControlViews />;
+}
+
+function IntegratedControlViews() {
   const { t } = useTranslation();
   const control = useIntegratedControl();
   const { isMobile } = useResponsiveBreakpoint();

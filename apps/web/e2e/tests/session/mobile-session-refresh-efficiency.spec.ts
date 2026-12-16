@@ -45,12 +45,17 @@ test.describe("mobile session refresh efficiency", () => {
       await session.waitForLoad();
       const [initial, unchanged] = await Promise.all([initialRead, unchangedRead]);
 
-      expect(initial.headers()["etag"]).toMatch(/^"[a-f0-9]{64}"$/);
-      // Startup updates can replace the initial snapshot. Validate this read's own cache tag.
+      // Audited gzip may weaken a compressed representation's ETag.
+      expect(initial.headers()["etag"]).toMatch(/^(W\/)?"[a-f0-9]{64}"$/);
+      // Live startup updates can replace the first response's cached snapshot.
+      // The 304 must validate the snapshot requested by its own conditional read.
       const conditionalHeaders = await unchanged.request().allHeaders();
-      expect(conditionalHeaders["if-none-match"]).toMatch(/^"[a-f0-9]{64}"$/);
-      expect(unchanged.headers()["etag"]).toBe(conditionalHeaders["if-none-match"]);
-      expect(unchanged.headers()["etag"]).toMatch(/^"[a-f0-9]{64}"$/);
+      expect(conditionalHeaders["if-none-match"]).toMatch(/^(W\/)?"[a-f0-9]{64}"$/);
+      const stripWeak = (value: string) => value.replace(/^W\//, "");
+      expect(stripWeak(unchanged.headers()["etag"])).toBe(
+        stripWeak(conditionalHeaders["if-none-match"]),
+      );
+      expect(unchanged.headers()["etag"]).toMatch(/^(W\/)?"[a-f0-9]{64}"$/);
     } finally {
       await apiClient
         .stopSession({
@@ -114,7 +119,7 @@ test.describe("mobile session refresh efficiency", () => {
         heldRead = await holdNextRunningTaskSessionRead(testPage, sessionId);
         const oldRead = await heldRead.captured;
         expect(oldRead).toMatchObject({ status: 200, state: "RUNNING" });
-        expect(oldRead.etag).toMatch(/^"[a-f0-9]{64}"$/);
+        expect(oldRead.etag).toMatch(/^(W\/)?"[a-f0-9]{64}"$/);
       });
 
       await test.step("apply the newer stop state before releasing the stale read", async () => {

@@ -162,15 +162,19 @@ rather than designed here.
 When the agent declares a session-directory target, `containerHomeForSession`
 resolves the home from that target and the session template. Session-directory
 setup and credential seeding use the declared target and the existing
-authentication policy.
+authentication policy. A managed launch with an explicit profile copies only
+the file methods that profile selected; disabling file copying, or selecting
+only environment secrets, delivers no credential files. An implicit legacy
+managed profile keeps automatic seeding.
 
 When the target is empty, Remote Docker delivers selected bundles under
 `defaultAgentHomePath` (`/root`). Both authentication modes read the selection
 from the authorized executor profile config on the launch request, never from
 caller-writable task metadata. The shared uploader skips bundle IDs the
 launched agent does not declare, because a profile stores selections for every
-agent row. The [Pi bundle](../../agents/system-design/pi-remote-auth.md)
-declares `.pi/agent/settings.json` and `.pi/agent/models.json`.
+agent row. No built-in agent with a portable configuration bundle currently
+declares an empty target; the [Pi bundle](../../agents/system-design/pi-remote-auth.md)
+uses its declared `/root/.pi` target.
 
 `UploadCredentialFiles` and `UploadPortableConfigBundles` write through
 `FileUploader`. The `tarFileUploader` collects files with mode `0600` and
@@ -238,9 +242,12 @@ Unit coverage:
   directory and no remote path for either helper;
 - the tar uploader produces the expected entry set, modes, and directory
   components for a representative agent's credential and bundle layout;
-- selected Pi configuration reaches its default container home in either
-  authentication mode, with the archive entry set limited to helpers and the
-  selected files;
+- `TestRemoteInputsDeliverPiConfig` proves managed mode delivers the `root/.pi`
+  session directory, `auth.json`, and the selected bundle, while executor mode
+  delivers only the bundle under `/root/.pi/agent/`;
+- `TestRemoteInputsDeliverBundlesWithoutSessionTarget` proves an agent with an
+  empty session target receives only its selected bundle under the default
+  container home, with no session directory and no credentials;
 - the create/seed/start ordering, including that a seeding error removes the
   container and starts nothing;
 - the reconnect hook re-delivers the helper before starting a stopped container

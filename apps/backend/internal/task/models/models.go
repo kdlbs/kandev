@@ -168,10 +168,13 @@ const (
 	MetaKeyManagedConversationPaused   = "kandev.desired_paused"
 	MetaKeyManagedConversationDetached = "kandev.detached"
 	MetaKeyManagedApprovalRevision     = "kandev.approval_revision"
-	MetaKeyManagedManifestDigest       = "kandev.manifest_digest"
-	MetaKeyManagedAgentToolNames       = "kandev.agent_tool_names"
-	MetaKeyManagedPolicyInvalidated    = "kandev.managed_policy_invalidated"
-	MetaKeyManagedRetentionMode        = "kandev.retention_mode"
+	// MetaKeyOfficeRequireHumanApproval snapshots the workspace task-completion
+	// approval policy at create time. Later policy changes do not retrofit it.
+	MetaKeyOfficeRequireHumanApproval = "office.require_human_approval"
+	MetaKeyManagedManifestDigest      = "kandev.manifest_digest"
+	MetaKeyManagedAgentToolNames      = "kandev.agent_tool_names"
+	MetaKeyManagedPolicyInvalidated   = "kandev.managed_policy_invalidated"
+	MetaKeyManagedRetentionMode       = "kandev.retention_mode"
 	// Automation target metadata is written to continuation tasks so a
 	// change from hidden to visible ownership or from repository-backed to
 	// repository-free execution cannot silently reuse the old task.
@@ -977,6 +980,11 @@ const TurnMetaKeyTurnChangeSyntheticActor = "turn_change_synthetic_actor"
 // turn.
 const TurnMetaKeyErrorTerminated = "error_terminated"
 
+// TurnMetaKeyReplyOutcome records a completed turn's durable reply
+// classification: empty, content_filtered, or none. Historical turns without
+// it must not gain an inferred notice.
+const TurnMetaKeyReplyOutcome = "reply_outcome"
+
 // TurnMetaKeyPromptDispatchPending marks a successor created before agentctl
 // acknowledges its prompt. Empty marked turns are not current-turn authority
 // unless dispatch ambiguity was recorded; publication clears the marker, while
@@ -995,6 +1003,9 @@ const (
 	// TurnMetaKeyCodexNativeTurnID binds a Kandev turn to the native provider
 	// turn required for safe conversation forks. It is backend-only metadata.
 	TurnMetaKeyCodexNativeTurnID = "codex_native_turn_id"
+	// TurnMetaKeyScheduledTurnID binds a lazily created turn to the attributed
+	// OpenCode scheduled run that owns its terminal settlement.
+	TurnMetaKeyScheduledTurnID = "scheduled_turn_id"
 
 	// SessionMetaKeyCodexForkRequestPrefix names per-request, at-most-once fork
 	// records on the source session. Ambiguous provider responses remain
@@ -1028,6 +1039,7 @@ var publicTurnMetadataKeys = [...]string{
 	TurnMetaKeyRuntimeConfigSnapshot,
 	TurnMetaKeyWorkflowStepIDAtStart,
 	TurnMetaKeyLifecycleOnly,
+	TurnMetaKeyReplyOutcome,
 	"prompt_usage",
 	"model",
 	"agent_id",
@@ -2475,6 +2487,10 @@ type Message struct {
 // automatic workflow review skip notices.
 const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
 
+// WorkflowReplacementAttachFailedMessageIDPrefix reserves server-generated IDs
+// for source-chat notices about a refused workflow replacement attach.
+const WorkflowReplacementAttachFailedMessageIDPrefix = "workflow-replacement-attach-failed:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2682,6 +2698,8 @@ type TaskSessionStateLayoutPin struct {
 // TaskSession represents a persistent agent execution session for a task.
 // This replaces the in-memory TaskExecution tracking and survives backend restarts.
 type TaskSession struct {
+	// DefaultSessionID is populated only by the task navigation projection.
+	DefaultSessionID    string `json:"-" db:"-"`
 	ExecutorActorUserID string `json:"-"`
 	ID                  string `json:"id"`
 	TaskID              string `json:"task_id"`
@@ -3322,22 +3340,28 @@ type ExecutorRunning struct {
 }
 
 // ProfileEnvVar represents an environment variable for an executor profile.
-// Either Value (plain text) or SecretID (reference to a secret) should be set, not both.
+// Exactly one of Value, SecretID, or WorkspaceSecretSlotID supplies the input.
+// WorkspaceProvided is request-only source intent cleared before persistence.
 type ProfileEnvVar struct {
-	Key      string `json:"key"`
-	Value    string `json:"value,omitempty"`
-	SecretID string `json:"secret_id,omitempty"`
+	Key                   string `json:"key"`
+	Value                 string `json:"value,omitempty"`
+	SecretID              string `json:"secret_id,omitempty"`
+	WorkspaceProvided     *bool  `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotID string `json:"workspace_secret_slot_id,omitempty"`
 }
 
 // ExecutorProfile represents a named configuration preset for an executor.
 type ExecutorProfile struct {
-	OwnershipIntent *ExecutorOwnershipIntent `json:"-"`
-	OwnerUserID     string                   `json:"owner_user_id,omitempty"`
-	ID              string                   `json:"id"`
-	ExecutorID      string                   `json:"executor_id"`
-	Name            string                   `json:"name"`
-	McpPolicy       string                   `json:"mcp_policy,omitempty"`
-	Config          map[string]string        `json:"config,omitempty"`
+	// ExpectedCredentialEnv fences ordinary updates against concurrent slot source changes.
+	// Nil retains the legacy full-snapshot contract for internal callers.
+	ExpectedCredentialEnv *[]ProfileEnvVar         `json:"-"`
+	OwnershipIntent       *ExecutorOwnershipIntent `json:"-"`
+	OwnerUserID           string                   `json:"owner_user_id,omitempty"`
+	ID                    string                   `json:"id"`
+	ExecutorID            string                   `json:"executor_id"`
+	Name                  string                   `json:"name"`
+	McpPolicy             string                   `json:"mcp_policy,omitempty"`
+	Config                map[string]string        `json:"config,omitempty"`
 	// ConfigOmitted reports that the caller did not replace the config. The
 	// repository uses it to preserve a concurrently saved agent auth mode.
 	ConfigOmitted bool            `json:"-"`

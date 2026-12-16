@@ -435,6 +435,10 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 				}
 				return
 			}
+			if errors.Is(err, lifecycle.ErrAgentStartupInterruptedByShutdown) {
+				e.handleInterruptedStartup(updateCtx, taskID, sessionID, agentExecutionID, startAttemptID)
+				return
+			}
 			attemptOwned := e.handleAgentProcessStartFailure(
 				updateCtx, taskID, sessionID, agentExecutionID, err,
 				escalateTaskOnFailure, fromResume, startAttemptID,
@@ -665,6 +669,45 @@ func (e *Executor) stopFailedStartExecutionIfCurrentAttempt(
 		}
 	}
 	return owned
+}
+
+// handleInterruptedStartup cleans up a launch whose shared startup operation
+// this manager's shutdown cancelled. The session stays resumable: no failure
+// projection, escalation or callback runs, and cleanup is limited to the
+// captured execution when ownership and the exact-execution claim both hold.
+func (e *Executor) handleInterruptedStartup(
+	ctx context.Context,
+	taskID, sessionID, agentExecutionID, expectedStartAttemptID string,
+) {
+	cleanupCtx := context.WithoutCancel(ctx)
+	e.logger.Warn("agent startup interrupted by lifecycle shutdown",
+		zap.String("task_id", taskID),
+		zap.String("session_id", sessionID),
+		zap.String("agent_execution_id", agentExecutionID))
+	owned, cleanupSafe, ownershipErr := e.bootstrapFailureOwnsSession(
+		cleanupCtx, sessionID, agentExecutionID, expectedStartAttemptID,
+	)
+	if ownershipErr != nil {
+		e.logger.Warn("failed to verify execution before interrupted startup cleanup",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.String("agent_execution_id", agentExecutionID),
+			zap.Error(ownershipErr))
+		return
+	}
+	if !owned && !cleanupSafe {
+		return
+	}
+	if !e.claimForcedExecutionCleanup(sessionID, agentExecutionID) {
+		return
+	}
+	e.stopInterruptedStartupExecution(cleanupCtx, agentExecutionID)
+}
+
+func (e *Executor) stopInterruptedStartupExecution(ctx context.Context, agentExecutionID string) {
+	e.stopFailedStartExecution(
+		lifecycle.WithInterruptedStartupCleanup(ctx), agentExecutionID, "interrupted startup",
+	)
 }
 
 func (e *Executor) currentTerminalSessionState(
@@ -3312,6 +3355,9 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 			}
 		}
 	}
+	if err := validateWorkspaceFoldersForExecutor(req.ExecutorType, req.WorkspaceFolders); err != nil {
+		return nil, execConfig, err
+	}
 
 	// Activate config-mode MCP tools when config_mode is set in session metadata.
 	if isConfigModeSession(session) {
@@ -3326,6 +3372,13 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		req.TaskDirName = existingEnv.TaskDirName
 	}
 	return req, execConfig, nil
+}
+
+func validateWorkspaceFoldersForExecutor(executorType string, folders []WorkspaceFolderSpec) error {
+	if len(folders) == 0 || executorType == string(models.ExecutorTypeLocal) || executorType == "local_pc" || executorType == string(models.ExecutorTypeWorktree) {
+		return nil
+	}
+	return fmt.Errorf("workspace folders are not supported by executor %q", executorType)
 }
 
 func workspaceReuseAllowed(existingEnv *models.TaskEnvironment, requestedExecutorType string, required, repoBacked bool) bool {
@@ -3665,7 +3718,6 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if refuseIfAgentRunning && e.executorHasActiveAgent(ctx, session, running) {
 		return nil, ErrExecutionAlreadyRunning
 	}
-
 	// Update the task description in the existing execution so StartAgentProcess picks it up
 	if prompt != "" {
 		if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
@@ -3688,16 +3740,13 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		}
 	}
 	e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
-	if err := e.configureExistingWorkspace(ctx, task, session, executionID, mcpMode, request); err != nil {
-		return nil, err
-	}
-	// Lazy workspace restoration creates an execution without an agent command.
-	// Preserve the request's description, environment, and MCP mode above, then
-	// route it through LaunchAgent so lifecycle.Launch can promote the execution
-	// with the effective profile, model, route override, and CLI flags before the
-	// subprocess is started.
+	// Workspace-only helpers need full launch promotion before profile
+	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
 		return nil, ErrAgentCommandMissing
+	}
+	if err := e.configureExistingWorkspace(ctx, task, session, executionID, mcpMode, request); err != nil {
+		return nil, err
 	}
 
 	if request.BeforeAgentStart != nil {

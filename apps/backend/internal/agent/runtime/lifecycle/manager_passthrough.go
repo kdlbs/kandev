@@ -957,7 +957,7 @@ func (m *Manager) passthroughAgentCommandWithPreparation(ctx context.Context, ex
 	cmd := ptAgent.BuildPassthroughCommand(agents.PassthroughOptions{
 		Runtime:          execution.RuntimeName,
 		Model:            effectivePassthroughModel(execution, profileInfo),
-		SessionID:        execution.ACPSessionID,
+		SessionID:        execution.ACPSessionID(),
 		Prompt:           promptForCmd,
 		PermissionValues: profilePermissionValues(profileInfo),
 		MCPArgs:          mcpArgs.args,

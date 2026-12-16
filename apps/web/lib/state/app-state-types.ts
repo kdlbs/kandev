@@ -111,6 +111,7 @@ import type {
 export type AppState = KanbanSlice & {
   // Workspace slice
   workspaces: (typeof defaultWorkspaceState)["workspaces"];
+  workspaceRunningTaskCounts: (typeof defaultWorkspaceState)["workspaceRunningTaskCounts"];
   repositories: (typeof defaultWorkspaceState)["repositories"];
   repositorySets: (typeof defaultWorkspaceState)["repositorySets"];
   repositoryBranchPolicies: (typeof defaultWorkspaceState)["repositoryBranchPolicies"];
@@ -292,6 +293,16 @@ export type AppState = KanbanSlice & {
   hydrate: (state: HydrationState, options?: HydrationOptions) => void;
   setActiveWorkspace: (workspaceId: string | null) => void;
   setWorkspaces: (workspaces: WorkspaceState["items"]) => void;
+  applyWorkspaceRunningTaskCounts: (
+    rows: import("@/lib/types/workspace-running-counts").WorkspaceRunningTaskCountRow[],
+    expected: import("@/lib/state/slices/workspace/workspace-running-counts").WorkspaceRunningTaskCountsRequest,
+  ) => boolean;
+  invalidateWorkspaceRunningTaskCounts: (workspaceId?: string) => void;
+  markWorkspaceRunningTaskCountsUnavailable: (
+    expected: import("@/lib/state/slices/workspace/workspace-running-counts").WorkspaceRunningTaskCountsRequest,
+  ) => boolean;
+  resetWorkspaceRunningTaskCounts: () => void;
+  adjustWorkspacePickerSurfaceCount: (delta: 1 | -1) => void;
   setExecutors: (executors: ExecutorsState["items"]) => void;
   setSettingsAgents: (agents: SettingsAgentsState["items"]) => void;
   setAgentDiscovery: (agents: AgentDiscoveryState["items"]) => void;
@@ -508,11 +519,16 @@ export type AppState = KanbanSlice & {
   prependMessages: (
     sessionId: string,
     messages: Message[],
-    meta?: { hasMore?: boolean; oldestCursor?: string | null },
+    meta?: {
+      historyInitialized?: boolean;
+      hasMore?: boolean;
+      oldestCursor?: string | null;
+    },
   ) => void;
   setMessagesMetadata: (
     sessionId: string,
     meta: {
+      historyInitialized?: boolean;
       hasMore?: boolean;
       isLoading?: boolean;
       isLoadingMore?: boolean;
@@ -593,6 +609,7 @@ export type AppState = KanbanSlice & {
   addSessionCommit: (sessionId: string, commit: SessionCommit) => void;
   clearSessionCommits: (sessionId: string) => void;
   bumpSessionCommitsRefetch: (sessionId: string) => void;
+  bumpEnvironmentCommitsRefetch: (environmentId: string) => void;
   bumpSessionGitCheckoutGeneration: (sessionId: string, repositoryName?: string) => void;
   setContextWindow: (sessionId: string, contextWindow: ContextWindowEntry) => void;
   clearContextWindow: (sessionId: string) => void;
@@ -603,7 +620,12 @@ export type AppState = KanbanSlice & {
   clearActiveModel: (sessionId: string) => void;
   // Task plan actions
   beginTaskPlanRead: (taskId: string) => symbol;
-  finishTaskPlanRead: (taskId: string, token: symbol, plan?: TaskPlan | null) => boolean;
+  finishTaskPlanRead: (
+    taskId: string,
+    token: symbol,
+    plan?: TaskPlan | null,
+    markSeen?: boolean,
+  ) => boolean;
   setTaskPlan: (taskId: string, plan: TaskPlan | null) => void;
   setTaskPlanLoading: (taskId: string, loading: boolean) => void;
   setTaskPlanSaving: (taskId: string, saving: boolean) => void;

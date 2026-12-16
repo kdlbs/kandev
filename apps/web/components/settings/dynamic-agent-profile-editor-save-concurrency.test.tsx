@@ -444,7 +444,7 @@ describe(SUITE_NAME, () => {
     expect(JSON.parse(String(options?.init?.body))).toEqual({
       name: EDITED_NAME,
       enabled: true,
-      dynamic: dynamicWire().dynamic,
+      dynamic: { ...dynamicWire().dynamic, midturn_failover_enabled: false },
     });
     const result = await h.finishSave(saving);
     expect(result.canLeave).toBe(true);

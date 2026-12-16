@@ -25,6 +25,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 	steps := []func() error{
 		r.initDesktopDiscoverySchema,
 		r.initCoreSchema,
+		r.initProfileSecretBindingsSchema,
 		r.initBuiltinMCPPreferencesSchema,
 		r.initRepositorySetsSchema,
 		r.initRepositoryBranchPoliciesSchema,
@@ -57,6 +58,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.ensureDefaultWorkspace,
 		r.ensureDefaultExecutorsAndEnvironments,
 		func() error { return r.runMigrations(ctx) },
+		r.initSessionNoticeSchema,
 		r.initWorkspaceCollaborationSchema,
 		r.hideBuiltinWorkflows,
 		r.healBuiltinWorkflowStepFlags,

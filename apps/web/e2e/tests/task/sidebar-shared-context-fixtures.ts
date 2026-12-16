@@ -71,7 +71,7 @@ async function switchSurfaceWorkspace(
 async function holdRecovery(page: Page, workspaceId: string, workflowId: string) {
   const held = gate(),
     captured = gate();
-  const queryPattern = `**/workspaces/${workspaceId}/sidebar/query`;
+  const queryPattern = `**/workspaces/${workspaceId}/sidebar/query*`;
   const snapshotPattern = `**/workflows/${workflowId}/snapshot*`;
   await page.route(queryPattern, async (route) => {
     const response = await route.fetch();

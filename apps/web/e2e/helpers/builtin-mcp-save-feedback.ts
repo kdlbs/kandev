@@ -1,3 +1,4 @@
+import { openComposerMCP } from "./mcp-composer";
 import { expect, test, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
@@ -20,7 +21,7 @@ async function openPackages(page: Page, api: ApiClient, seed: SeedData, touch: b
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle();
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await activate(page.getByTestId("mcp-customize-tab"), touch);
   await expect(page.getByTestId("builtin-mcp-package-configuration")).toBeVisible();
   return task;

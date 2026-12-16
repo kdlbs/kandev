@@ -13,6 +13,7 @@ import (
 )
 
 type mcpDefinitionRequest struct {
+	TeamManaged      bool                             `json:"team_managed"`
 	RuntimeName      string                           `json:"runtime_name"`
 	DisplayName      string                           `json:"display_name"`
 	Description      string                           `json:"description"`
@@ -107,7 +108,7 @@ func (h *Handlers) httpCreateMCPCatalog(c *gin.Context) {
 		return
 	}
 	server, err := h.catalog.Create(c.Request.Context(), mcpconfig.CreateDefinitionInput{
-		WorkspaceID: c.Param("id"), RuntimeName: body.RuntimeName,
+		WorkspaceID: c.Param("id"), RuntimeName: body.RuntimeName, TeamManaged: body.TeamManaged,
 		DisplayName: body.DisplayName, Description: body.Description, Enabled: body.Enabled,
 		ExecutionMode: body.ExecutionMode, Transport: body.Transport,
 		Configuration: body.Configuration, SecretBindings: body.SecretBindings,

@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { watchWs } from "../../helpers/causal-waits";
+import { routeSessionEntryRecovery } from "../../helpers/session-entry-recovery";
 import {
   seedResetContextSession,
   seedStaleContextWindow,
@@ -14,18 +14,15 @@ test("mobile reset context opens a sheet and preserves composer controls", async
   seedData,
   prCapture,
 }) => {
-  const ws = watchWs(testPage);
+  const proxy = await routeSessionEntryRecovery(testPage);
   const session = await seedResetContextSession(
     testPage,
     apiClient,
     seedData,
     "Mobile Reset Context Confirmation",
   );
-  await seedStaleContextWindow(testPage);
-
-  const contextRing = testPage.getByRole("button", { name: "Context window: 95% used" });
-  await expect(contextRing).toBeVisible();
-
+  const more = testPage.getByTestId("phone-composer-more");
+  await more.tap();
   await session.resetContextButton().tap();
   const inlineConfirmation = testPage.getByTestId("mobile-action-confirmation");
   const warning = inlineConfirmation.getByText(
@@ -71,7 +68,16 @@ test("mobile reset context opens a sheet and preserves composer controls", async
   await inlineConfirmation.getByRole("button", { name: "Cancel" }).tap();
   await expect(inlineConfirmation).toHaveCount(0);
   await expect(session.resetContextButton()).toBeFocused();
+  await testPage.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  // Seed usage after the initial session data has loaded.
+  await seedStaleContextWindow(testPage);
+
+  const contextRing = testPage.getByRole("button", { name: "Context window: 95% used" });
   await expect(contextRing).toBeVisible();
+  const ringBox = (await contextRing.boundingBox())!;
+  expect(Math.min(ringBox.height, ringBox.width)).toBeGreaterThanOrEqual(44);
+  await more.tap();
   await expect(session.contextResetDivider()).toHaveCount(0);
 
   await session.resetContextButton().tap();
@@ -82,9 +88,17 @@ test("mobile reset context opens a sheet and preserves composer controls", async
 
   await session.resetContextButton().tap();
   await expect(inlineConfirmation).toBeVisible();
-  const resetResponse = ws.waitForResponse("session.reset_context");
+  const action = "session.reset_context";
+  proxy.holdResponses(action);
   await inlineConfirmation.getByTestId("reset-context-confirm").tap();
-  await resetResponse;
+  await expect.poll(() => proxy.heldResponseCount(action)).toBe(1);
+  await expect(session.resetContextButton()).toBeDisabled();
+  await testPage.getByTestId("chat-context-button").tap();
+  await expect(session.resetContextButton()).toHaveCount(0);
+  await testPage.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).tap();
+  await more.tap();
+  await expect(session.resetContextButton()).toBeDisabled();
+  proxy.releaseHeldResponses(action);
 
   await expect(session.contextResetDivider()).toBeVisible();
   await expect(session.resetContextButton()).toBeEnabled();

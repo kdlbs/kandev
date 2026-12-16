@@ -936,7 +936,15 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// in-memory ExecutionStore is the source of truth and a live event implies
 	// the emitting execution is the active one for this session.
 
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+	if data.ScheduledTurnCompletion {
+		if isTerminalSessionState(session.State) {
+			s.logger.Debug("ignoring scheduled agent.ready for terminal session",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
+	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
 		s.logger.Debug("ignoring agent.ready while session is not running or starting",
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
@@ -996,7 +1004,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		}
 
 		reservation := s.reservedPromptTurn(data.SessionID)
-		if reservation == nil {
+		if reservation == nil || data.ScheduledTurnCompletion {
 			break
 		}
 		waitedForReservation = true
@@ -1080,7 +1088,15 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.Error(err))
 		return
 	}
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+	if data.ScheduledTurnCompletion {
+		if isTerminalSessionState(session.State) {
+			s.logger.Debug("stale scheduled agent.ready: session became terminal while waiting for the guard",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
+	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
 		s.logger.Debug("stale agent.ready: session no longer running/starting once the guard was held",
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
@@ -1104,7 +1120,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 	}
-	if s.turnService != nil {
+	if !data.ScheduledTurnCompletion && s.turnService != nil {
 		if turnSnapshotErr != nil {
 			s.logger.Warn("could not confirm this event's active turn before waiting for the guard; treating as stale rather than risk completing a possible successor turn",
 				zap.String("task_id", data.TaskID),
@@ -1120,6 +1136,29 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 				zap.Error(turnNowErr))
 			return
 		}
+	}
+	if data.ScheduledTurnCompletion {
+		ownTurnID, firstCompletion := s.claimScheduledTurnCompletion(
+			data.SessionID, data.ScheduledTurnID,
+		)
+		if !firstCompletion {
+			s.logger.Debug("ignoring duplicate scheduled completion",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("scheduled_turn_id", data.ScheduledTurnID))
+			return
+		}
+		activeTurnID := s.activeForegroundTurnID(ctx, data.SessionID)
+		ownsActiveTurn := activeTurnID != "" &&
+			(ownTurnID == activeTurnID ||
+				s.scheduledTurnMetadataMatches(ctx, data.SessionID, data.ScheduledTurnID, activeTurnID))
+		if !ownsActiveTurn {
+			s.finishScheduledTurnWithoutOwnedTurn(
+				ctx, data, session, activeTurnID, guardLocked,
+			)
+			return
+		}
+		turnAtEventFire = activeTurnID
 	}
 	// A native idle terminal is only authoritative for the turn that produced
 	// it. A canonical output turn may advance the workflow immediately; an
@@ -1156,6 +1195,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// A turn completed successfully — clear any transient retry budget so a
 	// later, unrelated provider overload starts its backoff fresh at attempt 1.
 	s.resetTransientRetry(data.SessionID)
+	// A completed turn also ends the chain of automatic mid-turn failovers, so
+	// a later, unrelated provider limit is not mistaken for a repeat.
+	s.resetMidTurnFailoverChain(data.SessionID)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
@@ -1181,6 +1223,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	completionCtx := withWorkflowEffect(ctx, workflowEffectForCompletion(data, turnAtEventFire))
 	if turnAtEventFire != "" {
 		completionCtx = withConfigurationCommandResult(completionCtx, data.ConfigurationCommandResult)
+		completionCtx = withReplyDisposition(completionCtx, data.ReplyDisposition)
 	}
 	if turnAtEventFire != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, turnAtEventFire)
@@ -1198,6 +1241,10 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		s.clearAcceptedQueuedDispatch(data.SessionID)
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
+	}
+	if data.ScheduledTurnCompletion {
+		s.finishScheduledTurnReady(ctx, data, session, turnAtEventFire, completionCtx, guardLocked)
+		return
 	}
 	// A move_task_kandev call during this turn deferred the actual move to
 	// avoid racing on_enter against the running turn. Apply it now: the move
@@ -3167,6 +3214,7 @@ func (s *Service) finishAgentCompleted(
 	// A successful, still-live completion clears retry state and scheduler
 	// ownership only after the guarded terminal/rotation checks above.
 	s.resetTransientRetry(data.SessionID)
+	s.resetMidTurnFailoverChain(data.SessionID)
 	if !completionFollowUp {
 		s.scheduler.HandleTaskCompleted(data.TaskID, true)
 		s.scheduler.RemoveTask(data.TaskID)
@@ -3356,6 +3404,140 @@ func (s *Service) finishAgentCompletedTurn(
 	// Once completion has settled the session, give an enabled queue its normal
 	// promptable drain instead of leaving its head parked indefinitely.
 	s.drainQueuedMessageForPromptableSession(context.WithoutCancel(ctx), data.SessionID)
+}
+
+// finishScheduledTurnReady settles an attributed native scheduled run without
+// evaluating workflow placement. The terminal result is persisted before any
+// queue dispatch so a queued successor cannot hide it. Uncertain runs preserve
+// queued user input rather than draining it automatically.
+func (s *Service) finishScheduledTurnReady(
+	ctx context.Context,
+	data watcher.AgentEventData,
+	session *models.TaskSession,
+	turnID string,
+	completionCtx context.Context,
+	guardLocked bool,
+) {
+	s.persistScheduledTurnTerminalResult(ctx, data, turnID)
+	if data.ScheduledTurnUncertain {
+		s.persistScheduledTurnUncertainNotice(ctx, data)
+	} else {
+		drainCtx := withoutWorkflowEffect(completionCtx)
+		if s.drainQueuedBeforeWorkflowTransition(drainCtx, data.TaskID, data.SessionID, session) {
+			return
+		}
+	}
+	s.reconcileScheduledTurnDelivery(ctx, data, completionCtx, guardLocked)
+	s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
+}
+
+func (s *Service) reconcileScheduledTurnDelivery(
+	ctx context.Context, data watcher.AgentEventData, completionCtx context.Context, guardLocked bool,
+) {
+	settlementCtx := context.WithoutCancel(completionCtx)
+	if guardLocked {
+		settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
+	}
+	settlementCtx = withSettledDeliverySessionStateConvergenceSkipped(settlementCtx)
+	if err := s.reconcileAgentDeliverySettlements(settlementCtx, data.SessionID); err != nil {
+		s.logger.Warn("failed to settle scheduled turn delivery",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.Error(err))
+	}
+}
+
+func scheduledTurnMessageID(prefix string, data watcher.AgentEventData, turnID, content string) string {
+	owner := data.ScheduledTurnID
+	if owner == "" {
+		owner = data.AgentExecutionID + ":" + turnID
+	}
+	return uuid.NewSHA1(
+		uuid.NameSpaceOID,
+		[]byte(prefix+":"+data.SessionID+":"+owner+":"+content),
+	).String()
+}
+
+func (s *Service) persistScheduledTurnTerminalResult(
+	ctx context.Context, data watcher.AgentEventData, turnID string,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	content := ""
+	outcome := ""
+	messageType := string(v1.MessageTypeError)
+	switch {
+	case data.ScheduledTurnError != "":
+		content = data.ScheduledTurnError
+		outcome = agentEventFailed
+	case data.ScheduledTurnReason != "":
+		content = "Scheduled turn interrupted: " + data.ScheduledTurnReason
+		outcome = "interrupted"
+	default:
+		return
+	}
+	metadata := map[string]interface{}{
+		"provider":                 "opencode",
+		"scheduled_turn":           true,
+		"scheduled_turn_outcome":   outcome,
+		"scheduled_turn_id":        data.ScheduledTurnID,
+		"scheduled_turn_uncertain": data.ScheduledTurnUncertain,
+	}
+	messageID := scheduledTurnMessageID("scheduled-turn-terminal", data, turnID, outcome+":"+content)
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, data.TaskID, content, data.SessionID,
+		messageType, turnID, metadata, false,
+	); err != nil {
+		s.logger.Warn("failed to record scheduled turn terminal result",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.String("outcome", outcome),
+			zap.Error(err))
+	}
+}
+
+const scheduledTurnUncertainNotice = "Scheduled turn activity is uncertain because ordered events were lost."
+
+func (s *Service) persistScheduledTurnUncertainNotice(
+	ctx context.Context, data watcher.AgentEventData,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	metadata := map[string]interface{}{
+		"provider":                 "opencode",
+		"scheduled_turn":           true,
+		"scheduled_turn_uncertain": true,
+		"scheduled_turn_id":        data.ScheduledTurnID,
+	}
+	messageID := scheduledTurnMessageID("scheduled-turn-uncertain", data, "", scheduledTurnUncertainNotice)
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, data.TaskID, scheduledTurnUncertainNotice, data.SessionID,
+		string(v1.MessageTypeStatus), "", metadata, false,
+	); err != nil {
+		s.logger.Warn("failed to record scheduled turn uncertainty",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.Error(err))
+	}
+}
+
+func (s *Service) handleScheduledTurnUncertainStreamEvent(
+	ctx context.Context, payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || !streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		return
+	}
+	data := watcher.AgentEventData{
+		TaskID:                  payload.TaskID,
+		SessionID:               payload.SessionID,
+		AgentExecutionID:        payload.ExecutionID,
+		ScheduledTurnCompletion: false,
+		ScheduledTurnID:         payload.Data.OperationID,
+		ScheduledTurnUncertain:  true,
+	}
+	s.persistScheduledTurnUncertainNotice(ctx, data)
 }
 
 // handleAgentFailed handles agent failure events. It reports whether the
@@ -4546,6 +4728,12 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 	if s.messageCreator == nil {
 		return fmt.Errorf("recovery status message creator is unavailable")
 	}
+	statusMsg, meta := s.buildRecoveryStatusMessage(ctx, data)
+	return s.persistRecoveryStatusMessage(ctx, data, statusMsg, meta, turnID)
+}
+
+//nolint:funlen,gocognit,cyclop // Recovery status classification stays in one pipeline shared by live turns and lifecycle history.
+func (s *Service) buildRecoveryStatusMessage(ctx context.Context, data watcher.AgentEventData) (string, map[string]interface{}) {
 	authErr := isAuthenticationRecoveryFailure(data)
 	resumeCorrupted := routingerr.IsResumeCorrupted(data.ErrorMessage)
 	displayMsg := agentFailureMessage(data)
@@ -4663,7 +4851,7 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 		meta["actions"] = buildRecoveryActions(data.TaskID, data.SessionID, hasResumeToken, authErr, resumeCorrupted)
 	}
 
-	return s.persistRecoveryStatusMessage(ctx, data, statusMsg, meta, turnID)
+	return statusMsg, meta
 }
 
 func recoveryWorkspaceRestorable(
@@ -4711,6 +4899,13 @@ func (s *Service) recoveryAuthMethods(ctx context.Context, data watcher.AgentEve
 	return normalizeRecoveryAuthMethods(s.agentManager.GetSessionAuthMethods(data.SessionID))
 }
 
+func recoveryStatusMessageID(sessionID, stamp string) string {
+	return uuid.NewSHA1(
+		uuid.NameSpaceOID,
+		[]byte("session-recovery:"+sessionID+":"+stamp),
+	).String()
+}
+
 func (s *Service) persistRecoveryStatusMessage(
 	ctx context.Context,
 	data watcher.AgentEventData,
@@ -4724,13 +4919,10 @@ func (s *Service) persistRecoveryStatusMessage(
 	if turnID == "" && data.RecoveryMode != recoveryModeContinue {
 		turnID = s.getActiveTurnID(data.SessionID)
 	}
-	messageID := uuid.NewSHA1(
-		uuid.NameSpaceOID,
-		[]byte("session-recovery:"+data.SessionID+":"+agentFailureStamp(data)),
-	)
+	messageID := recoveryStatusMessageID(data.SessionID, agentFailureStamp(data))
 	if err := s.messageCreator.CreateSessionMessageIdempotent(
 		ctx,
-		messageID.String(),
+		messageID,
 		data.TaskID,
 		statusMsg,
 		data.SessionID,

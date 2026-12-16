@@ -1693,7 +1693,7 @@ func (s *Server) registerTaskPRLinkTools() {
 	)
 	s.mcpServer.AddTool(
 		mcp.NewToolWithRawSchema("manage_task_change_request_kandev",
-			"Link, unlink, or replace a GitHub pull request or GitLab merge request for a task. Provide the operation, target task, provider, Kandev repository ID, and positive change request number. For link, the repository ID must be attached to the target task. Replacement requires the complete old identity and keeps both identities on the same provider.",
+			"Link, unlink, or replace a GitHub pull request or GitLab merge request for a task. Explicit management requires task_id, provider, the Kandev repository ID, and a positive change request number; for link, the repository ID must be attached to the target task. Replacement requires the complete old identity and keeps both identities on the same provider. For an observation-only link, send operation=link with association_mode=observation and a full GitHub pull request url; it binds to the calling task, resolves one unique authorized workspace repository even outside the task checkout, and never changes comparisons or grants automation. Observation links reject mixed identity fields; detached associations stay suppressed and ambiguous or inaccessible targets return unavailable.",
 			taskChangeRequestToolSchema(),
 		),
 		s.wrapHandler("manage_task_change_request_kandev", s.manageTaskChangeRequestHandler()),
@@ -1754,6 +1754,8 @@ func taskChangeRequestToolSchema() json.RawMessage {
   "properties": {
     "operation": {"type": "string", "enum": ["link", "unlink", "replace"]},
     "task_id": {"type": "string", "minLength": 1},
+    "url": {"type": "string", "minLength": 1},
+    "association_mode": {"type": "string", "enum": ["observation"]},
     "provider": {"type": "string", "enum": ["github", "gitlab"]},
     "repository_id": {"type": "string", "minLength": 1},
     "number": {"type": "integer", "minimum": 1},
@@ -1761,7 +1763,7 @@ func taskChangeRequestToolSchema() json.RawMessage {
     "old_repository_id": {"type": "string", "minLength": 1},
     "old_number": {"type": "integer", "minimum": 1}
   },
-  "required": ["operation", "task_id", "provider", "repository_id", "number"]
+  "required": ["operation"]
 }`)
 }
 

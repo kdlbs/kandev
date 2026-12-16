@@ -116,7 +116,7 @@ func (s *Store) Insert(ctx context.Context, unit *Unit) (*Unit, error) {
 
 // Get returns one unit.
 func (s *Store) Get(ctx context.Context, id string) (*Unit, error) {
-	row := s.ro.QueryRowxContext(ctx, s.ro.Rebind(
+	row := db.QueryerFor(ctx, s.ro).QueryRowxContext(ctx, s.ro.Rebind(
 		`SELECT `+unitColumns+` FROM org_units WHERE id = ?`), id)
 	unit, err := scanUnit(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -290,7 +290,7 @@ func (s *Store) AncestorRoles(ctx context.Context, userID, path string) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.ro.QueryxContext(ctx, s.ro.Rebind(query), args...)
+	rows, err := db.QueryerFor(ctx, s.ro).QueryxContext(ctx, s.ro.Rebind(query), args...)
 	if err != nil {
 		return nil, err
 	}

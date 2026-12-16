@@ -59,6 +59,7 @@ var (
 	bucketStreamMeta      = []byte("stream_meta")
 	bucketSubmissions     = []byte("submissions")
 	bucketEventIdentities = []byte("event_identities")
+	bucketOperations      = []byte("operations")
 	keyVersion            = []byte("version")
 	keyJournalBytes       = []byte("journal_bytes")
 )
@@ -124,11 +125,12 @@ type Event struct {
 	SubmissionID      string `json:"submission_id,omitempty"`
 	// Identity is an optional stable producer identity. A retry with the same
 	// identity returns the committed event without a second projection.
-	Identity  string    `json:"identity,omitempty"`
-	Type      string    `json:"type"`
-	Payload   []byte    `json:"payload"`
-	Terminal  bool      `json:"terminal,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	Identity    string    `json:"identity,omitempty"`
+	OperationID string    `json:"operation_id,omitempty"`
+	Type        string    `json:"type"`
+	Payload     []byte    `json:"payload"`
+	Terminal    bool      `json:"terminal,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Stream struct {
@@ -267,7 +269,8 @@ func (j *Journal) validateReadOnly() error {
 
 func initializeFreshJournal(tx *bolt.Tx, meta *bolt.Bucket) error {
 	if meta.Stats().KeyN != 0 || tx.Bucket(bucketEvents) != nil || tx.Bucket(bucketStreamMeta) != nil ||
-		tx.Bucket(bucketSubmissions) != nil || tx.Bucket(bucketEventIdentities) != nil {
+		tx.Bucket(bucketSubmissions) != nil || tx.Bucket(bucketEventIdentities) != nil ||
+		tx.Bucket(bucketOperations) != nil {
 		return ErrJournalCorrupt
 	}
 	var encoded [4]byte
@@ -295,6 +298,9 @@ func validateExistingJournal(tx *bolt.Tx, meta *bolt.Bucket, version []byte) err
 		return err
 	}
 	if err := validateJournalBuckets(tx); err != nil {
+		return err
+	}
+	if err := ensureOperationStateOnOpen(tx); err != nil {
 		return err
 	}
 	if _, err := decodeInt64(meta.Get(keyJournalBytes)); err != nil {
@@ -382,11 +388,26 @@ func calculateJournalAccounting(tx *bolt.Tx) (total, legacyEventOnly int64, err 
 		return 0, 0, err
 	}
 	total += receipts
+	if operations := tx.Bucket(bucketOperations); operations != nil {
+		if err := operations.ForEach(func(streamID, value []byte) error {
+			if value != nil {
+				return ErrJournalCorrupt
+			}
+			return operations.Bucket(streamID).ForEach(func(_, record []byte) error {
+				total += int64(len(record))
+				return nil
+			})
+		}); err != nil {
+			return 0, 0, ErrJournalCorrupt
+		}
+	}
 	return total, legacyEventOnly, nil
 }
 
 func createJournalBuckets(tx *bolt.Tx) error {
-	for _, name := range [][]byte{bucketEvents, bucketStreamMeta, bucketSubmissions, bucketEventIdentities} {
+	for _, name := range [][]byte{
+		bucketEvents, bucketStreamMeta, bucketSubmissions, bucketEventIdentities, bucketOperations,
+	} {
 		if _, err := tx.CreateBucketIfNotExists(name); err != nil {
 			return err
 		}
@@ -675,15 +696,27 @@ func (j *Journal) appendEventTx(ctx context.Context, tx *bolt.Tx, event *Event) 
 	if err != nil {
 		return err
 	}
-	if err := validateAppendCapacity(j, stream, journalBytes, newBytes, event.Terminal); err != nil {
+	operationBytes, err := updateOperationStateTx(tx, *event)
+	if err != nil {
 		return err
+	}
+	journalDelta := newBytes + operationBytes
+	if err := validateAppendCapacity(
+		j, stream, journalBytes, newBytes, journalDelta, event.Terminal,
+	); err != nil {
+		return err
+	}
+	if journalBytes+journalDelta < 0 {
+		return ErrJournalCorrupt
 	}
 	stream.HighWater = event.Sequence
 	stream.Bytes += newBytes
 	if stream.FirstRetained == 0 {
 		stream.FirstRetained = event.Sequence
 	}
-	if err := writeAppendedEvent(tx, stream, *event, encoded, journalBytes+newBytes); err != nil {
+	if err := writeAppendedEvent(
+		tx, stream, *event, encoded, journalBytes+journalDelta,
+	); err != nil {
 		return err
 	}
 	if event.Identity != "" {
@@ -739,7 +772,9 @@ func sameStreamOwner(stream Stream, event Event) bool {
 		stream.HarnessGeneration == event.HarnessGeneration
 }
 
-func validateAppendCapacity(j *Journal, stream Stream, journalBytes, eventBytes int64, terminal bool) error {
+func validateAppendCapacity(
+	j *Journal, stream Stream, journalBytes, eventBytes, journalDelta int64, terminal bool,
+) error {
 	streamLimit := logicalLimit(j.config.MaxStreamBytes, j.config.ReserveBytes)
 	journalLimit := logicalLimit(j.config.MaxJournalBytes, j.config.ReserveBytes)
 	if !terminal {
@@ -747,9 +782,9 @@ func validateAppendCapacity(j *Journal, stream Stream, journalBytes, eventBytes 
 			return NewStorageError(StorageReasonStreamLimitReached, ErrStreamFull,
 				storageLimitMeasurements(stream.Bytes, streamLimit, eventBytes))
 		}
-		if journalLimit > 0 && journalBytes+eventBytes > journalLimit {
+		if journalLimit > 0 && journalBytes+journalDelta > journalLimit {
 			return NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
-				storageLimitMeasurements(journalBytes, journalLimit, eventBytes))
+				storageLimitMeasurements(journalBytes, journalLimit, journalDelta))
 		}
 		return nil
 	}
@@ -757,9 +792,9 @@ func validateAppendCapacity(j *Journal, stream Stream, journalBytes, eventBytes 
 		return NewStorageError(StorageReasonStreamLimitReached, ErrStreamFull,
 			storageLimitMeasurements(stream.Bytes, j.config.MaxStreamBytes, eventBytes))
 	}
-	if j.config.MaxJournalBytes > 0 && journalBytes+eventBytes > j.config.MaxJournalBytes {
+	if j.config.MaxJournalBytes > 0 && journalBytes+journalDelta > j.config.MaxJournalBytes {
 		return NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
-			storageLimitMeasurements(journalBytes, j.config.MaxJournalBytes, eventBytes))
+			storageLimitMeasurements(journalBytes, j.config.MaxJournalBytes, journalDelta))
 	}
 	return nil
 }

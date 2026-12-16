@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -84,12 +85,35 @@ func (r *KubernetesExecutor) RefreshRemoteInstance(
 	}, nil
 }
 
+const kubernetesCachedProbeLimit = remoteStatusAttemptTimeout / 2
+
 type kubernetesRefreshInspection struct {
 	recorded  kubernetesRecordedState
 	identity  kubeexecutor.ResourceIdentity
 	pod       *corev1.Pod
 	restarts  int32
 	restarted bool
+}
+
+// probeKubernetesCachedClient bounds the single cached health probe so a
+// stalled tunnel leaves the attempt enough time for verified reattachment.
+func probeKubernetesCachedClient(ctx context.Context, client *agentctl.Client) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	probeCtx, cancelProbe := context.WithTimeout(ctx, kubernetesCachedProbeTimeout(ctx))
+	defer cancelProbe()
+	return client.Health(probeCtx)
+}
+
+func kubernetesCachedProbeTimeout(ctx context.Context) time.Duration {
+	timeout := kubernetesCachedProbeLimit
+	if deadline, ok := ctx.Deadline(); ok {
+		if halfRemaining := time.Until(deadline) / 2; halfRemaining < timeout {
+			timeout = halfRemaining
+		}
+	}
+	return timeout
 }
 
 func (r *KubernetesExecutor) currentKubernetesSession(instanceID string) *kubernetesSession {
@@ -128,8 +152,14 @@ func (r *KubernetesExecutor) inspectKubernetesRefresh(
 	inspection := kubernetesRefreshInspection{
 		recorded: recorded, identity: identity, pod: pod, restarts: restarts, restarted: restarted,
 	}
-	if !restarted && current.client.Health(ctx) == nil {
-		return inspection, false, nil
+	if !restarted {
+		healthErr := probeKubernetesCachedClient(ctx, current.client)
+		if healthErr == nil {
+			return inspection, false, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return kubernetesRefreshInspection{}, false, err
+		}
 	}
 	if restarted && instance.BootstrapNonce == "" {
 		return kubernetesRefreshInspection{}, false, errors.New(

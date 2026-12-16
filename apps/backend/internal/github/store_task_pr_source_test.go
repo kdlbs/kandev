@@ -11,7 +11,7 @@ func TestTaskPRSourceFreshSchemaRoundTrips(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	for _, source := range []string{TaskPRSourceWatch, TaskPRSourceURLLink} {
+	for _, source := range []string{TaskPRSourceWatch, TaskPRSourceURLLink, TaskPRSourceObservation} {
 		t.Run(source, func(t *testing.T) {
 			id := "source-" + source
 			if err := store.CreateTaskPR(ctx, &TaskPR{

@@ -55,9 +55,11 @@ test.describe("session mode mismatch on mobile", () => {
     }, sessionId);
 
     const leftActions = testPage.getByTestId("mobile-chat-toolbar-left-actions");
-    const trigger = leftActions.getByTestId("session-mode-selector");
-    await expect(trigger).toContainText("Default");
+    const trigger = leftActions.getByTestId("model-config-trigger");
     await trigger.tap();
+    const mode = testPage.getByTestId("session-mode-selector");
+    await expect(mode).toContainText("Default");
+    await mode.tap();
 
     const picker = testPage.getByRole("dialog");
     await expect(picker).toBeVisible();
@@ -69,7 +71,7 @@ test.describe("session mode mismatch on mobile", () => {
     await waitForFiniteAnimations(picker);
     await expectTouchSquareControl(close);
     await prCapture.screenshot("phone-session-mode-close-target", {
-      caption: "Phone permission-mode picker with a 48px close target.",
+      caption: "Phone permission-mode picker with a touch-sized close target.",
     });
     await close.tap();
     await expect(picker).not.toBeVisible();
@@ -85,7 +87,8 @@ test.describe("session mode mismatch on mobile", () => {
       });
     });
     await trigger.tap();
-    const scrollArea = picker.getByTestId("session-mode-picker-scroll");
+    await mode.tap();
+    const scrollArea = picker.getByTestId("model-config-sheet-scroll");
     await expect(scrollArea).toBeVisible();
     await waitForFiniteAnimations(picker);
     const scrollStyle = await scrollArea.evaluate((element) => ({

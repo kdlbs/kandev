@@ -306,7 +306,8 @@ type Manager struct {
 	secretStore secrets.SecretStore
 	// secretRuntimeResolver resolves workspace secret values with role and use
 	// policy enforcement. Nil preserves the store-level reveal behavior.
-	secretRuntimeResolver secrets.RuntimeResolver
+	secretRuntimeResolver        secrets.RuntimeResolver
+	workspaceProfileSlotResolver func(context.Context, string, string) (string, error)
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -594,6 +595,7 @@ func NewManager(
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,
 		OnAgentEventWithGeneration:       mgr.handleAgentEventWithStartupGeneration,
 		OnStreamDisconnectWithGeneration: mgr.handleStreamDisconnectWithStartupGeneration,

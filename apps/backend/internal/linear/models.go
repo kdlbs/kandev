@@ -18,6 +18,8 @@ const AuthMethodAPIKey = "api_key"
 // LinearConfig is the workspace-scoped configuration for the Linear
 // integration. The API key is stored separately in the encrypted secret store.
 type LinearConfig struct {
+	TeamManaged    bool   `json:"team_managed" db:"team_managed"`
+	CanManage      bool   `json:"can_manage" db:"-"`
 	WorkspaceID    string `json:"workspaceId,omitempty" db:"workspace_id"`
 	AuthMethod     string `json:"authMethod" db:"auth_method"`
 	DefaultTeamKey string `json:"defaultTeamKey" db:"default_team_key"`
@@ -40,6 +42,7 @@ type LinearConfig struct {
 // Linear configuration. When Secret is empty on update, the existing secret
 // is retained; when non-empty it replaces the stored value.
 type SetConfigRequest struct {
+	TeamManaged    *bool  `json:"team_managed,omitempty"`
 	AuthMethod     string `json:"authMethod"`
 	DefaultTeamKey string `json:"defaultTeamKey"`
 	Secret         string `json:"secret"`

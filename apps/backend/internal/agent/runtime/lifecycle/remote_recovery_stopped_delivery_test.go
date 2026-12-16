@@ -49,7 +49,8 @@ func TestStoppedRemoteLegacyTurnSettlesWithoutDurableSubmission(t *testing.T) {
 }
 
 func TestApplyRemoteLegacySessionEvidencePreservesSavedNativeSessionID(t *testing.T) {
-	execution := &AgentExecution{ACPSessionID: "native-saved"}
+	execution := &AgentExecution{}
+	execution.setACPSessionID("native-saved")
 	instance := &ExecutorInstance{
 		DeliveryLegacyEvidence: true,
 		agentSessionAssociation: &agentctl.AgentSessionAssociation{
@@ -57,7 +58,7 @@ func TestApplyRemoteLegacySessionEvidencePreservesSavedNativeSessionID(t *testin
 		},
 	}
 	applyRemoteLegacySessionEvidence(execution, instance)
-	require.Equal(t, "native-saved", execution.ACPSessionID)
+	require.Equal(t, "native-saved", execution.ACPSessionID())
 	require.Equal(t, "legacy-incarnation", execution.DeliveryIncarnationID)
 	require.Equal(t, uint64(5), execution.DeliveryHarnessGeneration)
 }

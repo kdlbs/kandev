@@ -118,7 +118,7 @@ func DeclaresProviderEnv(agent agents.Agent, entries []models.ProfileEnvVar) boo
 	}
 	for _, entry := range entries {
 		key := strings.TrimSpace(entry.Key)
-		if key == "" || (strings.TrimSpace(entry.Value) == "" && strings.TrimSpace(entry.SecretID) == "") {
+		if key == "" || (strings.TrimSpace(entry.Value) == "" && strings.TrimSpace(entry.SecretID) == "" && strings.TrimSpace(entry.WorkspaceSecretSlotID) == "") {
 			continue
 		}
 		if _, ok := declared[key]; ok {

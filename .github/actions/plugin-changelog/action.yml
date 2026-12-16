@@ -1,0 +1,31 @@
+name: Compose plugin changelog
+description: Generate optional changelog history from a dedicated plugin repository's tagged source.
+inputs:
+  plugin-id:
+    description: Plugin ID from the package manifest.
+    required: true
+  tag:
+    description: Exact plugin release tag in the current Git checkout.
+    required: true
+outputs:
+  path:
+    description: Path to attach to the plugin release.
+    value: ${{ steps.compose.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: compose
+      shell: bash
+      env:
+        PLUGIN_ID: ${{ inputs.plugin-id }}
+        PLUGIN_TAG: ${{ inputs.tag }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        PLUGIN_PUBLISHED_TAGS="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+          --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')"
+        export PLUGIN_PUBLISHED_TAGS
+        asset="$(mktemp -d)/kandev-changelog.json"
+        node "$GITHUB_ACTION_PATH/../../../scripts/release/pr-changelog.mjs" \
+          plugin "$PLUGIN_ID" "$GITHUB_REPOSITORY" "$PLUGIN_TAG" > "$asset"
+        echo "path=$asset" >> "$GITHUB_OUTPUT"

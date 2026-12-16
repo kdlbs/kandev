@@ -1,4 +1,5 @@
 import enCanvases from "@/src/locales/en/canvases.json";
+import frCanvases from "@/src/locales/fr/canvases.json";
 import pseudoCanvases from "@/src/locales/pseudo/canvases.json";
 import ptCanvases from "@/src/locales/pt-pt/canvases.json";
 import zhCnCanvases from "@/src/locales/zh-cn/canvases.json";
@@ -9,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 const canvasCatalogs = {
   en: enCanvases,
+  fr: frCanvases,
   "pt-pt": ptCanvases,
   "zh-cn": zhCnCanvases,
   "zh-hk": zhHkCanvases,

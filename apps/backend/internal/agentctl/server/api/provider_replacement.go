@@ -11,7 +11,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
@@ -31,6 +34,7 @@ func (s *Server) handleProviderReplacement(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid provider replacement request"})
 		return
 	}
+	// Abandon and retire must observe the previous action's durable outcome.
 	s.providerReplacementMu.Lock()
 	defer s.providerReplacementMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 60*time.Second)
@@ -44,10 +48,41 @@ func (s *Server) handleProviderReplacement(c *gin.Context) {
 		receipt, err = s.providerReplacementAction(owned, req)
 	}
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "provider replacement cannot advance", "reason": "provider_replacement_conflict"})
+		code, reason := providerReplacementFailure(err)
+		s.logProviderReplacementFailure(req, reason)
+		c.JSON(code, gin.H{errKey: "provider replacement cannot advance", "reason": reason})
 		return
 	}
 	c.JSON(http.StatusOK, replacementReceiptStatus(receipt))
+}
+
+func providerReplacementFailure(err error) (int, string) {
+	switch {
+	case errors.Is(err, journal.ErrProviderReplacementConflict), errors.Is(err, process.ErrProviderReplacementPending):
+		return http.StatusConflict, "provider_replacement_conflict"
+	case errors.Is(err, context.DeadlineExceeded):
+		return http.StatusGatewayTimeout, "provider_replacement_timeout"
+	case errors.Is(err, journal.ErrJournalCorrupt), errors.Is(err, journal.ErrJournalClosed),
+		errors.Is(err, journal.ErrJournalFull), errors.Is(err, journal.ErrJournalNewerVersion):
+		return http.StatusInternalServerError, "provider_replacement_storage"
+	default:
+		return http.StatusConflict, "provider_replacement_unavailable"
+	}
+}
+
+// Provider errors can contain private arguments, credentials, and server URLs.
+func (s *Server) logProviderReplacementFailure(req types.ProviderReplacementRequest, reason string) {
+	fields := append(s.diagnosticIdentityFields(), zap.String("reason", reason))
+	if isCanonicalUUID(req.OperationID) {
+		fields = append(fields, zap.String("operation_id", req.OperationID))
+	}
+	switch req.Action {
+	case types.ProviderReplacementActionPrepare, types.ProviderReplacementActionRelease,
+		types.ProviderReplacementActionRetire, types.ProviderReplacementActionActivate,
+		types.ProviderReplacementActionAccept, types.ProviderReplacementActionAbandon:
+		fields = append(fields, zap.String("action", req.Action))
+	}
+	s.logger.Warn("provider replacement cannot advance", fields...)
 }
 
 func (s *Server) handleProviderReplacementStatus(c *gin.Context) {

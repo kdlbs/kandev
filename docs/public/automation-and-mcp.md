@@ -135,6 +135,10 @@ Credential choices apply to automation-history runs that create a new task, use 
 
 For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review. This also applies when the profile default is an Org secret. Changing that default to a different secret ID invalidates the saved override until the creator explicitly repairs or removes it; rotating the same ID preserves it. Provider API-key and MCP fields gain no personal override option.
 
+Workspace-provided Agent and Executor inputs resolve through the automation's actual consuming workspace under its active saved creator. Eligible Shared or Org bindings need no new per-automation grant. This also works for repository-free tasks. For continued or reused tasks, Kandev checks the persisted task and session profiles, rather than replacing them with the creation defaults.
+
+If a profile input becomes workspace-provided while the automation retains a personal choice for that field, the sources conflict. The creator must explicitly remove the personal choice; neither source silently overrides the other. An unbound or unavailable effective input blocks the operation without a fallback. Rotation and rebinding apply at supported fresh resolution boundaries, and existing task exposure to an old secret remains subject to that secret's current policy. See [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials).
+
 A personal Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
 
 A **Shared** secret in a repository or selected MCP needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant an existing repository binding to one automation like a personal Workspace secret. MCP inputs have no per-automation grant in this release. When the creator is not eligible, the editor names the affected repository/key or MCP/input as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
@@ -523,12 +527,31 @@ requests. Use `get_task_change_requests_kandev` to read the current task's
 linked requests, automation settings, and provider capabilities.
 
 Use `manage_task_change_request_kandev` with `operation` set to `link`, `unlink`,
-or `replace`. Every mutation needs `task_id`, `provider` (`github` or `gitlab`),
-the canonical `repository_id`, and a positive request number. A number by itself
-is rejected, so a fork and its canonical repository can safely have the same
-number.
+or `replace`. Explicit mutations need `task_id`, `provider` (`github` or
+`gitlab`), the canonical `repository_id`, and a positive request number. A
+number by itself is rejected, so a fork and its canonical repository can safely
+have the same number.
 
-For a new `link`, use the Kandev ID in `repositories[].repository_id` from
+For a new observation link, send `operation: "link"`,
+`association_mode: "observation"`, and a full GitHub pull request `url`
+instead. The link binds to the calling task and resolves one unique authorized
+repository in the workspace, which may be outside the task checkout. It is
+idempotent, never changes comparisons or automation, and does not create a PR
+watch. Mixed provider, repository, number, or old-identity fields are rejected;
+unknown or ambiguous targets, revoked access, and detached associations stay
+unlinked with a structured `linked`, `already_linked`, `suppressed`, or
+`unavailable` outcome. For example:
+
+```json
+{
+  "operation": "link",
+  "association_mode": "observation",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
+Explicit management still uses the attached-repository contract. For a new
+`link`, use the Kandev ID in `repositories[].repository_id` from
 `list_tasks_kandev`. The repository must be attached to the target task. An
 unmatched ID returns a validation error for `repository_id`.
 
@@ -556,7 +579,10 @@ For example:
 Replacement supports one provider at a time. Every successful mutation returns
 the resulting active link set, and the target task must be reachable from the
 the calling task's workspace. For replacement, `old_provider` must equal
-`provider`; cross-provider replacement is rejected.
+`provider`; cross-provider replacement is rejected. Observation links appear
+in task reads and the PR menu, can be refreshed read-only or unlinked, and are
+excluded from comparison selection, upstream mutations, automation fan-out,
+workflow triggers, and watch creation.
 
 Use `update_task_change_request_automation_kandev` for an exact association or
 for all current links of explicitly selected providers on the current task.
@@ -722,7 +748,7 @@ before you correct the call.
 | `StatusList` | Up to 20 ordered, static verification findings with visible status labels and icons. |
 | `Callout` | A static info, success, warning or error note with optional title and plain text. |
 | `Metrics` | One to six label/value pairs with optional details. |
-| `FilePreview` | A workspace-relative file path with optional `repo`, title, and caption. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
+| `FilePreview` | A workspace-relative file path with optional `repo`, title, caption, and `sandboxUri` exact export alias. Prefer ordinary relative Markdown links. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
 
 Agents choose hierarchy and ordering from this catalog. Kandev owns styling,
 axes, legends, tooltips, and responsive behavior. HTML, Markdown, JavaScript,
@@ -798,6 +824,33 @@ finding.
 
 For inline tables, replace `csv` with `rows`, for example
 `[["API", "00420"], ["Payments", "680"]]` for the two columns above.
+
+A generated image uses `FilePreview` with its workspace-relative path. Save the
+image in the current workspace before calling the tool. Prefer ordinary
+relative Markdown links; if an export URL must be referenced, declare its exact
+canonical `sandbox:/mnt/data/...` name in `sandboxUri`.
+
+```json
+{
+  "version": 2,
+  "catalog_version": 1,
+  "title": "Rendered check",
+  "spec": {
+    "root": "view",
+    "elements": {
+      "view": {
+        "type": "FilePreview",
+        "props": {
+          "path": "previews/view.png",
+          "title": "Rendered check",
+          "caption": "Screenshot from the latest run."
+        },
+        "children": []
+      }
+    }
+  }
+}
+```
 
 Charts accept inline `labels` and one to four `series`, each with a label and
 one finite numeric or `null` value per x label. Up to 100 labels are accepted.

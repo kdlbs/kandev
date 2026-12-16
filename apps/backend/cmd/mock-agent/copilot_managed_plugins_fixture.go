@@ -14,7 +14,7 @@ const (
 	copilotManagedPluginsFixtureEnv  = "E2E_MOCK_COPILOT_MANAGED_PLUGINS"
 	copilotManagedPluginsSetupPrompt = "/e2e:copilot-managed-plugins-setup"
 
-	copilotManagedPluginsWarning = "Some plugins required by your organization admin could not be prepared. Continuing with the current setup.\n\nCould not reach the marketplace remote https://plugins.example.invalid/catalog.json: connection refused"
+	copilotManagedPluginsWarning = "Warning: Some plugins required by your organization admin could not be prepared. Continuing with the current setup. Refresh timed out."
 )
 
 func copilotManagedPluginsFixtureEnabled() bool {

@@ -24,6 +24,8 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestProviderReplacementRequiresExplicitControlAuthentication(t *testing.T) {
@@ -77,6 +79,11 @@ func (a *replacementReadyAdapter) RecordedTurnStart(string) (time.Time, bool) {
 
 func newProviderReplacementServer(t *testing.T) *Server {
 	t.Helper()
+	return newProviderReplacementServerWithLogger(t, newTestLogger())
+}
+
+func newProviderReplacementServerWithLogger(t *testing.T, log *logger.Logger) *Server {
+	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("complete provider workload evidence requires Linux")
 	}
@@ -84,7 +91,6 @@ func newProviderReplacementServer(t *testing.T) *Server {
 	profile.BuiltinPackages = &p.BuiltinManifest{Version: 1, CatalogVersion: 1, WorkspaceID: "workspace", TaskID: "task", Surface: profile.Surface, Packages: []p.PackageID{p.PackageCore}, Origins: map[p.PackageID]string{p.PackageCore: "required"}}
 	root := t.TempDir()
 	cfg := &config.InstanceConfig{InstanceID: "execution", TaskID: "task", SessionID: "session", WorkDir: root, AuthToken: "control", Port: 12345, McpProfile: &profile, Protocol: "codex-app-server", AgentArgs: []string{os.Args[0], "-test.run=^TestAttachmentRescanPeerProcess$"}, AgentEnv: []string{"KANDEV_TEST_ATTACHMENT_CAPTURE=" + filepath.Join(root, "capture")}, DurableJournalPath: filepath.Join(root, "delivery.bbolt"), DeliveryStreamID: "stream", DeliveryHarnessGeneration: 1}
-	log := newTestLogger()
 	mgr := process.NewManager(cfg, log)
 	t.Cleanup(func() { require.NoError(t, mgr.StopForTeardown(context.Background())) })
 	require.NoError(t, mgr.Start(context.Background()))
@@ -100,6 +106,17 @@ func newProviderReplacementServer(t *testing.T) *Server {
 
 func replacementControlRequest(t *testing.T, s *Server, request types.ProviderReplacementRequest, code int) types.ProviderReplacementStatus {
 	t.Helper()
+	response := replacementControlResponse(t, s, request)
+	require.Equal(t, code, response.Code, response.Body.String())
+	var status types.ProviderReplacementStatus
+	if code == http.StatusOK {
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &status))
+	}
+	return status
+}
+
+func replacementControlResponse(t *testing.T, s *Server, request types.ProviderReplacementRequest) *httptest.ResponseRecorder {
+	t.Helper()
 	body, err := json.Marshal(request)
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/agent/provider-replacement", bytes.NewReader(body))
@@ -108,15 +125,10 @@ func replacementControlRequest(t *testing.T, s *Server, request types.ProviderRe
 	req.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	s.Router().ServeHTTP(response, req)
-	require.Equal(t, code, response.Code, response.Body.String())
 	if request.ScopeCredential != "" {
 		require.NotContains(t, response.Body.String(), request.ScopeCredential)
 	}
-	var status types.ProviderReplacementStatus
-	if code == http.StatusOK {
-		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &status))
-	}
-	return status
+	return response
 }
 
 func TestProviderReplacementRetirementIsDurableAndCannotRelease(t *testing.T) {
@@ -434,7 +446,6 @@ func TestProviderReplacementReleasedReceiptFinishesAdmissionOnReplay(t *testing.
 	next.Action = "release"
 	next.ExpectedVersion = preparedAgain.Version
 	replacementControlRequest(t, s, next, http.StatusOK)
-
 }
 
 func TestProviderReplacementUncertainSourceCatalogKeepsProviderLive(t *testing.T) {
@@ -448,4 +459,46 @@ func TestProviderReplacementUncertainSourceCatalogKeepsProviderLive(t *testing.T
 	release, err := s.procMgr.BeginProviderOperation("")
 	require.NoError(t, err)
 	release()
+}
+
+func TestProviderReplacementFailureDiagnostics(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	s := newProviderReplacementServerWithLogger(t, log)
+	source, err := s.procMgr.ProviderReplacementSource()
+	require.NoError(t, err)
+	const operationID = "7e206e8e-7b6f-4891-b6f4-cc25e64a4d5b"
+	const secret = "private-provider-value"
+	agent := s.procMgr.GetAdapter()
+	for _, tc := range []struct {
+		cause  error
+		code   int
+		reason string
+	}{
+		{journal.ErrProviderReplacementConflict, http.StatusConflict, "provider_replacement_conflict"},
+		{context.DeadlineExceeded, http.StatusGatewayTimeout, "provider_replacement_timeout"},
+		{journal.ErrJournalFull, http.StatusInternalServerError, "provider_replacement_storage"},
+		{fmt.Errorf("private catalog detail"), http.StatusConflict, "provider_replacement_unavailable"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			s.procMgr.SetAdapterForTest(&replacementReadyAdapter{
+				AgentAdapter: agent, catalogError: fmt.Errorf("%s: %w", secret, tc.cause),
+			})
+			response := replacementControlResponse(t, s, types.ProviderReplacementRequest{
+				Action: types.ProviderReplacementActionPrepare, OperationID: operationID, Source: source,
+				ScopeCredential: secret,
+			})
+			require.Equal(t, tc.code, response.Code)
+			var result map[string]string
+			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+			require.Equal(t, tc.reason, result["reason"])
+			entries := logs.FilterMessage("provider replacement cannot advance").FilterField(zap.String("reason", tc.reason)).All()
+			require.Len(t, entries, 1)
+			fields := entries[0].ContextMap()
+			require.Equal(t, operationID, fields["operation_id"])
+			require.Equal(t, types.ProviderReplacementActionPrepare, fields["action"])
+			require.NotContains(t, fmt.Sprint(fields), secret)
+		})
+	}
 }

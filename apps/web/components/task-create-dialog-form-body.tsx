@@ -489,6 +489,8 @@ export type DialogPromptSectionProps = {
   isSessionMode: boolean;
   promptReferencesEnabled?: boolean;
   isTaskStarted: boolean;
+  /** Keep the description read-only until canonical edit hydration resolves. */
+  descriptionDisabled?: boolean;
   initialDescription: string;
   fs: DialogFormState;
   onPendingAttachmentUploadsChange?: (pending: boolean) => void;
@@ -527,10 +529,12 @@ function importBindings<T>(
   return { workspaceId, disabled: false, onImport };
 }
 
+// eslint-disable-next-line complexity -- hydration lock and import bindings share one prompt section.
 export function DialogPromptSection({
   isSessionMode,
   promptReferencesEnabled = false,
   isTaskStarted,
+  descriptionDisabled = false,
   initialDescription,
   fs,
   onPendingAttachmentUploadsChange,
@@ -563,7 +567,7 @@ export function DialogPromptSection({
         onPendingAttachmentUploadsChange={onPendingAttachmentUploadsChange}
         onKeyDown={handleKeyDown}
         descriptionValueRef={fs.descriptionInputRef}
-        disabled={isTaskStarted}
+        disabled={isTaskStarted || descriptionDisabled}
         placeholder={descriptionPlaceholder}
         onEnhancePrompt={enhance?.onEnhance}
         isEnhancingPrompt={enhance?.isLoading}

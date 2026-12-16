@@ -2386,6 +2386,14 @@ export class ApiClient {
     });
   }
 
+  async mockGitHubAddRepoFiles(
+    owner: string,
+    repo: string,
+    files: { path: string; content: string }[],
+  ): Promise<void> {
+    await this.request("POST", "/api/v1/github/mock/repo-files", { owner, repo, files });
+  }
+
   async mockGitHubAddPRFiles(
     owner: string,
     repo: string,

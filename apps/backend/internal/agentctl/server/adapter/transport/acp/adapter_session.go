@@ -192,6 +192,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 	priorSessionID := a.sessionID
 	a.pendingCopilotNative = nil
 	a.pendingCopilotNativeDropped = false
+	a.bindingStartupNoticeOrigin = ""
 	a.clearCopilotInterruptionLocked()
 	a.mu.Unlock()
 
@@ -234,7 +235,8 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 	a.mu.Lock()
 	// Publish the binding barrier only once every pre-RPC return has been
 	// cleared, so a failed preparation cannot strand the previous session.
-	a.bindingCopilotNative = a.copilotNativeSessionEvents
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
 	a.sessionCreationPending = true
 	a.pendingSessionStartupWarnings = nil
 	a.mu.Unlock()
@@ -258,10 +260,12 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 		clearFailedCreation := func() {
 			a.mu.Lock()
 			a.bindingCopilotNative = false
+			a.bindingStartupNoticeOrigin = ""
 			a.pendingCopilotNative = nil
 			a.pendingCopilotNativeDropped = false
 			a.sessionCreationPending = false
 			a.pendingSessionStartupWarnings = nil
+			a.clearCopilotSkillBudgetWarningEchoLocked()
 			a.mu.Unlock()
 			a.clearUsageTrackers()
 		}
@@ -328,6 +332,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 		a.resetPromptSuggestionOrigin(priorPromptTurn)
 	}
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
+	a.invalidateScheduledTurnOwnership()
 	if !a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents) {
 		a.discardPendingSessionStartupWarnings()
 		barrierErr := context.Cause(a.lifetimeCtx)
@@ -710,6 +715,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
 	a.clearPromptHandoffToolTrackingLocked()
+	a.bindingStartupNoticeOrigin = ""
 	if priorSessionID != sessionID {
 		clear(a.contextCompactions)
 	}
@@ -731,14 +737,15 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 		return err
 	}
 
-	// Suppress history replay notifications during load.
-	// ACP session/load replays the entire conversation history asynchronously.
-	// We set a flag to suppress these notifications to avoid duplicating messages in the database.
-	// The flag will be cleared when we send the next prompt (see Prompt method).
+	// A resume attempt has no history replay, so only the load fallback turns
+	// on replay suppression. Buffer native events in both cases until the
+	// binding barrier accepts the response identity.
 	a.mu.Lock()
-	a.isLoadingSession = true
-	a.loadingSessionID = sessionID
-	a.loadReplayPlan = nil
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
+	a.isLoadingSession = false
+	a.loadingSessionID = ""
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.copilotInterruption = copilotInterruptionState{
 		sessionID:        sessionID,
 		coreMCPDelivered: copilotCoreMCPDelivered(mcpServers, a.projectDeliveryEvidence()),
@@ -746,7 +753,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 	delete(a.usageBySession, sessionID)
 	a.mu.Unlock()
 
-	resp, err := a.restoreSessionState(ctx, conn, capabilities, acp.LoadSessionRequest{
+	resp, replayed, err := a.restoreSessionState(ctx, conn, capabilities, acp.LoadSessionRequest{
 		SessionId:  acp.SessionId(sessionID),
 		Cwd:        a.cfg.WorkDir,
 		McpServers: toACPMcpServers(filteredServers),
@@ -770,8 +777,11 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 			a.isLoadingSession = false
 			a.loadingSessionID = ""
 			a.loadReplayPlan = nil
+			a.bindingCopilotNative = false
+			a.bindingStartupNoticeOrigin = ""
 			a.pendingCopilotNative = nil
 			a.pendingCopilotNativeDropped = false
+			a.clearCopilotSkillBudgetWarningEchoLocked()
 			a.clearCopilotInterruptionLocked()
 			a.mu.Unlock()
 		}
@@ -797,6 +807,10 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 	// proves every replay frame has been processed, then mark replayed cumulative
 	// usage/cost as the baseline for the first new prompt.
 	a.syncNotifQueue()
+	if replayed {
+		a.logger.Debug("session restore replayed provider history",
+			zap.String("session_id", sessionID))
+	}
 
 	a.mu.Lock()
 	retiredWatches := a.advanceNativeGenerationLocked(sessionID)
@@ -827,6 +841,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 		a.resetPromptSuggestionOrigin(priorPromptTurn)
 	}
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
+	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, true, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
@@ -885,6 +900,10 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	a.configChangeMu.Lock()
 	defer a.configChangeMu.Unlock()
 	a.mu.Lock()
+	if a.sessionID != "" && a.sessionID != sessionID {
+		a.mu.Unlock()
+		return fmt.Errorf("session was replaced during resume")
+	}
 	conn := a.acpConn
 	supportsResume := a.capabilities.SessionCapabilities.Resume != nil
 	a.clearCopilotInterruptionLocked()
@@ -904,9 +923,13 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.resume")
 	defer span.End()
 	a.mu.Lock()
-	a.bindingCopilotNative = a.copilotNativeSessionEvents
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
+	a.isLoadingSession = false
+	a.loadingSessionID = ""
 	a.pendingCopilotNative = nil
 	a.pendingCopilotNativeDropped = false
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
 	_, err := conn.ResumeSession(ctx, acp.ResumeSessionRequest{
 		SessionId: acp.SessionId(sessionID), Cwd: a.cfg.WorkDir,
@@ -921,11 +944,18 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 				a.emitMCPAttachmentEvidence(ctx, server, streams.MCPAttachmentEvidenceExplicitError, "session_resume_failed", err.Error())
 			}
 		}
-		a.mu.Lock()
-		a.bindingCopilotNative = false
-		a.pendingCopilotNative = nil
-		a.pendingCopilotNativeDropped = false
-		a.mu.Unlock()
+		clearFailedResume := func() {
+			a.mu.Lock()
+			a.bindingCopilotNative = false
+			a.bindingStartupNoticeOrigin = ""
+			a.pendingCopilotNative = nil
+			a.pendingCopilotNativeDropped = false
+			a.clearCopilotSkillBudgetWarningEchoLocked()
+			a.mu.Unlock()
+		}
+		if !a.syncNotifQueueThen(clearFailedResume) {
+			clearFailedResume()
+		}
 		span.RecordError(err)
 		return fmt.Errorf("failed to resume session: %w", err)
 	}
@@ -936,17 +966,13 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	}
 	a.emitProjectMCPSessionAccepted(ctx, projectAccepted)
 	a.mu.Lock()
-	currentSessionID := a.sessionID
-	if currentSessionID != "" && currentSessionID != sessionID {
-		a.mu.Unlock()
-		return fmt.Errorf("session was replaced during resume")
-	}
 	clear(a.contextSamples)
 	clear(a.nativeGaugeMaxSize)
 	retiredWatches := a.advanceNativeGenerationLocked(sessionID)
 	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
 	a.configGeneration++
 	a.mu.Unlock()
+	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)

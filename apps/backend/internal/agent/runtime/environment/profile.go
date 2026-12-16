@@ -13,10 +13,13 @@ func ResolveProfile(ctx context.Context, values []models.ProfileEnvVar, defaults
 	definitions := make([]Definition, 0, len(values)+len(defaults))
 	declared := make(map[string]bool, len(values))
 	for _, value := range values {
-		if strings.TrimSpace(value.Key) == "" || (value.Value == "" && value.SecretID == "") {
+		if strings.TrimSpace(value.Key) == "" || (value.Value == "" && value.SecretID == "" && value.WorkspaceSecretSlotID == "") {
 			continue
 		}
-		definitions = append(definitions, Definition{Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: OriginAgentProfile})
+		definitions = append(definitions, Definition{
+			Key: value.Key, Literal: value.Value, SecretID: value.SecretID,
+			WorkspaceSecretSlotID: value.WorkspaceSecretSlotID, Origin: OriginAgentProfile,
+		})
 		declared[value.Key] = true
 	}
 	for key, value := range defaults {

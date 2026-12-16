@@ -95,7 +95,7 @@ Choose a workspace mode:
 | Mode                         | Default and inheritance                                                                                                                                                                    | Use it when                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | **Inherit parent workspace** | Default when the parent has an active worktree. Normally reuses the parent's materialized workspace, repositories, worktrees, branch, and current files. If a new launch selects a different non-Kubernetes executor, Kandev creates a separate child-owned workspace; uncommitted parent changes are not copied. Repository and executor controls are hidden. | The child is a focused collaborator on the same file state.               |
-| **Create new workspace**     | Default when the parent has no active worktree branch. Lets you choose another configured/discovered repository, folder, remote URL, branch, and executor.                                 | The child needs isolation, a different branch, or a different repository. |
+| **Create new workspace**     | Default when the parent has no active worktree branch. Lets you choose local repositories, provider repositories, folders, and supported URLs with a branch and executor.                                 | The child needs isolation, a different branch, or a different repository. |
 
 The context choices are **Blank**, **Copy initial prompt**, and, when a utility agent is configured, **Summarize session**. Context supplies background; it does not create a shared conversation. Attachments and prompt enhancement are also available.
 
@@ -222,7 +222,16 @@ Replies close the loop: the receiving agent calls `message_task_kandev` back wit
 
 On the parent's current workflow step, configure **When Child Tasks Complete** to move next, previous, or to a selected step. It runs once only when every active direct child is `COMPLETED` and the parent has an active session. A `FAILED` or `CANCELLED` child keeps the parent waiting until that child completes successfully.
 
-It ignores archived and ephemeral children, ignores grandchildren, and does not run if the parent has no children. The qualifying parent-session states are `CREATED`, `STARTING`, `RUNNING`, and `WAITING_FOR_INPUT`; no session, `IDLE`, or a terminal session prevents the transition. Existing workflows follow this rule too. If a workflow previously advanced after a child failed or was cancelled, it now waits until that child completes successfully. Put a human Review step after the transition when completed work, diffs, or pull requests must be inspected.
+The parent uses one active conversation for its own actions and step history:
+
+- **Active primary:** the primary session is the source, even when a newer helper session is active.
+- **No active primary:** the most recently started active session is used. An idle or finished primary does not displace an active session.
+- **Immediate entry that keeps the current conversation:** the selected session receives the destination's prompt or context reset. When the selected session is the active primary, it stays primary and a newer helper does not take over.
+- **Configured profile switch:** the destination follows the normal workflow recipient rules.
+- **Destination at its work-in-progress limit:** the move and its history still use the selected primary, but the later queued admission follows the existing queue promotion rules and can choose a different active session for the reset or prompt.
+- **No active parent session:** the trigger skips the parent and creates no session. Starting a session later does not retry the completed child set. Move the parent to the intended step manually when the workflow allows it, or wait for a later child-completion event.
+
+It ignores archived and ephemeral children, ignores grandchildren, and does not run if the parent has no children. The qualifying parent-session states are `CREATED`, `STARTING`, `RUNNING`, and `WAITING_FOR_INPUT`. Existing workflows follow this rule too. If a workflow previously advanced after a child failed or was cancelled, it now waits until that child completes successfully. Put a human Review step after the transition when completed work, diffs, or pull requests must be inspected.
 
 For a human gate, use **On Turn Complete → Do nothing (wait for user)** and require a person to review before moving the task or sending the next instruction. `step_complete_kandev` proves only that the agent emitted the configured completion signal.
 
@@ -233,7 +242,7 @@ For a human gate, use **On Turn Complete → Do nothing (wait for user)** and re
 
 ### Create a multi-repository task
 
-In **New Task**, add more **Repo** or **Remote** rows and select a base branch for each. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not yet offered for this flow. Kandev scopes Changes, review, and pull-request surfaces by repository.
+In **New Task**, use the repository picker to add more local or provider-backed rows and select a base branch for each. Rows can mix local folders, registered workspace repositories, provider repositories, and supported URLs. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not yet offered for this flow. Kandev scopes Changes, review, and pull-request surfaces by repository.
 
 Before starting, document:
 

@@ -1213,6 +1213,12 @@ func (a *lifecycleAdapter) GetExecutionIDForSession(ctx context.Context, session
 	return a.mgr.GetExecutionIDForSession(ctx, sessionID)
 }
 
+func (a *lifecycleAdapter) ReadHistoryContinuationDelivery(
+	ctx context.Context, executionID, nativeID, submissionID string, generation *models.HarnessSessionGeneration,
+) (*runtimeapi.DeliveryRecordSubmission, error) {
+	return a.mgr.ReadHistoryContinuationDelivery(ctx, executionID, nativeID, submissionID, generation)
+}
+
 func (a *lifecycleAdapter) DurableDeliveryCapabilityForExecution(
 	ctx context.Context,
 	executionID string,
@@ -1359,6 +1365,43 @@ func (a *lifecycleAdapter) GetGitStatusFresh(ctx context.Context, sessionID stri
 		return nil, nil
 	}
 	return agentClient.GetGitStatusFresh(ctx)
+}
+
+// PinArchiveGitObservation pins both archive Git reads to one execution and
+// one acquired agentctl client. The execution's environment must match the
+// environment the caller resolved, so a replacement cannot mix checkouts.
+func (a *lifecycleAdapter) PinArchiveGitObservation(
+	sessionID, taskEnvironmentID string,
+) (orchestrator.ArchiveGitObservation, func(), bool) {
+	if sessionID == "" || taskEnvironmentID == "" {
+		return nil, nil, false
+	}
+	execution, ok := a.mgr.GetExecutionBySessionID(sessionID)
+	if !ok || execution == nil || execution.TaskEnvironmentID != taskEnvironmentID {
+		return nil, nil, false
+	}
+	agentClient, releaseClient := execution.AcquireAgentCtlClient()
+	if agentClient == nil {
+		releaseClient()
+		return nil, nil, false
+	}
+	return &pinnedArchiveGitObservation{client: agentClient}, releaseClient, true
+}
+
+type pinnedArchiveGitObservation struct {
+	client *client.Client
+}
+
+func (p *pinnedArchiveGitObservation) GetCumulativeDiff(
+	ctx context.Context, baseCommit string,
+) (*client.CumulativeDiffResult, error) {
+	return p.client.GetCumulativeDiff(ctx, baseCommit, "")
+}
+
+func (p *pinnedArchiveGitObservation) GetGitStatusWithDetails(
+	ctx context.Context,
+) (*client.GitStatusResult, error) {
+	return p.client.GetGitStatusWithDetails(ctx)
 }
 
 // GetGitStatusWithDetails retrieves a fresh status after enrichment completes.

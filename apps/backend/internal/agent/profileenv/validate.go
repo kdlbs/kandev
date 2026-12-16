@@ -81,6 +81,19 @@ func validateKey(key string, i int, seen map[string]int) error {
 
 func validateValue(entry models.ProfileEnvVar, i int) error {
 	secretID := strings.TrimSpace(entry.SecretID)
+	workspace := entry.WorkspaceSecretSlotID != "" || (entry.WorkspaceProvided != nil && *entry.WorkspaceProvided)
+	if workspace {
+		if entry.Value != "" || secretID != "" {
+			return fmt.Errorf("env_vars[%d]: workspace source cannot also set value or secret_id", i)
+		}
+		if strings.EqualFold(entry.Key, CopilotAppGrantKey) || strings.EqualFold(entry.Key, "SPRITES_API_TOKEN") {
+			return fmt.Errorf("env_vars[%d]: workspace source is not supported for this input", i)
+		}
+		if entry.WorkspaceSecretSlotID != strings.TrimSpace(entry.WorkspaceSecretSlotID) {
+			return fmt.Errorf("env_vars[%d]: invalid workspace slot identity", i)
+		}
+		return nil
+	}
 	if strings.EqualFold(strings.TrimSpace(entry.Key), CopilotAppGrantKey) {
 		if secretID != "" {
 			return fmt.Errorf("env_vars[%d]: %s must be a literal grant reference", i, CopilotAppGrantKey)

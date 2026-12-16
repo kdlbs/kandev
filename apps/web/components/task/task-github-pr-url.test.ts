@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   githubReposForTask,
+  parseChatGitHubPullRequestURL,
   parseGitHubPullRequestURL,
   pullRequestPayload,
   type GitHubPRRepoRef,
@@ -96,6 +97,92 @@ describe("parseGitHubPullRequestURL", () => {
     expect(parseGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/0")).toBeNull();
     expect(parseGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/00")).toBeNull();
     expect(parseGitHubPullRequestURL("not a url")).toBeNull();
+  });
+
+  it("keeps manual link acceptance for protocol-less and http URLs", () => {
+    expect(parseGitHubPullRequestURL("github.com/kdlbs/kandev/pull/1471")).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+    expect(parseGitHubPullRequestURL("http://github.com/kdlbs/kandev/pull/1471")).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+  });
+});
+
+describe("parseChatGitHubPullRequestURL", () => {
+  it("accepts strict HTTPS github.com pull request URLs with suffixes, queries and fragments", () => {
+    expect(parseChatGitHubPullRequestURL(KANDEV_PR_URL)).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+    expect(parseChatGitHubPullRequestURL(`${KANDEV_PR_URL}/files#diff-abc`)).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+    expect(parseChatGitHubPullRequestURL(`${KANDEV_PR_URL}?tab=files`)).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+    expect(parseChatGitHubPullRequestURL(`${KANDEV_PR_URL}/`)).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+    expect(parseChatGitHubPullRequestURL(` ${KANDEV_PR_URL}#discussion `)).toEqual({
+      owner: "kdlbs",
+      repo: "kandev",
+      number: 1471,
+      url: KANDEV_PR_URL,
+    });
+  });
+
+  it("rejects non-HTTPS, credentials, custom ports, other hosts and malformed paths", () => {
+    expect(parseChatGitHubPullRequestURL("http://github.com/kdlbs/kandev/pull/1471")).toBeNull();
+    expect(parseChatGitHubPullRequestURL("github.com/kdlbs/kandev/pull/1471")).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://user:pass@github.com/kdlbs/kandev/pull/1471"),
+    ).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://github.com:8443/kdlbs/kandev/pull/1471"),
+    ).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://www.github.com/kdlbs/kandev/pull/1471"),
+    ).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://github.com.evil.test/kdlbs/kandev/pull/1471"),
+    ).toBeNull();
+    expect(parseChatGitHubPullRequestURL("https://gitlab.com/kdlbs/kandev/pull/1471")).toBeNull();
+    expect(parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/issues/1471")).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/1471abc"),
+    ).toBeNull();
+    expect(parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/0")).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/9007199254740992"),
+    ).toBeNull();
+    expect(parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/")).toBeNull();
+    expect(parseChatGitHubPullRequestURL("https://github.com/kdlbs/pull/1471")).toBeNull();
+    expect(parseChatGitHubPullRequestURL("https://github.com/kdl%62s/kandev/pull/1471")).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/1471//files"),
+    ).toBeNull();
+    expect(
+      parseChatGitHubPullRequestURL("https://github.com/kdlbs/kandev/pull/1471?tab=files"),
+    ).not.toBeNull();
+    expect(parseChatGitHubPullRequestURL("")).toBeNull();
   });
 });
 

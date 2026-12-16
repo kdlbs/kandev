@@ -126,6 +126,17 @@ supervisor advances to the next eligible free model within the total deadline.
 A model timeout remains recoverable for free rotation even when OpenCode logs
 activity throughout the attempt.
 
+An explicit tier-wide free allowance signal such as `FreeUsageLimitError` from
+the selected free provider marks the remaining free candidates ineligible only
+for the current invocation. After process cleanup succeeds, the supervisor
+skips those remaining free candidates and continues directly to the configured
+Go fallback under the existing credential, cancellation and shared-deadline
+gates. Generic quota errors, model-specific quota errors, `insufficient_quota`,
+Go usage errors, repeated model failures and ambiguous error text keep ordinary
+free rotation and never authorize paid use on their own. The outcome record and
+generation summary retain the exhaustion scope and skipped free-model count
+without credentials.
+
 The supervisor can select `opencode-go/muse-spark-1.3-contributor` after
 successful discovery with an empty free list or a recognized provider error
 from every free candidate. The Go attempt requires `OPENCODE_API_KEY` and
@@ -158,7 +169,7 @@ The helper validates the fetched head against the exact event `HEAD_SHA`. It req
 
 ## Generation diagnostics
 
-Each attempt retains stdout, stderr, the draft, output files when present, and a structured outcome record. The record includes the selected model, UTC start/end timestamps, elapsed time, raw exit status, stop reason, provider-error category, and verification result. A cleanup failure has its own stop reason when it replaces a recoverable outcome; otherwise it remains visible as a cleanup-failed verification result in the workflow summary.
+Each attempt retains stdout, stderr, the draft, output files when present, and a structured outcome record. The record includes the selected model, UTC start/end timestamps, elapsed time, raw exit status, stop reason, provider-error category, verification result, and free-tier exhaustion scope and skipped count when applicable. A cleanup failure has its own stop reason when it replaces a recoverable outcome; otherwise it remains visible as a cleanup-failed verification result in the workflow summary.
 
 Stop reasons distinguish render completion, incomplete zero exit, unexpected
 exit, cleanup failure, model timeout, total deadline, cancellation, launch

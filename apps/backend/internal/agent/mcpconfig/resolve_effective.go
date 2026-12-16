@@ -330,7 +330,18 @@ func serverForDefinition(definition *MCPServerDefinition) (ServerDef, error) {
 		URL:  definition.Configuration.URL, Headers: cloneStringMap(definition.Configuration.Headers),
 	}
 	if definition.ExecutionMode == ExecutionModeManagedPackage {
-		command, args, err := ManagedPackageCommand(definition.Configuration)
+		configuration := definition.Configuration
+		if definition.Source == DefinitionSourceRegistry {
+			if strings.TrimSpace(configuration.PackageExecutable) == managedPackageCommand {
+				// Older Registry entries stored npx as the package executable.
+				configuration.PackageExecutable = ""
+			}
+		} else if strings.TrimSpace(configuration.PackageExecutable) == "" {
+			if hint, ok := configuration.Options["runtime_hint"].(string); ok {
+				configuration.PackageExecutable = strings.TrimSpace(hint)
+			}
+		}
+		command, args, err := ManagedPackageCommand(configuration)
 		if err != nil {
 			return ServerDef{}, err
 		}

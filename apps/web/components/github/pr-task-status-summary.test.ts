@@ -3,6 +3,7 @@ import type { TaskPR } from "@/lib/types/github";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
 
 const SKIPPED_COUNT_DETAIL_KEY = "github:checksSkippedCount";
+const OBSERVED_AT = "2026-12-04T12:00:00Z";
 
 function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
   return {
@@ -381,7 +382,7 @@ describe("display check state", () => {
     head_sha: head,
     observed: 2,
     skipped: 0,
-    display: { state, observed_at: "2026-12-04T12:00:00Z" },
+    display: { state, observed_at: OBSERVED_AT },
   });
 
   it("shows progress from a current-head display observation over provider failure", () => {
@@ -423,7 +424,7 @@ describe("display check state", () => {
           head_sha: "head-a",
           observed: 2,
           skipped: 0,
-          display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
+          display: { state: "", observed_at: OBSERVED_AT },
         },
       }),
       false,
@@ -440,7 +441,7 @@ describe("display check state", () => {
           head_sha: "head-a",
           observed: 2,
           skipped: 2,
-          display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
+          display: { state: "", observed_at: OBSERVED_AT },
         },
       }),
       false,
@@ -477,5 +478,52 @@ describe("explicit check success precedence", () => {
     expect(summary.rows).not.toContainEqual(
       expect.objectContaining({ status: "checks_not_successful" }),
     );
+  });
+});
+
+describe("combined workflow and CI rows", () => {
+  it("keeps running checks beside the approval reason", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "success",
+        check_summary: {
+          head_sha: "head-a",
+          observed: 2,
+          skipped: 0,
+          display: { state: "pending", observed_at: OBSERVED_AT },
+        },
+        workflow_attention: {
+          state: "approval_required",
+          head_sha: "head-a",
+          observed_at: OBSERVED_AT,
+          stale: false,
+          runs: [],
+        },
+      }),
+      false,
+    );
+
+    expect(summary.rows.map((row) => row.status)).toEqual(["in_progress", "awaiting_approval"]);
+  });
+
+  it("keeps a conflict row and a running row for the same PR", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "success",
+        has_merge_conflicts: true,
+        mergeable_state: "dirty",
+        check_summary: {
+          head_sha: "head-a",
+          observed: 2,
+          skipped: 0,
+          display: { state: "pending", observed_at: OBSERVED_AT },
+        },
+      }),
+      false,
+    );
+
+    expect(summary.rows.map((row) => row.status)).toEqual(["in_progress", "conflicts"]);
   });
 });

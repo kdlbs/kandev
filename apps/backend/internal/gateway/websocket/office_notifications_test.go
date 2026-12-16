@@ -26,7 +26,7 @@ func TestOfficeEventBroadcaster_SubscriptionCount(t *testing.T) {
 
 	// One subscription per event type subscribed in RegisterOfficeNotifications.
 	// Update this count when adding/removing event subscriptions.
-	const wantSubscriptions = 20
+	const wantSubscriptions = 21
 	if got := len(b.subscriptions); got != wantSubscriptions {
 		t.Errorf("RegisterOfficeNotifications created %d subscriptions, want %d",
 			got, wantSubscriptions)

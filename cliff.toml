@@ -17,8 +17,9 @@ body = """
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim | upper_first }}
 {% for commit in commits %}
-- {{ commit.message }}\
-{% if commit.remote.username and commit.remote.username | lower not in maintainers %} by @{{ commit.remote.username }}{% endif %}\
+- {% if commit.extra.pr_changelog_title %}{{ commit.extra.pr_changelog_title }}{% else %}{{ commit.message }}{% endif %}\
+{% if commit.extra.pr_changelog_credit %}{% if commit.extra.pr_changelog_credit | lower not in maintainers %} by @{{ commit.extra.pr_changelog_credit }}{% endif %}{% elif commit.remote.username and commit.remote.username | lower not in maintainers %} by @{{ commit.remote.username }}{% endif %}\
+{% if commit.extra.pr_changelog_media %}{{ "\n" }}{{ commit.extra.pr_changelog_media }}{% endif %}\
 {% endfor %}
 {% endfor %}\n
 """
