@@ -2,7 +2,6 @@ import { expect, type Page, type Request, type Response } from "@playwright/test
 
 import type { ApiClient } from "./api-client";
 import type { BackendContext } from "../fixtures/backend";
-import { dwell } from "./causal-waits";
 
 export type DiscoveryRequestEvidence = {
   url: string;
@@ -35,26 +34,26 @@ async function ampAgentRow(apiClient: ApiClient) {
   return agents.find((agent) => agent.name === AMP_AGENT_ID);
 }
 
-/**
- * Removes only the Amp saved parent/profile rows while retaining the registry
- * entry. The boot profile reconciler may seed a default profile for a newly
- * available agent, so delete until the row stays absent across a settled read.
- */
-export async function removeDisposableAmpRows(apiClient: ApiClient): Promise<void> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const agent = await ampAgentRow(apiClient);
-    if (agent) {
-      await apiClient.rawRequest("DELETE", `/api/v1/agents/${agent.id}`);
-      continue;
-    }
-    await dwell(
-      500,
-      "negative-assertion",
-      "boot profile reconciliation may reseed the disposable identity",
-    );
-    if (!(await ampAgentRow(apiClient))) return;
-  }
-  expect(await ampAgentRow(apiClient)).toBeUndefined();
+/** Removes the disposable parent after startup finishes its Amp reconciliation. */
+export async function removeBootstrappedAmpProfile(apiClient: ApiClient): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const agent = await ampAgentRow(apiClient);
+        // Initial setup seeds an empty model. The probe reconciler fills it in.
+        return agent?.profiles.some((profile) => Boolean(profile.model)) ?? false;
+      },
+      { message: "startup has reconciled the disposable Amp profile", timeout: 60_000 },
+    )
+    .toBe(true);
+  await removeDisposableAmpRows(apiClient);
+}
+
+async function removeDisposableAmpRows(apiClient: ApiClient): Promise<void> {
+  const agent = await ampAgentRow(apiClient);
+  if (!agent) return;
+  const response = await apiClient.rawRequest("DELETE", `/api/v1/agents/${agent.id}`);
+  expect(response.ok, "delete the disposable Amp agent").toBe(true);
 }
 
 /** Requires Amp to be available for a first-profile draft while unsaved. */

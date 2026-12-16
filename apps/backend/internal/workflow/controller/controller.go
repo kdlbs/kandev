@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/workflow/models"
 	"github.com/kandev/kandev/internal/workflow/service"
 )
@@ -295,6 +297,20 @@ func (r *UpdateStepRequest) UnmarshalJSON(data []byte) error {
 
 // UpdateStep updates an existing workflow step.
 func (c *Controller) UpdateStep(ctx context.Context, req UpdateStepRequest) (*GetStepResponse, error) {
+	return c.updateStep(ctx, req, nil)
+}
+
+// UpdateStepWithVersionFence requires the step version observed at admission
+// and checks the workflow and step versions again at persistence.
+func (c *Controller) UpdateStepWithVersionFence(
+	ctx context.Context, req UpdateStepRequest, observedStepUpdatedAt time.Time,
+) (*GetStepResponse, error) {
+	return c.updateStep(ctx, req, &observedStepUpdatedAt)
+}
+
+func (c *Controller) updateStep(
+	ctx context.Context, req UpdateStepRequest, observedStepUpdatedAt *time.Time,
+) (*GetStepResponse, error) {
 	if err := c.svc.AuthorizeStep(ctx, req.ID); err != nil {
 		return nil, err
 	}
@@ -302,9 +318,52 @@ func (c *Controller) UpdateStep(ctx context.Context, req UpdateStepRequest) (*Ge
 	if err != nil {
 		return nil, err
 	}
+	versionFence := observedStepUpdatedAt != nil
+	if versionFence && !step.UpdatedAt.Equal(*observedStepUpdatedAt) {
+		return nil, repoerrors.ErrTaskVersionConflict
+	}
 	if err := c.svc.EnsureWorkflowMutable(ctx, step.WorkflowID); err != nil {
 		return nil, err
 	}
+	expectedWorkflowUpdatedAt, expectedStepUpdatedAt, err := c.stepUpdateVersions(ctx, step, versionFence)
+	if err != nil {
+		return nil, err
+	}
+	if err := applyStepUpdateFields(step, req); err != nil {
+		return nil, err
+	}
+	if err := c.ValidateStepReferences(ctx, step); err != nil {
+		return nil, err
+	}
+	demotedStartSteps, err := c.persistStepUpdate(ctx, step, req, versionFence, expectedWorkflowUpdatedAt, expectedStepUpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &GetStepResponse{Step: step, DemotedStartSteps: demotedStartSteps}, nil
+}
+
+func (c *Controller) stepUpdateVersions(
+	ctx context.Context,
+	step *models.WorkflowStep,
+	versionFence bool,
+) (time.Time, time.Time, error) {
+	expectedStepUpdatedAt := step.UpdatedAt
+	if !versionFence {
+		return time.Time{}, expectedStepUpdatedAt, nil
+	}
+	workflow, err := c.svc.GetWorkflow(ctx, step.WorkflowID)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	return workflow.UpdatedAt, expectedStepUpdatedAt, nil
+}
+
+func applyStepUpdateFields(step *models.WorkflowStep, req UpdateStepRequest) error {
+	applyStepDisplayUpdate(step, req)
+	return applyStepExecutionUpdate(step, req)
+}
+
+func applyStepDisplayUpdate(step *models.WorkflowStep, req UpdateStepRequest) {
 	if req.Name != nil {
 		step.Name = *req.Name
 	}
@@ -335,6 +394,9 @@ func (c *Controller) UpdateStep(ctx context.Context, req UpdateStepRequest) (*Ge
 	if req.AutoArchiveAfterHours != nil {
 		step.AutoArchiveAfterHours = *req.AutoArchiveAfterHours
 	}
+}
+
+func applyStepExecutionUpdate(step *models.WorkflowStep, req UpdateStepRequest) error {
 	if req.AgentProfileID != nil {
 		step.AgentProfileID = strings.TrimSpace(*req.AgentProfileID)
 	}
@@ -361,21 +423,29 @@ func (c *Controller) UpdateStep(ctx context.Context, req UpdateStepRequest) (*Ge
 	}
 	if req.WIPLimit != nil {
 		if *req.WIPLimit < 0 {
-			return nil, fmt.Errorf("wip_limit must be non-negative")
+			return fmt.Errorf("wip_limit must be non-negative")
 		}
 		step.WIPLimit = *req.WIPLimit
 	}
 	if req.PullFromStepID != nil {
 		step.PullFromStepID = strings.TrimSpace(*req.PullFromStepID)
 	}
-	if err := c.ValidateStepReferences(ctx, step); err != nil {
-		return nil, err
+	return nil
+}
+
+func (c *Controller) persistStepUpdate(
+	ctx context.Context,
+	step *models.WorkflowStep,
+	req UpdateStepRequest,
+	versionFence bool,
+	expectedWorkflowUpdatedAt, expectedStepUpdatedAt time.Time,
+) ([]*models.WorkflowStep, error) {
+	if versionFence {
+		return c.svc.UpdateStepWithStartStepUpdatesIfUnchanged(
+			ctx, step, expectedWorkflowUpdatedAt, expectedStepUpdatedAt,
+		)
 	}
-	demotedStartSteps, err := c.svc.UpdateStepWithStartStepIntent(ctx, step, req.IsStartStep)
-	if err != nil {
-		return nil, err
-	}
-	return &GetStepResponse{Step: step, DemotedStartSteps: demotedStartSteps}, nil
+	return c.svc.UpdateStepWithStartStepIntent(ctx, step, req.IsStartStep)
 }
 
 // validateStepReferences checks every ID the step carries that names another

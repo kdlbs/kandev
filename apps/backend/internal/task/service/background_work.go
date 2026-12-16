@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 )
 
 func truncateUTF8End(s string, maxBytes int) (string, bool) {
@@ -71,46 +74,83 @@ func applyWorkloadOutputBounds(work *models.BackgroundWorkload, obsOutput string
 	}
 }
 
-func reconcileTerminalState(work *models.BackgroundWorkload, existing *models.BackgroundWorkload, obs streams.WorkloadRunObservation) {
-	switch {
-	case !obs.State.IsTerminal() && obs.State != "":
-		work.State = existing.State
-		work.FinishedAt = existing.FinishedAt
-		work.ExitCode = existing.ExitCode
-		work.Revision = existing.Revision
-	case obs.Revision > existing.Revision:
-		work.Revision = obs.Revision
-	default:
-		work.Revision = existing.Revision
-	}
-}
-
-func reconcileNonTerminalState(work *models.BackgroundWorkload, existing *models.BackgroundWorkload, obs streams.WorkloadRunObservation) {
-	switch {
-	case obs.Revision > existing.Revision:
-		work.Revision = obs.Revision
-	case obs.State.IsTerminal():
-		work.Revision = existing.Revision + 1
-	case work.Revision <= existing.Revision:
-		work.Revision = existing.Revision
-	}
-}
-
-func reconcileExistingWorkload(work *models.BackgroundWorkload, existing *models.BackgroundWorkload, obs streams.WorkloadRunObservation) {
-	if existing.OriginTurnID != "" {
-		work.OriginTurnID = existing.OriginTurnID
+// applyWorkloadObservationPrecedence commits the accepted projection for one
+// observation. A launch fills missing history and preserves stronger live or
+// terminal state. An explicit Unknown withdraws an open run's liveness.
+// Current live evidence establishes its own run. A terminal observation may
+// refine an existing terminal outcome but never replaces a live sibling.
+func applyWorkloadObservationPrecedence(
+	work *models.BackgroundWorkload,
+	existing *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) {
+	if existing == nil {
+		if work.Revision == 0 {
+			work.Revision = 1
+		}
+		return
 	}
 	if existing.StartedAt != nil {
 		work.StartedAt = existing.StartedAt
 	}
-	if work.CreatedAt.IsZero() {
-		work.CreatedAt = existing.CreatedAt
+	if existing.FinishedAt != nil {
+		work.FinishedAt = existing.FinishedAt
 	}
 	if streams.RunState(existing.State).IsTerminal() {
-		reconcileTerminalState(work, existing, obs)
-	} else {
-		reconcileNonTerminalState(work, existing, obs)
+		if !obs.State.IsTerminal() {
+			work.State = existing.State
+			work.ExitCode = existing.ExitCode
+			work.FinishedAt = existing.FinishedAt
+		}
+		return
 	}
+	switch {
+	case obs.LaunchOnly:
+		work.State = existing.State
+		work.ExitCode = existing.ExitCode
+		work.FinishedAt = existing.FinishedAt
+	case obs.State == "":
+		work.State = existing.State
+		work.ExitCode = existing.ExitCode
+		work.FinishedAt = existing.FinishedAt
+	case obs.State == streams.RunStateUnknown:
+		work.State = string(streams.RunStateUnknown)
+		work.ExitCode = existing.ExitCode
+		work.FinishedAt = existing.FinishedAt
+	default:
+		work.State = string(obs.State)
+	}
+}
+
+func applyWorkloadRevision(
+	work *models.BackgroundWorkload,
+	existing *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) {
+	if existing == nil {
+		return
+	}
+	revision := existing.Revision
+	if obs.Revision > revision {
+		revision = obs.Revision
+	}
+	if backgroundWorkloadDataChanged(existing, work) && revision <= existing.Revision {
+		revision = existing.Revision + 1
+	}
+	work.Revision = revision
+}
+
+// backgroundWorkloadDataChanged compares accepted workload data without the
+// revision and repository timestamps. Equal data must preserve the revision.
+func backgroundWorkloadDataChanged(before, after *models.BackgroundWorkload) bool {
+	if before == nil || after == nil {
+		return before != after
+	}
+	a, b := *before, *after
+	a.Revision, b.Revision = 0, 0
+	a.CreatedAt, b.CreatedAt = time.Time{}, time.Time{}
+	a.UpdatedAt, b.UpdatedAt = time.Time{}, time.Time{}
+	return !reflect.DeepEqual(a, b)
 }
 
 func (s *Service) buildBackgroundWorkloadModel(
@@ -138,38 +178,115 @@ func (s *Service) buildBackgroundWorkloadModel(
 		work.ParentWorkID = &parentID
 	}
 
-	applyWorkloadOutputBounds(work, obs.Output, obs.OutputTruncated, obs.OutputOffset, existing)
+	if obs.LaunchOnly {
+		if existing != nil {
+			work.Output = existing.Output
+			work.OutputTruncated = existing.OutputTruncated
+			work.OutputOffset = existing.OutputOffset
+		}
+	} else {
+		applyWorkloadOutputBounds(work, obs.Output, obs.OutputTruncated, obs.OutputOffset, existing)
+	}
 
 	// Source and parent identity are immutable once observed. A later state
 	// update (for example the unknown settlement that has no turn context)
-	// must not erase the launch association.
+	// must not erase the launch association. A launch replay fills only absent
+	// metadata and never replaces a label or binding already established by a
+	// stronger observation.
 	if existing != nil {
-		if work.SourceCallID == "" {
+		if work.Title == "" || obs.LaunchOnly {
+			if existing.Title != "" {
+				work.Title = existing.Title
+			}
+		}
+		if work.SourceCallID == "" || (obs.LaunchOnly && existing.SourceCallID != "") {
 			work.SourceCallID = existing.SourceCallID
 		}
-		if work.SourceMessageID == "" {
+		if existing.OriginTurnID != "" {
+			work.OriginTurnID = existing.OriginTurnID
+		}
+		if work.SourceMessageID == "" || (obs.LaunchOnly && existing.SourceMessageID != "") {
 			work.SourceMessageID = existing.SourceMessageID
 		}
-		if work.ParentWorkID == nil && existing.ParentWorkID != nil {
+		if existing.ParentWorkID != nil && (work.ParentWorkID == nil || obs.LaunchOnly) {
 			work.ParentWorkID = existing.ParentWorkID
 		}
 	}
 
 	// Capability declarations are adapter evidence. Keep the recorded one when
-	// an update does not carry a new declaration.
-	if encoded := streams.EncodeWorkloadCapabilities(obs.Capabilities); encoded != "" {
-		work.Capabilities = encoded
-	} else if existing != nil {
+	// an update does not carry a new declaration. A launch replay may add the
+	// inspection-only declaration when none exists, but never replaces a live
+	// workload's supported controls.
+	encodedCapabilities := streams.EncodeWorkloadCapabilities(obs.Capabilities)
+	switch {
+	case existing != nil && obs.LaunchOnly && existing.Capabilities != "":
+		work.Capabilities = existing.Capabilities
+	case encodedCapabilities != "":
+		work.Capabilities = encodedCapabilities
+	case existing != nil:
 		work.Capabilities = existing.Capabilities
 	}
 
+	applyWorkloadObservationPrecedence(work, existing, obs)
+	applyWorkloadRevision(work, existing, obs)
 	if existing != nil {
-		reconcileExistingWorkload(work, existing, obs)
-	} else if work.Revision == 0 {
-		work.Revision = 1
+		work.CreatedAt = existing.CreatedAt
 	}
 
 	return work
+}
+
+func buildBackgroundRunModel(
+	work *models.BackgroundWorkload,
+	existing *models.BackgroundRun,
+	obs streams.WorkloadRunObservation,
+) *models.BackgroundRun {
+	if obs.RunID == "" {
+		return nil
+	}
+	run := &models.BackgroundRun{
+		ID:             obs.RunID,
+		WorkloadID:     work.ID,
+		SessionID:      work.SessionID,
+		ProviderRunKey: obs.SourceCallID,
+		State:          string(obs.State),
+		ExitCode:       obs.ExitCode,
+		StartedAt:      obs.StartedAt,
+		FinishedAt:     obs.FinishedAt,
+	}
+	if existing == nil {
+		if run.State == "" {
+			run.State = work.State
+		}
+		return run
+	}
+	if existing.StartedAt != nil {
+		run.StartedAt = existing.StartedAt
+	}
+	if obs.LaunchOnly {
+		run.State = existing.State
+		run.ExitCode = existing.ExitCode
+		run.FinishedAt = existing.FinishedAt
+		return run
+	}
+	if streams.RunState(existing.State).IsTerminal() {
+		if !obs.State.IsTerminal() {
+			run.State = existing.State
+			run.ExitCode = existing.ExitCode
+		} else if obs.ExitCode == nil {
+			run.ExitCode = existing.ExitCode
+		}
+		if existing.FinishedAt != nil {
+			run.FinishedAt = existing.FinishedAt
+		}
+		return run
+	}
+	if obs.State == "" {
+		run.State = existing.State
+		run.ExitCode = existing.ExitCode
+		run.FinishedAt = existing.FinishedAt
+	}
+	return run
 }
 
 // RecordBackgroundWorkloadObservation records an observed background workload or run state.
@@ -178,51 +295,78 @@ func (s *Service) RecordBackgroundWorkloadObservation(
 	obs streams.WorkloadRunObservation,
 	taskID, sessionID string,
 ) error {
-	_, err := s.RecordBackgroundWorkloadObservationWithResult(ctx, obs, taskID, sessionID)
+	_, _, err := s.RecordBackgroundWorkloadObservationWithResult(ctx, obs, taskID, sessionID)
 	return err
 }
 
 // RecordBackgroundWorkloadObservationWithResult records an observation and
-// returns the committed projection, so publishers can carry the durable
-// revision, output, and exit status instead of the adapter's raw frame.
+// returns the committed projection and whether it changed, so publishers can
+// carry the durable revision without duplicating an equal cleanup update.
 func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 	ctx context.Context,
 	obs streams.WorkloadRunObservation,
 	taskID, sessionID string,
-) (streams.WorkloadRunObservation, error) {
+) (streams.WorkloadRunObservation, bool, error) {
 	if s.backgroundWork == nil {
-		return obs, nil
+		return obs, true, nil
 	}
 	workID := strings.TrimSpace(obs.WorkID)
 	if workID == "" {
-		return obs, nil
+		return obs, false, nil
 	}
-	existing, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
-	if err != nil {
-		return streams.WorkloadRunObservation{}, err
-	}
-
-	work := s.buildBackgroundWorkloadModel(obs, existing, taskID, sessionID, workID)
-	if err := s.backgroundWork.UpsertBackgroundWorkload(ctx, work); err != nil {
-		return streams.WorkloadRunObservation{}, err
-	}
-
-	if obs.RunID != "" {
-		run := &models.BackgroundRun{
-			ID:             obs.RunID,
-			WorkloadID:     workID,
-			SessionID:      sessionID,
-			ProviderRunKey: obs.SourceCallID,
-			State:          string(obs.State),
-			ExitCode:       obs.ExitCode,
-			StartedAt:      obs.StartedAt,
-			FinishedAt:     obs.FinishedAt,
+	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
+		existing, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+		if err != nil {
+			return streams.WorkloadRunObservation{}, false, err
 		}
-		if err := s.backgroundWork.UpsertBackgroundRun(ctx, run); err != nil {
-			return streams.WorkloadRunObservation{}, err
+		var existingRun *models.BackgroundRun
+		if obs.RunID != "" {
+			existingRun, err = s.backgroundWork.GetBackgroundRun(ctx, sessionID, obs.RunID)
+			if err != nil {
+				return streams.WorkloadRunObservation{}, false, err
+			}
 		}
+
+		work := s.buildBackgroundWorkloadModel(obs, existing, taskID, sessionID, workID)
+		run := buildBackgroundRunModel(work, existingRun, obs)
+		var expectedRevision *int64
+		if existing != nil {
+			revision := existing.Revision
+			expectedRevision = &revision
+		}
+		committedWork, committedRun, err := s.backgroundWork.CompareAndSwapBackgroundWorkloadAndRun(
+			ctx, work, run, expectedRevision,
+		)
+		if errors.Is(err, repository.ErrBackgroundWorkVersionConflict) {
+			continue
+		}
+		if err != nil {
+			return streams.WorkloadRunObservation{}, false, err
+		}
+		if committedWork == nil {
+			committedWork = work
+		}
+		changed := existing == nil ||
+			backgroundWorkloadDataChanged(existing, committedWork) ||
+			committedWork.Revision != existing.Revision ||
+			backgroundRunDataChanged(existingRun, committedRun)
+		return committedWorkloadObservation(committedWork), changed, nil
 	}
-	return committedWorkloadObservation(work), nil
+	return streams.WorkloadRunObservation{}, false, fmt.Errorf(
+		"record background workload %q: %w", workID, repository.ErrBackgroundWorkVersionConflict,
+	)
+}
+
+const backgroundWorkWriteAttempts = 4
+
+func backgroundRunDataChanged(before, after *models.BackgroundRun) bool {
+	if before == nil || after == nil {
+		return before != after
+	}
+	a, b := *before, *after
+	a.CreatedAt, b.CreatedAt = time.Time{}, time.Time{}
+	a.UpdatedAt, b.UpdatedAt = time.Time{}, time.Time{}
+	return !reflect.DeepEqual(a, b)
 }
 
 // committedWorkloadObservation projects the durable row back onto the
@@ -250,6 +394,27 @@ func (s *Service) SettleOpenBackgroundWorkloads(ctx context.Context, sessionID s
 		settled = append(settled, settledWorkloadObservation(work))
 	}
 	return settled, nil
+}
+
+// RepairUnverifiedBackgroundWorkloads reclassifies retained legacy launches
+// from running to unknown when their persisted launch evidence is explicitly
+// unverified. It returns the committed workloads to publish.
+func (s *Service) RepairUnverifiedBackgroundWorkloads(
+	ctx context.Context,
+	sessionID string,
+) ([]streams.WorkloadRunObservation, error) {
+	if s.backgroundWork == nil || strings.TrimSpace(sessionID) == "" {
+		return nil, nil
+	}
+	repaired, err := s.backgroundWork.RepairUnverifiedBackgroundLaunches(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	observations := make([]streams.WorkloadRunObservation, 0, len(repaired))
+	for _, work := range repaired {
+		observations = append(observations, committedWorkloadObservation(work))
+	}
+	return observations, nil
 }
 
 // ListSessionIDsWithOpenBackgroundWork returns the sessions that still have a

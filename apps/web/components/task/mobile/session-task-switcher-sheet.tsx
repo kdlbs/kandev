@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, memo, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCheck, IconNetwork, IconPlus } from "@tabler/icons-react";
 import { SheetHeader, SheetTitle } from "@kandev/ui/sheet";
@@ -29,11 +29,12 @@ import { useMobileTaskRename } from "./use-mobile-task-rename";
 import { useSidebarTaskEdit } from "../task-session-sidebar-edit";
 import { useOptionalPortForwardingVisibility } from "../port-forwarding-visibility-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import {
-  TaskSwitcherDialogs,
-  type MobileSubtaskTarget,
-} from "./session-task-switcher-sheet-dialogs";
+import type { MobileSubtaskTarget } from "./session-task-switcher-sheet-dialogs";
+import { SessionTaskSwitcherDialogHost } from "./session-task-switcher-sheet-dialog-host";
+import { flagFallbackSelector, useFlagDrawerHandoff } from "./use-flag-drawer-handoff";
+import { TaskFlagEditorProvider } from "../task-flag-editor-provider";
 import { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
+import { MobileTaskActionError } from "./mobile-task-action-error";
 export { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
 type SessionTaskSwitcherSheetProps = {
   open: boolean;
@@ -45,6 +46,8 @@ type SessionTaskSwitcherSheetProps = {
   onCloseAutoFocus?: (event: Event) => void;
   renderInline?: (body: ReactNode) => ReactNode;
   showInlineNewTask?: boolean;
+  showViewManagementActions?: boolean;
+  initiallyExpanded?: boolean;
   selection?: TaskSheetSelectionController;
 };
 
@@ -63,6 +66,8 @@ export function useMobileTaskLinking(
     taskListHandlers,
   };
 }
+
+export type MobileTaskLinking = ReturnType<typeof useMobileTaskLinking>;
 
 function TaskSwitcherSurfaceHeader({
   workspaceId,
@@ -90,7 +95,11 @@ function TaskSwitcherSurfaceHeader({
         )}
         <div className="flex items-center gap-2">
           {workspaceId && <QuickChatSheetButton workspaceId={workspaceId} onClick={onQuickChat} />}
-          <Button variant="outline" className="gap-1 cursor-pointer" onClick={onNewTask}>
+          <Button
+            variant="outline"
+            className="phone-action gap-1 cursor-pointer"
+            onClick={onNewTask}
+          >
             <IconPlus className="h-4 w-4" />
             {t("task:new")}
           </Button>
@@ -205,6 +214,7 @@ type TaskSwitcherSurfaceContentProps = {
   onNewTask: () => void;
   inline?: boolean;
   showInlineNewTask?: boolean;
+  showViewManagementActions?: boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onCreateSubtask: (taskId: string, taskTitle: string) => void;
@@ -244,6 +254,7 @@ function TaskSwitcherSurfaceContent({
   linking,
   inline = false,
   showInlineNewTask = true,
+  showViewManagementActions,
   expanded,
   onExpandedChange,
 }: TaskSwitcherSurfaceContentProps) {
@@ -282,6 +293,7 @@ function TaskSwitcherSurfaceContent({
           expanded={expanded}
           onExpandedChange={onExpandedChange}
           onNewTask={onNewTask}
+          onEscape={() => onOpenChange(false)}
         />
       ) : (
         <TaskSwitcherSurfaceHeader
@@ -293,6 +305,11 @@ function TaskSwitcherSurfaceContent({
           onNewTask={onNewTask}
         />
       )}
+      <MobileTaskActionError
+        show={inline}
+        message={actions.actionError}
+        onDismiss={actions.clearActionError}
+      />
       <div
         id={inline ? "mobile-navigation-task-body" : undefined}
         hidden={inline && !expanded}
@@ -305,8 +322,16 @@ function TaskSwitcherSurfaceContent({
           />
         )}
         <div className="shrink-0">
-          <SidebarFilterBar groupingSurface={inline ? "inline" : presentation} />
+          <SidebarFilterBar
+            groupingSurface={inline ? "inline" : presentation}
+            showViewManagementActions={showViewManagementActions}
+          />
         </div>
+        <MobileTaskActionError
+          show={!inline}
+          message={actions.actionError}
+          onDismiss={actions.clearActionError}
+        />
         <div
           className={inline ? "p-2" : "flex-1 min-h-0 overflow-y-auto p-2"}
           data-testid="mobile-task-switcher-list"
@@ -425,10 +450,15 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   onCloseAutoFocus,
   renderInline,
   showInlineNewTask,
+  showViewManagementActions = true,
+  initiallyExpanded = true,
   selection,
 }: SessionTaskSwitcherSheetProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  useEffect(() => {
+    if (presentation === "drawer") setExpanded(initiallyExpanded);
+  }, [initiallyExpanded, presentation]);
   const opener = useTaskSheetOpener(open);
   const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
   const data = useSheetData(workspaceId);
@@ -438,13 +468,12 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     (nextOpen: boolean) => handleTaskSheetOpenChange(selectionController, nextOpen, onOpenChange),
     [onOpenChange, selectionController],
   );
-  const actions = useSheetActions(
-    workspaceId,
-    handleOpenChange,
-    selectionController,
+  const flagDrawer = useFlagDrawerHandoff(handleOpenChange, onCloseAutoFocus);
+  const actions = useSheetActions(workspaceId, handleOpenChange, selectionController, {
     navigate,
-    data.tasksWithRepositories,
-  );
+    pageTasks: data.tasksWithRepositories,
+    surfaceOpen: open,
+  });
   const rename = useMobileTaskRename();
   const edit = useSidebarTaskEdit(data.allTasks);
   const linking = useMobileTaskLinking(workspaceId, data.allTasks);
@@ -454,22 +483,111 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     handleOpenChange,
   );
 
+  return (
+    <TaskFlagEditorProvider
+      onHandoff={flagDrawer.onHandoff}
+      focusFallback={opener}
+      fallbackSelector={flagFallbackSelector(Boolean(renderInline))}
+    >
+      <SessionTaskSwitcherSurface
+        open={open}
+        onOpenChange={handleOpenChange}
+        workspaceId={workspaceId}
+        presentation={presentation}
+        renderInline={renderInline}
+        onCloseAutoFocus={flagDrawer.onPickerCloseAutoFocus}
+        showInlineNewTask={showInlineNewTask}
+        showViewManagementActions={showViewManagementActions}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        onQuickChat={handleQuickChat}
+        onCreateSubtask={handleCreateSubtask}
+        onNewTask={() => {
+          if (presentation === "drawer") handleOpenChange(false);
+          setDialogOpen(true);
+        }}
+        dialogOpen={dialogOpen}
+        data={data}
+        actions={actions}
+        rename={rename}
+        edit={edit}
+        linking={linking}
+      />
+      <SessionTaskSwitcherDialogHost
+        presentation={presentation}
+        autoFocusNewTasks={autoFocusNewTasks}
+        opener={opener}
+        dialogOpen={dialogOpen}
+        onDialogOpenChange={setDialogOpen}
+        workspaceId={workspaceId}
+        workflowId={workflowId}
+        data={data}
+        actions={actions}
+        rename={rename}
+        edit={edit}
+        linking={linking}
+        subtaskTarget={subtaskTarget}
+        onSubtaskTargetChange={setSubtaskTarget}
+      />
+    </TaskFlagEditorProvider>
+  );
+});
+
+function SessionTaskSwitcherSurface({
+  open,
+  onOpenChange,
+  workspaceId,
+  presentation,
+  renderInline,
+  onCloseAutoFocus,
+  showInlineNewTask,
+  showViewManagementActions,
+  expanded,
+  onExpandedChange,
+  onQuickChat,
+  onCreateSubtask,
+  onNewTask,
+  dialogOpen,
+  data,
+  actions,
+  rename,
+  edit,
+  linking,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  workspaceId: string | null;
+  presentation: "sheet" | "drawer";
+  renderInline?: SessionTaskSwitcherSheetProps["renderInline"];
+  onCloseAutoFocus?: (event: Event) => void;
+  showInlineNewTask?: boolean;
+  showViewManagementActions: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  onQuickChat: () => void;
+  onCreateSubtask: (taskId: string, taskTitle: string) => void;
+  onNewTask: () => void;
+  dialogOpen: boolean;
+  data: ReturnType<typeof useSheetData>;
+  actions: ReturnType<typeof useSheetActions>;
+  rename: ReturnType<typeof useMobileTaskRename>;
+  edit: ReturnType<typeof useSidebarTaskEdit>;
+  linking: ReturnType<typeof useMobileTaskLinking>;
+}) {
   const surfaceContent = (
     <TaskSwitcherSurfaceContent
       open={open}
       inline={!!renderInline}
       showInlineNewTask={showInlineNewTask}
+      showViewManagementActions={showViewManagementActions}
       expanded={expanded}
-      onExpandedChange={setExpanded}
+      onExpandedChange={onExpandedChange}
       presentation={presentation}
       workspaceId={workspaceId}
-      onOpenChange={handleOpenChange}
-      onQuickChat={handleQuickChat}
-      onCreateSubtask={handleCreateSubtask}
-      onNewTask={() => {
-        if (presentation === "drawer") handleOpenChange(false);
-        setDialogOpen(true);
-      }}
+      onOpenChange={onOpenChange}
+      onQuickChat={onQuickChat}
+      onCreateSubtask={onCreateSubtask}
+      onNewTask={onNewTask}
       data={data}
       actions={actions}
       rename={rename}
@@ -485,7 +603,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
       presentation={presentation}
       workspaceId={workspaceId}
       open={open}
-      onOpenChange={handleOpenChange}
+      onOpenChange={onOpenChange}
       onCloseAutoFocus={onCloseAutoFocus}
       restoreFocusOnClose={!dialogOpen}
     >
@@ -493,23 +611,5 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     </TaskPickerSurface>
   );
 
-  return (
-    <>
-      {surface}
-      <TaskSwitcherDialogs
-        focusReturnRef={presentation === "drawer" && !autoFocusNewTasks ? opener : undefined}
-        dialogOpen={dialogOpen}
-        onDialogOpenChange={setDialogOpen}
-        workspaceId={workspaceId}
-        workflowId={workflowId}
-        data={data}
-        actions={actions}
-        rename={rename}
-        edit={edit}
-        linking={linking}
-        subtaskTarget={subtaskTarget}
-        onSubtaskTargetChange={setSubtaskTarget}
-      />
-    </>
-  );
-});
+  return surface;
+}

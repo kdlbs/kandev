@@ -143,6 +143,47 @@ describe("sidebar layout eligibility", () => {
     });
   });
 
+  it("restores a saved plugin destination and its shortcut when it becomes eligible again", () => {
+    const layout: SidebarLayout = {
+      ...defaultSidebarLayout(),
+      nodes: [
+        ...defaultSidebarLayout().nodes,
+        { id: SLACK_ID, kind: "plugin", visible: true, destinationId: SLACK_ID },
+        {
+          id: "group",
+          kind: "shortcuts",
+          visible: true,
+          name: "Pinned",
+          shortcuts: [{ id: "slack-pin", target: { kind: "destination", id: SLACK_ID } }],
+        },
+      ],
+    };
+    const unavailableCatalog = catalog.filter((entry) => entry.target.id !== SLACK_ID);
+
+    const hidden = projectSidebarLayout(layout, unavailableCatalog, {
+      unavailableLabel: "Unavailable",
+    });
+    const restored = projectSidebarLayout(layout, catalog, { unavailableLabel: "Unavailable" });
+
+    expect(hidden.nodes.map((node) => node.id)).toEqual(restored.nodes.map((node) => node.id));
+    expect(hidden.nodes.find((node) => node.id === SLACK_ID)).toMatchObject({
+      label: "Unavailable",
+      available: false,
+    });
+    expect(hidden.nodes.find((node) => node.id === "group")?.shortcuts[0]).toMatchObject({
+      label: "Unavailable",
+      available: false,
+    });
+    expect(restored.nodes.find((node) => node.id === SLACK_ID)).toMatchObject({
+      label: "Slack",
+      available: true,
+    });
+    expect(restored.nodes.find((node) => node.id === "group")?.shortcuts[0]).toMatchObject({
+      label: "Slack",
+      available: true,
+    });
+  });
+
   it("projects Coordinator metadata while keeping its saved choice unavailable when flagged off", () => {
     const projected = projectSidebarLayout(
       {

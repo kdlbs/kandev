@@ -5,6 +5,7 @@ import type { Automation, AutomationSummary, WorkspaceAutomationRun } from "@/li
 const WORKSPACE_ID = "workspace-1";
 const AUTOMATION_ID = "automation-1";
 const NIGHTLY = "Nightly drift";
+const DRIFT_SUMMARY = "Found 3 drifted specs.";
 
 const mocks = vi.hoisted(() => ({
   listAutomations: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("@/lib/routing/client-router", () => ({
   usePathname: () => "/automations",
 }));
 
+import { emitAutomationRunRecorded } from "@/lib/automation-run-recorded";
 import { STATE_DOT_CLASS } from "./automation-rows";
 import { RunsListPage } from "./runs-list-page";
 
@@ -72,7 +74,7 @@ function mkRun(overrides: Partial<WorkspaceAutomationRun> = {}): WorkspaceAutoma
     dedup_key: "",
     trigger_data: {},
     error_message: "",
-    summary: "Found 3 drifted specs.",
+    summary: DRIFT_SUMMARY,
     created_at: "2026-07-30T16:00:00Z",
     ...overrides,
   } as WorkspaceAutomationRun;
@@ -92,6 +94,29 @@ afterEach(() => {
 });
 
 describe("RunsListPage", () => {
+  // @covers AC-OFFICE-AUTOMATION-RUNS-001.23
+  it("shows a run recorded while nothing was open, without a reload", async () => {
+    render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+    await screen.findByTestId("automation-agenda");
+    expect(screen.queryByText(DRIFT_SUMMARY)).toBeNull();
+
+    mocks.listWorkspaceAutomationRuns.mockResolvedValue([mkRun()]);
+    // Re-announce until the page has subscribed; the interval outlasts the
+    // debounce so each announcement can complete a refresh.
+    await vi.waitFor(
+      () => {
+        emitAutomationRunRecorded({
+          workspace_id: WORKSPACE_ID,
+          automation_id: AUTOMATION_ID,
+          run_id: "run-1",
+          status: "succeeded",
+        });
+        expect(screen.getByText(DRIFT_SUMMARY)).toBeTruthy();
+      },
+      { timeout: 10_000, interval: 500 },
+    );
+  });
+
   it("leads with the agenda — the one fact the sidebar cannot hold", async () => {
     // The sidebar already lists automations by name with a health dot. This
     // page has to earn its click, and the time is what it earns it with.
@@ -142,7 +167,7 @@ describe("RunsListPage", () => {
     render(<RunsListPage workspaceId={WORKSPACE_ID} />);
 
     await waitFor(() =>
-      expect(screen.getByTestId("run-outcome").textContent).toContain("Found 3 drifted specs."),
+      expect(screen.getByTestId("run-outcome").textContent).toContain(DRIFT_SUMMARY),
     );
   });
 
@@ -183,6 +208,19 @@ describe("RunsListPage", () => {
     );
   });
 
+  it("invites the user to create one when the workspace has no automations", async () => {
+    mocks.listAutomations.mockResolvedValue([]);
+
+    render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+
+    await screen.findByTestId("runs-empty-state");
+    expect(screen.getByRole("link", { name: "Create an automation" }).getAttribute("href")).toBe(
+      `/settings/workspaces/${WORKSPACE_ID}/automations/new`,
+    );
+  });
+});
+
+describe("RunsListPage creation links", () => {
   it("follows the active workspace, not the one the route was built with", async () => {
     mocks.activeWorkspaceId.current = "workspace-switched";
 
@@ -191,14 +229,31 @@ describe("RunsListPage", () => {
     await waitFor(() =>
       expect(mocks.listAutomationSummaries).toHaveBeenCalledWith("workspace-switched"),
     );
+    expect(screen.getByRole("link", { name: "New Automation" }).getAttribute("href")).toBe(
+      "/settings/workspaces/workspace-switched/automations/new",
+    );
   });
 
-  it("invites the user to create one when the workspace has no automations", async () => {
-    mocks.listAutomations.mockResolvedValue([]);
-
+  it("keeps creation beside refresh with existing automations", async () => {
     render(<RunsListPage workspaceId={WORKSPACE_ID} />);
 
+    await screen.findByTestId(`agenda-row-${AUTOMATION_ID}`);
+    const refresh = screen.getByTestId("runs-refresh");
+    const create = screen.getByRole("link", { name: "New Automation" });
+    expect(create.getAttribute("href")).toBe(
+      `/settings/workspaces/${WORKSPACE_ID}/automations/new`,
+    );
+    expect(refresh.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("omits creation without a workspace", async () => {
+    mocks.activeWorkspaceId.current = undefined;
+
+    render(<RunsListPage workspaceId={undefined} />);
+
     await screen.findByTestId("runs-empty-state");
+    expect(screen.queryByRole("link", { name: "New Automation" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Create an automation" })).toBeNull();
   });
 });
 

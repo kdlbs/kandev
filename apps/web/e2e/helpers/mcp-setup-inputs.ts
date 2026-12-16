@@ -35,15 +35,11 @@ export async function checkMCPSetupInputs(
     const form = page.getByTestId("mcp-definition-form");
     await expect(form.getByLabel("Argument 3", { exact: true })).toHaveValue("");
     await form.getByLabel("Description").fill("Edited without changing the argument boundaries.");
-    const environment = form
-      .locator("fieldset")
-      .filter({ has: page.locator("legend", { hasText: "Environment variables" }) });
+    const environment = form.getByRole("group", { name: "Environment variables", exact: true });
     await environment.getByRole("button", { name: "Add value" }).click();
     await environment.getByLabel("Input name 1").fill("REGION");
     await environment.getByLabel("Value 1").fill("eu west");
-    const bindings = form
-      .locator("fieldset")
-      .filter({ has: page.locator("legend", { hasText: "Secret bindings" }) });
+    const bindings = form.getByRole("group", { name: "Secret bindings", exact: true });
     await bindings.getByRole("button", { name: "Add secret binding" }).click();
     await bindings.getByLabel("Input name 1").fill("API_TOKEN");
     await bindings.getByLabel("Secret 1", { exact: true }).click();

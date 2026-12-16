@@ -441,7 +441,7 @@ func (s *Service) resolveEffectivePushTaskIDForSession(
 	if repositoryID != "" && !s.taskHoldsRepository(ctx, store, ownerTaskID, repositoryID) {
 		return taskID
 	}
-	s.logger.Info("redirecting push-detected PR/MR association to workspace group owner",
+	s.logger.Debug("redirecting push-detected PR/MR association to workspace group owner",
 		zap.String("from_task_id", taskID),
 		zap.String("to_task_id", ownerTaskID))
 	return ownerTaskID

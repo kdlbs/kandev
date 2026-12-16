@@ -157,9 +157,14 @@ type AgentDeliveryEvent struct {
 	ProjectedAt        *time.Time `json:"projected_at,omitempty"`
 }
 
-// AgentDeliveryCursor stores the two independent backend watermarks. A
-// received event is safe to acknowledge after its inbox transaction commits;
-// projection may lag and must never move the received cursor backward.
+// CopilotManagedPluginsWarningProjection reports the warning-specific durable
+// projection. FirstRecorded is true only when the conditional session write
+// committed this event's timestamp.
+type CopilotManagedPluginsWarningProjection struct {
+	FirstRecorded bool
+	CommittedAt   time.Time
+}
+
 type AgentDeliveryCursor struct {
 	SessionID                      string    `json:"session_id"`
 	IncarnationID                  string    `json:"incarnation_id"`

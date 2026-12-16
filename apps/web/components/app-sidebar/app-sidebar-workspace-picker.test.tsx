@@ -65,6 +65,13 @@ const storeState = {
   },
   setActiveWorkspace: vi.fn(),
   resetKanbanWorkspaceContext: vi.fn(),
+  adjustWorkspacePickerSurfaceCount: vi.fn(),
+  workspaceRunningTaskCounts: {
+    byWorkspaceId: {} as Record<
+      string,
+      { status: "ready" | "unavailable"; runningTasks: number | null }
+    >,
+  },
 };
 const KANBAN_WORKSPACE_ITEM = "sidebar-workspace-item-w1";
 const OFFICE_WORKSPACE_ITEM = "sidebar-workspace-item-w2";
@@ -82,6 +89,7 @@ function resetWorkspaceSelectTest() {
   storeState.userSettings.startupPage = "task_overview";
   storeState.workspaces.activeId = "w1";
   storeState.resetKanbanWorkspaceContext = vi.fn();
+  storeState.workspaceRunningTaskCounts.byWorkspaceId = {};
   storeState.setActiveWorkspace = vi.fn(() => {
     storeState.resetKanbanWorkspaceContext();
   });
@@ -119,6 +127,7 @@ describe("AppSidebarWorkspacePicker — Add workspace routing", () => {
     storeState.userSettings.startupPage = "task_overview";
     storeState.workspaces.activeId = "w1";
     storeState.setActiveWorkspace = vi.fn();
+    storeState.workspaceRunningTaskCounts.byWorkspaceId = {};
   });
 
   afterEach(() => {
@@ -140,7 +149,7 @@ describe("AppSidebarWorkspacePicker — Add workspace routing", () => {
 
     fireEvent.click(screen.getByText("New kanban workspace"));
 
-    expect(navigationMock.push).toHaveBeenCalledWith("/settings/workspaces");
+    expect(navigationMock.push).toHaveBeenCalledWith("/settings/workspaces?new=1");
   });
 
   it("keeps the legacy add-workspace route when the office feature is disabled", () => {
@@ -249,20 +258,6 @@ describe("AppSidebarWorkspacePicker — workspace select", () => {
     expect(onActionComplete).toHaveBeenCalledOnce();
   });
 
-  it("does not overwrite the office workspace cookie when selecting a kanban workspace", () => {
-    storeState.features.office = true;
-    storeState.workspaces.activeId = "w2";
-    cookieWrites = ["office-active-workspace_8443=w2; path=/"];
-    render(<AppSidebarWorkspacePicker />);
-
-    fireEvent.click(screen.getByTestId(KANBAN_WORKSPACE_ITEM));
-
-    expect(cookieWrites.some((c) => c.startsWith("office-active-workspace_8443=w1"))).toBe(false);
-    expect(cookieWrites.some((c) => c.startsWith("office-active-workspace_8443=w2"))).toBe(true);
-    expect(storeState.setActiveWorkspace).toHaveBeenCalledWith("w1");
-    expect(navigationMock.push).toHaveBeenCalledWith(KANBAN_WORKSPACE_HOME);
-  });
-
   it("navigates to the office workspace when the office feature is enabled", () => {
     storeState.features.office = true;
     render(<AppSidebarWorkspacePicker />);
@@ -273,7 +268,7 @@ describe("AppSidebarWorkspacePicker — workspace select", () => {
     expect(navigationMock.push).toHaveBeenCalledWith("/office?workspaceId=w2");
   });
 
-  it("navigates to the kanban board when an office user selects a kanban workspace", () => {
+  it("opens Kanban Home and preserves the Office workspace cookie", () => {
     storeState.features.office = true;
     storeState.workspaces.activeId = "w2";
     // Written when w2 was selected. A workspace is recorded on the way in, not
@@ -302,6 +297,34 @@ describe("AppSidebarWorkspacePicker — active workspace display and routing", (
     expect(screen.getByTestId(WORKSPACE_TRIGGER).textContent).not.toContain("Kanban");
     expect(screen.getByTestId(KANBAN_WORKSPACE_ITEM).textContent).toContain("Kanban");
     expect(screen.getByTestId(OFFICE_WORKSPACE_ITEM).textContent).toContain("Office");
+  });
+
+  it("shows each workspace running count after its type badge", () => {
+    storeState.workspaces.activeId = "w1";
+    storeState.workspaceRunningTaskCounts.byWorkspaceId = {
+      w1: { status: "ready", runningTasks: 0 },
+      w2: { status: "ready", runningTasks: 2 },
+    };
+    render(<AppSidebarWorkspacePicker />);
+
+    const activeRow = screen.getByTestId(KANBAN_WORKSPACE_ITEM);
+    const officeRow = screen.getByTestId(OFFICE_WORKSPACE_ITEM);
+    expect(screen.getByTestId("workspace-running-task-count-w1").textContent).toContain("0");
+    expect(screen.getByTestId("workspace-running-task-count-w2").textContent).toContain("2");
+    const activeText = activeRow.textContent ?? "";
+    expect(activeText.indexOf("Kanban")).toBeLessThan(activeText.lastIndexOf("0"));
+    expect((officeRow.textContent ?? "").indexOf("Office")).toBeLessThan(
+      (officeRow.textContent ?? "").lastIndexOf("2"),
+    );
+  });
+
+  it("uses a placeholder for an unavailable running count", () => {
+    storeState.workspaceRunningTaskCounts.byWorkspaceId = {
+      w1: { status: "unavailable", runningTasks: null },
+    };
+    render(<AppSidebarWorkspacePicker />);
+
+    expect(screen.getByTestId("workspace-running-task-count-w1").textContent).toContain("\u2013");
   });
 
   it("marks the active workspace with the Active badge between its name and its type", () => {

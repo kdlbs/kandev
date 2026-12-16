@@ -42,6 +42,7 @@ func TestThemeManifestRejectsMixedAndUnknownFields(t *testing.T) {
 		"capabilities:\n  secrets: true\n",
 		"notification_formatters: [{}]\n",
 		"sidebar_groupings: [{}]\n",
+		"source_issue_providers: [tracker]\n",
 		"future_contribution: dangerous\n",
 	} {
 		t.Run(suffix, func(t *testing.T) {
@@ -70,7 +71,7 @@ func TestThemeCloneIsolation(t *testing.T) {
 }
 
 func TestThemeManifestVariants(t *testing.T) {
-	for _, replace := range [][2]string{{"key: paper", "key: charcoal"}, {"base: light", "base: unknown"}, {"themes/paper.json", "../paper.json"}, {"themes/paper.json", `themes\paper.json`}, {"label: Paper", "label: ''"}} {
+	for _, replace := range [][2]string{{"key: paper", "key: charcoal"}, {"base: light", "base: unknown"}, {"themes/paper.json", "../paper.json"}, {"themes/paper.json", `themes\paper.json`}, {"label: Paper", "label: ''"}, {"label: Paper", "label: Charcoal"}} {
 		m, err := Parse([]byte(strings.ReplaceAll(themeManifestYAML, replace[0], replace[1])))
 		if err == nil {
 			err = m.Validate()
@@ -86,7 +87,7 @@ func TestThemeProfileFieldDecisions(t *testing.T) {
 	denied := map[string]bool{
 		"Icon": true, "BaseURL": true, "Endpoints": true, "Capabilities": true,
 		"AutomationConditions": true, "Webhooks": true, "Actions": true,
-		"RepositoryProviders": true, "ExecutorProviders": true, "ReferenceSources": true,
+		"SourceIssueProviders": true, "RepositoryProviders": true, "ExecutorProviders": true, "ReferenceSources": true,
 		"AuthProviders": true, "ConfigSchema": true, "AgentTools": true, "UI": true,
 		"Runtime": true, "NotificationFormatters": true, "SidebarGroupings": true,
 	}

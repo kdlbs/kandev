@@ -33,6 +33,7 @@ type officeCommentWindowReader interface {
 
 type officeProjectRepositoryReader interface {
 	GetProject(ctx context.Context, id string) (*officemodels.Project, error)
+	GetProjectWorkspaceID(ctx context.Context, projectID string) (string, error)
 }
 
 // officeProjectRepositorySourceAdapter keeps Office project models outside the
@@ -51,10 +52,13 @@ func (a *officeProjectRepositorySourceAdapter) ReadProjectRepositorySources(
 	}
 	project, err := a.reader.GetProject(ctx, projectID)
 	if err != nil {
+		if errors.Is(err, officesqlite.ErrProjectNotFound) {
+			return taskservice.ProjectRepositorySources{}, fmt.Errorf("%w: %s", taskservice.ErrProjectNotFound, projectID)
+		}
 		return taskservice.ProjectRepositorySources{}, err
 	}
 	if project == nil {
-		return taskservice.ProjectRepositorySources{}, fmt.Errorf("office project %q was not found", projectID)
+		return taskservice.ProjectRepositorySources{}, fmt.Errorf("%w: %s", taskservice.ErrProjectNotFound, projectID)
 	}
 	sources, err := officemodels.DecodeRepositories(project.Repositories)
 	if err != nil {
@@ -63,14 +67,29 @@ func (a *officeProjectRepositorySourceAdapter) ReadProjectRepositorySources(
 	return taskservice.ProjectRepositorySources{WorkspaceID: project.WorkspaceID, Sources: sources}, nil
 }
 
+// GetProjectWorkspaceID exposes the Office membership lookup without decoding
+// repository sources.
+func (a *officeProjectRepositorySourceAdapter) GetProjectWorkspaceID(
+	ctx context.Context,
+	projectID string,
+) (string, error) {
+	if a == nil || a.reader == nil {
+		return "", errors.New("office project workspace reader is unavailable")
+	}
+	return a.reader.GetProjectWorkspaceID(ctx, projectID)
+}
+
 func wireOfficeProjectRepositorySources(taskSvc *taskservice.Service, reader officeProjectRepositoryReader) {
 	if taskSvc == nil || reader == nil {
 		return
 	}
-	taskSvc.SetProjectRepositorySourceReader(&officeProjectRepositorySourceAdapter{reader: reader})
+	adapter := &officeProjectRepositorySourceAdapter{reader: reader}
+	taskSvc.SetProjectRepositorySourceReader(adapter)
+	taskSvc.SetProjectWorkspaceReader(adapter)
 }
 
 var _ taskservice.ProjectRepositorySourceReader = (*officeProjectRepositorySourceAdapter)(nil)
+var _ taskservice.ProjectWorkspaceReader = (*officeProjectRepositorySourceAdapter)(nil)
 
 // officeCommentReaderAdapter keeps Office persistence models at the backend
 // composition boundary. The task service receives its own neutral records.
@@ -188,14 +207,22 @@ func (a *taskPRListerAdapter) ListTaskPRsByTaskIDs(
 // the fields field-by-field to keep the dependency graph acyclic.
 type childTaskCreatorAdapter struct {
 	taskSvc *taskservice.Service
+	policy  interface {
+		GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+	}
 }
 
 func (a *childTaskCreatorAdapter) CreateChildTask(
 	ctx context.Context, parent *models.Task, spec officeengineadapters.ChildTaskCreateSpec,
 ) (string, error) {
+	metadata, err := a.withOfficeApproval(ctx, parent.WorkspaceID)
+	if err != nil {
+		return "", err
+	}
 	return a.taskSvc.CreateChildTask(ctx, parent, taskservice.ChildTaskSpec{
 		Title:                 spec.Title,
 		Description:           spec.Description,
+		Metadata:              metadata,
 		WorkflowID:            spec.WorkflowID,
 		StepID:                spec.StepID,
 		AgentProfileID:        spec.AgentProfileID,
@@ -203,9 +230,50 @@ func (a *childTaskCreatorAdapter) CreateChildTask(
 	})
 }
 
+func (a *childTaskCreatorAdapter) withOfficeApproval(
+	ctx context.Context, workspaceID string,
+) (map[string]interface{}, error) {
+	if a.policy == nil {
+		return nil, nil
+	}
+	required, err := a.policy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return nil, nil
+	}
+	return map[string]interface{}{"office.require_human_approval": true}, nil
+}
+
 // taskCreatorAdapter adapts the task service to the office TaskCreator interface.
 type taskCreatorAdapter struct {
 	taskSvc *taskservice.Service
+	policy  interface {
+		GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+	}
+}
+
+// withOfficeApproval snapshots the workspace task-completion approval policy on
+// signed, routine and onboarding create paths that bypass the HTTP handler.
+func (a *taskCreatorAdapter) withOfficeApproval(
+	ctx context.Context, workspaceID string, metadata map[string]interface{},
+) (map[string]interface{}, error) {
+	if a.policy == nil {
+		return metadata, nil
+	}
+	required, err := a.policy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return metadata, nil
+	}
+	if metadata == nil {
+		metadata = map[string]interface{}{}
+	}
+	metadata["office.require_human_approval"] = true
+	return metadata, nil
 }
 
 func (a *taskCreatorAdapter) CreateOfficeTask(ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string) (string, error) {
@@ -250,10 +318,15 @@ func (a *taskCreatorAdapter) createOfficeTask(
 	ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description, origin string,
 	carrierMetadata map[string]interface{}, relations officeshared.AgentTaskRelations,
 ) (string, error) {
+	metadata, err := a.withOfficeApproval(ctx, workspaceID, nil)
+	if err != nil {
+		return "", err
+	}
 	result, err := a.taskSvc.CreateTask(ctx, &taskservice.CreateTaskRequest{ //nolint:exhaustruct
 		WorkspaceID:            workspaceID,
 		Title:                  title,
 		Description:            description,
+		Metadata:               metadata,
 		ProjectID:              projectID,
 		AssigneeAgentProfileID: assigneeAgentID,
 		Origin:                 origin,
@@ -329,6 +402,10 @@ func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflowWithContext(
 		models.MetaKeyOfficeCarrierActorKind:      string(runsmodels.ActorKindSystem),
 		models.MetaKeyOfficeCarrierActorID:        "",
 	}
+	metadata, approvalErr := a.withOfficeApproval(ctx, workspaceID, metadata)
+	if approvalErr != nil {
+		return "", approvalErr
+	}
 	result, err := a.taskSvc.CreateTask(ctx, &taskservice.CreateTaskRequest{ //nolint:exhaustruct
 		WorkspaceID:            workspaceID,
 		WorkflowID:             workflowID,
@@ -362,10 +439,15 @@ func (a *taskCreatorAdapter) CreateOfficeSubtask(
 	if err != nil {
 		return "", err
 	}
+	metadata, err := a.withOfficeApproval(ctx, parent.WorkspaceID, nil)
+	if err != nil {
+		return "", err
+	}
 	taskID, err := a.taskSvc.CreateChildTask(ctx, parent, taskservice.ChildTaskSpec{
 		Title:                 title,
 		Description:           description,
 		AgentProfileID:        assigneeAgentID,
+		Metadata:              metadata,
 		OfficeCarrierMetadata: carrierMetadata,
 		BlockedBy:             relations.BlockedBy,
 		WorkspaceMode:         relations.WorkspaceMode,

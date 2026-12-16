@@ -48,6 +48,7 @@ This capability defines the missing authentication outcome, including failures b
   Unknown identity eligibility shall not default to a context-resetting restart. A current session snapshot with no native identity, or an explicit negative resume-token projection when that snapshot is unavailable, confirms that Resume is unavailable. Positive native identity or resume-token evidence takes precedence.
   Request admission alone shall not establish successful login or recovery.
 - **AC-AGENTS-SESSION-AUTHENTICATION-001.5:** Unrelated repository, MCP setup, permission, transport, cancellation, timeout, and unknown failures shall retain their classifications.
+  Receiving an advisory ACP authentication status notification shall preserve the session and produce no method-not-found diagnostic.
   A provider authentication rejection before native session creation shall not produce MCP attachment failure evidence for that rejected session operation.
   Stale or foreign attempts shall not change the current session.
   New records, displays, copies, and diagnostic fields shall exclude secrets, private paths, and arbitrary nested provider payloads.

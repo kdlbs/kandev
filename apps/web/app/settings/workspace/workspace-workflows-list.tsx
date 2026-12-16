@@ -50,6 +50,8 @@ type WorkflowListProps = {
       description?: string;
       prompt?: string;
       agent_profile_id?: string;
+      auto_approve_fork_ci?: boolean;
+      auto_approve_fork_ci_touched?: boolean;
     },
   ) => void;
   onDelete: (id: string) => void;

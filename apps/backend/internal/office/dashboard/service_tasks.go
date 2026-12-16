@@ -138,6 +138,10 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	if parentID != "" && parentID == taskID {
 		return fmt.Errorf("task cannot be its own parent")
 	}
+	previousParentID := ""
+	if task, err := s.repo.GetTaskByID(ctx, taskID); err == nil && task != nil {
+		previousParentID = task.ParentID
+	}
 	if parentID == "" {
 		if s.taskDetacher == nil {
 			return errors.New("task detacher is not configured")
@@ -145,6 +149,9 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 		if _, err := s.taskDetacher.DetachTask(ctx, taskID); err != nil {
 			return err
 		}
+		s.publishTaskUpdated(ctx, taskID,
+			[]string{"parent_id", "metadata"},
+			map[string]any{"parent_id": "", "previous_parent_id": previousParentID})
 		return nil
 	}
 	// Fail fast on a missing parent. The repository rechecks existence under
@@ -159,8 +166,15 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	if err := s.repo.UpdateTaskParentID(ctx, taskID, parentID); err != nil {
 		return err
 	}
-	s.publishTaskUpdated(ctx, taskID, []string{"parent_id", "metadata"})
+	s.publishTaskUpdated(ctx, taskID,
+		[]string{"parent_id", "metadata"},
+		map[string]any{"parent_id": parentID, "previous_parent_id": previousParentID})
 	return nil
+}
+
+// PublishTaskEdit refreshes the Office card after the task service commits an edit.
+func (s *DashboardService) PublishTaskEdit(ctx context.Context, id string, fields ...string) {
+	s.publishTaskUpdated(ctx, id, fields)
 }
 
 // fieldBlockers is the canonical "fields" entry on OfficeTaskUpdated for a
@@ -575,6 +589,16 @@ func (s *DashboardService) ListTaskParticipants(ctx context.Context, taskID, rol
 	return s.repo.ListTaskParticipants(ctx, taskID, role)
 }
 
+// TaskRequiresHumanApproval reports the create-time human approval snapshot
+// stored on the task.
+func (s *DashboardService) TaskRequiresHumanApproval(ctx context.Context, taskID string) (bool, error) {
+	metadata, err := s.repo.GetTaskMetadata(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return taskRequiresHumanApproval(metadata), nil
+}
+
 // ListAllTaskParticipants returns every participant for a task. Used by
 // the task DTO to surface reviewers + approvers in one query.
 func (s *DashboardService) ListAllTaskParticipants(ctx context.Context, taskID string) ([]sqlite.Participant, error) {
@@ -745,7 +769,10 @@ func (s *DashboardService) applyApprovalGate(
 		return &ApprovalsPendingError{Reason: ApprovalGateReasonWorkflowStep}
 	}
 	pending, err := s.pendingApprovers(ctx, taskID)
-	if err != nil || len(pending) == 0 {
+	if err != nil {
+		return fmt.Errorf("approval gate: read pending approvers: %w", err)
+	}
+	if len(pending) == 0 {
 		return nil
 	}
 	*dbState = stateInReview
@@ -1102,7 +1129,9 @@ func (s *DashboardService) terminateSessionUnlessRetained(
 // publishTaskUpdated emits an OfficeTaskUpdated event listing the fields
 // that changed. Frontend subscribers re-fetch the task DTO. Silently
 // skipped when no event bus is configured.
-func (s *DashboardService) publishTaskUpdated(ctx context.Context, taskID string, fields []string) {
+func (s *DashboardService) publishTaskUpdated(
+	ctx context.Context, taskID string, fields []string, extra ...map[string]any,
+) {
 	if s.eb == nil || len(fields) == 0 {
 		return
 	}
@@ -1116,6 +1145,11 @@ func (s *DashboardService) publishTaskUpdated(ctx context.Context, taskID string
 		"task_id":      taskID,
 		"workspace_id": wsID,
 		"fields":       fields,
+	}
+	for _, values := range extra {
+		for key, value := range values {
+			data[key] = value
+		}
 	}
 	event := bus.NewEvent(events.OfficeTaskUpdated, "office-dashboard", data)
 	if err := s.eb.Publish(ctx, events.OfficeTaskUpdated, event); err != nil {
@@ -1185,10 +1219,12 @@ func (s *DashboardService) runReactivityForComment(
 		ActorID:   comment.AuthorID,
 		ActorType: comment.AuthorType,
 		Comment: &TaskReactivityComment{
-			ID:         comment.ID,
-			Body:       comment.Body,
-			AuthorType: comment.AuthorType,
-			AuthorID:   comment.AuthorID,
+			ID:                   comment.ID,
+			Body:                 comment.Body,
+			AuthorType:           comment.AuthorType,
+			AuthorID:             comment.AuthorID,
+			TargetAgentProfileID: comment.TargetAgentProfileID,
+			TargetSessionID:      comment.TargetSessionID,
 		},
 		SkipAssigneeCommentWake: skipAssigneeWake,
 	}
@@ -1260,8 +1296,10 @@ type handledWorkflowEngineDispatcher interface {
 
 func (s *DashboardService) dispatchCommentEngineTriggerOnce(ctx context.Context, comment *models.TaskComment) (bool, error) {
 	payload := engine.OnCommentPayload{
-		CommentID: comment.ID,
-		AuthorID:  comment.AuthorID,
+		CommentID:            comment.ID,
+		AuthorID:             comment.AuthorID,
+		TargetAgentProfileID: comment.TargetAgentProfileID,
+		TargetSessionID:      comment.TargetSessionID,
 	}
 	opID := commentkeys.TaskComment(comment.ID)
 	if dispatcher, ok := s.engineDispatcher.(handledWorkflowEngineDispatcher); ok {
@@ -1289,10 +1327,12 @@ func (s *DashboardService) publishCommentCreated(
 		return
 	}
 	data := map[string]string{
-		"task_id":     comment.TaskID,
-		"comment_id":  comment.ID,
-		"author_type": comment.AuthorType,
-		"author_id":   comment.AuthorID,
+		"task_id":                 comment.TaskID,
+		"comment_id":              comment.ID,
+		"author_type":             comment.AuthorType,
+		"author_id":               comment.AuthorID,
+		"target_agent_profile_id": comment.TargetAgentProfileID,
+		"target_session_id":       comment.TargetSessionID,
 	}
 	if dispatch.handled {
 		data["engine_dispatched"] = commentkeys.EngineDispatchedValue

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { type Locator, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -22,6 +23,8 @@ async function expectTouchTarget(locator: Locator) {
 }
 
 async function openSingleFileDiff(testPage: Page, session: SessionPage, filePath: string) {
+  // Re-activating Changes requests a fresh status after the fixture writes the file.
+  await session.clickTab("Files");
   await session.clickTab("Changes");
   const row = testPage.getByTestId(`file-row-${filePath.replace(/[/\\]/g, "-")}`).first();
   await expect(row).toBeVisible({ timeout: 20_000 });
@@ -284,10 +287,7 @@ test.describe("HTML diff preview", () => {
       entryContent: nativeHtmlDocument("Narrow viewport preview"),
     });
 
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .click();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changesPanel = testPage.getByTestId("mobile-changes-panel");
     await expect(changesPanel).toBeVisible();
     const row = testPage.getByTestId(`file-row-${filePath.replace(/[/\\]/g, "-")}`).first();

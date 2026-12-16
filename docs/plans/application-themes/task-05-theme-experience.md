@@ -176,8 +176,8 @@ localized all new copy, and added user/contributor documentation with a shared
 MIT-licensed two-variant fixture. Desktop and mobile production-build E2Es passed;
 mobile checks cover touch target height, viewport containment and overflow.
 
-The disposable seeded instance is running at http://100.122.240.70:36693 with the
+The disposable seeded instance was tested with the
 Monokai study package sideloaded through browser review. Health, WebSocket traffic,
 saved custom-theme reload, actual viewer colors and restart restoration passed.
-Source, license, digest, isolation, logs and stop/restart commands are recorded
+Source, license, digest and validation results are recorded
 in [delivery evidence](delivery.md). No marketplace publication was performed.

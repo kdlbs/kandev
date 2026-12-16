@@ -385,5 +385,6 @@
   "presetAssigned": "担当",
   "presetAuthored": "作成者",
   "presetCreated": "作成日",
-  "presetReviewRequested": "レビュー依頼済み"
+  "presetReviewRequested": "レビュー依頼済み",
+  "replacementTokenRequiredForHost": "新しいGitLabホストのパーソナルアクセストークンを入力してください。"
 }

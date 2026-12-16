@@ -656,3 +656,26 @@ func TestSanitizeOpenCodeStderrLineProjectsOnlySafeProviderMessage(t *testing.T)
 		t.Fatalf("unrecognized line = %q, keep = %t", safe, keep)
 	}
 }
+
+// A relative reset may join its units with commas and "and", or state seconds.
+func TestOpenCodeResetAtAcceptsSecondsAndJoinedUnits(t *testing.T) {
+	occurredAt := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		message string
+		want    time.Duration
+	}{
+		{"Free usage limit reached. Resets in 45 seconds.", 45 * time.Second},
+		{"5-hour usage limit reached. Resets in 4 hours and 19 minutes.", 4*time.Hour + 19*time.Minute},
+		{"Weekly usage limit reached. Resets in 3 days, 4 hours and 19 min.", 76*time.Hour + 19*time.Minute},
+		{"5-hour usage limit reached. Resets in 4hr 19min 30s.", 4*time.Hour + 19*time.Minute + 30*time.Second},
+		{"5-hour usage limit reached. Resets in 4hr 19min.", 4*time.Hour + 19*time.Minute},
+	} {
+		got := openCodeResetAt(tc.message, occurredAt)
+		if got == nil || got.Sub(occurredAt) != tc.want {
+			t.Fatalf("openCodeResetAt(%q) = %v, want %s after the observation", tc.message, got, tc.want)
+		}
+	}
+	if got := openCodeResetAt("Weekly usage limit reached. Resets in 0 seconds.", occurredAt); got != nil {
+		t.Fatalf("zero duration produced reset %v", got)
+	}
+}

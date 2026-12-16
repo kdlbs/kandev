@@ -17,6 +17,7 @@ const databaseStatsState = vi.hoisted(() => ({
   calls: 0,
   cardResult: undefined as unknown,
 }));
+const backupsTableState = vi.hoisted(() => ({ backupDirectory: undefined as string | undefined }));
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: { system: { database: unknown } }) => unknown) =>
@@ -31,7 +32,12 @@ vi.mock("@/hooks/domains/system/use-database-stats", () => ({
 vi.mock("@/components/settings/settings-target", () => ({
   SettingsTarget: ({ children }: { children?: ReactNode }) => children ?? null,
 }));
-vi.mock("./backups-table", () => ({ BackupsTable: () => null }));
+vi.mock("./backups-table", () => ({
+  BackupsTable: ({ backupDirectory }: { backupDirectory?: string }) => {
+    backupsTableState.backupDirectory = backupDirectory;
+    return null;
+  },
+}));
 vi.mock("./database-stats-card", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
   return {
@@ -52,6 +58,7 @@ vi.mock("./database-stats-card", async () => {
 vi.mock("./log-viewer", () => ({ LogViewer: () => null }));
 vi.mock("./retention-settings-card", () => ({ RetentionSettingsCard: () => null }));
 vi.mock("./tool-payload-retention-card", () => ({ ToolPayloadRetentionCard: () => null }));
+vi.mock("./archived-data-retention-card", () => ({ ArchivedDataRetentionCard: () => null }));
 afterEach(() => {
   cleanup();
   databaseState.value = null;
@@ -64,6 +71,7 @@ afterEach(() => {
   };
   databaseStatsState.calls = 0;
   databaseStatsState.cardResult = undefined;
+  backupsTableState.backupDirectory = undefined;
 });
 
 /**
@@ -176,7 +184,7 @@ describe("Data & Logs backup location copy", () => {
 
     render(createElement(DataLogsSettings));
 
-    expect(screen.getByText(`VACUUM INTO snapshots stored under ${path}.`)).toBeTruthy();
+    expect(backupsTableState.backupDirectory).toBe(path);
     expect(screen.getByTestId("database-card-backup-directory").textContent).toBe(path);
     expect(databaseStatsState.calls).toBe(1);
     expect(databaseStatsState.cardResult).toBe(queryResult);
@@ -192,7 +200,7 @@ describe("Data & Logs backup location copy", () => {
     };
     render(createElement(DataLogsSettings));
 
-    expect(screen.queryByText(/VACUUM INTO snapshots stored under/)).toBeNull();
+    expect(backupsTableState.backupDirectory).toBeUndefined();
   });
 
   it("omits the location when the backend has no backup directory", () => {
@@ -206,7 +214,7 @@ describe("Data & Logs backup location copy", () => {
 
     render(createElement(DataLogsSettings));
 
-    expect(screen.queryByText(/VACUUM INTO snapshots stored under/)).toBeNull();
+    expect(backupsTableState.backupDirectory).toBeUndefined();
   });
 });
 
@@ -214,9 +222,8 @@ describe("Data & Logs composition", () => {
   it("keeps database, backups, and logs without the Storage section", () => {
     render(createElement(DataLogsSettings));
 
-    expect(screen.getAllByText(t("system:navDatabase")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(t("system:navDatabase"))).toHaveLength(1);
     expect(screen.queryByText(t("system:navRetention"))).toBeNull();
-    expect(screen.getByRole("heading", { name: t("system:navBackups") })).toBeTruthy();
     expect(screen.getByRole("tab", { name: t("system:navLogs") })).toBeTruthy();
     expect(screen.queryByText(t("system:storageTitle"))).toBeNull();
   });

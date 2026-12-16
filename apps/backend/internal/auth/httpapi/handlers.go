@@ -9,6 +9,7 @@
 //	DELETE /api/v1/auth/sessions/:id     session
 //	GET    /api/v1/auth/tokens           session
 //	POST   /api/v1/auth/tokens           session (returns raw PAT once)
+//	POST   /api/v1/auth/external-agent-tokens session (returns raw external token once)
 //	DELETE /api/v1/auth/tokens/:id       session
 //	GET    /api/v1/auth/invites          admin
 //	POST   /api/v1/auth/invites          admin (returns invite URL once)
@@ -64,6 +65,7 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	managed.DELETE("/sessions/:id", h.revokeSession)
 	managed.GET("/tokens", h.listTokens)
 	managed.POST("/tokens", h.mintToken)
+	managed.POST("/external-agent-tokens", h.mintExternalAgentToken)
 	managed.DELETE("/tokens/:id", h.revokeToken)
 
 	// RequireAdmin allows the synthetic admin, so RequireRealIdentity must
@@ -248,6 +250,15 @@ func (h *Handlers) writeAuthError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, auth.ErrLastAdmin):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrUserNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrInviteNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrOrganizationScopeRequired):
+		c.JSON(http.StatusForbidden, gin.H{
+			"error":      err.Error(),
+			"error_code": "organization_scope_required",
+		})
 	case errors.Is(err, auth.ErrValidation):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "email must be valid and password at least 8 characters"})
 	default:

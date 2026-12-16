@@ -19,6 +19,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/httpcookie"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -67,6 +68,11 @@ var (
 	ErrLastAdmin          = errors.New("cannot remove or disable the last active admin")
 	ErrEmailTaken         = errors.New("email is already in use")
 	ErrValidation         = errors.New("invalid input")
+	ErrUserNotFound       = errors.New("user not found")
+	ErrInviteNotFound     = errors.New("invite not found")
+	// ErrOrganizationScopeRequired refuses account administration when
+	// organizations are active but the caller carries no organization.
+	ErrOrganizationScopeRequired = errors.New("organization scope is required")
 )
 
 // BackfillFunc claims pre-auth unowned resources (workspaces, secrets) for the
@@ -114,6 +120,34 @@ type Service struct {
 	// adminCreated places the first admin and grants the operator tier before
 	// setup creates the identity that switches authentication into enabled mode.
 	adminCreated func(ctx context.Context, userID string) error
+
+	// externalWorkspaceAccess validates external agent token issuance and
+	// computes account-list status without coupling Auth to Tasks.
+	externalWorkspaceAccess *ExternalWorkspaceAccess
+}
+
+// ExternalWorkspaceAccess adapts the task service to the external token
+// surface. Authorize enforces the current user's scopes on a workspace; Lookup
+// returns the workspace name only when the current user can still read it.
+type ExternalWorkspaceAccess struct {
+	Authorize             func(ctx context.Context, workspaceID string, scope authz.Scope) error
+	Lookup                func(ctx context.Context, workspaceID string) (name string, readable bool, err error)
+	List                  func(ctx context.Context) ([]ExternalWorkspace, error)
+	AuthorizeOrganization func(ctx context.Context, scope authz.Scope) error
+	OfficeWorkspace       func(ctx context.Context, workspaceID string) (bool, error)
+}
+
+// ExternalWorkspace is the safe discovery projection used while validating
+// all-accessible token grants and building the account token list.
+type ExternalWorkspace struct {
+	ID   string
+	Name string
+}
+
+// SetExternalWorkspaceAccess installs the workspace guard used by external
+// agent token issuance and listing.
+func (s *Service) SetExternalWorkspaceAccess(access *ExternalWorkspaceAccess) {
+	s.externalWorkspaceAccess = access
 }
 
 // SetAdminCreatedHook installs the pre-commit setup callback.
@@ -257,6 +291,32 @@ func callerOrgID(ctx context.Context) string {
 		return ""
 	}
 	return identity.OrgID
+}
+
+// tenancyEnabled reports whether organizations are active in this process.
+// Assignment rows survive disabling the feature, so callers must gate scoping
+// on the flag rather than on a non-empty stored org ID.
+func (s *Service) tenancyEnabled() bool {
+	return s.cfg != nil && s.cfg.Features.MultiTenancy
+}
+
+// adminOrgScope returns the caller's organization when tenancy is active, or
+// "" with a nil error on the unscoped single-team path. A missing organization
+// is rejected before any lookup.
+func (s *Service) adminOrgScope(ctx context.Context) (string, error) {
+	if !s.tenancyEnabled() {
+		return "", nil
+	}
+	orgID := callerOrgID(ctx)
+	if orgID == "" {
+		return "", ErrOrganizationScopeRequired
+	}
+	return orgID, nil
+}
+
+func (s *Service) tenantAccounts() (userstore.TenantAccountRepository, bool) {
+	repo, ok := s.users.(userstore.TenantAccountRepository)
+	return repo, ok
 }
 
 func identityOf(user *usermodels.User, sessionID, tokenID string) authn.Identity {

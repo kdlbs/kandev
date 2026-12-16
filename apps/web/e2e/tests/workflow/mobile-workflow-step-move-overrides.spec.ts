@@ -262,15 +262,14 @@ test("opens move options from the mobile task-switcher context menu", async ({
 
   await testPage.getByTestId("task-context-move-to").tap();
 
+  await testPage.getByTestId("task-context-move-step").tap();
+
   const targetStep = testPage.getByTestId(`task-context-step-${fixture.targetStepId}`);
   await expect(targetStep).toBeVisible();
-  const targetStepBox = await targetStep.boundingBox();
-  if (!targetStepBox) throw new Error("target step menu item is not measurable");
-  // The step label remains the direct move action on touch. Tap its trailing chevron to open
-  // the nested options menu instead.
-  await targetStep.tap({
-    position: { x: Math.max(1, targetStepBox.width - 12), y: targetStepBox.height / 2 },
-  });
+  const options = targetStep.locator("..").getByRole("button", { name: "Move with options" });
+  await expect(options).toBeVisible();
+  expect((await options.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+  await options.tap();
   const moveWithOptions = testPage.getByTestId(`task-context-step-options-${fixture.targetStepId}`);
   await expect(moveWithOptions).toBeVisible();
   await moveWithOptions.tap();

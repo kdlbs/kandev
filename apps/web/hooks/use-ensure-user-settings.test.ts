@@ -85,6 +85,7 @@ function makeUnloadedSettings(): UserSettingsState {
     sidebarViews: [],
     sidebarViewsByWorkspace: {},
     sidebarLayoutsByWorkspace: {},
+    officeTaskFiltersByWorkspace: {},
     sidebarActiveViewId: null,
     sidebarDraft: null,
     threadViews: [],
@@ -216,6 +217,7 @@ describe("useEnsureUserSettings — fetched settings overlays", () => {
       agentProfileId: "agent-2",
       executorProfileId: "exec-profile-1",
       workflowIdsByWorkspace: {},
+      workspaceSourcesByWorkspace: {},
       synced: true,
     });
   });

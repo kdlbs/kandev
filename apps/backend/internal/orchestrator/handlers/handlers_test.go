@@ -173,6 +173,7 @@ func TestSessionRecoveryGuardConflictResponseMapsRetryableToConflict(t *testing.
 		Cause:     errors.New("session is guarded pending recovery"),
 		SessionID: "session-1",
 		Retryable: true,
+		Reason:    "executor_plugin_unavailable",
 	}
 
 	response, responseErr := sessionRecoveryGuardConflictResponse(msg, err)
@@ -183,6 +184,7 @@ func TestSessionRecoveryGuardConflictResponseMapsRetryableToConflict(t *testing.
 	require.Equal(t, "session_recovery_in_progress", payload.Details["kind"])
 	require.Equal(t, true, payload.Details["retryable"])
 	require.Equal(t, "session-1", payload.Details["session_id"])
+	require.Equal(t, "executor_plugin_unavailable", payload.Details["reason"])
 }
 
 func TestSessionRecoveryGuardConflictResponseMapsNonRetryableToUnavailable(t *testing.T) {

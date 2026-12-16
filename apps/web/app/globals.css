@@ -295,11 +295,9 @@
 }
 
 /* WebKit can leave a fixed dialog's transform animation on a separate layer,
-   which makes the Create Task surface look soft or briefly sit below its
-   overlay. Keep the workaround scoped to the dialog opt-in and the engine
-   marker so Chromium keeps the existing motion and geometry. The task's own
-   overlay is one level lower so a nested confirmation can reuse the shared
-   modal level and still paint above the task form. */
+   which can soften text or briefly place it below its overlay. Keep the
+   workaround scoped to opted-in surfaces and the engine marker so Chromium
+   keeps the existing motion and geometry. */
 @keyframes kandev-dialog-webkit-enter {
   from {
     opacity: 0;
@@ -319,6 +317,14 @@ html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"] {
   z-index: 50;
 }
 
+html[data-rendering-engine="webkit"] .quick-chat-dialog {
+  inset: 0;
+  margin: auto;
+  translate: none !important;
+  transform: none;
+  z-index: 50;
+}
+
 html[data-rendering-engine="webkit"] .create-task-dialog-overlay {
   z-index: 49;
 }
@@ -332,11 +338,13 @@ html[data-rendering-engine="webkit"] [data-webkit-modal-layer="discard-confirmat
   height: fit-content;
 }
 
-html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state="open"] {
+html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state="open"],
+html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="open"] {
   animation-name: kandev-dialog-webkit-enter;
 }
 
-html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state="closed"] {
+html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state="closed"],
+html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   animation-name: kandev-dialog-webkit-exit;
 }
 
@@ -1828,9 +1836,56 @@ html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state
 }
 
 /* Mermaid diagram styles */
+.mermaid-frame-grip {
+  display: grid;
+  place-items: center;
+  height: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+.mermaid-frame-grip::after {
+  content: "";
+  width: 28px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.mermaid-frame-grip:hover,
+.mermaid-frame-grip:focus-visible {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mermaid-frame-grip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.mermaid-frame-grip[hidden],
+.mermaid-frame-grip[hidden] + .mermaid-frame-reset {
+  display: none;
+}
+.mermaid-frame-reset {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  padding: 4px 8px;
+  background: var(--popover);
+}
+@media (pointer: coarse) {
+  .mermaid-frame-grip {
+    height: 44px;
+  }
+  .mermaid-frame-reset {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 .tiptap-plan-wrapper .mermaid-container {
   position: relative;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
   margin: 0.75rem auto !important;
 }
@@ -1930,7 +1985,8 @@ html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state
   color: var(--muted-foreground);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
-  min-width: 3ch;
+  min-width: 5ch;
+  white-space: nowrap;
   text-align: center;
 }
 
@@ -2027,13 +2083,27 @@ html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state
   border-left: 3px solid color-mix(in oklab, var(--primary) 72%, transparent) !important;
 }
 
-/* The prompt editor uses the dark editor theme in every app theme. A
-   read-only one sits on a lighter dark surface (keeping the theme's text
-   contrast) without a cursor, inside a dashed frame, so it reads as
-   read-only next to an editable one. */
+/* Keep the read-only surface distinct without changing Monaco's token colors. */
+.settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: #f2f2f2;
+}
+
+.dark .settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: #2a2a2a;
+}
+
+:root[data-code-theme]:not([data-code-theme="light"], [data-code-theme="dark"])
+  .settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: color-mix(
+    in srgb,
+    var(--theme-editor-background, var(--background)) 94%,
+    var(--theme-editor-foreground, var(--foreground))
+  );
+}
+
 .settings-prompt-editor[data-read-only="true"] .monaco-editor {
-  --vscode-editor-background: #2a2a2a !important;
-  --vscode-editorGutter-background: #2a2a2a !important;
+  --vscode-editor-background: var(--prompt-read-only-bg) !important;
+  --vscode-editorGutter-background: var(--prompt-read-only-bg) !important;
 }
 
 .settings-prompt-editor[data-read-only="true"] .monaco-editor .cursors-layer {
@@ -2243,6 +2313,25 @@ html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state
   animation: app-sidebar-fade-in 200ms ease-out;
 }
 
+/* Tasks heading running count: only the decorative halo moves. The 6px core
+ * dot stays stationary, and the halo stays inside its 14px slot. */
+@keyframes workspace-running-task-count-halo {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(1.5);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(2.25);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-running-task-count-halo {
+    animation: workspace-running-task-count-halo 2s ease-in-out infinite;
+  }
+}
+
 /* AppSidebar section expand/collapse — a quick height animation that pushes
  * sibling sections, replacing the old opacity fade. Driven by the Radix
  * Collapsible `data-state` + content-height CSS var. */
@@ -2405,4 +2494,40 @@ html[data-rendering-engine="webkit"] [data-webkit-safe-motion="true"][data-state
     mask: none;
     border: 2px dashed var(--primary);
   }
+}
+
+/* Transparent insets belong to the button so edge taps hit the same action. */
+@media (width < 48rem) {
+  .phone-action {
+    min-height: max(44px, 2.75rem);
+    min-width: 44px;
+    height: auto;
+    border-block: 0.25rem solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--radius) + 0.25rem);
+  }
+  .phone-action[data-size^="icon"] {
+    width: max(44px, 2.75rem);
+    border-inline: 0.25rem solid transparent;
+  }
+  .phone-action.rounded-full {
+    border-radius: 50%;
+  }
+  .phone-action[data-variant="outline"] {
+    border-inline-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .phone-action:focus-visible {
+    outline: 2px solid var(--ring);
+  }
+}
+
+/* When large text or extra actions wrap, reserve a line for typing above
+   the actual toolbar height. Long drafts still scroll within the editor. */
+.composer-editor-shell:has(.phone-composer-toolbar) {
+  min-height: min-content;
+}
+.composer-editor-field:has(~ .phone-composer-toolbar) {
+  contain: size;
+  min-height: 3rem;
 }

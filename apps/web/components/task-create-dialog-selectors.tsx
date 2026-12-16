@@ -189,6 +189,7 @@ type ExecutorSelectorProps = {
   placeholder: string;
   triggerClassName?: string;
   popoverPortal?: boolean;
+  ariaDescribedBy?: string;
 };
 
 export const ExecutorSelector = memo(function ExecutorSelector({
@@ -226,6 +227,7 @@ export type ExecutorProfileSelectorProps = {
   placeholder: string;
   triggerClassName?: string;
   popoverPortal?: boolean;
+  ariaDescribedBy?: string;
 };
 
 function TouchExecutorProfileSelector({
@@ -235,6 +237,7 @@ function TouchExecutorProfileSelector({
   disabled,
   placeholder,
   triggerClassName,
+  ariaDescribedBy,
 }: ExecutorProfileSelectorProps) {
   const { t } = useTranslation();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -246,6 +249,7 @@ function TouchExecutorProfileSelector({
           variant="ghost"
           role="combobox"
           aria-label={t("task:executorProfile2")}
+          aria-describedby={ariaDescribedBy}
           aria-expanded={drawerOpen}
           aria-haspopup="dialog"
           disabled={disabled}
@@ -324,6 +328,7 @@ export const ExecutorProfileSelector = memo(function ExecutorProfileSelector({
   placeholder,
   triggerClassName,
   popoverPortal,
+  ariaDescribedBy,
 }: ExecutorProfileSelectorProps) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
@@ -336,6 +341,7 @@ export const ExecutorProfileSelector = memo(function ExecutorProfileSelector({
         disabled={disabled}
         placeholder={placeholder}
         triggerClassName={triggerClassName}
+        ariaDescribedBy={ariaDescribedBy}
       />
     );
   }
@@ -349,6 +355,7 @@ export const ExecutorProfileSelector = memo(function ExecutorProfileSelector({
       emptyMessage={t("task:noProfileFound")}
       disabled={disabled}
       dropdownLabel={t("task:executorProfile2")}
+      ariaDescribedBy={ariaDescribedBy}
       className={disabled ? undefined : CURSOR_POINTER_CLASS}
       triggerClassName={cn("min-w-0", triggerClassName)}
       popoverPortal={popoverPortal}
@@ -571,6 +578,7 @@ type DescriptionInputOptions = {
   onDescriptionValueChange?: (value: string) => void;
   attachments: FileAttachment[];
   clearAttachments: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 function useDescriptionInput({
@@ -581,6 +589,7 @@ function useDescriptionInput({
   onDescriptionValueChange,
   attachments,
   clearAttachments,
+  resetAttachmentClaims,
 }: DescriptionInputOptions) {
   const [description, setDescription] = useState(initialDescription);
   const descriptionRef = useRef(initialDescription);
@@ -610,9 +619,16 @@ function useDescriptionInput({
         setValue: setDescriptionValue,
         getAttachments: () => attachments,
         clearAttachments,
+        resetAttachmentClaims,
       };
     }
-  }, [attachments, clearAttachments, descriptionValueRef, setDescriptionValue]);
+  }, [
+    attachments,
+    clearAttachments,
+    descriptionValueRef,
+    resetAttachmentClaims,
+    setDescriptionValue,
+  ]);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -1032,12 +1048,14 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   });
   const {
     attachments,
+    validationError,
     isDragging,
     setIsDragging,
     addFiles,
     handleRemoveAttachment,
     handleRetryAttachment,
     clearAttachments,
+    resetAttachmentClaims,
   } = attachmentController ?? internalAttachmentController;
   const { handlePaste, handleDragOver, handleDragLeave, handleDrop } = useAttachmentHandlers(
     disabled,
@@ -1064,6 +1082,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
       onDescriptionValueChange,
       attachments,
       clearAttachments,
+      resetAttachmentClaims,
     });
   useEffect(() => {
     onAttachmentsChange?.(attachments);
@@ -1153,6 +1172,15 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
           scrollable={!quickChatComposer}
         />
+        {validationError && (
+          <p
+            role="alert"
+            data-testid="task-attachment-error"
+            className="px-3 py-1 text-xs text-destructive"
+          >
+            <strong>{validationError.title}</strong> {validationError.description}
+          </p>
+        )}
         <TaskDescriptionInput
           isLaunchPromptPreview={isLaunchPromptPreview}
           launchPromptPreview={launchPromptPreview}

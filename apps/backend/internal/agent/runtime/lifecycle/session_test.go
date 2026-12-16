@@ -65,6 +65,7 @@ type mockAgentServer struct {
 	upgrader             websocket.Upgrader
 	handler              func(msg ws.Message) *ws.Message
 	afterResponse        func(msg ws.Message)
+	eventsAfterResponse  func(msg ws.Message) []agentctl.AgentEvent
 	wsConnected          chan struct{} // closed when WS stream connects
 	materialized         []materializedUpload
 	failMaterialize      bool
@@ -244,6 +245,13 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 			}
 			if m.afterResponse != nil {
 				m.afterResponse(msg)
+			}
+			if m.eventsAfterResponse != nil {
+				for _, event := range m.eventsAfterResponse(msg) {
+					if err := conn.WriteJSON(event); err != nil {
+						return
+					}
+				}
 			}
 		}
 	})
@@ -678,7 +686,9 @@ func TestInitializeAndPromptWithLayers_AppliesOnlyWinningModeBeforePrompt(t *tes
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -759,13 +769,16 @@ func TestInitializeAndPromptWithLayers_ReappliesModeAfterResumeBeforePrompt(t *t
 	})
 	execution := &AgentExecution{
 		ID: "exec-mode-resume", TaskID: "task-mode-resume", SessionID: "session-mode-resume",
-		ACPSessionID: "existing-session", WorkspacePath: "/workspace", agentctl: client,
+		WorkspacePath: "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("existing-session")
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -878,12 +891,13 @@ func TestInitializeAndPromptWithLayers_ProviderRestoredOmitsSavedStartupSettings
 	})
 	execution := &AgentExecution{
 		ID: "exec-provider-restored", TaskID: "task-provider-restored", SessionID: "session-provider-restored",
-		ACPSessionID: "saved-native-token", TaskScope: TaskLaunchScopeTask,
+		TaskScope:                       TaskLaunchScopeTask,
 		SessionSettingsPolicy:           SessionSettingsPolicyProviderRestored,
 		SessionSettingsProjectionPolicy: SessionSettingsPolicyProviderRestored,
 		WorkspacePath:                   "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("saved-native-token")
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
 		SessionConfig:  agents.SessionConfig{NativeSessionResume: true},
@@ -1127,13 +1141,13 @@ func TestAuggieTaskStartRequiresSelectedModel(t *testing.T) {
 				ID:            "exec-1",
 				TaskID:        "task-1",
 				SessionID:     "session-1",
-				ACPSessionID:  "stored-provider-session",
 				TaskScope:     tc.taskScope,
 				IsPassthrough: tc.passthrough,
 				WorkspacePath: "/workspace",
 				agentctl:      client,
 				promptDoneCh:  make(chan PromptCompletionSignal, 1),
 			}
+			execution.setACPSessionID("stored-provider-session")
 			execution.SetModelState(modelState("gpt-5"))
 			agentConfig := &testAgent{
 				id:      tc.agentID,
@@ -1170,8 +1184,8 @@ func TestAuggieTaskStartRequiresSelectedModel(t *testing.T) {
 						t.Fatal("failed strict startup dispatched a nonempty initial prompt")
 					}
 				}
-				if tc.nativeResume && (loadedSessionID != "stored-provider-session" || execution.ACPSessionID != "stored-provider-session") {
-					t.Fatalf("native resume used/stored session %q/%q, want stored provider conversation", loadedSessionID, execution.ACPSessionID)
+				if tc.nativeResume && (loadedSessionID != "stored-provider-session" || execution.ACPSessionID() != "stored-provider-session") {
+					t.Fatalf("native resume used/stored session %q/%q, want stored provider conversation", loadedSessionID, execution.ACPSessionID())
 				}
 				return
 			}
@@ -1411,14 +1425,31 @@ func TestInitializeAndPrompt_StreamBeforeInitialize(t *testing.T) {
 	}
 
 	// The session ID should be set
-	if execution.ACPSessionID != "test-session-123" {
-		t.Errorf("expected ACPSessionID 'test-session-123', got %q", execution.ACPSessionID)
+	if execution.ACPSessionID() != "test-session-123" {
+		t.Errorf("expected ACPSessionID 'test-session-123', got %q", execution.ACPSessionID())
 	}
 }
 
 func TestInitializeAndPrompt_AppliesProfileConfigOptions(t *testing.T) {
 	mock := newMockAgentServer(t)
 	defer mock.Close()
+	mock.handler = func(msg ws.Message) *ws.Message {
+		if msg.Action != "agent.session.set_model" {
+			return mock.defaultHandler(msg)
+		}
+		response, _ := ws.NewResponse(msg.ID, msg.Action, streams.ConfigurationResult{
+			ConfigID: "model", Requested: "sonnet", Effective: "sonnet", Confirmed: true,
+			ModelState: &streams.SessionModelState{
+				SessionID: "test-session-123", CurrentModelID: "sonnet",
+				SessionSettingsGeneration: 1, ConfigOptionsComplete: true,
+				ConfigOptions: []streams.ConfigOption{
+					{ID: "model", Category: "model", CurrentValue: "sonnet"},
+					{ID: "effort", CurrentValue: "medium"},
+				},
+			},
+		})
+		return response
+	}
 
 	log := newSessionTestLogger()
 	stopCh := newTestStopCh(t)
@@ -1488,7 +1519,7 @@ func TestInitializeAndPrompt_AppliesProfileConfigOptions(t *testing.T) {
 
 	for _, event := range eventBus.getStreamEvents() {
 		if event.Data != nil && settledConfigEventData(event.Data.Data) {
-			t.Fatal("startup requests without an authoritative config snapshot must not be marked settled")
+			t.Fatal("startup must wait for a provider report after the final option write")
 		}
 	}
 }
@@ -2626,7 +2657,9 @@ func TestSendPromptWithDispatchCallback_NotifiesBeforeCompletion(t *testing.T) {
 	default:
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	select {
 	case err := <-result:
 		if err != nil {
@@ -2795,13 +2828,17 @@ func TestSendPrompt_SerializesCompletionWaitersPerExecution(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "first-complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "first-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	select {
 	case <-secondPromptSeen:
 	case <-time.After(2 * time.Second):
 		t.Fatal("second prompt did not reach agentctl after first completion")
 	}
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "second-complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "second-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 
 	for range 2 {
 		select {

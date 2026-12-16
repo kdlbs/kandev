@@ -24,6 +24,7 @@ import (
 	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/sessionmodel"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -94,7 +95,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 	if envErr != nil {
 		return &PromptResponse{Success: false, Error: envErr.Error()}, nil
 	}
-	args, prepareErr := prepareACPLaunch(cfg, resolvedCmd, args, env)
+	args, prepareErr := prepareACPLaunch(cfg, req.AgentID, resolvedCmd, args, env)
 	if prepareErr != nil {
 		return &PromptResponse{Success: false, Error: prepareErr.Error()}, nil
 	}
@@ -191,7 +192,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	var responseText strings.Builder
 	var mu sync.Mutex
 
-	updateHandler := func(n acp.SessionNotification) {
+	updateHandler := func(n acp.SessionNotification, _ int) {
 		updates.handle(n)
 		if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 			chunk := sanitizeInferenceChunk(n.Update.AgentMessageChunk.Content.Text.Text)
@@ -223,6 +224,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-inference"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Initialize ACP handshake
@@ -611,7 +613,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 			return &ProbeResponse{Success: false, Error: "private managed runtime command validation failed"}, nil
 		}
 	}
-	args, prepareErr := prepareACPLaunch(cfg, resolvedCmd, args, env)
+	args, prepareErr := prepareACPLaunch(cfg, req.AgentID, resolvedCmd, args, env)
 	if prepareErr != nil {
 		return &ProbeResponse{Success: false, Error: prepareErr.Error(), FailureCode: ProbeFailureUnsupportedContext}, nil
 	}
@@ -628,6 +630,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	cmd := exec.CommandContext(ctx, command, commandArgs...)
 	cmd.Dir = workDir
 	cmd.Env = env
+	applyCopilotProbeToken(cmd, req.CopilotAppToken)
 	configureACPCommand(cmd, e.logger)
 
 	// Keep the child's stderr. A probe that dies before answering otherwise
@@ -816,7 +819,7 @@ func probeOpenCodeModels(
 		cfg = configs[0]
 	}
 	env := sanitizeEnvForAgent(cfg)
-	argv, err := prepareACPLaunch(cfg, resolvedCmd, append([]string{resolvedCmd}, args...), env)
+	argv, err := prepareACPLaunch(cfg, "", resolvedCmd, append([]string{resolvedCmd}, args...), env)
 	if err != nil {
 		return nil, err
 	}
@@ -1214,7 +1217,9 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	client := acpclient.NewClient(
 		acpclient.WithLogger(e.logger),
 		acpclient.WithWorkspaceRoot(workDir),
-		acpclient.WithUpdateHandler(updates.handle),
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
+			updates.handle(n)
+		}),
 	)
 
 	conn := acpclient.NewClientSideConnectionWithLogger(
@@ -1222,6 +1227,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-probe"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Advertise the same model-picker capability the live session adapter sends.
@@ -1645,6 +1651,7 @@ var allowedProbeCommands = map[string]string{
 	"auggie":             "auggie",
 	"cursor-agent":       "cursor-agent",
 	"devin":              "devin",
+	"freehand":           "freehand",
 	"goose":              "goose",
 	"grok":               "grok",
 	"hermes":             "hermes",

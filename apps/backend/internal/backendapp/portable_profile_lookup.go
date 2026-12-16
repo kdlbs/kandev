@@ -10,7 +10,8 @@ import (
 
 func portableProfileMatches(p *agentmodels.AgentProfile, descriptor *wfmodels.AgentProfilePortable) bool {
 	return p != nil && p.AgentDisplayName == descriptor.AgentName && p.Model == descriptor.Model &&
-		p.Mode == descriptor.Mode && (descriptor.ConfigOptions == nil || maps.Equal(p.ConfigOptions, *descriptor.ConfigOptions))
+		p.Mode == descriptor.Mode && (descriptor.ProfileName == "" || p.Name == descriptor.ProfileName) &&
+		(descriptor.ConfigOptions == nil || maps.Equal(p.ConfigOptions, *descriptor.ConfigOptions))
 }
 
 type portableCandidates struct {

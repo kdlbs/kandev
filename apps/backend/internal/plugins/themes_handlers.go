@@ -24,7 +24,7 @@ func (c *Controller) registerThemeRoutes(api *gin.RouterGroup) {
 func (c *Controller) themeContent(ctx *gin.Context) {
 	data, err := c.svc.ThemeContent(ctx.Param("packageId"), ctx.Param("key"), ctx.Query("digest"))
 	if err != nil {
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "theme_unavailable"})
+		ctx.JSON(http.StatusNotFound, gin.H{actionErrorField: "theme_unavailable"})
 		return
 	}
 	ctx.Header("Cache-Control", "no-store")
@@ -35,7 +35,7 @@ func (c *Controller) prepareTheme(ctx *gin.Context) {
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, pkgtar.MaxThemePackageBytes+(1<<20))
 	data, base, expected, err := c.themeUpload(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: err.Error()})
 		return
 	}
 	review, err := c.svc.PrepareTheme(ctx.Request.Context(), data, base)
@@ -46,7 +46,7 @@ func (c *Controller) prepareTheme(ctx *gin.Context) {
 		err = fmt.Errorf("theme_identity: archive does not match selected release")
 	}
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: err.Error()})
 		return
 	}
 	ctx.JSON(http.StatusOK, review)
@@ -89,7 +89,7 @@ func (c *Controller) commitTheme(ctx *gin.Context) {
 		ID string `json:"id"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "theme_review_id_required"})
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_review_id_required"})
 		return
 	}
 	rec, err := c.svc.CommitTheme(ctx.Request.Context(), request.ID)
@@ -101,7 +101,7 @@ func (c *Controller) commitTheme(ctx *gin.Context) {
 		if errors.Is(err, ErrThemeReviewExpired) {
 			code = http.StatusGone
 		}
-		ctx.JSON(code, gin.H{"error": err.Error()})
+		ctx.JSON(code, gin.H{actionErrorField: err.Error()})
 		return
 	}
 	ctx.JSON(http.StatusOK, InstallResponse{Plugin: rec})

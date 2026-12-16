@@ -32,12 +32,18 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
+func registerTestRoutes(t *testing.T, router *gin.Engine, dispatcher *ws.Dispatcher) {
+	t.Helper()
+	stop := RegisterRoutes(context.Background(), router, dispatcher, nil, nil, t.TempDir(), nil)
+	t.Cleanup(func() { require.NoError(t, stop()) })
+}
+
 func TestRegisterRoutesWiresHTTPAndWebSocket(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	dispatcher := ws.NewDispatcher()
 
-	RegisterRoutes(router, dispatcher, nil, nil, nil)
+	registerTestRoutes(t, router, dispatcher)
 
 	routes := make(map[string]bool)
 	for _, route := range router.Routes() {
@@ -58,7 +64,7 @@ func TestHTTPTestConnectionRejectsMember(t *testing.T) {
 		authn.SetOnGin(c, authn.Identity{UserID: "member-1", Role: authn.RoleMember})
 		c.Next()
 	})
-	RegisterRoutes(router, ws.NewDispatcher(), nil, nil, nil)
+	registerTestRoutes(t, router, ws.NewDispatcher())
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/kubernetes/test", strings.NewReader(`{"config":{}}`))
 	req.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -70,7 +76,7 @@ func TestHTTPTestConnectionRejectsMember(t *testing.T) {
 
 func TestWebSocketTestConnectionRejectsMember(t *testing.T) {
 	dispatcher := ws.NewDispatcher()
-	RegisterRoutes(gin.New(), dispatcher, nil, nil, nil)
+	registerTestRoutes(t, gin.New(), dispatcher)
 	msg, err := ws.NewRequest("req-1", "kubernetes.test", map[string]any{"config": map[string]string{}})
 	require.NoError(t, err)
 	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "member-1", Role: authn.RoleMember})

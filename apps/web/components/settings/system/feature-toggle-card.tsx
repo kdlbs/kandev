@@ -20,26 +20,26 @@ type FeatureToggleCardProps = {
   onChange: (next: boolean) => void;
   onReset: () => void;
   action?: ReactNode;
+  notice?: string;
 };
 
 export function FeatureToggleCard({
-  flag,
+  flag: definition,
   isDirty = false,
   saving,
   onChange,
   onReset,
   action,
+  notice,
 }: FeatureToggleCardProps) {
   const { t } = useTranslation();
+  const flag = localizeFlag(definition, t);
   const unavailable = flag.availability?.available === false;
   const disabled = saving || flag.env_locked || !flag.mutable || unavailable;
   return (
     <SettingsCard isDirty={isDirty} data-testid={`feature-toggle-${flag.key}`}>
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
-          {/* `label`, `description` and `risk_description` are authored in
-              runtimeflags/registry.go and rendered by the backend, so they stay
-              English here — localizing them needs a key/value split in Go. */}
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             {flag.label}
             <FlagBadges flag={flag} />
@@ -54,6 +54,15 @@ export function FeatureToggleCard({
         />
       </CardHeader>
       <CardContent className="space-y-3">
+        {notice && (
+          <p
+            className="flex items-start gap-2 break-words text-sm leading-6 text-amber-700"
+            data-testid="feature-toggle-dependency-notice"
+          >
+            <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="min-w-0">{notice}</span>
+          </p>
+        )}
         {flag.risk_description && (
           <p className="text-sm leading-6 text-muted-foreground">{flag.risk_description}</p>
         )}
@@ -80,6 +89,16 @@ export function FeatureToggleCard({
       </CardContent>
     </SettingsCard>
   );
+}
+
+function localizeFlag(flag: RuntimeFlagState, t: TFunction): RuntimeFlagState {
+  if (flag.key !== "features.acpV2") return flag;
+  return {
+    ...flag,
+    label: t("system:featureToggleAcpV2Label"),
+    description: t("system:featureToggleAcpV2Description"),
+    risk_description: t("system:featureToggleAcpV2Rollback"),
+  };
 }
 
 function FlagBadges({ flag }: { flag: RuntimeFlagState }) {

@@ -1,6 +1,13 @@
 // Package themes validates portable, data-only color themes.
 package themes
 
+const (
+	groupEditor    = "editor"
+	groupTerminal  = "terminal"
+	roleBackground = "background"
+	roleForeground = "foreground"
+)
+
 type Style struct {
 	Foreground string `json:"foreground,omitempty"`
 	Background string `json:"background,omitempty"`

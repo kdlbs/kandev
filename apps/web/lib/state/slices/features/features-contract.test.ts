@@ -23,8 +23,8 @@ describe("feature flag repository contract", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("officeSessionIdentity");
   });
 
-  it("keeps browser-owned LSP continuity disabled by default", () => {
-    expect(defaultFeatureFlags.lspBrowserContinuity).toBe(false);
+  it("omits the retired LSP browser continuity toggle", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("lspBrowserContinuity");
   });
 
   it("keeps dynamic agent routing disabled by default", () => {
@@ -35,7 +35,7 @@ describe("feature flag repository contract", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("dynamicCircuitBackoffEscalation");
   });
 
-  it("keeps canvases disabled by default", () => {
+  it("waits for the backend before exposing canvases", () => {
     expect(defaultFeatureFlags.canvases).toBe(false);
   });
 
@@ -43,14 +43,17 @@ describe("feature flag repository contract", () => {
     expect(defaultFeatureFlags.integratedControl).toBe(false);
   });
 
-  it("keeps the background-work browser fallback false until hydration", () => {
-    // Shipped profiles enable the feature, but the browser must not invent a
-    // default of its own before the authoritative value arrives.
-    expect(defaultFeatureFlags.agentBackgroundWork).toBe(false);
+  it("omits the graduated background work flag", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("agentBackgroundWork");
   });
 
   it("omits the graduated remote executor plugins flag", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("remoteExecutorPlugins");
+  });
+
+  it("omits the retired tier and Office verdict switches", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("dynamicProfileTiers");
+    expect(defaultFeatureFlags).not.toHaveProperty("officeAgentErrorSessionVerdict");
   });
 
   it("keeps frontend defaults equal to backend FeaturesConfig JSON keys", async () => {

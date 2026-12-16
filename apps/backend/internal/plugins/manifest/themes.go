@@ -49,13 +49,18 @@ func (m *Manifest) validateThemes() []error {
 
 func validateThemeVariants(themes []ThemeContribution) []error {
 	var errs []error
-	keys, paths := map[string]bool{}, map[string]bool{}
+	keys, paths, labels := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, theme := range themes {
 		if !themeKeyPattern.MatchString(theme.Key) || keys[theme.Key] {
 			errs = append(errs, fmt.Errorf("invalid or duplicate theme key %q", theme.Key))
 		}
 		keys[theme.Key] = true
-		if strings.TrimSpace(theme.Label) == "" || len(theme.Label) > 128 || (theme.Base != "dark" && theme.Base != "light") {
+		label := strings.TrimSpace(theme.Label)
+		if labels[label] {
+			errs = append(errs, fmt.Errorf("duplicate theme label %q", label))
+		}
+		labels[label] = true
+		if label == "" || len(theme.Label) > 128 || (theme.Base != "dark" && theme.Base != "light") {
 			errs = append(errs, fmt.Errorf("theme %q requires a label and light/dark base", theme.Key))
 		}
 		if err := validateRelativePackagePath(theme.Path); err != nil || strings.ContainsAny(theme.Path, `\:`) || !strings.HasSuffix(theme.Path, ".json") || paths[theme.Path] {

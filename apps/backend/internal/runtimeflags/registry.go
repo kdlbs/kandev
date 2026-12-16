@@ -37,6 +37,8 @@ type runtimeFlagIdentity struct {
 }
 
 const (
+	keyACPV2                                      = "features.acpV2"
+	envACPV2                                      = "KANDEV_FEATURES_ACP_V2"
 	keyCodexAppServer                             = "features.codexAppServer"
 	envCodexAppServer                             = "KANDEV_FEATURES_CODEX_APP_SERVER"
 	retiredAppStatusBarKey                        = "features.appStatusBar"
@@ -58,6 +60,10 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: "features.remoteExecutorPlugins", envVar: "KANDEV_FEATURES_REMOTE_EXECUTOR_PLUGINS"},
 	{key: retiredProviderInterruptionContinuationKey, envVar: retiredProviderInterruptionContinuationEnvVar},
 	{key: "features.dynamicCircuitBackoffEscalation", envVar: "KANDEV_FEATURES_DYNAMIC_CIRCUIT_BACKOFF_ESCALATION"},
+	{key: "features.lspBrowserContinuity", envVar: "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"},
+	{key: "features.dynamicProfileTiers", envVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS"},
+	{key: "features.officeAgentErrorSessionVerdict", envVar: "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT"},
+	{key: "features.agentBackgroundWork", envVar: "KANDEV_FEATURES_AGENT_BACKGROUND_WORK"},
 }
 
 var registrations = []runtimeFlagRegistration{
@@ -111,19 +117,15 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:             "features.lspBrowserContinuity",
-			EnvVar:          "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY",
-			Kind:            KindFeature,
-			Label:           "LSP browser continuity",
-			Description:     "Keeps supported task-host language-server processes available across browser disconnects.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "Retains the task host and language-server process while an editor is detached; enable only with the bounded lease and idle-release behavior in place.",
-			RestartRequired: true,
-			Mutable:         true,
+			Key: "features.sshConnectionManager", EnvVar: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
+			Kind: KindFeature, Label: "SSH connection manager",
+			Description: "Enables SSH executors, connection management, and host enrollment. Disabling this blocks SSH executor launches and remote recovery.",
+			Stability:   StabilityExperimental, RiskLevel: RiskHigh,
+			RiskDescription: "Stores encrypted SSH credentials and authorizes remote access. Back up the database and matching master key together.",
+			RestartRequired: true, Mutable: true,
 		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.LSPBrowserContinuity },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.LSPBrowserContinuity = value },
+		read:  func(cfg *config.Config) bool { return cfg.Features.SSHConnectionManager },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.SSHConnectionManager = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
@@ -148,11 +150,11 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:      "KANDEV_FEATURES_NEEDS_YOU_INBOX",
 			Kind:        KindFeature,
 			Label:       "Inbox",
-			Description: "Enables a workspace-scoped sidebar destination listing exactly the answerable clarification bundles for the active workspace, independent of Office mode.",
+			Description: "Enables the workspace Inbox for clarification questions and failed tasks, independent of Office mode.",
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskLow,
-			RiskDescription: "The Inbox is a new read surface plus a per-user dismiss/snooze sidecar; it never mutates " +
-				"the underlying clarification record. Still evolving and should be reviewed before relying on it.",
+			RiskDescription: "Closing or merging an unanswered question updates the question's inbox metadata. " +
+				"Unanswered questions remain in turn history.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -188,8 +190,7 @@ var registrations = []runtimeFlagRegistration{
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskHigh,
 			RiskDescription: "Canvas applications execute arbitrary packaged browser code in a sandboxed runtime and " +
-				"can access only explicitly granted Kandev data. Enable this only while reviewing the isolation, " +
-				"storage, and permission behavior of the experimental feature.",
+				"can access only explicitly granted Kandev data.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -235,6 +236,22 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:             keyACPV2,
+			EnvVar:          envACPV2,
+			Kind:            KindFeature,
+			Label:           "ACP v2 preview",
+			Description:     "Use ACP v2 for supported local agents.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "After disabling the preview, reconnect running ACP v2 sessions to send new prompts.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ACPV2 },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ACPV2 = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:             keyCodexAppServer,
 			EnvVar:          envCodexAppServer,
 			Kind:            KindFeature,
@@ -251,19 +268,19 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:             "features.agentBackgroundWork",
-			EnvVar:          "KANDEV_FEATURES_AGENT_BACKGROUND_WORK",
+			Key:             "features.usageHistory",
+			EnvVar:          "KANDEV_FEATURES_USAGE_HISTORY",
 			Kind:            KindFeature,
-			Label:           "Agent background work",
-			Description:     "Enables normalized background work tracking, interactive controls, and subagent observation.",
+			Label:           "Usage history",
+			Description:     "Retains token and cost history for statistics, plugin imports, and session cost details.",
 			Stability:       StabilityExperimental,
 			RiskLevel:       RiskMedium,
-			RiskDescription: "Background work lifecycle management and UI inspection are experimental.",
+			RiskDescription: "Retained usage keeps bounded token and cost facts beyond task and session lifetime. Erasure and deletion completion remain active while this toggle is off.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.AgentBackgroundWork },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.AgentBackgroundWork = value },
+		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
@@ -271,10 +288,10 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:          "KANDEV_FEATURES_OPENCODE_PLUGIN",
 			Kind:            KindFeature,
 			Label:           "OpenCode integration plugin",
-			Description:     "Supplies the Kandev integration plugin to supported OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
+			Description:     "Supplies the Kandev integration plugin to eligible OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
 			Stability:       StabilityExperimental,
 			RiskLevel:       RiskMedium,
-			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Enable it only for OpenCode v2 2.2.0 sessions; unsupported versions keep ordinary ACP behavior.",
+			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Ineligible versions and failed startups keep ordinary ACP behavior.",
 			RestartRequired: true,
 			Mutable:         true,
 		},

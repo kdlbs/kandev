@@ -712,18 +712,17 @@ func stampSubagentBackgroundWork(payload *streams.NormalizedPayload, agentID str
 		return
 	}
 	subagent := payload.SubagentTask()
-	workID := subagent.AgentID
-	if workID == "" {
-		workID = subagent.ChildSessionID
-	}
 	detached := subagent.IsAsync
 	ended := subagentStatusTerminal(subagent.Status)
 	if detached && subagent.Status == subagentAsyncLaunchedStatus {
 		ended = false
 	}
+	// Preserve any identity already anchored to the launch tool call. Claude
+	// reports the child agent ID only after the launch, so switching to it
+	// mid-flight would orphan the durable row keyed by toolCallID.
 	payload.SetBackgroundWorkIdentity(
 		streams.BackgroundWorkKindSubagent,
-		workID,
+		"",
 		detached,
 		ended,
 	)

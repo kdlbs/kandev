@@ -36,7 +36,7 @@ export default defineConfig({
 
   use: {
     trace: "on-first-retry",
-    screenshot: "only-on-failure",
+    screenshot: process.env.KDEV_PILOT_MEDIA === "1" ? "on" : "only-on-failure",
     video: "on-first-retry",
   },
 
@@ -120,7 +120,11 @@ export default defineConfig({
     },
     {
       name: "mobile-chrome",
-      testMatch: /mobile-.*\.spec\.ts/,
+      testMatch: [
+        /mobile-.*\.spec\.ts/,
+        /layout\/usage-history-toggle\.spec\.ts/,
+        /task\/opencode-scheduled-turn\.spec\.ts/,
+      ],
       testIgnore: [
         /ssh\/.*\.spec\.ts/,
         /upgrade\/.*\.spec\.ts/,

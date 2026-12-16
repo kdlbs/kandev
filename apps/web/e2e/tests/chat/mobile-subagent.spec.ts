@@ -1,5 +1,11 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import {
+  expectNoBackgroundJobsChip,
+  expectSingleCompletedSubagentWorkload,
+  expectSubagentWorkloadPreserved,
+  readSingleCompletedSubagentWorkload,
+} from "./subagent-background-work-helpers";
 
 // Mobile (Pixel 5) coverage for the subagent card — same `/e2e:subagent`
 // scenario as the desktop spec. Filename matches /mobile-.*\.spec\.ts/ so the
@@ -12,7 +18,7 @@ test.describe("Mobile subagent card", () => {
     apiClient,
     seedData,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
 
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -30,6 +36,11 @@ test.describe("Mobile subagent card", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
+
+    const sessionId = task.session_id ?? task.primary_session_id;
+    expect(sessionId).toBeTruthy();
+    if (!sessionId) throw new Error("agent task did not return a session id");
+    await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
 
     // Assert exactly one card so a duplicate render fails rather than hiding behind .first().
     const cards = session.chat.locator('[data-testid="subagent-card"]');
@@ -50,6 +61,7 @@ test.describe("Mobile subagent card", () => {
     await expect(card.getByRole("status", { name: "Loading" })).toHaveCount(0);
     await expect(card.getByText("Working...")).toHaveCount(0);
     await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectNoBackgroundJobsChip(testPage);
     await expect(card.locator('[data-testid="subagent-meta-duration"]')).toContainText("2.2s");
     await expect(card.locator('[data-testid="subagent-meta-tokens"]')).toContainText("9,987");
     await expect(card.locator('[data-testid="subagent-meta-tools"]')).toContainText("3 tools");
@@ -93,7 +105,7 @@ test.describe("Mobile subagent card", () => {
     apiClient,
     seedData,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Resume a background subagent on mobile",
@@ -119,6 +131,17 @@ test.describe("Mobile subagent card", () => {
     await expect(cards).toHaveCount(1);
     const card = cards.first();
     await expect(card.locator('[data-testid="subagent-meta-background"]')).toBeVisible();
+    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId);
+    await expectNoBackgroundJobsChip(testPage);
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await expect(cards).toHaveCount(1);
+    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
+    await expectNoBackgroundJobsChip(testPage);
 
     await session.sendMessageViaButton("/e2e:subagent-resume");
     await session.waitForChatIdle({ timeout: 30_000 });
@@ -143,6 +166,8 @@ test.describe("Mobile subagent card", () => {
       timeout: 15_000,
     });
     await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
+    await expectNoBackgroundJobsChip(testPage);
     const overflow = await testPage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );

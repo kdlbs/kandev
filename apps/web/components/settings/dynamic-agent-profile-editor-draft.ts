@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentProfileId as toAgentProfileId } from "@/lib/types/ids";
+import { moveTierCandidate, removeTierCandidate, toggleTierJoin } from "./ordered-dynamic-tiers";
 import type { AgentProfile } from "@/lib/types/http";
 import type {
   DynamicAgentCandidate,
   DynamicAgentPolicy,
   DynamicErrorClass,
   DynamicErrorPolicy,
+  DynamicTiersActivation,
 } from "@/lib/types/agent-profile";
 import {
   isProfileRevisionNewer,
@@ -24,15 +26,22 @@ export type DynamicAgentProfileEditorDraft = {
   name: string;
   candidates: DynamicAgentCandidate[];
   profileEnabled: boolean;
+  midTurnFailoverEnabled: boolean;
+  tiersActivation: DynamicTiersActivation;
+  activateTiers: boolean;
+  tiersEditable: boolean;
   dynamicVersion: number;
   currentProfile: AgentProfile;
   savedProfile: AgentProfile;
   hasExternalConflict: boolean;
   updateName: (name: string) => void;
   updateProfileEnabled: (enabled: boolean) => void;
+  updateMidTurnFailoverEnabled: (enabled: boolean) => void;
+  activateSavedTiers: () => void;
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
+  toggleJoin: (index: number) => void;
   updateCandidate: (index: number, patch: Partial<DynamicAgentCandidate>) => void;
   updateCandidatePolicy: (
     index: number,
@@ -58,12 +67,27 @@ const defaultDynamicPolicy = (): DynamicAgentPolicy => ({
   unclassified: { enabled: false, consecutiveFailureThreshold: 0 },
 });
 
+// eslint-disable-next-line max-params -- revision identity keeps each editable field explicit.
 export function dynamicDraftRevision(
   name: string,
   candidates: DynamicAgentCandidate[],
   enabled: boolean,
+  midTurnFailoverEnabled = false,
+  tiersActivation: DynamicTiersActivation = "active",
+  activateTiers = false,
 ): string {
-  return JSON.stringify({ name, candidates, enabled });
+  return JSON.stringify({
+    name,
+    candidates,
+    enabled,
+    midTurnFailoverEnabled,
+    tiersActivation,
+    activateTiers,
+  });
+}
+
+function profileActivation(profile: AgentProfile): DynamicTiersActivation | undefined {
+  return profile.dynamic?.tiersActivation;
 }
 
 // eslint-disable-next-line max-lines-per-function -- coordinates one draft and its candidate mutations.
@@ -76,6 +100,15 @@ export function useDynamicAgentProfileEditorDraft({
     profile.dynamic?.candidates ?? [],
   );
   const [profileEnabled, setProfileEnabled] = useState(profile.enabled !== false);
+  const [midTurnFailoverEnabled, setMidTurnFailoverEnabled] = useState(
+    profile.dynamic?.midTurnFailoverEnabled === true,
+  );
+  const [storedActivation, setStoredActivation] = useState<DynamicTiersActivation | undefined>(
+    profileActivation(profile),
+  );
+  const [activateTiers, setActivateTiers] = useState(false);
+  const tiersActivation: DynamicTiersActivation = storedActivation ?? "active";
+  const tiersEditable = tiersActivation === "active" || tiersActivation === "legacy";
   const [dynamicVersion, setDynamicVersion] = useState(profile.dynamic?.version ?? 1);
   const [savedProfile, setSavedProfile] = useState(profile);
   const [hasExternalConflict, setHasExternalConflict] = useState(false);
@@ -88,7 +121,12 @@ export function useDynamicAgentProfileEditorDraft({
     ...profile,
     name,
     enabled: profileEnabled,
-    dynamic: { version: dynamicVersion, candidates },
+    dynamic: {
+      version: dynamicVersion,
+      candidates,
+      midTurnFailoverEnabled,
+      ...(storedActivation ? { tiersActivation: storedActivation } : {}),
+    },
   };
   savedProfileRef.current = savedProfile;
   currentProfileRef.current = currentProfile;
@@ -97,11 +135,18 @@ export function useDynamicAgentProfileEditorDraft({
     nextName: string,
     nextCandidates: DynamicAgentCandidate[],
     nextEnabled = profileEnabled,
+    nextMidTurnFailover = midTurnFailoverEnabled,
+    nextTiersActivation: DynamicTiersActivation | undefined = storedActivation,
   ) => {
     onDraftChange?.({
       name: nextName,
       enabled: nextEnabled,
-      dynamic: { version: dynamicVersion, candidates: nextCandidates },
+      dynamic: {
+        version: dynamicVersion,
+        candidates: nextCandidates,
+        midTurnFailoverEnabled: nextMidTurnFailover,
+        ...(nextTiersActivation ? { tiersActivation: nextTiersActivation } : {}),
+      },
     });
   };
 
@@ -113,6 +158,17 @@ export function useDynamicAgentProfileEditorDraft({
   const updateProfileEnabled = (enabled: boolean) => {
     setProfileEnabled(enabled);
     notifyDraft(name, candidates, enabled);
+  };
+
+  const updateMidTurnFailoverEnabled = (enabled: boolean) => {
+    setMidTurnFailoverEnabled(enabled);
+    notifyDraft(name, candidates, profileEnabled, enabled);
+  };
+
+  const activateSavedTiers = () => {
+    setStoredActivation("active");
+    setActivateTiers(true);
+    notifyDraft(name, candidates, profileEnabled, midTurnFailoverEnabled, "active");
   };
 
   const addCandidate = (executionProfileId: string) => {
@@ -133,6 +189,11 @@ export function useDynamicAgentProfileEditorDraft({
 
   const moveCandidate = (index: number, direction: -1 | 1) => {
     setCandidates((current) => {
+      if (tiersEditable) {
+        const next = moveTierCandidate(current, index, direction);
+        notifyDraft(name, next);
+        return next;
+      }
       const target = index + direction;
       if (target < 0 || target >= current.length) return current;
       const next = [...current];
@@ -145,6 +206,11 @@ export function useDynamicAgentProfileEditorDraft({
 
   const removeCandidate = (index: number) => {
     setCandidates((current) => {
+      if (tiersEditable) {
+        const next = removeTierCandidate(current, index);
+        notifyDraft(name, next);
+        return next;
+      }
       const next = current
         .filter((_, candidateIndex) => candidateIndex !== index)
         .map((candidate, position) => ({ ...candidate, position }));
@@ -158,6 +224,15 @@ export function useDynamicAgentProfileEditorDraft({
       const next = current.map((candidate, candidateIndex) =>
         candidateIndex === index ? { ...candidate, ...patch } : candidate,
       );
+      notifyDraft(name, next);
+      return next;
+    });
+  };
+
+  const toggleJoin = (index: number) => {
+    if (!tiersEditable) return;
+    setCandidates((current) => {
+      const next = toggleTierJoin(current, index);
       notifyDraft(name, next);
       return next;
     });
@@ -190,6 +265,9 @@ export function useDynamicAgentProfileEditorDraft({
     setName(nextProfile.name);
     setProfileEnabled(nextProfile.enabled !== false);
     setCandidates(nextProfile.dynamic?.candidates ?? []);
+    setMidTurnFailoverEnabled(nextProfile.dynamic?.midTurnFailoverEnabled === true);
+    setStoredActivation(profileActivation(nextProfile));
+    setActivateTiers(false);
     setDynamicVersion(nextProfile.dynamic?.version ?? 1);
     setHasExternalConflict(false);
     submittedProfileRef.current = null;
@@ -199,6 +277,9 @@ export function useDynamicAgentProfileEditorDraft({
     setName(nextProfile.name);
     setProfileEnabled(nextProfile.enabled !== false);
     setCandidates(nextProfile.dynamic?.candidates ?? []);
+    setMidTurnFailoverEnabled(nextProfile.dynamic?.midTurnFailoverEnabled === true);
+    setStoredActivation(profileActivation(nextProfile));
+    setActivateTiers(false);
     setDynamicVersion(nextProfile.dynamic?.version ?? 1);
   }, []);
 
@@ -208,12 +289,17 @@ export function useDynamicAgentProfileEditorDraft({
 
   const acceptProfileSaveResponse = useCallback(
     (nextProfile: AgentProfile, submitted: AgentProfile) => {
-      if (!isProfileRevisionNewer(nextProfile, savedProfileRef.current)) {
+      const saved = savedProfileRef.current;
+      // The WebSocket can deliver this exact revision before the PATCH response.
+      const alreadyObserved =
+        nextProfile.updatedAt === saved.updatedAt && sameEditableProfile(nextProfile, saved);
+      if (!alreadyObserved && !isProfileRevisionNewer(nextProfile, saved)) {
         submittedProfileRef.current = null;
         return;
       }
       setSavedProfile(nextProfile);
       if (sameEditableProfile(currentProfileRef.current, submitted)) applyProfile(nextProfile);
+      setActivateTiers(false);
       setHasExternalConflict(false);
       submittedProfileRef.current = null;
     },
@@ -250,15 +336,22 @@ export function useDynamicAgentProfileEditorDraft({
     name,
     candidates,
     profileEnabled,
+    midTurnFailoverEnabled,
+    tiersActivation,
+    activateTiers,
+    tiersEditable,
     dynamicVersion,
     currentProfile,
     savedProfile,
     hasExternalConflict,
     updateName,
     updateProfileEnabled,
+    updateMidTurnFailoverEnabled,
+    activateSavedTiers,
     addCandidate,
     moveCandidate,
     removeCandidate,
+    toggleJoin,
     updateCandidate,
     updateCandidatePolicy,
     applyProfile,

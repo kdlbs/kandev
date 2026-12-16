@@ -83,6 +83,7 @@ function RequestedProfileDetails({ step }: { step: WorkflowImportProfileStep }) 
       <span className="mr-1 font-medium text-foreground">
         {t("workflows:importRequestedProfile")}
       </span>
+      {requested.profile_name ? `${requested.profile_name} · ` : null}
       {profileField(requested.agent_name, t)} · {profileField(requested.model ?? "", t)} ·{" "}
       {profileField(requested.mode ?? "", t)}
     </span>

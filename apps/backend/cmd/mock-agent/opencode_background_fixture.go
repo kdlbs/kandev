@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -28,15 +30,43 @@ var openCodeBackgroundJobs = []struct {
 // the prompt cannot send a later job outcome, so Kandev must keep the launches
 // inspectable and settle them as unknown rather than inventing completion.
 //
-// Usage: /opencode-background-fixture [count], default 3 (max 3).
+// Usage: /opencode-background-fixture [auto] [count], default 3 (max 3).
+// "auto" emits the launches after the foreground prompt response, reproducing
+// an agent-started turn whose provider ends delivery before the jobs exit.
 func emitOpenCodeBackgroundFixture(e *emitter, cmd string) {
 	count := len(openCodeBackgroundJobs)
-	if parts := strings.Fields(cmd); len(parts) >= 2 {
-		if parsed, err := strconv.Atoi(parts[1]); err == nil {
+	auto := false
+	for _, part := range strings.Fields(cmd)[1:] {
+		if strings.EqualFold(part, "auto") {
+			auto = true
+			continue
+		}
+		if parsed, err := strconv.Atoi(part); err == nil {
 			count = min(max(parsed, 1), len(openCodeBackgroundJobs))
 		}
 	}
+	if auto {
+		e.text("Foreground response before the automatic background launches.")
+		background := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
+		go func() {
+			time.Sleep(time.Second)
+			emitOpenCodeBackgroundLaunches(background, count)
+			background.text(fmt.Sprintf(
+				"Started %d background jobs. I will report when they finish.",
+				count,
+			))
+		}()
+		return
+	}
 
+	emitOpenCodeBackgroundLaunches(e, count)
+	e.text(fmt.Sprintf(
+		"Started %d background jobs. I will report when they finish.",
+		count,
+	))
+}
+
+func emitOpenCodeBackgroundLaunches(e *emitter, count int) {
 	for _, job := range openCodeBackgroundJobs[:count] {
 		id := nextToolID()
 		e.startTool(id, job.title, acp.ToolKindExecute, map[string]any{
@@ -52,9 +82,4 @@ func emitOpenCodeBackgroundFixture(e *emitter, cmd string) {
 			},
 		})
 	}
-
-	e.text(fmt.Sprintf(
-		"Started %d background jobs. I will report when they finish.",
-		count,
-	))
 }

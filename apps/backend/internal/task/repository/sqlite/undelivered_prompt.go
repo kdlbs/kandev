@@ -2,7 +2,11 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -35,8 +39,48 @@ func (r *Repository) FailUnsentAgentDeliverySubmission(ctx context.Context, expe
 	if err != nil {
 		return false, err
 	}
+	settled := count == 1
+	if !settled {
+		settled, err = unsentReceiptReplay(ctx, tx, expected)
+		if err != nil {
+			return false, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	return count == 1, nil
+	return settled, nil
+}
+
+// unsentReceiptReplay accepts a repeated settlement of the same reservation
+// after the first non-delivery receipt committed. Conflicting identity or any
+// terminal outcome stays rejected.
+func unsentReceiptReplay(ctx context.Context, tx *sqlx.Tx, expected *models.AgentDeliverySubmission) (bool, error) {
+	var stored struct {
+		State            string       `db:"state"`
+		Outcome          string       `db:"outcome"`
+		FullySettledAt   sql.NullTime `db:"fully_settled_at"`
+		TerminalStreamID string       `db:"terminal_stream_id"`
+		TerminalSequence int64        `db:"terminal_sequence"`
+		TerminalTurnID   string       `db:"terminal_turn_id"`
+	}
+	err := tx.GetContext(ctx, &stored, tx.Rebind(`SELECT state, outcome, fully_settled_at,
+ terminal_stream_id, terminal_sequence, terminal_turn_id
+ FROM agent_delivery_submissions
+ WHERE id = ? AND session_id = ? AND incarnation_id = ? AND harness_generation = ?
+ AND owner_generation = ? AND payload_hash = ?`),
+		expected.ID, expected.SessionID, expected.IncarnationID,
+		expected.HarnessGeneration, expected.OwnerGeneration, expected.PayloadHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return stored.State == string(models.DeliverySubmissionFailed) &&
+		stored.Outcome == "failed" &&
+		stored.FullySettledAt.Valid &&
+		stored.TerminalStreamID == "" &&
+		stored.TerminalSequence == 0 &&
+		stored.TerminalTurnID == "", nil
 }

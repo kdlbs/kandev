@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { TaskPR } from "@/lib/types/github";
+
+const HEAD = "head-a";
+const TIMESTAMP = "2026-11-10T12:00:00Z";
 import {
   aggregatePRCIState,
+  getDisplayChecksState,
+  getPRCICornerActivity,
   getPRCIState,
+  getTaskPRCornerProgress,
+  hasDisplayChecksObservation,
   isAllSkippedCheckSummary,
+  selectConflictPR,
   skippedCheckCount,
 } from "./pr-ci-state";
 
@@ -32,12 +40,12 @@ function taskPR(overrides: Partial<TaskPR> = {}): TaskPR {
     checks_passing: 0,
     additions: 0,
     deletions: 0,
-    created_at: "2026-11-10T12:00:00Z",
+    created_at: TIMESTAMP,
     merged_at: null,
     closed_at: null,
     last_synced_at: null,
-    updated_at: "2026-11-10T12:00:00Z",
-    head_sha: "head-a",
+    updated_at: TIMESTAMP,
+    head_sha: HEAD,
     ...overrides,
   };
 }
@@ -47,17 +55,30 @@ function withAttention(
   attention: Partial<NonNullable<TaskPR["workflow_attention"]>>,
 ): TaskPR {
   return taskPR({
-    head_sha: "head-a",
+    head_sha: HEAD,
     ...overrides,
     workflow_attention: {
       state: "none",
-      head_sha: "head-a",
-      observed_at: "2026-11-10T12:00:00Z",
+      head_sha: HEAD,
+      observed_at: TIMESTAMP,
       stale: false,
       runs: [],
       ...attention,
     },
   });
+}
+
+function currentDisplay(
+  state: "success" | "failure" | "pending" | "unstable" | "",
+  overrides: Record<string, unknown> = {},
+  head = HEAD,
+) {
+  return {
+    head_sha: head,
+    observed: 2,
+    skipped: 0,
+    display: { state, observed_at: TIMESTAMP, ...overrides },
+  };
 }
 
 describe("getPRCIState", () => {
@@ -92,7 +113,7 @@ describe("getPRCIState", () => {
     expect(
       getPRCIState(
         taskPR({
-          check_summary: { head_sha: "head-a", observed: 2, skipped: 2 },
+          check_summary: { head_sha: HEAD, observed: 2, skipped: 2 },
         }),
       ),
     ).toBe("none");
@@ -119,7 +140,7 @@ describe("getPRCIState", () => {
   it("ignores workflow attention for a mismatched head", () => {
     expect(
       getPRCIState(
-        withAttention({ head_sha: "head-b" }, { state: "approval_required", head_sha: "head-a" }),
+        withAttention({ head_sha: "head-b" }, { state: "approval_required", head_sha: HEAD }),
       ),
     ).toBe("none");
   });
@@ -171,9 +192,92 @@ describe("aggregatePRCIState", () => {
   });
 });
 
+describe("display check reconciliation", () => {
+  const display = (state: "success" | "failure" | "pending" | "unstable" | "", head = HEAD) => ({
+    head_sha: head,
+    observed: 2,
+    skipped: 0,
+    display: { state, observed_at: TIMESTAMP },
+  });
+
+  it("uses both signals only from one selected current-head observation", () => {
+    const mixed = {
+      ...display("failure"),
+      display: {
+        state: "failure" as const,
+        observed_at: TIMESTAMP,
+        source: "selected" as const,
+        has_active_checks: true,
+      },
+    };
+    const pr = taskPR({ checks_state: "failure", check_summary: mixed });
+    expect(getPRCIState(pr)).toBe("failed_in_progress");
+    expect(getPRCIState({ ...pr, head_sha: "head-b" })).toBe("failed");
+    expect(
+      getPRCIState({
+        ...pr,
+        check_summary: { ...mixed, display: { ...mixed.display, source: "rollup" } },
+      }),
+    ).toBe("failed");
+    const running = taskPR({ pr_number: pr.pr_number + 1, check_summary: display("pending") });
+    expect(aggregatePRCIState([running, pr]).identity?.number).toBe(pr.pr_number);
+    expect(aggregatePRCIState([running, { ...pr, check_summary: display("failure") }]).state).toBe(
+      "failed",
+    );
+  });
+
+  it("uses the current-head display state over the provider aggregate", () => {
+    expect(
+      getPRCIState(taskPR({ checks_state: "failure", check_summary: display("pending") })),
+    ).toBe("in_progress");
+    expect(
+      getPRCIState(taskPR({ checks_state: "failure", check_summary: display("success") })),
+    ).toBe("none");
+    expect(getPRCIState(taskPR({ checks_state: "failure", check_summary: display("") }))).toBe(
+      "none",
+    );
+    expect(
+      getPRCIState(taskPR({ checks_state: "pending", check_summary: display("failure") })),
+    ).toBe("failed");
+  });
+
+  it("falls back to the aggregate for wrong-head or malformed display metadata", () => {
+    expect(
+      getPRCIState(
+        taskPR({ checks_state: "failure", check_summary: display("success", "head-b") }),
+      ),
+    ).toBe("failed");
+    expect(getPRCIState(taskPR({ checks_state: "failure", check_summary: null }))).toBe("failed");
+    expect(
+      getPRCIState(
+        taskPR({
+          checks_state: "failure",
+          check_summary: {
+            head_sha: HEAD,
+            observed: 1,
+            skipped: 0,
+            display: { state: "surprise" as "success", observed_at: TIMESTAMP },
+          },
+        }),
+      ),
+    ).toBe("failed");
+  });
+
+  it("reports whether an explicit display observation exists", () => {
+    expect(hasDisplayChecksObservation(taskPR({ check_summary: display("") }))).toBe(true);
+    expect(
+      hasDisplayChecksObservation(taskPR({ check_summary: display("pending", "head-b") })),
+    ).toBe(false);
+    expect(hasDisplayChecksObservation(taskPR({ check_summary: null }))).toBe(false);
+    expect(
+      getDisplayChecksState(taskPR({ checks_state: "failure", check_summary: display("") })),
+    ).toBe("");
+  });
+});
+
 describe("skipped metadata", () => {
   it("recognizes a nonempty all-skipped snapshot", () => {
-    const pr = taskPR({ check_summary: { head_sha: "head-a", observed: 3, skipped: 3 } });
+    const pr = taskPR({ check_summary: { head_sha: HEAD, observed: 3, skipped: 3 } });
     expect(isAllSkippedCheckSummary(pr)).toBe(true);
     expect(skippedCheckCount(pr)).toBe(3);
   });
@@ -181,12 +285,12 @@ describe("skipped metadata", () => {
   it("does not treat mixed or empty snapshots as all skipped", () => {
     expect(
       isAllSkippedCheckSummary(
-        taskPR({ check_summary: { head_sha: "head-a", observed: 3, skipped: 2 } }),
+        taskPR({ check_summary: { head_sha: HEAD, observed: 3, skipped: 2 } }),
       ),
     ).toBe(false);
     expect(
       isAllSkippedCheckSummary(
-        taskPR({ check_summary: { head_sha: "head-a", observed: 0, skipped: 0 } }),
+        taskPR({ check_summary: { head_sha: HEAD, observed: 0, skipped: 0 } }),
       ),
     ).toBe(false);
   });
@@ -199,9 +303,123 @@ describe("skipped metadata", () => {
     ).toBe(false);
     expect(
       isAllSkippedCheckSummary(
-        taskPR({ check_summary: { head_sha: "head-a", observed: 1, skipped: 2 } }),
+        taskPR({ check_summary: { head_sha: HEAD, observed: 1, skipped: 2 } }),
       ),
     ).toBe(false);
     expect(skippedCheckCount(taskPR({ check_summary: null }))).toBe(0);
+  });
+});
+
+describe("corner progress selection", () => {
+  it("requires current-head display evidence for activity", () => {
+    expect(getPRCICornerActivity(taskPR({ check_summary: currentDisplay("pending") }))).toBe(true);
+    expect(getPRCICornerActivity(taskPR({ check_summary: currentDisplay("success") }))).toBe(false);
+    expect(getPRCICornerActivity(taskPR({ checks_state: "pending" }))).toBe(false);
+    expect(
+      getPRCICornerActivity(taskPR({ check_summary: currentDisplay("pending", {}, "head-b") })),
+    ).toBe(false);
+    expect(
+      getPRCICornerActivity(
+        taskPR({
+          check_summary: currentDisplay("failure", {
+            source: "selected",
+            has_active_checks: true,
+          }),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      getPRCICornerActivity(
+        taskPR({
+          check_summary: currentDisplay("failure", { source: "rollup", has_active_checks: true }),
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("combines approval with the same PR's running work", () => {
+    const pr = withAttention(
+      { check_summary: currentDisplay("pending") },
+      { state: "approval_required" },
+    );
+    expect(getPRCIState(pr)).toBe("approval_required");
+    expect(getTaskPRCornerProgress([pr])).toBe(true);
+    expect(aggregatePRCIState([pr])).toMatchObject({
+      state: "approval_required",
+      hasProgress: true,
+    });
+  });
+
+  it("never combines an approval hold with another PR's activity", () => {
+    const held = withAttention({ pr_number: 42 }, { state: "approval_required" });
+    const running = taskPR({ id: "b", pr_number: 43, check_summary: currentDisplay("pending") });
+    expect(getTaskPRCornerProgress([held, running])).toBe(false);
+    expect(aggregatePRCIState([held, running]).hasProgress).not.toBe(true);
+  });
+
+  it("uses the conflict representative's own activity", () => {
+    const conflicted = taskPR({
+      id: "conflict",
+      pr_number: 42,
+      has_merge_conflicts: true,
+      mergeable_state: "dirty",
+      check_summary: currentDisplay("pending"),
+    });
+    const runningSibling = taskPR({
+      id: "sibling",
+      pr_number: 43,
+      check_summary: currentDisplay("pending"),
+    });
+    expect(selectConflictPR([conflicted, runningSibling])?.id).toBe("conflict");
+    expect(getTaskPRCornerProgress([conflicted, runningSibling])).toBe(true);
+
+    const idleConflict = { ...conflicted, check_summary: currentDisplay("success") };
+    expect(getTaskPRCornerProgress([idleConflict, runningSibling])).toBe(false);
+  });
+});
+
+describe("corner progress clearing", () => {
+  it("keeps progress-only and failure-with-activity behavior independent", () => {
+    const progressOnly = taskPR({ check_summary: currentDisplay("pending") });
+    expect(getPRCIState(progressOnly)).toBe("in_progress");
+    expect(getTaskPRCornerProgress([progressOnly])).toBe(false);
+
+    const failureWithActivity = taskPR({
+      check_summary: currentDisplay("failure", {
+        source: "selected",
+        has_active_checks: true,
+      }),
+    });
+    expect(getPRCIState(failureWithActivity)).toBe("failed_in_progress");
+    expect(getTaskPRCornerProgress([failureWithActivity])).toBe(true);
+  });
+
+  it("clears one layer without hiding the other", () => {
+    const held = withAttention(
+      { check_summary: currentDisplay("pending") },
+      { state: "approval_required" },
+    );
+    const finished = {
+      ...held,
+      check_summary: currentDisplay("success"),
+    };
+    expect(getPRCIState(finished)).toBe("approval_required");
+    expect(getTaskPRCornerProgress([finished])).toBe(false);
+
+    const runningWithoutHold = taskPR({ check_summary: currentDisplay("pending") });
+    expect(getPRCIState(runningWithoutHold)).toBe("in_progress");
+    expect(getTaskPRCornerProgress([runningWithoutHold])).toBe(false);
+  });
+
+  it("breaks conflict ties deterministically and ignores terminal PRs", () => {
+    const first = taskPR({ id: "a", pr_number: 48, has_merge_conflicts: true });
+    const second = taskPR({ id: "b", pr_number: 47, has_merge_conflicts: true });
+    const merged = taskPR({
+      id: "c",
+      pr_number: 1,
+      state: "merged",
+      has_merge_conflicts: true,
+    });
+    expect(selectConflictPR([first, second, merged])?.id).toBe("b");
   });
 });

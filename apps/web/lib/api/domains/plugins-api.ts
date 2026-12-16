@@ -14,6 +14,7 @@ import type {
 import type { ManagedConversationDestinationOption } from "@/lib/types/automation";
 import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
 import { readSidebarGroupingProviders } from "@/lib/plugins/sidebar-grouping-metadata";
+import { invalidateIntegrationAvailabilityAfter } from "@/lib/integrations/integration-availability-events";
 
 const BASE = "/api/plugins";
 
@@ -140,14 +141,16 @@ export async function updatePluginConfig(
   config: Record<string, unknown>,
   options?: ApiRequestOptions,
 ) {
-  return fetchJson<{ updated: boolean }>(`${BASE}/${encodeURIComponent(id)}`, {
-    ...options,
-    init: {
-      ...(options?.init ?? {}),
-      method: "PATCH",
-      body: JSON.stringify({ config }),
-    },
-  });
+  return invalidateIntegrationAvailabilityAfter(
+    fetchJson<{ updated: boolean }>(`${BASE}/${encodeURIComponent(id)}`, {
+      ...options,
+      init: {
+        ...(options?.init ?? {}),
+        method: "PATCH",
+        body: JSON.stringify({ config }),
+      },
+    }),
+  );
 }
 
 // enablePlugin transitions a plugin to active (POST /api/plugins/:id/enable).
@@ -217,6 +220,24 @@ export async function setPluginAutoUpdate(
       ...(options?.init ?? {}),
       method: "PUT",
       body: JSON.stringify({ auto_update: autoUpdate }),
+    },
+  });
+}
+
+// setPluginAllowInsecureHTTP persists the admin-only plain-HTTP repository
+// transport opt-in for one repository-provider plugin
+// (PUT /api/plugins/:id/insecure-http). Returns the updated plugin record.
+export async function setPluginAllowInsecureHTTP(
+  id: string,
+  allowInsecureHTTP: boolean,
+  options?: ApiRequestOptions,
+): Promise<PluginRecord> {
+  return fetchJson<PluginRecord>(`${BASE}/${encodeURIComponent(id)}/insecure-http`, {
+    ...options,
+    init: {
+      ...(options?.init ?? {}),
+      method: "PUT",
+      body: JSON.stringify({ allow_insecure_http: allowInsecureHTTP }),
     },
   });
 }

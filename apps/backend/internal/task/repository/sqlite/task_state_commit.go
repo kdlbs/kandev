@@ -24,6 +24,14 @@ func (r *Repository) CommitTaskState(
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if scope, ok := models.ChatTaskWriteScopeFromContext(ctx); ok {
+		if err := r.lockTaskHierarchy(ctx, tx, []string{scope.WorkspaceID}, nil); err != nil {
+			return models.TaskStateChange{}, err
+		}
+		if err := r.checkChatTaskWrites(ctx, tx, scope, []string{taskID}); err != nil {
+			return models.TaskStateChange{}, err
+		}
+	}
 	rawState, workflowID, stepID, err := r.readTaskStateForCommit(ctx, tx, taskID)
 	if err != nil {
 		return models.TaskStateChange{}, err
@@ -33,10 +41,7 @@ func (r *Repository) CommitTaskState(
 		return models.TaskStateChange{}, nil
 	}
 	if currentState != write.State {
-		if err := r.guardTaskCompletionTransitionTx(
-			ctx, tx, taskID, currentState, write.State,
-			workflowID, stepID, workflowID, stepID,
-		); err != nil {
+		if err := r.guardTaskCompletionStateTx(ctx, tx, taskID, currentState, write.State, workflowID, stepID); err != nil {
 			return models.TaskStateChange{}, err
 		}
 		if err := r.writeTaskStateCommit(ctx, tx, taskID, rawState, stepID, write); err != nil {

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatAttentionCountLabel } from "@/lib/needs-you-inbox/attention-count";
+
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import type { ReactNode } from "react";
@@ -19,6 +21,7 @@ export function InboxTabStrip({
   onSelectTab,
   needsYouCount,
   needsYouHasMore,
+  needsYouIncomplete = false,
   failedCount,
   failedTruncated,
   historyCount,
@@ -28,13 +31,18 @@ export function InboxTabStrip({
   onSelectTab: (tab: InboxTab) => void;
   needsYouCount: number;
   needsYouHasMore: boolean;
+  needsYouIncomplete?: boolean;
   failedCount: number | undefined;
   failedTruncated: boolean;
   historyCount: number;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const needsYouBadge = badgeText(needsYouCount, needsYouHasMore);
+  const needsYouBadge = formatAttentionCountLabel(
+    needsYouCount,
+    needsYouIncomplete,
+    needsYouHasMore,
+  );
   const failedBadge = badgeText(failedCount, failedTruncated);
   const historyBadge = badgeText(historyCount, false);
 
@@ -47,7 +55,15 @@ export function InboxTabStrip({
         >
           {t("needsYouInbox:tabLabel")}
           {needsYouBadge && (
-            <Badge variant="secondary" data-testid="inbox-tab-needs-you-badge">
+            <Badge
+              variant="secondary"
+              data-testid="inbox-tab-needs-you-badge"
+              aria-label={
+                needsYouIncomplete
+                  ? `${needsYouCount} ${t("needsYouInbox:pr.statusUnavailable")}`
+                  : undefined
+              }
+            >
               {needsYouBadge}
             </Badge>
           )}

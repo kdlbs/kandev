@@ -142,6 +142,7 @@ func (s *Service) normalizeWorkflowChangeAgentOverrides(
 	if err != nil {
 		return nil, invalidWorkflowChange(WorkflowChangeErrorAgentIncompat, "")
 	}
+	ctx = models.WithExecutorWorkspace(ctx, task.WorkspaceID)
 	bindings := make([]models.WorkflowAgentOverrideBinding, 0, len(requested))
 	validatedProfiles := make(map[string]struct{})
 	sources := sortedWorkflowChangeSources(fixedSteps)

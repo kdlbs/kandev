@@ -34,10 +34,13 @@ exit code.
 
 The managed 0.107.0 release uses the same launch suppression and reports the
 same null-code exit from `SessionBackgroundWork.taskEnded` on ACP v1. The
-managed 0.109.0 release retains that contract. Qualify each exact initialize
-identity with a separate launch and terminal fixture. The managed-default
-regression exercises the version returned by
-`agents.DefaultManagedNPMRuntimeVersion` against a qualified fixture.
+managed 0.109.0 release retains that contract, and the 0.113.0 release
+installed by runtime updates emits the same ACP v1 launch sentence and
+`terminal_exit` envelope. Runtime updates install new bridge releases several
+times a week, ahead of the managed pin, so an exact-version list silently turns
+these features off. Qualification therefore uses a version floor. The
+managed-default regression exercises the version returned by
+`agents.DefaultManagedNPMRuntimeVersion`.
 
 The inspected 0.81.2 bridge emits terminal-exit metadata with the launch result
 and has no equivalent retained-terminal path. The same metadata name therefore
@@ -57,10 +60,10 @@ agent information, the current tool update, and its tracked shell payload.
 For null-code termination, require all of these conditions:
 
 1. The configured provider uses the Claude dialect.
-2. Initialize identifies the official bridge name and a fixture-qualified
-   release. The qualified releases in this repair are `0.97.0`, `0.107.0`,
-   and `0.109.0`.
-   An unverified version retains the existing fallback.
+2. Initialize identifies the official bridge name and a qualified release:
+   exactly `0.97.0`, or a stable SemVer release at or above `0.107.0`.
+   Releases `0.98.0` through `0.106.x`, pre-releases, and unparseable versions
+   are unverified and retain the existing fallback.
 3. The payload belongs to an already recognized detached shell in this session.
 4. The terminal envelope is an object with a nonempty `terminal_id` equal to the
    current `toolCallId`. The bridge uses this same ID for its display terminal.
@@ -76,8 +79,13 @@ and unbound tools establish no new termination evidence. Do not settle the
 oldest row or infer completion from silence or output text.
 
 Version qualification uses existing `Adapter.agentInfo`. It adds no operator
-configuration or feature flag. Extend compatibility only with another verified
-provider fixture. Model names, including Opus, do not participate.
+configuration or feature flag. The floor is safe for later releases because
+every other recognition condition stays structural: a release that changes the
+launch sentence or the terminal envelope yields no evidence, so the job keeps
+its open-until-process-end fallback rather than settling incorrectly. Raise the
+floor or exclude a release only when inspected source contradicts this
+contract. The Claude Monitor evidence gate keeps its own exact versions. Model
+names, including Opus, do not participate.
 
 ## Adapter and durable projection
 

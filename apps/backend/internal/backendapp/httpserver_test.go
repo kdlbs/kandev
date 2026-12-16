@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +54,24 @@ func TestBuildHTTPServerAbortsWhenInterlockTokenGenerationFails(t *testing.T) {
 	}
 	if server != nil {
 		t.Fatal("buildHTTPServer returned a server after token generation failed")
+	}
+}
+
+func TestBuildHTTPServerRejectsMalformedPreviewOrigin(t *testing.T) {
+	t.Setenv(previewPublicOriginEnv, "http://preview.example")
+
+	server, err := buildHTTPServer(
+		context.Background(), &config.Config{}, testLogger(t),
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	)
+	if err == nil {
+		t.Fatal("buildHTTPServer() error = nil, want invalid preview origin")
+	}
+	if !strings.Contains(err.Error(), previewPublicOriginEnv) {
+		t.Fatalf("buildHTTPServer() error = %v, want %s context", err, previewPublicOriginEnv)
+	}
+	if server != nil {
+		t.Fatal("buildHTTPServer() returned a server for a malformed preview origin")
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/turnchanges"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -83,6 +84,102 @@ func TestCoordinatorAcceptsTerminalEndpointsBeforeSummaryProcessing(t *testing.T
 	require.True(t, changeSet.Complete)
 	require.Equal(t, 1, client.compareCalls)
 	require.Equal(t, 1, client.exportCalls)
+}
+
+func TestTerminalFinalizationDoesNotAdoptNextPromptGenerationRevision(t *testing.T) {
+	store := &generationAdvanceFinalizationStore{coordinatorStore: newCoordinatorStore()}
+	policy := &coordinatorPolicy{result: turnchanges.CapturePolicy{
+		SettingsUserID: "user-initiator", Enabled: true, ResolutionKind: turnchanges.PolicyAuthenticatedUser,
+	}}
+	client := &coordinatorCheckpointClient{}
+	coordinator := NewCoordinator(store, coordinatorTurnReader{}, policy, NewContentService(store, nil), nil)
+	admission := coordinatorAdmission()
+	require.NoError(t, coordinator.Admit(context.Background(), admission, client))
+
+	err := coordinator.Finish(context.Background(), Terminal{
+		Admission: admission, At: time.Now().UTC(), Outcome: "end_turn",
+	}, client)
+
+	require.ErrorIs(t, err, repoerrors.ErrTurnChangeRelationship)
+	changeSet := store.changeSets[turnChangeSetID(admission.TurnID)]
+	require.EqualValues(t, admission.PromptGeneration+1, changeSet.PromptGeneration)
+	require.Nil(t, changeSet.TerminalAt, "the old prompt must not finalize the newer generation")
+	require.Equal(t, 1, store.finalizeCalls, "a newer revision must not be retried under the old terminal claim")
+}
+
+func TestLoadTerminalRowsRejectsRevisionAfterPromptGenerationAdvance(t *testing.T) {
+	store := &generationAdvanceOnReloadStore{coordinatorStore: newCoordinatorStore()}
+	policy := &coordinatorPolicy{result: turnchanges.CapturePolicy{
+		SettingsUserID: "user-initiator", Enabled: true, ResolutionKind: turnchanges.PolicyAuthenticatedUser,
+	}}
+	client := &coordinatorCheckpointClient{}
+	coordinator := NewCoordinator(store, coordinatorTurnReader{}, policy, NewContentService(store, nil), nil)
+	admission := coordinatorAdmission()
+	require.NoError(t, coordinator.Admit(context.Background(), admission, client))
+
+	err := coordinator.CaptureTerminalEndpoints(context.Background(), Terminal{
+		Admission: admission, At: time.Now().UTC(), Outcome: "end_turn",
+	}, client)
+
+	require.ErrorIs(t, err, repoerrors.ErrTurnChangeRelationship)
+	require.EqualValues(t, admission.PromptGeneration+1, store.changeSets[turnChangeSetID(admission.TurnID)].PromptGeneration)
+	require.Zero(t, client.endCalls, "the stale terminal owner must not accept an endpoint after reload")
+}
+
+type generationAdvanceOnReloadStore struct {
+	*coordinatorStore
+	claimed         bool
+	readsAfterClaim int
+}
+
+func (s *generationAdvanceOnReloadStore) ClaimTurnChangeSetTerminal(
+	ctx context.Context,
+	id string,
+	revision int64,
+	claim models.TurnChangeSetTerminalClaim,
+) (bool, error) {
+	claimed, err := s.coordinatorStore.ClaimTurnChangeSetTerminal(ctx, id, revision, claim)
+	if claimed {
+		s.claimed = true
+		s.readsAfterClaim = 0
+	}
+	return claimed, err
+}
+
+func (s *generationAdvanceOnReloadStore) GetTurnChangeSet(
+	ctx context.Context,
+	taskID, sessionID, id string,
+) (*models.TurnChangeSet, error) {
+	if s.claimed {
+		s.readsAfterClaim++
+		if s.readsAfterClaim == 2 {
+			changeSet := s.changeSets[id]
+			changeSet.PromptGeneration++
+			changeSet.Revision++
+		}
+	}
+	return s.coordinatorStore.GetTurnChangeSet(ctx, taskID, sessionID, id)
+}
+
+type generationAdvanceFinalizationStore struct {
+	*coordinatorStore
+	finalizeCalls int
+}
+
+func (s *generationAdvanceFinalizationStore) FinalizeTurnChangeSet(
+	ctx context.Context,
+	id string,
+	revision int64,
+	finalization models.TurnChangeSetFinalization,
+) (bool, error) {
+	s.finalizeCalls++
+	if s.finalizeCalls == 1 {
+		changeSet := s.changeSets[id]
+		changeSet.PromptGeneration++
+		changeSet.Revision++
+		return false, nil
+	}
+	return s.coordinatorStore.FinalizeTurnChangeSet(ctx, id, revision, finalization)
 }
 
 func TestCoordinatorFinalizesUnavailableWhenTerminalAgentctlClientIsMissing(t *testing.T) {
@@ -445,11 +542,16 @@ func TestCoordinatorRejectsTerminalFromMismatchedOwnership(t *testing.T) {
 			if test.admit {
 				require.NoError(t, coordinator.Admit(context.Background(), mismatched, client))
 			} else {
-				require.NoError(t, coordinator.Finish(context.Background(), Terminal{Admission: mismatched, At: time.Now()}, client))
+				require.ErrorIs(t, coordinator.Finish(context.Background(), Terminal{Admission: mismatched, At: time.Now()}, client), repoerrors.ErrTurnChangeRelationship)
 			}
 			changeSet := store.changeSets[turnChangeSetID(admission.TurnID)]
-			require.NotNil(t, changeSet.TerminalAt)
-			require.Equal(t, models.TurnChangeAvailabilityUnavailable, changeSet.Availability)
+			if test.admit {
+				require.NotNil(t, changeSet.TerminalAt)
+				require.Equal(t, models.TurnChangeAvailabilityUnavailable, changeSet.Availability)
+			} else {
+				require.Nil(t, changeSet.TerminalAt)
+				require.Equal(t, models.TurnChangeAvailabilityPending, changeSet.Availability)
+			}
 			require.Equal(t, 1, client.startCalls)
 			require.Zero(t, client.endCalls, "mismatched ownership must not capture an end endpoint")
 			require.Equal(t, int64(1), policy.calls, "mismatched reuse must not re-resolve policy")

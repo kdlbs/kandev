@@ -264,3 +264,30 @@ func TestCredentialBrokerReissueRecoversAfterRestartOverHTTP(t *testing.T) {
 	reissued := decodeBrokerLeaseToken(t, postBrokerBody(t, router, "/api/v1/github/credentials/reissue", brokerReissueRequest(capability.Token)))
 	requireBrokerCredential(t, postBrokerBody(t, router, "/api/v1/github/credentials/resolve", brokerResolveRequest(reissued)))
 }
+
+func TestCredentialBrokerRejectsHTTPProtocolOnHTTPSLease(t *testing.T) {
+	broker, _ := newReissueCapabilityBroker(t, "stable-test-key")
+	lease, capability := issueBrokerLeaseWithCapability(t, broker)
+	router := newBrokerHTTPTestRouter(t, broker)
+
+	resolveBody := brokerResolveRequest(lease.Token)
+	resolveBody.Protocol = "http"
+	resolve := postBrokerBody(t, router, "/api/v1/github/credentials/resolve", resolveBody)
+	if resolve.Code == http.StatusOK {
+		t.Fatalf("resolve accepted protocol=http on an HTTPS lease: %s", resolve.Body.String())
+	}
+
+	reissueBody := brokerReissueRequest(capability.Token)
+	reissueBody.Protocol = "http"
+	reissue := postBrokerBody(t, router, "/api/v1/github/credentials/reissue", reissueBody)
+	requireBrokerLeaseFailure(t, reissue, "github_credential_denied")
+}
+
+func TestCredentialBrokerDefaultsOmittedProtocolToHTTPS(t *testing.T) {
+	broker, _ := newReissueCapabilityBroker(t, "stable-test-key")
+	lease, _ := issueBrokerLeaseWithCapability(t, broker)
+	router := newBrokerHTTPTestRouter(t, broker)
+
+	resolve := postBrokerBody(t, router, "/api/v1/github/credentials/resolve", brokerResolveRequest(lease.Token))
+	requireBrokerCredential(t, resolve)
+}

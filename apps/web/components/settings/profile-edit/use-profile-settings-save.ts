@@ -15,6 +15,7 @@ import {
   type ExecutorProfileSavePayload,
 } from "./use-executor-profile-save-contributor";
 import { useKubernetesProfilePageSaveContributor } from "./use-kubernetes-profile-page-save-contributor";
+import type { AuthModeDraft } from "./use-auth-mode-save-contribution";
 
 export function useKubernetesProfileConnection(executor: Executor, enabled: boolean) {
   const initial = useMemo(
@@ -56,6 +57,7 @@ type ProfileSettingsSaveOptions = {
   executorId: string;
   profileId: string;
   payload: ExecutorProfileSavePayload;
+  authMode?: AuthModeDraft;
   isKubernetes: boolean;
   isRemote: boolean;
   gitIdentityLoaded: boolean;
@@ -71,6 +73,7 @@ export function useProfileSettingsSave({
   executorId,
   profileId,
   payload,
+  authMode,
   isKubernetes,
   isRemote,
   gitIdentityLoaded,
@@ -86,6 +89,7 @@ export function useProfileSettingsSave({
     executorId,
     profileId,
     payload,
+    authMode,
     isRemote,
     gitIdentityLoaded,
     isKubernetes,
@@ -106,6 +110,7 @@ export function useProfileSettingsSave({
     connectionForm: connection.form,
     connectionBaseline: connection.baseline,
     profilePayload: payload,
+    authMode,
     isRemote,
     gitIdentityLoaded,
     connectionLoaded: connection.ready,

@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -104,6 +107,12 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	}
 	taskID := payload.TaskID
 	sessionID := payload.SessionID
+	if eventType == agentEventComplete && streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		// The scheduled AgentReady settlement owns terminal persistence and
+		// queue release; the companion complete frame must not settle a turn a
+		// second time or drain input after uncertainty.
+		return
+	}
 	if eventType == agentEventComplete &&
 		payload.Data.PromptFailureDisposition == streams.PromptFailureDispositionRetainRuntime {
 		// The following AgentTurnFailed event owns this failed turn's durable
@@ -137,6 +146,16 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			return
 		}
 	}
+	if eventType == streams.EventTypeCopilotManagedPluginsWarning {
+		s.handleCopilotManagedPluginsWarning(
+			ctx, payload.TaskID, payload.SessionID, payload.Timestamp, payload.Data.Data,
+		)
+		return
+	}
+	if eventType == streams.EventTypeCopilotInterruptionNotice {
+		s.handleCopilotInterruptionStatus(ctx, payload)
+		return
+	}
 	if eventType == streams.EventTypeMCPStartupWarning {
 		s.handleCodexMCPStartupWarning(ctx, payload, eventExecutionID)
 		return
@@ -166,13 +185,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		}
 	case streams.EventTypeReasoning:
 		observedOutput = strings.TrimSpace(payload.Data.Text) != ""
-		s.observePromptAttempt(
-			payload.SessionID,
-			eventExecutionID,
-			payload.Data.PromptGeneration,
-			observedOutput,
-			false,
-		)
+		if observedOutput {
+			s.observePromptReasoning(payload.SessionID, eventExecutionID, payload.Data.PromptGeneration)
+		}
 	case agentEventToolCall, agentEventToolUpdate:
 		observedEffect = true
 		s.observePromptAttempt(
@@ -186,7 +201,7 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	if eventType != agentEventToolCall {
 		s.observeContinuationActivity(ctx, taskID, sessionID, eventExecutionID, continuationActivityEventFrom(payload.Data))
 	}
-	if observedOutput || observedEffect {
+	if (observedOutput && eventType != streams.EventTypeReasoning) || observedEffect {
 		resetEvent := watcher.AgentEventData{
 			TaskID: taskID, SessionID: sessionID, OwnerKind: string(payload.OwnerKind),
 			AgentExecutionID: eventExecutionID, PromptGeneration: payload.Data.PromptGeneration,
@@ -286,6 +301,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	case streams.EventTypeBackgroundWorkOutput:
 		s.handleBackgroundWorkOutputEvent(ctx, payload)
 
+	case streams.EventTypeScheduledTurnUncertain:
+		s.handleScheduledTurnUncertainStreamEvent(ctx, payload)
+		return
+
 	case streams.EventTypeForegroundIdle:
 		if !s.foregroundIdleOwnsCurrentPrompt(payload) {
 			return
@@ -325,6 +344,16 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		s.handleAgentLogEvent(ctx, payload)
 
 	case streams.EventTypeTurnStarted:
+		if streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+			if !s.scheduledTurnStartAllowed(payload.SessionID, payload.Data.OperationID) {
+				s.logger.Debug("ignoring late scheduled turn start after completion",
+					zap.String("task_id", taskID),
+					zap.String("session_id", sessionID),
+					zap.String("scheduled_turn_id", payload.Data.OperationID))
+				return
+			}
+			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
+		}
 		s.persistNativeCodexTurnID(ctx, payload)
 		s.retireCountedEmptyTurn(sessionID)
 		// D3: the single turn boundary for the whole feature. Clearing here,
@@ -375,7 +404,8 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 		return
 	}
 	session, err := s.repo.GetTaskSession(ctx, payload.SessionID)
-	if err != nil || session == nil || session.AgentProfileSnapshot["agent_id"] != codexAppServerAgentType {
+	if err != nil || session == nil ||
+		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) != codexAppServerAgentType {
 		return
 	}
 	turn, err := s.turnService.GetActiveTurn(ctx, payload.SessionID)
@@ -389,6 +419,7 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 	}
 	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turn.ID, map[string]interface{}{
 		models.TurnMetaKeyCodexNativeTurnID: providerTurnID,
+		"agent_type":                        codexAppServerAgentType,
 	}); err != nil {
 		s.logger.Warn("failed to persist native Codex turn identity",
 			zap.String("session_id", payload.SessionID), zap.String("turn_id", turn.ID), zap.Error(err))
@@ -513,6 +544,9 @@ func (s *Service) completeTurnForStreamEvent(
 	if capturedTurnID != "" && payload.Data != nil && payload.Data.TurnID == capturedTurnID {
 		ctx = withConfigurationCommandResult(ctx, payload.Data.ConfigurationCommandResult)
 	}
+	if capturedTurnID != "" && payload.Data != nil {
+		ctx = withReplyDisposition(ctx, payload.Data.ReplyDisposition)
+	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, payload.TaskID, payload.SessionID, capturedTurnID)
 	if capturedTurnID != "" {
 		// A durable turn ID is authoritative. If the event is stale and an
@@ -559,10 +593,10 @@ func (s *Service) handleAgentErrorEvent(ctx context.Context, payload *lifecycle.
 		executionID = payload.AgentID
 	}
 	if sessionID != "" {
-		// Opt-in diagnostics use the transport type; OFF retains legacy attribution.
-		agentType := payload.AgentID
-		if s.config.ProviderKeywordContext && payload.AgentType != "" {
-			agentType = payload.AgentType
+		// Stream AgentID is an execution identity; classification uses the transport type.
+		agentType := payload.AgentType
+		if agentType == "" {
+			agentType = payload.AgentID
 		}
 		failure := watcher.AgentEventData{
 			TaskID:             taskID,
@@ -721,6 +755,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	}
 
 	if s.messageCreator != nil {
+		turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
 		if payload.Data.CanonicalProjection {
 			s.publishCanonicalMessageEvent(ctx, payload)
 		} else if err := s.messageCreator.CreateToolCallMessage(
@@ -731,7 +766,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 			payload.Data.ToolTitle,
 			payload.Data.ToolStatus,
 			payload.SessionID,
-			s.getActiveTurnID(payload.SessionID),
+			turnID,
 			payload.Data.Normalized, // Pass normalized tool data for message metadata
 		); err != nil {
 			s.logger.Error("failed to create tool call message",
@@ -787,7 +822,11 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 		// already tracked. Without the execution ID here,
 		// retireExecutionActivitySnapshot can never match this entry on
 		// execution teardown, orphaning it if the execution dies before a
-		// terminal tool frame arrives.
+		// terminal tool frame arrives. An explicitly unverified launch keeps
+		// its transcript but adds no background hold.
+		if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+			return
+		}
 		kind := backgroundWorkKind(payload.Data.Normalized)
 		if s.registerBackgroundWorkKind(
 			payload.SessionID,
@@ -812,7 +851,50 @@ func (s *Service) saveAgentTextIfPresent(ctx context.Context, payload *lifecycle
 	if payload.Data.Text == "" || payload.SessionID == "" {
 		return
 	}
-	s.saveAgentTextForTurn(ctx, payload, s.getActiveTurnID(payload.SessionID))
+	turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
+	s.saveAgentTextForTurn(ctx, payload, turnID)
+}
+
+// getActiveTurnIDForStreamEvent is getActiveTurnID for live stream frames. A
+// turn created by this frame records its opening position exactly once; an
+// adopted turn already owns its provenance.
+func (s *Service) getActiveTurnIDForStreamEvent(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
+	if created {
+		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	}
+	if payload != nil && payload.Data != nil &&
+		streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		s.recordScheduledTurnTurnID(
+			ctx, payload.SessionID, payload.Data.OperationID, turnID, created,
+		)
+	}
+	return turnID
+}
+
+// stampTurnDeliveryOrigin records the stream position that lazily created an
+// ordinary turn. A later native idle terminal must follow that position.
+func (s *Service) stampTurnDeliveryOrigin(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+	turnID string,
+) {
+	if payload == nil || payload.Data == nil || turnID == "" || s.turnService == nil ||
+		payload.Data.DeliveryStreamID == "" || payload.Data.DeliverySequence == 0 ||
+		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
+		return
+	}
+	updates := map[string]interface{}{
+		models.TurnMetaKeyDeliveryStreamIDAtStart: payload.Data.DeliveryStreamID,
+		models.TurnMetaKeyDeliverySequenceAtStart: fmt.Sprintf("%d", payload.Data.DeliverySequence),
+	}
+	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turnID, updates); err != nil {
+		s.logger.Warn("failed to stamp turn delivery origin",
+			zap.String("session_id", payload.SessionID), zap.String("turn_id", turnID), zap.Error(err))
+	}
 }
 
 func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, turnID string) {
@@ -856,13 +938,25 @@ func (s *Service) publishAgentTurnCompleteForTurn(ctx context.Context, payload *
 	// Include the text if available (non-streaming agents flush into Data.Text).
 	// For streaming agents this will be empty — the subscriber falls back to
 	// querying the last session message from the DB.
-	data := map[string]string{
+	data := map[string]interface{}{
 		metaKeyTaskID:         payload.TaskID,
 		metaKeySessionID:      payload.SessionID,
 		"agent_text":          payload.Data.Text,
 		metaKeyAgentID:        payload.AgentID,
 		metaKeyAgentProfileID: payload.AgentProfileID,
 		"turn_id":             turnID,
+	}
+	if payload.ExecutionID != "" {
+		data["agent_execution_id"] = payload.ExecutionID
+	}
+	if payload.RunID != "" {
+		data["run_id"] = payload.RunID
+	}
+	if payload.RunSessionID != "" {
+		data["run_session_id"] = payload.RunSessionID
+	}
+	if payload.RunAttempt > 0 {
+		data["run_attempt"] = payload.RunAttempt
 	}
 	event := bus.NewEvent(events.AgentTurnMessageSaved, "orchestrator", data)
 	if err := s.eventBus.Publish(ctx, events.AgentTurnMessageSaved, event); err != nil {
@@ -881,14 +975,14 @@ func (s *Service) handleStreamingEventKind(
 	appendFn func(context.Context, string, string) error,
 	createFn func(context.Context, string, string, string, string, string) error,
 ) {
-	if payload.Data.Text == "" || payload.SessionID == "" {
+	if payload.SessionID == "" {
 		return
 	}
 	if payload.Data.CanonicalProjection {
 		s.publishCanonicalMessageEvent(ctx, payload)
 		return
 	}
-	if s.messageCreator == nil {
+	if payload.Data.Text == "" || s.messageCreator == nil {
 		return
 	}
 	messageID := payload.Data.MessageID
@@ -902,7 +996,7 @@ func (s *Service) handleStreamingEventKind(
 		s.appendStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, appendFn)
 		return
 	}
-	turnID := s.getActiveTurnID(payload.SessionID)
+	turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
 	s.createStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, createFn)
 }
 
@@ -963,6 +1057,52 @@ func (s *Service) handleMessageStreamingEvent(ctx context.Context, payload *life
 	s.handleStreamingEventKind(ctx, payload, "message",
 		s.messageCreator.AppendAgentMessage,
 		s.messageCreator.CreateAgentMessageStreaming)
+}
+
+func (s *Service) handleCopilotInterruptionStatus(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || s.messageCreator == nil || payload.TaskID == "" ||
+		payload.SessionID == "" || payload.ExecutionID == "" || payload.Data.Text == "" {
+		return
+	}
+	noticeType := streams.CopilotInterruptionNoticeType(payload.Data.Data)
+	if noticeType == "" {
+		return
+	}
+	turnID := payload.Data.TurnID
+	if turnID == "" {
+		payload.Data.Type = "message_streaming"
+		payload.Data.MessageType = string(v1.MessageTypeMessage)
+		if payload.Data.MessageID == "" {
+			payload.Data.MessageID = copilotInterruptionMessageID(
+				payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration,
+			)
+		}
+		s.handleMessageStreamingEvent(ctx, payload)
+		return
+	}
+	messageID := copilotInterruptionMessageID(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	metadata := map[string]interface{}{
+		"variant": streams.EventTypeCopilotInterruptionNotice,
+		streams.AgentEventDataCopilotInterruptionNotice: noticeType,
+	}
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, payload.TaskID, payload.Data.Text, payload.SessionID,
+		string(v1.MessageTypeStatus), turnID, metadata, false,
+	); err != nil {
+		s.logger.Error("failed to persist Copilot interruption status",
+			zap.String("task_id", payload.TaskID),
+			zap.String("session_id", payload.SessionID),
+			zap.Error(err))
+	}
+}
+
+func copilotInterruptionMessageID(sessionID, executionID string, promptGeneration uint64) string {
+	identity := fmt.Sprintf("%s\x00%s\x00%d", sessionID, executionID, promptGeneration)
+	digest := sha256.Sum256([]byte(identity))
+	return "copilot-interruption-" + hex.EncodeToString(digest[:16])
 }
 
 // handleThinkingStreamingEvent handles streaming thinking events for real-time reasoning updates.
@@ -1057,7 +1197,7 @@ func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecyc
 		// card to, which is why this branch alone may lazily start one.
 		// Recording subagent context must never create a turn merely to
 		// label a row — see nonCreatingActiveTurnID.
-		turnID = s.getActiveTurnID(payload.SessionID)
+		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
 	} else {
 		turnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
 	}
@@ -1139,6 +1279,14 @@ func (s *Service) trackBackgroundToolUpdate(
 				// the parked projection.
 				s.setObservedDetachedLaunch(payload.SessionID)
 			}
+			if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+				if s.completeBackgroundTaskForExecution(
+					payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
+				) {
+					s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+				}
+				return
+			}
 			if s.registerBackgroundWorkKind(
 				payload.SessionID,
 				payload.Data.ToolCallID,
@@ -1184,7 +1332,11 @@ func (s *Service) trackBackgroundToolUpdate(
 	// registration update — so a non-terminal update is the first frame where the
 	// classifier can see them. Register only on that first recognition:
 	// re-registering on later updates would re-set `yielded` and clobber a
-	// foreground stream that meanwhile marked the turn generating again.
+	// foreground stream that meanwhile marked the turn generating again. An
+	// explicitly unverified launch never registers a background hold.
+	if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+		return
+	}
 	kind := backgroundWorkKind(payload.Data.Normalized)
 	if s.registerBackgroundWorkKind(
 		payload.SessionID,
@@ -1449,6 +1601,7 @@ func (s *Service) updateTaskSessionStateWithHook(
 		onChanged()
 	}
 	if isTerminalSessionState(nextState) {
+		s.resetMidTurnFailoverChain(sessionID)
 		if err := s.expireTerminalClarificationWaiters(ctx, sessionID); err != nil {
 			s.logger.Error("failed to expire clarification on terminal session; response claims remain quarantined",
 				zap.String("task_id", taskID),
@@ -1456,9 +1609,8 @@ func (s *Service) updateTaskSessionStateWithHook(
 				zap.Error(err))
 		}
 	}
-	// Entering STARTING/RUNNING only records a recovery attempt. The durable
-	// interruption marker is cleared after the provider confirms boot/readiness,
-	// so failed or cancelled attempts remain visible to the user.
+	// Entering STARTING/RUNNING records a recovery attempt. The durable warning
+	// remains until the session accepts a prompt.
 	if nextState == models.TaskSessionStateStarting || nextState == models.TaskSessionStateRunning {
 		s.clearTaskAutoStartFailedMarker(ctx, taskID)
 	}
@@ -2278,9 +2430,16 @@ func (s *Service) publishTaskSessionStateChanged(
 }
 
 // maybePromotePrimary promotes the next best active session to primary when the
-// current primary session enters a terminal state (COMPLETED, FAILED, CANCELLED).
+// current primary session enters a terminal state (COMPLETED, FAILED, CANCELLED),
+// and promotes a newer session that becomes live over a dead primary.
 func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID string, newState models.TaskSessionState) {
 	if !isTerminalSessionState(newState) {
+		s.maybePromoteNewerLiveSession(ctx, taskID, sessionID, newState)
+		return
+	}
+	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {
+		s.logger.Info("kept primary session after resume rollback",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID))
 		return
 	}
 
@@ -2302,20 +2461,17 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 
 	// Only an active session can inherit the role after a stop. The shared
 	// selector prefers the current step's profile and ranks a parked session
-	// last; a parked session remains eligible when no better active session exists.
-	candidate := s.bestPrimarySessionCandidate(ctx, taskID, sessions, sessionID, true)
-	if candidate != "" {
-		if err := s.SetPrimarySession(ctx, candidate); err != nil {
-			s.logger.Warn("failed to auto-promote primary session",
-				zap.String("task_id", taskID),
-				zap.String("candidate", candidate),
-				zap.Error(err))
-		} else {
-			s.logger.Info("auto-promoted primary session",
-				zap.String("task_id", taskID),
-				zap.String("old_primary", sessionID),
-				zap.String("new_primary", candidate))
-		}
+	// last, but excludes sessions awaiting recovery. With no healthy active
+	// candidate the stopped primary keeps the role for an operator decision.
+	candidate, err := s.promotePrimaryFromRemainingSessions(ctx, taskID, sessionID, true, true)
+	if err != nil {
+		s.logger.Warn("failed to auto-promote primary session",
+			zap.String("task_id", taskID), zap.Error(err))
+	} else if candidate != "" {
+		s.logger.Info("auto-promoted primary session",
+			zap.String("task_id", taskID),
+			zap.String("old_primary", sessionID),
+			zap.String("new_primary", candidate))
 	}
 }
 
@@ -2412,6 +2568,9 @@ func (s *Service) terminalExecutionMarker(sessionID, executionID string) (termin
 
 type readyTurnMark struct {
 	turnID    string
+	streamID  string
+	sequence  uint64
+	skip      bool
 	expiresAt time.Time
 }
 
@@ -2451,16 +2610,33 @@ func readyTurnZeroGenKey(sessionID, executionID string) string {
 // cross-subject/cross-instance gap; this mark remains a compatibility fallback
 // for older producers and completion paths without a captured ID.
 func (s *Service) markReadyTurn(sessionID, executionID string, promptGeneration uint64, turnID string) {
-	if sessionID == "" || executionID == "" || turnID == "" {
+	s.markReadyTurnForTerminal(sessionID, executionID, promptGeneration, turnID, "", 0, false)
+}
+
+// markReadyTurnForTerminal binds the readiness decision to the terminal's
+// durable stream identity. A rejection mark has skip=true so the companion
+// complete frame cannot infer a different active turn.
+func (s *Service) markReadyTurnForTerminal(
+	sessionID, executionID string,
+	promptGeneration uint64,
+	turnID, streamID string,
+	sequence uint64,
+	skip bool,
+) {
+	if sessionID == "" || executionID == "" || (turnID == "" && !skip) {
 		return
 	}
 	expiresAt := time.Now().Add(completedExecutionRetention)
+	mark := readyTurnMark{
+		turnID: turnID, streamID: streamID, sequence: sequence,
+		skip: skip, expiresAt: expiresAt,
+	}
 	if promptGeneration == 0 {
-		s.pushZeroGenReadyTurnMark(sessionID, executionID, readyTurnMark{turnID: turnID, expiresAt: expiresAt})
+		s.pushZeroGenReadyTurnMark(sessionID, executionID, mark)
 		return
 	}
 	key := readyTurnKey(sessionID, executionID, promptGeneration)
-	s.readyTurnMarks.Store(key, readyTurnMark{turnID: turnID, expiresAt: expiresAt})
+	s.readyTurnMarks.Store(key, mark)
 	time.AfterFunc(completedExecutionRetention, func() {
 		s.deleteReadyTurnMarkIfExpired(key, expiresAt)
 	})
@@ -2472,22 +2648,42 @@ func (s *Service) markReadyTurn(sessionID, executionID string, promptGeneration 
 // already expired); the caller falls back to a live lookup or a terminal-
 // execution snapshot in that case.
 func (s *Service) takeReadyTurnMark(sessionID, executionID string, promptGeneration uint64) (string, bool) {
+	mark, ok := s.takeReadyTurnMarkForTerminal(sessionID, executionID, promptGeneration, "", 0)
+	return mark.turnID, ok
+}
+
+// takeReadyTurnMarkForTerminal consumes the mark that matches the complete
+// frame's stream identity. An old producer without identity still matches the
+// FIFO compatibility path.
+func (s *Service) takeReadyTurnMarkForTerminal(
+	sessionID, executionID string,
+	promptGeneration uint64,
+	streamID string,
+	sequence uint64,
+) (readyTurnMark, bool) {
 	if sessionID == "" || executionID == "" {
-		return "", false
+		return readyTurnMark{}, false
 	}
 	if promptGeneration == 0 {
-		return s.popZeroGenReadyTurnMark(sessionID, executionID)
+		return s.popZeroGenReadyTurnMarkForTerminal(sessionID, executionID, streamID, sequence)
 	}
 	key := readyTurnKey(sessionID, executionID, promptGeneration)
-	value, ok := s.readyTurnMarks.LoadAndDelete(key)
+	value, ok := s.readyTurnMarks.Load(key)
 	if !ok {
-		return "", false
+		return readyTurnMark{}, false
 	}
 	mark, ok := value.(readyTurnMark)
 	if !ok || time.Now().After(mark.expiresAt) {
-		return "", false
+		return readyTurnMark{}, false
 	}
-	return mark.turnID, true
+	if streamID != "" && mark.streamID != "" &&
+		(mark.streamID != streamID || mark.sequence != sequence) {
+		return readyTurnMark{}, false
+	}
+	if !s.readyTurnMarks.CompareAndDelete(key, value) {
+		return readyTurnMark{}, false
+	}
+	return mark, true
 }
 
 func (s *Service) deleteReadyTurnMarkIfExpired(key string, expiresAt time.Time) {
@@ -2519,29 +2715,39 @@ func (s *Service) pushZeroGenReadyTurnMark(sessionID, executionID string, mark r
 	})
 }
 
-// popZeroGenReadyTurnMark consumes the oldest live mark queued for
-// (sessionID, executionID), discarding any expired entries ahead of it.
-func (s *Service) popZeroGenReadyTurnMark(sessionID, executionID string) (string, bool) {
+// popZeroGenReadyTurnMarkForTerminal consumes the oldest live mark queued for
+// (sessionID, executionID). When the complete frame carries stream identity,
+// a mark bound to a different terminal stays queued for its own companion.
+func (s *Service) popZeroGenReadyTurnMarkForTerminal(
+	sessionID, executionID, streamID string,
+	sequence uint64,
+) (readyTurnMark, bool) {
 	key := readyTurnZeroGenKey(sessionID, executionID)
 	s.readyTurnMarksZeroGenMu.Lock()
 	defer s.readyTurnMarksZeroGenMu.Unlock()
 	queue := s.readyTurnMarksZeroGen[key]
 	now := time.Now()
-	for len(queue) > 0 {
-		mark := queue[0]
-		queue = queue[1:]
+	var matched readyTurnMark
+	found := false
+	kept := queue[:0]
+	for _, mark := range queue {
 		if now.After(mark.expiresAt) {
 			continue
 		}
-		if len(queue) == 0 {
-			delete(s.readyTurnMarksZeroGen, key)
-		} else {
-			s.readyTurnMarksZeroGen[key] = queue
+		if !found && (streamID == "" || mark.streamID == "" ||
+			(mark.streamID == streamID && mark.sequence == sequence)) {
+			matched = mark
+			found = true
+			continue
 		}
-		return mark.turnID, true
+		kept = append(kept, mark)
 	}
-	delete(s.readyTurnMarksZeroGen, key)
-	return "", false
+	if len(kept) == 0 {
+		delete(s.readyTurnMarksZeroGen, key)
+	} else {
+		s.readyTurnMarksZeroGen[key] = kept
+	}
+	return matched, found
 }
 
 // pruneExpiredZeroGenReadyTurnMarks drops expired entries from the front of
@@ -2684,8 +2890,8 @@ func (s *Service) setSessionStartingWithOptions(
 	}
 
 	// The launch path moves a session to STARTING without going through
-	// updateTaskSessionStateWithHook. It records an attempt only; the
-	// interruption marker is cleared after confirmed provider readiness.
+	// updateTaskSessionStateWithHook. It records an attempt only; the warning
+	// remains until the session accepts a prompt.
 	s.clearTaskAutoStartFailedMarker(ctx, taskID)
 
 	if publishSession != nil {
@@ -2694,65 +2900,10 @@ func (s *Service) setSessionStartingWithOptions(
 	return nil
 }
 
-// clearTaskInterruptedMarker removes the startup interruption marker from a
-// task and republishes task.updated when it was actually present, so open
-// clients drop the warning icon. Callers invoke it only after provider
-// readiness confirms that recovery succeeded. No-op when the marker is absent.
-func (s *Service) clearTaskInterruptedMarker(
-	ctx context.Context,
-	taskID string,
-	expectedMarker string,
-) {
-	if taskID == "" {
-		return
-	}
-	var (
-		removed bool
-		err     error
-	)
-	if strings.TrimSpace(expectedMarker) == "" {
-		// A recovery callback without a valid immutable marker snapshot fails
-		// closed. There is no safe unconditional removal path.
-		return
-	}
-	if remover, ok := s.repo.(interface {
-		RemoveTaskMetadataKeyIfValue(context.Context, string, string, string) (bool, error)
-	}); ok {
-		removed, err = remover.RemoveTaskMetadataKeyIfValue(
-			ctx, taskID, models.MetaKeyInterruptedAt, expectedMarker,
-		)
-	} else {
-		// A read followed by an unconditional legacy removal is not a
-		// compare-and-set. Refuse to clear when the adapter cannot provide the
-		// guarded primitive so a delayed callback cannot erase a newer marker.
-		s.logger.Warn("skipping interrupted-marker clear without compare-and-set support",
-			zap.String("task_id", taskID))
-		return
-	}
-	if err != nil {
-		s.logger.Warn("failed to clear interrupted marker",
-			zap.String("task_id", taskID),
-			zap.Error(err))
-		return
-	}
-	if !removed {
-		return
-	}
-	task, err := s.repo.GetTask(ctx, taskID)
-	if err != nil || task == nil {
-		s.logger.Warn("failed to load task for interrupted-clear publish",
-			zap.String("task_id", taskID),
-			zap.Error(err))
-		return
-	}
-	s.publishTaskUpdated(ctx, task)
-}
-
 // clearTaskAutoStartFailedMarker removes the auto-start-failure marker from a
 // task and republishes task.updated when it was actually present, so open
-// clients drop the failure badge. It shares the session-start funnel with the
-// interruption marker, but remains clear at launch admission because it means
-// the auto-start request itself was accepted.
+// clients drop the failure badge. The interruption warning clears only after
+// prompt acceptance.
 // No-op when the marker is absent.
 func (s *Service) clearTaskAutoStartFailedMarker(ctx context.Context, taskID string) {
 	if taskID == "" {
@@ -2836,10 +2987,11 @@ func (s *Service) persistFullTaskSessionIfCurrent(
 		)
 	}
 	return fmt.Errorf(
-		"session %s state changed from %s to %s before full-row persistence",
+		"session %s state changed from %s to %s before full-row persistence: %w",
 		session.ID,
 		expected,
 		latest.State,
+		executor.ErrSessionStateChangedBeforeStart,
 	)
 }
 
@@ -3408,7 +3560,8 @@ func (s *Service) reconcileTaskStateForRuntimeLocked(
 	if state == v1.TaskStateInProgress && task != nil && task.IsFromOffice {
 		return nil
 	}
-	if state == v1.TaskStateInProgress && task != nil && task.State == v1.TaskStateCompleted {
+	if (state == v1.TaskStateInProgress || state == v1.TaskStateFailed) &&
+		task != nil && task.State == v1.TaskStateCompleted {
 		return nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -3499,7 +3652,15 @@ func (s *Service) handleCompleteStreamEventWithGuardRelease(
 	// branch has: terminalMarker.turnID (captured by markTerminalExecution at
 	// agent.completed) for terminal completions, or a live active-turn lookup
 	// for non-terminal ones.
-	completionTurnID := s.resolveCompleteEventTurnID(ctx, payload, terminalCompleteStream, terminalMarker)
+	completionTurnID, skipTurnCompletion := s.resolveCompleteEventTurnID(ctx, payload, terminalCompleteStream, terminalMarker)
+	if skipTurnCompletion {
+		s.logger.Debug("ignoring native idle completion without a verified ready turn",
+			zap.String("task_id", payload.TaskID),
+			zap.String("session_id", payload.SessionID),
+			zap.String("delivery_stream_id", payload.Data.DeliveryStreamID),
+			zap.Uint64("delivery_sequence", payload.Data.DeliverySequence))
+		return
+	}
 	s.publishPromptUsage(ctx, payload, session, completionTurnID)
 
 	if terminalCompleteStream {
@@ -3605,17 +3766,50 @@ func (s *Service) resolveCompleteEventTurnID(
 	payload *lifecycle.AgentStreamEventPayload,
 	terminalCompleteStream bool,
 	terminalMarker terminalExecutionMarker,
-) string {
+) (string, bool) {
 	if payload.Data.TurnID != "" {
-		return payload.Data.TurnID
+		return payload.Data.TurnID, false
 	}
-	if turnID, ok := s.takeReadyTurnMark(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration); ok {
-		return turnID
+	if mark, ok := s.takeReadyTurnMarkForTerminal(
+		payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration,
+		payload.Data.DeliveryStreamID, payload.Data.DeliverySequence,
+	); ok {
+		return mark.turnID, mark.skip
 	}
 	if terminalCompleteStream {
-		return terminalMarker.turnID
+		return terminalMarker.turnID, false
 	}
-	return s.currentTurnIDForSession(ctx, payload.SessionID)
+	if payload.Data.PromptGeneration == 0 && payload.Data.DeliverySubmissionID == "" &&
+		streams.IsSyntheticAsyncTurnIdle(payload.Data.Data) {
+		if turnID := s.nativeAsyncStreamTerminalTurn(ctx, payload); turnID != "" {
+			return turnID, false
+		}
+		// No owned turn can be proven without the readiness mark; never infer a
+		// successor, but keep the frame out of turn settlement.
+		return "", true
+	}
+	return s.currentTurnIDForSession(ctx, payload.SessionID), false
+}
+
+// nativeAsyncStreamTerminalTurn resolves a native idle terminal's owner from
+// stored turn state when the local readiness mark is absent (NATS reordering or
+// another backend instance).
+func (s *Service) nativeAsyncStreamTerminalTurn(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID := s.currentTurnIDForSession(ctx, payload.SessionID)
+	data := watcher.AgentEventData{
+		TaskID: payload.TaskID, SessionID: payload.SessionID,
+		DeliveryStreamID: payload.Data.DeliveryStreamID, DeliverySequence: payload.Data.DeliverySequence,
+		PromptGeneration:      payload.Data.PromptGeneration,
+		DeliverySubmissionID:  payload.Data.DeliverySubmissionID,
+		NativeAsyncCompletion: true,
+	}
+	if s.nativeAsyncTerminalDisposition(ctx, data, turnID) == nativeAsyncTerminalStale {
+		return ""
+	}
+	return turnID
 }
 
 func (s *Service) flushTerminalCompleteStream(
@@ -3683,7 +3877,8 @@ func (s *Service) reconcileCompleteEventRuntime(
 		return false
 	}
 	stopReason := extractStopReason(payload)
-	if s.handleOfficeTurnComplete(ctx, payload.TaskID, payload.SessionID, session, stopReason) {
+	if !extractCompleteIsError(payload) && extractCompleteErrorMessage(payload) == "" &&
+		s.handleOfficeTurnComplete(ctx, payload.TaskID, payload.SessionID, session, stopReason, completionTurnID) {
 		return true
 	}
 	if payload.Data.TurnID != "" && payload.Data.TurnID == completionTurnID {
@@ -3883,7 +4078,7 @@ const stopReasonCancelled = "cancelled"
 
 // Returns true when handled as office (state→IDLE + StopAgent); stopReason "cancelled" returns false to keep the session promptable.
 func (s *Service) handleOfficeTurnComplete(
-	ctx context.Context, taskID, sessionID string, session *models.TaskSession, stopReason string,
+	ctx context.Context, taskID, sessionID string, session *models.TaskSession, stopReason, completionTurnID string,
 ) bool {
 	if session == nil || session.AgentProfileID == "" {
 		return false
@@ -3894,10 +4089,43 @@ func (s *Service) handleOfficeTurnComplete(
 	}
 
 	if stopReason == stopReasonCancelled {
+		s.publishOfficeTurnSettlement(ctx, taskID, sessionID, session, completionTurnID)
 		s.logger.Info("office turn cancelled by user — skipping IDLE flip, deferring to cancel handler",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.String("stop_reason", stopReason))
+		return false
+	}
+
+	settlementSnapshot := *session
+	teardown := func() {
+		if s.teardownOfficeTurn(ctx, taskID, sessionID, session, completionTurnID) {
+			s.publishOfficeTurnSettlement(ctx, taskID, sessionID, &settlementSnapshot, completionTurnID)
+		}
+	}
+	// The relaunch that this teardown must not stop takes the executor's
+	// per-session launch/stop lock. Running the ownership decision and the
+	// teardown inside that same lock serializes them.
+	if s.executor != nil {
+		s.executor.WithSessionOwnership(sessionID, teardown)
+	} else {
+		teardown()
+	}
+	return true
+}
+
+// teardownOfficeTurn flips a completed Office turn's session to IDLE and stops
+// the execution that turn owned. It runs while the executor's per-session
+// launch/stop lock is held, so a successor relaunch cannot start between the
+// ownership read and the stop; a relaunch that already holds the lock is
+// observed here and keeps its execution.
+func (s *Service) teardownOfficeTurn(
+	ctx context.Context, taskID, sessionID string, session *models.TaskSession, completionTurnID string,
+) bool {
+	if s.officeSessionRelaunchedSince(ctx, taskID, sessionID, session, completionTurnID) {
+		return true
+	}
+	if session.AgentExecutionID != "" && s.agentManager == nil {
 		return false
 	}
 
@@ -3907,8 +4135,22 @@ func (s *Service) handleOfficeTurnComplete(
 		zap.String("agent_profile_id", session.AgentProfileID))
 
 	// State flip first so the workflow handler doesn't ping-pong on the
-	// AgentStopped → handleAgentCompleted path.
-	s.updateTaskSessionState(ctx, taskID, sessionID, models.TaskSessionStateIdle, "", false, session)
+	// AgentStopped → handleAgentCompleted path. The flip is a compare-and-set
+	// against the completion snapshot's state: a successor that moved the
+	// session out of that state wins, and this stale completion stops here.
+	// An already-IDLE session is this turn's own earlier teardown, so the
+	// execution stop below still runs.
+	if _, changed := s.updateTaskSessionStateWithHook(
+		ctx, taskID, sessionID, models.TaskSessionStateIdle, "", false, nil, session,
+	); !changed {
+		current, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil || current == nil || current.State != models.TaskSessionStateIdle {
+			s.logger.Info("office turn complete — session moved on, skipping stale teardown",
+				zap.String("task_id", taskID),
+				zap.String("session_id", sessionID))
+			return false
+		}
+	}
 
 	if s.agentManager != nil && session.AgentExecutionID != "" {
 		// Tears down the agent subprocess + executor backend + agentctl
@@ -3919,9 +4161,52 @@ func (s *Service) handleOfficeTurnComplete(
 				zap.String("session_id", sessionID),
 				zap.String("agent_execution_id", session.AgentExecutionID),
 				zap.Error(err))
+			return false
 		}
 	}
 	return true
+}
+
+// officeSessionRelaunchedSince reloads the session right before the Office
+// teardown. The teardown runs after a synchronous git-status capture, so the
+// session may already serve the next run on the same live execution; flipping
+// it IDLE and stopping that execution would fail the new run.
+func (s *Service) officeSessionRelaunchedSince(
+	ctx context.Context, taskID, sessionID string, snapshot *models.TaskSession, completionTurnID string,
+) bool {
+	current, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || current == nil {
+		return false
+	}
+	relaunched := current.State == models.TaskSessionStateStarting ||
+		(current.State == models.TaskSessionStateRunning && snapshot.State != models.TaskSessionStateRunning) ||
+		(current.AgentExecutionID != "" && snapshot.AgentExecutionID != "" &&
+			current.AgentExecutionID != snapshot.AgentExecutionID) ||
+		s.sessionTurnAdvancedSince(ctx, sessionID, completionTurnID)
+	if !relaunched {
+		return false
+	}
+	s.logger.Info("office turn complete — session relaunched, skipping stale teardown",
+		zap.String("task_id", taskID),
+		zap.String("session_id", sessionID),
+		zap.String("snapshot_state", string(snapshot.State)),
+		zap.String("current_state", string(current.State)),
+		zap.String("snapshot_execution_id", snapshot.AgentExecutionID),
+		zap.String("current_execution_id", current.AgentExecutionID),
+		zap.String("completion_turn_id", completionTurnID))
+	return true
+}
+
+// sessionTurnAdvancedSince reports whether the session is running a turn other
+// than the one that just completed. A relaunched session reuses the same live
+// execution, so the execution id is unchanged; the new turn is the signal that
+// distinguishes it from the completing turn.
+func (s *Service) sessionTurnAdvancedSince(ctx context.Context, sessionID, completionTurnID string) bool {
+	if completionTurnID == "" {
+		return false
+	}
+	currentTurnID := s.currentTurnIDForSession(ctx, sessionID)
+	return currentTurnID != "" && currentTurnID != completionTurnID
 }
 
 // handleAgentPlanEvent handles agent_plan events from tool calls (e.g. ExitPlanMode).
@@ -3931,6 +4216,7 @@ func (s *Service) handleAgentPlanEvent(ctx context.Context, payload *lifecycle.A
 	}
 	sessionID := payload.SessionID
 	turnID := s.getActiveTurnID(sessionID)
+	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	if payload.Data.ToolCallID == "" {
 		if err := s.messageCreator.CreateSessionMessage(
 			ctx, payload.TaskID, payload.Data.PlanContent, sessionID,
@@ -3975,6 +4261,7 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 	sessionID := payload.SessionID
 	if turnID == "" && allowLazyTurn {
 		turnID = s.getActiveTurnID(sessionID)
+		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	}
 	if turnID == "" {
 		return
@@ -4069,6 +4356,7 @@ func (s *Service) publishPromptUsage(
 		Usage:          payload.Data.Usage,
 		Timestamp:      time.Now().UTC().Format(time.RFC3339),
 		TurnID:         turnID,
+		UsageBindingID: s.usageBindingIDForTurn(ctx, sessionID, turnID),
 		UsageEventID: usageEventIDFor(
 			sessionID, payload.ExecutionID, payload.Data.PromptGeneration,
 		),
@@ -4106,6 +4394,7 @@ func (s *Service) publishNativeUsageObservation(
 		UsageObservation: observation,
 		Timestamp:        time.Now().UTC().Format(time.RFC3339),
 		TurnID:           turnID,
+		UsageBindingID:   s.usageBindingIDForTurn(ctx, payload.SessionID, turnID),
 		UsageEventID:     nativeUsageEventIDFor(payload.SessionID, observation),
 	}
 	subject := events.BuildSessionPromptUsageSubject(payload.SessionID)
@@ -4116,6 +4405,17 @@ func (s *Service) publishNativeUsageObservation(
 			zap.String("provider_thread_id", observation.ProviderThreadID),
 			zap.Error(err))
 	}
+}
+
+func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID string) string {
+	if s.turnService == nil || sessionID == "" || turnID == "" {
+		return ""
+	}
+	turn, err := s.turnService.GetTurn(ctx, turnID)
+	if err != nil || turn == nil || turn.TaskSessionID != sessionID {
+		return ""
+	}
+	return turn.UsageBindingID
 }
 
 func nativeUsageObservationReady(s *Service, payload *lifecycle.AgentStreamEventPayload) bool {
@@ -4586,11 +4886,11 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 			ctx, sessionID, identity,
 			payload.Data.CurrentModelID, payload.Data.SessionModels, payload.Data.ConfigOptions, settled,
 		)
-	} else {
-		s.persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
-			ctx, sessionID, payload.Data.CurrentModelID, "", payload.Data.SessionModels, payload.Data.ConfigOptions, settled,
-			identity,
-		)
+	} else if !s.persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
+		ctx, sessionID, payload.Data.CurrentModelID, "", payload.Data.SessionModels, payload.Data.ConfigOptions, settled,
+		identity, runtimeOptionsFromModelEvent(payload, configOptionsSource),
+	) {
+		return
 	}
 
 	eventPayload := lifecycle.SessionModelsEventPayload{
@@ -5263,6 +5563,7 @@ func (s *Service) persistSessionModelAndRuntimeConfigWithSettlement(
 ) {
 	s.persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
 		ctx, sessionID, model, mode, availableModels, options, configOptionsSettled, sessionSettingsEventIdentity{},
+		runtimeConfigOptionsUpdate{options: options},
 	)
 }
 
@@ -5273,22 +5574,27 @@ func (s *Service) persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
 	options []streams.ConfigOption,
 	configOptionsSettled bool,
 	identity sessionSettingsEventIdentity,
-) {
+	runtimeOptions runtimeConfigOptionsUpdate,
+) bool {
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		s.logger.Warn("failed to load session for session model persistence",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return
+		return false
 	}
 	if session == nil {
-		return
+		return false
 	}
 	if model != "" {
 		s.persistSessionModelOnSession(ctx, sessionID, session, model)
 	}
-	s.persistSessionRuntimeConfigOnSession(ctx, sessionID, session, model, mode, options)
+	persisted := s.persistSessionRuntimeConfigOnSession(ctx, session, model, mode, runtimeOptions)
+	if !persisted && (identity.SettingsGeneration > 0 || runtimeOptions.complete) {
+		return false
+	}
 	s.persistSessionModelsSnapshot(ctx, sessionID, session, model, availableModels, options, configOptionsSettled, identity, "")
+	return true
 }
 
 func (s *Service) persistProviderRestoredSessionModelsSnapshot(
@@ -5466,22 +5772,20 @@ func (s *Service) persistSessionRuntimeConfig(ctx context.Context, sessionID, mo
 	if session == nil {
 		return
 	}
-	s.persistSessionRuntimeConfigOnSession(ctx, sessionID, session, model, mode, options)
+	s.persistSessionRuntimeConfigOnSession(ctx, session, model, mode, runtimeConfigOptionsUpdate{options: options})
 }
 
-func (s *Service) persistSessionRuntimeConfigOnSession(ctx context.Context, sessionID string, session *models.TaskSession, model, mode string, options []streams.ConfigOption) {
-	cfg, _ := models.LoadSessionRuntimeConfig(session.Metadata)
-	previousModel := cfg.Model
-	applySessionRuntimeConfigUpdate(&cfg, model, mode, options)
-	if cfg.IsZero() {
-		return
-	}
+func (s *Service) persistSessionRuntimeConfigOnSession(ctx context.Context, session *models.TaskSession, model, mode string, options runtimeConfigOptionsUpdate) bool {
+	sessionID := session.ID
 	writeCtx := context.WithoutCancel(ctx)
-	if err := s.repo.SetSessionMetadataKey(writeCtx, sessionID, models.SessionMetaKeyRuntimeConfig, cfg); err != nil {
+	cfg, previousModel, err := repository.UpdateSessionRuntimeConfig(writeCtx, s.repo, session, func(config *models.SessionRuntimeConfig) {
+		applySessionRuntimeConfigUpdate(config, model, mode, options)
+	})
+	if err != nil {
 		s.logger.Warn("failed to persist session runtime config",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return
+		return false
 	}
 	if cfg.Model != "" {
 		s.runtimeModelBySession.Store(sessionID, cfg.Model)
@@ -5495,6 +5799,7 @@ func (s *Service) persistSessionRuntimeConfigOnSession(ctx context.Context, sess
 				zap.Error(err))
 		}
 	}
+	return true
 }
 
 func (s *Service) persistSessionModelOnSession(ctx context.Context, sessionID string, session *models.TaskSession, model string) {
@@ -5524,23 +5829,34 @@ type taskSessionAgentProfileSnapshotUpdater interface {
 	) error
 }
 
-func applySessionRuntimeConfigUpdate(cfg *models.SessionRuntimeConfig, model, mode string, options []streams.ConfigOption) {
+func applySessionRuntimeConfigUpdate(cfg *models.SessionRuntimeConfig, model, mode string, update runtimeConfigOptionsUpdate) {
 	if model != "" {
 		cfg.Model = model
 	}
 	if mode != "" {
 		cfg.Mode = mode
 	}
-	for _, option := range options {
-		if option.ID == "" || option.CurrentValue == "" {
+	previous := cfg.ConfigOptions
+	if update.complete {
+		cfg.ConfigOptions = make(map[string]string, len(update.options))
+	}
+	for _, option := range update.options {
+		if option.ID == "" {
+			continue
+		}
+		value := option.CurrentValue
+		if value == "" && update.complete {
+			value = previous[option.ID]
+		}
+		if value == "" {
 			continue
 		}
 		if cfg.ConfigOptions == nil {
 			cfg.ConfigOptions = make(map[string]string)
 		}
-		cfg.ConfigOptions[option.ID] = option.CurrentValue
+		cfg.ConfigOptions[option.ID] = value
 		if option.ID == sessionModelConfigKey || option.Category == sessionModelConfigKey {
-			cfg.Model = option.CurrentValue
+			cfg.Model = value
 		}
 	}
 }

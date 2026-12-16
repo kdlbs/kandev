@@ -44,6 +44,11 @@ When `GOFLAGS` has no `-p=N` setting, the wrapper appends `-p=$GOMAXPROCS` to
 bound Go build workers without dropping other flags. An explicit `-p=N`
 remains authoritative.
 
+The wrapper defaults unset or empty `GOFLAGS` to `-trimpath`, matching Make
+build/test targets and CI. Non-empty caller flags retain control of trimpath,
+including `-trimpath=false` for diagnostics that need absolute source paths.
+The wrapper does not parse caller flags to choose this default.
+
 `GOMEMLIMIT` is a soft target for each Go process, not a ceiling on RSS or the
 combined process tree. Selected packages can still have large dependencies.
 Harness instructions run lint and race/build suites sequentially and leave
@@ -84,3 +89,8 @@ overrides, and preservation of other Go flags at the subprocess boundary.
 `.github/workflows/backend-tests.yml` and `apps/backend/Makefile` continue to
 select `./...`. Cross-package effects remain subject to that broader validation;
 the local optimization is not a replacement for CI.
+
+The hosted lint step uses a 5 GiB soft memory target per Go process, two
+analysis CPUs, and two build workers. The 20-minute lint budget covers cold
+package loading and analysis. The 35-minute static check budget also covers
+the build, SDK checks, conformance tests, and cleanup.

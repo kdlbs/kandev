@@ -8,8 +8,11 @@ func (c *sessionCeilingController) admitAllTurnLocked(ctx context.Context, req t
 	admission := c.resolveAdmissionGradeLocked(ctx, admissionRequest{taskID: req.taskID, sessionID: req.sessionID})
 	population, err := c.readGradedPopulationLocked(ctx, admission.grade)
 	decision, owned := c.alreadyAdmittedLocked(admission, population.counted, population.total)
+	populationKnown := err == nil && !population.unknown
 	if !owned {
-		decision = c.gradeCapacityDecisionLocked(admission, population, err == nil && !population.unknown)
+		decision = c.gradeCapacityDecisionLocked(admission, population, populationKnown)
+	} else {
+		decision.populationKnown = populationKnown
 	}
 	decision = c.persistAdmissionGradeLocked(ctx, admission, decision)
 	if !decision.admitted {

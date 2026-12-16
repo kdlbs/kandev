@@ -288,7 +288,7 @@ func (s *Service) restartForConfigChange(rec *store.Record) error {
 	s.runtime.Stop(rec.ID)
 	ctx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 	defer cancel()
-	if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+	if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 		setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true)
 		if setErr != nil {
 			// The status write failed; the registry keeps its previous state,

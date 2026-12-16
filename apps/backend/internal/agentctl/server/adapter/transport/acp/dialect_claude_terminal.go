@@ -4,20 +4,26 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
+
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 // Verified Claude bridge evidence for a detached shell's own terminal frame.
 // The bridge retains a display terminal after a Bash command detaches and
 // reports its exit in a separate tool_call_update. Older bridges attach the
-// same metadata name to the launch result, so only the exact inspected tuple
-// may interpret a null exit as job termination.
+// same metadata name to the launch result, so only a bridge whose wire contract
+// has been verified from the floor onward may interpret a null exit as job
+// termination.
 const (
 	verifiedClaudeTerminalBridgeName           = "@agentclientprotocol/claude-agent-acp"
 	verifiedClaudeTerminalBridgeVersion        = "0.97.0"
+	verifiedClaudeTerminalBridgeFloorVersion   = "0.107.0"
 	verifiedClaudeTerminalBridgeManagedVersion = "0.107.0"
 	verifiedClaudeTerminalBridgeCurrentVersion = "0.109.0"
 )
+
+var verifiedClaudeTerminalBridgeFloor = semver.MustParse(verifiedClaudeTerminalBridgeFloorVersion)
 
 // connectedAgentIdentity returns the immutable initialize identity of the
 // connected bridge. Before initialize completes both values are empty, which
@@ -57,12 +63,14 @@ func verifiedClaudeTerminalBridge(agentID, agentName, agentVersion string) bool 
 	if agentID != claudeAgentID || agentName != verifiedClaudeTerminalBridgeName {
 		return false
 	}
-	switch agentVersion {
-	case verifiedClaudeTerminalBridgeVersion, verifiedClaudeTerminalBridgeManagedVersion, verifiedClaudeTerminalBridgeCurrentVersion:
+	if agentVersion == verifiedClaudeTerminalBridgeVersion {
 		return true
-	default:
+	}
+	parsed, err := semver.NewVersion(agentVersion)
+	if err != nil || parsed.Prerelease() != "" {
 		return false
 	}
+	return !parsed.LessThan(verifiedClaudeTerminalBridgeFloor)
 }
 
 func claudeActiveDetachedShell(payload *streams.NormalizedPayload) bool {

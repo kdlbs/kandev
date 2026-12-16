@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { devices } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -80,10 +81,7 @@ test("keeps live commits from both repositories visible on desktop and phone", a
     const mobile = await mobileContext.newPage();
     await mobile.goto(`/t/${task.id}`);
     await new SessionPage(mobile).waitForLoad();
-    await mobile
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(mobile, /Changes$/);
     const mobilePanel = mobile.getByTestId("mobile-changes-panel");
     await expect(mobilePanel).toBeVisible();
 

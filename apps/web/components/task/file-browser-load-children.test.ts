@@ -46,6 +46,11 @@ function makeTreeState(opts: { tree?: FileTreeNode | null; loadingPaths?: Set<st
     showLoading: vi.fn((p: string) => loadingPaths.add(p)),
     hideLoading: vi.fn((p: string) => loadingPaths.delete(p)),
     isLoading: vi.fn((p: string) => loadingPaths.has(p)),
+    beginFolderRead: vi.fn(() => ({
+      isCurrent: () => true,
+      applied: vi.fn(),
+      fail: vi.fn(),
+    })),
     collapseAll: vi.fn(),
   } as unknown as TreeState;
   return { state, loadingPaths };

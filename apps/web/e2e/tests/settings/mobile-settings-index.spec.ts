@@ -130,17 +130,12 @@ test.describe("Settings index on a phone", () => {
     expect(box!.y).toBeGreaterThan(viewport.h / 2);
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.h);
 
-    // Centred, and clear of the config-chat button that shares that corner —
-    // the field gives up width for both rather than trading one against the other.
+    // Centred within the normal page inset now that Configuration Chat lives
+    // in the settings header rather than over the lower corner.
     const centreOffset = Math.abs(box!.x + box!.width / 2 - viewport.w / 2);
     expect(centreOffset).toBeLessThanOrEqual(2);
-
-    const chat = testPage.getByRole("button", { name: "Configuration Chat" });
-    const chatBox = await chat.boundingBox();
-    expect(chatBox).not.toBeNull();
-    expect(box!.x + box!.width).toBeLessThanOrEqual(chatBox!.x);
-    // Sharing a centre line with it, so the pair reads as one row.
-    expect(box!.y + box!.height / 2).toBeCloseTo(chatBox!.y + chatBox!.height / 2, 0);
+    expect(box!.x).toBeGreaterThanOrEqual(15);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.w - 15);
 
     // And no dead scroll under the last row: the index floats a search field,
     // not a settings form's Save action.

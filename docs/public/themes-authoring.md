@@ -30,7 +30,7 @@ themes:
 ```
 
 A package contains 1–16 variants. Keys are lowercase letters, digits and hyphens,
-up to 64 characters; keys and paths are unique. Each base is `light` or `dark`.
+up to 64 characters; keys, labels and paths are unique. Each base is `light` or `dark`.
 Variant paths must be clean relative JSON paths. Preserve attribution and include
 the license covering your palette and any imported data.
 

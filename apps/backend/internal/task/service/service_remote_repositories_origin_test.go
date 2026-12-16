@@ -18,11 +18,13 @@ func (v *gitLabOriginVerifierStub) VerifyGitLabRepositoryOrigin(_ context.Contex
 
 func TestRegisterRemoteRepositorySelfManagedGitLab(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		verifier bool
-		denied   bool
+		name      string
+		verifier  bool
+		denied    bool
+		remoteURL string
 	}{
 		{name: "configured workspace origin", verifier: true},
+		{name: "configured workspace origin with trailing slash", verifier: true, remoteURL: "https://gitlab.example.test:8443/group/subgroup/project.git/"},
 		{name: "unconfigured", verifier: false},
 		{name: "mismatched workspace origin", verifier: true, denied: true},
 	} {
@@ -37,8 +39,12 @@ func TestRegisterRemoteRepositorySelfManagedGitLab(t *testing.T) {
 			if tc.verifier {
 				svc.SetGitLabRepositoryOriginVerifier(verifier)
 			}
+			remoteURL := tc.remoteURL
+			if remoteURL == "" {
+				remoteURL = "https://gitlab.example.test:8443/group/subgroup/project.git"
+			}
 			registered, created, err := svc.RegisterRemoteRepository(ctx, &RegisterRemoteRepositoryRequest{
-				WorkspaceID: "ws-1", RemoteURL: "https://gitlab.example.test:8443/group/subgroup/project.git", Provider: "gitlab",
+				WorkspaceID: "ws-1", RemoteURL: remoteURL, Provider: "gitlab",
 				ProviderHost: "https://gitlab.example.test:8443", ProviderOwner: "group/subgroup", ProviderName: "project", DefaultBranch: "dev",
 			})
 			if !tc.verifier || tc.denied {
@@ -56,7 +62,7 @@ func TestRegisterRemoteRepositorySelfManagedGitLab(t *testing.T) {
 				t.Fatalf("registration created=%v err=%v", created, err)
 			}
 			stored, err := repo.GetRepository(ctx, registered.ID)
-			if err != nil || stored.ProviderHost != "https://gitlab.example.test:8443" || stored.ProviderOwner != "group/subgroup" || stored.DefaultBranch != "dev" {
+			if err != nil || stored.ProviderHost != "https://gitlab.example.test:8443" || stored.ProviderOwner != "group/subgroup" || stored.ProviderName != "project" || stored.RemoteURL != "https://gitlab.example.test:8443/group/subgroup/project.git" || stored.DefaultBranch != "dev" {
 				t.Fatalf("stored=%+v err=%v", stored, err)
 			}
 			if len(verifier.calls) != 1 || verifier.calls[0] != "ws-1|https://gitlab.example.test:8443" {

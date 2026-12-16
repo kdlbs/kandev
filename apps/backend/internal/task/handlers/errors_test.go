@@ -159,6 +159,12 @@ func TestTaskCreateRepositorySelectionErrorsMapToTransports(t *testing.T) {
 			wsCode:     ws.ErrorCodeValidation,
 		},
 		{
+			name:       "insecure http",
+			errorCode:  service.RepositorySelectionErrorInsecureHTTP,
+			httpStatus: http.StatusBadRequest,
+			wsCode:     ws.ErrorCodeValidation,
+		},
+		{
 			name:       "not found",
 			errorCode:  service.RepositorySelectionErrorNotFound,
 			httpStatus: http.StatusNotFound,

@@ -20,7 +20,12 @@ type mockSecretStore struct {
 var _ secrets.SecretStore = (*mockSecretStore)(nil)
 
 func (m *mockSecretStore) Create(_ context.Context, _ *secrets.SecretWithValue) error { return nil }
-func (m *mockSecretStore) Get(_ context.Context, _ string) (*secrets.Secret, error)   { return nil, nil }
+func (m *mockSecretStore) Get(_ context.Context, id string) (*secrets.Secret, error) {
+	if _, ok := m.store[id]; ok || m.err == nil {
+		return &secrets.Secret{ID: id, Scope: secrets.ScopeGlobal}, nil
+	}
+	return nil, fmt.Errorf("secret not found")
+}
 func (m *mockSecretStore) Reveal(_ context.Context, id string) (string, error) {
 	if m.err != nil {
 		return "", m.err

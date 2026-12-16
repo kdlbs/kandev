@@ -129,15 +129,31 @@ func ManifestCapabilityDigest(m manifest.Manifest) string {
 		sort.Strings(tool.Surfaces)
 		managedTools = append(managedTools, tool)
 	}
-	if len(managedTools) == 0 {
+	// Provider declarations narrow who may serve a link, so they belong to the
+	// approved capability set. Manifests that omit the declaration keep their
+	// historical digest byte-for-byte.
+	var providers string
+	if len(m.SourceIssueProviders) > 0 {
+		sorted := append([]string(nil), m.SourceIssueProviders...)
+		sort.Strings(sorted)
+		providers = strings.Join(sorted, ",")
+	}
+	if len(managedTools) == 0 && providers == "" {
 		return CanonicalApprovalDigest(canonical...)
 	}
-	sort.Slice(managedTools, func(i, j int) bool { return managedTools[i].Name < managedTools[j].Name })
-	encoded, err := json.Marshal(managedTools)
-	if err != nil {
-		return ""
+	parts := make([]string, 0, 2)
+	parts = append(parts, strings.Join(canonical, "\x00"))
+	if providers != "" {
+		parts = append(parts, providers)
 	}
-	parts := append([]string{strings.Join(canonical, "\x00")}, string(encoded))
+	if len(managedTools) > 0 {
+		sort.Slice(managedTools, func(i, j int) bool { return managedTools[i].Name < managedTools[j].Name })
+		encoded, err := json.Marshal(managedTools)
+		if err != nil {
+			return ""
+		}
+		parts = append(parts, string(encoded))
+	}
 	return CanonicalApprovalDigest(parts...)
 }
 

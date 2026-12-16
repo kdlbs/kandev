@@ -10,6 +10,10 @@ import type { Executor, ExecutorProfile } from "@/lib/types/http";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
+vi.mock("@/hooks/domains/system/use-executor-policy", () => ({
+  useExecutorAvailability: () => ({ effective: {}, can_manage: true }),
+}));
+
 vi.mock("@/lib/routing/client-router", () => ({
   useRouter: () => ({ push }),
 }));

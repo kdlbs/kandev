@@ -12,6 +12,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogHeader, DialogFooter } from "@kandev/ui/dialog";
+import { Button } from "@kandev/ui/button";
+import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import type { TaskCreateLastUsedState } from "@/lib/state/slices/settings/types";
 import {
   isNativeSubmitDisabled,
@@ -44,6 +46,8 @@ import {
   buildDialogFormBodyProps,
 } from "@/components/task-create-dialog-prop-builders";
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
+import { ForkReviewStartWarning } from "@/components/task/fork-review-start-warning";
+import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useAppStore } from "@/components/state-provider";
 import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import {
@@ -61,12 +65,14 @@ import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recover
 
 export type { TaskCreateDialogProps } from "@/components/task-create-dialog-types";
 
+// eslint-disable-next-line max-lines-per-function -- create mode keeps source, prompt, and selector order together.
 function CreateModeBody(props: DialogFormBodyProps) {
   const {
     isCreateMode,
     autoTitle,
     isEditMode,
     isTaskStarted,
+    editCanonicalReady,
     workspaceId,
     onJiraImport,
     onLinearImport,
@@ -75,6 +81,8 @@ function CreateModeBody(props: DialogFormBodyProps) {
     onRowRepositoryChange,
     onRowBranchChange,
     onRowPolicyChange,
+    repositoryLocked,
+    branchLocked,
     onToggleRemote,
     onToggleFreshBranch,
     repositories,
@@ -82,11 +90,19 @@ function CreateModeBody(props: DialogFormBodyProps) {
     repositoriesRefreshing,
     freshBranchAvailable,
     isLocalExecutor,
+    executorSourcePolicy,
+    folderDisabledReason,
+    remoteOriginStates,
+    refreshRemoteOrigins,
+    onFolderSelectionAdded,
+    onRepositorySelectionAdded,
+    onAllWorkspaceSourcesRemoved,
+    onRepositorySelectionRemoved,
     localRepositoryCreation,
   } = props;
   const showTaskName =
     shouldShowTaskTitleField(isCreateMode, isEditMode, isTaskStarted) && !autoTitle;
-  const taskNameAutoFocus = !autoTitle && !isEditMode && !fs.useRemote;
+  const taskNameAutoFocus = !autoTitle && !isEditMode;
   return (
     <>
       <RepoChipsRow
@@ -94,6 +110,8 @@ function CreateModeBody(props: DialogFormBodyProps) {
         repositories={repositories}
         isTaskStarted={isTaskStarted}
         workspaceId={workspaceId}
+        repositoryLocked={repositoryLocked}
+        branchLocked={branchLocked}
         onRowRepositoryChange={onRowRepositoryChange}
         onRowBranchChange={onRowBranchChange}
         onRowPolicyChange={onRowPolicyChange}
@@ -105,6 +123,10 @@ function CreateModeBody(props: DialogFormBodyProps) {
         freshBranchEnabled={fs.freshBranchEnabled}
         onToggleFreshBranch={onToggleFreshBranch}
         isLocalExecutor={isLocalExecutor}
+        executorSourcePolicy={executorSourcePolicy}
+        folderDisabledReason={folderDisabledReason}
+        remoteOriginStates={remoteOriginStates}
+        onRefreshRemoteOrigins={refreshRemoteOrigins}
         lastUsedBranch={props.lastUsedBranch}
         userSettingsLoaded={props.userSettingsLoaded}
         onToggleNoRepository={props.onToggleNoRepository}
@@ -113,6 +135,10 @@ function CreateModeBody(props: DialogFormBodyProps) {
         onRefreshRepositories={onRefreshRepositories}
         repositoriesRefreshing={repositoriesRefreshing}
         repositorySets={props.repositorySets}
+        onFolderSelectionAdded={onFolderSelectionAdded}
+        onRepositorySelectionAdded={onRepositorySelectionAdded}
+        onAllWorkspaceSourcesRemoved={onAllWorkspaceSourcesRemoved}
+        onRepositorySelectionRemoved={onRepositorySelectionRemoved}
       />
       {showTaskName && (
         <InlineTaskName
@@ -125,6 +151,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
         isSessionMode={false}
         promptReferencesEnabled={isCreateMode}
         isTaskStarted={isTaskStarted}
+        descriptionDisabled={isEditMode && editCanonicalReady === false}
         initialDescription={props.initialDescription}
         fs={fs}
         onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
@@ -140,33 +167,9 @@ function CreateModeBody(props: DialogFormBodyProps) {
         autoFocusDescription={!isTaskStarted && !(showTaskName && taskNameAutoFocus)}
         onComposerSubmit={props.onComposerSubmit}
       />
-      <CreateModeAgentSelectors {...props} />
+      <CreateModeSelectors {...props} />
       {props.bottomSlot}
     </>
-  );
-}
-
-function CreateModeAgentSelectors(props: DialogFormBodyProps) {
-  return (
-    <CreateModeSelectors
-      isTaskStarted={props.isTaskStarted}
-      agentProfileOptions={props.agentProfileOptions}
-      executorProfileOptions={props.executorProfileOptions}
-      agentProfiles={props.agentProfiles}
-      agentProfilesLoading={props.agentProfilesLoading}
-      executorsLoading={props.executorsLoading}
-      isCreatingSession={props.isCreatingSession}
-      fs={props.fs}
-      onAgentProfileChange={props.onAgentProfileChange}
-      onExecutorProfileChange={props.onExecutorProfileChange}
-      workflowAgentLocked={props.workflowAgentLocked}
-      agentCompatState={props.agentCompatState}
-      selectedAgentProfileName={props.selectedAgentProfileName}
-      effectiveWorkflowName={props.effectiveWorkflowName}
-      executorProfileName={props.executorProfileName}
-      runnerEditable={props.runnerEditable}
-      runnerIneligibleReason={props.runnerIneligibleReason}
-    />
   );
 }
 
@@ -372,6 +375,45 @@ function useTaskCreateDialogQueuedSettingsCloseReset(
   }, [open, preserveRef, resetHandledRef, reset]);
 }
 
+function TaskEditHydrationNotice({
+  status,
+  onRetry,
+}: {
+  status: ReturnType<typeof useTaskCreateDialogSetup>["editHydration"]["status"];
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  if (status !== "loading" && status !== "error") return null;
+  const failed = status === "error";
+  return (
+    <div
+      className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+      data-testid={failed ? "edit-task-hydration-error" : "edit-task-hydration-loading"}
+      role={failed ? "alert" : "status"}
+    >
+      {failed ? (
+        <IconAlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+      ) : (
+        <IconLoader2 className="h-4 w-4 shrink-0 animate-spin" />
+      )}
+      <span className="flex-1">
+        {failed ? t("task:failedToLoadFullTaskDetails") : t("task:loadingFullTaskDetails")}
+      </span>
+      {failed && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 cursor-pointer"
+          onClick={onRetry}
+          data-testid="edit-task-hydration-retry"
+        >
+          {t("task:retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function TaskCreateFooterSlot({
   setup,
   props,
@@ -386,6 +428,7 @@ function TaskCreateFooterSlot({
   return (
     <>
       {recoveryActive ? <TaskCreateDialogRecoveryPanel recovery={setup.recovery} /> : null}
+      {props.editingTask?.manualStartRequired && <ForkReviewStartWarning />}
       <DialogFooter
         className="border-t border-border pt-3 flex-col gap-3 sm:flex-row sm:gap-2"
         data-testid="task-create-dialog-footer"
@@ -402,7 +445,50 @@ function TaskCreateFooterSlot({
   );
 }
 
-function TaskCreateDialogContent(props: TaskCreateDialogProps) {
+function resolveForkReviewRunner(
+  editingTask: NonNullable<TaskCreateDialogProps["editingTask"]>,
+  boardTask: ReturnType<typeof findTaskInSnapshots>,
+) {
+  return {
+    primaryExecutorProfileId:
+      editingTask.primaryExecutorProfileId ?? boardTask?.primaryExecutorProfileId ?? undefined,
+    runnerEditable: editingTask.runnerEditable ?? boardTask?.runnerEditable,
+    runnerIneligibleReason: editingTask.runnerIneligibleReason ?? boardTask?.runnerIneligibleReason,
+  };
+}
+
+function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDialogProps {
+  const { editingTask } = props;
+  const taskId = editingTask?.id;
+  const boardTask = useAppStore((state) =>
+    taskId
+      ? findTaskInSnapshots(taskId, state.kanbanMulti?.snapshots ?? {}, state.kanban?.tasks)
+      : null,
+  );
+  const hasSessions = useAppStore((state) =>
+    Boolean(taskId && state.taskSessionsByTask?.itemsByTaskId[taskId]?.length),
+  );
+  if (!editingTask) return props;
+  const manualStartRequired =
+    !hasSessions &&
+    !boardTask?.primarySessionId &&
+    !boardTask?.sessionCount &&
+    (editingTask.manualStartRequired === true ||
+      boardTask?.metadata?.fork_pr_requires_manual_start === true);
+  if (!manualStartRequired && !editingTask.manualStartRequired) return props;
+  return {
+    ...props,
+    editingTask: {
+      ...editingTask,
+      manualStartRequired,
+      ...resolveForkReviewRunner(editingTask, boardTask),
+    },
+  };
+}
+
+// eslint-disable-next-line max-lines-per-function -- the dialog content composes its header, form, footer, and recovery surfaces.
+function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
+  const props = useEditPropsWithManualStart(inputProps);
   const { t } = useTranslation("chat");
   const syncedTaskCreateLastUsed = useAppStore((state) => state.userSettings.taskCreateLastUsed);
   const preserveQueuedLastUsedOnCloseRef = useRef<{
@@ -478,6 +564,12 @@ function TaskCreateDialogContent(props: TaskCreateDialogProps) {
                 initialTitle={props.initialValues?.title}
               />
             </DialogHeader>
+            {setup.isEditMode && (
+              <TaskEditHydrationNotice
+                status={setup.editHydration.status}
+                onRetry={setup.editHydration.retry}
+              />
+            )}
             <form
               onSubmit={guardedHandleSubmit}
               className="flex min-w-0 flex-col gap-4 overflow-hidden"
@@ -486,6 +578,15 @@ function TaskCreateDialogContent(props: TaskCreateDialogProps) {
                 {...buildDialogFormBodyProps(setup, props)}
                 onComposerSubmit={handleComposerSubmit}
               />
+              {setup.submitError && (
+                <p
+                  role="alert"
+                  data-testid="task-submit-error"
+                  className="shrink-0 text-sm text-destructive"
+                >
+                  <strong>{setup.submitError.title}</strong> {setup.submitError.description}
+                </p>
+              )}
               <TaskCreateFooterSlot
                 setup={setup}
                 props={props}

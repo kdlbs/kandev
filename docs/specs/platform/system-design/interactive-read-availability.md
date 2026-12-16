@@ -1,7 +1,7 @@
 ---
 status: current
 system: platform
-updated: 2026-11-05
+updated: 2026-11-25
 requirements:
   - REQ-PLATFORM-INTERACTIVE-READS-001
   - REQ-PLATFORM-INTERACTIVE-READS-002
@@ -188,14 +188,19 @@ must release capacity without changing required-store health. MCP keeps its
 existing error envelope, and mutating clarification responses keep their current
 ownership and transaction path.
 
-Measure the list and hidden-count query plans before changing SQL or indexes.
-`clarificationBundleTableExpr` currently groups message history before applying
-workspace conditions. Inspect its access paths on substantial unrelated history.
-Push eligible task/session restrictions into candidate selection where semantics
-permit, or add a measured dialect-safe index through existing schema replay.
-Keep the common predicate shared by listing and counts. Preserve mixed-status
-bundles, parent-question exclusion, current-turn authority, nested question IDs,
-sidecars, and cursor ordering. Do not copy a live database into a fixture.
+Measure baseline SQLite `EXPLAIN QUERY PLAN`, PostgreSQL `EXPLAIN`, and
+`clarification_read_reference_bench_test.go` before rewriting
+`clarificationBundleTableExpr`. Do not assume driving from `idx_messages_session_id`
+wins: long-lived active sessions can hold thousands of non-clarification rows
+while `idx_messages_clarification_bundle` is already sparse. Adopt a rewrite
+(such as pushing workspace/non-terminal filtering ahead of `GROUP BY` or probing
+the partial index per active session, with zero schema migrations) only when
+measured plans and benchmarks improve without regressing active-session cost.
+Keep the common predicate shared by listing and counts, retain shared
+`nonTerminalSessionPredicate` alignment with `claimActiveClarificationBundle`,
+and preserve mixed-status bundles, parent-question exclusion, current-turn
+authority, nested question IDs, sidecars, visibility, and cursor ordering. Do
+not copy a live database into a fixture.
 
 The admission test holds the admitted query at a barrier. Excess work must wait
 without borrowing connections. A task read and real `requiredstores.Health.Check`
@@ -203,15 +208,17 @@ must succeed through the same factory-created SQLite pool. Test cancellation,
 SQL failures, missing tables, and recovery separately. PostgreSQL retains the
 same operation cap and equivalent query results.
 
-`useNeedsYouInboxController` owns one refresh coordinator for all five existing
-trigger families. Coalesce mount, reconnect, foreground, periodic, snooze, and
-WS refresh requests into one in-flight read for the active scope. Events during
-execution set one dirty marker; a trailing read refreshes the latest state.
-Use a one-second minimum between background request starts. A failed temporary
-read imposes a shared cooldown of 2, 5, 15, then 30 seconds, capped at 30 seconds.
-Honor a longer Retry-After. Events cannot reset the failure count or shorten it.
-The cooldown itself does not create an endless timer: a pending trigger can
-produce one deferred read. Retain the existing visible-only periodic trigger.
+`useNeedsYouInboxController` owns one refresh coordinator for all five trigger
+families (mount, reconnect, foreground, periodic, snooze, WS). `client.on` passes
+the WS message envelope `{ action, payload }`; `useInboxWsRefresh` accepts an
+optional `shouldRefresh(event, message)` predicate (leaving
+`use-pr-attention-controller.ts` unaffected) and `useNeedsYouInboxWsRefresh`
+ignores `session.state_changed` frames without a non-empty string
+`message.payload.new_state` (metadata-only `context_window` / compaction
+updates), keeping real state transitions and `session.pending_action_changed`.
+In-flight events set one dirty marker for one trailing read, with a 1 s minimum
+interval and 2/5/15/30 s failure cooldown (honoring longer `Retry-After`) that
+events cannot reset. Retain the existing visible-only periodic trigger.
 
 Abort outstanding reads and clear pending work when workspace, identity, feature
 activation, or component lifetime changes. Keep generation guards as a second
@@ -353,8 +360,17 @@ Multiple desktop and phone mounts join the same cycle.
 Final release aborts pending attempts, disposes the clock, and removes the recovery record.
 Retain existing StrictMode restart behavior and bounded page/entity ownership.
 
-The runner uses the task-navigation schedule: five attempts, with delays of 2, 5, 10, and 10 seconds.
-Reuse `TaskNavigationRecoveryClock` for the thirty-second visible-time budget and hidden-tab accounting.
+The runner selects a schedule when a cycle starts and keeps it for that cycle.
+Without eligible retained rows, it uses the task-navigation schedule: five attempts,
+with delays of 2, 5, 10, and 10 seconds, inside thirty seconds of visible time.
+With eligible retained rows, it uses the sustained schedule: nine attempts, with delays of
+2, 5, 10, 10, 20, 30, 30, and 30 seconds, inside one hundred fifty seconds of visible time.
+`SidebarTaskPageCache.request` receives a `hasRetainedRows` option from the hook.
+A matching displayed response or first page loaded from cache sets this option when a cycle starts.
+A shared record uses the sustained schedule when any consumer that starts the cycle has retained rows.
+Consumers that join an active cycle do not change its schedule or budget.
+Reuse `TaskNavigationRecoveryClock` for each budget and for hidden-tab accounting.
+Pass its existing `budgetMs` option; task navigation keeps the thirty-second default.
 Each HTTP attempt has a ten-second wall-time deadline and its own abort signal.
 Cycle expiry and cancellation abort that attempt even when a mocked transport ignores cancellation.
 Cleanup closes its deadline timer and child signal listeners.
@@ -375,8 +391,14 @@ Repeated foreground triggers join pending work and reuse an already handled epis
 Live invalidations mark membership dirty without resetting the active budget or backoff.
 Preserve provisional response reconciliation and the single trailing refresh after accepted success.
 `useProvisionalSidebarRefresh` must not restart a failed cycle when pending returns to null.
-An exhausted cycle rejects ordinary background refresh admission until explicit Retry or a later foreground episode.
-Queued invalidations cannot bypass that latch. They remain available for the next admitted read.
+An exhausted record stores the wall-clock time at which its cycle ended.
+Explicit Retry and a later foreground episode start a new cycle immediately.
+An ordinary background admission starts a new cycle only sixty seconds or more after that time.
+Earlier background admissions reject with the stored error and send no request.
+Disclosure-sync exhaustion keeps its existing latch; only explicit Retry restarts it.
+Queued invalidations cannot bypass the cooldown. They remain available for the next admitted read.
+The cooldown uses the shared record, not a consumer timer. A background event still has to arrive;
+the record schedules no request by itself.
 No retry record makes a provisional page reusable or establishes complete local coverage.
 
 ### Warning visibility
@@ -477,6 +499,7 @@ all causes of persistence overload.
 - [Task read resilience](../../../plans/task-read-resilience/plan.md) revises recovery timing and preserves current task content for REQ-PLATFORM-INTERACTIVE-READS-005.
 - [Quiet task refresh recovery](../../../plans/quiet-task-refresh-recovery/plan.md) adds bounded sidebar recovery and defers warnings until exhaustion.
 - [Delivery environment lookup index](../../../plans/delivery-sweep-environment-index/plan.md) covers REQ-PLATFORM-INTERACTIVE-READS-008.
+- [Sustained sidebar recovery](../../../plans/sustained-sidebar-recovery/plan.md) adds the sustained retained-row schedule and the background cooldown.
 
 ## Journey loading extension
 

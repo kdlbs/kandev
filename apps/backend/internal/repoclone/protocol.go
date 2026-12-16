@@ -18,6 +18,10 @@ const ProtocolSSH = "ssh"
 // ProtocolHTTPS is the HTTPS git protocol.
 const ProtocolHTTPS = "https"
 
+// ProtocolHTTP is the plain HTTP git protocol. It is admitted only for plugin
+// repositories after an explicit administrator opt-in.
+const ProtocolHTTP = "http"
+
 const gitProtocolLookupTimeout = 5 * time.Second
 
 // GitProtocolResolver resolves the clone protocol for a provider host.

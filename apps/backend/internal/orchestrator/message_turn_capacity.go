@@ -279,6 +279,9 @@ func (c *sessionCeilingController) admitTurn(
 		c.logger.Error("session ceiling could not read the admitted session population for a message turn",
 			zap.String("seam", req.seam), zap.String("task_id", req.taskID),
 			zap.String("session_id", req.sessionID), zap.String("intent", intent.String()), zap.Error(err))
+		if c.sessionOwnsCapacityLocked(req.sessionID, counted) {
+			return c.reserveTurnLocked(req), nil
+		}
 		if intent == turnCapacityOverride {
 			reservation := c.reserveTurnLocked(req)
 			reservation.manualOverride = true
@@ -417,7 +420,7 @@ func (c *sessionCeilingController) turnCapacityAvailableForSession(ctx context.C
 	}
 	counted, err := c.countedRowsLocked(ctx)
 	if err != nil {
-		return false
+		return c.sessionOwnsCapacityLocked(sessionID, counted)
 	}
 	if c.sessionOwnsCapacityLocked(sessionID, counted) {
 		return true

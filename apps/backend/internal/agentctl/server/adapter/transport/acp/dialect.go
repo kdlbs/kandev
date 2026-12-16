@@ -3,12 +3,20 @@ package acp
 import (
 	"github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"time"
+)
+
+const (
+	acpSessionUpdateToolCall       = "tool_call"
+	acpSessionUpdateToolCallUpdate = "tool_call_update"
+	acpToolCallKindOther           = "other"
 )
 
 // acpDialect contains pure compatibility decisions for an agent's observed
 // ACP implementation. The Adapter remains responsible for RPC execution,
 // session state, serialization, and event delivery.
 type acpDialect struct {
+	nativeRetry                 func(AgentEvent, time.Time) nativeRetryObservation
 	continuationSupport         streams.ContinuationSupport
 	continuationSupportForError func(error) streams.ContinuationSupport
 	capacityContinuationSupport streams.CapacityContinuationSupport
@@ -22,7 +30,7 @@ type acpDialect struct {
 		[]streams.ConfigOption,
 		[]modelInfo,
 		string,
-	) []streams.ConfigOption
+	) ([]streams.ConfigOption, []string)
 	modelChangeRequest   func(dialectConfigChange) (*dialectRPC, error)
 	configChangeRequest  func(dialectConfigChange) (*dialectRPC, error)
 	suppressNotification func(acp.SessionNotification) bool
@@ -30,12 +38,15 @@ type acpDialect struct {
 	normalizePromptUsage func(*streams.PromptUsage, map[string]any) *streams.PromptUsage
 	subagentFrame        func(map[string]any, string, any) (subagentFrame, bool)
 	mcpToolCall          func(map[string]any, any) (mcpToolCallFrame, bool)
+	cursorShellWatch     func(acp.SessionUpdate) (cursorShellWatchFrame, bool)
 	mcpToolResult        func(any) (any, bool)
 	responseAttemptReset func(map[string]any) bool
 	permissionToolName   func(*string, map[string]any, string, string) *string
 	subagentControl      func(string, map[string]any, any) streams.SubagentControl
 	subagentResult       func(any) (SubagentTaskResult, bool)
 	configurationCommand func(string, []modelInfo, []streams.ConfigOption, []streams.AvailableCommand) *configurationCommandSpec
+	noticeStartupModel   func(acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool)
+	replyDisposition     func(string, map[string]any) streams.ReplyDisposition
 }
 
 type mcpToolCallFrame struct {
@@ -122,9 +133,9 @@ func (d acpDialect) modelConfigAfterChange(
 	config []streams.ConfigOption,
 	models []modelInfo,
 	modelID string,
-) []streams.ConfigOption {
+) ([]streams.ConfigOption, []string) {
 	if d.configAfterModelChange == nil {
-		return config
+		return config, nil
 	}
 	return d.configAfterModelChange(config, models, modelID)
 }
@@ -200,4 +211,38 @@ func (d acpDialect) parseSubagentResult(rawOutput any) (SubagentTaskResult, bool
 		return SubagentTaskResult{}, false
 	}
 	return d.subagentResult(rawOutput)
+}
+
+// noticeStartupModelEvidence returns provider evidence for a notice that is a
+// startup model warning in this dialect. Unknown dialects keep ordinary notice
+// delivery.
+func (d acpDialect) noticeStartupModelEvidence(notice acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	if d.noticeStartupModel == nil {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return d.noticeStartupModel(notice)
+}
+
+// replyDispositionFor normalizes a prompt response's terminal status. Only a
+// clean end_turn establishes an ordinary successful reply; cancellation,
+// refusal, limits and unknown reasons are excluded. A dialect may add verified
+// structured filter evidence, and invalid evidence fails closed.
+func (d acpDialect) replyDispositionFor(
+	stopReason string,
+	meta map[string]any,
+) streams.ReplyDisposition {
+	if d.replyDisposition != nil {
+		disposition := d.replyDisposition(stopReason, meta)
+		if disposition.Valid() {
+			if disposition != "" {
+				return disposition
+			}
+		} else {
+			return streams.ReplyDispositionExcluded
+		}
+	}
+	if stopReason == string(acp.StopReasonEndTurn) {
+		return streams.ReplyDispositionCompleted
+	}
+	return streams.ReplyDispositionExcluded
 }

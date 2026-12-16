@@ -13,8 +13,8 @@ Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md
 
 1. Export a regular Kanban workflow from **Settings > Workspaces > Workflows**.
 2. Copy the YAML or download it as `workflows.yaml`.
-3. Import it into the destination workspace.
-4. Review profile mapping and skipped names before using the workflow.
+3. Import it into the destination workspace. If a review screen opens, review the warnings and assign any missing profiles. Confirm if the review screen stays open.
+4. Check the result for created and skipped names.
 
 ## Use the UI
 
@@ -22,8 +22,8 @@ Open **Settings → Workspaces → select a workspace → Workflows**.
 
 - **Export All** opens a YAML dialog for the saved Kanban workflows visible on that settings page. Unsaved drafts and Office-style workflows are excluded. Choose **Copy** to put the text on the clipboard or **Download** to save `workflows.yaml`.
 - A workflow's **Export** button exports only that workflow. In the **Compact** view, select the workflow's row first to open its editor.
-- **Import** accepts a `.yml` or `.yaml` file, or pasted YAML. It previews the workflows that will be created and skipped. Exact direct step-profile matches are selected automatically; each unmatched direct step has a profile picker.
-- The browser import does not create workflows until every affected step has a valid profile selection. If no eligible profile exists, use **Retry** after creating or enabling a profile in **Settings > Agents**. Canceling the picker leaves the workspace unchanged.
+- **Import** accepts a `.yml` or `.yaml` file, or pasted YAML. Kandev selects exact direct step-profile matches automatically. If Kandev finds every required profile match and there are no warnings, the import completes after you select **Import**.
+- If a direct step needs a profile or the import has warnings, Kandev opens a review screen before creating workflows. Select a profile for each unmatched step. If no eligible profile exists, create or enable one in **Settings > Agents**, then select **Retry**. If all required profiles now match and no warnings remain, **Retry** creates the workflows immediately without further confirmation. Canceling the review leaves the workspace unchanged.
 - The result reports created and skipped workflow names.
 
 Export does not change the workflow. Import creates new workflows; it never overwrites a same-named workflow. Delete an unwanted imported workflow through the normal workflow settings flow.
@@ -181,6 +181,7 @@ IDs, workspace ID, ordering among workflows, source/sync ownership, style, visib
 | `allow_manual_move` | boolean | Always exported. Missing input decodes as `false`. |
 | `auto_archive_after_hours` | integer | Omitted when `0`; `0` disables auto-archive. The portable validator currently does not reject negative values, so use only `0` or a positive value. |
 | `agent_profile` | object | Omitted when unset; exact-match behavior is below. |
+| `stage_type` | enum | Optional. Use `work`, `review`, `approval`, `custom`, or `hold`. Import preserves the value and defaults to `custom` if you omit it. |
 | `profile_session_start_policy` | enum | `reuse` or `new`; controls whether this destination step reuses the newest eligible nonterminal session for its profile or always starts a fresh conversation. Missing or unknown values use `reuse`. |
 | `profile_session_end_policy` | enum | `complete` or `park`; controls whether this source step's session is closed or kept available when the workflow leaves it for a different profile. Missing or unknown values use `complete`. |
 | `session_target` | object | Optional explicit recipient. Use `{kind: initial}` for the task's launch conversation. Use `{kind: step, step_position: N}` for an earlier direct-profile step. Source-step references use positions so import can remap step IDs. |
@@ -203,7 +204,7 @@ If a source step is missing, later than its target, or invalid after a sync
 edit, import and sync report a validation error. Kandev does not silently pick
 another conversation.
 
-`stage_type`, Office participants, recorded decisions, task data, and step history are not portable. Imported steps receive new UUIDs and the default internal stage type.
+Office participants, recorded decisions, task data, and step history stay in the source workspace. Imported steps receive new UUIDs.
 
 ## Portable events
 
@@ -238,7 +239,7 @@ Portable validation is deliberately narrow. Beyond `set_session_mode` and positi
 
 The seven Office/Phase-2 triggers and the two PR triggers listed in the table above round-trip through export and import: their actions, including `move_to_step`, are carried the same way as the four Kanban-era triggers. A Phase-2 `move_to_step` uses `config.step_position` and is validated against the workflow's step positions identically to `on_turn_start`/`on_turn_complete`. `queue_run_for_each_participant`'s `config.skip_decided` (boolean) excludes any seat that already recorded a decision at the step from that fan-out: the shipped office-default template sets it on `review`/`approval`'s `on_comment` so a gate comment only wakes undecided reviewers/approvers.
 
-What still doesn't round-trip is Office step *metadata* that has no portable representation: `stage_type`, step participants (reviewers/approvers), recorded decisions, task data, and step history (see [Step fields](#step-fields)). The Workflows settings UI filters Office-style workflows from its list and Export All selection because of that metadata gap, not because their trigger events are dropped. Manage participant and decision state through the Office product surface; portable Kanban import/export only carries step behavior, not Office workflow state.
+The Workflows settings page shows and exports Kanban workflows. Manage Office participants and decisions from the Office workspace. See [Step fields](#step-fields) for the limits of the portable format.
 
 </details>
 
@@ -254,23 +255,35 @@ Profile IDs are installation-specific, so the portable descriptor stores values:
 ```yaml
 agent_profile:
   agent_name: Claude Code
+  profile_name: Optional Profile Name
   model: optional-model-id
   mode: optional-mode-id
   config_options:
     reasoning_effort: low
 ```
 
-`agent_name` is the agent display name, not an internal ID. Kandev searches for
-a profile whose display name, model, mode, and, in version 3, configuration
-options all match exactly. Empty optional values participate in the match.
-Use `config_options: {}` for a profile with no configured options. Versions 1
-and 2 do not constrain options, so several local profiles may match.
-Option values are included in the exported file; review them before sharing it.
+`agent_name` is the agent display name, not an internal ID. `profile_name` is
+the local profile name; it is optional and, when present, must match exactly
+and case-sensitively. Kandev searches for a profile whose display name, profile
+name when specified, model, mode, and, in version 3, configuration options all
+match exactly. Empty optional values participate in the match. Use
+`config_options: {}` for a profile with no configured options. Versions 1 and 2
+do not constrain options, so several local profiles may match.
+
+`profile_name` distinguishes profiles that share the same agent, model, mode,
+and options, such as multiple Dynamic agent profiles. Export includes it
+whenever the source profile has a name. Omit it to keep a file name-agnostic;
+files without `profile_name`, including versions 1 and 2, keep the older
+behavior and match on the remaining fields. A whitespace-only `profile_name` is
+invalid. Option values and profile names are included in the exported file;
+review them before sharing it.
 
 In the browser import flow, the preview lists enabled global profiles from the
 destination workspace. An exact direct step-profile match is selected
 automatically. Each unmatched direct step must be assigned an eligible profile
-before the import can continue. The final request includes the selected profile
+before the import can continue. When a descriptor specifies `profile_name`, the
+review row shows it alongside the requested agent, model, and mode. The final
+request includes the selected profile
 ID and its preview revision, so Kandev detects a profile that was removed,
 disabled, or changed while the picker was open. A conflict returns `409` with
 `code: workflow_import_profiles_required`; choose a replacement and submit
@@ -286,7 +299,10 @@ ambiguous profile and leaves the affected workflow unchanged; see
 
 For raw imports, no exact match leaves the workflow or step profile unset.
 Before moving a file between installs, compare the destination's agent display
-names, model and mode identifiers, and options.
+names, profile names, model and mode identifiers, and options. To import a file
+whose `profile_name` does not exist locally, rename or create the local profile,
+edit the descriptor's `profile_name`, or remove `profile_name` to match on the
+remaining fields.
 
 ## Import reconciliation and failure behavior
 
@@ -392,8 +408,8 @@ After import, assign a workflow default or affected step agent profile if the de
 - **Pull reference error:** ensure the target position exists, is not the same step, and does not participate in a cycle.
 - **Workflow skipped:** rename either the destination workflow or the imported workflow; import is create-or-skip, not update.
 - **Profile missing after import:** match display name, model, and mode exactly, or select a profile in settings afterward.
-- **Event vanished:** all eleven triggers round-trip; only Office step metadata (`stage_type`, participants, decisions, task data, step history) does not.
-- **Large import reports strange YAML:** keep the request below 1 MiB; the route truncates at that boundary.
+- **Event vanished:** check that the trigger appears in [Portable events](#portable-events). Those triggers round-trip through export and import.
+- **Import returns HTTP `413`:** reduce the full request body to 1 MiB or less. The browser's final request includes the YAML text and profile bindings in JSON.
 - **Import failed after creating something:** creation is not an all-or-nothing transaction; remove partial results and retry a corrected file.
 
 Related pages: [Workflows](workflow-tips.md), [Workflow Sync](workflow-sync.md), and [WebSocket API](websocket-api.md) for the separate live-message protocol.

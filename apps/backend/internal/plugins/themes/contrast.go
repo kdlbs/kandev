@@ -12,12 +12,12 @@ func ContrastFindings(d *Definition) []Finding {
 	for _, group := range []struct {
 		name   string
 		colors map[string]string
-	}{{"ui", d.UI}, {"editor", d.Editor}, {"terminal", d.Terminal}} {
-		foreground, ok := luminance(group.colors["foreground"])
+	}{{"ui", d.UI}, {groupEditor, d.Editor}, {groupTerminal, d.Terminal}} {
+		foreground, ok := luminance(group.colors[roleForeground])
 		if !ok {
 			continue
 		}
-		background, ok := luminance(group.colors["background"])
+		background, ok := luminance(group.colors[roleBackground])
 		if !ok {
 			continue
 		}
@@ -29,6 +29,9 @@ func ContrastFindings(d *Definition) []Finding {
 	return findings
 }
 func luminance(color string) (float64, bool) {
+	if len(color) == 9 && color[7:] == "ff" {
+		color = color[:7]
+	}
 	if len(color) != 7 {
 		return 0, false
 	}

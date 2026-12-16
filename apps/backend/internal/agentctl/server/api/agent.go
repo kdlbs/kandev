@@ -57,10 +57,12 @@ type AgentInfoResponse struct {
 
 // InitializeResponse is the response to an initialize call
 type InitializeResponse struct {
-	Success         bool                 `json:"success"`
-	AgentInfo       *AgentInfoResponse   `json:"agent_info,omitempty"`
-	DurableDelivery *DurableDeliveryInfo `json:"durable_delivery,omitempty"`
-	Error           string               `json:"error,omitempty"`
+	ACPProtocolVersion uint16               `json:"acp_protocol_version,omitempty"`
+	ProcessGeneration  uint64               `json:"process_generation,omitempty"`
+	Success            bool                 `json:"success"`
+	AgentInfo          *AgentInfoResponse   `json:"agent_info,omitempty"`
+	DurableDelivery    *DurableDeliveryInfo `json:"durable_delivery,omitempty"`
+	Error              string               `json:"error,omitempty"`
 }
 
 // DurableDeliveryInfo is separate from ACP capabilities. It describes the
@@ -904,12 +906,12 @@ func (s *Server) handleWSInitialize(ctx context.Context, msg *ws.Message) *ws.Me
 
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
-	adapter, generationCurrent := s.procMgr.GetAdapterForGeneration(req.ProcessGeneration)
+	agentAdapter, generationCurrent := s.procMgr.GetAdapterForGeneration(req.ProcessGeneration)
 	if !generationCurrent {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent process generation changed before initialization", nil)
 		return resp
 	}
-	if adapter == nil {
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
@@ -922,30 +924,28 @@ func (s *Server) handleWSInitialize(ctx context.Context, msg *ws.Message) *ws.Me
 		return resp
 	}
 
-	if err := adapter.Initialize(ctx); err != nil {
+	agentAdapter, generation, err := s.procMgr.InitializeAdapter(ctx, agentAdapter, req.ProcessGeneration)
+	if err != nil {
 		s.logger.Error("initialize failed", zap.Error(err))
 		var details map[string]any
-		if evidence := s.procMgr.ManagedStartupEvidence(ctx, req.ProcessGeneration); evidence != nil {
+		if evidence := s.procMgr.ManagedStartupEvidence(ctx, generation); evidence != nil {
 			details = map[string]any{"startup_evidence": evidence}
 		}
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), details)
 		return resp
 	}
 
-	s.procMgr.ManagedRuntimeInitialized(ctx, req.ProcessGeneration)
+	s.procMgr.ManagedRuntimeInitialized(ctx, generation)
 
 	// Get agent info after successful initialization
 	var agentInfoResp *AgentInfoResponse
-	if info := adapter.GetAgentInfo(); info != nil {
+	if info := agentAdapter.GetAgentInfo(); info != nil {
 		agentInfoResp = &AgentInfoResponse{
 			Name:    info.Name,
 			Version: info.Version,
 		}
 	}
-	if capabilities, ok := adapter.(interface {
-		SupportsSessionResume() bool
-		SupportsSessionLoad() bool
-	}); ok {
+	if capabilities, ok := agentAdapter.(adapter.SessionCapabilityProvider); ok {
 		if agentInfoResp == nil {
 			agentInfoResp = &AgentInfoResponse{}
 		}
@@ -954,8 +954,10 @@ func (s *Server) handleWSInitialize(ctx context.Context, msg *ws.Message) *ws.Me
 	}
 
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, InitializeResponse{
-		Success:   true,
-		AgentInfo: agentInfoResp,
+		Success:            true,
+		AgentInfo:          agentInfoResp,
+		ACPProtocolVersion: adapter.ACPProtocolVersion(agentAdapter),
+		ProcessGeneration:  generation,
 		DurableDelivery: &DurableDeliveryInfo{
 			Version:    deliveryCapability.Version,
 			Durable:    deliveryCapability.Durable,
@@ -1096,6 +1098,9 @@ func (s *Server) finishMCPAttachmentAttempt(
 	servers []types.McpServer,
 	err error,
 ) {
+	if err == nil {
+		s.resetCanvasGuidance(attemptID, servers)
+	}
 	authenticationFailure := acptransport.ProjectSessionOperationFailure(err, nil) != nil
 	if !authenticationFailure && !adapterPublishesMCPAttachmentResults(adapter) {
 		s.publishMCPAttachmentStart(ctx)
@@ -1210,6 +1215,7 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		return resp
 	}
 
+	s.procMgr.SyncOpenCodePluginSession(adapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
@@ -1295,6 +1301,7 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	}
 	s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
 
+	s.procMgr.SyncOpenCodePluginSession(adapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{
 		Success:             true,
 		SessionID:           req.SessionID,
@@ -1361,6 +1368,7 @@ func (s *Server) handleWSResumeSession(ctx context.Context, msg *ws.Message) *ws
 		)
 		return resp
 	}
+	s.procMgr.SyncOpenCodePluginSession(adapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, ResumeSessionResponse{
 		Success: true, SessionID: req.SessionID, ModelState: sessionModelState(adapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
@@ -1385,6 +1393,24 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	if sessionID == "" {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "no active session - call new_session first", nil)
 		return resp
+	}
+	var releasePromptAdmission func()
+	if reserver, ok := adapter.(interface{ ReserveOpenCodePluginPrompt() (func(), bool) }); ok {
+		release, reserved := reserver.ReserveOpenCodePluginPrompt()
+		if !reserved {
+			resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
+				"scheduled turn in progress", map[string]interface{}{"kind": "scheduled_turn_active"})
+			return resp
+		}
+		releasePromptAdmission = release
+	}
+	promptAdmissionTransferred := false
+	if releasePromptAdmission != nil {
+		defer func() {
+			if !promptAdmissionTransferred {
+				releasePromptAdmission()
+			}
+		}()
 	}
 
 	// The retained slot belongs to the previous terminal turn. Clear it before
@@ -1434,9 +1460,14 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// the in-flight prompt even though the agent subprocess keeps running fine.
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
+	pendingCanvas := s.pendingCanvasGuidance.Load()
+	promptAdmissionTransferred = true
 	go func() {
+		if releasePromptAdmission != nil {
+			defer releasePromptAdmission()
+		}
 		prompt := func(promptCtx context.Context) error {
-			return promptOrSteer(promptCtx, adapter, req)
+			return s.promptWithCanvasGuidance(promptCtx, adapter, req, pendingCanvas)
 		}
 		var err error
 		if durableDelivery {
@@ -1445,6 +1476,10 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 			err = prompt(context.Background())
 		}
 		if err != nil {
+			var reported *streams.ReportedPromptFailure
+			if errors.As(err, &reported) {
+				return
+			}
 			if acptransport.IsPromptAbandonedAfterCancel(err) {
 				s.logger.Info("async prompt abandoned after cancel; suppressing stale error event",
 					zap.Error(err))
@@ -1526,7 +1561,7 @@ func (s *Server) admitDurablePrompt(
 	})
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
-			"prompt submission could not be admitted", promptErrorDetails(err))
+			"prompt submission could not be admitted", promptAdmissionErrorDetails(err))
 		return "", resp
 	}
 	s.procMgr.TrackDeliverySubmission(submission.ID, req.PromptGeneration)
@@ -1894,6 +1929,7 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 		return resp
 	}
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,

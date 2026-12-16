@@ -1,6 +1,6 @@
 import type { Response } from "@playwright/test";
 import { test, expect } from "../../fixtures/office-fixture";
-import { waitForHttp } from "../../helpers/causal-waits";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 
 // Keep queued seed rows out of the live scheduler. Each test drives its own
 // status transitions, so an automatic claim would make the initial UI state
@@ -13,23 +13,18 @@ const holdQueuedRun = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
  * carries a small pill that mirrors the run lifecycle:
  *
  *   queued    -> "Queued" pill
- *   claimed   -> "Working…" pill with spinner
+ *   claimed   -> "Waiting for agent activity" until linked events confirm it
  *   finished  -> no badge (the agent reply lands moments later)
  *   failed    -> red "Failed" pill + tooltip with error_message
  *   cancelled -> "Cancelled" pill
  *
- * Gating: only on user-authored comments, only while runStatus !== finished,
- * and only while no agent comment with a later created_at exists.
+ * The newest linked claim keeps its activity row until the run settles.
  *
  * Each test seeds its own task + comment + run so they remain independent
  * even though the worker-scoped officeSeed is shared.
  *
- * Every badge state in here is rendered from one response: the office comments
- * read, which carries `runStatus` per comment. A WS `office.run.processed`
- * event does not repaint the badge by itself, it triggers that read. So each
- * assertion below waits on the comments response that actually carries the
- * status it is about to assert, instead of giving the badge a timeout budget
- * and hoping the round trip fits inside it.
+ * Comment snapshots supply the recorded status. The expanded activity row
+ * also receives per-run WebSocket events directly.
  */
 const COMMENTS_PATH = /^\/api\/v1\/office\/tasks\/[^/]+\/comments$/;
 
@@ -84,10 +79,12 @@ test.describe("User comment run status badge", () => {
     // pill is the matching active label.
     const initialStatus = await badge.getAttribute("data-status");
     expect(initialStatus).toMatch(/^(queued|claimed)$/);
-    await expect(badge).toContainText(initialStatus === "queued" ? "Queued" : "Working");
+    await expect(badge).toContainText(
+      initialStatus === "queued" ? "Queued" : /Waiting for agent activity|Run claimed/,
+    );
   });
 
-  test("badge transitions queued → claimed over WS without page reload", async ({
+  test("badge reflects cancellation over WS without page reload", async ({
     testPage,
     apiClient,
     officeSeed,
@@ -145,6 +142,141 @@ test.describe("User comment run status badge", () => {
 
     await expect(badge).toHaveAttribute("data-status", "cancelled");
     await expect(badge).toContainText("Cancelled");
+  });
+
+  test("shows activity from the linked claim without reloading chat", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+    prCapture,
+  }) => {
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Chat run activity", {
+      workflow_id: officeSeed.workflowId,
+    });
+    const destination = await apiClient.createTask(officeSeed.workspaceId, "Run destination", {
+      workflow_id: officeSeed.workflowId,
+    });
+    const comment = await apiClient.seedComment({
+      taskId: task.id,
+      authorType: "user",
+      authorId: "user",
+      body: "Which jobs are ready to playtest?",
+    });
+    const { run_id: runId } = await apiClient.seedRun({
+      agentProfileId: officeSeed.agentId,
+      reason: "task_comment",
+      status: "claimed",
+      claimedAt: new Date().toISOString(),
+      taskId: destination.id,
+      commentId: comment.comment_id,
+      idempotencyKey: `task_comment:${comment.comment_id}:work:${destination.id}:${officeSeed.agentId}`,
+    });
+    await apiClient.seedRunEvent({ runId, eventType: "runtime.action", level: "info" });
+    await apiClient.seedRunEvent({ runId, eventType: "error", level: "error" });
+    await apiClient.seedRunEvent({ runId, eventType: "init", level: "info" });
+
+    const ws = watchWs(testPage);
+    const subscribed = ws.waitForResponse("run.subscribe", {
+      requestWhere: (payload) => payload.run_id === runId,
+    });
+    await testPage.goto(`/office/tasks/${task.id}`);
+    await subscribed;
+    const badge = testPage.getByTestId("user-comment-run-badge");
+    await expect(badge).toContainText("Waiting for agent activity");
+    await expect(badge).toHaveAttribute("aria-expanded", "false");
+    await badge.press("Enter");
+    await expect(testPage.getByText("Run claimed", { exact: true })).toBeVisible();
+    await expect(testPage.getByRole("link", { name: "View run" })).toHaveAttribute(
+      "href",
+      `/office/agents/${officeSeed.agentId}/runs/${runId}`,
+    );
+    const activityReceived = ws.waitForEvent("run.event.appended", {
+      where: (payload) => payload.run_id === runId,
+    });
+    await apiClient.seedRunEvent({ runId, eventType: "runtime.action", level: "info" });
+    await activityReceived;
+    await expect(badge).toContainText("Last activity");
+    await expect(testPage.getByText("Agent action recorded", { exact: true })).toBeVisible();
+    await prCapture.screenshot("office-chat-run-activity", {
+      caption:
+        "Office chat shows when the linked run last recorded activity and its recent events.",
+    });
+  });
+
+  test("keeps live evidence after a detail load failure and hides the row on completion", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+  }) => {
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Run snapshot unavailable", {
+      workflow_id: officeSeed.workflowId,
+    });
+    const comment = await apiClient.seedComment({
+      taskId: task.id,
+      authorType: "user",
+      authorId: "user",
+      body: "Please run the checks.",
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const { run_id: runId } = await apiClient.seedRun({
+      agentProfileId: officeSeed.agentId,
+      reason: "task_comment",
+      status: "claimed",
+      claimedAt: new Date().toISOString(),
+      taskId: task.id,
+      commentId: comment.comment_id,
+      idempotencyKey: `task_comment:${comment.comment_id}`,
+    });
+    await apiClient.seedComment({
+      taskId: task.id,
+      authorType: "agent",
+      authorId: officeSeed.agentId,
+      body: "The checks are underway.",
+      source: "session",
+    });
+    await testPage.route(
+      `**/api/v1/office/agents/${officeSeed.agentId}/runs/${runId}`,
+      (route) =>
+        route.fulfill({ status: 503, json: { error: "Run details temporarily unavailable" } }),
+      { times: 1 },
+    );
+
+    const ws = watchWs(testPage);
+    const subscribed = ws.waitForResponse("run.subscribe", {
+      requestWhere: (payload) => payload.run_id === runId,
+    });
+    await testPage.goto(`/office/tasks/${task.id}`);
+    await subscribed;
+    const badge = testPage.getByTestId("user-comment-run-badge");
+    await badge.press("Enter");
+    await expect(testPage.getByText("Could not load run details.")).toBeVisible();
+    const activity = ws.waitForEvent("run.event.appended", {
+      where: (payload) => payload.run_id === runId,
+    });
+    await apiClient.seedRunEvent({ runId, eventType: "runtime.action", level: "info" });
+    await activity;
+    await expect(badge).toContainText("Last activity");
+
+    const diagnostic = ws.waitForEvent("run.event.appended", {
+      where: (payload) => payload.run_id === runId,
+    });
+    await apiClient.seedRunEvent({ runId, eventType: "error", level: "error" });
+    await diagnostic;
+    await expect(badge).toHaveAttribute("data-status", "claimed");
+
+    const retried = waitForHttp(testPage, "GET", new RegExp(`/runs/${runId}$`), {
+      predicate: (response) => response.ok(),
+    });
+    await testPage.getByRole("button", { name: "Retry", exact: true }).click();
+    await retried;
+    await expect(testPage.getByRole("link", { name: "View run" })).toBeVisible();
+
+    const completion = waitForHttp(testPage, "GET", COMMENTS_PATH, {
+      predicate: commentsCarrying("finished"),
+    });
+    await apiClient.updateRunStatus(runId, { status: "finished" });
+    await completion;
+    await expect(badge).toHaveCount(0);
   });
 
   test("failed run shows Failed pill with error_message tooltip", async ({

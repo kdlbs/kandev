@@ -50,23 +50,28 @@ var mcpServers map[string]mcpServerDef
 
 // mockAgent implements the acp.Agent interface for the mock agent.
 type mockAgent struct {
-	conn                           sessionUpdater
-	rawOut                         *serializedACPWriter
-	model                          string
-	copilotNativeSubscribed        bool
-	clientSupportsCompaction       bool
-	sessions                       map[acp.SessionId]bool
-	promptCancels                  map[acp.SessionId]context.CancelFunc
-	promptCancelHolds              map[acp.SessionId]chan struct{}
-	detachedWork                   map[acp.SessionId]map[*mockDetachedWork]struct{}
-	sessionMCPServers              map[acp.SessionId]map[string]mcpServerDef
-	sessionConfig                  map[acp.SessionId][]acp.SessionConfigOption
-	sessionModes                   map[acp.SessionId]acp.SessionModeId
-	commandsEmitted                map[acp.SessionId]bool
-	dynamicFallbackCounterSessions map[acp.SessionId]acp.SessionId
-	promptSuggestionSessions       map[acp.SessionId]bool
-	nextSessionID                  uint64
-	mu                             sync.Mutex
+	conn                               sessionUpdater
+	rawOut                             *serializedACPWriter
+	model                              string
+	copilotNativeSubscribed            bool
+	copilotSkillBudgetSubscribed       bool
+	clientSupportsCompaction           bool
+	clientSupportsSessionNotices       bool
+	sessions                           map[acp.SessionId]bool
+	promptCancels                      map[acp.SessionId]context.CancelFunc
+	promptCancelHolds                  map[acp.SessionId]chan struct{}
+	detachedWork                       map[acp.SessionId]map[*mockDetachedWork]struct{}
+	sessionMCPServers                  map[acp.SessionId]map[string]mcpServerDef
+	sessionConfig                      map[acp.SessionId][]acp.SessionConfigOption
+	sessionModes                       map[acp.SessionId]acp.SessionModeId
+	commandsEmitted                    map[acp.SessionId]bool
+	copilotInterruptionRecoveryPending map[acp.SessionId]bool
+	dynamicFallbackCounterSessions     map[acp.SessionId]acp.SessionId
+	promptSuggestionSessions           map[acp.SessionId]bool
+	startupModelWarningEmitted         map[acp.SessionId]bool
+	startupModelWarningResumed         map[acp.SessionId]bool
+	nextSessionID                      uint64
+	mu                                 sync.Mutex
 }
 
 var _ acp.Agent = (*mockAgent)(nil)
@@ -109,6 +114,11 @@ func main() {
 	mcpServers = parseMCPConfigFlag()
 	defer closeMCPClients()
 
+	version, input := inspectMockACPVersion(os.Stdin)
+	if version == 2 {
+		runACPPreviewFixture(input, os.Stdout)
+		return
+	}
 	ag := &mockAgent{
 		model:                          model,
 		sessions:                       make(map[acp.SessionId]bool),
@@ -122,7 +132,7 @@ func main() {
 	}
 	rawOut := newSerializedACPWriter(os.Stdout)
 	ag.rawOut = rawOut
-	asc := acp.NewAgentSideConnection(ag, rawOut, os.Stdin)
+	asc := acp.NewAgentSideConnection(ag, rawOut, input)
 	ag.conn = asc
 
 	<-asc.Done()
@@ -141,7 +151,10 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 	a.mu.Lock()
 	a.clientSupportsCompaction = req.ClientCapabilities.Session != nil &&
 		req.ClientCapabilities.Session.Compaction != nil
+	a.clientSupportsSessionNotices = req.ClientCapabilities.Session != nil &&
+		req.ClientCapabilities.Session.Notices != nil
 	a.copilotNativeSubscribed = copilotNativeSubscriptionRequested(req.ClientCapabilities)
+	a.copilotSkillBudgetSubscribed = copilotSkillBudgetSubscriptionRequested(req.ClientCapabilities)
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_FAIL_INITIALIZE")), "true") {
@@ -149,8 +162,8 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 	}
 	agentInfo := mockClaudeBridgeAgentInfo()
 	var meta map[string]any
-	if copilotNativeFixtureEnabled() {
-		agentInfo = &acp.Implementation{Name: "GitHub Copilot CLI", Version: "1.0.103"}
+	if copilotNativeFixtureEnabled() || copilotSkillBudgetFixtureEnabled() {
+		agentInfo = &acp.Implementation{Name: "GitHub Copilot CLI", Version: "1.0.123"}
 	} else {
 		meta = mockClaudeCodeMeta()
 	}
@@ -229,7 +242,14 @@ func (a *mockAgent) NewSession(ctx context.Context, req acp.NewSessionRequest) (
 	// flushes. Real ACP agents (OpenCode, Claude) emit available_commands_update
 	// here, which lets clients populate slash menus before the first prompt.
 	if a.conn != nil {
+		if err := a.emitCopilotSkillBudgetStartupPair(sid); err != nil {
+			return acp.NewSessionResponse{}, err
+		}
+		if err := a.emitSessionNoticeFixture(ctx, sid); err != nil {
+			return acp.NewSessionResponse{}, err
+		}
 		go a.emitAvailableCommandsAfterDelay(sid)
+		go a.emitCopilotManagedPluginsWarningsAfterDelay(sid)
 	}
 
 	return acp.NewSessionResponse{
@@ -450,6 +470,10 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 		a.sessionMCPServers = make(map[acp.SessionId]map[string]mcpServerDef)
 	}
 	a.sessions[req.SessionId] = true
+	if a.startupModelWarningResumed == nil {
+		a.startupModelWarningResumed = make(map[acp.SessionId]bool)
+	}
+	a.startupModelWarningResumed[req.SessionId] = true
 	a.sessionMCPServers[req.SessionId] = cloneMCPServerDefs(sessionMCPServers)
 	configOptions, ok := a.sessionConfig[req.SessionId]
 	if !ok {
@@ -470,6 +494,9 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 	// Re-emit available commands after the session/load response flushes.
 	primeKandevMCPToolCatalog(ctx)
 	go a.emitAvailableCommandsAfterDelay(req.SessionId)
+	if err := a.emitCopilotInterruptionReplay(ctx, req.SessionId); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
 
 	return acp.LoadSessionResponse{
 		ConfigOptions: responseConfigOptions,
@@ -536,6 +563,15 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	}()
 
 	if resp, err, handled := a.handleCopilotNativeFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
+	if resp, err, handled := a.handleCopilotManagedPluginsFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
+	if resp, err, handled := a.handleCopilotSkillBudgetFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
+	if resp, err, handled := a.handleCopilotInterruptionFixture(promptCtx, req.SessionId, prompt); handled {
 		return resp, err
 	}
 	a.emitAvailableCommandsOnce(promptCtx, req.SessionId)
@@ -609,7 +645,14 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 	}
 	go a.emitPromptSuggestionAfterResponse(req.SessionId, prompt)
-	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: mockPromptUsage(prompt)}, nil
+	response := acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: mockPromptUsage(prompt)}
+	if isContentFilterFixturePrompt(stripKandevSystem(prompt)) {
+		// Mock-only structured evidence: no production ACP wire field is
+		// established, so the shared classifier consumes only this explicit
+		// fixture marker.
+		response.Meta = map[string]any{"kandevMock": map[string]any{"content_filtered": true}}
+	}
+	return response, nil
 }
 
 func (a *mockAgent) sessionModel(sessionID acp.SessionId) string {
@@ -736,15 +779,23 @@ func (a *mockAgent) emitCurrentModeAfterDelay(sid acp.SessionId, mode acp.Sessio
 	})
 }
 
-func (a *mockAgent) SetSessionConfigOption(_ context.Context, req acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
-	fields := map[string]string{}
-	if req.ValueId != nil {
-		fields["config_id"] = string(req.ValueId.ConfigId)
-		fields["value"] = string(req.ValueId.Value)
-		traceACP("set_config_option", string(req.ValueId.SessionId), fields)
+func traceSetSessionConfigOption(value *acp.SetSessionConfigOptionValueId) {
+	if value == nil {
+		return
 	}
+	traceACP("set_config_option", string(value.SessionId), map[string]string{
+		"config_id": string(value.ConfigId),
+		"value":     string(value.Value),
+	})
+}
+
+func (a *mockAgent) SetSessionConfigOption(ctx context.Context, req acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
+	traceSetSessionConfigOption(req.ValueId)
 	if req.ValueId == nil {
 		return acp.SetSessionConfigOptionResponse{}, fmt.Errorf("mock agent supports select config options only")
+	}
+	if err := a.maybeEmitStartupModelWarning(ctx, req.ValueId); err != nil {
+		return acp.SetSessionConfigOptionResponse{}, err
 	}
 
 	a.mu.Lock()

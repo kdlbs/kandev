@@ -31,6 +31,7 @@ import (
 	"github.com/kandev/kandev/internal/system/sessioncapacity"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/admission"
 	"github.com/kandev/kandev/internal/task/repository/completion"
 	"github.com/kandev/kandev/internal/task/repository/hierarchy"
 	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
@@ -107,7 +108,7 @@ func isPriorityOnlyTaskUpdate(req *UpdateTaskRequest) bool {
 	return req != nil &&
 		req.Priority != nil && req.ExecutionGrade == nil &&
 		req.Title == nil &&
-		req.Description == nil &&
+		req.Description == nil && req.FlagNote == nil &&
 		req.State == nil &&
 		req.WorkflowStepID == nil &&
 		req.Repositories == nil &&
@@ -170,7 +171,7 @@ type workflowStepAdmissionTaskCreator interface {
 
 // isOfficeRequest returns true if the request should create an office task.
 func isOfficeRequest(req *CreateTaskRequest) bool {
-	return req.ProjectID != "" ||
+	return req.OfficeDestination || req.ProjectID != "" ||
 		req.Origin == models.TaskOriginAgentCreated ||
 		req.Origin == models.TaskOriginRoutine ||
 		req.Origin == models.TaskOriginOnboarding
@@ -258,6 +259,9 @@ func foundOutcomeFor(task *models.Task) CreateTaskOutcome {
 // call returns, so settlement is their responsibility (see the spec's
 // "Settlement call site" section).
 func (s *Service) CreateTask(ctx context.Context, req *CreateTaskRequest) (CreateTaskResult, error) {
+	if req.AutomationStartOwned && req.BuiltinMCPPreferences != nil {
+		ctx = mcpconfig.WithAutomationTaskCreation(ctx, req.AutomationStartOwner)
+	}
 	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeTaskWrite); err != nil {
 		return CreateTaskResult{}, err
 	}
@@ -273,6 +277,11 @@ func (s *Service) CreateTask(ctx context.Context, req *CreateTaskRequest) (Creat
 
 	if found, result, err := s.findTaskByExternalIDIfPresent(ctx, req.WorkspaceID, externalID); found {
 		return result, err
+	}
+	if req.RequireProjectWorkspaceValidation {
+		if err := s.validateProjectWorkspace(ctx, req.WorkspaceID, req.ProjectID); err != nil {
+			return CreateTaskResult{}, newPreAllocationTaskCreateError(err)
+		}
 	}
 	if err := refuseReservedMetadata(req.Metadata, req.AllowReservedMetadata); err != nil {
 		return CreateTaskResult{}, err
@@ -297,6 +306,11 @@ func (s *Service) CreateTask(ctx context.Context, req *CreateTaskRequest) (Creat
 		return CreateTaskResult{}, newPreAllocationTaskCreateError(err)
 	}
 
+	if req.RequireProjectWorkspaceValidation {
+		ctx = admission.WithProjectWorkspaceValidation(ctx, admission.ProjectWorkspaceExpectation{
+			ProjectID: req.ProjectID, WorkspaceID: req.WorkspaceID,
+		})
+	}
 	ctx = taskrepo.WithTaskCreationParentValidator(ctx, hierarchy.ValidateCreationParent)
 	insertTask := func() error { return s.createTaskWithCapacity(ctx, prepared.task) }
 	var createErr error
@@ -326,8 +340,9 @@ func (s *Service) CreateTask(ctx context.Context, req *CreateTaskRequest) (Creat
 // whole point: a reference that does not resolve must fail while there is
 // still no task row to strand.
 type preparedTask struct {
-	task         *models.Task
-	repositories []*models.TaskRepository
+	task                 *models.Task
+	repositories         []*models.TaskRepository
+	workspaceSourceBatch *models.WorkspaceSourceBatch
 }
 
 // prepareTaskForCreation runs create-sequence steps 4-5's non-write half:
@@ -348,6 +363,9 @@ func (s *Service) prepareTaskForCreation(ctx context.Context, req *CreateTaskReq
 		return nil, err
 	}
 	if err := s.prepareWorkspacePolicyForCreation(ctx, req); err != nil {
+		return nil, err
+	}
+	if err := normalizeWorkspaceSourcesForCreation(req); err != nil {
 		return nil, err
 	}
 
@@ -486,7 +504,14 @@ func (s *Service) resolveTaskCreationReferences(
 	if err != nil {
 		return nil, err
 	}
-	return &preparedTask{task: task, repositories: repositories}, nil
+	if req.WorkspaceSources == nil {
+		return &preparedTask{task: task, repositories: repositories}, nil
+	}
+	batch, err := s.prepareWorkspaceSourceBatchForCreation(ctx, task, *req.WorkspaceSources, repositories)
+	if err != nil {
+		return nil, err
+	}
+	return &preparedTask{task: task, repositories: repositories, workspaceSourceBatch: batch}, nil
 }
 
 func (s *Service) prepareContributionDestination(ctx context.Context, req *CreateTaskRequest) error {
@@ -557,7 +582,7 @@ func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTas
 		s.publishDependencyChange(ctx, task.ID, relatedID)
 	}
 
-	if err := s.persistTaskRepositoryRows(ctx, task.ID, prepared.repositories); err != nil {
+	if err := s.persistPreparedWorkspace(ctx, task.ID, prepared); err != nil {
 		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, err)
 	}
 	if req.WorkspacePolicy != nil && req.WorkspacePolicy.NeedsAttachment() {
@@ -582,6 +607,7 @@ func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTas
 	} else {
 		task.Repositories = repos
 	}
+	s.hydrateTaskWorkspaceFolders(ctx, task)
 
 	s.publishTaskEventWithExtra(ctx, events.TaskCreated, task, nil,
 		map[string]interface{}{
@@ -593,11 +619,26 @@ func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTas
 		s.logger.Warn("failed to refresh task after feeder pull", zap.String("task_id", task.ID), zap.Error(err))
 	} else if refreshed != nil {
 		refreshed.Repositories = task.Repositories
+		refreshed.WorkspaceFolders = task.WorkspaceFolders
 		task = refreshed
 	}
 	s.logger.Info("task created", zap.String("task_id", task.ID), zap.String("title", task.Title))
 
 	return CreateTaskResult{Task: task, Outcome: CreateTaskOutcomeCreated}, nil
+}
+
+func (s *Service) persistPreparedWorkspace(ctx context.Context, taskID string, prepared *preparedTask) error {
+	if prepared.workspaceSourceBatch == nil {
+		return s.persistTaskRepositoryRows(ctx, taskID, prepared.repositories)
+	}
+	if len(prepared.workspaceSourceBatch.Sources) == 0 {
+		return nil
+	}
+	store := s.workspaceSourceStore()
+	if store == nil {
+		return fmt.Errorf("%w: workspace source persistence is unavailable", ErrWorkspaceSourceMaterialize)
+	}
+	return store.CreateWorkspaceSourceBatch(ctx, prepared.workspaceSourceBatch)
 }
 
 // assignmentGenerationForCreate mirrors insertTaskTx's runner-row guard in
@@ -865,7 +906,7 @@ func (s *Service) resolveAdmissionFeeder(ctx context.Context, step *wfmodels.Wor
 // reintroduce the exact fresh-worktree bug this inheritance is meant to fix —
 // failing fast surfaces the problem at creation time instead.
 func (s *Service) inheritParentRepositories(ctx context.Context, req *CreateTaskRequest) error {
-	if req.ParentID == "" || len(req.Repositories) > 0 {
+	if req.ParentID == "" || req.WorkspaceSources != nil || len(req.Repositories) > 0 {
 		return nil
 	}
 	parentRepos, err := s.taskRepos.ListTaskRepositories(ctx, req.ParentID)
@@ -1398,6 +1439,12 @@ func buildTaskRepositoryMetadata(repoInput TaskRepositoryInput) (map[string]inte
 	if err := models.PutRepositoryCheckoutOptions(metadata, repoInput.CheckoutOptions); err != nil {
 		return nil, err
 	}
+	if repoInput.CheckoutSource != "" {
+		metadata["checkout_source"] = repoInput.CheckoutSource
+	}
+	if repoInput.ExpectedOrigin != "" {
+		metadata["expected_origin"] = repoInput.ExpectedOrigin
+	}
 	if prNum := resolvePRNumber(repoInput); prNum > 0 {
 		metadata[models.TaskRepositoryPRNumberMetadataKey] = prNum
 	}
@@ -1815,7 +1862,9 @@ func (s *Service) resolveRepoInputRemote(
 		return "", "", false, fmt.Errorf("remote_url provider host %q does not match %q", providerHost, repoInput.ProviderHost)
 	}
 	if provider == providerGitLab && providerHost != "https://gitlab.com" && !repoInput.TrustedRemote {
-		return "", "", false, fmt.Errorf("untrusted GitLab origin %q", providerHost)
+		if err := s.verifyRemoteRepositoryOrigin(ctx, workspaceID, &repoInput); err != nil {
+			return "", "", false, err
+		}
 	}
 	repo, repoCreated, createErr := s.FindOrCreateRepository(ctx, &FindOrCreateRepositoryRequest{
 		WorkspaceID:    workspaceID,
@@ -1843,7 +1892,7 @@ func (s *Service) resolveRepoInputRemote(
 func (s *Service) resolveTrustedRemoteRepository(
 	ctx context.Context, workspaceID string, input TaskRepositoryInput, baseBranch string,
 ) (string, string, bool, error) {
-	if err := validateTrustedRemoteRepository(input); err != nil {
+	if err := validateTrustedRemoteRepository(input, s.allowsInsecureHTTPForProvider(input.Provider)); err != nil {
 		return "", "", false, err
 	}
 	repo, created, err := s.FindOrCreateRepository(ctx, &FindOrCreateRepositoryRequest{
@@ -1866,10 +1915,8 @@ func (s *Service) resolveTrustedRemoteRepository(
 	return repo.ID, baseBranch, created, nil
 }
 
-func validateTrustedRemoteRepository(input TaskRepositoryInput) error {
-	if strings.TrimSpace(input.Provider) == "" || strings.TrimSpace(input.ProviderHost) == "" ||
-		strings.TrimSpace(input.ProviderRepoID) == "" || strings.TrimSpace(input.ProviderOwner) == "" ||
-		strings.TrimSpace(input.ProviderName) == "" || strings.TrimSpace(input.RemoteURL) == "" {
+func validateTrustedRemoteRepository(input TaskRepositoryInput, allowInsecureHTTP bool) error {
+	if !completeTrustedRemoteDescriptor(input) {
 		return errors.New("complete trusted remote repository descriptor is required")
 	}
 	if normalizeProviderHost(input.Provider, input.ProviderHost) == "" {
@@ -1878,10 +1925,36 @@ func validateTrustedRemoteRepository(input TaskRepositoryInput) error {
 	if _, err := validateProviderScope(input.ProviderScope); err != nil {
 		return errors.New("trusted remote repository provider_scope is invalid")
 	}
-	if err := repoclone.ValidateHTTPSCloneOrigin(input.RemoteURL, input.ProviderHost); err != nil {
+	if err := validateTrustedRemoteOrigin(input, allowInsecureHTTP); err != nil {
+		return err
+	}
+	return validateCredentialFreeTrustedRemoteURL(input.RemoteURL)
+}
+
+func completeTrustedRemoteDescriptor(input TaskRepositoryInput) bool {
+	for _, value := range []string{
+		input.Provider, input.ProviderHost, input.ProviderRepoID,
+		input.ProviderOwner, input.ProviderName, input.RemoteURL,
+	} {
+		if strings.TrimSpace(value) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func validateTrustedRemoteOrigin(input TaskRepositoryInput, allowInsecureHTTP bool) error {
+	if err := repoclone.ValidateCloneOrigin(input.RemoteURL, input.ProviderHost, allowInsecureHTTP); err != nil {
+		if errors.Is(err, repoclone.ErrInsecureHTTPDisallowed) {
+			return NewRepositorySelectionError(RepositorySelectionErrorInsecureHTTP, err)
+		}
 		return fmt.Errorf("trusted remote repository clone origin: %w", err)
 	}
-	parsed, _, err := normalizeRemoteRepositoryURL(input.RemoteURL)
+	return nil
+}
+
+func validateCredentialFreeTrustedRemoteURL(remoteURL string) error {
+	parsed, _, err := normalizeRemoteRepositoryURL(remoteURL)
 	if err != nil {
 		return err
 	}
@@ -1930,7 +2003,7 @@ func parseRemoteRepositoryURL(raw, providerHint string) (provider, owner, name, 
 	}
 	host := strings.ToLower(parsed.Hostname())
 	originHost := strings.ToLower(parsed.Host)
-	parts := strings.Split(strings.Trim(strings.TrimSuffix(parsed.Path, ".git"), "/"), "/")
+	parts := strings.Split(strings.TrimSuffix(strings.Trim(parsed.Path, "/"), ".git"), "/")
 	switch host {
 	case publicGitHubHostname, legacyGitHubHostname:
 		return parseGitHubRemote(host, parts, sshStyle)
@@ -2218,7 +2291,7 @@ func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequ
 	if err != nil {
 		return nil, err
 	}
-	if isPriorityOnlyTaskUpdate(req) {
+	if isPriorityOnlyTaskUpdate(req) && req.ExpectedWorkspaceID == "" && req.ExpectedUpdatedAt == nil {
 		updated, handled, err := s.tryUpdateTaskPriorityOnly(ctx, id, task, *req.Priority)
 		if handled {
 			return updated, err
@@ -2240,6 +2313,9 @@ func (s *Service) validateTaskUpdateInput(ctx context.Context, id string, req *U
 		if err := sessioncapacity.ValidateGrade(*req.ExecutionGrade); err != nil {
 			return err
 		}
+	}
+	if err := validateTaskFlagNote(req.FlagNote); err != nil {
+		return err
 	}
 	if err := refuseReservedMetadata(req.Metadata, req.AllowReservedMetadata); err != nil {
 		return err
@@ -2294,9 +2370,12 @@ func (s *Service) writeTaskUpdateFields(
 	admission *completion.Admission,
 ) (*models.TaskFieldUpdateResult, error) {
 	update := models.TaskFieldUpdate{
-		Title: req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
+		OfficeEditScope:     req.OfficeEditScope,
+		ExpectedWorkspaceID: req.ExpectedWorkspaceID,
+		ExpectedUpdatedAt:   req.ExpectedUpdatedAt,
+		Title:               req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
 		State: req.State, WorkflowStepID: req.WorkflowStepID, Position: req.Position,
-		ParentID: req.ParentID, Metadata: req.Metadata,
+		ParentID: req.ParentID, Metadata: req.Metadata, FlagNote: req.FlagNote,
 	}
 	if req.AssigneeUserID != nil {
 		update.AssigneeUserID = &assignee
@@ -3160,6 +3239,9 @@ func (s *Service) deleteTaskWithReasonAndOptions(
 	task, err := s.tasks.GetTask(operationCtx, id)
 	if err != nil {
 		return err
+	}
+	if task.Origin == models.TaskOriginOfficeAgentChat {
+		return ErrForbidden
 	}
 	if task.Metadata[models.MetaKeyManagedRetained] == true {
 		request := managed.DeleteRequest{Identity: managedTaskIdentity(task), TaskCreatedAt: task.CreatedAt, ExpectedRevision: managed.Revision(task), OperationID: uuid.NewString(), PayloadDigest: uuid.NewString(), Ordinary: true}

@@ -1,3 +1,4 @@
+import { expectPhoneAction } from "../../helpers/control-sizing";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -28,11 +29,16 @@ type E2ESessionModels = {
   >;
 };
 
-async function seedAndOpenTask(testPage: Page, apiClient: ApiClient, seedData: SeedData) {
+async function seedAndOpenTask(
+  testPage: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  agentProfileId = seedData.agentProfileId,
+) {
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
     "Mobile Model Selector",
-    seedData.agentProfileId,
+    agentProfileId,
     {
       description: "/e2e:simple-message",
       workflow_id: seedData.workflowId,
@@ -108,6 +114,62 @@ async function seedLongReasoningMenu(testPage: Page, sessionId: string) {
 test.describe("Mobile chat model selector", () => {
   test.describe.configure({ timeout: 60_000 });
 
+  test("Antigravity arch loads from the logo API in the phone model picker", async ({
+    backend,
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    const restoreBackend = await backend.useEnv({ KANDEV_E2E_MOCK_ANTIGRAVITY: "true" });
+    try {
+      const { agents } = await apiClient.listAgents();
+      const agent = agents.find((candidate) => candidate.name === "antigravity-acp");
+      if (!agent) throw new Error("Antigravity agent is not available in the E2E registry");
+      const profile = await apiClient.createAgentProfile(agent.id, "Antigravity logo phone", {
+        model: "mock-fast",
+        cli_flags: [],
+      });
+      await testPage.addInitScript((theme) => localStorage.setItem("theme", theme), "light");
+      const logoResponsePromise = testPage.waitForResponse((response) =>
+        response.url().includes("/api/v1/agents/antigravity-acp/logo?variant=light"),
+      );
+      await seedAndOpenTask(testPage, apiClient, seedData, profile.id);
+
+      const logoResponse = await logoResponsePromise;
+      expect(logoResponse.status()).toBe(200);
+      expect(logoResponse.headers()["content-type"]).toContain("image/svg+xml");
+      const trigger = testPage
+        .getByTestId("mobile-chat-toolbar-left-actions")
+        .getByTestId("model-config-trigger");
+      await expect(trigger).toContainText("Mock Fast");
+      const icon = trigger.getByTestId("model-provider-icon");
+      const image = icon.locator("img");
+      await expect(image).toBeVisible();
+      await expect
+        .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+      expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+      await trigger.tap();
+      const pickerIcon = testPage
+        .locator("[cmdk-group-heading]")
+        .getByTestId("model-provider-icon");
+      await expect(pickerIcon.locator("img")).toBeVisible();
+      await expect(testPage.getByRole("option", { name: /Mock Smart/ })).toBeVisible();
+      await prCapture.screenshot("antigravity-logo-phone", {
+        caption: "Antigravity arch in the phone composer model picker",
+      });
+      const viewport = testPage.viewportSize()!;
+      expect(
+        await testPage.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(viewport.width);
+    } finally {
+      await restoreBackend();
+    }
+  });
+
   test("keeps model settings open after a persisted touch selection", async ({
     testPage,
     apiClient,
@@ -160,14 +222,57 @@ test.describe("Mobile chat model selector", () => {
     await expect(testPage.getByTestId("toolbar-overflow-menu")).not.toBeVisible();
     await expect(leftActions.getByTestId("toolbar-item-sessions")).toHaveCount(0);
 
-    await expect(leftActions.getByTestId("session-mode-selector")).toBeVisible();
+    await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
+    await expect
+      .poll(() => leftActions.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
 
     const trigger = leftActions.getByTestId("model-config-trigger");
     await expect(trigger).toHaveText("Mock Fast", { timeout: 15_000 });
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
+    const originalViewport = testPage.viewportSize()!;
+    for (const width of [320, 360, 390, 767]) {
+      await testPage.setViewportSize({ ...originalViewport, width });
+      await expectPhoneAction(trigger);
+      const geometry = await leftActions.evaluate((row) => {
+        const buttons = Array.from(row.querySelectorAll("button"), (button) =>
+          button.getBoundingClientRect(),
+        );
+        const bounds = row.getBoundingClientRect();
+        return buttons.every(
+          (box) =>
+            box.left >= bounds.left - 1 &&
+            box.right <= bounds.right + 1 &&
+            box.height >= 44 &&
+            Math.abs(box.top - buttons[0].top) <= 1,
+        );
+      });
+      expect(geometry).toBe(true);
+    }
+    await testPage.setViewportSize({ ...originalViewport, width: 768 });
+    await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
+    await expect(trigger).toBeVisible();
+    await expect(trigger).not.toHaveCSS("border-top-width", "4px");
+    await testPage.setViewportSize({ width: 320, height: 760 });
+    await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
+    const rootFont = await testPage.evaluate(() => document.documentElement.style.fontSize);
+    await testPage.evaluate(() => {
+      document.documentElement.style.fontSize = "20px";
+    });
+    const shell = testPage.getByTestId("chat-input-editor-shell");
+    const toolbar = testPage.getByTestId("mobile-chat-input-toolbar");
+    const shellBox = (await shell.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
+    expect(toolbarBox.y - shellBox.y).toBeGreaterThanOrEqual(44);
+    expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(shellBox.y + shellBox.height + 1);
+    await testPage.evaluate((value) => {
+      document.documentElement.style.fontSize = value;
+    }, rootFont);
+    await testPage.setViewportSize(originalViewport);
     expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await trigger.tap();
+    await expect(testPage.getByTestId("session-mode-selector")).toBeVisible();
     await expect(
       testPage.locator("[cmdk-group-heading]").getByTestId("model-provider-icon"),
     ).toBeVisible();

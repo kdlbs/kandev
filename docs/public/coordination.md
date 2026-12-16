@@ -95,7 +95,7 @@ Choose a workspace mode:
 | Mode                         | Default and inheritance                                                                                                                                                                    | Use it when                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | **Inherit parent workspace** | Default when the parent has an active worktree. Normally reuses the parent's materialized workspace, repositories, worktrees, branch, and current files. If a new launch selects a different non-Kubernetes executor, Kandev creates a separate child-owned workspace; uncommitted parent changes are not copied. Repository and executor controls are hidden. | The child is a focused collaborator on the same file state.               |
-| **Create new workspace**     | Default when the parent has no active worktree branch. Lets you choose another configured/discovered repository, folder, remote URL, branch, and executor.                                 | The child needs isolation, a different branch, or a different repository. |
+| **Create new workspace**     | Default when the parent has no active worktree branch. Lets you choose local repositories, provider repositories, folders, and supported URLs with a branch and executor.                                 | The child needs isolation, a different branch, or a different repository. |
 
 The context choices are **Blank**, **Copy initial prompt**, and, when a utility agent is configured, **Summarize session**. Context supplies background; it does not create a shared conversation. Attachments and prompt enhancement are also available.
 
@@ -104,7 +104,7 @@ beside it for help: the child works independently and asks its parent only when 
 critical decision blocks progress. The top-level task dialog does not show this
 switch; use `create_task_kandev` when you need an autopilot root task.
 
-The subtask dialog currently does not enforce agent/executor credential compatibility. For an isolated multi-repository subtask, choose **Worktree**, **Local Docker**, **SSH**, or **Sprites**; Local/Local PC creation remains gated and Remote Docker is not implemented. For every subtask, choose an agent profile configured on the inherited or selected executor; otherwise creation can succeed while agent launch or repository materialization fails.
+The subtask dialog currently does not enforce agent/executor credential compatibility. For an isolated multi-repository subtask, choose **Worktree**, **Local Docker**, **SSH**, or **Sprites**; Local/Local PC creation remains gated, and Remote Docker is not yet offered for this multi-repository flow. For every subtask, choose an agent profile configured on the inherited or selected executor; otherwise creation can succeed while agent launch or repository materialization fails.
 
 Regular Kanban allows one subtask level: a root task can have children, but a child cannot have another child. Split further work into sibling subtasks, additional sessions, or a separate top-level task. Arbitrary-depth trees belong to the in-progress Office surface.
 
@@ -222,7 +222,16 @@ Replies close the loop: the receiving agent calls `message_task_kandev` back wit
 
 On the parent's current workflow step, configure **When Child Tasks Complete** to move next, previous, or to a selected step. It runs once only when every active direct child is `COMPLETED` and the parent has an active session. A `FAILED` or `CANCELLED` child keeps the parent waiting until that child completes successfully.
 
-It ignores archived and ephemeral children, ignores grandchildren, and does not run if the parent has no children. The qualifying parent-session states are `CREATED`, `STARTING`, `RUNNING`, and `WAITING_FOR_INPUT`; no session, `IDLE`, or a terminal session prevents the transition. Existing workflows follow this rule too. If a workflow previously advanced after a child failed or was cancelled, it now waits until that child completes successfully. Put a human Review step after the transition when completed work, diffs, or pull requests must be inspected.
+The parent uses one active conversation for its own actions and step history:
+
+- **Active primary:** the primary session is the source, even when a newer helper session is active.
+- **No active primary:** the most recently started active session is used. An idle or finished primary does not displace an active session.
+- **Immediate entry that keeps the current conversation:** the selected session receives the destination's prompt or context reset. When the selected session is the active primary, it stays primary and a newer helper does not take over.
+- **Configured profile switch:** the destination follows the normal workflow recipient rules.
+- **Destination at its work-in-progress limit:** the move and its history still use the selected primary, but the later queued admission follows the existing queue promotion rules and can choose a different active session for the reset or prompt.
+- **No active parent session:** the trigger skips the parent and creates no session. Starting a session later does not retry the completed child set. Move the parent to the intended step manually when the workflow allows it, or wait for a later child-completion event.
+
+It ignores archived and ephemeral children, ignores grandchildren, and does not run if the parent has no children. The qualifying parent-session states are `CREATED`, `STARTING`, `RUNNING`, and `WAITING_FOR_INPUT`. Existing workflows follow this rule too. If a workflow previously advanced after a child failed or was cancelled, it now waits until that child completes successfully. Put a human Review step after the transition when completed work, diffs, or pull requests must be inspected.
 
 For a human gate, use **On Turn Complete → Do nothing (wait for user)** and require a person to review before moving the task or sending the next instruction. `step_complete_kandev` proves only that the agent emitted the configured completion signal.
 
@@ -233,7 +242,7 @@ For a human gate, use **On Turn Complete → Do nothing (wait for user)** and re
 
 ### Create a multi-repository task
 
-In **New Task**, add more **Repo** or **Remote** rows and select a base branch for each. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not implemented. Kandev scopes Changes, review, and pull-request surfaces by repository.
+In **New Task**, use the repository picker to add more local or provider-backed rows and select a base branch for each. Rows can mix local folders, registered workspace repositories, provider repositories, and supported URLs. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not yet offered for this flow. Kandev scopes Changes, review, and pull-request surfaces by repository.
 
 Before starting, document:
 
@@ -265,7 +274,7 @@ unavailable instead of using a same-named local or `origin` branch.
 
 For an idle, non-archived task with a prepared workspace, use **Files → + → Add repositories or folders**. **Add repository** offers a workspace repository, an existing local Git checkout, or a provider-backed/pasted remote URL. The workspace option shares task creation's saved/discovered selector, including refresh and create-repository actions. **Add folder** appears for Worktree and Local/Local PC tasks. Add multiple mixed sources together; validation, persistence, and materialization are atomic. Desktop uses a dialog and phones use a full-height drawer with a touch-sized repository menu.
 
-Repository sources work on **Worktree**, **Local/Local PC**, **Local Docker**, **Kubernetes**, **SSH**, and **Sprites**. They use the current workspace root. Local/Local PC links host repositories and folders into that root without switching the current checkout; Docker, Kubernetes, SSH, and Sprites clone repositories inside the executor workspace and require a cloneable origin for local Git rows. Folder sources are live host links and work only on **Worktree** and **Local/Local PC**. They are unavailable to remote executors, where **Upload folder** remains a separate copy flow when supported. Remote Docker remains unimplemented.
+Repository sources work on **Worktree**, **Local/Local PC**, **Local Docker**, **Kubernetes**, **SSH**, and **Sprites**. They use the current workspace root. Local/Local PC links host repositories and folders into that root without switching the current checkout; Docker, Kubernetes, SSH, and Sprites clone repositories inside the executor workspace and require a cloneable origin for local Git rows. Folder sources are live host links and work only on **Worktree** and **Local/Local PC**. They are unavailable to remote executors, where **Upload folder** remains a separate copy flow when supported. Remote Docker is not yet offered for multi-repository creation.
 
 Use a base branch for every repository attachment. Local/Local PC never changes the user-owned repository checkout.
 
@@ -364,7 +373,7 @@ The [Office task guide](office-tasks.md) covers its projects, assignments, deepe
 - **Stop reports `stopped` but a process is still visible:** the response confirms logical cancellation and scheduled graceful teardown, not process exit.
 - **Agent cannot spawn on another task:** `spawn_session_kandev` is same-workspace only; create a task or use a normal targeted message instead.
 - **Parent does not advance after children finish:** the parent needs an active session in `CREATED`, `STARTING`, `RUNNING`, or `WAITING_FOR_INPUT` in addition to terminal direct children.
-- **A multi-repository executor is disabled:** Local/Local PC creation is still gated, or Remote Docker is not implemented. Choose Worktree, Local Docker, SSH, or Sprites.
+- **A multi-repository executor is disabled:** Local/Local PC creation is still gated, or Remote Docker is not offered for this flow. Choose Worktree, Local Docker, SSH, or Sprites.
 - **Adding repositories is rejected:** wait until the task has no active turn or tool call, check every source's locator and branch, and remove duplicate repository/branch pairs or folder paths. A Docker or remote task cannot attach a folder.
 - **Changed base did not refresh immediately:** the database value is saved even when live tracker refresh fails; the next session launch rebuilds the comparison state.
 - **Changed base did not retarget the PR:** the base-update tool changes Kandev's comparison context, not Git history or provider PR metadata.

@@ -48,6 +48,7 @@ export async function importAndSelectTheme(page: Page) {
     .poll(() => page.evaluate(() => localStorage.getItem("theme")))
     .toMatch(/^theme:imported-/);
   await page.reload();
+  await expect(page.locator("#theme")).toContainText(monokaiFixture.name);
   await expect
     .poll(() =>
       page.evaluate(() =>

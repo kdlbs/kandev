@@ -34,7 +34,7 @@ An action constant alone is not evidence that an action is registered or emitted
 
 ## Security and network boundary
 
-The experimental [Authentication & Users](authentication.md) feature is disabled by default. In that mode, `/ws` gives every client the synthetic single-user administrator identity. When authentication is enabled, the upgrade requires a valid browser session, bearer token, or `?token=<PAT>` fallback for clients that cannot send headers. The default backend host is `0.0.0.0`, so a default process can listen on every interface even though examples use `localhost`.
+The experimental [Authentication & Users](authentication.md) feature is disabled by default. In that mode, `/ws` gives every client the synthetic single-user administrator identity. When authentication is enabled, the upgrade requires a valid browser session, bearer token, or `?token=<PAT>` fallback for clients that cannot send headers. Standalone launches listen on `127.0.0.1` by default. The official container and Kandev-managed services listen on every interface unless you configure a bind address.
 
 The raw gateway rejects every action whose name starts with `mcp.` using a `FORBIDDEN` error before the shared dispatcher runs. This prevents raw clients from forging task or session identity that trusted MCP adapters inject; it is not user authentication. Internal MCP actions remain available through their mode-scoped MCP adapters and trusted in-process dispatch paths.
 
@@ -472,7 +472,9 @@ capacity, Kandev still accepts an ordinary message. It persists the visible
 message and a durable queue receipt in one transaction before responding, then
 dispatches one new turn after capacity is released. The success response keeps
 the existing message shape; clients observe the pending input through
-`message.queue.get` and `message.queue.status_changed`. Auto-run OFF leaves the
+`message.queue.get` and `message.queue.status_changed`. On each visible entry,
+the optional `admission_reason` value `session_capacity` indicates that the
+session limit delayed admission to a turn. Auto-run OFF leaves the
 entry pending. Explicit `message.queue.send_now` keeps its override. A failed
 queue or transcript write returns the existing error instead of a false
 success.
@@ -516,7 +518,7 @@ websocat ws://127.0.0.1:38429/ws
 
 ## Registered request action catalog
 
-The following 279 unique action names have concrete dispatcher registrations in the current backend. The 12 subscription/focus actions in the previous table are additional gateway-handled requests. Availability can still depend on a configured integration, handler mode, or service; registration does not supply credentials, provider installation, a running executor, or permission to external systems.
+The following 281 unique action names have concrete dispatcher registrations in the current backend. The 12 subscription/focus actions in the previous table are additional gateway-handled requests. Availability can still depend on a configured integration, handler mode, or service; registration does not supply credentials, provider installation, a running executor, or permission to external systems.
 
 Payloads are not uniform. Read the corresponding handler request struct before building a non-first-party client. Names below are exact, including `vscode.openFile` and underscore-separated `user_shell.*` actions.
 
@@ -595,6 +597,8 @@ separate backend services. Omitted fields and JSON `null` retain current values;
 empty strings keep the field's existing clear behavior, and `repositories: []` clears
 repository associations.
 
+Supply `flag_note` to set the plain-text note on the sidebar flag. The server trims outer whitespace. An empty string removes the flag.
+
 A supplied `metadata` object retains the existing replacement or pending-title merge
 behavior. It does not merge arbitrary keys from competing requests. Server-owned
 lifecycle and handoff records remain protected, and an explicit title resolves pending
@@ -655,6 +659,7 @@ message.queue.update
 message.search
 
 agent.cancel
+agent.cancel_turn
 agent.launch
 agent.list
 agent.logs
@@ -672,6 +677,11 @@ permission.respond
 ```
 
 `agent.launch`, `agent.stdin`, and related calls are lower-level agent controls. Task clients should normally use `session.launch`, `message.add`, and `session.stop`. Constants such as `agent.prompt`, `message.get`, and `session.set_mode` currently have no dispatcher registration and are deliberately absent.
+
+`agent.cancel_turn` takes `session_id` and `expected_turn_id` and requires
+session-control permission. It stops the specified active turn without posting a
+message or completing the workflow. A stale turn or another cancellation in
+progress returns `CONFLICT`.
 
 `message.list` accepts `session_id`, `limit`, `before`, `after`, and `sort`. Set `include_turns: true` to receive `turns` and `turn_coverage` with the message page. The equivalent HTTP option is `GET /api/v1/task-sessions/{id}/messages?include_turns=true`. Turn context comes from the same reader snapshot as the messages and contains only turns referenced by those messages plus the current active turn. The response has at most one turn per distinct message turn ID and one additional active turn. `turn_coverage.message_ids` lists the returned messages covered by the read; `turn_coverage.active_turn_id` is the active turn observed by that snapshot, or `null` when none was active. Without `include_turns`, the response keeps its message-only shape.
 
@@ -783,6 +793,8 @@ a changed saved identity returns a conflict, and the read-only Improve Kandev
 workspace returns a conflict. `repository.updated` includes the committed
 `remote_url` when the stored value is safe to publish.
 
+When a new `message.add` request is rejected by prompt authorization before acceptance, its `FORBIDDEN` response includes `details.code: "message_not_accepted"`. The client can then keep the draft as unsent. An unmarked `FORBIDDEN` does not establish non-acceptance: a retry for an already-persisted message can be denied after access changes. Transport timeouts and ambiguous retries retain their uncertain-delivery handling.
+
 ### Settings, secrets, and automations
 
 ```text
@@ -796,6 +808,8 @@ secrets.reveal
 secrets.update
 
 automation.create
+automation.credential.grant_workspace
+automation.credential.revoke_workspace
 automation.delete
 automation.disable
 automation.enable
@@ -819,6 +833,10 @@ automation.webhook.reveal_secret
 
 These are trusted local-administration operations. In particular, `secrets.reveal` and `automation.webhook.reveal_secret` make the lack of WebSocket authentication security-critical.
 
+Org-secret metadata extends the existing actions: create with `owner_kind: "org"` and `access_policy` (`admins_only` by default, `org`, or `selected_workspaces`). Supply `allowed_workspace_ids` only for `selected_workspaces`. Update uses the same policy fields; visible replacement selections preserve inaccessible saved selections. Org value and policy management requires `org.config.manage`.
+
+`secrets.list` and `GET /api/v1/secrets` accept `owner_kind=org` for org metadata, or `include_org=true` to append eligible org choices to the existing list. Supply `workspace_id` for a workspace picker. Personal-only lists keep their existing defaults. `GET /api/v1/secrets/:id/uses` supports Org usage without an owning workspace, with private details redacted. Org CRUD, reveal, references, and deletion use the existing ID routes without `workspace_id`; eligibility does not grant management authority. See [Org secrets](team-access.md#org-secrets) for the policy and retained-task restrictions.
+
 `secrets.delete` accepts `{ "id": "<secret-id>", "workspace_id": "<optional-workspace-id>", "force": false }`.
 A Workspace secret requires its `workspace_id`. A referenced secret returns `CONFLICT` with `details.code: "secret_in_use"` and `details.references`.
 References contain `kind` (`agent_profile`, `executor_profile`, or `repository`), `id`, `name`, and `key`.
@@ -826,7 +844,7 @@ An inaccessible workspace-scoped profile or repository exposes only its `kind`. 
 The HTTP equivalent, `DELETE /api/v1/secrets/:id`, returns `409` with `code` and `references` at the top level.
 `GET /api/v1/secrets/:id/references` performs the same authorized reference lookup without changing the secret and returns `{ "references": [...] }`. Add `?workspace_id=<workspace-id>` for a Workspace secret. Settings uses this endpoint before it enables deletion; the later `DELETE` still repeats the check.
 
-With `force: true`, deletion preserves the broken bindings. Future launches fail until users repair those bindings.
+With `force: true`, deletion preserves the broken bindings. Org references fail future launches until users repair them. A missing personal Global secret in an agent-profile environment field can instead be logged and omitted during ordinary session startup. Org exposure history remains restrictive for later prompts and shell commands, including after a binding is repaired; existing read/stop permissions stay independent.
 The HTTP override is `?force=true`, combined with `workspace_id` for Workspace secrets.
 Force does not bypass authorization. Reference lookup failures return `INTERNAL_ERROR` (HTTP `500`) and leave the secret intact.
 
@@ -841,6 +859,46 @@ omit workflow and repository data and use a Local scratch workspace. Normal
 tasks require a workflow and remain visible in Kanban and the sidebar. A
 repository-required provider trigger rejects `repository_mode=none` before it
 creates an `AutomationRun`.
+
+`automation.credential.grant_workspace` and
+`automation.credential.revoke_workspace` manage an existing Workspace secret
+binding for one saved automation. Both payloads include `id`, `repository_id`,
+`key`, `expected_automation_revision`, and `expected_credential_revision` from
+the current automation projection. Granting also includes
+`expected_binding_updated_at` and `expected_workspace_owner_updated_at` so the
+approval applies to the binding and ownership revision shown to the owner.
+Granting requires the current workspace owner to own the bound Workspace
+secret; revoking requires the current workspace owner. The response is the updated automation with its safe
+`credential_choices` projection. Secret values and private grant identities are
+not returned. These actions are unavailable to automation configuration MCP.
+
+#### Workspace profile credential bindings over HTTP
+
+The native Settings API uses `GET` and `PATCH /api/v1/workspaces/:id/profile-secret-bindings`. These routes add no WebSocket action or external-agent management capability. Native external profile management still excludes `env_vars` and the new top-level workspace-slot fields.
+
+`GET` returns `{ "slots": [...] }`. Each row contains `slot_id`, `profile_kind` (`agent` or `executor`), `profile_id`, `profile_name`, `key`, `revision`, `state` (`bound`, `unbound`, or `unavailable`), and `can_manage`. An authorized manager can receive the eligible bound `secret_id`; ordinary callers receive safe availability information. Values are never returned. Reads require workspace access, and writes require workspace `secret.manage`.
+
+Send only changed bindings, using the server-issued slot and profile identities and the last observed revision:
+
+```json
+{
+  "bindings": [
+    {
+      "slot_id": "<server-slot-id>",
+      "profile_kind": "executor",
+      "profile_id": "<executor-profile-id>",
+      "secret_id": "<eligible-shared-or-org-secret-id>",
+      "expected_revision": 0
+    }
+  ]
+}
+```
+
+The batch accepts at most 200 changes and commits atomically. A stale revision or changed declaration returns HTTP `409`; reload before retrying. Omitted entries remain unchanged. An empty `secret_id` unbinds an input. A never-bound input has revision `0`; unbinding a bound input retains its revision-bearing record and increments the revision, so an old first-bind request cannot restore it. A successful PATCH acknowledges only the changed inputs in `slots`, using each committed revision and binding state. Merge those rows into the current view, then refresh the list and secret catalog separately. A later refresh failure does not reject the committed save. Validation returns `400`, scope denial `403`, an unreadable workspace `404`, a stale binding `409`, and an unexpected storage failure `5xx`. A rejected authorized input can include its safe `slot_id`; the error never includes its secret ID, name, value, or policy details.
+
+Native profile environment writes request a new input with `workspace_provided: true` and omit `workspace_secret_slot_id`. The response supplies the server-owned ID. To retain an existing input in a replacement environment list, send both that ID and explicit `workspace_provided: true`. To convert its source, remove the slot ID and send `workspace_provided: false` with the replacement literal or direct secret. To remove a saved slot row from a replacement environment list, include its prior opaque ID in the update request’s `removed_workspace_secret_slot_ids` array. Ordinary literal-row removal still uses omission. Omitting the entire environment field preserves it; an older marker-free replacement cannot silently clear a saved workspace source. Concurrent changes to workspace credential sources can reject a stale profile save with `409`; reload before reapplying the edit.
+
+For a supported OpenAI-compatible Agent provider key, the corresponding fields are `provider_api_key_workspace_provided` and `provider_api_key_workspace_slot_id`. A slot and direct `provider_api_key_secret_id` are mutually exclusive. Intent fields are request-only; persisted identities are server-owned. Profile copies receive fresh IDs. Eligibility, runtime failures, and downgrade limits are described in [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials).
 
 ### GitHub and GitLab
 
@@ -1078,6 +1136,11 @@ notifications expose the same count aggregated across the task's sessions as
 `session.activity_changed` and `task.updated` even when the coarse lifecycle
 state does not change.
 
+For a credential-protected automation run, the workspace-level
+`session.state_changed` notification contains only `task_id`, `workspace_id`,
+`old_state`, `new_state`, and `updated_at`. It omits session IDs, agent
+summaries, metadata, and error details.
+
 Office workspace notifications are also global; clients filter on `workspace_id`:
 
 ```text
@@ -1164,7 +1227,7 @@ Routing is an efficiency mechanism, not the access-control boundary. With authen
 ## Reconnect and troubleshooting
 
 - **Upgrade returns 403:** inspect the browser `Origin` and proxy `Host`. The hostnames must match exactly or both be loopback; ports may differ. A scheme other than `http`/`https` or an origin containing a path is rejected.
-- **Connection works locally but is unsafe remotely:** this is expected with authentication disabled and the `0.0.0.0` default. Enable authentication deliberately and add TLS, or bind/firewall the backend behind a protected proxy before allowing network access.
+- **Connection is reachable over the network with authentication disabled:** restrict the listener or network first. Use an authenticated TLS proxy or a private tunnel for remote access.
 - **Request times out but the mutation happened:** the response may have been dropped or the socket may have closed while the server-side handler continued. Query current state before deciding whether to retry.
 - **Notifications stop or state looks stale:** reconnect, resubscribe, and refetch. Check whether the client is consuming frames quickly enough to avoid the 256-frame drop-new queue.
 - **Session stream is missing:** send `session.subscribe`; for an actively displayed session also send `session.focus`. Verify the payload's `session_id` matches exactly.
@@ -1176,7 +1239,20 @@ Dedicated `/terminal/*target` and `/lsp/:sessionId` WebSockets, plus `/vscode/:s
 
 Browser terminal streams at `/terminal/*target` and `/api/v1/agent-login/sessions/:sessionId/stream` use WebSocket control pings to stay active through idle proxies. Kandev sends a ping every 54 seconds and closes a connection if it receives no pong for 60 seconds. Configure proxy idle timeouts to at least 60 seconds. The socket continues reading pongs while it forwards terminal input and buffers up to 256 pending messages with a combined payload of 1 MiB. A single larger message can use an otherwise empty buffer. If the pending queue fills, Kandev closes the stream and the existing reconnect behavior applies. These control frames do not contain terminal data and do not change the `/ws` JSON envelope or its 32 MiB message limit.
 
-The browser language-server socket at `/lsp/:sessionId?language=...` carries raw LSP JSON-RPC plus private Kandev control frames. Browser continuity is on by default in shipped profiles. The restart-required `features.lspBrowserContinuity` flag remains as a kill switch; an explicit false value restores browser-owned cleanup. With continuity enabled, a browser close or temporary network loss detaches the window while its task-host lease keeps running for up to one hour. Reopening the task within that hour can reattach to that lease without another `initialize`; each window and duplicated tab has its own lease. **Stop**, two minutes with no open editor, one hour detached, task-runtime shutdown, backend shutdown, or capacity eviction releases a lease. Reattachment cancels the detached deadline; an attached lease does not expire. `KANDEV_LSP_MAX_CONNECTIONS` counts attached and detached leases; at capacity, Kandev evicts the least-recently detached lease, or rejects a new request when all leases are attached. When continuity is disabled, closing the browser socket stops its process as before.
+The browser language-server socket at `/lsp/:sessionId?language=...` carries raw
+LSP JSON-RPC and Kandev control frames. Closing the browser or losing its network
+connection detaches the window from its task-host lease. The lease stays active
+for up to one hour. Reopening the task within that hour can reattach to the lease
+without a second `initialize`. Each window or duplicate tab has its own lease.
+
+**Stop** releases the lease. Two minutes without an open editor, detached
+expiry, capacity eviction, task-runtime shutdown, or backend shutdown also
+releases it. Reattachment cancels the detached deadline. An attached lease has
+no expiry deadline.
+
+`KANDEV_LSP_MAX_CONNECTIONS` counts attached and detached leases. If the limit
+is reached, Kandev evicts the lease that has been detached longest. If all
+leases are attached, Kandev rejects the new request.
 
 The browser shows **Reconnecting** for an uncertain transport loss and retries attachment. A browser-reported `1005` or `1006`, graceful backend restart close `1001`, or backend transport close `4009` does not confirm that the language-server process exited. Close `4006` means the task-host process exited; the editor clears that generation's providers and diagnostics and offers **Retry**. Close `4010` means the task runtime stopped, so the editor ends the lease without reconnecting it. A backend restart releases leases, so the next connection starts a fresh process and repeats project analysis.
 

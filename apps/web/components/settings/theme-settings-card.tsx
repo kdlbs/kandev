@@ -43,12 +43,14 @@ export function ThemeSettingsCard({
           <Select value={theme} onValueChange={(value) => onChange(value as Theme)}>
             <SelectTrigger
               id="theme"
-              className={settingsControlClassName()}
+              className={settingsControlClassName(
+                "min-w-0 max-w-full max-md:w-full [&>[data-slot=select-value]]:truncate",
+              )}
               data-settings-dirty={isDirty}
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="max-w-[calc(100vw-2rem)] [&_[role=option]]:max-md:min-h-11 [@media(pointer:coarse)]:[&_[role=option]]:min-h-11">
               <SelectItem value="system">{t("common:system")}</SelectItem>
               <SelectItem value="light">{t("settings:light")}</SelectItem>
               <SelectItem value="dark">{t("settings:dark")}</SelectItem>
@@ -59,10 +61,12 @@ export function ThemeSettingsCard({
               )}
               {variants.map((d) => (
                 <SelectItem
+                  className="[overflow-wrap:anywhere]"
+                  description={d.package_id}
                   key={themeReference(d.package_id, d.key)}
                   value={themeReference(d.package_id, d.key)}
                 >
-                  {d.package_name} / {d.label} ({d.package_id})
+                  {d.label === d.package_name ? d.label : `${d.package_name} / ${d.label}`}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -77,28 +81,34 @@ export function ThemeSettingsCard({
                 ? t("plugins:themeUnavailable")
                 : t("common:loading"))}
           </span>
-          <Button variant="outline" className="min-h-11 cursor-pointer" onClick={refreshThemes}>
+          <Button
+            variant="outline"
+            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            onClick={refreshThemes}
+          >
             {t("plugins:retry")}
           </Button>
         </div>
       )}
-      {
-        <div className="flex flex-wrap gap-2 pb-3">
-          {canManage && (
-            <Button
-              variant="outline"
-              data-testid="appearance-theme-import"
-              className="min-h-11 cursor-pointer"
-              onClick={() => setOpen(true)}
-            >
-              {t("plugins:themeImport")}
-            </Button>
-          )}
-          <Button variant="outline" asChild className="min-h-11">
-            <Link href="/settings/plugins?tab=themes">{t("plugins:themeBrowse")}</Link>
+      <div className="flex flex-wrap gap-2 pb-3">
+        {canManage && (
+          <Button
+            variant="outline"
+            data-testid="appearance-theme-import"
+            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            onClick={() => setOpen(true)}
+          >
+            {t("plugins:themeImport")}
           </Button>
-        </div>
-      }
+        )}
+        <Button
+          variant="outline"
+          asChild
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        >
+          <Link href="/settings/plugins?tab=themes">{t("plugins:themeBrowse")}</Link>
+        </Button>
+      </div>
       {canManage && <ThemeImportDialog open={open} onOpenChange={setOpen} />}
     </div>
   );

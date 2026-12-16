@@ -45,6 +45,12 @@ func (r *authzDeleteRepo) ReparentDirectChildrenInWorkspace(context.Context, str
 	return nil
 }
 
+func (r *authzDeleteRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	context.Context, string, string, string, []string,
+) ([]string, error) {
+	return nil, nil
+}
+
 func (r *authzDeleteRepo) archivedTaskIDs() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

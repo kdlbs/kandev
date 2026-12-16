@@ -11,6 +11,7 @@ requirements:
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-002
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-004
 acceptance_criteria:
+  - AC-AGENTS-MANAGED-RUNTIME-RECOVERY-001.1
   - AC-AGENTS-MANAGED-RUNTIME-RECOVERY-001.6
   - AC-AGENTS-MANAGED-RUNTIME-RECOVERY-002.2
   - AC-AGENTS-MANAGED-RUNTIME-RECOVERY-004.1
@@ -36,6 +37,7 @@ Remove shared-tree deletion from automatic task and capability-probe recovery.
 
 - Typed phase/evidence eligibility, one replacement budget, randomized delay, and bounded deadline.
 - Non-destructive ETARGET/transient retry and unchanged-command early-exit retry.
+- One online retry for a stable exact dependency ETARGET from a matching, cache-preferred managed startup. Prerelease versions, version ranges, and release-age policy diagnostics remain ineligible.
 - Startup-event fencing, cancellation, same session identity, final typed cause, and single prompt delivery.
 - Host-probe ETARGET recovery without deletion; preserve existing probe eligibility and admission ordering.
 

@@ -37,15 +37,15 @@ func (r *SSHExecutor) uploadCredentials(
 	platform SSHRemotePlatform,
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
-	if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
-		return err
-	}
-
+	suppressCredentials := suppressDirectProviderCredentials(req)
 	var fileMethods []remoteauth.Method
-	if credsJSON := getMetadataString(req.Metadata, "remote_credentials"); credsJSON != "" {
-		var selectedMethodIDs []string
-		if err := json.Unmarshal([]byte(credsJSON), &selectedMethodIDs); err != nil {
-			return fmt.Errorf("failed to parse remote_credentials: %w", err)
+	if !suppressCredentials {
+		if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
+			return err
+		}
+		selectedMethodIDs, err := selectedCredentialFiles(req)
+		if err != nil {
+			return err
 		}
 		selectedMethodIDs = r.resolveGHToken(selectedMethodIDs)
 		fileMethods = selectFileMethods(catalog, selectedMethodIDs, r.logger)
@@ -60,7 +60,9 @@ func (r *SSHExecutor) uploadCredentials(
 	if err != nil {
 		return err
 	}
-	r.runAuthSetupScripts(ctx, client, req, catalog, platform)
+	if !suppressCredentials {
+		r.runAuthSetupScripts(ctx, client, req, catalog, platform)
+	}
 	var uploadErr error
 	if len(fileMethods) > 0 {
 		uploadErr = UploadCredentialFiles(ctx, uploader, fileMethods, homeDir, r.logger)
@@ -113,6 +115,12 @@ func (r *SSHExecutor) runOneAuthSetupScript(
 	method remoteauth.Method,
 	platform SSHRemotePlatform,
 ) {
+	if isWindowsRemotePlatform(platform) {
+		r.logger.Warn("auth setup script skipped: setup scripts are POSIX shell scripts and do not run on Windows hosts",
+			zap.String("display_name", displayName),
+			zap.String("method_id", method.MethodID))
+		return
+	}
 	shell := sshShellForRemote(req.Metadata, platform)
 	envScript, err := buildSSHEnvInitScript(sshRemoteAgentEnv(req))
 	if err != nil {
@@ -160,28 +168,39 @@ func (r *SSHExecutor) resolveAuthSecrets(
 	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
 ) error {
-	authSecretsJSON := getMetadataString(req.Metadata, "remote_auth_secrets")
+	authSecretsJSON := ""
+	if req.ExecutorProfileResolved {
+		authSecretsJSON = req.ExecutorProfileConfig["remote_auth_secrets"]
+	} else {
+		authSecretsJSON = getMetadataString(req.Metadata, "remote_auth_secrets")
+	}
 	if authSecretsJSON == "" {
 		return nil
 	}
-	var authSecrets map[string]string
+	var authSecrets map[string]*string
 	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
 		return fmt.Errorf("parse remote_auth_secrets: %w", err)
 	}
 	for methodID, secretID := range authSecrets {
-		if secretID == "" {
+		if secretID == nil || *secretID == "" {
 			continue
 		}
 		method, ok := catalog.FindMethod(methodID)
 		if !ok || method.Type != authMethodTypeEnv || method.EnvVar == "" {
 			continue
 		}
-		value, err := revealGlobalSecret(ctx, r.secretStore, secretID)
+		if req.Env[method.EnvVar] != "" {
+			continue
+		}
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
 		if err != nil {
-			return fmt.Errorf("resolve selected authentication secret for %s: %w", method.EnvVar, err)
+			if methodID == gitHubCLIEnvMethodID {
+				return fmt.Errorf("resolve selected GitHub CLI secret: %w", err)
+			}
+			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
 		}
 		if value == "" || strings.Contains(value, "\x00") {
-			return fmt.Errorf("selected authentication secret for %s is empty or invalid", method.EnvVar)
+			return fmt.Errorf("%w: secret for %s is empty or invalid", ErrSelectedAuthUnavailable, method.EnvVar)
 		}
 		if req.Env == nil {
 			req.Env = make(map[string]string)
@@ -214,6 +233,14 @@ func (r *SSHExecutor) resolveRemoteAuthHomeDir(
 	if override := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyRemoteAuthHome)); override != "" {
 		r.logger.Debug("using remote auth home override", zap.String("home_dir", override))
 		return override, nil
+	}
+	if isWindowsRemotePlatform(platform) {
+		home, err := expandWindowsRemoteHome(ctx, client, "~")
+		if err != nil {
+			return "", fmt.Errorf("ssh: resolve remote Windows home for credentials: %w", err)
+		}
+		r.logger.Debug("resolved remote Windows auth home", zap.String("home_dir", home))
+		return home, nil
 	}
 	shell := sshShellForRemote(req.Metadata, platform)
 	out, _, err := runSSHCommand(ctx, client, WrapLoginShell(shell, `printf %s "$HOME"`))
@@ -284,19 +311,20 @@ type sshFileUploader struct {
 	client *ssh.Client
 }
 
-func (u *sshFileUploader) ReadFile(ctx context.Context, path string) ([]byte, error) {
+func (u *sshFileUploader) ReadFile(ctx context.Context, remotePath string) ([]byte, error) {
 	c, err := newSFTPClientContext(ctx, u.client)
 	if err != nil {
 		return nil, fmt.Errorf("sftp: new client: %w", err)
 	}
 	defer func() { _ = c.Close() }()
 
-	data, err := readSFTPFileContext(ctx, c, path)
+	sftpPath := toSFTPPath(remotePath)
+	data, err := readSFTPFileContext(ctx, c, sftpPath)
 	if err != nil {
 		if isSFTPNotExist(err) {
-			return nil, &fs.PathError{Op: fileReadOperation, Path: path, Err: fs.ErrNotExist}
+			return nil, &fs.PathError{Op: fileReadOperation, Path: remotePath, Err: fs.ErrNotExist}
 		}
-		return nil, fmt.Errorf("sftp: read %s: %w", path, err)
+		return nil, fmt.Errorf("sftp: read %s: %w", remotePath, err)
 	}
 	return data, nil
 }
@@ -360,34 +388,34 @@ func isSFTPNotExist(err error) bool {
 	return errors.As(err, &statusErr) && statusErr.FxCode() == sftp.ErrSSHFxNoSuchFile
 }
 
-func (u *sshFileUploader) WriteFile(_ context.Context, path string, data []byte, mode os.FileMode) error {
+func (u *sshFileUploader) WriteFile(_ context.Context, remotePath string, data []byte, mode os.FileMode) error {
 	c, err := sftp.NewClient(u.client)
 	if err != nil {
 		return fmt.Errorf("sftp: new client: %w", err)
 	}
 	defer func() { _ = c.Close() }()
 
+	sftpPath := toSFTPPath(remotePath)
 	// Ensure the parent directory exists. SFTP doesn't have a `mkdir -p`
 	// equivalent, so walk the path and create each segment.
-	if err := sshMkdirAll(c, parentDir(path)); err != nil {
-		return fmt.Errorf("sftp: mkdir for %s: %w", path, err)
+	if err := sshMkdirAll(c, parentDir(sftpPath)); err != nil {
+		return fmt.Errorf("sftp: mkdir for %s: %w", sftpPath, err)
 	}
 
-	f, err := c.Create(path)
-	if err != nil {
-		return fmt.Errorf("sftp: create %s: %w", path, err)
+	if err := writeSFTPFile(c, sftpPath, data); err != nil {
+		return err
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("sftp: write %s: %w", path, err)
-	}
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("sftp: close %s: %w", path, err)
-	}
-	if err := c.Chmod(path, mode); err != nil {
-		return fmt.Errorf("sftp: chmod %s: %w", path, err)
+	if err := c.Chmod(sftpPath, mode); err != nil && !sftpChmodFailureTolerated(remotePath, err) {
+		return fmt.Errorf("sftp: chmod %s: %w", sftpPath, err)
 	}
 	return nil
+}
+
+// sftpChmodFailureTolerated reports whether a file may keep its default mode:
+// Win32-OpenSSH cannot apply POSIX modes, but a Linux or macOS host must.
+func sftpChmodFailureTolerated(remotePath string, err error) bool {
+	var statusErr *sftp.StatusError
+	return isWindowsRemotePath(remotePath) && errors.As(err, &statusErr) && statusErr.FxCode() == sftp.ErrSSHFxOpUnsupported
 }
 
 func (u *sshFileUploader) RemoveAll(ctx context.Context, target string) error {
@@ -396,7 +424,8 @@ func (u *sshFileUploader) RemoveAll(ctx context.Context, target string) error {
 		return fmt.Errorf("sftp: new client: %w", err)
 	}
 	defer func() { _ = c.Close() }()
-	if err := removeSFTPPath(ctx, c, target); err != nil && !isSFTPNotExist(err) && !errors.Is(err, os.ErrNotExist) {
+	sftpTarget := toSFTPPath(target)
+	if err := removeSFTPPath(ctx, c, sftpTarget); err != nil && !isSFTPNotExist(err) && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("sftp: remove %s: %w", target, err)
 	}
 	return nil
@@ -434,7 +463,7 @@ func removeSFTPPath(ctx context.Context, client *sftp.Client, target string) err
 // sshMkdirAll mimics `mkdir -p` over SFTP. Walks every prefix of dir and
 // creates segments that don't exist; treats "already exists" as success.
 func sshMkdirAll(c *sftp.Client, dir string) error {
-	if dir == "" || dir == "/" {
+	if dir == "" || dir == "/" || isSFTPWindowsDriveRoot(dir) {
 		return nil
 	}
 	if _, err := c.Stat(dir); err == nil {

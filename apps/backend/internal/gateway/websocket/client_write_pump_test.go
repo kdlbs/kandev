@@ -40,14 +40,14 @@ func TestClientWritePumpPrioritizesControlAndFairReplaceable(t *testing.T) {
 	c := &Client{
 		ID:               "write-pump-priority",
 		conn:             serverConn,
-		send:             make(chan []byte, 16),
-		controlSend:      make(chan []byte, 16),
+		send:             make(chan outboundNotification, 16),
+		controlSend:      make(chan outboundNotification, 16),
 		notificationWake: make(chan struct{}, 1),
 		logger:           log,
 	}
-	c.controlSend <- []byte("control")
+	c.controlSend <- outboundNotification{data: []byte("control")}
 	for i := 0; i < 9; i++ {
-		c.send <- []byte("semantic-" + string(rune('0'+i)))
+		c.send <- outboundNotification{data: []byte("semantic-" + string(rune('0'+i)))}
 	}
 	update, err := ws.NewNotification(ws.ActionSessionMessageUpdated, map[string]any{
 		"session_id": "noisy-session",

@@ -385,5 +385,6 @@
   "presetAssigned": "Assigned",
   "presetAuthored": "Authored",
   "presetCreated": "Created",
-  "presetReviewRequested": "Review requested"
+  "presetReviewRequested": "Review requested",
+  "replacementTokenRequiredForHost": "Enter a personal access token for the new GitLab host."
 }

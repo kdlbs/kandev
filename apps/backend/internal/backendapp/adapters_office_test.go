@@ -3,6 +3,8 @@ package backendapp
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -443,6 +446,29 @@ func newOfficeTaskAdapterHarnessWithTaskRepo(t *testing.T) (*taskCreatorAdapter,
 	}
 	database := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = database.Close() })
+	adapter, taskSvc, officeRepo, taskRepo := newOfficeTaskAdapterHarnessWithDB(t, database)
+	return adapter, taskSvc, officeRepo, taskRepo
+}
+
+func newOfficeTaskAdapterHarnessWithTestDB(t *testing.T) (*taskCreatorAdapter, *taskservice.Service, *officesqlite.Repository, *tasksqlite.Repository, *sqlx.DB) {
+	t.Helper()
+	if dsn := os.Getenv("KANDEV_TEST_POSTGRES_DSN"); dsn != "" {
+		database := testutil.OpenIsolatedPostgres(t, dsn)
+		adapter, taskSvc, officeRepo, taskRepo := newOfficeTaskAdapterHarnessWithDB(t, database)
+		return adapter, taskSvc, officeRepo, taskRepo, database
+	}
+	dbConn, err := db.OpenSQLite(filepath.Join(t.TempDir(), "office-adapter-project.db"))
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	database := sqlx.NewDb(dbConn, "sqlite3")
+	t.Cleanup(func() { _ = database.Close() })
+	adapter, taskSvc, officeRepo, taskRepo := newOfficeTaskAdapterHarnessWithDB(t, database)
+	return adapter, taskSvc, officeRepo, taskRepo, database
+}
+
+func newOfficeTaskAdapterHarnessWithDB(t *testing.T, database *sqlx.DB) (*taskCreatorAdapter, *taskservice.Service, *officesqlite.Repository, *tasksqlite.Repository) {
+	t.Helper()
 	repo, cleanup, err := repository.Provide(database, database, nil)
 	if err != nil {
 		t.Fatalf("task repository: %v", err)
@@ -491,4 +517,37 @@ func newOfficeTaskAdapterHarnessWithTaskRepo(t *testing.T) (*taskCreatorAdapter,
 	}
 	taskSvc.SetStartStepResolver(&adapterStartStepResolver{repo: repo})
 	return &taskCreatorAdapter{taskSvc: taskSvc}, taskSvc, officeRepo, repo
+}
+
+type childTaskApprovalPolicy struct {
+	required bool
+	err      error
+}
+
+func (p childTaskApprovalPolicy) GetRequireApprovalForTaskCompletion(
+	_ context.Context, _ string,
+) (bool, error) {
+	return p.required, p.err
+}
+
+func TestChildTaskCreatorAdapterSnapshotsOfficeApproval(t *testing.T) {
+	adapter := &childTaskCreatorAdapter{policy: childTaskApprovalPolicy{required: true}}
+	metadata, err := adapter.withOfficeApproval(context.Background(), "ws-1")
+	if err != nil {
+		t.Fatalf("withOfficeApproval: %v", err)
+	}
+	if metadata["office.require_human_approval"] != true {
+		t.Fatalf("metadata = %#v, want approval marker", metadata)
+	}
+}
+
+func TestChildTaskCreatorAdapterAbortsApprovalPolicyReadFailure(t *testing.T) {
+	adapter := &childTaskCreatorAdapter{policy: childTaskApprovalPolicy{err: errors.New("read failed")}}
+	metadata, err := adapter.withOfficeApproval(context.Background(), "ws-1")
+	if err == nil {
+		t.Fatal("expected policy read failure")
+	}
+	if metadata != nil {
+		t.Fatalf("metadata = %#v, want nil", metadata)
+	}
 }

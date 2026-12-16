@@ -170,6 +170,12 @@ func (s *Service) CommitTheme(ctx context.Context, id string) (*store.Record, er
 	return rec, nil
 }
 
+const (
+	importedThemeVersion = "1.0.0"
+	importedThemeKey     = "default"
+	importedThemePath    = "theme.json"
+)
+
 func themeImportArchive(data []byte, base string) ([]byte, themes.Report, error) {
 	report := themes.Report{Findings: []themes.Finding{}}
 	if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
@@ -183,13 +189,21 @@ func themeImportArchive(data []byte, base string) ([]byte, themes.Report, error)
 	if err != nil {
 		return nil, report, err
 	}
-	m := manifest.Manifest{ID: imported.ID, APIVersion: manifest.CurrentAPIVersion, Version: "1.0.0", DisplayName: imported.Name, Categories: []string{"theme"}, Distribution: &manifest.Distribution{SchemaVersion: 1, Kind: manifest.DistributionKindTheme}, Themes: []manifest.ThemeContribution{{Key: "default", Label: imported.Name, Base: imported.Definition.Base, Path: "theme.json"}}}
+	m := manifest.Manifest{
+		ID: imported.ID, APIVersion: manifest.CurrentAPIVersion,
+		Version: importedThemeVersion, DisplayName: imported.Name,
+		Categories:   []string{manifest.DistributionKindTheme},
+		Distribution: &manifest.Distribution{SchemaVersion: 1, Kind: manifest.DistributionKindTheme},
+		Themes: []manifest.ThemeContribution{{
+			Key: importedThemeKey, Label: imported.Name, Base: imported.Definition.Base, Path: importedThemePath,
+		}},
+	}
 	manifestData, err := yaml.Marshal(m)
 	if err != nil {
 		return nil, report, err
 	}
 	var archive bytes.Buffer
-	if err = pkgtartest.WritePackage(&archive, map[string][]byte{"manifest.yaml": manifestData, "theme.json": definition}); err != nil {
+	if err = pkgtartest.WritePackage(&archive, map[string][]byte{manifestFileName: manifestData, importedThemePath: definition}); err != nil {
 		return nil, report, err
 	}
 	return archive.Bytes(), imported.Report, nil

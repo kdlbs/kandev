@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { IconPlus } from "@tabler/icons-react";
 import { PortForwardingManager } from "./port-forward-dialog";
 import { TaskTopBar } from "@/components/task/task-top-bar";
+import { ForkReviewTaskStart } from "@/components/task/fork-review-task-start";
 import { TaskLayout } from "@/components/task/task-layout";
 import { DebugOverlay } from "@/components/debug-overlay";
 import { type Repository, type RepositoryScript, type Task } from "@/lib/types/http";
@@ -57,8 +59,14 @@ import {
   type TaskNavigationReadRecovery,
 } from "@/components/task/task-navigation-read-feedback";
 import { TaskPageEntryFeedback } from "@/components/task/task-page-entry-feedback";
-
 import { useAutomaticRecoveryChatOwner } from "@/hooks/domains/session/use-automatic-recovery-chat-owner";
+import { useWorkspaceScope } from "@/components/workspace-scope-provider";
+import { useInOffice } from "@/hooks/use-in-office";
+import { useRegisterCommands } from "@/hooks/use-register-commands";
+import { IMPROVE_KANDEV_WORKSPACE_NAME } from "@/components/improve-kandev-dialog-model";
+import { searchKeywords } from "@/lib/commands/search-keywords";
+import type { CommandItem } from "@/lib/commands/types";
+import { requestNewTaskCreation } from "@/lib/desktop/new-task-request";
 
 const PAGE_LEVEL_MOBILE_FEEDBACK_STYLE = {
   paddingTop: "calc(3.5rem + 1px + env(safe-area-inset-top, 0px))",
@@ -142,12 +150,28 @@ function TaskPageRecoveryFeedback({
   );
 }
 
+function useWaitingChatLayout(
+  layoutProps: ReturnType<typeof buildTaskLayoutProps>,
+  task: Task | null,
+  status: UseEnsureTaskSessionResult["status"],
+  workflowSteps: TaskPageInnerProps["workflowSteps"],
+) {
+  const sessionlessChatContent = useMemo(
+    () =>
+      task && status === "manual_start_required" ? (
+        <ForkReviewTaskStart key={task.id} task={task} workflowSteps={workflowSteps} />
+      ) : null,
+    [task, status, workflowSteps],
+  );
+  return sessionlessChatContent ? { ...layoutProps, sessionlessChatContent } : layoutProps;
+}
+
 function TaskPageLayoutFeedback({
   layoutProps,
   isMobile,
   hasPageLevelMobileFeedback,
 }: {
-  layoutProps: ReturnType<typeof buildTaskLayoutProps>;
+  layoutProps: React.ComponentProps<typeof TaskLayout>;
   isMobile: boolean;
   hasPageLevelMobileFeedback: boolean;
 }) {
@@ -176,6 +200,30 @@ function TaskPageCommandSurfaces({
   isPassthrough: boolean;
   isArchived: boolean;
 }) {
+  const { t } = useTranslation();
+  const { workspace } = useWorkspaceScope();
+  const inOffice = useInOffice();
+  const canCreateTask =
+    !!workspace && !inOffice && workspace.name !== IMPROVE_KANDEV_WORKSPACE_NAME;
+  const commands = useMemo<CommandItem[]>(
+    () =>
+      canCreateTask
+        ? [
+            {
+              id: "task-create",
+              label: t("common:commandCreateNewTask"),
+              group: t("common:commandGroupTasks"),
+              icon: <IconPlus className="size-3.5" />,
+              keywords: searchKeywords(t, "common:commandCreateNewTaskKeywords"),
+              action: requestNewTaskCreation,
+              priority: 0,
+            },
+          ]
+        : [],
+    [canCreateTask, t],
+  );
+  useRegisterCommands(commands);
+
   return (
     <>
       <SessionCommands
@@ -365,7 +413,7 @@ function useTaskPageDerivedProps(
     taskProps,
     debugEntries,
     topBarProps,
-    layoutProps,
+    layoutProps: useWaitingChatLayout(layoutProps, task, ensureSession.status, workflowSteps),
     bootstrapRecoveryError,
     automaticRecoveryOwnedByChat,
     hasPageLevelMobileFeedback,
@@ -430,9 +478,9 @@ export function TaskPageInner(props: TaskPageInnerProps) {
                 onMoveError={reportTaskMoveError}
               />
               <TaskPageEntryFeedback
+                workspaceId={task.workspace_id ?? null}
                 taskMoveError={taskMoveError}
                 ensureSession={ensureSession}
-                workspaceId={task.workspace_id ?? null}
               />
               <TaskNavigationReadFeedback recovery={props.taskReadRecovery} />
               <TaskArchivedProvider value={archivedValue}>

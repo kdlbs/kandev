@@ -102,6 +102,9 @@ each card in turn.
 - **AC-TASKS-PRIORITY-VISIBILITY-001.10:** The indicator shall be rendered at
   every breakpoint at which the card is rendered. There shall be no breakpoint at
   which a `critical`, `high` or `low` task appears identical to a `medium` one.
+- **AC-TASKS-PRIORITY-VISIBILITY-001.11:** The Critical priority indicator shall
+  differ in shape from the failed-session status indicator at every breakpoint,
+  so a person can distinguish the two at a glance by shape alone.
 
 ### REQ-TASKS-PRIORITY-VISIBILITY-002: A person can set priority when creating a task
 
@@ -244,7 +247,7 @@ leaving my current task.
   the same shape, color and localized accessible name as the corresponding card
   indicator. Priority shall remain distinguishable by more than color alone.
 - **AC-TASKS-PRIORITY-VISIBILITY-005.4:** The single-task action menu shall show a
-  Priority submenu with a leading flag icon, the four localized priority labels
+  Priority submenu with a leading numbered-list icon, the four localized priority labels
   and a visible current-value marker. An absent, empty or unrecognized value
   shall mark no option as current.
 - **AC-TASKS-PRIORITY-VISIBILITY-005.5:** Desktop users shall reach the Priority

@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/marketplace"
 	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/store"
@@ -63,10 +64,10 @@ func (s *Service) downloadTheme(ctx context.Context, request themeRelease) ([]by
 func (s *Service) installMarketplaceUpdate(ctx context.Context, entry marketplace.CatalogEntry) (*store.Record, error) {
 	installed, ok := s.registry.Get(entry.ID)
 	installedTheme := ok && installed.IsThemeDistribution()
-	if !installedTheme && entry.Kind != "theme" {
+	if !installedTheme && entry.Kind != manifest.DistributionKindTheme {
 		return s.InstallFromURL(ctx, entry.PackageURL)
 	}
-	if entry.Kind != "theme" || (ok && !installedTheme) {
+	if entry.Kind != manifest.DistributionKindTheme || (ok && !installedTheme) {
 		return nil, fmt.Errorf("theme_profile: selected release disagrees with installed package kind")
 	}
 	data, err := s.downloadTheme(ctx, themeRelease{URL: entry.PackageURL, ID: entry.ID, Version: entry.Version, Digest: entry.PackageSHA256})

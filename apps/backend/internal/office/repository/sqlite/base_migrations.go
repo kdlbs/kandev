@@ -75,6 +75,7 @@ func (r *Repository) runMigrations() error {
 	r.migrateRoutineCatchUp()
 	r.migrateBudgetPolicyRevision()
 	r.migrateWorkspacePauseSkipAttribution()
+	r.migrateTaskCommentBindingColumns()
 	r.migrateDeferredAssignmentActor()
 	r.migrateLoopLivenessCausationID()
 	if err := r.migrateRetentionIndexes(); err != nil {
@@ -917,6 +918,7 @@ func (r *Repository) runTaskPriorityRecreate() error {
 		stmt string
 	}{
 		{"execution_grade", `ALTER TABLE tasks ADD COLUMN execution_grade TEXT NOT NULL DEFAULT ''`},
+		{"flag_note", `ALTER TABLE tasks ADD COLUMN flag_note TEXT NOT NULL DEFAULT ''`},
 		{"archived_by_cascade_id", `ALTER TABLE tasks ADD COLUMN archived_by_cascade_id TEXT DEFAULT ''`},
 		{"initial_workspace_layout", `ALTER TABLE tasks ADD COLUMN initial_workspace_layout TEXT NOT NULL DEFAULT ''`},
 		{"wip_admitted", `ALTER TABLE tasks ADD COLUMN wip_admitted INTEGER NOT NULL DEFAULT 1`},
@@ -970,6 +972,7 @@ func taskPriorityMigrationStatements() []string {
 			workflow_agent_overrides TEXT,
 			title TEXT NOT NULL,
 			description TEXT DEFAULT '',
+			flag_note TEXT NOT NULL DEFAULT '',
 			state TEXT DEFAULT 'TODO',
 			priority TEXT NOT NULL DEFAULT 'medium'
 				CHECK (priority IN ('critical','high','medium','low')),
@@ -1010,7 +1013,7 @@ func taskPriorityMigrationStatements() []string {
 		// recreate dance. external_id is not COALESCEd — NULL is its
 		// meaningful "no identity" state.
 		`INSERT INTO tasks_priority_new (
-			executor_actor_user_id, id, workspace_id, initial_workspace_layout, workflow_id, workflow_step_id, workflow_agent_overrides, title, description,
+			executor_actor_user_id, id, workspace_id, initial_workspace_layout, workflow_id, workflow_step_id, workflow_agent_overrides, title, description, flag_note,
 			state, priority, execution_grade, position, wip_admitted, queued_for_step_id, queued_at, metadata, is_ephemeral, parent_id, autopilot_enabled,
 			archived_at, archived_by_cascade_id, created_at, updated_at,
 			origin, project_id,
@@ -1019,7 +1022,7 @@ func taskPriorityMigrationStatements() []string {
 			external_id, external_id_settled_at, assignee_user_id, assignment_generation
 		) SELECT
 			COALESCE(executor_actor_user_id,''), id, COALESCE(workspace_id,''), COALESCE(initial_workspace_layout,''), COALESCE(workflow_id,''),
-			COALESCE(workflow_step_id,''), workflow_agent_overrides, title, COALESCE(description,''),
+			COALESCE(workflow_step_id,''), workflow_agent_overrides, title, COALESCE(description,''), flag_note,
 			COALESCE(state,'TODO'), 'medium', execution_grade, COALESCE(position,0),
 			COALESCE(wip_admitted,1), COALESCE(queued_for_step_id,''), queued_at,
 			COALESCE(metadata,'{}'), COALESCE(is_ephemeral,0),
@@ -1052,4 +1055,15 @@ func taskPriorityMigrationStatements() []string {
 		// any install that still needs this historical rebuild.
 		`CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_external_id ON tasks(workspace_id, external_id) WHERE external_id IS NOT NULL`,
 	}
+}
+
+// migrateTaskCommentBindingColumns adds the Advanced submission recipient
+// binding to databases created before the columns existed.
+func (r *Repository) migrateTaskCommentBindingColumns() {
+	_ = r.migrate.Apply("task_comments.target_agent_profile_id",
+		`ALTER TABLE task_comments ADD COLUMN target_agent_profile_id TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("task_comments.target_session_id",
+		`ALTER TABLE task_comments ADD COLUMN target_session_id TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("task_comments.dispatch_state",
+		`ALTER TABLE task_comments ADD COLUMN dispatch_state TEXT NOT NULL DEFAULT 'dispatched'`)
 }

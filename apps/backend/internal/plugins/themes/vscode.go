@@ -139,9 +139,9 @@ func convertColors(value any, result *Import) error {
 			switch group {
 			case "ui":
 				result.Definition.UI[role] = color
-			case "editor":
+			case groupEditor:
 				result.Definition.Editor[role] = color
-			case "terminal":
+			case groupTerminal:
 				result.Definition.Terminal[role] = color
 			}
 		}
@@ -217,11 +217,11 @@ func validateTokenSettings(value any) error {
 		return fmt.Errorf("theme_tokens: settings object required")
 	}
 	for key := range settings {
-		if key != "foreground" && key != "background" && key != "fontStyle" {
+		if key != roleForeground && key != roleBackground && key != "fontStyle" {
 			return fmt.Errorf("theme_tokens: unsupported setting %s", key)
 		}
 	}
-	probe, err := json.Marshal(map[string]any{"schema_version": 1, "textmate": []any{map[string]any{"scope": "comment", "settings": value}}})
+	probe, err := json.Marshal(map[string]any{"schema_version": 1, "textmate": []any{map[string]any{"scope": scopeComment, "settings": value}}})
 	if err != nil {
 		return err
 	}
@@ -232,10 +232,10 @@ func validateTokenSettings(value any) error {
 func convertTokenDefaults(style Style, result *Import) error {
 	colors := map[string]string{}
 	if style.Foreground != "" {
-		colors["foreground"] = style.Foreground
+		colors[roleForeground] = style.Foreground
 	}
 	if style.Background != "" {
-		colors["background"] = style.Background
+		colors[roleBackground] = style.Background
 	}
 	probe, err := json.Marshal(Definition{SchemaVersion: 1, Editor: colors})
 	if err != nil {
@@ -294,7 +294,7 @@ func convertSemantic(value any, result *Import) error {
 		data, _ := json.Marshal(probe)
 		if _, err = Parse(data, result.Definition.Base); err != nil {
 			// Validate style independently so a supported selector never hides an invalid color.
-			probe.Semantic = map[string]Style{"variable": style}
+			probe.Semantic = map[string]Style{scopeVariable: style}
 			data, _ = json.Marshal(probe)
 			if _, styleErr := Parse(data, result.Definition.Base); styleErr != nil {
 				return styleErr
@@ -320,7 +320,7 @@ func semanticStyle(value any) (Style, error) {
 	var flags []string
 	for _, key := range sortedKeys(fields) {
 		switch key {
-		case "foreground":
+		case roleForeground:
 			color, ok := fields[key].(string)
 			if !ok {
 				return style, fmt.Errorf("theme_semantic: foreground string required")
@@ -358,5 +358,5 @@ func CountFallback(d *Definition) int {
 		} `json:"properties"`
 	}
 	_ = json.Unmarshal(Schema, &schema)
-	return len(schema.Properties["ui"].Properties) + len(schema.Properties["editor"].Properties) + len(schema.Properties["terminal"].Properties) + len(schema.Properties["syntax"].Properties) - len(d.UI) - len(d.Editor) - len(d.Terminal) - len(d.Syntax)
+	return len(schema.Properties["ui"].Properties) + len(schema.Properties[groupEditor].Properties) + len(schema.Properties[groupTerminal].Properties) + len(schema.Properties["syntax"].Properties) - len(d.UI) - len(d.Editor) - len(d.Terminal) - len(d.Syntax)
 }

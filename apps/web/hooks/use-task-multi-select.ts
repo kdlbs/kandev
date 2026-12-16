@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type RefObject } from "react";
 import { useTaskActions, type TaskActionOptions } from "@/hooks/use-task-actions";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "@/hooks/use-task-removal";
+import { useTaskRemoval } from "@/hooks/use-task-removal";
 import { useTaskWorkflowMove } from "@/hooks/use-task-workflow-move";
 import { getBulkMoveApiError } from "@/lib/api";
 import {
@@ -13,7 +13,7 @@ import { useAppStoreApi } from "@/components/state-provider";
 import type { KanbanState } from "@/lib/state/slices";
 import { sortIdsByDisplayOrder, type DisplayOrderTask } from "@/lib/kanban/task-order";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { getEffectiveView } from "@/lib/kanban/view-registry";
+import { getEffectiveViewId } from "@/lib/kanban/view-modes";
 import { sortWorkflowStepsByPosition } from "@/lib/kanban/workflow-step-order";
 import { taskMatchesPriorityFilter } from "@/lib/kanban/priority-filter-tokens";
 import { selectWorkflowSwimlanes, type WorkflowLike } from "@/lib/kanban/workflow-swimlanes";
@@ -153,7 +153,7 @@ export function useTaskMultiSelectStore() {
       if (!state.userSettings) return ids;
       const sortToken = state.userSettings.kanbanSort ?? "created_desc";
       const isPipelineView =
-        getEffectiveView(state.userSettings.kanbanViewMode ?? "", isMobile).id === "graph2";
+        getEffectiveViewId(state.userSettings.kanbanViewMode ?? "", isMobile) === "graph2";
       const stepIndexOf = isPipelineView
         ? buildPipelineStepIndexOf(
             state.workflows.items,
@@ -408,8 +408,7 @@ export function useTaskMultiSelect(workflowId: string | null) {
 
   const { deleteTaskById, archiveTaskById } = useTaskActions();
   const store = useAppStoreApi();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
-  const { runTaskRemovalBatch } = useTaskRemoval({ store, notifySuccess });
+  const { runTaskRemovalBatch } = useTaskRemoval({ store });
   const {
     removeTasksFromStore,
     applyMoveInStore,

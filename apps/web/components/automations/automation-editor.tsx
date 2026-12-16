@@ -27,31 +27,30 @@ import {
   type FormState,
   DEFAULT_RETRY_POLICY,
   normalizeRetryPolicyForTaskMode,
-  canonicalPluginTools,
-  canonicalMCPSelection,
   automationDraftRevision,
 } from "./automation-payload";
-import {
-  normalizeRepositorySelections,
-  resolveExecutorType,
-} from "./automation-repository-selection";
+import { resolveExecutorType } from "./automation-repository-selection";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { useAutomationTriggerDrafts } from "./automation-trigger-drafts";
 import { useSaveHandler, type SaveHandlerOpts } from "./automation-editor-save";
+import type { AutomationCredentialError } from "./automation-credential-error";
 import { AutomationDeleteConfirmDialog } from "./automation-delete-confirm-dialog";
 import { useAutomationMCPReconciliation } from "@/hooks/domains/settings/use-automation-mcp-reconciliation";
-import { AutomationMCPAccess } from "./automation-mcp-access";
-import { AutomationPluginTools } from "./automation-plugin-tools";
 import { useAutomationPluginTools } from "@/hooks/domains/settings/use-automation-plugin-tools";
 import {
   CreatedWebhookDialogHost,
   EditorFooter,
   isAutomationFieldDirty,
   NameField,
-  SettingsSection,
-  ThenSection,
   WhenSection,
 } from "./automation-editor-sections";
+import {
+  AgentSection,
+  DestinationSection,
+  FailureSection,
+  InstructionsSection,
+  RepeatRunsSection,
+} from "./automation-editor-groups";
 
 type AutomationEditorProps = {
   workspaceId: string;
@@ -78,11 +77,16 @@ const defaultForm: FormState = {
   enabled: true,
   maxConcurrentRuns: 1,
   continuationPolicy: "new_task",
+  followUpPrompt: "",
+  prContinuationStepId: "",
+  prMergedAction: "keep",
+  prClosedAction: "keep",
   taskMode: "automation_run",
   managedDestination: undefined,
   repositoryMode: "none",
   retryPolicy: DEFAULT_RETRY_POLICY,
   pluginTools: [],
+  personalCredentialBindings: [],
 };
 /**
  * Initialize an editor draft from persisted settings, including the current MCP selection revision.
@@ -111,10 +115,31 @@ function formFromAutomation(a: Automation): FormState {
     enabled: a.enabled,
     maxConcurrentRuns: a.max_concurrent_runs,
     continuationPolicy: a.continuation_policy ?? "new_task",
+    ...prContinuationFormFields(a),
     retryPolicy: a.retry_policy ?? DEFAULT_RETRY_POLICY,
     pluginTools: a.plugin_tools ?? [],
+    personalCredentialBindings: (a.credential_choices ?? []).flatMap((choice) =>
+      choice.kind === "personal" && choice.profile_id && choice.secret_id
+        ? [{ profile_id: choice.profile_id, key: choice.key, secret_id: choice.secret_id }]
+        : [],
+    ),
     mcpSelection: a.mcp_selection,
     mcpSelectionRevision: a.mcp_selection_revision ?? 0,
+  };
+}
+
+/** Initialize per-PR options, defaulting fields an older server omits. */
+function prContinuationFormFields(
+  a: Automation,
+): Pick<
+  FormState,
+  "followUpPrompt" | "prContinuationStepId" | "prMergedAction" | "prClosedAction"
+> {
+  return {
+    followUpPrompt: a.follow_up_prompt ?? "",
+    prContinuationStepId: a.pr_continuation_step_id ?? "",
+    prMergedAction: a.pr_merged_action ?? "keep",
+    prClosedAction: a.pr_closed_action ?? "keep",
   };
 }
 
@@ -135,7 +160,7 @@ type LoadAutomationOpts = {
   workspaceId: string;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
   loadTriggers: (triggers: AutomationTrigger[]) => void;
-  onLoaded: (form: FormState, triggers: AutomationTrigger[]) => void;
+  onLoaded: (form: FormState, triggers: AutomationTrigger[], automation: Automation) => void;
   router: ReturnType<typeof useRouter>;
 };
 
@@ -152,7 +177,7 @@ function useLoadAutomation(opts: LoadAutomationOpts) {
           retryPolicy: normalizeRetryPolicyForTaskMode(loadedForm.taskMode, loadedForm.retryPolicy),
         });
         loadTriggers(loadedTriggers);
-        onLoaded(loadedForm, loadedTriggers);
+        onLoaded(loadedForm, loadedTriggers, a);
       })
       .catch(() => {
         router.push(`/settings/workspaces/${workspaceId}/automations`);
@@ -368,11 +393,13 @@ export function AutomationEditor({ workspaceId, automationId }: AutomationEditor
   const { create, update, remove } = useAutomations(workspaceId);
   const [form, setForm] = useState<FormState>(defaultForm);
   const [saving, setSaving] = useState(false);
+  const [credentialError, setCredentialError] = useState<AutomationCredentialError | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(automationId);
   const [createdWebhook, setCreatedWebhook] = useState<CreatedWebhookDetails | null>(null);
   const isNew = currentId === null;
   const triggerActions = useAutomationTriggerDrafts(currentId);
   const [savedForm, setSavedForm] = useState(defaultForm);
+  const [savedAutomation, setSavedAutomation] = useState<Automation | null>(null);
   const mcpReconciliation = useAutomationMCPReconciliation(
     workspaceId,
     currentId,
@@ -396,11 +423,15 @@ export function AutomationEditor({ workspaceId, automationId }: AutomationEditor
     workspaceId,
     setForm,
     loadTriggers: triggerActions.loadTriggers,
-    onLoaded: (loadedForm) => setSavedForm(loadedForm),
+    onLoaded: (loadedForm, _loadedTriggers, automation) => {
+      setSavedForm(loadedForm);
+      setSavedAutomation(automation);
+    },
     router,
   });
 
   const updateField = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setCredentialError(null);
     setForm((prev) => {
       const next = { ...prev, [key]: value };
       if (key === "taskMode") {
@@ -413,7 +444,26 @@ export function AutomationEditor({ workspaceId, automationId }: AutomationEditor
     });
   }, []);
 
+  const handleCredentialValidationFailed = useCallback(
+    (error: AutomationCredentialError | null) => {
+      setCredentialError(error);
+      if (!error || typeof document === "undefined") return;
+      window.requestAnimationFrame(() => {
+        const field = document.querySelector<HTMLElement>(
+          `[data-credential-field="${error.target}"]`,
+        );
+        if (!field) return;
+        field.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        field
+          .querySelector<HTMLElement>("button, input, [tabindex]")
+          ?.focus({ preventScroll: true });
+      });
+    },
+    [],
+  );
+
   const discard = useCallback(() => {
+    setCredentialError(null);
     setForm(isNew ? defaultForm : savedForm);
     triggerActions.discardDrafts();
   }, [isNew, savedForm, triggerActions]);
@@ -436,11 +486,13 @@ export function AutomationEditor({ workspaceId, automationId }: AutomationEditor
     savedRevision,
     discard,
     remove,
-    onSaved: (nextSavedForm) => {
+    onSaved: (nextSavedForm, _triggers, automation) => {
       setSavedForm(nextSavedForm);
+      if (automation) setSavedAutomation(automation);
       mcpReconciliation.saved();
     },
     onMCPSelectionSaveFailed: mcpReconciliation.failed,
+    onCredentialValidationFailed: handleCredentialValidationFailed,
     onPluginToolsSaveFailed: pluginToolOptions.reload,
   });
   const { dirtyBaseline, triggersDirty } = useEditorDirtyState(isNew, savedForm, triggerActions);
@@ -449,8 +501,11 @@ export function AutomationEditor({ workspaceId, automationId }: AutomationEditor
     <div className="max-w-3xl space-y-6" data-testid="automation-editor">
       <NameField
         value={form.name}
+        enabled={form.enabled}
         isDirty={isAutomationFieldDirty(form, dirtyBaseline, "name")}
+        enabledIsDirty={isAutomationFieldDirty(form, dirtyBaseline, "enabled")}
         onChange={(v) => updateField("name", v)}
+        onEnabledChange={(v) => updateField("enabled", v)}
       />
       <Separator />
       <WhenSection
@@ -462,58 +517,39 @@ export function AutomationEditor({ workspaceId, automationId }: AutomationEditor
         isDirty={triggersDirty}
       />
       <Separator />
-      <ThenSection
+      <DestinationSection
         form={form}
+        savedForm={dirtyBaseline}
         workspaceId={workspaceId}
+        updateField={updateField}
+      />
+      <RepeatRunsSection
+        form={form}
+        savedForm={dirtyBaseline}
+        updateField={updateField}
+        hasPRTrigger={triggerActions.allTriggers.some((trigger) => trigger.type === "github_pr")}
+      />
+      <InstructionsSection
+        form={form}
+        savedForm={dirtyBaseline}
+        updateField={updateField}
         placeholders={placeholders}
         defaultTaskTitle={defaultTaskTitle}
-        savedForm={dirtyBaseline}
-        updateField={updateField}
       />
-      {form.taskMode !== "managed_conversation" ? (
-        <AutomationMCPAccess
-          saveFailed={mcpReconciliation.saveFailed}
-          onReloadSaved={mcpReconciliation.reload}
-          workspaceId={workspaceId}
-          profileId={form.agentProfileId}
-          repositoryIds={
-            form.repositoryMode === "selected"
-              ? normalizeRepositorySelections(form.repositorySelections, { supportsMultiRepo })
-                  .filter((item) => item.kind === "registered")
-                  .map((item) => item.id)
-              : []
-          }
-          taskMode={form.taskMode}
-          selection={form.mcpSelection}
-          onChange={(value) => updateField("mcpSelection", value)}
-          isDirty={
-            JSON.stringify(canonicalMCPSelection(form.mcpSelection)) !==
-            JSON.stringify(canonicalMCPSelection(dirtyBaseline.mcpSelection))
-          }
-        />
-      ) : null}
-      {form.taskMode === "automation_run" ? (
-        <AutomationPluginTools
-          groups={pluginToolOptions.groups}
-          loading={pluginToolOptions.loading}
-          error={pluginToolOptions.error}
-          savedSelection={dirtyBaseline.pluginTools}
-          selection={form.pluginTools}
-          onChange={(value) => updateField("pluginTools", value)}
-          onRetry={pluginToolOptions.reload}
-          isDirty={
-            JSON.stringify(canonicalPluginTools(form.pluginTools)) !==
-            JSON.stringify(canonicalPluginTools(dirtyBaseline.pluginTools))
-          }
-        />
-      ) : null}
-      <Separator />
-      <SettingsSection
+      <AgentSection
         form={form}
         savedForm={dirtyBaseline}
         workspaceId={workspaceId}
+        supportsMultiRepo={supportsMultiRepo}
         updateField={updateField}
+        mcp={mcpReconciliation}
+        pluginTools={pluginToolOptions}
+        automation={savedAutomation}
+        onAutomationChange={setSavedAutomation}
+        triggers={triggerActions.allTriggers}
+        credentialError={credentialError}
       />
+      <FailureSection form={form} savedForm={dirtyBaseline} updateField={updateField} />
       <Separator />
       <RunsSection
         automationId={currentId}

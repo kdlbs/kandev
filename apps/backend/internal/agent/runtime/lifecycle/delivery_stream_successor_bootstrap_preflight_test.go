@@ -193,7 +193,7 @@ func TestDeliveryPreflightUncommittedFreshStartRefusesUnsafeState(t *testing.T) 
 			t.Run(native, func(t *testing.T) {
 				f := newSuccessorBootstrapPreflightFixture(t, 2, false)
 				if native == "acp" {
-					f.execution.ACPSessionID = "existing-native"
+					f.execution.setACPSessionID("existing-native")
 				} else {
 					f.execution.RequiredNativeConversationID = "required-native"
 				}

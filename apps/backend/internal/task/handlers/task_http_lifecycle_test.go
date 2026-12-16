@@ -43,6 +43,7 @@ type httpTaskRepo struct {
 	cleanupJobs       []*models.TaskResourceCleanupJob
 	cleanupJobsByOp   map[string]*models.TaskResourceCleanupJob
 	sidebarPage       *models.SidebarTaskPageResult
+	listTasks         []*models.Task
 	sidebarWorkspace  string
 	sidebarQuery      models.SidebarTaskViewQuery
 	sidebarPrefs      models.SidebarTaskViewPreferences
@@ -130,6 +131,9 @@ func (r *httpTaskRepo) ListTasksByWorkspace(
 	r.listedPageSize = pageSize
 	r.listedSort = sort
 	r.listedArchived = includeArchived
+	if r.listTasks != nil {
+		return r.listTasks, r.listTotal, nil
+	}
 	return []*models.Task{{ID: "task-b", WorkspaceID: "ws-b", Title: "Mine"}}, r.listTotal, nil
 }
 

@@ -127,6 +127,157 @@ describe("buildSaveConfig", () => {
   });
 });
 
+describe("buildSaveConfig authentication mode", () => {
+  it("omits an inherited mode on an unrelated save", () => {
+    const config = buildSaveConfig(form({ isSSH: true }), {
+      auth_mode: "executor",
+      custom_key: "keep",
+    });
+
+    expect(config.auth_mode).toBeUndefined();
+    expect(config.custom_key).toBe("keep");
+  });
+
+  it("drops an omitted or malformed inherited key on an unrelated save", () => {
+    expect(buildSaveConfig(form(), { auth_mode: "managed" }).auth_mode).toBeUndefined();
+    expect(buildSaveConfig(form(), { auth_mode: "unexpected" }).auth_mode).toBeUndefined();
+    expect(buildSaveConfig(form()).auth_mode).toBeUndefined();
+  });
+
+  it("writes a changed explicit choice and preserves hidden selections", () => {
+    const config = buildSaveConfig(
+      form({
+        isSSH: true,
+        remoteCredentials: ["agent:codex-acp:files:0"],
+        agentEnvVars: { "agent:codex-acp:env:OPENAI_API_KEY": "secret-1" },
+        configBundleIds: ["codex.settings"],
+      }),
+      { auth_mode: "executor", custom_key: "keep" },
+      { baseline: "executor", draft: "managed" },
+    );
+
+    expect(config).toMatchObject({
+      auth_mode: "managed",
+      remote_credentials: '["agent:codex-acp:files:0"]',
+      remote_auth_secrets: '{"agent:codex-acp:env:OPENAI_API_KEY":"secret-1"}',
+      agent_config_bundles: '["codex.settings"]',
+      custom_key: "keep",
+    });
+  });
+
+  it("removes an inherited explicit mode when the user resets to automatic", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { auth_mode: "executor" },
+      { baseline: "executor", draft: null },
+    );
+
+    expect(config.auth_mode).toBeUndefined();
+  });
+
+  it("does not write an untouched saved choice again", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { auth_mode: "executor" },
+      { baseline: "executor", draft: "executor" },
+    );
+
+    expect(config.auth_mode).toBeUndefined();
+  });
+
+  it("leaves the key alone outside the built-in remote types", () => {
+    const config = buildSaveConfig(form({ isRemote: false }), { auth_mode: "managed" });
+
+    expect(config.auth_mode).toBe("managed");
+  });
+});
+
+describe("buildSaveConfig LLM proxy bindings", () => {
+  const binding = {
+    mode: "a1_static" as const,
+    credentials: [
+      {
+        routeId: "/openai",
+        authKind: "authorization_bearer",
+        source: "secret" as const,
+        secretId: "secret-1",
+        handleId: "",
+        workspaceId: "",
+      },
+    ],
+  };
+
+  it("writes a nonempty binding with an explicit managed mode", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { auth_mode: "executor" },
+      { baseline: "executor", draft: "executor" },
+      {
+        storedRaw: "",
+        storedPresent: false,
+        baseline: {},
+        draft: { "codex-acp": binding },
+      },
+    );
+
+    expect(config.auth_mode).toBe("managed");
+    expect(config.llm_proxy_bindings).toBe(
+      '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","auth_kind":"authorization_bearer","secret_id":"secret-1"}]}}',
+    );
+  });
+
+  it("carries the exact stored string and managed mode on an unrelated save", () => {
+    const stored =
+      '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"secret-1"}]}}';
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { llm_proxy_bindings: stored, custom_key: "keep" },
+      undefined,
+      {
+        storedRaw: stored,
+        storedPresent: true,
+        baseline: { "codex-acp": binding },
+        draft: { "codex-acp": binding },
+      },
+    );
+
+    expect(config.llm_proxy_bindings).toBe(stored);
+    expect(config.auth_mode).toBe("managed");
+    expect(config.custom_key).toBe("keep");
+  });
+
+  it("writes the explicit empty document when the last saved binding clears", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      {
+        llm_proxy_bindings:
+          '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"s"}]}}',
+      },
+      undefined,
+      {
+        storedRaw:
+          '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"s"}]}}',
+        storedPresent: true,
+        baseline: { "codex-acp": binding },
+        draft: {},
+      },
+    );
+
+    expect(config.llm_proxy_bindings).toBe("{}");
+  });
+
+  it("omits the proxy key for a profile that never had a binding", () => {
+    const config = buildSaveConfig(form({ isSSH: true }), { custom_key: "keep" }, undefined, {
+      storedRaw: "",
+      storedPresent: false,
+      baseline: {},
+      draft: {},
+    });
+
+    expect(config.llm_proxy_bindings).toBeUndefined();
+  });
+});
+
 describe("buildSaveConfig ssh_reclaim_task_dir", () => {
   it("writes an explicit false for an SSH profile that leaves reclamation off", () => {
     const config = buildSaveConfig(form({ isSSH: true, sshReclaimTaskDir: false }));

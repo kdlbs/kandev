@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kandev/kandev/internal/worktree"
 
 	"github.com/kandev/kandev/internal/task/models"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -62,6 +63,34 @@ func TestCeilingReplayResultFromExecution(t *testing.T) {
 	require.ErrorIs(t, failed.err, context.Canceled)
 	invalid := ceilingReplayResultFromExecution(nil, &routingerr.BuiltCommandValidationError{Command: "continue", Cause: errors.New("flag is not allowed")})
 	require.Equal(t, ceilingReplayPermanentlyFailed, invalid.outcome)
+}
+
+func TestCeilingReplayClassifiesWorktreeRefusalOnlyWhenPermanent(t *testing.T) {
+	permanent := errors.Join(worktree.ErrReuseWorktreeUnavailable,
+		models.PermanentWorkspaceReuseError("canonical worktree belongs to another repository"))
+	for name, classify := range map[string]func(error) ceilingReplayResult{
+		"execution": func(err error) ceilingReplayResult {
+			return ceilingReplayResultFromExecution(nil, err)
+		},
+		"dispatch": func(err error) ceilingReplayResult {
+			return ceilingReplayDispatchFailure(err, "workspace preparation failed")
+		},
+	} {
+		t.Run(name+" permanent", func(t *testing.T) {
+			result := classify(permanent)
+			if result.outcome != ceilingReplayPermanentlyFailed || !errors.Is(result.err, worktree.ErrReuseWorktreeUnavailable) {
+				t.Fatalf("result = %#v, want permanent failure retaining reuse cause", result)
+			}
+		})
+
+		t.Run(name+" inconclusive", func(t *testing.T) {
+			transient := errors.Join(worktree.ErrReuseWorktreeUnavailable, context.DeadlineExceeded)
+			result := classify(transient)
+			if result.outcome != ceilingReplayFailed || !errors.Is(result.err, context.DeadlineExceeded) {
+				t.Fatalf("result = %#v, want retryable failure retaining inspection cause", result)
+			}
+		})
+	}
 }
 
 func TestSessionIDFromCeilingPayload(t *testing.T) {
@@ -788,11 +817,31 @@ func TestDrainDeferredCeilingLaunches_StillDeferredThenSucceedsOnceSlotFrees(t *
 	require.Nil(t, exec)
 	require.NotNil(t, deferredLaunchOf(t, svc, "drain-task-b"))
 
-	// A drain pass while the slot is still occupied leaves the record in place.
-	svc.drainDeferredCeilingLaunches(ctx)
 	record := deferredLaunchOf(t, svc, "drain-task-b")
-	require.NotNil(t, record, "a still-refused replay must not clear the record")
+	require.NotNil(t, record)
 	require.Equal(t, true, record[models.CeilingDeferredKey])
+	legacyPayload, ok := record[models.CeilingLaunchPayloadKey].(map[string]interface{})
+	require.True(t, ok)
+	delete(legacyPayload, "origin")
+	require.NoError(t, repo.SetTaskMetadataKey(ctx, "drain-task-b", models.MetaKeyDeferredLaunch, record))
+	legacyTask, err := repo.GetTask(ctx, "drain-task-b")
+	require.NoError(t, err)
+	legacyDeferral, err := models.ReadCeilingDeferral(legacyTask.Metadata[models.MetaKeyDeferredLaunch].(map[string]interface{}))
+	require.NoError(t, err)
+	queuedAt := legacyDeferral.QueuedAt
+	result := svc.replayCeilingLaunchStartCreated(ctx, legacyTask, legacyDeferral.Payload)
+	require.Equal(t, ceilingReplayStillDeferred, result.outcome,
+		"an older start_created payload without origin must remain equivalent after a repeated refusal")
+	stillDeferred, err := repo.GetTask(ctx, "drain-task-b")
+	require.NoError(t, err)
+	stillDeferredRecord := deferredLaunchOf(t, svc, "drain-task-b")
+	stillDeferredPayload, ok := stillDeferredRecord[models.CeilingLaunchPayloadKey].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, legacyDeferral.Payload, stillDeferredPayload)
+	stillDeferredDeferral, err := models.ReadCeilingDeferral(stillDeferredRecord)
+	require.NoError(t, err)
+	require.Equal(t, queuedAt, stillDeferredDeferral.QueuedAt, "a repeated refusal must retain queue time")
+	require.True(t, models.HasCeilingDeferredIntent(stillDeferred), "the legacy record must remain queued")
 
 	agentMgr.mu.Lock()
 	callsWhileFull := len(agentMgr.setExecutionDescriptionCalls)

@@ -18,66 +18,70 @@ import (
 
 // @covers AC-AGENTS-BACKGROUND-WORK-010.10
 func TestClaudeBackgroundShellOutputStreamsFromLaunchFile(t *testing.T) {
-	a := claudeTerminalAdapter(t)
-	a.agentInfo.Version = verifiedClaudeTerminalBridgeCurrentVersion
-	a.backgroundWorkEnabled = true
-	a.normalizer = NewNormalizerWithBackgroundWork(claudeAgentID, true)
-	a.claudeShellOutput.interval = time.Hour
+	for _, version := range []string{verifiedClaudeTerminalBridgeCurrentVersion, "0.113.0"} {
+		t.Run(version, func(t *testing.T) {
+			a := claudeTerminalAdapter(t)
+			a.agentInfo.Version = version
+			a.backgroundWorkEnabled = true
+			a.normalizer = NewNormalizerWithBackgroundWork(claudeAgentID, true)
+			a.claudeShellOutput.interval = time.Hour
 
-	toolCallID := "toolu_background_output"
-	outputPath := filepath.Join(t.TempDir(), "session-claude", "tasks", "task-output.output")
-	require.NoError(t, os.MkdirAll(filepath.Dir(outputPath), 0o700))
-	require.NoError(t, os.WriteFile(outputPath, []byte("live output\n"), 0o600))
+			toolCallID := "toolu_background_output"
+			outputPath := filepath.Join(t.TempDir(), "session-claude", "tasks", "task-output.output")
+			require.NoError(t, os.MkdirAll(filepath.Dir(outputPath), 0o700))
+			require.NoError(t, os.WriteFile(outputPath, []byte("live output\n"), 0o600))
 
-	startClaudeBackgroundShell(t, a, "session-claude", claudeBackgroundLaunch{
-		toolCallID: toolCallID,
-		command:    "go test ./...",
-		title:      "Run the test suite",
-	})
-	completed := acp.ToolCallStatusCompleted
-	launch := a.convertToolCallResultUpdate("session-claude", &acp.SessionToolCallUpdate{
-		ToolCallId:    acp.ToolCallId(toolCallID),
-		Status:        &completed,
-		SessionUpdate: "tool_call_update",
-		Meta:          map[string]any{"claudeCode": map[string]any{"toolName": "Bash"}},
-		RawInput: map[string]any{
-			"command":           "go test ./...",
-			"description":       "Run the test suite",
-			"run_in_background": true,
-		},
-		RawOutput: map[string]any{"output": "Command running in background with ID: task-output. Output is being written to: " + outputPath},
-	})
-	require.NotNil(t, launch)
-	require.NotNil(t, launch.NormalizedPayload.BackgroundWork())
-	require.NotNil(t, launch.NormalizedPayload.BackgroundWork().Capabilities)
-	require.Equal(t, "stream", launch.NormalizedPayload.BackgroundWork().Capabilities.Output)
+			startClaudeBackgroundShell(t, a, "session-claude", claudeBackgroundLaunch{
+				toolCallID: toolCallID,
+				command:    "go test ./...",
+				title:      "Run the test suite",
+			})
+			completed := acp.ToolCallStatusCompleted
+			launch := a.convertToolCallResultUpdate("session-claude", &acp.SessionToolCallUpdate{
+				ToolCallId:    acp.ToolCallId(toolCallID),
+				Status:        &completed,
+				SessionUpdate: "tool_call_update",
+				Meta:          map[string]any{"claudeCode": map[string]any{"toolName": "Bash"}},
+				RawInput: map[string]any{
+					"command":           "go test ./...",
+					"description":       "Run the test suite",
+					"run_in_background": true,
+				},
+				RawOutput: map[string]any{"output": "Command running in background with ID: task-output. Output is being written to: " + outputPath},
+			})
+			require.NotNil(t, launch)
+			require.NotNil(t, launch.NormalizedPayload.BackgroundWork())
+			require.NotNil(t, launch.NormalizedPayload.BackgroundWork().Capabilities)
+			require.Equal(t, "stream", launch.NormalizedPayload.BackgroundWork().Capabilities.Output)
 
-	a.claudeShellOutput.pollOnce()
-	require.Zero(t, len(a.updatesCh), "shell output must wait until its launch update is queued")
+			a.claudeShellOutput.pollOnce()
+			require.Zero(t, len(a.updatesCh), "shell output must wait until its launch update is queued")
 
-	a.sendUpdate(*launch)
-	a.claudeShellOutput.pollOnce()
-	require.Eventually(t, func() bool { return len(a.updatesCh) >= 2 }, time.Second, time.Millisecond,
-		"the delayed consumer should have both the launch and first output event queued")
-	queuedLaunch := receiveClaudeShellAgentEvent(t, a.updatesCh)
-	require.Equal(t, streams.EventTypeToolUpdate, queuedLaunch.Type)
-	liveOutput := receiveClaudeShellAgentEvent(t, a.updatesCh)
-	require.Equal(t, streams.EventTypeBackgroundWorkOutput, liveOutput.Type)
-	require.Equal(t, toolCallID, liveOutput.BackgroundWorkOutput.WorkID)
-	require.Equal(t, int64(0), liveOutput.BackgroundWorkOutput.Offset)
-	require.Equal(t, "live output\n", liveOutput.BackgroundWorkOutput.Chunk)
+			a.sendUpdate(*launch)
+			a.claudeShellOutput.pollOnce()
+			require.Eventually(t, func() bool { return len(a.updatesCh) >= 2 }, time.Second, time.Millisecond,
+				"the delayed consumer should have both the launch and first output event queued")
+			queuedLaunch := receiveClaudeShellAgentEvent(t, a.updatesCh)
+			require.Equal(t, streams.EventTypeToolUpdate, queuedLaunch.Type)
+			liveOutput := receiveClaudeShellAgentEvent(t, a.updatesCh)
+			require.Equal(t, streams.EventTypeBackgroundWorkOutput, liveOutput.Type)
+			require.Equal(t, toolCallID, liveOutput.BackgroundWorkOutput.WorkID)
+			require.Equal(t, int64(0), liveOutput.BackgroundWorkOutput.Offset)
+			require.Equal(t, "live output\n", liveOutput.BackgroundWorkOutput.Chunk)
 
-	require.NoError(t, os.WriteFile(outputPath, []byte("live output\nfinal output"), 0o600))
-	terminal := a.convertToolCallResultUpdate("session-claude", claudeTerminalExitUpdate(toolCallID, nil, nil))
-	require.NotNil(t, terminal)
-	a.sendUpdate(*terminal)
-	finalOutput := receiveClaudeShellAgentEvent(t, a.updatesCh)
-	terminalEvent := receiveClaudeShellAgentEvent(t, a.updatesCh)
-	require.Equal(t, streams.EventTypeBackgroundWorkOutput, finalOutput.Type)
-	require.Equal(t, int64(len("live output\n")), finalOutput.BackgroundWorkOutput.Offset)
-	require.Equal(t, "final output", finalOutput.BackgroundWorkOutput.Chunk)
-	require.Equal(t, streams.EventTypeToolUpdate, terminalEvent.Type)
-	require.Equal(t, streams.RunStateEnded, terminalEvent.BackgroundWork.State)
+			require.NoError(t, os.WriteFile(outputPath, []byte("live output\nfinal output"), 0o600))
+			terminal := a.convertToolCallResultUpdate("session-claude", claudeTerminalExitUpdate(toolCallID, nil, nil))
+			require.NotNil(t, terminal)
+			a.sendUpdate(*terminal)
+			finalOutput := receiveClaudeShellAgentEvent(t, a.updatesCh)
+			terminalEvent := receiveClaudeShellAgentEvent(t, a.updatesCh)
+			require.Equal(t, streams.EventTypeBackgroundWorkOutput, finalOutput.Type)
+			require.Equal(t, int64(len("live output\n")), finalOutput.BackgroundWorkOutput.Offset)
+			require.Equal(t, "final output", finalOutput.BackgroundWorkOutput.Chunk)
+			require.Equal(t, streams.EventTypeToolUpdate, terminalEvent.Type)
+			require.Equal(t, streams.RunStateEnded, terminalEvent.BackgroundWork.State)
+		})
+	}
 }
 
 func TestClaudeShellOutputPath(t *testing.T) {

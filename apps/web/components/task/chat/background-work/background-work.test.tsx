@@ -63,13 +63,8 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (
-    selector: (state: {
-      tasks: { activeSessionId: string };
-      features: { agentBackgroundWork: boolean };
-    }) => unknown,
-  ) =>
-    selector({ tasks: { activeSessionId: SESSION_ID }, features: { agentBackgroundWork: true } }),
+  useAppStore: (selector: (state: { tasks: { activeSessionId: string } }) => unknown) =>
+    selector({ tasks: { activeSessionId: SESSION_ID } }),
 }));
 
 function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
@@ -554,6 +549,18 @@ describe("BackgroundWorkPanel overview", () => {
       ACTIVE_TAB_STATE,
     );
     expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
+  });
+
+  it("clears the empty-output notice when readable output arrives", () => {
+    mockWorkloads = [workload({ output: undefined })];
+    const { rerender } = render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(screen.getByTestId(CARD_WORK_1_TEST_ID).textContent).toContain("No output");
+
+    mockWorkloads = [workload({ output: "Build started" })];
+    rerender(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(screen.getByTestId(CARD_WORK_1_TEST_ID).textContent).not.toContain("No output");
   });
 
   it("shows the complete command in the detail surface", () => {

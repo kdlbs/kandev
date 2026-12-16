@@ -8,6 +8,7 @@ import {
   saveAutomationMCP,
   verifyAutomationMCPRecovery,
   verifyAutomationMCPRepositoryInheritance,
+  openAutomationTools,
 } from "../../helpers/automation-mcp";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 
@@ -43,6 +44,7 @@ test("selects and saves every optional package on a phone with reachable control
   });
   const watcher = watchWs(testPage);
   await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/automations/${automation.id}`);
+  await openAutomationTools(testPage, true);
   const section = testPage.getByTestId("automation-mcp-access");
   for (const id of OPTIONAL_AUTOMATION_PACKAGES) {
     const row = section.getByTestId(`automation-mcp-package-${id}`);
@@ -55,7 +57,7 @@ test("selects and saves every optional package on a phone with reachable control
   await prCapture.screenshot("automation-mcp-phone", {
     caption: "Automation MCP selection on a phone",
   });
-  await section.screenshot({ path: "../../artifacts/mcp-switches/list-automation-phone.png" });
+  await section.screenshot({ path: test.info().outputPath("list-automation-phone.png") });
   await section.getByTestId("automation-mcp-package-configuration").tap();
   const detail = section.getByTestId("automation-mcp-package-detail");
   expect(
@@ -63,13 +65,14 @@ test("selects and saves every optional package on a phone with reachable control
   ).toBeGreaterThanOrEqual(44);
   await detail.evaluate((element) => element.scrollIntoView({ block: "start" }));
   if (prCapture.capturing) await waitForFiniteAnimations(testPage.locator("body"));
-  await detail.screenshot({ path: "../../artifacts/mcp-switches/automation-phone.png" });
+  await detail.screenshot({ path: test.info().outputPath("automation-phone.png") });
   await prCapture.screenshot("automation-mcp-package-detail-phone", {
     caption: "Automation package detail with touch-sized controls",
   });
   await detail.getByRole("button", { name: "Back to packages", exact: true }).tap();
   await saveAutomationMCP(testPage, watcher);
   await testPage.reload();
+  await openAutomationTools(testPage, true);
   for (const id of OPTIONAL_AUTOMATION_PACKAGES)
     await expect(
       section.getByTestId(`automation-mcp-choice-${id}`).getByRole("switch"),
@@ -113,6 +116,7 @@ test.describe("Narrow fine pointer", () => {
     await testPage.goto(
       `/settings/workspaces/${seedData.workspaceId}/automations/${automation.id}`,
     );
+    await openAutomationTools(testPage);
     const row = testPage.getByTestId("automation-mcp-package-configuration");
     await expect(row).toBeVisible();
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);

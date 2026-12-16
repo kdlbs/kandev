@@ -49,6 +49,11 @@ This behavior obscures actionable errors and makes diagnostic bundles harder to 
 - **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.23:** Unexpected failures reading a current generation or its recovery blocks shall retain warning-level diagnostic evidence. Missing-session responses and recovery admission checks shall retain their existing behavior.
 - **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.24:** Once the current harness generation exists, session reads and notifications shall project its open recovery blocks. They shall not inherit blocks from an earlier incarnation or generation.
 
+#### High-frequency polling and no-op background reconciliation
+
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.25:** Unchanged or deliberate no-op provider comparison-target reconciliations (`same_repository`, `no_match`) and routine push-detected workspace-group owner redirects shall record at debug level rather than info level. State-changing target updates (`matched`, `ambiguous`) and failures shall retain their existing info and warning levels.
+- **AC-PLATFORM-EXPECTED-RUNTIME-LOG-SEVERITY-001.26:** Fast successful (`2xx`) requests below the slow-request threshold to high-frequency `agentctl-instance` liveness (`/health`), instance status (`/api/v1/status`), system metrics (`/api/v1/system/metrics`), delivery status (`/api/v1/agent/delivery`), and delivery acknowledgement (`/api/v1/agent/delivery/stream/ack`) poll endpoints shall not emit per-request debug HTTP logs. Slow quiet-path `2xx` requests shall retain debug HTTP logging, and non-2xx responses and all non-quiet endpoints shall retain existing HTTP request logging.
+
 ## Migrated source detail
 
 ## Why

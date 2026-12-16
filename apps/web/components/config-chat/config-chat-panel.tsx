@@ -1,19 +1,22 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { IconSparkles } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { PopoverTrigger } from "@kandev/ui/popover";
+import { PopoverAnchor, PopoverTrigger } from "@kandev/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { QuickChatSessionView } from "@/components/quick-chat/quick-chat-session-view";
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { ChatPopoverShell } from "./chat-popover-shell";
 import { ConfigChatSetup } from "./config-chat-setup";
 import { useConfigChat } from "./use-config-chat";
 import { ConfigChatHeader } from "./config-chat-header";
+import { useConfigChatHeaderAction } from "./config-chat-header-action";
 
 function useConfigChatPanelStore() {
   return useAppStore(
@@ -133,12 +136,61 @@ function ConfigChatFloatingActionsHost({
   );
 }
 
+function ConfigChatTrigger({ open, inHeader }: { open: boolean; inHeader: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip open={open ? false : undefined}>
+      <TooltipTrigger asChild>
+        <PopoverTrigger asChild>
+          <Button
+            size="icon"
+            variant={inHeader ? "ghost" : undefined}
+            className={
+              inHeader
+                ? "size-11 shrink-0 cursor-pointer"
+                : "fixed bottom-[calc(1.5rem+var(--app-status-bar-height))] right-6 z-50 size-12 max-md:size-12 [@media(pointer:coarse)]:size-12 cursor-pointer rounded-full shadow-lg"
+            }
+            aria-label={t("common:configurationChat")}
+          >
+            <IconSparkles className={inHeader ? "h-5 w-5" : "h-6 w-6"} />
+          </Button>
+        </PopoverTrigger>
+      </TooltipTrigger>
+      <TooltipContent side="left">
+        <p className="font-medium">{t("common:configurationChat")}</p>
+        <p className="text-xs text-muted-foreground">{t("configChat:tagline")}</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * Noninteractive lower-corner anchor for the phone panel. It keeps the
+ * existing popover position, focus return stays on the header trigger, and
+ * the floating Save actions above the panel keep their geometry.
+ */
+function ConfigChatPhoneAnchor() {
+  return (
+    <PopoverAnchor asChild>
+      <div
+        aria-hidden="true"
+        data-testid="config-chat-phone-anchor"
+        className="pointer-events-none fixed bottom-[calc(1.5rem+var(--app-status-bar-height))] right-6 z-0 size-12"
+      />
+    </PopoverAnchor>
+  );
+}
+
 export const ConfigChatPanel = memo(function ConfigChatPanel({
   workspaceId,
   setFloatingActionsHost,
 }: ConfigChatPanelProps) {
   const panel = useConfigChatPanelController(workspaceId);
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
+  const headerAction = useConfigChatHeaderAction();
+  const headerHost = isMobile ? (headerAction?.headerActionHost ?? null) : null;
+  const trigger = <ConfigChatTrigger open={panel.isOpen} inHeader={Boolean(headerHost)} />;
 
   return (
     <ChatPopoverShell
@@ -158,25 +210,8 @@ export const ConfigChatPanel = memo(function ConfigChatPanel({
           onClose={() => panel.handleOpenChange(false)}
         />
       }
-      trigger={
-        <Tooltip open={panel.isOpen ? false : undefined}>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button
-                size="icon"
-                className="fixed bottom-[calc(1.5rem+var(--app-status-bar-height))] right-6 z-50 size-12 max-md:size-12 [@media(pointer:coarse)]:size-12 cursor-pointer rounded-full shadow-lg"
-                aria-label={t("common:configurationChat")}
-              >
-                <IconSparkles className="h-6 w-6" />
-              </Button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="left">
-            <p className="font-medium">{t("common:configurationChat")}</p>
-            <p className="text-xs text-muted-foreground">{t("configChat:tagline")}</p>
-          </TooltipContent>
-        </Tooltip>
-      }
+      anchor={isMobile ? <ConfigChatPhoneAnchor /> : undefined}
+      trigger={headerHost ? createPortal(trigger, headerHost) : trigger}
     >
       {panel.error && (
         <div role="alert" className="shrink-0 border-b p-3 text-sm text-destructive">

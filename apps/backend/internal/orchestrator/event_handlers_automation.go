@@ -127,6 +127,10 @@ type automationRetryRunLock interface {
 	WithRetryRunLock(ctx context.Context, runID string, fn func(context.Context) error) error
 }
 
+type automationCredentialLaunchValidator interface {
+	ValidateAutomationCredentials(context.Context, *automation.Automation, []string) error
+}
+
 const (
 	retryOperationCommittedState = "committed"
 	retryOperationAmbiguousState = "ambiguous"
@@ -142,7 +146,7 @@ func isDeterministicCommittedRetryTaskError(err error) bool {
 	return errors.Is(err, errDeterministicCommittedRetryTask)
 }
 
-const retryAutomationRunIDMetadataKey = "automation_run_id"
+const retryAutomationRunIDMetadataKey = models.MetaKeyAutomationRunID
 
 type automationContinuationState interface {
 	SetContinuationTaskID(ctx context.Context, automationID, taskID string) error
@@ -436,6 +440,13 @@ func (s *Service) automationDestinationForEvent(
 	return nil, false, nil
 }
 
+func (s *Service) getAutomationForRunLaunch(ctx context.Context, automationID string) (*automation.Automation, error) {
+	if reader, ok := s.automationService.(automationDispatchReader); ok {
+		return reader.GetAutomationForDispatch(ctx, automationID)
+	}
+	return s.automationService.GetAutomation(ctx, automationID)
+}
+
 func (s *Service) createAutomationTask(ctx context.Context, evt *automation.AutomationTriggeredEvent) {
 	if evt.RunID != "" {
 		if locker, ok := s.automationService.(automationRetryRunLock); ok {
@@ -526,7 +537,7 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 	}
 	if retryRun == nil {
 		var loadErr error
-		a, loadErr = s.automationService.GetAutomation(ctx, evt.AutomationID)
+		a, loadErr = s.getAutomationForRunLaunch(ctx, evt.AutomationID)
 		if loadErr != nil || a == nil {
 			s.logger.Error("failed to load automation for trigger",
 				zap.String("automation_id", evt.AutomationID), zap.Error(loadErr))
@@ -545,15 +556,20 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 	}
 	// Retry snapshots carry launch configuration, while creator authority is
 	// always restored from the current durable source.
-	source, sourceErr := s.automationService.GetAutomation(ctx, a.ID)
+	source, sourceErr := s.getAutomationForRunLaunch(ctx, a.ID)
 	if sourceErr != nil || source == nil {
 		s.recordFailedRun(ctx, evt, "automation creator unavailable")
 		return
 	}
+	a = automationWithCurrentCredentialAuthority(a, source)
 	var executorErr error
 	ctx, executorErr = s.autonomousExecutorActor(models.WithExecutorWorkspace(ctx, source.WorkspaceID), source.CreatedByUserID, a.ExecutorProfileID)
 	if executorErr != nil {
-		s.recordFailedRun(ctx, evt, executorErr.Error())
+		failure := executorErr.Error()
+		if len(a.CredentialChoices) > 0 {
+			failure = automation.ErrCredentialCreatorUnavailable.Error()
+		}
+		s.recordFailedRun(ctx, evt, failure)
 		return
 	}
 	if evt.RetryAmbiguousRecovery {
@@ -620,7 +636,7 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 	if taskErr != nil {
 		if retryOperation != nil && retryOperation.State == retryOperationCommittedState {
 			if isDeterministicCommittedRetryTaskError(taskErr) {
-				s.recordFailedRun(ctx, evt, taskErr.Error())
+				s.recordFailedRunError(ctx, evt, taskErr)
 				return
 			}
 			s.logger.Error("failed to adopt committed retry task",
@@ -630,7 +646,7 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 				zap.Error(taskErr))
 			return
 		}
-		s.recordFailedRun(ctx, evt, taskErr.Error())
+		s.recordFailedRunError(ctx, evt, taskErr)
 		return
 	}
 	if retryOperation != nil && retryOperation.State == retryOperationCommittedState {
@@ -716,6 +732,17 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 		zap.String("trigger_type", string(evt.TriggerType)))
 
 	if continuationSession != nil {
+		if stepErr := s.movePRTaskToContinuationStep(ctx, a, task); stepErr != nil {
+			s.recordFailedRun(ctx, evt, stepErr.Error())
+			return
+		}
+		if refreshedSession, reason := s.continuationSession(ctx, task.ID); refreshedSession != nil {
+			continuationSession = refreshedSession
+		} else if reason != "" {
+			s.recordFailedRun(ctx, evt, reason)
+			return
+		}
+		prompt = prContinuationPrompt(a, evt, retrySnapshot, retrySnapshot != nil && !retryInitialTriggerData, prompt)
 		if s.dispatchAutomationContinuation(ctx, a, task, continuationSession, prompt, metadata, evt.RunID, action, reasons.Thread, retryOperation) && retryRun != nil {
 			s.acknowledgeRetryEventAfterBinding(ctx, evt)
 
@@ -759,7 +786,38 @@ func automationFromRetrySnapshot(snapshot automation.RetryLaunchConfigSnapshot) 
 		ContinuationTaskID: snapshot.ContinuationTaskID,
 		RetryPolicy:        snapshot.RetryPolicy,
 		Enabled:            true,
+		PRContinuationSettings: automation.PRContinuationSettings{
+			FollowUpPrompt:       snapshot.FollowUpPrompt,
+			PRContinuationStepID: snapshot.PRContinuationStepID,
+		},
 	}
+}
+
+func automationWithCurrentCredentialAuthority(snapshot, current *automation.Automation) *automation.Automation {
+	if snapshot == nil || current == nil {
+		return snapshot
+	}
+	result := *snapshot
+	result.CreatedByUserID = current.CreatedByUserID
+	result.CredentialChoices = append([]automation.CredentialChoiceProjection(nil), current.CredentialChoices...)
+	return &result
+}
+
+func (s *Service) refreshAutomationCredentialAuthority(
+	ctx context.Context,
+	a *automation.Automation,
+) (*automation.Automation, error) {
+	if a == nil || s.automationService == nil {
+		return a, nil
+	}
+	current, err := s.getAutomationForRunLaunch(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	if current == nil {
+		return nil, errors.New("automation is unavailable")
+	}
+	return automationWithCurrentCredentialAuthority(a, current), nil
 }
 
 // automationRunReasons carries both disposition tokens recorded for a firing
@@ -950,7 +1008,14 @@ func (s *Service) prepareAutomationTask(
 	}
 	var task *models.Task
 	var continuationSession *models.TaskSession
-	if a.ContinuationPolicy == automation.ContinuationPolicyReuseThread {
+	prSubject := automation.PRSubjectForFiring(a, evt.TriggerType, evt.TriggerData)
+	if prSubject != "" {
+		var prErr error
+		task, continuationSession, action, reasons.Thread, prErr = s.findPRContinuation(ctx, a, evt, prSubject)
+		if prErr != nil {
+			return nil, nil, action, reasons, prErr
+		}
+	} else if a.ContinuationPolicy == automation.ContinuationPolicyReuseThread {
 		task, continuationSession, reasons.Thread = s.findAutomationContinuation(ctx, a, evt)
 		if task != nil {
 			action = automation.ThreadActionResumed
@@ -959,6 +1024,17 @@ func (s *Service) prepareAutomationTask(
 		}
 	}
 	if task != nil {
+		repositoryIDs, err := s.automationTaskRepositoryIDs(ctx, task.ID)
+		if err != nil {
+			return nil, nil, action, reasons, err
+		}
+		sessionID := ""
+		if continuationSession != nil {
+			sessionID = continuationSession.ID
+		}
+		if err := s.validateAutomationCredentialsForTarget(ctx, a, repositoryIDs, task.ID, sessionID); err != nil {
+			return nil, nil, action, reasons, err
+		}
 		// No repository resolution happens on this path (site 395 below never
 		// executes), so the token is set here: the firing's disposition is
 		// genuinely "inherited from the continued task", recorded on this new
@@ -969,6 +1045,9 @@ func (s *Service) prepareAutomationTask(
 
 	repositories, repoReason := s.resolveAutomationRepository(ctx, a, evt)
 	reasons.Repository = repoReason
+	if err := s.validateAutomationCredentialsForTarget(ctx, a, reviewTaskRepositoryIDs(repositories), "", ""); err != nil {
+		return nil, nil, action, reasons, err
+	}
 	// The automation dispatch owns this task's initial start. The marker is
 	// stamped before CreateTask runs its feeder pull, so the pull's task.moved
 	// auto-start cannot launch the same task first. Continuation reuses an
@@ -1008,6 +1087,13 @@ func (s *Service) prepareAutomationTask(
 		if err := validateRetryTaskOwnership(task, a, evt, taskOrigin, false); err != nil {
 			return nil, nil, action, reasons, err
 		}
+	}
+	if prSubject != "" {
+		if err := s.recordPRContinuation(ctx, a.ID, prSubject, task.ID); err != nil {
+			s.deleteAbandonedTask(ctx, a.ID, task.ID)
+			return nil, nil, action, reasons, err
+		}
+		return task, nil, action, reasons, nil
 	}
 	if a.ContinuationPolicy != automation.ContinuationPolicyReuseThread {
 		return task, nil, action, reasons, nil
@@ -1747,6 +1833,24 @@ func (s *Service) startAutomationTask(
 	workflowStepID string,
 	run *automationRunLaunch,
 ) (automation.RunDispatch, error) {
+	var err error
+	if run != nil || (a != nil && len(a.CredentialChoices) > 0) {
+		a, err = s.refreshAutomationCredentialAuthority(ctx, a)
+		if err != nil {
+			return automationRunDispatchFor(task.ID, nil, err)
+		}
+	}
+	ctx, err = s.autonomousExecutorActor(models.WithExecutorWorkspace(ctx, a.WorkspaceID), a.CreatedByUserID, a.ExecutorProfileID)
+	if err != nil {
+		return automationRunDispatchFor(task.ID, nil, err)
+	}
+	repositoryIDs, err := s.automationTaskRepositoryIDs(ctx, task.ID)
+	if err != nil {
+		return automationRunDispatchFor(task.ID, nil, err)
+	}
+	if err := s.validateAutomationCredentialsForTarget(ctx, a, repositoryIDs, task.ID, ""); err != nil {
+		return automationRunDispatchFor(task.ID, nil, err)
+	}
 	execution, err := s.startTask(
 		ctx,
 		task.ID,
@@ -1762,6 +1866,50 @@ func (s *Service) startAutomationTask(
 		startTaskOptions{AutomationRun: run},
 	)
 	return automationRunDispatchFor(task.ID, execution, err)
+}
+
+// validateAutomationCredentialsForTarget binds the actual dispatch target without
+// changing the saved continuation pointer.
+func (s *Service) validateAutomationCredentialsForTarget(ctx context.Context, a *automation.Automation, repositoryIDs []string, taskID, sessionID string) error {
+	return s.validateAutomationCredentials(automation.WithCredentialTarget(ctx, taskID, sessionID), a, repositoryIDs)
+}
+
+func (s *Service) validateAutomationCredentials(ctx context.Context, a *automation.Automation, repositoryIDs []string) error {
+	validator, ok := s.automationService.(automationCredentialLaunchValidator)
+	if !ok {
+		return nil
+	}
+	return validator.ValidateAutomationCredentials(ctx, a, repositoryIDs)
+}
+
+func reviewTaskRepositoryIDs(repositories []ReviewTaskRepository) []string {
+	ids := make([]string, 0, len(repositories))
+	for _, repository := range repositories {
+		if repository.RepositoryID != "" {
+			ids = append(ids, repository.RepositoryID)
+		}
+	}
+	return ids
+}
+
+func (s *Service) automationTaskRepositoryIDs(ctx context.Context, taskID string) ([]string, error) {
+	reader, ok := s.repo.(interface {
+		ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error)
+	})
+	if !ok {
+		return nil, errors.New("automation task repository reader is unavailable")
+	}
+	repositories, err := reader.ListTaskRepositories(ctx, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("load automation task repositories: %w", err)
+	}
+	ids := make([]string, 0, len(repositories))
+	for _, repository := range repositories {
+		if repository != nil && repository.RepositoryID != "" {
+			ids = append(ids, repository.RepositoryID)
+		}
+	}
+	return ids, nil
 }
 
 // Repository-selector disposition tokens (A5's wire format). A bare token is
@@ -2033,10 +2181,18 @@ func (s *Service) associateAutomationPR(ctx context.Context, taskID, repositoryI
 
 //nolint:nestif // Retry failure admission must verify both service and run identity.
 func (s *Service) recordFailedRun(ctx context.Context, evt *automation.AutomationTriggeredEvent, errMsg string) {
+	s.recordFailedRunError(ctx, evt, errors.New(errMsg))
+}
+
+func (s *Service) recordFailedRunError(ctx context.Context, evt *automation.AutomationTriggeredEvent, failure error) {
+	if failure == nil {
+		failure = errors.New("automation launch failed")
+	}
+	errMsg := failure.Error()
 	if retryService, ok := s.automationService.(automationRetryFailure); ok && evt.RunID != "" {
 		if binding, bindOK := s.automationService.(automationRunBinding); bindOK {
 			if run, err := binding.GetRun(ctx, evt.RunID); err == nil && run != nil && run.RetryGroupID != "" {
-				if _, err := retryService.FinalizeAutomationRetryFailure(ctx, evt.RunID, run.RetryGroupGeneration, errors.New(errMsg), "launch"); err != nil {
+				if _, err := retryService.FinalizeAutomationRetryFailure(ctx, evt.RunID, run.RetryGroupGeneration, failure, "launch"); err != nil {
 					s.logger.Error("failed to finalize automation retry", zap.Error(err))
 				}
 				return

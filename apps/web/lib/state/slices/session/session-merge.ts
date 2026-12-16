@@ -11,6 +11,8 @@ import {
   mergeCompactionReportingValue,
 } from "@/lib/state/slices/session-runtime/context-window";
 import { parseTurnTimestamp } from "./turn-actions";
+import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
+import { mergeSessionNotices } from "@/lib/session-notices";
 
 // i18n-exempt: stable backend failure code, not user-facing copy.
 const DURABLE_DELIVERY_UNCERTAIN = "DURABLE_DELIVERY_UNCERTAIN";
@@ -383,6 +385,11 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
     repository_id: incoming.repository_id ?? existing.repository_id,
     base_branch: incoming.base_branch ?? existing.base_branch,
     task_environment_id: incoming.task_environment_id ?? existing.task_environment_id,
+    copilot_managed_plugins_warning_at: mergeCopilotManagedPluginsWarningAt(
+      existing.copilot_managed_plugins_warning_at,
+      incoming.copilot_managed_plugins_warning_at,
+    ),
+    session_notices: mergeSessionNotices(existing.session_notices, incoming.session_notices),
   };
 }
 

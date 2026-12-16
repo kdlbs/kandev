@@ -1,5 +1,7 @@
 "use client";
 
+import { isEditableKeydownTarget } from "@/lib/keyboard/utils";
+import { managedConversationBlocksQueueDelivery } from "@/lib/plugins/retained-managed-conversation";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useCallback, useState } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
@@ -31,6 +33,7 @@ import { isMessageSendError, MessageSendError } from "@/lib/chat/message-send-er
 import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api";
 import type { ReviewComment, AgentMessageComment } from "@/lib/state/slices/comments";
 import type { ChatPanelState } from "./use-chat-panel-state";
+import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { useComposerProps } from "./use-composer-props";
 import { cn } from "@/lib/utils";
 import { useComposerWorkspace } from "@/hooks/domains/task/use-composer-workspace";
@@ -277,12 +280,15 @@ async function submitChatPayload({
     ...(planCommentRefs.length > 0 ? { planCommentRefs } : {}),
     ...(previewFeedbackRefs.length > 0 ? { previewFeedbackRefs } : {}),
   };
-  let submissionResult: void | boolean;
+  let submissionResult: ChatSubmitResult;
   if (onSend && !pendingClarification) {
     const taskContext = payload.inlineTaskMentions?.length
       ? buildTaskMentionsContext(payload.inlineTaskMentions, storeApi.getState())
       : "";
     submissionResult = await onSend({ ...outbound, message: finalMessage + taskContext });
+    if (submissionResult === "fallback") {
+      submissionResult = await handleSendMessage(outbound);
+    }
   } else {
     submissionResult = await handleSendMessage(outbound);
   }
@@ -381,12 +387,7 @@ export function useChatPanelHandlers(
     getShortcut("FOCUS_INPUT", keyboardShortcuts),
     useCallback(
       (event: KeyboardEvent) => {
-        const el = document.activeElement;
-        const isTyping =
-          el instanceof HTMLInputElement ||
-          el instanceof HTMLTextAreaElement ||
-          (el instanceof HTMLElement && el.isContentEditable);
-        if (isTyping) return;
+        if (isEditableKeydownTarget(event)) return;
         const inputHandle = chatInputRef.current;
         if (inputHandle) {
           event.preventDefault();
@@ -414,7 +415,7 @@ type ChatInputAreaProps = {
   /** The task-owned launch card renders recovery for the failed start. */
   launchErrorOwned?: boolean;
   hideSessionsDropdown?: boolean;
-  minimalToolbar?: boolean;
+  toolbarVariant?: ChatInputToolbarVariant;
   /** Hide ACP/session-specific controls (model picker, mode, MCP, reset context,
    *  sessions, enhance, plugin actions) while keeping Plan, attachment and
    *  context controls. Surfaces whose agent only exists for the length of a turn
@@ -559,6 +560,23 @@ function PreviewFeedbackFallbackSurface({
   );
 }
 
+function blocksQueueAutoDelivery(
+  panelState: ChatPanelState,
+  { planActions, executor, composerProps }: ReturnType<typeof useChatInputDerived>,
+): boolean {
+  return (
+    panelState.hasPendingClarification ||
+    managedConversationBlocksQueueDelivery(panelState.task) ||
+    Boolean(panelState.task?.queuedForStepId) ||
+    panelState.session?.route_state === "action_required" ||
+    composerProps.needsRecovery ||
+    composerProps.uncertainDelivery ||
+    executor.unavailable ||
+    planActions.isMoving ||
+    composerProps.isRestarting
+  );
+}
+
 /**
  * The chat composer: input box, submit/cancel handling, plan-mode toggle,
  * clarification banner, and the {@link ChatStatusBar} above it.
@@ -581,7 +599,8 @@ export function ChatInputArea(props: ChatInputAreaProps) {
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
   const disclosure = useComposerDisclosureContext();
-  const { planActions, executor, composerProps } = useChatInputDerived(props);
+  const derived = useChatInputDerived(props);
+  const { planActions, executor, composerProps } = derived;
   const { proceedStepName, proceed, isMoving } = planActions;
   return (
     <div
@@ -610,6 +629,7 @@ export function ChatInputArea(props: ChatInputAreaProps) {
         <QueueAffordance
           sessionId={resolvedSessionId}
           detailActive={panelState.detailActive}
+          autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
               todoItems={panelState.todoItems}

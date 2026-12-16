@@ -1,4 +1,9 @@
+import type { AppState } from "@/lib/state/store";
 import { test, expect } from "../../fixtures/test-base";
+
+type StoreWindow = Window & {
+  __KANDEV_E2E_STORE__?: { getState(): Pick<AppState, "setUpdateAvailableNotification"> };
+};
 
 const SWITCH_LABEL = "Hide disabled profiles from navigation";
 
@@ -71,17 +76,34 @@ test.describe("Mobile agent page options", () => {
         drawerBox!.x + drawerBox!.width,
       );
 
+      await testPage.clock.install();
+      await testPage.clock.pauseAt(await testPage.evaluate(() => Date.now() + 250));
+      await testPage.evaluate(() => {
+        const store = (window as StoreWindow).__KANDEV_E2E_STORE__;
+        if (!store) throw new Error("E2E app store is unavailable");
+        store.getState().setUpdateAvailableNotification({
+          occurrence_id: "release-agent-options-v99.0.3",
+          version: "v99.0.3",
+          title: "Kandev update available",
+          body: "Kandev v99.0.3 is available.",
+        });
+      });
+      const toast = testPage.getByTestId("toast-message").filter({ hasText: "v99.0.3" });
+      await expect(drawer.getByTestId("toast-message")).toHaveCount(0);
+      await expect(toast).toBeVisible();
+      await expect(testPage.getByTestId("toast-container")).toHaveAttribute("inert", "");
       const scrollRegion = drawer.getByTestId("agent-options-mobile-scroll");
       await expect(scrollRegion).toBeVisible();
       expect(
-        await drawer.locator("*").evaluateAll(
-          (elements) =>
-            elements.filter((element) => {
+        await surface.locator("*").evaluateAll((elements) =>
+          elements
+            .filter((element) => {
               const overflowY = getComputedStyle(element).overflowY;
               return overflowY === "auto" || overflowY === "scroll";
-            }).length,
+            })
+            .map((element) => element.getAttribute("data-testid")),
         ),
-      ).toBe(1);
+      ).toEqual(["agent-options-mobile-scroll"]);
       const footer = drawer.getByTestId("agent-options-mobile-footer");
       const footerBottomPadding = Number.parseFloat(
         await footer.evaluate((element) => getComputedStyle(element).paddingBottom),
@@ -125,8 +147,11 @@ test.describe("Mobile agent page options", () => {
       });
       await testPage.screenshot({ path: test.info().outputPath("agent-options-mobile.png") });
       await done.tap();
+      await testPage.clock.resume();
       await expect(drawer).toBeHidden();
       await expect(options).toBeFocused();
+      await toast.getByRole("button", { name: "Dismiss notification" }).tap();
+      await expect(toast).toBeHidden();
 
       await options.tap();
       await expect(drawer.getByRole("switch", { name: SWITCH_LABEL })).toHaveAttribute(

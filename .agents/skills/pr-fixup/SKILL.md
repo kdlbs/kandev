@@ -1,28 +1,24 @@
 ---
 name: pr-fixup
-description: Wait for CI and automated reviews on a PR, handle CI approval according to repository permissions, fix valid failures and comments, disposition every review thread, verify, and push in the primary conversation.
+description: Wait for CI and automated reviews on a PR, handle CI approval according to repository permissions, fix valid failures and comments, disposition every review thread, verify, and push.
 ---
 
 # PR Fixup
 
-Use this workflow directly in the user-started primary conversation. Do not
-launch a verifier, implementer, or other remediation subagent. A read-only
+If a fixup changes the user outcome, revisit the [highlight decision](../pr/references/release-highlights.md) on the same PR. Preserve human edits and validate any changed entry before pushing.
+
+Use the assigned delivery session or the primary conversation by default.
+Do not launch a verifier, implementer or remediation subagent. A read-only
 `pr-poller` is the sole exception: launch it only when the user explicitly asks
 to wait for or monitor PR updates. For a cost-controlled workflow, the user may
 switch the same conversation to the lower-cost implementation/test model before
 starting CI remediation.
 
-Use `gh` by default; auth or transport errors leave state unknown, never clean.
-If `gh` returns an authentication error such as 401, use the structured GitHub
-connector/API fallback for PR, check, and review data. Avoid dumping full
-HTML/diffs. Map GraphQL thread IDs to REST comment IDs before replies, and
-refresh current-head state after pushes and review aggregation.
-If `gh auth status` reports a stale or invalid credential while `gh auth token`
-returns a usable token, propagate it explicitly to the affected command, for
-example `GH_TOKEN="$(gh auth token)" scripts/pr-await <PR>`; use the same
-prefix for `scripts/pr-state` and `gh run` calls. Keep the token out of command
-output and logs. If token retrieval fails, use the structured connector
-fallback instead.
+Use `gh` by default. For authentication or transport failures, follow the
+[GitHub access fallback](references/review-evidence.md#github-access).
+Treat missing evidence as unknown. Avoid dumping full HTML or diffs.
+Map GraphQL thread IDs to REST comment IDs before replies. Refresh the
+current head after pushes and review aggregation.
 
 ## Pipeline
 
@@ -31,7 +27,7 @@ Create a visible checklist:
 1. Gather PR state and handle CI authorization
 2. Resolve an authorized PR merge conflict
 3. Fix failing CI checks
-4. Triage every review thread
+4. Read new and edited PR conversation comments, reviews, and every open thread
 5. Apply valid fixes and record every disposition
 6. Commit, rerun affected checks, and push
 7. Re-check the new head
@@ -43,12 +39,15 @@ Before the first GitHub call, obtain any network approval required by the
 runtime. If the runtime denies access, stop until the user authorizes access.
 
 Run `scripts/pr-state --compact <PR>` and `scripts/pr-resolve list <PR>`.
-Load [review-evidence.md](references/review-evidence.md) for snapshot fields,
-review classification, hidden threads, and access fallbacks.
 Capture each helper's stdout, stderr, and exit code once per evidence round,
 then inspect that bounded snapshot. Do not fan out repeated `pr-state` calls
 while diagnosing one head; repeated API reads can consume the available rate
 budget and turn a usable snapshot into transport blockage.
+At intake, after each push and after the final wait, read the full text of
+all new or edited top-level PR comments using the
+[discussion pass](references/review-evidence.md#discussion-pass). This includes
+Claude and other bots even when no review threads or actionable counts appear.
+Carry unresolved findings across commits until verified against current code.
 For cross-repository PRs, use the snapshot's delivery fields as the push target.
 
 Then run `gh pr view <PR> --json state,baseRefName,headRefOid,mergeable,mergeStateStatus,reviewDecision`.
@@ -318,8 +317,11 @@ the legal minimum width. Verify the actual hit target (for example,
 ## 4. Commit, Verify, Push
 
 Commit through `/commit`, then rerun only the unit, integration, or E2E command
-affected by the remediation. Push when that targeted check passes for the exact
-current `HEAD`. For a cross-repository PR, push the exact current `HEAD` to the
+affected by the remediation. Require passing checks for the exact current
+`HEAD`. If a fix changes independently reviewed behavior, pause before any
+push until the assigned reviewer passes the corrected inputs under
+[feature delivery](../feature-workflow/references/delivery.md).
+For a cross-repository PR, push the exact current `HEAD` to the
 summary's authoritative head repository and ref.
 The authenticated head-repository owner can push their own fork directly.
 For maintainer edits to another owner's fork, require
@@ -348,19 +350,21 @@ the PR body back. Do not rewrite media refs used by historical PR embeds.
 
 Immediately before a remediation commit or push—and again after long-running
 remediation—refresh PR state. Require the PR to remain open and its head ref to
-match the local branch. Before a push, compare the remote head OID with the
-local upstream tip; after the push, require the PR head OID to equal local
-`HEAD`. If the PR merged or closed, do not recreate its deleted branch with a
-stale push: preserve the local fix and ask before creating a clean follow-up.
+match the local branch. Use [remote-head-verification.md](references/remote-head-verification.md)
+for live ref checks, head-repository resolution, and rewrite-safe push leases.
+If the PR merged or closed, do not recreate its deleted branch with a stale
+push: preserve the local fix and ask before creating a clean follow-up.
 
 Immediately before final verification or a push, fetch the authoritative base ref
 again and compare its current tip with the rebase base. If it advanced, reconcile
 the branch, rerun affected checks, and wait for fresh CI/review evidence. After any
-rebase or force-push, compare local `HEAD`, the upstream tip, and `pr.head_ref_oid`; rerun affected checks.
+rebase or force-push, use the live-ref and explicit-lease procedure in
+[remote-head-verification.md](references/remote-head-verification.md); rerun
+affected checks.
 A merge-commit head requires `--rebase-merges` or a verified merge-only delta;
 after long hooks/tests, compare the latest authoritative base with the rebase
 base and reconcile if changed; otherwise a rebase invalidates prior evidence:
-rerun affected checks, `scripts/pr-resolve list <PR>`, and `scripts/pr-state --summary <PR>`; use `--force-with-lease`, never an unconditional force-push.
+rerun affected checks, `scripts/pr-resolve list <PR>`, and `scripts/pr-state --summary <PR>`; use the explicit PR-ref lease, never an unconditional force-push.
 If the rebase or conflict resolution touched `AGENTS.md`, `CLAUDE.md`, or a
 skill/reference file, run the shared harness validation in
 `.agents/skills/harness-improvement/references/validation.md` before pushing.
@@ -389,8 +393,8 @@ assertion that is already present or reply to a resolved or stale thread.
 Treat each fresh summary as a new review-evidence snapshot: inspect every
 non-empty body in `review_evidence.exact_current_head_reviews[]`, even when
 `unresolved_review_thread_count=0` and `scripts/pr-resolve list` is empty.
-Classify current-head review bodies and top-level bot/issue comments before
-declaring the PR clean; empty thread and issue-comment counts are insufficient.
+Repeat the [discussion pass](references/review-evidence.md#discussion-pass).
+Verify every new or edited comment before declaring the PR clean.
 Treat a non-empty `hidden_unresolved_threads` value in that fresh snapshot as a
 mandatory hidden-thread gate: expand and disposition each hidden thread, then
 run `scripts/pr-resolve list <PR>` again after the refresh and immediately
@@ -445,18 +449,18 @@ exact-head verification/queue work externally pending, not complete, until pendi
 checks are empty. Mark prior current-head claims historical/superseded when a new
 head replaces them; report only the latest head's SHA, CI/review counts, and mergeability; do not leave planned verification marked unstarted after it has run.
 
-Before declaring fixup complete, verify `git status --short` is clean,
-`git rev-parse HEAD` equals `git rev-parse @{upstream}`, the PR head equals
-local `HEAD`, and the fresh mergeability state is not conflicting. Do not call
-the PR clean from CI/review counts alone when the worktree or remote tip still
-differs.
+Before fixup completion, verify a clean `git status --short`, non-conflicting
+mergeability, and follow the final live-ref checks in
+[remote-head-verification.md](references/remote-head-verification.md). Do not
+call the PR clean if any OID comparison differs.
 
 The phrase "ready to merge" is reserved for a fresh current-head snapshot
 with every required check successful or explicitly skipped, no pending or
 failed leaf or aggregate check, no unresolved review thread, no merge conflict,
-and the local, upstream, and PR head OIDs aligned. A clean local reproduction
-does not waive a failed remote check; push the remediation and re-check the
-new head first.
+and the local, remote, and PR head OIDs aligned as defined in
+[remote-head-verification.md](references/remote-head-verification.md). A clean
+local reproduction does not waive a failed remote check; push the remediation
+and re-check the new head first.
 
 ## 6. User-Requested Merge
 

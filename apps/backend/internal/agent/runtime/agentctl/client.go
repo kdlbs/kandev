@@ -43,6 +43,7 @@ type Client struct {
 	authToken              string // shared secret for Bearer auth
 	builtinMCPScopedRoutes bool
 	processGeneration      uint64
+	acpProtocolVersion     uint16
 	runtimeGuard           *runtimeBindingGuard
 
 	// Optional trace context for session-scoped spans in background goroutines.
@@ -82,7 +83,8 @@ type Client struct {
 	// lastSessionModelState is populated by session/new, session/reset, and
 	// session/load responses and by asynchronous session_models events. Lifecycle
 	// policy evaluation can use it before the event reaches its handler.
-	lastSessionModelState *streams.SessionModelState
+	lastSessionModelState  *streams.SessionModelState
+	lastVerifiedModelState *streams.SessionModelState
 
 	// Session capabilities are populated by the ACP initialize response and
 	// used by idle-session MCP reconfiguration to choose resume versus load.
@@ -105,6 +107,12 @@ type Client struct {
 	// the most recent accepted prompt. It lets lifecycle reconcile a disconnect
 	// even when no terminal event reached the backend yet.
 	lastDeliverySubmissionID string
+
+	// promptCancelMu guards promptCancelCh, which is closed and replaced when
+	// Cancel is called so any in-flight prompt recovery retry aborts promptly
+	// without resubmitting a cancelled prompt.
+	promptCancelMu sync.Mutex
+	promptCancelCh chan struct{}
 }
 
 type updatesStreamDial struct {
@@ -129,7 +137,27 @@ type updatesStreamDialCleanup struct {
 func (c *Client) setLastSessionModelState(state *streams.SessionModelState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if state == nil {
+		c.lastSessionModelState = nil
+		c.lastVerifiedModelState = nil
+		return
+	}
+	if latest := c.lastSessionModelState; latest != nil &&
+		state.SessionSettingsGeneration > 0 && state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
+		return
+	}
 	c.lastSessionModelState = cloneSessionModelState(state)
+	if state.HasConfigOptionEvidence() {
+		c.lastVerifiedModelState = c.lastSessionModelState
+	}
+}
+
+// GetSessionModelEvidence returns the latest state and verified option report
+// together so a newer model can invalidate earlier option evidence.
+func (c *Client) GetSessionModelEvidence() (latest, verified *streams.SessionModelState) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return cloneSessionModelState(c.lastSessionModelState), cloneSessionModelState(c.lastVerifiedModelState)
 }
 
 // GetLastSessionModelState returns the latest session model catalog observed
@@ -184,12 +212,10 @@ func cloneSessionModelState(state *streams.SessionModelState) *streams.SessionMo
 	if state == nil {
 		return nil
 	}
-	cloned := &streams.SessionModelState{
-		CurrentModelID:       state.CurrentModelID,
-		Models:               append([]streams.SessionModelInfo(nil), state.Models...),
-		ConfigOptions:        append([]streams.ConfigOption(nil), state.ConfigOptions...),
-		ConfigOptionsSettled: state.ConfigOptionsSettled,
-	}
+	cloned := *state
+	cloned.VerifiedConfigOptionIDs = append([]string(nil), state.VerifiedConfigOptionIDs...)
+	cloned.Models = append([]streams.SessionModelInfo(nil), state.Models...)
+	cloned.ConfigOptions = append([]streams.ConfigOption(nil), state.ConfigOptions...)
 	for i, model := range cloned.Models {
 		if model.Meta == nil {
 			continue
@@ -202,7 +228,7 @@ func cloneSessionModelState(state *streams.SessionModelState) *streams.SessionMo
 	for i, option := range cloned.ConfigOptions {
 		cloned.ConfigOptions[i].Options = append([]streams.ConfigOptionValue(nil), option.Options...)
 	}
-	return cloned
+	return &cloned
 }
 
 // ClientOption configures optional Client settings.
@@ -228,6 +254,22 @@ func WithBuiltinMCPScopedRoutes(enabled bool) ClientOption {
 	return func(c *Client) {
 		c.builtinMCPScopedRoutes = enabled
 	}
+}
+
+func WithACPProtocolVersion(version uint16) ClientOption {
+	return func(c *Client) { c.acpProtocolVersion = version }
+}
+
+func (c *Client) SetACPProtocolVersion(version uint16) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.acpProtocolVersion = version
+}
+
+func (c *Client) ACPProtocolVersion() uint16 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.acpProtocolVersion
 }
 
 // WithAuthToken sets the Bearer token for authenticating requests to agentctl.
@@ -383,6 +425,12 @@ func (c *Client) beginUpdatesStreamDial(ctx context.Context) (*updatesStreamDial
 	}
 
 	c.mu.Lock()
+	if exclusiveUpdatesDial(ctx) && (c.agentStreamConn != nil || c.updatesDial != nil) {
+		c.mu.Unlock()
+		dialCancel()
+		streamCancel()
+		return nil, nil, ErrUpdatesStreamAlreadyActive
+	}
 	c.updatesDialSequence++
 	attempt.sequence = c.updatesDialSequence
 	previous := c.takeUpdatesStreamDialLocked()
@@ -625,7 +673,10 @@ func (c *Client) Health(ctx context.Context) error {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -697,7 +748,7 @@ func (c *Client) BuiltinMCPScopedRoutes() bool {
 // ConfigureAgent configures the agent command. Must be called before Start().
 // continueCommand is optional — when set, the adapter uses it for one-shot follow-up prompts.
 func (c *Client) ConfigureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, wrapper ...launchwrapper.Spec) error {
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, nil, nil, opencode.Runtime{}, wrapper...)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, false, nil, nil, opencode.Runtime{}, wrapper...)
 }
 
 // ConfigureAgentWithEnvironment configures the agent with a complete effective
@@ -705,7 +756,7 @@ func (c *Client) ConfigureAgent(ctx context.Context, command string, agentArgs [
 // block while preserving ordinary instance variables. Use this when the
 // caller has already composed inherited and generated environment sources.
 func (c *Client) ConfigureAgentWithEnvironment(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, wrapper ...launchwrapper.Spec) error {
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, true, nil, nil, opencode.Runtime{}, wrapper...)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, true, false, nil, nil, opencode.Runtime{}, wrapper...)
 }
 
 // ConfigureAgentWithProjectDelivery configures the agent command together with
@@ -713,7 +764,7 @@ func (c *Client) ConfigureAgentWithEnvironment(ctx context.Context, command stri
 // project configuration file. A helper must advertise
 // types.ProjectMCPDeliveryCapability before a caller sends dependent evidence.
 func (c *Client) ConfigureAgentWithProjectDelivery(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, delivery *types.ProjectMCPDelivery, wrapper ...launchwrapper.Spec) error {
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, delivery, nil, opencode.Runtime{}, wrapper...)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, false, delivery, nil, opencode.Runtime{}, wrapper...)
 }
 
 // ConfigureAgentWithProjectDeliveryAndInstallContext sends optional
@@ -735,19 +786,19 @@ func (c *Client) ConfigureAgentWithProjectDeliveryAndInstallContext(
 			installContext = nil
 		}
 	}
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, delivery, installContext, opencode.Runtime{}, wrapper...)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, false, delivery, installContext, opencode.Runtime{}, wrapper...)
 }
 
 // ConfigureAgentRuntime sends the resolved runtime atomically with its command and environment.
 func (c *Client) ConfigureAgentRuntime(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, runtime opencode.Runtime, wrapper launchwrapper.Spec) error {
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, nil, nil, runtime, wrapper)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, false, nil, nil, runtime, wrapper)
 }
 
 // ConfigureAgentRuntimeWithProjectDelivery sends the resolved runtime together
 // with execution-bound project delivery evidence. A helper must advertise
 // types.ProjectMCPDeliveryCapability before a caller sends dependent evidence.
 func (c *Client) ConfigureAgentRuntimeWithProjectDelivery(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, delivery *types.ProjectMCPDelivery, runtime opencode.Runtime, wrapper launchwrapper.Spec) error {
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, delivery, nil, runtime, wrapper)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, false, delivery, nil, runtime, wrapper)
 }
 
 // ConfigureAgentRuntimeWithProjectDeliveryAndInstallContext sends the resolved
@@ -765,29 +816,91 @@ func (c *Client) ConfigureAgentRuntimeWithProjectDeliveryAndInstallContext(
 	installContext *types.ManagedRuntimeInstallContext,
 	runtime opencode.Runtime,
 	wrapper launchwrapper.Spec,
+	preferACPV2 bool,
 ) error {
 	if installContext != nil {
 		if err := c.RequireCapability(ctx, types.ManagedRuntimeRepairReuseCapability); err != nil {
 			installContext = nil
 		}
 	}
-	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, delivery, installContext, runtime, wrapper)
+	return c.configureAgent(ctx, command, agentArgs, env, continueCommand, continueArgs, false, preferACPV2, delivery, installContext, runtime, wrapper)
 }
 
 type configureAgentPayload struct {
-	OpenCodeRuntime    opencode.Runtime                    `json:"opencode_runtime,omitzero"`
-	LaunchWrapper      launchwrapper.Spec                  `json:"launch_wrapper,omitzero"`
-	Command            string                              `json:"command"`
-	AgentArgs          *[]string                           `json:"agent_args,omitempty"`
-	ContinueCommand    string                              `json:"continue_command,omitempty"`
-	ContinueArgs       *[]string                           `json:"continue_args,omitempty"`
-	Env                map[string]string                   `json:"env,omitempty"`
-	ReplaceEnv         bool                                `json:"replace_env,omitempty"`
-	ProjectMCPDelivery *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
-	InstallContext     *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
+	OpenCodeRuntime             opencode.Runtime                    `json:"opencode_runtime,omitzero"`
+	LaunchWrapper               launchwrapper.Spec                  `json:"launch_wrapper,omitzero"`
+	Command                     string                              `json:"command"`
+	AgentArgs                   *[]string                           `json:"agent_args,omitempty"`
+	ContinueCommand             string                              `json:"continue_command,omitempty"`
+	ContinueArgs                *[]string                           `json:"continue_args,omitempty"`
+	Env                         map[string]string                   `json:"env,omitempty"`
+	AgentAuthMode               string                              `json:"agent_auth_mode,omitempty"`
+	AgentAuthModeExplicit       bool                                `json:"agent_auth_mode_explicit,omitempty"`
+	AgentProviderEnvKeys        []string                            `json:"agent_provider_env_keys,omitempty"`
+	AgentProviderEnvKeyPrefixes []string                            `json:"agent_provider_env_key_prefixes,omitempty"`
+	ReplaceEnv                  bool                                `json:"replace_env,omitempty"`
+	PreferACPV2                 bool                                `json:"prefer_acp_v2,omitempty"`
+	ProjectMCPDelivery          *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
+	InstallContext              *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
 }
 
-func (c *Client) configureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, replaceEnv bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+// ConfigureAgentRuntimeWithAuthPolicy sends the resolved child authentication
+// policy atomically with the command and environment. A helper must advertise
+// AgentAuthPolicyCapability; otherwise the caller must use its replacement
+// path and this call fails closed.
+func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
+	ctx context.Context,
+	command string,
+	agentArgs []string,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper launchwrapper.Spec,
+	preferACPV2 bool,
+	authMode string,
+	authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
+	if authMode != "" {
+		if err := c.RequireCapability(ctx, types.AgentAuthPolicyCapability); err != nil {
+			return err
+		}
+	}
+	if installContext != nil {
+		if err := c.RequireCapability(ctx, types.ManagedRuntimeRepairReuseCapability); err != nil {
+			installContext = nil
+		}
+	}
+	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
+		false, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
+}
+
+func (c *Client) configureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
+		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
+}
+
+func (c *Client) configureAgentWithAuthPolicy(
+	ctx context.Context,
+	command string,
+	agentArgs []string,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper []launchwrapper.Spec,
+	authMode string, authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
 	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/agent/configure", c.executionID)
 	defer span.End()
 
@@ -799,14 +912,19 @@ func (c *Client) configureAgent(ctx context.Context, command string, agentArgs [
 		return err
 	}
 	payload := configureAgentPayload{
-		OpenCodeRuntime:    runtime,
-		LaunchWrapper:      spec,
-		Command:            command,
-		ContinueCommand:    continueCommand,
-		Env:                env,
-		ReplaceEnv:         replaceEnv,
-		ProjectMCPDelivery: delivery.Clone(),
-		InstallContext:     installContext.Clone(),
+		OpenCodeRuntime:             runtime,
+		LaunchWrapper:               spec,
+		Command:                     command,
+		ContinueCommand:             continueCommand,
+		Env:                         env,
+		AgentAuthMode:               authMode,
+		AgentAuthModeExplicit:       authModeExplicit,
+		AgentProviderEnvKeys:        providerEnvKeys,
+		AgentProviderEnvKeyPrefixes: providerEnvKeyPrefixes,
+		ReplaceEnv:                  replaceEnv,
+		PreferACPV2:                 preferACPV2,
+		ProjectMCPDelivery:          delivery.Clone(),
+		InstallContext:              installContext.Clone(),
 	}
 	if agentArgs != nil {
 		payload.AgentArgs = &agentArgs
@@ -853,15 +971,20 @@ func (c *Client) configureAgent(ctx context.Context, command string, agentArgs [
 // validateConfigureResponse rejects transport and host-configured failures
 // without decoding into accepted agent state.
 func validateConfigureResponse(status int, body []byte) error {
+	var result struct {
+		Success   bool   `json:"success"`
+		Error     string `json:"error,omitempty"`
+		ErrorCode string `json:"error_code,omitempty"`
+	}
+	decodeErr := json.Unmarshal(body, &result)
+	if result.ErrorCode == types.AgentConfigureErrorCodeAgentRunning {
+		return fmt.Errorf("configure failed: %w: %s", ErrConfigureWhileRunning, result.Error)
+	}
 	if status < 200 || status >= 300 {
 		return fmt.Errorf("configure request failed with status %d: %s", status, string(body))
 	}
-	var result struct {
-		Success bool   `json:"success"`
-		Error   string `json:"error,omitempty"`
-	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return fmt.Errorf("failed to parse configure response (status %d, body: %s): %w", status, truncateBody(body), err)
+	if decodeErr != nil {
+		return fmt.Errorf("failed to parse configure response (status %d, body: %s): %w", status, truncateBody(body), decodeErr)
 	}
 	if !result.Success {
 		return fmt.Errorf("configure failed: %s", result.Error)
@@ -1013,7 +1136,19 @@ func (c *Client) StreamCanvasSource(ctx context.Context, root string) (io.ReadCl
 
 // Start starts the agent process and returns the full command that was executed.
 func (c *Client) Start(ctx context.Context) (string, error) {
-	return c.start(ctx, nil)
+	return c.start(ctx, nil, nil)
+}
+
+// StartWithCopilotAppToken delivers one Copilot App access token at the
+// authenticated start boundary. The token is not part of configuration.
+func (c *Client) StartWithCopilotAppToken(ctx context.Context, token string) (string, error) {
+	if token == "" {
+		return c.Start(ctx)
+	}
+	if err := c.RequireCapability(ctx, types.CopilotAppCredentialCapability); err != nil {
+		return "", err
+	}
+	return c.start(ctx, nil, &types.StartOptions{CopilotAppToken: token})
 }
 
 // StartWithManagedRuntimePreparation sends a generation-bound private
@@ -1025,33 +1160,79 @@ func (c *Client) StartWithManagedRuntimePreparation(
 	if err := c.RequireCapability(ctx, types.ManagedRuntimePrivatePreparationCapability); err != nil {
 		return "", err
 	}
-	return c.start(ctx, &directive)
+	return c.start(ctx, &directive, nil)
 }
 
-func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePreparationDirective) (string, error) {
+// StartWithManagedRuntimePreparationAndCopilotAppToken combines prepared
+// runtime recovery with one-shot Copilot App credential delivery.
+func (c *Client) StartWithManagedRuntimePreparationAndCopilotAppToken(
+	ctx context.Context,
+	directive types.ManagedRuntimePreparationDirective,
+	token string,
+) (string, error) {
+	if err := c.RequireCapability(ctx, types.ManagedRuntimePrivatePreparationCapability); err != nil {
+		return "", err
+	}
+	if err := c.RequireCapability(ctx, types.CopilotAppCredentialCapability); err != nil {
+		return "", err
+	}
+	return c.start(ctx, &directive, &types.StartOptions{CopilotAppToken: token})
+}
+
+// StartRejectedError reports that agentctl answered a start request without
+// starting the agent. The response text is retained for backend logging;
+// durable projections use only bounded evidence.
+type StartRejectedError struct {
+	StatusCode    int
+	AgentctlError string
+	message       string
+}
+
+func (e *StartRejectedError) Error() string {
+	return e.message
+}
+
+// AgentctlTransportError marks a request failure at the agentctl HTTP
+// boundary. It does not include HTTP status or response-body failures.
+type AgentctlTransportError struct {
+	Cause error
+}
+
+func (e *AgentctlTransportError) Error() string {
+	if e == nil || e.Cause == nil {
+		return "agentctl transport failed"
+	}
+	return e.Cause.Error()
+}
+
+func (e *AgentctlTransportError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
+func (c *Client) start(
+	ctx context.Context,
+	preparation *types.ManagedRuntimePreparationDirective,
+	options *types.StartOptions,
+) (string, error) {
 	c.mu.Lock()
 	c.processGeneration = 0
 	c.mu.Unlock()
 	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/start", c.executionID)
 	defer span.End()
 
-	var body io.Reader
-	if preparation != nil {
-		encoded, err := json.Marshal(struct {
-			Preparation *types.ManagedRuntimePreparationDirective `json:"preparation"`
-		}{Preparation: preparation})
-		if err != nil {
-			tracing.TraceHTTPResponse(span, 0, err)
-			return "", fmt.Errorf("encode managed runtime preparation directive: %w", err)
-		}
-		body = bytes.NewReader(encoded)
+	body, err := encodeStartBody(preparation, options)
+	if err != nil {
+		tracing.TraceHTTPResponse(span, 0, err)
+		return "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/start", body)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
 		return "", err
 	}
-
 	httpClient := c.httpClient
 	if preparation != nil {
 		httpClient = c.longRunningHTTPClient
@@ -1059,51 +1240,101 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
-		return "", err
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
-
 	respBody, err := readResponseBody(resp)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
 		return "", fmt.Errorf("failed to read response body: %w", err)
 	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		httpErr := fmt.Errorf("start request failed with status %d: %s", resp.StatusCode, string(respBody))
-		tracing.TraceHTTPResponse(span, resp.StatusCode, httpErr)
-		return "", httpErr
-	}
-
-	var result struct {
-		Success           bool   `json:"success"`
-		Command           string `json:"command,omitempty"`
-		ProcessGeneration uint64 `json:"process_generation,omitempty"`
-		Error             string `json:"error,omitempty"`
-	}
-	if err := json.Unmarshal(respBody, &result); err != nil {
+	result, err := decodeStartResult(resp.StatusCode, respBody)
+	if err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
-		return "", fmt.Errorf("failed to parse start response (status %d, body: %s): %w", resp.StatusCode, truncateBody(respBody), err)
-	}
-	if !result.Success {
-		startErr := fmt.Errorf("start failed: %s", result.Error)
-		tracing.TraceHTTPResponse(span, resp.StatusCode, startErr)
-		return "", startErr
+		return "", err
 	}
 	c.mu.Lock()
 	c.processGeneration = result.ProcessGeneration
 	c.mu.Unlock()
-
 	tracing.TraceHTTPResponse(span, resp.StatusCode, nil)
 	return result.Command, nil
 }
 
+func encodeStartBody(
+	preparation *types.ManagedRuntimePreparationDirective,
+	options *types.StartOptions,
+) (io.Reader, error) {
+	if preparation == nil && options == nil {
+		return nil, nil
+	}
+	payload := struct {
+		Preparation     *types.ManagedRuntimePreparationDirective `json:"preparation,omitempty"`
+		CopilotAppToken string                                    `json:"copilot_app_token,omitempty"`
+	}{Preparation: preparation}
+	if options != nil {
+		payload.CopilotAppToken = options.CopilotAppToken
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode start options: %w", err)
+	}
+	return bytes.NewReader(encoded), nil
+}
+
+type startResponse struct {
+	Success           bool   `json:"success"`
+	Command           string `json:"command,omitempty"`
+	ProcessGeneration uint64 `json:"process_generation,omitempty"`
+	Error             string `json:"error,omitempty"`
+}
+
+func decodeStartResult(status int, respBody []byte) (startResponse, error) {
+	if status < 200 || status >= 300 {
+		var rejected struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(respBody, &rejected)
+		return startResponse{}, &StartRejectedError{
+			StatusCode:    status,
+			AgentctlError: rejected.Error,
+			message:       fmt.Sprintf("start request failed with status %d: %s", status, string(respBody)),
+		}
+	}
+	var result startResponse
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return startResponse{}, fmt.Errorf(
+			"failed to parse start response (status %d, body: %s): %w",
+			status, truncateBody(respBody), err,
+		)
+	}
+	if !result.Success {
+		return startResponse{}, &StartRejectedError{
+			StatusCode:    status,
+			AgentctlError: result.Error,
+			message:       "start failed: " + result.Error,
+		}
+	}
+	return result, nil
+}
+
 // Stop stops the agent process
 func (c *Client) Stop(ctx context.Context) error {
-	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/stop", c.executionID)
+	return c.stopAgentEndpoint(ctx, "/api/v1/stop", "stop")
+}
+
+// StopAgentProcess stops only the agent subprocess and preserves workspace tools.
+func (c *Client) StopAgentProcess(ctx context.Context) error {
+	return c.stopAgentEndpoint(ctx, "/api/v1/agent/stop", "stop agent process")
+}
+
+func (c *Client) stopAgentEndpoint(ctx context.Context, path, operation string) error {
+	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", path, c.executionID)
 	defer span.End()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/stop", nil)
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+path, nil)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
 		return err
@@ -1123,7 +1354,7 @@ func (c *Client) Stop(ctx context.Context) error {
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		httpErr := fmt.Errorf("stop request failed with status %d: %s", resp.StatusCode, string(respBody))
+		httpErr := fmt.Errorf("%s request failed with status %d: %s", operation, resp.StatusCode, string(respBody))
 		tracing.TraceHTTPResponse(span, resp.StatusCode, httpErr)
 		return httpErr
 	}
@@ -1134,10 +1365,10 @@ func (c *Client) Stop(ctx context.Context) error {
 	}
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
-		return fmt.Errorf("failed to parse stop response (status %d, body: %s): %w", resp.StatusCode, truncateBody(respBody), err)
+		return fmt.Errorf("failed to parse %s response (status %d, body: %s): %w", operation, resp.StatusCode, truncateBody(respBody), err)
 	}
 	if !result.Success {
-		stopErr := fmt.Errorf("stop failed: %s", result.Error)
+		stopErr := fmt.Errorf("%s failed: %s", operation, result.Error)
 		tracing.TraceHTTPResponse(span, resp.StatusCode, stopErr)
 		return stopErr
 	}
@@ -1151,19 +1382,31 @@ func (c *Client) WaitForReady(ctx context.Context, timeout time.Duration) error 
 	deadline := time.Now().Add(timeout)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	var lastProbeError error
 
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if time.Now().After(deadline) {
+				var transportErr *AgentctlTransportError
+				if errors.As(lastProbeError, &transportErr) {
+					return fmt.Errorf("timeout waiting for agentctl to be ready: %w", transportErr)
+				}
 				return fmt.Errorf("timeout waiting for agentctl to be ready")
 			}
 
 			if err := c.Health(ctx); err == nil {
 				c.logger.Info("agentctl is ready")
 				return nil
+			} else if ctx.Err() != nil {
+				return ctx.Err()
+			} else {
+				lastProbeError = err
 			}
 		}
 	}

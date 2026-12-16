@@ -34,6 +34,10 @@ For GitLab, Kandev resolves only the active task workspace's connection. It prov
 
 A task can therefore display a pull or merge request while its worktree cannot push, or edit a repository while Kandev cannot read provider state. Diagnose the failing credential path separately. An App token redeemed through the broker is minted for that repository. PAT and named-CLI tokens remain bearer credentials with all provider-granted scopes once delivered to the trusted Git or `gh` subprocess; lease matching prevents accidental cross-repository redemption but cannot narrow those tokens at GitHub. GitLab integration tokens are provided only to tasks in their configured workspace and should be treated as credentials that task agents may receive.
 
+If `features.needsYouInbox` is enabled, linked GitHub PRs that need human action appear in **Inbox > Needs you**, after Questions.
+Kandev reads PR status through the workspace's GitHub connection. Questions remain available if PR status is unavailable.
+See [Find pull requests that need attention](sessions-and-review.md#find-pull-requests-that-need-attention) for eligibility, counts, and status recovery.
+
 ## Open integration settings
 
 Select **Settings > Workspaces > _Workspace_ > Integrations**, then choose a provider. The direct routes are:
@@ -382,7 +386,7 @@ For full Kandev behavior, request the smallest applicable repository/organizatio
 | Issues | Read and write | Issue browsing and updates. |
 | Checks | Read | Check runs and conclusions. |
 | Commit statuses | Read | Commit status reporting. |
-| Actions | Read | Workflow-run status. |
+| Actions | Read | Workflow-run status. Write is required only for **Auto-approve CI** on fork pull requests. |
 | Administration | Read | Branch-protection details. |
 | Members | Read | Organization/team membership lookups. |
 | Workflows | Write | Changes under `.github/workflows`; omit when agents must not edit workflow files. |
@@ -398,6 +402,8 @@ it.
 </details>
 
 ### Configure and use the workspace
+
+When a Review Watch finds a fork PR or cannot verify the source repository, Kandev creates the task and waits for you to select **Start Task**. The empty chat and Edit dialog warn that starting the review can run setup scripts from the PR with access to executor credentials.
 
 <details>
 <summary>Workspace GitHub details</summary>
@@ -432,9 +438,14 @@ For a task with linked GitHub pull requests, open the PR status control above th
 
 If a current pull-request head has a GitHub Actions workflow that requires maintainer approval, the PR status control shows **Awaiting maintainer approval**, even when GitHub reports no checks. Detailed desktop and mobile views show the workflow name, the reason, and a link to GitHub. Approval-only workflow attention is not a failed check, does not start **Auto-fix CI & address comments**, and does not make the pull request ready for **Auto-merge or requeue when ready**. If GitHub does not provide enough evidence, Kandev keeps the workflow state unavailable or marks the last same-head observation as stale instead of claiming approval.
 
-Task lists, Kanban cards, and the task picker show an amber lock when the current PR head awaits maintainer approval. A failed check's red cross takes priority over the lock, while a merge conflict's red triangle takes priority over both. Hover the icon on desktop or tap it on a phone to see each condition, including the approval reason, in the PR details.
+To start those held runs automatically, open **Workspace settings**, **Workflows**, expand **Advanced settings** on the review workflow, enable **Auto-approve CI**, and save. The switch starts off for every existing, new, duplicated, and imported workflow. Kandev applies it only to linked public fork pull requests in that workflow and the workspace's GitHub repository scope. It uses the workspace automation connection, verifies the current pull-request head, run, fork identity, and job evidence, and requests approval for one exact run attempt. The PR automation row shows the saved policy and its source workflow. If the connection lacks write access or the run is ambiguous, Kandev leaves manual approval available in GitHub and shows a short reason beside the run link; a later sync can retry after the permission or evidence changes. If GitHub rejects an approval request, or a request may have reached GitHub, Kandev does not repeat that run attempt. A new commit or rerun is a distinct attempt.
 
-The pull-request icon shows one marker in its upper-right corner. A red triangle means a merge conflict and takes priority over CI and workflow-approval markers. Otherwise, a red cross means a check failed. An amber ring means checks are queued or active. An amber exclamation mark means workflow attention that is not an approval gate. Automation dots keep their existing corners.
+In task lists, Kanban cards, and the task picker, hover the pull-request icon on desktop or tap it on a phone to see each condition in the PR details.
+
+- An amber spinner means checks are queued or running. It turns red if a check on the same pull request has failed. When checks finish, a red cross marks a remaining failure.
+- An amber lock means a workflow needs maintainer approval. An amber triangle means a workflow needs other attention. A failed check takes priority over these symbols.
+- A red triangle marks a merge conflict and takes priority over other symbols. While checks run, the triangle or lock appears below the spinner.
+- The auto-fix dot appears at the upper left and the auto-merge dot along the bottom.
 
 The accessible name and PR details retain each condition. After a conflict clears, the current eligible CI or approval marker appears without another refresh. A missing marker does not prove that CI passed.
 
@@ -705,12 +716,12 @@ Enter the site URL (a missing scheme is normalized to HTTPS), choose **Cloud** o
 
 | Deployment | Method | Required values |
 |---|---|---|
-| Jira Cloud | API token (recommended) | Atlassian account email and API token. |
+| Jira Cloud | API token (recommended) | Atlassian account or service account email and API token. |
 | Jira Cloud | OAuth 2.0 | Approval from the Atlassian account in a browser window. |
 | Jira Cloud | Browser session | Only the value of the `cloud.session.token` or `tenant.session.token` cookie. Do not include the cookie name or `=`. |
 | Server/Data Center | Personal access token | Bearer personal access token with the required read/write access. |
 
-Cloud API tokens are not accepted for Server/Data Center, and Server/Data Center PATs are not the Cloud token flow. Browser-session JWTs expire and are less reliable than an API token; Kandev surfaces the decoded expiry and warns as it approaches.
+Cloud API tokens are not accepted for Server/Data Center, and Server/Data Center PATs are not the Cloud token flow. Classic API tokens call the site directly; scoped tokens (service-account tokens, prefix `ATSTT`) are routed through Atlassian's API gateway without changing the entered site URL. Browser-session JWTs expire and are less reliable than an API token; Kandev surfaces the decoded expiry and warns as it approaches.
 
 For OAuth, select **Connect with Atlassian**. Then approve the connection in the browser window. Kandev completes the connection when Atlassian returns the result. If the automatic return fails, paste the full callback URL into Kandev.
 

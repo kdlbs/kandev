@@ -97,6 +97,31 @@ alternative workspace owner. Missing or ambiguous ownership remains a failure.
 It must not be inferred from an old path or a task title. Existing branch-loss
 and provider-identity rules still govern subsequent recovery choices.
 
+### Archived-owner recovery fence closure
+
+An archived task whose sessions are terminal cannot be resumed or restored
+while archived, so its open recovery blocks no longer gate live work. A bounded
+reconciliation pass resolves those blocks with
+`authorized_action='task_archived'`. This is bookkeeping only: the submission,
+stream, delivery outcome, and row remain; it does not settle uncertainty,
+release a queue claim, or authorize a prompt. Blocks of unarchived tasks,
+including terminal non-primary sessions that a manual resume can revive, remain
+open.
+
+The Office recovery-park consumer ignores archive-only closure. It retains the
+run's block reference and does not requeue it for admission merely because the
+block is resolved by bookkeeping. Actual explicit session recovery retains its
+existing release behavior after unarchive.
+
+Unarchive restores only blocks closed with `task_archived` in the same
+transaction that clears `archived_at`, and advances the affected session
+revision before recovery eligibility is evaluated. Retention treats such a
+block as still protecting prompt and terminal proof so a reopened fence keeps
+its historical payload. This protection has no time limit while the task stays
+archived. Unarchive reopens the block, so it continues to protect the evidence
+until an explicit recovery action resolves it. No schema migration is required;
+the authorized action is the discriminator.
+
 ## Current failure path
 
 `Service.ResumeTaskSession` calls `executor.Executor.ResumeSession`. The
@@ -202,6 +227,24 @@ Rollback is rejected after any concurrent state transition, including a new
 `RUNNING` owner. If the prior state was `RUNNING` or `STARTING`, failure records
 `FAILED` because no live agent was recovered. Only **Start fresh** can
 intentionally remove the stored provider identity before launch.
+
+### Live conversation identity
+
+For `AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11`, each
+`lifecycle.AgentExecution` guards its private native session ID with a
+dedicated read/write mutex. The execution store protects registration and
+grouped transitions. Callers also hold execution pointers outside the store,
+so every live read and write uses the execution's accessors, including the
+runtime snapshot and `Manager.GetACPSessionIDForSession`. Launch and durable
+adoption can fill a missing ID only while it is still empty under the same
+write lock.
+
+Copy the ID once for related fields of one restore request. Recheck it at
+existing ownership checks after asynchronous work. Release the ID lock before
+taking another lock, invoking callbacks or making provider calls. Restart can
+clear the live ID before publishing its replacement. During that gap the
+manager returns `("", false)`. The orchestrator retains its existing rules for
+persisting the resume token and rejecting stale events.
 
 ## Explicit branch replacement
 

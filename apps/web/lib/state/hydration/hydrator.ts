@@ -3,6 +3,7 @@ import { mapSidebarWorkspaces } from "../slices/ui/sidebar-workspace-state";
 import type { Draft } from "immer";
 import type { AppState, HydrationState } from "../store";
 import type { KanbanState } from "../slices/kanban/types";
+import type { TaskNavigationSelectionOwner } from "../task-navigation-selection";
 import type {
   ActiveTurnWindowObservation,
   TaskSessionHydrationEpoch,
@@ -22,6 +23,7 @@ import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revis
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
 import { mergeRuntimeStorageHealth } from "@/lib/session-delivery-storage";
 import type { RuntimeStorageHealth } from "@/lib/types/http";
+import { admitTaskSessionRows, isConfirmedSessionRemoved } from "@/lib/state/session-removal";
 import {
   captureActiveTurnWindowObservation,
   mergeTurnRows,
@@ -37,6 +39,7 @@ import {
 } from "@/lib/state/slices/session-runtime/mcp-attachment-reconciliation";
 import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
 import { preserveOmittedExecutorFields } from "@/lib/kanban/map-task";
+import { mergeTaskOverview } from "@/lib/state/slices/task-overview-merge";
 import { newerAgentRuntimeSnapshot } from "@/lib/types/agent-runtime";
 import {
   isStaleSessionStateEvent,
@@ -64,6 +67,9 @@ export type HydrationOptions = {
   turnWindowObservationsAtRequestStart?: Readonly<Record<string, ActiveTurnWindowObservation>>;
   /** Session generations captured when the hydration request started. */
   taskSessionHydrationEpochsAtRequestStart?: Readonly<Record<string, TaskSessionHydrationEpoch>>;
+  /** Route identity may hydrate data, but not replace a newer selection owner. */
+  taskSelectionAtRequestStart?: TaskNavigationSelectionOwner;
+  preserveTaskSelection?: boolean;
 };
 
 /** Deep-merge a field with optional loading state preservation. */
@@ -90,16 +96,20 @@ function mergeKanbanTasks(
   );
 
   for (const incoming of source) {
+    const normalized = {
+      ...incoming,
+      projection: incoming.projection ?? "full",
+    } as KanbanTask;
     const existing = existingById.get(incoming.id);
     if (!existing) {
-      draftTasks.push({ ...incoming });
+      draftTasks.push(normalized);
     } else {
       const existingTime = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
       const incomingTime = incoming.updatedAt ? new Date(incoming.updatedAt).getTime() : 0;
       const idx = draftTasks.findIndex((t) => t.id === incoming.id);
       if (incomingTime >= existingTime) {
         if (idx >= 0) {
-          const mergedIncoming = { ...incoming } as KanbanTask;
+          const mergedIncoming = mergeTaskOverview(existing, normalized) as KanbanTask;
           preserveOmittedExecutorFields(mergedIncoming, existing);
           draftTasks[idx] = mergedIncoming;
         }
@@ -160,8 +170,53 @@ function seedOrderRevisionsFromSteps(
   );
 }
 
+function hydrateTaskSelection(
+  draft: Draft<AppState>,
+  incoming: HydrationState["tasks"],
+  options: HydrationOptions,
+): void {
+  if (!incoming || isConfirmedSessionRemoved(draft.taskSessions, incoming.activeSessionId ?? ""))
+    return;
+  if (options.preserveTaskSelection) return;
+  const owner = options.taskSelectionAtRequestStart;
+  if (
+    owner &&
+    (draft.taskRemoval.navigationRevision !== owner.navigationRevision ||
+      draft.workflowSessionFocus.intent?.taskId === incoming.activeTaskId ||
+      draft.workflowSessionFocus.request?.taskId === incoming.activeTaskId)
+  )
+    return;
+  deepMerge(draft.tasks, incoming);
+}
+
+function hydrateRepositoryInventory(
+  draft: Draft<AppState>,
+  repositories: HydrationState["repositories"],
+): void {
+  if (!repositories) return;
+  const { revisionByWorkspaceId, ...snapshot } = repositories;
+  function currentEntries<T>(entries: Record<string, T> | undefined): Record<string, T> {
+    return Object.fromEntries(
+      Object.entries(entries ?? {}).filter(
+        ([workspaceId]) =>
+          (draft.repositories.revisionByWorkspaceId?.[workspaceId] ?? 0) ===
+          (revisionByWorkspaceId?.[workspaceId] ?? 0),
+      ),
+    );
+  }
+  deepMerge(draft.repositories, {
+    itemsByWorkspaceId: currentEntries(snapshot.itemsByWorkspaceId),
+    loadingByWorkspaceId: currentEntries(snapshot.loadingByWorkspaceId),
+    loadedByWorkspaceId: currentEntries(snapshot.loadedByWorkspaceId),
+  });
+}
+
 /** Hydrate kanban and workspace slices. */
-function hydrateKanbanAndWorkspace(draft: Draft<AppState>, state: HydrationState): void {
+function hydrateKanbanAndWorkspace(
+  draft: Draft<AppState>,
+  state: HydrationState,
+  options: HydrationOptions,
+): void {
   if (state.kanban) {
     // Merge tasks by ID with timestamp comparison to avoid overwriting fresher WS data
     const { tasks, ...kanbanRest } = state.kanban;
@@ -174,12 +229,17 @@ function hydrateKanbanAndWorkspace(draft: Draft<AppState>, state: HydrationState
     for (const snapshot of Object.values(state.kanbanMulti.snapshots ?? {})) {
       seedOrderRevisionsFromSteps(draft, snapshot?.steps);
     }
+    for (const snapshot of Object.values(draft.kanbanMulti.snapshots)) {
+      for (const task of snapshot.tasks) {
+        if (!task.projection) task.projection = "full";
+      }
+    }
   }
   if (state.workflows) deepMerge(draft.workflows, state.workflows);
   if (state.workspaceContextRead) deepMerge(draft.workspaceContextRead, state.workspaceContextRead);
-  if (state.tasks) deepMerge(draft.tasks, state.tasks);
+  hydrateTaskSelection(draft, state.tasks, options);
   if (state.workspaces) deepMerge(draft.workspaces, state.workspaces);
-  if (state.repositories) deepMerge(draft.repositories, state.repositories);
+  hydrateRepositoryInventory(draft, state.repositories);
   if (state.repositoryBranchPolicies)
     deepMerge(draft.repositoryBranchPolicies, state.repositoryBranchPolicies);
   if (state.repositoryBranches) deepMerge(draft.repositoryBranches, state.repositoryBranches);
@@ -590,7 +650,8 @@ function hydrateTaskSessions(
     incomingStorage,
   });
 
-  deepMerge(draft.taskSessions, { ...incoming, items });
+  const { confirmedRemovals: _ignoredRemovals, ...snapshot } = incoming;
+  deepMerge(draft.taskSessions, { ...snapshot, items });
   applyHydratedRuntimeStorage(draft, previousStorage, incomingStorage);
 
   for (const [sessionId, previousCursor] of previousCursors) {
@@ -614,7 +675,10 @@ function prepareHydratedSessionItems(
   const items = { ...incomingItems };
   for (const [sessionId, session] of Object.entries(incomingItems)) {
     const existing = draft.taskSessions.items[sessionId];
-    if (isStaleSessionStateEvent(existing, session.updated_at)) {
+    if (
+      isConfirmedSessionRemoved(draft.taskSessions, sessionId) ||
+      isStaleSessionStateEvent(existing, session.updated_at)
+    ) {
       delete items[sessionId];
       continue;
     }
@@ -656,7 +720,11 @@ function hydrateTaskSessionsByTask(
   const itemsByTaskId = Object.fromEntries(
     Object.entries(incoming.itemsByTaskId ?? {}).map(([taskId, sessions]) => [
       taskId,
-      sessions.map((session) => {
+      admitTaskSessionRows(
+        draft.taskSessions,
+        draft.taskSessionsByTask.itemsByTaskId[taskId] ?? [],
+        sessions,
+      ).map((session) => {
         const canonical = draft.taskSessions.items[session.id];
         return canonical &&
           (hydratedSessionIds.has(session.id) ||
@@ -1098,7 +1166,7 @@ export function hydrateState(
         state.themeInventory.revision >= draft.themeInventory.revision))
   )
     draft.themeInventory = state.themeInventory;
-  hydrateKanbanAndWorkspace(draft, state);
+  hydrateKanbanAndWorkspace(draft, state, options);
   hydrateSettings(draft, state);
   hydrateSession(draft, state, activeSessionId, forceMergeSessionId, {
     taskSessionHydrationEpochsAtRequestStart,

@@ -106,6 +106,12 @@ func (r *wsTaskRepo) ReparentDirectChildrenInWorkspace(_ context.Context, _, _, 
 	return nil
 }
 
+func (r *wsTaskRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	context.Context, string, string, string, []string,
+) ([]string, error) {
+	return nil, nil
+}
+
 func (r *wsTaskRepo) ArchiveTask(_ context.Context, id string) error {
 	r.archived = append(r.archived, id)
 	return nil
@@ -181,6 +187,30 @@ func newWSTaskHandlers(t *testing.T, repo *wsTaskRepo) *TaskHandlers {
 		Reviews: repo,
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	return &TaskHandlers{service: svc, logger: log}
+}
+
+func TestWSCreateTaskConversionPreservesMixedRepositoryOrder(t *testing.T) {
+	got := convertToServiceRepos([]dto.TaskRepositoryInput{
+		{RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local", CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git"},
+		{
+			RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+			CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+			ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+			ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+		},
+	})
+
+	require.Len(t, got, 2)
+	assert.Equal(t, service.TaskRepositoryInput{
+		RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local",
+		CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git",
+	}, got[0])
+	assert.Equal(t, service.TaskRepositoryInput{
+		RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+		CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+		ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+		ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+	}, got[1])
 }
 
 // asUser returns a context carrying a scoped identity. An identity-free

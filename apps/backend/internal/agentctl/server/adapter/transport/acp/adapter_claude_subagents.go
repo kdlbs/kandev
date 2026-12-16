@@ -37,9 +37,13 @@ type claudeSubagentRecord struct {
 	outputFile        string
 	canReadOutputFile bool
 	wasAsync          bool
-	activeGeneration  uint64
-	resumedGeneration uint64
-	payload           *streams.NormalizedPayload
+	// backgroundWorkSettled marks the one terminal durable observation emitted
+	// when the launching prompt ends. Resume and post-resume settlements stay
+	// presentation-only so they cannot reopen or overwrite the settled row.
+	backgroundWorkSettled bool
+	activeGeneration      uint64
+	resumedGeneration     uint64
+	payload               *streams.NormalizedPayload
 }
 
 type claudeSubagentSettlement struct {
@@ -316,7 +320,7 @@ func (a *Adapter) completeClaudeSubagentSettlementsLocked(
 		}
 		record.activeGeneration = 0
 		record.resumedGeneration = 0
-		events = append(events, AgentEvent{
+		event := AgentEvent{
 			Type:              streams.EventTypeToolUpdate,
 			SessionID:         sessionID,
 			ToolCallID:        record.toolCallID,
@@ -324,9 +328,61 @@ func (a *Adapter) completeClaudeSubagentSettlementsLocked(
 			ToolStatus:        toolStatusComplete,
 			PromptGeneration:  promptGeneration,
 			NormalizedPayload: record.payload.Snapshot(),
-		})
+		}
+		if record.wasAsync && !record.backgroundWorkSettled {
+			record.backgroundWorkSettled = true
+			event.BackgroundWork = a.claudeSubagentSettlementObservation(sessionID, record)
+		}
+		events = append(events, event)
 	}
 	return events
+}
+
+// claudeSubagentSettlementObservation builds the typed terminal observation for
+// an async subagent whose launching prompt ended. The normalized payload stays
+// unchanged so the settlement remains presentation-only for in-memory turn
+// activity.
+func (a *Adapter) claudeSubagentSettlementObservation(
+	sessionID string,
+	record *claudeSubagentRecord,
+) *streams.WorkloadRunObservation {
+	if record == nil || record.payload == nil || record.payload.SubagentTask() == nil {
+		return nil
+	}
+	finishedAt := time.Now().UTC()
+	observation := &streams.WorkloadRunObservation{
+		SessionID:    sessionID,
+		WorkID:       record.toolCallID,
+		Kind:         streams.WorkloadKindSubagent,
+		Title:        claudeSubagentTitle(record.payload),
+		State:        streams.RunStateCompleted,
+		ParentWorkID: a.toolCallParents[record.toolCallID],
+		SourceCallID: record.toolCallID,
+		FinishedAt:   &finishedAt,
+	}
+	if background := record.payload.BackgroundWork(); background != nil {
+		observation.RunID = background.RunID
+		if background.Capabilities != nil {
+			observation.Capabilities = *background.Capabilities
+		}
+	}
+	if !observation.Capabilities.HasDeclaration() {
+		observation.Capabilities = streams.InspectionOnlyWorkloadCapabilities()
+	}
+	return observation
+}
+
+func claudeSubagentTitle(payload *streams.NormalizedPayload) string {
+	if payload == nil || payload.SubagentTask() == nil {
+		return ""
+	}
+	subagent := payload.SubagentTask()
+	for _, title := range []string{subagent.Description, subagent.Name, subagent.SubagentType} {
+		if title = strings.TrimSpace(title); title != "" {
+			return title
+		}
+	}
+	return ""
 }
 
 func claudeSubagentSettlementIsCurrent(

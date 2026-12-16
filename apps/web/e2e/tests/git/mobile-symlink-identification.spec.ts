@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
@@ -59,7 +60,7 @@ test("identifies a symlink in Changes and the mobile file viewer", async ({
     await session.waitForLoad();
     await session.waitForChatIdle();
     await waitForSessionGitHydration(testPage, task.session_id!);
-    await testPage.getByRole("button", { name: /Changes/ }).tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     const row = testPage.getByTestId(`file-row-${name}`);
     await expect(row).toBeVisible({ timeout: 20_000 });
     await expect(row.getByTestId("symlink-indicator")).toBeVisible();
@@ -92,7 +93,7 @@ test("identifies a symlink in Changes and the mobile file viewer", async ({
       await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await viewer.getByRole("button", { name: "Close", exact: true }).tap();
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     await expect(session.fileTreeNode(name).getByTestId("symlink-indicator")).toBeVisible();
     await expect(session.fileTreeNode(targetName).getByTestId("symlink-indicator")).toHaveCount(0);
     await session.fileTreeNode(targetName).tap();

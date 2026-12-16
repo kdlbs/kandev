@@ -84,9 +84,9 @@ func Parse(data []byte, base string) (*Definition, error) {
 }
 
 func (d *Definition) validateOpaque() error {
-	for group, colors := range map[string]map[string]string{"ui": d.UI, "editor": d.Editor, "terminal": d.Terminal} {
+	for group, colors := range map[string]map[string]string{"ui": d.UI, groupEditor: d.Editor, groupTerminal: d.Terminal} {
 		for key, color := range colors {
-			opaque := key == "background" || (group == "ui" && (key == "card" || key == "popover" || key == "sidebar"))
+			opaque := key == roleBackground || (group == "ui" && (key == "card" || key == "popover" || key == "sidebar"))
 			if opaque && len(color) == 9 && color[7:] != "ff" {
 				return fmt.Errorf("theme_alpha: %s.%s must be opaque", group, key)
 			}

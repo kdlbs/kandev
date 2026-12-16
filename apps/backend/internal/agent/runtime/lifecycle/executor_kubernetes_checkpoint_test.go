@@ -384,7 +384,7 @@ func TestKubernetesAmbiguousCreateReconciliationOutlivesCanceledCreateContext(t 
 		identity, err := kubernetesIdentity(req)
 		require.NoError(t, err)
 		desired, err := composeKubernetesLifecyclePod(
-			profile, identity, "pod", "kandev-agents", "",
+			profile, identity, "pod", "kandev-agents", "", kubeexecutor.StorageLayoutLegacy,
 		)
 		require.NoError(t, err)
 

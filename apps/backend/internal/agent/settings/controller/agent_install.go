@@ -24,6 +24,9 @@ var ErrJobStoreUnavailable = errors.New("install job store unavailable")
 // agent.install.output, agent.install.finished) for live progress, or poll
 // /agent-install/jobs/:id for a snapshot.
 func (c *Controller) EnqueueInstall(name string) (*dto.InstallJobDTO, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	if c.jobStore == nil {
 		return nil, ErrJobStoreUnavailable
 	}

@@ -166,7 +166,9 @@ test.describe("System storage maintenance", () => {
     try {
       await scheduling.click();
       await testPage.getByRole("button", { name: "Save changes" }).click();
-      await expect(testPage.getByText("Storage policy saved")).toBeVisible();
+      await expect(
+        testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
+      ).toBeVisible();
       await expect(analyzedTime).toHaveAttribute("datetime", initialAnalyzedAt!);
 
       await testPage.getByTestId("storage-analyze").click();
@@ -311,7 +313,9 @@ test.describe("System storage maintenance", () => {
       "true",
     );
     await testPage.getByRole("button", { name: "Save changes" }).click();
-    await expect(testPage.getByText("Storage policy saved")).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
+    ).toBeVisible();
     await testPage.reload();
     await expect(scheduling).toHaveAttribute("data-state", "checked");
     await expect(testPage.getByTestId("storage-idle-period")).toHaveValue("11");
@@ -468,10 +472,21 @@ test.describe("System storage maintenance", () => {
       expect(overview.summary.go_cache).toMatchObject({ owned: true });
       expect(overview.summary.go_cache.size_bytes).toBeGreaterThan(15 * 1024 * 1024 * 1024);
 
+      const { agents } = await apiClient.listAgents();
+      const mockAgent = agents.find((agent) => agent.name === "mock-agent");
+      if (!mockAgent)
+        throw new Error(
+          `mock-agent not found (got ${agents.map((agent) => agent.name).join(", ")})`,
+        );
+      const profile = await apiClient.createAgentProfile(
+        mockAgent.id,
+        "Go cache cleanup activity profile",
+        { model: "mock-fast", auto_approve: true },
+      );
       const task = await apiClient.createTaskWithAgent(
         seedData.workspaceId,
         "Go cache cleanup during task activity",
-        seedData.agentProfileId,
+        profile.id,
         {
           description: "/e2e:simple-message",
           workflow_id: seedData.workflowId,

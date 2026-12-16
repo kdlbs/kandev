@@ -182,7 +182,9 @@ test("successful config restart refreshes the saved page before its next navigat
   const refreshed = testPage.waitForResponse(
     async (response) => {
       if (
-        !response.url().endsWith(`/workspaces/${seedData.workspaceId}/sidebar/query`) ||
+        !new URL(response.url()).pathname.endsWith(
+          `/workspaces/${seedData.workspaceId}/sidebar/query`,
+        ) ||
         response.status() !== 200 ||
         response.request().postDataJSON()?.group !== SIDEBAR_GROUPING
       ) {
@@ -201,6 +203,7 @@ test("successful config restart refreshes the saved page before its next navigat
   const changed = await apiClient.rawRequest("PATCH", `/api/plugins/${PLUGIN_ID}`, {
     config: {
       api_token: "sidebar-config-restart-fixture-token",
+      numbers_format: "inline",
       greeting: "after sidebar config restart",
     },
   });

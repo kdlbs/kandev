@@ -8,6 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
+	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
+	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/orchestrator"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/dto"
@@ -54,7 +57,13 @@ type TaskHandlers struct {
 	agentProfileRecentUseRecorder agentProfileRecentUseRecorder
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
-	backgroundWorkEnabled         bool
+	officeTaskPolicy              OfficeTaskPolicy
+	externalAgents                ExternalAgentAgentLister
+	externalProjects              ExternalAgentProjectLister
+	externalSessions              *externalsessions.Service
+	externalManagement            *ExternalManagementResources
+	externalProfiles              *externalprofiles.Service
+	externalMCP                   *externalmcp.Service
 	logger                        *logger.Logger
 }
 
@@ -88,12 +97,16 @@ func (h *TaskHandlers) lockQuickChatCreation(identity string) func() {
 	}
 }
 
-func (h *TaskHandlers) SetBackgroundWorkEnabled(enabled bool) {
-	h.backgroundWorkEnabled = enabled
+// OfficeTaskPolicy supplies workspace defaults owned by the Office feature
+// without making the task package import Office.
+type OfficeTaskPolicy interface {
+	GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
 }
 
-func (h *TaskHandlers) isBackgroundWorkEnabled() bool {
-	return h.backgroundWorkEnabled
+// SetOfficeTaskPolicy wires the Office governance reader used to snapshot
+// task-completion approval requirements at create time.
+func (h *TaskHandlers) SetOfficeTaskPolicy(policy OfficeTaskPolicy) {
+	h.officeTaskPolicy = policy
 }
 
 const defaultUnarchiveRecoveryTimeout = 30 * time.Second
@@ -298,6 +311,8 @@ func (h *TaskHandlers) registerHTTP(router *gin.Engine) {
 	api.DELETE("/tasks/:id/repositories/:repo_id", h.httpDetachTaskRepository)
 	api.POST("/tasks/:id/move", h.httpMoveTask)
 	api.POST("/tasks/:id/move-preview", h.httpMoveTaskPreview)
+	api.POST("/tasks/:id/transfer", h.httpTransferTask)
+	api.GET("/tasks/:id/transfer-compatibility", h.httpTaskTransferCompatibility)
 	api.DELETE("/tasks/:id", h.httpDeleteTask)
 	api.POST("/tasks/:id/archive", h.httpArchiveTask)
 	api.POST("/tasks/:id/unarchive", h.httpUnarchiveTask)
@@ -412,6 +427,8 @@ func convertToServiceRepos(repos []dto.TaskRepositoryInput) []service.TaskReposi
 			ProviderRepoID:     r.ProviderRepoID,
 			ProviderOwner:      r.ProviderOwner,
 			ProviderName:       r.ProviderName,
+			CheckoutSource:     r.CheckoutSource,
+			ExpectedOrigin:     r.ExpectedOrigin,
 			PreserveBaseBranch: r.PreserveBaseBranch,
 		}
 	}

@@ -178,7 +178,9 @@ func TestPiThinkingStartupWinningIntent(t *testing.T) {
 			promptDispatched := make(chan struct{}, 1)
 			execution.setInitialPromptDispatchCallbacks(nil, func() {
 				promptDispatched <- struct{}{}
-				execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+				execution.promptDoneCh <- PromptCompletionSignal{
+					StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+				}
 			}, nil)
 			agentConfig := &testAgent{id: "pi-acp", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 				Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -313,12 +315,13 @@ func TestPiThinkingStartupProviderRestoredOmitsAliases(t *testing.T) {
 	})
 	execution := &AgentExecution{
 		AgentID: "pi-acp", ID: "exec-provider-restored", TaskID: "task-provider-restored", SessionID: "session-provider-restored",
-		ACPSessionID: "saved-native-token", TaskScope: TaskLaunchScopeTask,
+		TaskScope:                       TaskLaunchScopeTask,
 		SessionSettingsPolicy:           SessionSettingsPolicyProviderRestored,
 		SessionSettingsProjectionPolicy: SessionSettingsPolicyProviderRestored,
 		WorkspacePath:                   "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("saved-native-token")
 	agentConfig := &testAgent{id: "pi-acp", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
 		SessionConfig:  agents.SessionConfig{NativeSessionResume: true},

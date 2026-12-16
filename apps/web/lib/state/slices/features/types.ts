@@ -8,7 +8,7 @@ export const defaultFeatureFlags = {
   providerKeywordContext: false,
   // New release toggles start disabled in every frontend state. The SSR layer
   // overwrites this with the backend's effective values after startup.
-  lspBrowserContinuity: false,
+  sshConnectionManager: false,
   office: false,
   integratedControl: false,
   workspaceCollaboration: false,
@@ -25,8 +25,9 @@ export const defaultFeatureFlags = {
   coordinatorPhase3: false,
   coordinatorPhase31: false,
   codexAppServer: false,
-  agentBackgroundWork: false,
+  acpV2: false,
   opencodePlugin: false,
+  usageHistory: false,
 } as const;
 
 export type FeatureName = keyof typeof defaultFeatureFlags;

@@ -166,6 +166,15 @@ class ReleaseContributorNotificationsTest(unittest.TestCase):
         self.assertEqual(result.release.tag, TAG)
         self.assertEqual([row.status for row in result.rows], ["planned"])
 
+    def test_composed_entry_notifies_for_the_parent_pr_only(self) -> None:
+        api = FakeApi()
+        api.release = dict(RELEASE, body=(
+            RELEASE["body"] + "\n"
+            r"  - auth\.ts: Example \[\#999\]\(https\:\/\/github\.com\/kdlbs\/kandev\/pull\/999\)" + "\n"
+        ))
+        result = run_notifier(api)
+        self.assertEqual([row.status for row in result.rows], ["planned"])
+
     def test_missing_latest_release_fails_before_posting(self) -> None:
         api = FakeApi(release=None)
 
@@ -229,7 +238,8 @@ class ReleaseContributorNotificationsTest(unittest.TestCase):
 
     def test_malformed_release_note_url_does_not_hide_valid_pr_references(self) -> None:
         references, duplicates = notify._extract_references(
-            f"https://[bad https://github.com/{REPOSITORY}/pull/1",
+            f"https://[bad https://github.com/{REPOSITORY}/pull/1\n"
+            f"<!-- kandev-pr-index:v1 -->\nhttps://github.com/{REPOSITORY}/pull/2\n<!-- /kandev-pr-index -->",
             REPOSITORY,
         )
 

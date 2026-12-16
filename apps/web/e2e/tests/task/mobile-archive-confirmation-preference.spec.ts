@@ -41,7 +41,10 @@ test.describe("Archive confirmation preference on mobile", () => {
     const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
     await expect(row).toHaveCount(1);
     await row.getByRole("button", { name: "Task actions" }).click();
-    await testPage.getByRole("menuitem", { name: "Archive", exact: true }).click();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive", exact: true })
+      .click();
     const confirmation = testPage.getByRole("dialog", { name: /Archive task/ });
     await expect(confirmation).toContainText(
       "Git worktrees and local changes are deleted on archive.",
@@ -113,7 +116,10 @@ test.describe("Archive confirmation preference on mobile", () => {
       "POST",
       new RegExp(`/api/v1/tasks/${task.task_id}/archive$`),
     );
-    await testPage.getByRole("menuitem", { name: "Archive" }).click();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive" })
+      .click();
     expect((await archived).ok()).toBe(true);
 
     await expect(testPage.getByRole("alertdialog")).toHaveCount(0);

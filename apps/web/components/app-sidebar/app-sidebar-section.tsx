@@ -17,6 +17,10 @@ type AppSidebarSectionProps = {
   children: React.ReactNode;
   /** Optional control rendered between the label and the collapse chevron. */
   headerAction?: React.ReactNode;
+  /** Visual badge rendered immediately after the label. */
+  headerBadge?: React.ReactNode;
+  /** Localized description revealed on hover or keyboard focus of the label control. */
+  headerTooltip?: string;
   /** Rendered beside the label only while the accordion is shut. A section that
    *  starts folded still has to say how much it is hiding, or it reads as empty
    *  and nobody opens it. Muted by the header, so callers pass content, not
@@ -40,6 +44,8 @@ type SectionHeaderProps = {
   expanded: boolean;
   headerAction?: React.ReactNode;
   headerActionVisibility: "expanded" | "always";
+  headerBadge?: React.ReactNode;
+  headerTooltip?: string;
   collapsedSummary?: React.ReactNode;
   onToggle: () => void;
   headerRef?: RefObject<HTMLButtonElement | null>;
@@ -51,32 +57,45 @@ function SectionHeader({
   expanded,
   headerAction,
   headerActionVisibility,
+  headerBadge,
+  headerTooltip,
   collapsedSummary,
   onToggle,
   headerRef,
 }: SectionHeaderProps) {
   const showHeaderAction = !!headerAction && (expanded || headerActionVisibility === "always");
+  const labelControl = (
+    <button
+      ref={headerRef}
+      type="button"
+      onClick={onToggle}
+      className="flex min-h-7 [@media(pointer:coarse)]:min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer text-foreground/70 hover:text-foreground transition-colors"
+      aria-expanded={expanded}
+      aria-controls={`sidebar-section-${id}`}
+    >
+      <span className="text-[11px] font-semibold uppercase tracking-wider truncate">{label}</span>
+      {headerBadge}
+      {!expanded && collapsedSummary != null && (
+        <span
+          className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70"
+          data-testid="sidebar-section-collapsed-summary"
+        >
+          {collapsedSummary}
+        </span>
+      )}
+    </button>
+  );
 
   return (
     <div className="group/section flex items-center px-2 min-h-9 shrink-0 [@media(pointer:coarse)]:min-h-11">
-      <button
-        ref={headerRef}
-        type="button"
-        onClick={onToggle}
-        className="flex min-h-7 [@media(pointer:coarse)]:min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer text-foreground/70 hover:text-foreground transition-colors"
-        aria-expanded={expanded}
-        aria-controls={`sidebar-section-${id}`}
-      >
-        <span className="text-[11px] font-semibold uppercase tracking-wider truncate">{label}</span>
-        {!expanded && collapsedSummary != null && (
-          <span
-            className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70"
-            data-testid="sidebar-section-collapsed-summary"
-          >
-            {collapsedSummary}
-          </span>
-        )}
-      </button>
+      {headerTooltip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{labelControl}</TooltipTrigger>
+          <TooltipContent>{headerTooltip}</TooltipContent>
+        </Tooltip>
+      ) : (
+        labelControl
+      )}
       {showHeaderAction && <div className="shrink-0 mr-1 flex items-center">{headerAction}</div>}
       <button
         type="button"
@@ -161,6 +180,8 @@ export function AppSidebarSection({
   children,
   headerAction,
   headerActionVisibility = "expanded",
+  headerBadge,
+  headerTooltip,
   collapsedSummary,
   grow,
   defaultExpanded = false,
@@ -203,6 +224,8 @@ export function AppSidebarSection({
       expanded={expanded}
       headerAction={headerAction}
       headerActionVisibility={headerActionVisibility}
+      headerBadge={headerBadge}
+      headerTooltip={headerTooltip}
       collapsedSummary={collapsedSummary}
       onToggle={handleToggle}
       headerRef={headerRef}

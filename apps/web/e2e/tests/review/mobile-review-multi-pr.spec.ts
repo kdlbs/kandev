@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import {
   REVIEW_OWNER,
@@ -64,10 +65,7 @@ async function openMobileReview(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       await waitForMultiPRFixture(testPage, session, taskId);
-      await testPage
-        .getByRole("navigation")
-        .getByRole("button", { name: /Changes$/ })
-        .tap();
+      await switchMobileTaskView(testPage, /Changes$/);
       const changesPanel = testPage.getByTestId("mobile-changes-panel");
       await expect(changesPanel).toBeVisible({ timeout: 15_000 });
       const prFiles = changesPanel.getByTestId("pr-files-section");

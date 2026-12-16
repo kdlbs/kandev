@@ -130,7 +130,7 @@ export const defaultUIState: UISliceState = {
   },
   rightPanel: { activeTabBySessionId: {} },
   diffs: { files: [] },
-  connection: { status: "disconnected", error: null, issueSeverity: "none" },
+  connection: { status: "disconnected", error: null, issueSeverity: "none", generation: 0 },
   mobileKanban: {
     activeStepIdByWorkflowId: {},
     isMenuOpen: false,
@@ -142,6 +142,7 @@ export const defaultUIState: UISliceState = {
     reviewItemIdBySessionId: {},
     isTaskSwitcherOpen: false,
   },
+  tabletSession: { activeTabBySessionId: {} },
   chatInput: { planModeBySessionId: {}, cancellingBySessionId: {} },
   transcriptAutoScroll: {
     enabledBySessionId: {},
@@ -458,10 +459,15 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
     set((draft) => {
       draft.rightPanel.activeTabBySessionId[sessionId] = tab;
     }),
+  setTabletSessionTab: (sessionId, tab) =>
+    set((draft) => {
+      draft.tabletSession.activeTabBySessionId[sessionId] = tab;
+    }),
   setConnectionStatus: (status, error) =>
     set((draft) => {
       draft.connection.status = status;
       draft.connection.error = error ?? null;
+      draft.connection.generation = (draft.connection.generation ?? 0) + 1;
     }),
   setConnectionIssueSeverity: (severity) =>
     set((draft) => {

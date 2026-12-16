@@ -301,6 +301,13 @@ export type Workflow = {
    */
   source?: string;
   source_path?: string;
+  /**
+   * Workflow-scoped opt-in that starts GitHub Actions runs for linked public
+   * fork PRs when GitHub requires maintainer approval.
+   */
+  auto_approve_fork_ci?: boolean;
+  /** Client-only marker: the switch was changed in this draft. */
+  auto_approve_fork_ci_touched?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -443,6 +450,7 @@ export function primaryTaskRepository(
 }
 
 export type Task = ActiveSubagentCountFields & {
+  flag_note?: string;
   id: TaskId;
   /** Caller-supplied create-idempotency identity, absent once released. */
   external_id?: string;
@@ -456,6 +464,10 @@ export type Task = ActiveSubagentCountFields & {
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
   identifier?: string;
   description: string;
+  /** Bounded list projection marker. Absent on canonical single-task reads. */
+  projection?: "summary" | "full";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  description_truncated?: boolean;
   /** True when the task was created in autopilot mode. Immutable after creation. */
   autopilot?: boolean;
   state: TaskState;
@@ -611,6 +623,8 @@ export type MoveTaskResponse = {
   task: Task;
   workflow_step: WorkflowStepDTO;
   workflow_entry_identity?: string;
+  /** This committed entry plans no session focus; omission leaves recipient resolution pending. */
+  workflow_focus_disposition?: "none";
   move_id?: string;
   entry_options?: {
     reset_context?: boolean;
@@ -738,7 +752,19 @@ export type RuntimeStorageHealth = {
   epoch: number;
 };
 
+export type SessionNotice = {
+  key: string;
+  first_at: string;
+  revision: number;
+  agent_type: string;
+  severity: "info" | "warning" | "error";
+  condition?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TaskSession = ActiveSubagentCountFields & {
+  default_session_id?: string;
   id: SessionId;
   task_id: TaskId;
   /** Immutable queue ownership identity; changes when a textual session ID is recreated. */
@@ -853,6 +879,9 @@ export type TaskSession = ActiveSubagentCountFields & {
   // Slack-style read cursor: the id of the newest message the frontend has
   // marked as read. Used to position the unread ("New") divider.
   last_read_message_id?: string;
+  /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
+  copilot_managed_plugins_warning_at?: string;
+  session_notices?: SessionNotice[];
 };
 
 export type {
@@ -943,6 +972,46 @@ export type UserResponse = {
   settings: UserSettings;
 };
 
+/**
+ * Body of `POST /api/v1/tasks/:id/transfer`. `expected_task_updated_at` is the
+ * exact server string (nanosecond precision); never round-trip it through Date.
+ */
+export type TaskTransferRequest = {
+  expected_source_workspace_id: string;
+  expected_source_workflow_id: string;
+  expected_source_workflow_step_id: string;
+  expected_task_updated_at: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  idempotency_key: string;
+};
+
+/**
+ * Response of `GET /api/v1/tasks/:id/transfer-compatibility`: per destination
+ * workflow that has steps, the step IDs whose saved settings match the task's
+ * current step. Advisory; the transfer revalidates at commit.
+ */
+export type TaskTransferCompatibility = {
+  compatible_step_ids_by_workflow: Record<string, string[]>;
+};
+
+/** The committed operation result; not necessarily the task's latest placement. */
+export type TaskTransferReceipt = {
+  operation_id: string;
+  task_id: string;
+  source_workspace_id: string;
+  source_workflow_id: string;
+  source_workflow_step_id: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  destination_workflow_step_name: string;
+  idempotency_key: string;
+  preservation_policy: string;
+  transferred_at: string;
+};
+
 export type WorkflowSnapshot = {
   workflow: Workflow;
   steps: WorkflowStepDTO[];
@@ -977,10 +1046,11 @@ export type ListTasksResponse = {
 };
 
 export type SidebarTaskQuery = {
+  query?: string;
   filters: Array<{
     dimension: string;
     op: string;
-    value: string | string[] | boolean;
+    value: string | string[] | boolean | boolean[];
   }>;
   sort: {
     key: string;
@@ -1141,6 +1211,8 @@ export type Executor = {
 
 export type ProfileEnvVar = {
   key: string;
+  workspace_secret_slot_id?: string;
+  workspace_provided?: boolean;
   value?: string;
   secret_id?: string;
 };
@@ -1283,6 +1355,7 @@ export type WorkflowExportData = {
 
 export type AgentProfilePortable = {
   agent_name: string;
+  profile_name?: string;
   model?: string;
   mode?: string;
   config_options?: Record<string, string>;
@@ -1384,3 +1457,4 @@ export function stepHasOnEnterAction(
 ): boolean {
   return step.events?.on_enter?.some((a) => a.type === actionType) ?? false;
 }
+export * from "./http-usage-history";

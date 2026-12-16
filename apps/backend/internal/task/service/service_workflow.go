@@ -468,6 +468,8 @@ type MoveTaskResult struct {
 	// WorkflowEntryIdentity identifies the committed workflow-step entry that
 	// accepted this move. Empty when the write did not transition the task.
 	WorkflowEntryIdentity string
+	// WorkflowFocusDisposition is "none" only when this entry plans no session focus.
+	WorkflowFocusDisposition string
 	// MoveID correlates the one-shot entry options carried on the transient
 	// move marker with the target-step entry. Empty for an option-less move.
 	MoveID string
@@ -646,6 +648,10 @@ type workflowQueuedPullRepository interface {
 	NextQueuedTaskForStepExcluding(ctx context.Context, feederStepID, destinationStepID string, excludeTaskIDs []string) (*models.Task, error)
 }
 
+type workflowBlockerTaskRepository interface {
+	ListWorkflowBlockerTasks(ctx context.Context, workspaceID string, workflowIDs []string) ([]models.WorkflowSyncBlockerTask, error)
+}
+
 const (
 	priorityMedium = "medium"
 	priorityLow    = "low"
@@ -745,9 +751,12 @@ func (s *Service) MoveTaskWithOptions(
 	// Entry options need a recipient. A step without auto-start can still
 	// receive a one-shot hand-off through an active task session, but a
 	// session-less move would otherwise accept and permanently drop the
-	// instructions/profile after the task update is committed.
+	// instructions/profile after the task update is committed. A lone
+	// skip_step_prompt is exempt: it only suppresses a launch, so it remains
+	// valid even when the destination definition changes to a manual step.
 	if entryOptions != nil && targetStep != nil &&
 		!targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) &&
+		workflowmove.EntryOptionsRequireRecipient(entryOptions) &&
 		s.resolvePrimaryOrActiveSession(ctx, id) == nil {
 		return nil, workflowmove.ErrEntryTargetUnavailable
 	}
@@ -833,8 +842,11 @@ func (s *Service) MoveTaskWithOptions(
 	// the queued-exit marker for admitted tasks, so this separate marker carries
 	// the barrier across the task.moved event without changing WIP admission.
 	sessionID := ""
+	noActiveSession := false
 	if stepChanged {
-		if activeSession := s.resolvePrimaryOrActiveSession(ctx, id); activeSession != nil {
+		activeSession, absent := s.resolvePrimaryOrActiveSessionWithEvidence(ctx, id)
+		noActiveSession = absent
+		if activeSession != nil {
 			sessionID = activeSession.ID
 			task.Metadata[models.MetaKeyManualMoveLifecyclePending] = map[string]interface{}{
 				"from_step_id": oldStepID,
@@ -909,14 +921,15 @@ func (s *Service) MoveTaskWithOptions(
 	}
 	alreadyApplied := opts.AlreadyApplied != nil && *opts.AlreadyApplied
 	result := &MoveTaskResult{
-		Task:                  task,
-		Committed:             true,
-		AlreadyApplied:        alreadyApplied,
-		FromStepID:            resultFromStepID,
-		Transitioned:          resultTransitioned,
-		WorkflowEntryIdentity: workflowEntryIdentity,
-		MoveID:                moveID,
-		EntryOptions:          entryOptions,
+		Task:                     task,
+		Committed:                true,
+		AlreadyApplied:           alreadyApplied,
+		FromStepID:               resultFromStepID,
+		Transitioned:             resultTransitioned,
+		WorkflowEntryIdentity:    workflowEntryIdentity,
+		WorkflowFocusDisposition: moveFocusDisposition(task, targetStep, entryOptions, noActiveSession, resultTransitioned),
+		MoveID:                   moveID,
+		EntryOptions:             entryOptions,
 	}
 
 	// An optioned move (moveID != "") always changed step at read time —
@@ -1773,15 +1786,37 @@ func isSessionMoveBlocked(state models.TaskSessionState) bool {
 // resolvePrimaryOrActiveSession returns the primary session if it is in an active
 // state, otherwise falls back to the most recently started active session.
 func (s *Service) resolvePrimaryOrActiveSession(ctx context.Context, taskID string) *models.TaskSession {
-	primary, _ := s.sessions.GetPrimarySessionByTaskID(ctx, taskID)
+	session, _ := s.resolvePrimaryOrActiveSessionWithEvidence(ctx, taskID)
+	return session
+}
+
+const workflowFocusDispositionNone = "none"
+
+func moveFocusDisposition(task *models.Task, step *wfmodels.WorkflowStep, entryOptions *workflowmove.EntryOptions, noActiveSession, transitioned bool) string {
+	if !transitioned || !noActiveSession || step == nil || !task.WIPAdmitted ||
+		task.QueuedForStepID != "" || task.WorkflowStepID != step.ID || task.WorkflowID != step.WorkflowID ||
+		workflowmove.ShouldAutoStartAgent(step, entryOptions) {
+		return ""
+	}
+	if step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+		if _, deferred := task.Metadata[models.MetaKeyDeferredLaunch]; deferred {
+			return ""
+		}
+	}
+	return workflowFocusDispositionNone
+}
+
+func (s *Service) resolvePrimaryOrActiveSessionWithEvidence(ctx context.Context, taskID string) (*models.TaskSession, bool) {
+	primary, primaryErr := s.sessions.GetPrimarySessionByTaskID(ctx, taskID)
 	if primary != nil && isSessionActive(primary.State) {
-		return primary
+		return primary, false
 	}
 	active, err := s.sessions.GetActiveTaskSessionByTaskID(ctx, taskID)
-	if err != nil || active == nil {
-		return nil
+	if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
+		return nil, false
 	}
-	return active
+	return active, active == nil &&
+		(primaryErr == nil || errors.Is(primaryErr, taskrepo.ErrNoPrimarySession))
 }
 
 // recordManualStepTransition writes the ADR 0015 audit row for a
@@ -1851,6 +1886,25 @@ func (s *Service) CountTasksByWorkflow(ctx context.Context, workflowID string) (
 		return 0, err
 	}
 	return s.tasks.CountTasksByWorkflow(ctx, workflowID)
+}
+
+// ListWorkflowBlockerTasks returns the live, visible tasks that block removal
+// of the given synced workflows. The read is workspace-scoped and reuses the
+// exact predicate CountTasksByWorkflow uses, so resolving blockers and
+// deciding deletion can never disagree.
+func (s *Service) ListWorkflowBlockerTasks(
+	ctx context.Context,
+	workspaceID string,
+	workflowIDs []string,
+) ([]models.WorkflowSyncBlockerTask, error) {
+	if err := s.authorizeWorkspaceID(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	repo, ok := s.tasks.(workflowBlockerTaskRepository)
+	if !ok {
+		return nil, fmt.Errorf("workflow blocker reads are unavailable")
+	}
+	return repo.ListWorkflowBlockerTasks(ctx, workspaceID, workflowIDs)
 }
 
 // CountTasksByWorkflowStep returns the number of tasks in a workflow step.

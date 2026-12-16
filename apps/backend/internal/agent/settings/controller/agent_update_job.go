@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,7 @@ type AgentUpdateJob struct {
 }
 
 type AgentUpdateJobStore struct {
+	executionPolicy         *policy.Policy
 	automaticWorkers        sync.WaitGroup
 	mu                      sync.Mutex
 	jobs                    map[string]*AgentUpdateJob
@@ -343,6 +345,12 @@ func (s *AgentUpdateJobStore) run(
 		return
 	}
 	defer func() { <-s.semaphore }()
+	ctx, release, policyErr := s.executionPolicy.AdmitLocalJob(ctx)
+	if policyErr != nil {
+		s.finishFailed(job, ctx, policyErr, ref)
+		return
+	}
+	defer release()
 	if job.activationGuard != nil {
 		if err := job.activationGuard(ctx, func() error { return nil }); err != nil {
 			s.finishFailed(job, ctx, err, ref)

@@ -121,6 +121,13 @@ func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.Inst
 	if hadOldRec {
 		rec.InstallationID = oldRec.InstallationID
 		rec.AutoUpdate = oldRec.AutoUpdate
+		// Transport policy is a host-managed operator choice, carried forward
+		// only while the upgraded manifest still declares repository providers.
+		// Dropping the capability resets the opt-in so it cannot silently
+		// reappear if a later version re-adds repository providers.
+		if len(rec.RepositoryProviders) > 0 {
+			rec.AllowInsecureHTTP = oldRec.AllowInsecureHTTP
+		}
 	}
 	if rec.InstallationID == "" {
 		rec.InstallationID = uuid.NewString()
@@ -340,7 +347,7 @@ func (s *Service) rollbackFailedInstall(freshInstallPath string, oldRec *store.R
 	}
 	startCtx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 	defer cancel()
-	if err := s.runtime.Start(startCtx, oldRec, s.hostForPlugin); err != nil {
+	if err := s.runtime.Start(startCtx, oldRec, s.hostForPluginForProcess); err != nil {
 		s.log.Warn("plugins: failed to restart previous version after a failed upgrade",
 			zap.String("plugin_id", oldRec.ID), zap.Error(err))
 	}
@@ -506,6 +513,7 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 		return err
 	}
 	s.registry.Remove(id)
+	s.clearProcessToken(id)
 	s.notifySidebarGroupingCatalog(id)
 	s.deletePluginState(id)
 	s.notifyDeliverer()

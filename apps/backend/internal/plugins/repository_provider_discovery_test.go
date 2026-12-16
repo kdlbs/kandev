@@ -409,10 +409,15 @@ func installRepositoryProviderPlugin(t *testing.T, svc *Service, id, provider st
 // repository provider and the workspace inspection capability.
 func repositoryProviderInspectPackage(t *testing.T, id, provider string) *bytes.Buffer {
 	t.Helper()
+	return repositoryProviderInspectPackageVersion(t, id, provider, "1.0.0")
+}
+
+func repositoryProviderInspectPackageVersion(t *testing.T, id, provider, version string) *bytes.Buffer {
+	t.Helper()
 	manifestYAML := fmt.Sprintf(`
 id: %s
 api_version: 1
-version: "1.0.0"
+version: "%s"
 display_name: Test VCS
 repository_providers: [%s]
 actions:
@@ -423,7 +428,7 @@ runtime:
   type: binary
   executables:
     %s-%s: server/plugin
-`, id, provider, runtime.GOOS, runtime.GOARCH)
+`, id, version, provider, runtime.GOOS, runtime.GOARCH)
 	var buffer bytes.Buffer
 	if err := pkgtartest.WritePackage(&buffer, map[string][]byte{
 		"manifest.yaml": []byte(manifestYAML),

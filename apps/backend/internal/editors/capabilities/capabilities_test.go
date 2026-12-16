@@ -3,6 +3,7 @@ package capabilities
 import (
 	"testing"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -27,6 +28,7 @@ func TestSupportsEmbeddedVscode(t *testing.T) {
 		{name: "SSH", executorType: models.ExecutorTypeSSH, hostOS: "windows", want: true},
 		{name: "Kubernetes", executorType: models.ExecutorTypeKubernetes, hostOS: "windows", want: true},
 		{name: "mock remote fails closed", executorType: models.ExecutorTypeMockRemote, hostOS: "linux", want: false},
+		{name: "plugin remote fails closed without session facts", executorType: models.ExecutorTypePluginRemote, hostOS: "linux", want: false},
 		{name: "unknown executor fails closed", executorType: models.ExecutorType("future"), hostOS: "linux", want: false},
 	}
 
@@ -34,6 +36,52 @@ func TestSupportsEmbeddedVscode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := SupportsEmbeddedVscode(tt.executorType, tt.hostOS); got != tt.want {
 				t.Errorf("SupportsEmbeddedVscode(%q, %q) = %v, want %v", tt.executorType, tt.hostOS, got, tt.want)
+			}
+		})
+	}
+}
+
+func pluginRunning(runtime agentruntime.Runtime, inventory any) *models.ExecutorRunning {
+	return &models.ExecutorRunning{
+		Runtime:  runtime,
+		Metadata: map[string]interface{}{pluginExecutorMetadataKey: inventory},
+	}
+}
+
+func TestSupportsEmbeddedVscodeForSession(t *testing.T) {
+	withEditor := map[string]any{"phase": "ready", "capabilities": map[string]any{"embedded_editor": true}}
+	withoutEditor := map[string]any{"phase": "provisioned", "capabilities": map[string]any{"embedded_editor": false, "terminal": true}}
+	manifestOnly := map[string]any{"phase": "allocating", "capabilities": map[string]any{"embedded_editor": true}}
+	missingPhase := map[string]any{"capabilities": map[string]any{"embedded_editor": true}}
+	typed := struct {
+		Phase        string                              `json:"phase"`
+		Capabilities models.ExecutorProviderCapabilities `json:"capabilities"`
+	}{Phase: "provisioned", Capabilities: models.ExecutorProviderCapabilities{EmbeddedEditor: true}}
+
+	tests := []struct {
+		name         string
+		executorType models.ExecutorType
+		running      *models.ExecutorRunning
+		want         bool
+	}{
+		{name: "plugin with embedded_editor (decoded map)", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, withEditor), want: true},
+		{name: "plugin with embedded_editor (typed inventory)", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, typed), want: true},
+		{name: "plugin without embedded_editor", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, withoutEditor), want: false},
+		{name: "manifest capability while allocating is not effective", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, manifestOnly), want: false},
+		{name: "inventory without a negotiated phase fails closed", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, missingPhase), want: false},
+		{name: "plugin without running record", executorType: models.ExecutorTypePluginRemote, running: nil, want: false},
+		{name: "plugin record without inventory", executorType: models.ExecutorTypePluginRemote, running: &models.ExecutorRunning{Runtime: agentruntime.RuntimePluginRemote}, want: false},
+		{name: "plugin record with malformed inventory", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, "oops"), want: false},
+		{name: "plugin record from another runtime", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimeDocker, withEditor), want: false},
+		{name: "capability ignored for non-plugin executor", executorType: models.ExecutorTypeMockRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, withEditor), want: false},
+		{name: "Docker unchanged", executorType: models.ExecutorTypeLocalDocker, running: nil, want: true},
+		{name: "Kubernetes unchanged", executorType: models.ExecutorTypeKubernetes, running: nil, want: true},
+		{name: "unknown executor fails closed", executorType: models.ExecutorType("future"), running: nil, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SupportsEmbeddedVscodeForSession(tt.executorType, "linux", tt.running); got != tt.want {
+				t.Errorf("SupportsEmbeddedVscodeForSession() = %v, want %v", got, tt.want)
 			}
 		})
 	}

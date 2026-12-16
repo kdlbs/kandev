@@ -166,11 +166,12 @@ func (m *Manager) restoreRecoveredDelivery(
 	}
 
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
-	if execution.ACPSessionID == "" {
-		execution.ACPSessionID = generation.NativeSessionID
+	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
+	if err := m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client); err != nil {
+		return err
 	}
-
-	return m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client)
+	m.restoreRecoveredScheduledTurn(execution, status)
+	return nil
 }
 
 func (m *Manager) restoreStoppedRemoteDelivery(
@@ -195,9 +196,7 @@ func (m *Manager) restoreStoppedRemoteDelivery(
 		return err
 	}
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
-	if execution.ACPSessionID == "" {
-		execution.ACPSessionID = generation.NativeSessionID
-	}
+	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
 	return bindStoppedRemoteDeliverySubmission(ctx, execution, snapshot, delivery)
 }
 
@@ -730,6 +729,7 @@ func cloneDeliveryStatus(status *agentctl.DeliveryStatus) *agentctl.DeliveryStat
 		copy.Stream = &stream
 	}
 	copy.Submissions = append([]journal.SubmissionSummary(nil), status.Submissions...)
+	copy.ScheduledOperations = append([]journal.ScheduledOperationSummary(nil), status.ScheduledOperations...)
 	return &copy
 }
 

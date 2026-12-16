@@ -1,7 +1,8 @@
 "use client";
 
 import type { Ref } from "react";
-import { FileBrowserSearchHeader } from "./file-browser-search-header";
+import { useTranslation } from "react-i18next";
+import { PanelSearchHeader } from "./panel-search-header";
 import { FileBrowserToolbar } from "./file-browser-parts";
 import { useFileBrowserSearch } from "./file-browser-hooks";
 
@@ -44,15 +45,18 @@ export function FileBrowserHeader({
   addSourcesButtonRef,
   addSourcesDisabledReason,
 }: FileBrowserHeaderProps) {
+  const { t } = useTranslation();
   if (!treeLoaded) return null;
   if (search.isSearchActive) {
     return (
-      <FileBrowserSearchHeader
+      <PanelSearchHeader
         isSearching={search.isSearching}
-        localSearchQuery={search.localSearchQuery}
+        query={search.localSearchQuery}
         searchInputRef={search.searchInputRef}
-        onSearchChange={search.handleSearchChange}
-        onCloseSearch={search.handleCloseSearch}
+        onQueryChange={search.handleSearchChange}
+        onClose={search.handleCloseSearch}
+        placeholder={t("task:searchFiles2")}
+        closeLabel={t("task:closeSearch")}
       />
     );
   }

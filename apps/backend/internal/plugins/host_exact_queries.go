@@ -64,6 +64,7 @@ var exactReadMethods = []exactMethod{
 	{method: automationHistoryListDefinitionsMethod, capability: automationHistoryCapability, description: "Read a bounded workspace automation definition snapshot"},
 	{method: automationHistoryListRunsMethod, capability: automationHistoryCapability, description: "Read a bounded workspace automation run snapshot"},
 	{method: automationHistoryGetRunMethod, capability: automationHistoryCapability, description: "Refresh one workspace automation run observation"},
+	{method: sessionTurnsListMethod, capability: sessionTurnsCapability, description: "Read retained agent turn timing for one task or session"},
 }
 
 type exactTaskObservationSource interface {
@@ -123,6 +124,9 @@ func (h *pluginHost) exactReadAdmission(
 	workspaces, err := h.taskData.ListWorkspaces(ctx)
 	if err != nil {
 		unlock()
+		if contextErr := exactReadContextStatus(err); contextErr != nil {
+			return exactReadIdentity{}, nil, contextErr
+		}
 		return exactReadIdentity{}, nil, status.Error(codes.Unavailable, "workspace data is unavailable")
 	}
 	visible := false
@@ -140,6 +144,16 @@ func (h *pluginHost) exactReadAdmission(
 		installationID: h.installationID, workspaceID: workspaceID,
 		method: method, filterDigest: filterDigest, capabilityRevision: approval.Revision,
 	}, unlock, nil
+}
+
+// exactReadContextStatus preserves caller cancellation and deadline status
+// across storage-backed admission and load paths without exposing storage
+// details.
+func exactReadContextStatus(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return status.FromContextError(err).Err()
+	}
+	return nil
 }
 
 func exactPage[T any](

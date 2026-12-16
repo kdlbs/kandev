@@ -211,8 +211,10 @@ func (s *Service) prepareAgentDeliverySubmission(
 		return nil, nil
 	}
 
-	if err := s.checkUnknownPromptAdmission(ctx, session.ID); err != nil {
-		return nil, err
+	if options.recoveryAction != sessionRecoveryActionContinueFromHistory {
+		if err := s.checkUnknownPromptAdmission(ctx, session.ID); err != nil {
+			return nil, err
+		}
 	}
 
 	protocol, err := s.resolveDeliveryProtocol(

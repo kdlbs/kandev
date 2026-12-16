@@ -1,0 +1,2 @@
+python3 scripts/plan.test.py -v
+18 cases passed. Before correction a retained failure was reported as undeclared and chmod left an old result valid. Both regression cases passed after correction. The undeclared unrelated file was still blocked.

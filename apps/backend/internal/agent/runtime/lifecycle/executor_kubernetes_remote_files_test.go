@@ -17,10 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
 const (
@@ -183,6 +185,83 @@ func TestKubernetesFreshProvisionCopiesPortableConfigAndReconnectPreservesRemote
 	require.Equal(t, `{"theme":"remote-edit"}`, string(files.files[settingsPath]))
 	require.Equal(t, `{"models":["remote-model"]}`, string(files.files[modelsPath]))
 	require.Contains(t, string(files.files[kubernetesSessionAuthPath(req)]), "OPENROUTER_API_KEY='current-secret'")
+}
+
+func TestKubernetesManagedAuthSetupExecStreams(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	credentialPath := filepath.Join(home, ".credential-agent", "creds.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(credentialPath), 0o700))
+	require.NoError(t, os.WriteFile(credentialPath, []byte(`{"token":"host"}`), 0o600))
+
+	agent := newCredentialAgent(".credential-agent/creds.json")
+	tests := []struct {
+		name       string
+		authMode   authmode.Mode
+		wantSetups int
+	}{
+		{name: "managed runs the setup script", authMode: authmode.Managed, wantSetups: 1},
+		{name: "executor skips the setup script", authMode: authmode.Executor, wantSetups: 0},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			execs := &recordingKubernetesExec{}
+			runtime := &kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(execs, nil)}
+			req := validKubernetesCreateRequest()
+			req.SessionID = "session"
+			req.AgentAuthMode = test.authMode
+			req.AgentConfig = agent
+			req.Metadata[metadataKubernetesTaskOwned] = true
+			req.Metadata["remote_credentials"] = `["` + agent.fileMethodID("0") + `"]`
+			req.Env = map[string]string{"CREDENTIAL_AGENT_TOKEN": "secret-1"}
+			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+				Namespace: "kandev-agents", Name: "agent-pod", UID: types.UID("pod-uid"),
+			}}
+
+			require.NoError(t, (&KubernetesExecutor{logger: newTestLogger()}).prepareSharedKubernetesCredentials(
+				context.Background(), runtime, req, pod, "kandev-agent",
+			))
+
+			execs.mu.Lock()
+			requests := append([]recordedKubernetesExec(nil), execs.requests...)
+			execs.mu.Unlock()
+
+			authPath := kubernetesSessionAuthPath(req)
+			setupCommand := ". " + shellQuote(authPath) + "; set +a; " +
+				"printf %s \"$CREDENTIAL_AGENT_TOKEN\" > ~/.credential-agent/token"
+			authUploadIndex := -1
+			var setupIndices []int
+			for index, recorded := range requests {
+				command := strings.Join(recorded.request.Command, " ")
+				if strings.Contains(command, authPath) &&
+					strings.Contains(string(recorded.stdin), "CREDENTIAL_AGENT_TOKEN='secret-1'") {
+					authUploadIndex = index
+				}
+				if strings.Contains(command, setupCommand) {
+					setupIndices = append(setupIndices, index)
+				}
+			}
+
+			require.Len(t, setupIndices, test.wantSetups)
+			if test.wantSetups == 0 {
+				return
+			}
+			require.GreaterOrEqual(t, authUploadIndex, 0, "session auth file upload was not recorded")
+			require.Less(t, authUploadIndex, setupIndices[0], "auth file must be staged before the setup exec")
+
+			setup := requests[setupIndices[0]].request
+			require.Equal(t, "kandev-agents", setup.Namespace)
+			require.Equal(t, "agent-pod", setup.Pod)
+			require.Equal(t, types.UID("pod-uid"), setup.PodUID)
+			require.Equal(t, "kandev-agent", setup.Container)
+			require.Contains(t, strings.Join(setup.Command, " "), "export HOME="+shellQuote(kubernetesSessionHome(req)))
+			require.Nil(t, setup.Stdin)
+			require.Equal(t, io.Discard, setup.Stdout)
+			require.Equal(t, io.Discard, setup.Stderr)
+			require.False(t, setup.TTY)
+		})
+	}
 }
 
 func newTestKubernetesPodFileUploader(executor kubeexecutor.PodExecutor) kubernetesPodFileUploader {

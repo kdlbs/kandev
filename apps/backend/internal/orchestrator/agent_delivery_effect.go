@@ -312,23 +312,25 @@ func (s *Service) recordNotRequiredDeliveryWorkflowOutcome(
 	return nil
 }
 
-func (s *Service) settleFailedDeliveryWorkflowOutcome(ctx context.Context, data watcher.AgentEventData) {
+func (s *Service) settleFailedDeliveryWorkflowOutcome(ctx context.Context, data watcher.AgentEventData) error {
 	if data.DeliveryOutcome != string(models.DeliverySubmissionFailed) {
-		return
+		return nil
 	}
 	effect := workflowEffectForEvent(data)
 	if !agentDeliveryEffectCarriesDeliveryIdentity(effect) {
-		return
+		return nil
 	}
 	if err := s.recordNotRequiredDeliveryWorkflowOutcome(ctx, data.TaskID, effect); err != nil {
 		s.logger.Warn("failed to record failed delivery workflow no-op",
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
-		return
+		return err
 	}
 	if err := s.reconcileAgentDeliverySettlements(ctx, data.SessionID); err != nil {
 		s.logger.Warn("failed to settle failed agent delivery terminal",
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func agentDeliveryEffectCarriesDeliveryIdentity(effect *models.AgentDeliveryEffect) bool {

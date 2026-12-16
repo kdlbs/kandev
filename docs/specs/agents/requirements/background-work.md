@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-09-27
 owners:
@@ -40,9 +40,9 @@ background-liveness requirements remain authoritative in their own scope.
 
 - **AC-AGENTS-BACKGROUND-WORK-001.1:** When supported workloads are reported by different adapters, the system shall show the same kinds, lifecycle meanings, and action semantics without requiring users to select a protocol-specific viewer.
 - **AC-AGENTS-BACKGROUND-WORK-001.2:** When a provider cannot supply an operation, output stream, hierarchy, reasoning summary, or usage attribution, the system shall indicate its unavailability and shall not fabricate data or attempt an alternative process-control mechanism.
-- **AC-AGENTS-BACKGROUND-WORK-001.3:** When the shared feature is disabled or an older peer omits the new contract, existing chat, inline subagent history, background accounting, and admission behavior shall continue; new controls shall not execute.
+- **AC-AGENTS-BACKGROUND-WORK-001.3:** When a peer omits or disables the launch contract, existing chat, inline subagent history, background accounting, and admission behavior shall continue; new controls shall not execute.
 - **AC-AGENTS-BACKGROUND-WORK-001.4:** When Codex native support is enabled, its supported capabilities shall be established against the selected protocol version; enabling this feature shall not enable unrelated provider experiments or override an explicit operator restriction.
-- **AC-AGENTS-BACKGROUND-WORK-001.5:** When shipped profiles use their defaults, shared background-work inspection shall be enabled. Explicit operator overrides shall remain effective.
+- **AC-AGENTS-BACKGROUND-WORK-001.5:** All shipped profiles shall provide background inspection in managed sessions. The [Platform retirement contract](../../platform/requirements/background-work-graduation.md) governs legacy settings.
 
 ### REQ-AGENTS-BACKGROUND-WORK-002: Identity and reliable lifecycle
 
@@ -80,12 +80,13 @@ background-liveness requirements remain authoritative in their own scope.
 - **AC-AGENTS-BACKGROUND-WORK-005.1:** When running work exists, a compact, content-width composer chip directly above the chat input shall count and summarize only running workloads. Otherwise, the chip shall be absent, including when waiting, unknown, or terminal records remain. Its popover or phone summary shall exclude those records.
 - **AC-AGENTS-BACKGROUND-WORK-005.2:** When background state changes, typing and the user's draft shall be preserved. Send, queue, steering, and root-cancel behavior shall retain existing session-admission rules; background visibility alone shall not enable concurrent turns. Explicit same-turn input is governed separately by the [Platform steering contract](../../platform/requirements/explicit-turn-steering.md).
 - **AC-AGENTS-BACKGROUND-WORK-005.3:** When opening details, selecting a job or agent on desktop shall open its own named detail tab in the central Dockview group. Different workloads shall remain open independently, selecting an already-open workload shall activate its existing tab, and closing a tab shall not stop work. View all shall open a separate Background Work overview; phone shall offer a focused list and full-height detail surface with Back navigation, visible actions, safe-area and keyboard clearance, and no document horizontal overflow.
-- **AC-AGENTS-BACKGROUND-WORK-005.4:** When loading, empty, disconnected, unsupported, or failed states occur, each shall be distinguishable and accessible without color alone. Phone/coarse-pointer actions shall have at least 44px hit targets, and each content view shall have one vertical scroll owner with focus returned on dismissal.
+- **AC-AGENTS-BACKGROUND-WORK-005.4:** Loading, empty, disconnected, unsupported, and failed states shall be accessible and distinguishable without color. Phone and coarse-pointer actions shall have at least 44px hit targets. Each view shall have one vertical scroll owner and return focus on dismissal.
 - **AC-AGENTS-BACKGROUND-WORK-005.5:** When changing locale, new labels, action/error feedback, counts, and accessibility names shall use the existing translation system with all supported catalogs and correct pluralization.
-- **AC-AGENTS-BACKGROUND-WORK-005.6:** When users open the overview, Active and History tabs shall separate running or waiting work from terminal or unknown records. Counts shall describe each tab before search. Search shall filter the selected tab. Unknown records shall retain their status and disclose unavailable activity.
-- **AC-AGENTS-BACKGROUND-WORK-005.7:** When commands exceed the available width, summary and overview titles shall truncate without hiding status or actions. Details shall show the full command with wrapping, including unbroken tokens. Lists, details, and their containers shall require no horizontal scrolling on desktop or phone.
+- **AC-AGENTS-BACKGROUND-WORK-005.6:** Active shall list running and waiting jobs. History shall list terminal and unknown jobs. Counts shall precede search. Search shall filter the selected tab. Unknown jobs shall retain their status and disclose unavailable activity.
+- **AC-AGENTS-BACKGROUND-WORK-005.7:** Summary and overview titles shall truncate to keep status and actions visible. Details shall wrap full commands, including unbroken tokens. Lists, details, and their containers shall fit desktop and phone widths without horizontal scrolling.
 - **AC-AGENTS-BACKGROUND-WORK-005.8:** When a workload changes state, the chip and tabs shall update without changing the selected tab, search, open detail, or composer draft. An open summary shall dismiss when its last running workload leaves. Focus shall return to a stable chat control if the chip disappears.
-- **AC-AGENTS-BACKGROUND-WORK-005.9:** When the feature is available, users shall be able to open Background Work without a composer chip. Desktop shall provide a panel-menu entry. Phone shall provide a Panels entry and a focused overview with the same tabs. Initial opening shall select Active when running or waiting work exists, and History otherwise. Loading shall finish before this initial selection resolves.
+- **AC-AGENTS-BACKGROUND-WORK-005.9:** When available, the desktop panel menu and phone Panels menu shall open the same overview tabs independently of the composer chip. After initial loading, select Active if running or waiting work exists and History otherwise.
+- **AC-AGENTS-BACKGROUND-WORK-005.10:** When users inspect the overview, the desktop overview shall use the dock tab for its title. The entire job row shall open details by pointer, touch, or keyboard. Rows shall disclose empty or unavailable output and keep detail access available.
 
 ### REQ-AGENTS-BACKGROUND-WORK-006: Delivery and compatibility evidence
 
@@ -111,7 +112,7 @@ background-liveness requirements remain authoritative in their own scope.
 
 ### REQ-AGENTS-BACKGROUND-WORK-008: OpenCode automatic follow-up delivery
 
-**Intent:** Deliver the agent response that follows a background result.
+**Intent:** Deliver job and scheduled follow-ups.
 
 - **AC-AGENTS-BACKGROUND-WORK-008.1:** When a supported OpenCode connection resumes the agent after a job result, the response shall appear once in the original conversation.
 - **AC-AGENTS-BACKGROUND-WORK-008.2:** When an automatic response starts or ends, its activity and completion shall belong to that response and preserve foreground prompt ownership.
@@ -139,7 +140,7 @@ background-liveness requirements remain authoritative in their own scope.
 - **AC-AGENTS-BACKGROUND-WORK-010.3:** When neither task lifecycle support nor attributed shell termination evidence is available, a detached shell shall stay open until process-end evidence applies. An unattributed completion signal shall not settle a specific workload.
 - **AC-AGENTS-BACKGROUND-WORK-010.4:** Task lifecycle support shall add no background job controls, and it shall not change transcript content, turn completion, or prompt admission.
 - **AC-AGENTS-BACKGROUND-WORK-010.5:** When all workloads of a session become terminal, the active count shall clear on desktop and phone and completed history shall remain reachable.
-- **AC-AGENTS-BACKGROUND-WORK-010.6:** When a verified version of `@agentclientprotocol/claude-agent-acp` reports a tool-scoped terminal exit for a tracked detached shell, only that workload shall leave the running count. The supported versions shall include the managed default `0.109.0` and the previously verified `0.107.0` and `0.97.0`. An unavailable outcome shall remain unavailable. Launch completion and mismatched or malformed evidence shall leave the workload open.
+- **AC-AGENTS-BACKGROUND-WORK-010.6:** When a verified version of `@agentclientprotocol/claude-agent-acp` reports a tool-scoped terminal exit for a tracked detached shell, only that workload shall leave the running count. Supported versions shall be `0.97.0` and stable releases from `0.107.0`, including runtime-updated ones. An unavailable outcome shall remain unavailable. Launch completion and mismatched or malformed evidence shall leave the workload open.
 - **AC-AGENTS-BACKGROUND-WORK-010.7:** When Claude reports matching terminal evidence for a tracked Monitor, only that Monitor shall leave the running count. Its history shall retain the reported outcome and its original session and turn, including after foreground idle and prompt handoff.
 - **AC-AGENTS-BACKGROUND-WORK-010.8:** When Claude registers an active Monitor, the composer chip above chat shall count it. The running-work summary shall identify it as a Monitor. Its active status shall survive foreground idle, prompt completion, handoff, and page reload while the same runtime retains the watch.
 - **AC-AGENTS-BACKGROUND-WORK-010.9:** When a terminal workload observation matches a Monitor transcript tool call by session and source-call ID, that card shall stop showing a watching state. Each sibling card shall reflect only its own matching workload, including after reload.

@@ -63,7 +63,7 @@ The compact template retains these behavior-critical sections:
 | Completion | Preserve the step gate, discovery hint, and final-action semantics. |
 | Autopilot | Preserve parent-question selection and root behavior. |
 | Plans | One short line for create/get/update and preserving user edits. |
-| Rich output | One short routing rule; obtain schemas and examples from tool discovery. |
+| Rich output | One short routing rule. Tool discovery provides the schema and the authoring guide provides examples. |
 | Coordinator controls | Preserve the gated interrupt/stop/restart rules. |
 | Canvas | One gated create/read/write/publish workflow, owned by Canvases. |
 
@@ -94,6 +94,16 @@ Wire the projection through `wrapCreatedSessionPrompt`,
 Compute the workflow projection once for both recorded and dispatched text.
 Retain the existing Office and passthrough branches. Configuration and
 automation profiles do not acquire canvas guidance from a global flag alone.
+
+### Canvas guidance on later user prompts
+
+After a successful structured session attachment, agentctl checks the local MCP server's profile and the attached server list.
+A kanban attachment with the core server and canvas capability needs the authoring section on its first ordinary prompt.
+A silent load or resume waits for that prompt. A full launch prompt can already contain the section.
+
+Agentctl retains the pending attachment ID in the instance. A successful provider prompt clears only its own attachment.
+A failed dispatch leaves the instructions pending. A subsequent load, resume, or reset refreshes the decision from its own binding.
+This execution-specific supplement travels with the provider request. The transcript and delivery journal retain the submitted message.
 
 ## Failure and recovery
 

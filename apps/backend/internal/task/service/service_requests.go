@@ -1,14 +1,13 @@
 package service
 
 import (
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/admission"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // Request types
@@ -36,6 +35,8 @@ type TaskRepositoryInput struct {
 	ProviderRepoID          string                            `json:"provider_repo_id,omitempty"`
 	ProviderOwner           string                            `json:"provider_owner,omitempty"`
 	ProviderName            string                            `json:"provider_name,omitempty"`
+	CheckoutSource          string                            `json:"checkout_source,omitempty"`
+	ExpectedOrigin          string                            `json:"expected_origin,omitempty"`
 
 	// PreserveBaseBranch keeps an effective branch produced after policy
 	// resolution (for example, the branch created by the local fresh-branch
@@ -94,6 +95,10 @@ type CreateTaskRequest struct {
 	Priority       string                `json:"priority"`
 	State          *v1.TaskState         `json:"state,omitempty"`
 	Repositories   []TaskRepositoryInput `json:"repositories,omitempty"`
+	// WorkspaceSources is presence-aware. A nil pointer preserves legacy
+	// repository/workspace-path behavior; a non-nil pointer, including an empty
+	// slice, is the complete ordered workspace contents selected by the caller.
+	WorkspaceSources *[]WorkspaceSourceInput `json:"workspace_sources,omitempty"`
 	// projectRepositoryDefaults marks the source list read from a root task's
 	// Office project. Only these automatic selections deduplicate aliases after
 	// each source has passed normal repository resolution.
@@ -174,12 +179,18 @@ type CreateTaskRequest struct {
 	AllowReservedMetadata bool `json:"-"`
 
 	// Office extensions
-	AssigneeAgentProfileID string   `json:"assignee_agent_profile_id,omitempty"`
-	Origin                 string   `json:"origin,omitempty"`
-	ProjectID              string   `json:"project_id,omitempty"`
-	Labels                 string   `json:"labels,omitempty"`
-	BlockedBy              []string `json:"blocked_by,omitempty"`
-	RelatedTaskIDs         []string `json:"related_task_ids,omitempty"`
+	AssigneeAgentProfileID string `json:"assignee_agent_profile_id,omitempty"`
+	Origin                 string `json:"origin,omitempty"`
+	ProjectID              string `json:"project_id,omitempty"`
+	// OfficeDestination marks a create whose destination is the workspace's
+	// canonical Office workflow even when no project_id is supplied. It is
+	// internal-only; public bodies select a project or a Kanban workflow.
+	OfficeDestination bool `json:"-"`
+	// RequireProjectWorkspaceValidation is set by plugin task writes that select a project explicitly.
+	RequireProjectWorkspaceValidation bool     `json:"-"`
+	Labels                            string   `json:"labels,omitempty"`
+	BlockedBy                         []string `json:"blocked_by,omitempty"`
+	RelatedTaskIDs                    []string `json:"related_task_ids,omitempty"`
 
 	// RequireAssigneeAgentProfileValidation opts this request into create-time
 	// validation of AssigneeAgentProfileID (must name an Office agent instance
@@ -212,9 +223,14 @@ type CreateTaskRequest struct {
 
 // UpdateTaskRequest contains the data for updating a task
 type UpdateTaskRequest struct {
+	OfficeEditScope     *models.OfficeTaskEditScope `json:"-"`
+	ExpectedWorkspaceID string                      `json:"-"`
+	ExpectedUpdatedAt   *time.Time                  `json:"-"`
+
 	ExecutionGrade *string                `json:"execution_grade,omitempty"`
 	Title          *string                `json:"title,omitempty"`
 	Description    *string                `json:"description,omitempty"`
+	FlagNote       *string                `json:"flag_note,omitempty"`
 	Priority       *string                `json:"priority,omitempty"`
 	State          *v1.TaskState          `json:"state,omitempty"`
 	WorkflowStepID *string                `json:"workflow_step_id,omitempty"`
@@ -255,6 +271,9 @@ type UpdateWorkflowRequest struct {
 	Description       *string    `json:"description,omitempty"`
 	Prompt            *string    `json:"prompt,omitempty"`
 	AgentProfileID    *string    `json:"agent_profile_id,omitempty"`
+	// AutoApproveForkCI grants this workflow's GitHub Actions fork-run
+	// approval authority. Nil preserves the stored value.
+	AutoApproveForkCI *bool `json:"auto_approve_fork_ci,omitempty"`
 }
 
 // CreateWorkspaceRequest contains the data for creating a new workspace
@@ -404,14 +423,15 @@ type CreateExecutorProfileRequest struct {
 
 // UpdateExecutorProfileRequest contains the data for updating an executor profile
 type UpdateExecutorProfileRequest struct {
-	OwnerUserID       models.OptionalOwner   `json:"owner_user_id,omitzero"`
-	Name              *string                `json:"name,omitempty"`
-	McpPolicy         *string                `json:"mcp_policy,omitempty"`
-	Config            map[string]string      `json:"config,omitempty"`
-	PrepareScript     *string                `json:"prepare_script,omitempty"`
-	CleanupScript     *string                `json:"cleanup_script,omitempty"`
-	EnvVars           []models.ProfileEnvVar `json:"env_vars,omitempty"`
-	ExpectedUpdatedAt *time.Time             `json:"-"`
+	OwnerUserID                   models.OptionalOwner   `json:"owner_user_id,omitzero"`
+	Name                          *string                `json:"name,omitempty"`
+	McpPolicy                     *string                `json:"mcp_policy,omitempty"`
+	Config                        map[string]string      `json:"config,omitempty"`
+	PrepareScript                 *string                `json:"prepare_script,omitempty"`
+	CleanupScript                 *string                `json:"cleanup_script,omitempty"`
+	EnvVars                       []models.ProfileEnvVar `json:"env_vars,omitempty"`
+	RemovedWorkspaceSecretSlotIDs []string               `json:"removed_workspace_secret_slot_ids,omitempty"`
+	ExpectedUpdatedAt             *time.Time             `json:"-"`
 }
 
 // CreateEnvironmentRequest contains the data for creating an environment

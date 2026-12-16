@@ -15,6 +15,8 @@ import { makeGitEnv } from "../helpers/git-helper";
 import { restoreSidebarLayout } from "../helpers/sidebar-layout";
 import type { WorkflowStep } from "../../lib/types/http";
 
+export { resetSeedRepositoryCheckout } from "../helpers/seed-repository-checkout";
+
 const DEFAULT_SIDEBAR_VIEW = {
   id: "view-all-tasks",
   name: "All tasks",
@@ -35,6 +37,15 @@ const DEFAULT_THREAD_VIEW = {
 
 const AGENT_PROFILE_READY_TIMEOUT_MS = 30_000;
 const AGENT_PROFILE_READY_POLL_MS = 250;
+
+function defaultTaskCreateWorkspaceSource(repositoryId: string) {
+  return {
+    kind: "repository" as const,
+    repository_id: repositoryId,
+    base_branch: "main",
+    checkout_branch: "main",
+  };
+}
 
 function isFetchTransportError(error: unknown): boolean {
   return error instanceof TypeError && /fetch failed|network error/i.test(error.message);
@@ -424,6 +435,9 @@ export const test = backendFixture.extend<
           branch: "main",
           agent_profile_id: seedData.agentProfileId,
           workflow_ids_by_workspace: { [seedData.workspaceId]: seedData.workflowId },
+          workspace_sources_by_workspace: {
+            [seedData.workspaceId]: [defaultTaskCreateWorkspaceSource(seedData.repositoryId)],
+          },
         },
         // Reset to default kanban view. Pipeline-view tests switch this to
         // "graph2", which persists per-workspace; without this reset the next
@@ -450,12 +464,16 @@ export const test = backendFixture.extend<
         // selection, and a stale selection can hide default-priority tasks in
         // unrelated tests that run later in the same worker.
         kanban_priority_filter_tokens: [],
+        // Restore column visibility so completed tasks remain visible in later tests.
         kanban_hidden_step_ids: {},
+        workflow_ids_with_auto_hide_empty_steps: [],
         tasks_list_sort: "updated_desc",
         tasks_list_group: "state",
       });
     });
+    const capturePilot = process.env.KDEV_PILOT_MEDIA === "1";
     const context = await browser.newContext({
+      ...(capturePilot ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
       ...(testInfo.project.name === "mobile-chrome" ||
       testInfo.project.name === "mobile-first-profile-capability"
         ? devices["Pixel 5"]
@@ -468,9 +486,16 @@ export const test = backendFixture.extend<
         console.log(`[browser:${msg.type()}]`, msg.text());
       });
     }
-    await setupPage(page, backend);
-    await use(page);
-    await context.close();
+    try {
+      await setupPage(page, backend);
+      await use(page);
+    } finally {
+      await context.close();
+      const video = capturePilot && page.video();
+      if (video) {
+        await testInfo.attach("video", { path: await video.path(), contentType: "video/webm" });
+      }
+    }
   },
 
   desktopTestPage: async ({ browser, backend, testPage }, use) => {
@@ -576,27 +601,6 @@ export const test = backendFixture.extend<
   ],
 });
 
-/** Restores the shared seed checkout to the immutable fixture baseline. */
-export function resetSeedRepositoryCheckout(seedData: SeedData, tmpDir: string) {
-  const env = makeGitEnv(tmpDir);
-  execFileSync("git", ["-C", seedData.repositoryPath, "checkout", "-f", "main"], {
-    env,
-    stdio: "ignore",
-  });
-  execFileSync(
-    "git",
-    ["-C", seedData.repositoryPath, "reset", "--hard", seedData.repositoryBaselineOID],
-    {
-      env,
-      stdio: "ignore",
-    },
-  );
-  execFileSync("git", ["-C", seedData.repositoryPath, "clean", "-fd"], {
-    env,
-    stdio: "ignore",
-  });
-}
-
 /** Points the seed repository at a non-empty remote whose HEAD cannot resolve. */
 export function pointSeedRepositoryAtUnresolvedOrigin(seedData: SeedData, tmpDir: string) {
   const remoteDir = path.join(
@@ -659,6 +663,7 @@ export function pointSeedRepositoryAtFailingOrigin(seedData: SeedData, tmpDir: s
 // also calls saveUserSettings, so tests that do use testPage are unaffected.
 test.beforeEach(async ({ apiClient, backend, seedData }) => {
   await runWithBackendRecovery(backend, async () => {
+    const { settings } = await apiClient.getUserSettings();
     await apiClient.updateWorkspace(seedData.workspaceId, { default_agent_profile_id: "" });
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -674,6 +679,14 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
         views: [DEFAULT_SIDEBAR_VIEW],
         active_view_id: DEFAULT_SIDEBAR_VIEW.id,
         draft: null,
+      },
+      // Sidebar customization persists across tests in this worker, including
+      // a zero-height navigation area that clips the next test's New Task action.
+      sidebar_layout_state: {
+        workspace_id: seedData.workspaceId,
+        expected_revision:
+          settings.sidebar_layouts_by_workspace?.[seedData.workspaceId]?.revision ?? 0,
+        layout: null,
       },
       thread_views: [DEFAULT_THREAD_VIEW],
       thread_active_view_id: DEFAULT_THREAD_VIEW.id,
@@ -698,12 +711,17 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
       // selection, and a stale selection can hide default-priority tasks in
       // unrelated tests that run later in the same worker.
       kanban_priority_filter_tokens: [],
+      // Restore column visibility so completed tasks remain visible in later tests.
       kanban_hidden_step_ids: {},
+      workflow_ids_with_auto_hide_empty_steps: [],
       task_create_last_used: {
         repository_id: seedData.repositoryId,
         branch: "main",
         agent_profile_id: seedData.agentProfileId,
         workflow_ids_by_workspace: { [seedData.workspaceId]: seedData.workflowId },
+        workspace_sources_by_workspace: {
+          [seedData.workspaceId]: [defaultTaskCreateWorkspaceSource(seedData.repositoryId)],
+        },
       },
       sidebar_task_color_automation: { enabled: false, rules: [] },
     });

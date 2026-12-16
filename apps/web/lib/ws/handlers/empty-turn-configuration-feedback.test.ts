@@ -50,7 +50,9 @@ describe("configuration command empty-turn feedback", () => {
     const message = notice(result);
 
     expect(message?.content).toContain(REQUESTED_MODEL);
-    expect(message?.content).not.toContain("finished without producing");
+    expect(message?.content).not.toMatch(
+      /finished without a reply|content filter blocked the response|without the leading slash/i,
+    );
     expect(message?.metadata?.configuration_command_feedback).toBe(true);
     expect(message?.metadata?.feedback_status).toBe("applied");
   });

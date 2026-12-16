@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -234,6 +235,49 @@ func (e *emitter) startClaudeControlTool(id acp.ToolCallId, title, toolName stri
 	})
 }
 
+func (e *emitter) completeClaudeTaskStopTool(id acp.ToolCallId, taskID string) {
+	output := map[string]any{
+		"task_id":   taskID,
+		"task_type": "local_bash",
+		"message":   "Successfully stopped task: " + taskID,
+	}
+	encodedOutput, _ := json.Marshal(output)
+	stopMeta := func(toolResponse any) map[string]any {
+		claudeCode := map[string]any{"toolName": "TaskStop"}
+		if toolResponse != nil {
+			claudeCode["toolResponse"] = toolResponse
+		}
+		return map[string]any{"claudeCode": claudeCode}
+	}
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			func(update *acp.SessionToolCallUpdate) {
+				update.Meta = stopMeta(nil)
+				update.RawInput = map[string]any{"task_id": taskID}
+			},
+		),
+	})
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			func(update *acp.SessionToolCallUpdate) {
+				update.Meta = stopMeta(output)
+			},
+		),
+	})
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			acp.WithUpdateStatus(acp.ToolCallStatusCompleted),
+			func(update *acp.SessionToolCallUpdate) {
+				update.Meta = stopMeta(nil)
+				update.RawOutput = string(encodedOutput)
+			},
+		),
+	})
+}
+
 // toMetaMap is a small adapter so the local meta builders can return `any`
 // (matching the kandev-side recognizer signature) while the SDK's Meta field
 // requires `map[string]any` specifically.
@@ -398,6 +442,50 @@ func (e *emitter) launchAsyncSubagentTool(
 		Update: acp.UpdateToolCall(id,
 			acp.WithUpdateRawOutput("Async agent launched successfully."),
 			withUpdateMeta(response),
+		),
+	})
+}
+
+// startDetachedBackgroundShell mirrors Claude's detached Bash launch: the
+// launch tool call completes while the command keeps running.
+func (e *emitter) startDetachedBackgroundShell(id acp.ToolCallId, command, title string) {
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.StartToolCall(id, title,
+			acp.WithStartKind(acp.ToolKindExecute),
+			acp.WithStartStatus(acp.ToolCallStatusPending),
+			acp.WithStartRawInput(map[string]any{
+				"command":           command,
+				"description":       title,
+				"run_in_background": true,
+			}),
+		),
+	})
+}
+
+// completeDetachedBackgroundShell reports the launch result without an exit
+// code so the background workload stays running.
+func (e *emitter) completeDetachedBackgroundShell(id acp.ToolCallId, output string) {
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			acp.WithUpdateStatus(acp.ToolCallStatusCompleted),
+			acp.WithUpdateRawOutput(map[string]any{"output": output}),
+		),
+	})
+}
+
+// finishDetachedBackgroundShell reports the workload's terminal exit so the
+// durable background-work row settles.
+func (e *emitter) finishDetachedBackgroundShell(id acp.ToolCallId, output string) {
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			acp.WithUpdateStatus(acp.ToolCallStatusCompleted),
+			acp.WithUpdateRawOutput(map[string]any{
+				"output":    output,
+				"exit_code": 0,
+			}),
 		),
 	})
 }

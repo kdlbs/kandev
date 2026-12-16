@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-08-19
-updated: 2026-11-08
+updated: 2026-12-03
 owners:
   - cfl12
 ---
@@ -88,8 +88,17 @@ It changes presentation and retention, not recovery permissions or provider resu
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.6:** One failure shall have one recovery control surface per task view. A shared error shall not repeat as an actionable banner inside each session. Separate failures can remain visible together.
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.7:** Phone users shall see the shared error outside tab content and reach its details and actions from a bottom drawer. Targets shall measure at least 44 pixels. Desktop shall use a compact shared strip and details dialog.
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.8:** Older records shall remain readable without invented failures or guessed resource scope. Stale recovery requests shall remain unable to mutate a successor error.
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.9:** A failed synchronous launch
+  shall retain its session error. Task state may move to FAILED only while the
+  failed session is still primary. The task retains its state if another session
+  owns the primary role at the time of the update. A new transient primary
+  failure on an already FAILED task remains subject to the existing retry policy.
 
-Implementation belongs to the [error scope package](../../../plans/error-scope-and-history/plan.md).
+The [error scope package](../../../plans/error-scope-and-history/plan.md)
+covers criteria .1 through .8. The
+[secondary launch fix](../../../plans/plugin-executor-recovery-5743/task-02-secondary-launch-failure.md)
+covers criterion .9.
+
 Session action presentation remains owned by the
 [agent recovery requirement](../../agents/requirements/session-recovery-failures.md).
 
@@ -105,7 +114,7 @@ Draft amendment, 2026-10-02. Delivery: [Setup recovery UX](../../../plans/setup-
 
 ### REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004: Abandoned workspace materialization recovery
 
-Draft amendment, 2026-10-12. Delivery: [Environment failure recovery](../../../plans/upstream-environment-failure-recovery/plan.md).
+Amendment, 2026-10-12. Delivery: [Environment failure recovery](../../../plans/upstream-environment-failure-recovery/plan.md).
 
 **Intent:** A task whose first workspace materialization was abandoned or failed
 before it created anything physical can start again, while a workspace that
@@ -123,8 +132,8 @@ Terms used below:
   timeout plus the allowance that the orphaned-session reconciliation uses.
 - *Live owner*: an owner session in `STARTING` or `RUNNING` with a durable
   runtime record.
-- *Physical evidence*: a workspace path, container, sandbox, or non-deleted
-  repository inventory row on the environment.
+- *Physical evidence*: a workspace path, recorded Worktree preparation root,
+  container, sandbox, or non-deleted repository inventory row on the environment.
 
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.1:** When a start or launch whose
   session owns a `creating` environment returns an error before the environment
@@ -189,6 +198,32 @@ Terms used below:
   materialization shall retain its failed reservation; ready publication shall
   continue requiring the existing complete repository inventory.
 
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.12:** When a workspace-only
+  request reports that a `creating` environment is unavailable, the
+  materialization owner shall continue its authorized launch. The workspace
+  request shall leave claim settlement to the launch.
+
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.13:** For a host Worktree checkout,
+  Kandev shall limit optional submodule initialization to 90 seconds per
+  repository, plus bounded process cleanup. At expiry, Kandev shall terminate
+  the Git command and its managed descendants. The repository lock shall be
+  released when checkout preparation returns. An otherwise valid checkout can
+  continue to registration after this warning. A caller that stops waiting
+  shall leave an authorized shared launch free to continue.
+
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.14:** When a canceled or failed registration
+  leaves a new checkout during task-local Worktree launch, a later authorized
+  start shall be able to prepare the task again. Kandev shall reuse
+  committed inventory when it is valid. Kandev shall preserve existing files
+  and branches when checkout ownership or the write outcome is uncertain.
+
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.15:** When the backend stops
+  before the first task-local Worktree launch publishes inventory, a later
+  authorized start shall preserve any recorded preparation root. Once the
+  existing abandonment and consumer checks permit replacement, that start
+  shall use a different root. A root without recorded preparation authority
+  shall retain the existing preservation and repair rules.
+
 ## Out of scope
 
 - A background poller for all repository defaults.
@@ -202,3 +237,4 @@ Terms used below:
 ## System design
 
 - [Task Launch Failure Recovery System Design](../system-design/task-launch-failure-recovery.md)
+- [Worktree Launch Recovery System Design](../system-design/worktree-launch-recovery.md)

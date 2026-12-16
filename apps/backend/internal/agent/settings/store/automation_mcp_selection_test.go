@@ -23,7 +23,8 @@ func assertAutomationMCPStoreResolution(t *testing.T, repo *sqliteRepository) {
 	require.NoError(t, repo.CreateMCPServerDefinition(t.Context(), definition))
 	rc := mcpconfig.ResolutionContext{WorkspaceID: definition.WorkspaceID, TaskID: "task", Automation: &mcpconfig.AutomationMCPContribution{AutomationID: "automation", WorkspaceID: definition.WorkspaceID, TaskID: "task", Revision: 1, DefinitionIDs: []string{definition.ID}}}
 	resolver := mcpconfig.NewResolver(repo, repo)
-	resolver.SetSecretResolver(func(_ context.Context, secretID, workspaceID string) (string, error) {
+	resolver.SetSecretResolver(func(_ context.Context, request mcpconfig.MCPSecretRequest) (string, error) {
+		secretID, workspaceID := request.SecretID, request.WorkspaceID
 		require.Equal(t, definition.WorkspaceID, workspaceID)
 		require.Equal(t, "secret-1", secretID)
 		return "automation-secret", nil

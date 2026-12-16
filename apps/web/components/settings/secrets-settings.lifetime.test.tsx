@@ -83,7 +83,23 @@ function SettingsTree({
   globalEnabled?: boolean;
 }) {
   return (
-    <StateProvider>
+    <StateProvider
+      initialState={{
+        workspaces: {
+          activeId: WORKSPACE_ID,
+          items: [
+            {
+              id: WORKSPACE_ID,
+              name: "Workspace",
+              owner_id: "owner-1",
+              scopes: ["workspace.read", "secret.manage"],
+              created_at: "2026-01-01T00:00:00Z",
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      }}
+    >
       <ToastProvider>
         <SettingsSaveProvider>
           <SecretsSettings
@@ -131,6 +147,7 @@ async function createThroughSettings() {
         value: "synthetic-test-value",
         scope: "workspace",
         workspace_id: WORKSPACE_ID,
+        owner_kind: "user",
       },
       { cache: "no-store", workspaceId: WORKSPACE_ID },
     ),

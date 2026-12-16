@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
@@ -153,15 +155,35 @@ func TestNativeResumeBlockRefusalReasonsAreSpecific(t *testing.T) {
 			deliveryRecoveryRefusalReason(service.checkNativeResumeDeliveryBlock(context.Background(), "task1", block.SessionID)))
 	})
 
-	t.Run("evidence reader unavailable", func(t *testing.T) {
+	t.Run("confirmed live recorded owner blocks pre-launch", func(t *testing.T) {
+		service, _, block, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+		identity, err := processidentity.Capture(os.Getpid())
+		require.NoError(t, err)
+		session, err := service.repo.GetTaskSession(context.Background(), submission.SessionID)
+		require.NoError(t, err)
+		repo := service.repo.(*sqliterepo.Repository)
+		require.NoError(t, repo.SetSessionMetadataKey(context.Background(), session.ID,
+			models.SessionMetaKeyAgentDeliveryRecovery, models.AgentDeliveryRecovery{
+				Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, SessionID: session.ID,
+				IncarnationID: session.QueueIncarnationID, HarnessGeneration: submission.HarnessGeneration,
+				AgentExecutionID: submission.ID, SubmissionID: submission.ID, StreamID: block.DeliveryStreamID,
+				OriginalRuntime: identity,
+			}))
+		alive, aliveErr := service.nativeResumeRecordedOwnerAlive(context.Background(), submission.SessionID)
+		require.NoError(t, aliveErr)
+		require.True(t, alive, "captured test process must be confirmed alive")
+		require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork,
+			deliveryRecoveryRefusalReason(service.checkNativeResumeDeliveryBlock(context.Background(), "task1", block.SessionID)))
+	})
+
+	t.Run("missing SQL reader no longer blocks pre-launch", func(t *testing.T) {
 		service, _, block, _, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 		service.repo = repositoryWithoutNativeResumeSubmissionReader{
 			sessionExecutorStore:      service.repo,
 			sessionRecoveryBlockStore: service.repo.(sessionRecoveryBlockStore),
 			sessionContinuityStore:    service.repo.(sessionContinuityStore),
 		}
-		require.Equal(t, agentruntime.DeliveryRecoveryRefusalEvidenceUnavailable,
-			deliveryRecoveryRefusalReason(service.checkNativeResumeDeliveryBlock(context.Background(), "task1", block.SessionID)))
+		require.NoError(t, service.checkNativeResumeDeliveryBlock(context.Background(), "task1", block.SessionID))
 	})
 }
 
@@ -201,7 +223,7 @@ func TestExplicitResumeClassifiesNativeSQLResolutionRefusal(t *testing.T) {
 }
 
 func TestBootDeliveryRefusalDoesNotDuplicateExplicitResumeWarning(t *testing.T) {
-	service, manager, block, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+	service, manager, _, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 	repo := service.repo.(nativeResumeTestRepository)
 	live := *submission
 	live.ID = "prompt:live"
@@ -209,9 +231,6 @@ func TestBootDeliveryRefusalDoesNotDuplicateExplicitResumeWarning(t *testing.T) 
 	_, err := repo.PrepareAgentDeliverySubmission(context.Background(), &live)
 	require.NoError(t, err)
 	logs := observeNativeResumeRefusalLogs(t, service)
-
-	_, err = service.RecoverSession(context.Background(), "task1", submission.SessionID, "resume")
-	require.ErrorIs(t, err, ErrSessionRecoveryRequired)
 
 	attempt, owner := service.resumeAttemptStore().begin(context.Background(), "task1", submission.SessionID)
 	require.True(t, owner)
@@ -236,11 +255,10 @@ func TestBootDeliveryRefusalDoesNotDuplicateExplicitResumeWarning(t *testing.T) 
 			}
 		}
 	}
-	require.Equal(t, 1, warnings)
+	require.Zero(t, warnings, "an active resume attempt logs its boot refusal at debug level only")
 	require.True(t, debugRefusal)
 	require.Equal(t, "live_work", debugFields["reason"])
 	require.Equal(t, "live work", debugFields["cause"])
-	assertOneDeliveryRefusalWarning(t, logs, submission.SessionID, block.ID, "live_work")
 }
 
 func TestDeliveryRecoveryRefusalReasonSetIsClosed(t *testing.T) {
@@ -264,19 +282,23 @@ func TestDeliveryRecoveryRefusalReasonSetIsClosed(t *testing.T) {
 	require.False(t, agentruntime.IsDeliveryRecoveryRefusalReason("unknown_reason"))
 }
 
-func TestExplicitResumeLogsLiveDeliveryRefusal(t *testing.T) {
-	service, _, block, submission, launched, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+func TestExplicitResumeLogsRuntimeLiveDeliveryRefusal(t *testing.T) {
+	service, manager, block, submission, launched, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 	repo := service.repo.(nativeResumeTestRepository)
 	live := *submission
 	live.ID = "prompt:live"
 	live.State = models.DeliverySubmissionAccepted
 	_, err := repo.PrepareAgentDeliverySubmission(context.Background(), &live)
 	require.NoError(t, err)
+	manager.acknowledge = func(context.Context, string) error {
+		return reasonedDeliveryRefusal{reason: agentruntime.DeliveryRecoveryRefusalLiveWork, cause: errors.New("dispatch in flight")}
+	}
 	logs := observeNativeResumeRefusalLogs(t, service)
 
 	_, err = service.RecoverSession(context.Background(), "task1", submission.SessionID, "resume")
-	require.ErrorIs(t, err, ErrSessionRecoveryRequired)
-	require.Nil(t, *launched)
+	require.Error(t, err)
+	require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork, deliveryRecoveryRefusalReason(err))
+	require.NotNil(t, *launched, "stale SQL work must not block the native load")
 	assertOneDeliveryRefusalWarning(t, logs, submission.SessionID, block.ID, "live_work")
 }
 
@@ -329,4 +351,109 @@ func TestSuccessfulBootDeliveryReadinessDoesNotLogRefusal(t *testing.T) {
 		require.NotEqual(t, zapcore.WarnLevel, entry.Level)
 		require.NotEqual(t, "agent_delivery recovery remains required", entry.Message)
 	}
+}
+
+func TestNativeResumeRecordedOwnerLivenessBlocksExplicitResume(t *testing.T) {
+	ctx := context.Background()
+	liveIdentity, err := processidentity.Capture(os.Getpid())
+	require.NoError(t, err)
+
+	t.Run("recovery snapshot", func(t *testing.T) {
+		service, _, block, submission, _, _ := nativeResumeFixture(t, "unknown_prompt_outcome", false, false)
+		repo := service.repo.(*sqliterepo.Repository)
+		require.NoError(t, repo.SetSessionMetadataKey(ctx, submission.SessionID,
+			models.SessionMetaKeyAgentDeliveryRecovery, models.AgentDeliveryRecovery{
+				Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, SessionID: submission.SessionID,
+				IncarnationID: submission.IncarnationID, HarnessGeneration: submission.HarnessGeneration,
+				AgentExecutionID: "old-execution", SubmissionID: submission.ID,
+				StreamID: block.DeliveryStreamID, OriginalRuntime: liveIdentity,
+			}))
+		require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork,
+			deliveryRecoveryRefusalReason(service.checkNativeResumeDeliveryBlock(ctx, "task1", block.SessionID)))
+	})
+
+	t.Run("persisted prompt binding", func(t *testing.T) {
+		service, _, block, submission, _, _ := nativeResumeFixture(t, "unknown_prompt_outcome", false, false)
+		repo := service.repo.(*sqliterepo.Repository)
+		running, err := repo.GetExecutorRunningBySessionID(ctx, submission.SessionID)
+		require.NoError(t, err)
+		if running.Metadata == nil {
+			running.Metadata = map[string]interface{}{}
+		}
+		running.Metadata[models.SessionMetaKeyDeliveryPromptTurnBinding] = models.AgentDeliveryPromptTurnBinding{
+			OriginalRuntime: liveIdentity, PromptGeneration: 1, TaskID: running.TaskID,
+			SessionID: running.SessionID, ExecutionID: "old-execution", IncarnationID: submission.IncarnationID,
+			HarnessGeneration: uint64(submission.HarnessGeneration), StreamID: block.DeliveryStreamID,
+			SubmissionID: submission.ID, TurnID: "turn-1",
+		}
+		require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+		require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork,
+			deliveryRecoveryRefusalReason(service.checkNativeResumeDeliveryBlock(ctx, "task1", block.SessionID)))
+	})
+}
+
+func TestReconcileSilentRestoreSourceRejectsIncompleteIdentityLiveOwner(t *testing.T) {
+	ctx := context.Background()
+	service, _, _, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+	repo := service.repo.(*sqliterepo.Repository)
+	liveIdentity, err := processidentity.Capture(os.Getpid())
+	require.NoError(t, err)
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, submission.SessionID,
+		models.SessionMetaKeyAgentDeliveryRecovery, models.AgentDeliveryRecovery{
+			Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, SessionID: submission.SessionID,
+			IncarnationID: submission.IncarnationID, HarnessGeneration: submission.HarnessGeneration,
+			SubmissionID: submission.ID, StreamID: "stream", OriginalRuntime: liveIdentity,
+		}))
+	session, err := repo.GetTaskSession(ctx, submission.SessionID)
+	require.NoError(t, err)
+	task, err := repo.GetTask(ctx, session.TaskID)
+	require.NoError(t, err)
+	inputs := &silentRestoreInputs{
+		session: session, task: task,
+		recovery: models.AgentDeliveryRecovery{
+			SessionID: session.ID, IncarnationID: session.QueueIncarnationID,
+			HarnessGeneration: submission.HarnessGeneration, OriginalRuntime: liveIdentity,
+		},
+	}
+	err = service.reconcileSilentRestoreSource(ctx, inputs)
+	require.ErrorContains(t, err, "historical delivery owner is still alive")
+}
+
+func TestReconcileSilentRestoreSourceIncompleteIdentityChecksRunningBinding(t *testing.T) {
+	ctx := context.Background()
+	service, _, block, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+	repo := service.repo.(*sqliterepo.Repository)
+	session, err := repo.GetTaskSession(ctx, submission.SessionID)
+	require.NoError(t, err)
+	task, err := repo.GetTask(ctx, session.TaskID)
+	require.NoError(t, err)
+	inputs := &silentRestoreInputs{
+		session: session, task: task,
+		recovery: models.AgentDeliveryRecovery{
+			SessionID: session.ID, IncarnationID: session.QueueIncarnationID,
+			HarnessGeneration: submission.HarnessGeneration,
+		},
+	}
+	running, err := repo.GetExecutorRunningBySessionID(ctx, session.ID)
+	require.NoError(t, err)
+	if running.Metadata == nil {
+		running.Metadata = map[string]interface{}{}
+	}
+	running.Metadata[models.SessionMetaKeyDeliveryPromptTurnBinding] = models.AgentDeliveryPromptTurnBinding{
+		TaskID: session.TaskID, SessionID: session.ID, ExecutionID: "old-execution",
+		IncarnationID: submission.IncarnationID, HarnessGeneration: uint64(submission.HarnessGeneration),
+		StreamID: block.DeliveryStreamID, SubmissionID: submission.ID, TurnID: "turn-1", PromptGeneration: 1,
+	}
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+	require.NoError(t, service.reconcileSilentRestoreSource(ctx, inputs), "missing owner identity must not strand recovery")
+
+	liveIdentity, err := processidentity.Capture(os.Getpid())
+	require.NoError(t, err)
+	binding, ok := models.LoadAgentDeliveryPromptTurnBinding(running.Metadata)
+	require.True(t, ok)
+	binding.OriginalRuntime = liveIdentity
+	running.Metadata[models.SessionMetaKeyDeliveryPromptTurnBinding] = binding
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+	err = service.reconcileSilentRestoreSource(ctx, inputs)
+	require.ErrorContains(t, err, "historical delivery owner is still alive")
 }

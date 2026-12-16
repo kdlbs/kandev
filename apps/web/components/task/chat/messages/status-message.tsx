@@ -9,7 +9,7 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import type { Message } from "@/lib/types/http";
+import type { Message, SessionNotice } from "@/lib/types/http";
 import type { StatusMetadata } from "@/components/task/chat/types";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useAppStore } from "@/components/state-provider";
@@ -19,10 +19,13 @@ import {
   MutedConfigurationStatus,
   PickerConfigurationStatus,
 } from "./configuration-feedback-status";
+import { CopilotInterruptionMessage } from "./copilot-interruption-message";
+import { SessionNoticeMessage } from "./session-notice-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
 interface ErrorMetadata extends StatusMetadata {
+  session_notice?: SessionNotice;
   error?: string;
   text?: string;
   error_data?: Record<string, unknown>;
@@ -59,8 +62,8 @@ function getStatusStyle(isError: boolean, isWarning: boolean) {
   if (isWarning) {
     return {
       Icon: IconAlertTriangle,
-      iconClass: "text-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      iconClass: "text-amber-700 dark:text-amber-500",
+      textClass: "text-amber-700 dark:text-amber-400",
     };
   }
   return {
@@ -175,11 +178,30 @@ function detachedEpisodeNotice(kind: string | undefined): string | null {
   return null;
 }
 
+function isWorkflowReviewNoChangesNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_review_skipped" && metadata.reason === "review_no_changes";
+}
+
+function isWorkflowReplacementAttachFailedNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_replacement_attach_failed";
+}
+
+function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
+  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  return detachedEpisodeNotice(metadata?.kind);
+}
+
 function getStatusMessage(
   comment: Message,
   metadata: ErrorMetadata | undefined,
   statusLine: string | undefined,
 ): string {
+  if (isWorkflowReviewNoChangesNotice(metadata)) {
+    return t("review:noChangesToReviewYet");
+  }
+  if (isWorkflowReplacementAttachFailedNotice(metadata)) {
+    return t("task:workflowReplacementAttachFailed");
+  }
   if (metadata?.variant === "resume_settings_provider_restored") {
     const confirmedModelId =
       metadata.effective_model_known === true
@@ -192,9 +214,8 @@ function getStatusMessage(
       ? t("task:providerRestoredResumeSuccessWithModel", { model })
       : t("task:providerRestoredResumeSuccess");
   }
-  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
-  const episodeNotice = detachedEpisodeNotice(metadata?.kind);
-  if (episodeNotice) return episodeNotice;
+  const statusNotice = getStatusNoticeMessage(metadata);
+  if (statusNotice) return statusNotice;
   return metadata?.message || comment.content || statusLine || t("task:statusUpdate");
 }
 
@@ -464,6 +485,12 @@ type SpecialStatusArguments = {
 };
 
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "session_notice" && args.metadata.session_notice) {
+    return <SessionNoticeMessage {...args.metadata.session_notice} />;
+  }
+  if (args.metadata?.kind === "copilot_managed_plugins_warning") {
+    return <SessionNoticeMessage condition="managed_plugins" severity="warning" />;
+  }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }
 
@@ -482,6 +509,7 @@ function renderConfigurationCommandStatus({
 }
 
 function renderBaseSpecialStatusMessage({
+  comment,
   metadata,
   progress,
   statusLine,
@@ -489,6 +517,11 @@ function renderBaseSpecialStatusMessage({
   isError,
   isWarning,
 }: SpecialStatusArguments): ReactElement | null {
+  if (metadata?.copilot_interruption_notice) {
+    return (
+      <CopilotInterruptionMessage comment={comment} kind={metadata.copilot_interruption_notice} />
+    );
+  }
   if (metadata?.kind === "branch_recreated") return <BranchRecreatedWarning metadata={metadata} />;
   if (metadata?.variant === "resume_settings_provider_restored") {
     return <ProviderRestoredResumeStatus message={message} />;

@@ -262,8 +262,10 @@ test.describe("Automation detail on mobile", () => {
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
 
     await runNow.click();
-    // Firing reports what happened — a fire or a skip — rather than going quiet.
-    await expect(testPage.getByText(/Triggered|Skipped/)).toBeVisible({ timeout: 15_000 });
+    const feedback = testPage
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: /^(Triggered|Skipped)\b/ });
+    await expect(feedback).toBeVisible({ timeout: 15_000 });
   });
 
   test("stops the selected running run from the drawer header", async ({

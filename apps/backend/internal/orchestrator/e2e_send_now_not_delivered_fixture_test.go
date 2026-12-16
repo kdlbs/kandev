@@ -118,6 +118,7 @@ func TestSendNowNotDeliveredFixture(t *testing.T) {
 	require.NoError(t, err)
 
 	svc := &Service{
+		repo:         taskRepo,
 		logger:       log,
 		messageQueue: queue,
 		messageCreator: e2eSendNowMessageCreator{

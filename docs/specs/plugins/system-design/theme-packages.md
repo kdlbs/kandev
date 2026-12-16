@@ -30,7 +30,8 @@ The profile has `distribution.schema_version: 1`, optional local-install license
 and no canvas `source_mode`. Marketplace releases require explicit license.
 Each contribution has `key`, `label`, `base: light|dark`, and `path` pointing to a
 canonical JSON definition. Identity uses the existing manifest ID/version grammar;
-keys are lowercase alphanumeric/hyphen, max 64 characters, unique within a pack.
+keys are lowercase alphanumeric/hyphen, max 64 characters. Keys and trimmed labels
+are unique within a pack.
 Native and imported theme packs cannot combine any runtime, endpoints, UI,
 capability, action, webhook, auth, config, executor, repository or agent-tool
 contribution. Validate absence explicitly, including future contribution fields.

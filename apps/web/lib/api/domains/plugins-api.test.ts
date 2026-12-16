@@ -15,6 +15,7 @@ import {
   installPluginUpload,
   listPlugins,
   listManagedConversationDestinations,
+  setPluginAllowInsecureHTTP,
   setPluginAutoUpdate,
   syncPlugins,
   uninstallPlugin,
@@ -27,6 +28,7 @@ import {
   revokePluginIdentityLink,
 } from "./plugins-api";
 import { ApiError } from "../client";
+import { subscribeIntegrationAvailability } from "@/lib/integrations/integration-availability-events";
 
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = Parameters<typeof fetch>[1];
@@ -380,6 +382,17 @@ describe("updatePluginConfig", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ config: { apiKey: "x" } });
     expect(result).toEqual({ updated: true });
   });
+
+  it("invalidates repository-provider readiness after saving configuration", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ updated: true }));
+    const onAvailabilityInvalidated = vi.fn();
+    const unsubscribe = subscribeIntegrationAvailability(onAvailabilityInvalidated);
+
+    await updatePluginConfig(PLUGIN_ID, { apiKey: "x" });
+
+    unsubscribe();
+    expect(onAvailabilityInvalidated).toHaveBeenCalledOnce();
+  });
 });
 
 describe("enablePlugin / disablePlugin / uninstallPlugin", () => {
@@ -518,5 +531,34 @@ describe("getPluginConfig", () => {
     await getPluginConfig("my plugin");
     const [url] = fetchSpy.mock.calls.at(-1) ?? [];
     expect(String(url)).toContain("my%20plugin");
+  });
+});
+
+describe("plugin repository transport policy", () => {
+  it("persists the admin insecure HTTP opt-in with the exact payload", async () => {
+    const record = {
+      id: PLUGIN_ID,
+      api_version: 1,
+      version: "1.0.0",
+      display_name: "Acme",
+      description: "",
+      author: "Acme",
+      categories: [],
+      capabilities: {},
+      status: "active",
+      install_path: "/tmp/plugin",
+      signed: true,
+      installed_at: "2026-01-01T00:00:00Z",
+      restart_count: 0,
+      allow_insecure_http: true,
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(record));
+
+    await expect(setPluginAllowInsecureHTTP(PLUGIN_ID, true)).resolves.toEqual(record);
+
+    const [url, init] = fetchSpy.mock.calls.at(-1) ?? [];
+    expect(String(url)).toBe(`${PLUGIN_URL}/insecure-http`);
+    expect(init?.method).toBe("PUT");
+    expect(init?.body).toBe(JSON.stringify({ allow_insecure_http: true }));
   });
 });

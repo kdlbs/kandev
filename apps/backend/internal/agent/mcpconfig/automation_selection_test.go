@@ -2,8 +2,9 @@ package mcpconfig
 
 import (
 	"context"
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // @covers AC-OFFICE-AUTOMATION-MCP-001.2, AC-OFFICE-AUTOMATION-MCP-003.5
@@ -39,4 +40,37 @@ func TestAutomationMCPDefinitionDeletionRequiresConfirmation(t *testing.T) {
 	require.NoError(t, catalog.Delete(t.Context(), "workspace", d.ID, d.Revision, true))
 	_, err = catalog.Get(t.Context(), "workspace", d.ID)
 	require.ErrorIs(t, err, ErrMCPServerDefinitionNotFound)
+}
+
+func TestAutomationMCPPreflightNeedsNoInventedTask(t *testing.T) {
+	contribution := &AutomationMCPContribution{AutomationID: "auto-1", WorkspaceID: "workspace", Revision: 1, DefinitionIDs: []string{"portal"}}
+	rc := ResolutionContext{WorkspaceID: "workspace", Automation: contribution, ValidateOnly: true}
+	origins := make(map[string][]SelectionOrigin)
+	if err := AddAutomationMCPOrigins(rc, origins); err != nil {
+		t.Fatalf("preflight before task creation: %v", err)
+	}
+	if len(origins["portal"]) != 1 {
+		t.Fatal("preflight lost automation-only MCP")
+	}
+	rc.ValidateOnly = false
+	if err := AddAutomationMCPOrigins(rc, make(map[string][]SelectionOrigin)); err == nil {
+		t.Fatal("delivery without task must remain invalid")
+	}
+}
+
+func TestAutomationMCPPreflightAllowsUnsavedSelection(t *testing.T) {
+	contribution := &AutomationMCPContribution{WorkspaceID: "workspace", DefinitionIDs: []string{"reports"}}
+	rc := ResolutionContext{WorkspaceID: "workspace", Automation: contribution, ValidateOnly: true}
+	require.NoError(t, AddAutomationMCPOrigins(rc, map[string][]SelectionOrigin{}))
+	rc.ValidateOnly = false
+	require.Error(t, AddAutomationMCPOrigins(rc, map[string][]SelectionOrigin{}))
+	rc.ValidateOnly = true
+	contribution.Revision = -1
+	require.Error(t, AddAutomationMCPOrigins(rc, map[string][]SelectionOrigin{}))
+	contribution.Revision = 0
+	contribution.WorkspaceID = "foreign"
+	require.Error(t, AddAutomationMCPOrigins(rc, map[string][]SelectionOrigin{}))
+	contribution.WorkspaceID = "workspace"
+	contribution.TaskID = "other-task"
+	require.Error(t, AddAutomationMCPOrigins(rc, map[string][]SelectionOrigin{}))
 }

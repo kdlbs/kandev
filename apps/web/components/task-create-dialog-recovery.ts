@@ -74,7 +74,15 @@ export type TaskCreateRecoveryView = {
   retry: () => Promise<void>;
   openTask: () => Promise<void>;
   close: () => void;
+  /** Opens the inline discard confirmation without touching the receipt. */
+  beginDiscard: () => void;
+  /** Closes the inline discard confirmation and keeps recovery. */
+  cancelDiscard: () => void;
+  /** Forgets the receipt after the user confirms the discard warning. */
+  discard: () => void;
+  discardConfirming: boolean;
   canRetry: boolean;
   canOpen: boolean;
   canCheck: boolean;
+  canDiscard: boolean;
 };

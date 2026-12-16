@@ -55,7 +55,10 @@ type Config struct {
 	Features               FeaturesConfig               `mapstructure:"features"`
 	GitHubCredentialBroker GitHubCredentialBrokerConfig `mapstructure:"githubCredentialBroker"`
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
+	LLMProxy               LLMProxyConfig               `mapstructure:"llmProxy"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
+
+	legacyDynamicProfileTiers *bool
 }
 
 // NotificationsConfig contains process-wide notification delivery settings.
@@ -93,11 +96,28 @@ type CredentialsConfig struct {
 
 // ExecutorsConfig contains executor-related startup settings.
 type ExecutorsConfig struct {
+	DisabledTypes string `mapstructure:"disabledTypes"`
 	// SSHReachabilityIntervalSeconds is the raw configured value, not yet
 	// clamped into the reachability package's own 15-3600 bound: 0 disables
 	// the poller, and reachability.ClampInterval owns the rest of the
 	// normalization at construction time.
 	SSHReachabilityIntervalSeconds int `mapstructure:"sshReachabilityIntervalSeconds"`
+}
+
+// LLMProxyConfig owns the server-defined gateway route registry. Built-in
+// provider routes are fixed; gateway entries are operator-owned.
+type LLMProxyConfig struct {
+	Gateways []LLMProxyGatewayConfig `mapstructure:"gateways"`
+}
+
+// LLMProxyGatewayConfig describes one trusted gateway route.
+type LLMProxyGatewayConfig struct {
+	ID                      string   `mapstructure:"id"`
+	UpstreamURL             string   `mapstructure:"upstreamUrl"`
+	AllowedAuthKinds        []string `mapstructure:"allowedAuthKinds"`
+	DefaultAuthKind         string   `mapstructure:"defaultAuthKind"`
+	AllowPrivateDestination bool     `mapstructure:"allowPrivateDestination"`
+	PinnedAddresses         []string `mapstructure:"pinnedAddresses"`
 }
 
 // LimitsConfig contains process and protocol capacity limits.
@@ -195,6 +215,16 @@ func expandTilde(p string) string {
 	return filepath.Join(home, p[2:])
 }
 
+// LegacyDynamicProfileTiers returns the retired dynamic-profile-tiers value
+// captured from the selected YAML configuration file, if present. It exists
+// only as one-time migration input for saved tier activation state.
+func (c *Config) LegacyDynamicProfileTiers() (bool, bool) {
+	if c == nil || c.legacyDynamicProfileTiers == nil {
+		return false, false
+	}
+	return *c.legacyDynamicProfileTiers, true
+}
+
 // ResolvedHomeDir returns the Kandev root directory — the parent of data,
 // tasks, worktrees, repos, sessions, quick-chat and lsp-servers.
 //
@@ -219,27 +249,29 @@ func (c *Config) ResolvedDataDir() string {
 	return filepath.Join(c.ResolvedHomeDir(), "data")
 }
 
-// defaultServerHost is the wildcard host the server binds to when no host is
-// configured — every interface.
-const defaultServerHost = "0.0.0.0"
+const (
+	defaultServerHost  = "127.0.0.1"
+	wildcardServerHost = "0.0.0.0"
+)
 
 // ServerConfig holds HTTP server configuration.
 type ServerConfig struct {
 	// Host is the bind address. A single value (e.g. "127.0.0.1") behaves as
 	// it always has; a comma-separated list (e.g. "127.0.0.1,100.64.0.1")
-	// binds one listener per address. Empty means the wildcard default.
+	// binds one listener per address. Empty allows Hosts or the deployment default.
 	//
 	// Host carries the KANDEV_SERVER_HOST env override, so when it is set it
 	// wins over Hosts to preserve env-over-file precedence (see ResolvedBinds).
 	Host string `mapstructure:"host"`
 	// Hosts is the YAML-array form of Host, for config files that prefer an
 	// array to a comma-separated string. It is used only when Host is unset.
-	Hosts          []string `mapstructure:"hosts"`
-	TrustedProxies []string `mapstructure:"trustedProxies"`
-	Port           int      `mapstructure:"port"`
-	ReadTimeout    int      `mapstructure:"readTimeout"`  // in seconds
-	WriteTimeout   int      `mapstructure:"writeTimeout"` // in seconds
-	WebInternalURL string   `mapstructure:"webInternalUrl"`
+	Hosts           []string `mapstructure:"hosts"`
+	wildcardDefault bool
+	TrustedProxies  []string `mapstructure:"trustedProxies"`
+	Port            int      `mapstructure:"port"`
+	ReadTimeout     int      `mapstructure:"readTimeout"`  // in seconds
+	WriteTimeout    int      `mapstructure:"writeTimeout"` // in seconds
+	WebInternalURL  string   `mapstructure:"webInternalUrl"`
 	// WebTitlePrefix prefixes the browser tab title as "<prefix> Kandev" (for
 	// example "TEST") so several Kandev instances are distinguishable in
 	// adjacent browser tabs. Empty keeps the plain "Kandev" title.
@@ -339,14 +371,9 @@ func IsLoopbackHost(h string) bool {
 // host is rejected regardless of its position relative to a wildcard. If any
 // entry is a wildcard (empty/0.0.0.0/:: or an unspecified IP) the whole set
 // collapses to that single wildcard, since it already binds every interface. An
-// empty result falls back to the wildcard default.
+// empty result falls back to the deployment default.
 func (c *ServerConfig) ResolvedBinds() ([]string, error) {
-	raw := splitHosts(c.Host)
-	if len(raw) == 0 {
-		for _, h := range c.Hosts {
-			raw = append(raw, splitHosts(h)...)
-		}
-	}
+	raw := c.configuredHosts()
 
 	seen := make(map[string]struct{}, len(raw))
 	out := make([]string, 0, len(raw))
@@ -372,9 +399,27 @@ func (c *ServerConfig) ResolvedBinds() ([]string, error) {
 		return []string{wildcard}, nil
 	}
 	if len(out) == 0 {
+		if c.wildcardDefault {
+			return []string{wildcardServerHost}, nil
+		}
 		return []string{defaultServerHost}, nil
 	}
 	return out, nil
+}
+
+// UsesDefaultBind reports whether neither host setting supplies a bind address.
+func (c *ServerConfig) UsesDefaultBind() bool {
+	return len(c.configuredHosts()) == 0
+}
+
+func (c *ServerConfig) configuredHosts() []string {
+	hosts := splitHosts(c.Host)
+	if len(hosts) == 0 {
+		for _, host := range c.Hosts {
+			hosts = append(hosts, splitHosts(host)...)
+		}
+	}
+	return hosts
 }
 
 // NonLoopbackBinds returns the resolved bind hosts that are not loopback-only.
@@ -521,10 +566,7 @@ type FeaturesConfig struct {
 	// IntegratedControl gates the cross-workspace navigation and existing-conversation surface.
 	IntegratedControl bool `mapstructure:"integrated_control" json:"integratedControl"`
 
-	// LSPBrowserContinuity gates runtime-owned language-server leases that stay
-	// connected across browser attachment loss. Off in every embedded profile.
-	LSPBrowserContinuity bool `mapstructure:"lsp_browser_continuity" json:"lspBrowserContinuity"`
-
+	SSHConnectionManager bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
 	// Office gates the autonomous-agent feature: backend service construction,
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`
@@ -542,8 +584,7 @@ type FeaturesConfig struct {
 	Auth bool `mapstructure:"auth" json:"auth"`
 
 	// Canvases gates agent-authored plugin web applications and their task and
-	// workspace surfaces. It remains off in every shipped profile until the
-	// isolated runtime and lifecycle are ready for opt-in use.
+	// workspace surfaces. The installation can disable the feature during rollout.
 	Canvases bool `mapstructure:"canvases" json:"canvases"`
 
 	// MultiTenancy gates organizations: a tenant boundary above users, where
@@ -574,10 +615,7 @@ type FeaturesConfig struct {
 	// can regress without notice.
 	ClaudeMidTurnSteering bool `mapstructure:"claude_mid_turn_steering" json:"claudeMidTurnSteering"`
 
-	// NeedsYouInbox gates the Needs-you Inbox: a workspace-scoped sidebar
-	// destination, independent of Office, listing exactly the answerable
-	// clarification bundles for the active workspace. Off in prod until the
-	// feature is user-ready.
+	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
 
 	// AgentSurvival lets a worktree or local-executor agent session survive a
@@ -614,13 +652,17 @@ type FeaturesConfig struct {
 	// adapter and profile catalogue are composed at startup.
 	CodexAppServer bool `mapstructure:"codex_app_server" json:"codexAppServer"`
 
-	// AgentBackgroundWork enables normalized background work tracking,
-	// interactive controls, and subagent observation.
-	AgentBackgroundWork bool `mapstructure:"agent_background_work" json:"agentBackgroundWork"`
+	// ACPV2 opts qualified local structured sessions into ACP v2.
+	ACPV2 bool `mapstructure:"acp_v2" json:"acpV2"`
 
 	// OpenCodePlugin supplies the Kandev integration plugin to supported
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
+
+	// UsageHistory enables retained token and cost history: native admission,
+	// preservation, the migration worker, Host reads, and the Token Usage
+	// surface. Erasure and task/session completion remain active when it is off.
+	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 }
 
 // LoggingConfig holds logging configuration.
@@ -726,8 +768,8 @@ func detectDefaultLogFormat() string {
 func setDefaults(v *viper.Viper) {
 	// Server defaults. Host defaults to empty (not the wildcard) so an unset
 	// host is distinguishable from an explicit one: ResolvedBinds falls back to
-	// server.hosts only when host is unset, and empty resolves to the wildcard
-	// default. This keeps KANDEV_SERVER_HOST winning over a config-file
+	// server.hosts only when host is unset, then uses the deployment default.
+	// This keeps KANDEV_SERVER_HOST winning over a config-file
 	// server.hosts.
 	v.SetDefault("server.host", "")
 	v.SetDefault("server.port", ports.Backend)
@@ -929,7 +971,10 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
+	cfg.legacyDynamicProfileTiers = legacyDynamicProfileTiersFromYAML(yamlConfig)
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
+	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
+		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"
 	fromYAML, err := applySQLiteReaderConns(&cfg, yamlConfig, yamlKeys, envSnapshot, sources)
 	if err != nil {
 		if fromYAML && found {

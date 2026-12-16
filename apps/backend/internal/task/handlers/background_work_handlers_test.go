@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -82,9 +83,10 @@ func (r *bgWorkMockRepo) GetTaskSession(ctx context.Context, id string) (*models
 	return &models.TaskSession{ID: id, TaskID: "task-1"}, nil
 }
 
-type mockDispatcher struct{}
+type mockDispatcher struct{ calls int }
 
 func (d *mockDispatcher) ExecuteBackgroundWorkAction(ctx context.Context, executionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
+	d.calls++
 	return streams.BackgroundWorkActionResponse{
 		Success: true,
 		WorkID:  req.WorkID,
@@ -104,6 +106,12 @@ func newTestBackgroundWorkHandlers(t *testing.T) (*TaskHandlers, *bgWorkMockRepo
 				Kind:      "shell",
 				Title:     "Build",
 				State:     "running",
+				Capabilities: streams.EncodeWorkloadCapabilities(streams.WorkloadCapabilities{
+					Discovery: "snapshot",
+					Actions: map[streams.WorkloadActionKind]streams.ActionCapability{
+						streams.WorkloadActionStop: {Supported: true, Available: true},
+					},
+				}),
 			},
 		},
 	}
@@ -115,7 +123,6 @@ func newTestBackgroundWorkHandlers(t *testing.T) (*TaskHandlers, *bgWorkMockRepo
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetBackgroundWorkActionDispatcher(&mockDispatcher{})
 	h := &TaskHandlers{service: svc, logger: log}
-	h.SetBackgroundWorkEnabled(true)
 	return h, repo
 }
 
@@ -262,4 +269,70 @@ func TestWSBackgroundWorkHandlers(t *testing.T) {
 
 func (r *bgWorkMockRepo) SettleBackgroundWorkloads(context.Context, string, time.Time) ([]*models.BackgroundWorkload, error) {
 	return nil, nil
+}
+
+func (r *bgWorkMockRepo) RepairUnverifiedBackgroundLaunches(context.Context, string) ([]*models.BackgroundWorkload, error) {
+	return nil, nil
+}
+
+func (r *bgWorkMockRepo) UpsertBackgroundWorkloadAndRun(
+	_ context.Context,
+	workload *models.BackgroundWorkload,
+	_ *models.BackgroundRun,
+) error {
+	r.workloads[workload.ID] = workload
+	return nil
+}
+
+func (r *bgWorkMockRepo) CompareAndSwapBackgroundWorkloadAndRun(
+	_ context.Context,
+	workload *models.BackgroundWorkload,
+	run *models.BackgroundRun,
+	_ *int64,
+) (*models.BackgroundWorkload, *models.BackgroundRun, error) {
+	r.workloads[workload.ID] = workload
+	return workload, run, nil
+}
+
+func TestBackgroundWorkTransportAccess(t *testing.T) {
+	h, _ := newTestBackgroundWorkHandlers(t)
+	dispatcher := &mockDispatcher{}
+	h.service.SetBackgroundWorkActionDispatcher(dispatcher)
+	for _, tc := range []struct {
+		name, session, action string
+		ctx                   context.Context
+	}{
+		{"unowned", "session-1", "stop", authn.WithIdentity(context.Background(), authn.Identity{UserID: "other", Role: authn.RoleMember})},
+		{"wrong session", "session-2", "stop", context.Background()},
+		{"unsupported", "session-1", "write_input", context.Background()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := map[string]string{"session_id": tc.session, "work_id": "work-1", "action": tc.action}
+			if tc.name != "unsupported" {
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequestWithContext(tc.ctx, http.MethodGet, "/", nil)
+				c.Params = gin.Params{{Key: "id", Value: tc.session}, {Key: "workId", Value: "work-1"}}
+				h.httpGetBackgroundWorkload(c)
+				require.GreaterOrEqual(t, rec.Code, 400)
+				msg, err := ws.NewRequest("read", ws.ActionSessionBackgroundWorkGet, payload)
+				require.NoError(t, err)
+				reply, err := h.wsGetBackgroundWorkload(tc.ctx, msg)
+				require.NoError(t, err)
+				require.Equal(t, ws.MessageTypeError, reply.Type)
+			}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequestWithContext(tc.ctx, http.MethodPost, "/", strings.NewReader(`{"action":"`+tc.action+`"}`))
+			c.Params = gin.Params{{Key: "id", Value: tc.session}, {Key: "workId", Value: "work-1"}}
+			h.httpExecuteBackgroundAction(c)
+			require.Equal(t, http.StatusBadRequest, rec.Code)
+			msg, err := ws.NewRequest("action", ws.ActionSessionBackgroundWorkAction, payload)
+			require.NoError(t, err)
+			reply, err := h.wsExecuteBackgroundAction(tc.ctx, msg)
+			require.NoError(t, err)
+			require.Equal(t, ws.MessageTypeError, reply.Type)
+			require.Zero(t, dispatcher.calls)
+		})
+	}
 }

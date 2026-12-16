@@ -89,7 +89,7 @@ func (m *Manager) stopPersistedKubernetesRecord(
 		return true, fmt.Errorf("stop persisted Kubernetes runtime: %w", err)
 	}
 	stopWatch.advance(stopWaitRuntimeCleanup)
-	if err := m.deleteKubernetesRuntimeSecrets(ctx, metadata); err != nil {
+	if err := m.deleteKubernetesRuntimeSecrets(ctx, row); err != nil {
 		return true, fmt.Errorf("delete persisted Kubernetes runtime secrets: %w", err)
 	}
 	return true, nil

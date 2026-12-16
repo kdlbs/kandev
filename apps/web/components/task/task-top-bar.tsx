@@ -119,6 +119,7 @@ const TaskTopBar = memo(function TaskTopBar({
   return (
     <PageTopbar
       testId="task-topbar"
+      className="[@media(pointer:coarse)]:!h-12 [@media(pointer:coarse)]:!min-h-12"
       // Same fallback the rename control renders, so the crumb's accessible
       // name and the measured width never diverge from what is shown.
       title={taskTitle ?? t("task:taskDetails")}
@@ -317,7 +318,7 @@ function AttentionStatusGroup({
               rows match, so showing both covers GitHub-only, GitLab-only, and
               multi-repo tasks without needing an explicit provider switch. */}
           <GitHubIssueTopbarButton issueUrl={issueUrl} issueNumber={issueNumber} />
-          <PRTopbarButton />
+          <PRTopbarButton taskId={taskId ?? null} />
           <MRTopbarButton />
           <RegisteredChangeRequestStatus
             taskId={taskId ?? null}

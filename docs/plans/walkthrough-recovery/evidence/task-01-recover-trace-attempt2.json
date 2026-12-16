@@ -1,0 +1,37 @@
+{
+  "scenario": "recover",
+  "attempt": 2,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.1",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "review_fix": "Bounded superseded-run history query with created>=source created_at and stop pagination at the source run or older run IDs.",
+  "sanitized_api_trace": {
+    "repository": "kdlbs/kandev",
+    "source_run_id": 49658838758,
+    "workflow_id": 123456,
+    "attempt": 1,
+    "target_job_id": 152951595587,
+    "pull_request_number": 42,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "post_requests": 1,
+    "post_path": "/repos/kdlbs/kandev/actions/jobs/152951595587/rerun",
+    "summary_result": "dispatched",
+    "summary_reason": "job rerun requested",
+    "initial_and_refreshed_reads": {
+      "source_run": 2,
+      "attempt_jobs": 2,
+      "pull_request": 2,
+      "workflow_runs": 1
+    }
+  },
+  "gates": {
+    "generation_receipt_and_verification": "retained unchanged",
+    "publication_requires_generated_true": "workflow contract test passes",
+    "link_requires_publication_success_and_head_url": "workflow contract test passes",
+    "retried_generation_live_check_before_context": "workflow contract test passes"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt2.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt2.txt"
+  ]
+}

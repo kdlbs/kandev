@@ -103,6 +103,35 @@ func TestPostgresWorkflowFieldUpdatesPhysicalConcurrency(t *testing.T) {
 	}
 }
 
+func TestPostgresWorkflowForkCIPolicyBoolean(t *testing.T) {
+	a, b, _ := workflowPostgresPair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	seed := &models.Workflow{ID: "fork-ci-bool", WorkspaceID: "ws", Name: "before"}
+	require.NoError(t, a.CreateWorkflow(ctx, seed))
+	stored, err := a.GetWorkflow(ctx, seed.ID)
+	require.NoError(t, err)
+	require.False(t, stored.AutoApproveForkCI)
+
+	enabled := true
+	updated, err := b.UpdateWorkflowFields(ctx, seed.ID, models.WorkflowFieldUpdate{AutoApproveForkCI: &enabled})
+	require.NoError(t, err)
+	require.True(t, updated.AutoApproveForkCI)
+
+	disabled := false
+	updated.AutoApproveForkCI = true
+	updated.UpdatedAt = time.Now().UTC()
+	require.NoError(t, a.UpdateWorkflow(ctx, updated))
+	stored, err = b.GetWorkflow(ctx, seed.ID)
+	require.NoError(t, err)
+	require.True(t, stored.AutoApproveForkCI)
+	_, err = b.UpdateWorkflowFields(ctx, seed.ID, models.WorkflowFieldUpdate{AutoApproveForkCI: &disabled})
+	require.NoError(t, err)
+	stored, err = a.GetWorkflow(ctx, seed.ID)
+	require.NoError(t, err)
+	require.False(t, stored.AutoApproveForkCI)
+}
+
 // @covers AC-TASKS-FIELD-UPDATES-002.2, AC-TASKS-FIELD-UPDATES-002.3, AC-TASKS-FIELD-UPDATES-002.5
 func TestPostgresWorkflowFieldUpdatesCompatibility(t *testing.T) {
 	a, b, _ := workflowPostgresPair(t)

@@ -54,8 +54,8 @@ const agentDeliveryRetainedTerminalProofSQL = `EXISTS (
    SELECT 1 FROM session_recovery_blocks blocked WHERE blocked.session_id = settled.session_id
     AND blocked.incarnation_id = settled.incarnation_id AND blocked.expected_generation = settled.harness_generation
     AND blocked.consumer_reference = 'agent_delivery' AND blocked.delivery_submission_id = settled.id
-    AND blocked.state = 'open'
-  )
+    AND (blocked.state = 'open' OR blocked.authorized_action = 'task_archived')
+   )
 )`
 
 // Known canonical output is redundant after its generic effect commits, even
@@ -72,8 +72,24 @@ const agentDeliveryRetainedSubmissionProofSQL = `(submission_id = '' OR (
 func retentionCandidateProofQuery(query string) string {
 	query = strings.ReplaceAll(query, "/* unsettled terminal */", "NOT "+agentDeliveryRetainedTerminalProofSQL)
 	query = strings.ReplaceAll(query, "/* settled event */", agentDeliveryRetainedSubmissionProofSQL)
+	query = strings.ReplaceAll(query, "/* session notice projection */", agentDeliveryRetainedSessionNoticeProofSQL)
 	return query
 }
+
+// Old managed-plugin projections use the legacy session timestamp. Current
+// projections identify their exact notice row or skipped receipt.
+const agentDeliveryRetainedSessionNoticeProofSQL = `(CASE
+ WHEN session_notice_key <> '' THEN session_notice_key = '` + sessionNoticeSkippedKey + `' OR EXISTS (
+  SELECT 1 FROM task_session_notices notice
+  WHERE notice.session_id = source.session_id AND notice.notice_key = source.session_notice_key
+ )
+ WHEN event_type = 'copilot_managed_plugins_warning' THEN EXISTS (
+  SELECT 1 FROM task_sessions warning_session
+  WHERE warning_session.id = source.session_id
+   AND warning_session.copilot_managed_plugins_warning_at IS NOT NULL
+ )
+ ELSE event_type <> 'session_notice'
+END)`
 
 func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 	if terminal {
@@ -85,8 +101,9 @@ func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 		return true
 	case streams.EventTypeAgentCapabilities, streams.EventTypeSessionStatus, streams.EventTypeAvailableCommands,
 		streams.EventTypeSessionMode, streams.EventTypeSessionModels, streams.EventTypeSessionInfo,
-		streams.EventTypeContextWindow, streams.EventTypeContextCompactionObservation,
-		streams.EventTypeMCPAttachment, streams.EventTypeMCPStartupWarning, streams.EventTypeTurnStarted:
+		streams.EventTypeContextWindow, streams.EventTypeContextCompactionObservation, streams.EventTypeForegroundIdle,
+		streams.EventTypeMCPAttachment, streams.EventTypeMCPStartupWarning, streams.EventTypeTurnStarted,
+		streams.EventTypeCopilotManagedPluginsWarning, streams.EventTypeSessionNotice:
 		return true
 	default:
 		return false

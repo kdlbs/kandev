@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import ProjectDetailPage from "@/app/office/projects/[id]/page";
+import { AgentChatRoute } from "@/app/office/agents/[id]/chat/agent-chat";
 import AgentDetailLayout from "@/app/office/agents/[id]/layout";
 import AgentChannelsPage from "@/app/office/agents/[id]/channels/page";
 import AgentConfigurationPage from "@/app/office/agents/[id]/configuration/page";
@@ -310,6 +311,7 @@ type AgentRouteMatch = {
 };
 
 function renderAgentRoute(route: AgentRouteMatch) {
+  if (route.tab === "chat") return <AgentChatRoute agentId={route.id} />;
   const params = idParamsPromise(route.id);
   if (route.bare) {
     return (

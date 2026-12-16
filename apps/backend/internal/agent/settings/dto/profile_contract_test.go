@@ -52,7 +52,7 @@ func TestProfileMCPSelectionContractPreservesDefaultsAndExplicitEmpty(t *testing
 
 func TestProfileUpdateRequestPreservesOmissionAndExplicitValues(t *testing.T) {
 	var req ProfileUpdateRequest
-	if err := json.Unmarshal([]byte(`{"id":"profile-1","auto_approve":false,"name":""}`), &req); err != nil {
+	if err := json.Unmarshal([]byte(`{"id":"profile-1","auto_approve":false,"name":"","removed_workspace_secret_slot_ids":["removed-slot"]}`), &req); err != nil {
 		t.Fatalf("decode profile update: %v", err)
 	}
 	if req.ID != "profile-1" {
@@ -63,6 +63,9 @@ func TestProfileUpdateRequestPreservesOmissionAndExplicitValues(t *testing.T) {
 	}
 	if req.Name == nil || *req.Name != "" {
 		t.Fatalf("name = %#v, want explicit empty string", req.Name)
+	}
+	if len(req.RemovedWorkspaceSecretSlotIDs) != 1 || req.RemovedWorkspaceSecretSlotIDs[0] != "removed-slot" {
+		t.Fatalf("removal intent = %#v", req.RemovedWorkspaceSecretSlotIDs)
 	}
 	if req.Model != nil {
 		t.Fatalf("omitted model = %#v, want nil", req.Model)

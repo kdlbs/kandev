@@ -4,10 +4,13 @@ package models
 // producer (internal/task/service/handoff_workspace_orphan.go) writes the
 // orphan marker; this file owns the single read-side derivation of it.
 const (
-	workspaceMetadataKey       = "workspace"
-	WorkspaceOrphanedKey       = "orphaned"
-	WorkspaceModeKey           = "mode"
-	WorkspaceModeInheritParent = "inherit_parent"
+	workspaceMetadataKey         = "workspace"
+	WorkspaceOrphanedKey         = "orphaned"
+	WorkspaceOrphanedReasonKey   = "orphaned_reason"
+	WorkspaceOrphanedParentIDKey = "orphaned_parent_id"
+	WorkspaceOrphanedAtKey       = "orphaned_at"
+	WorkspaceModeKey             = "mode"
+	WorkspaceModeInheritParent   = "inherit_parent"
 )
 
 // WorkspaceOrphaned reports whether task metadata carries a live
@@ -68,6 +71,9 @@ type OrphanWriteGuard struct {
 	// RequireTaskNotArchived requires the task's own archived_at IS NULL.
 	// Stamping paths only; never set on a clearing path.
 	RequireTaskNotArchived bool
+	// RequireWorkspaceID keeps a workspace metadata write scoped to the task's
+	// admitted workspace. Empty omits the predicate for native callers.
+	RequireWorkspaceID string
 }
 
 // ObservedWorkspaceGuard builds the CAS half of a guard from a workspace map

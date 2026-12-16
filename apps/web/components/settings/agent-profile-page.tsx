@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
@@ -349,7 +351,11 @@ function ProfileEditor({
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
   const nativeCodexUnavailable = agent.name === "codex-app-server" && !nativeCodexAvailable;
   const syncAgentsToStore = useSyncAgentsToStore();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const {
     draft,
     setDraft,
@@ -393,6 +399,8 @@ function ProfileEditor({
     providerKind: draft.providerKind,
     providerBaseUrl: draft.providerBaseUrl,
     providerApiKeySecretId: draft.providerApiKeySecretId,
+    providerApiKeyWorkspaceSlotId: draft.providerApiKeyWorkspaceSlotId,
+    providerApiKeyWorkspaceProvided: draft.providerApiKeyWorkspaceProvided,
     model: draft.model,
     cliPassthrough: draft.cliPassthrough,
   });
@@ -466,6 +474,7 @@ function ProfileEditor({
 
       <Separator />
 
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <fieldset disabled={nativeCodexUnavailable} className="min-w-0 space-y-8">
         <ProfileEditorBody
           agent={agent}

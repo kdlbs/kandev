@@ -133,6 +133,11 @@ export async function openInstalledDetail(page: Page, touch = false): Promise<vo
 
 /** Installed details identify the manifest author as a declaration and keep raw data. */
 export async function expectDeclaredAuthor(page: Page, touch = false): Promise<void> {
+  const details = page.getByTestId("plugin-details");
+  if ((await details.getAttribute("open")) === null) {
+    const summary = details.locator("summary");
+    await (touch ? summary.tap() : summary.click());
+  }
   const manifest = page.getByTestId("plugin-manifest-card");
   await expect(manifest).toBeVisible();
   const authorRow = manifest.getByText("Declared author", { exact: true }).locator("xpath=..");

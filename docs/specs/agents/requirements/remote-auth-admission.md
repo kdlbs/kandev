@@ -31,10 +31,10 @@ It does not replace the existing secret-scope or workflow requirements.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.1:** An authorized Claude API-key profile shall pass remote authentication compatibility on SSH without separate executor authentication declarations.
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.1:** In managed mode, an authorized Claude API-key profile shall pass remote authentication compatibility on SSH without separate executor authentication declarations.
   Its `ANTHROPIC_API_KEY` secret binding must be usable by the current actor.
-- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.2:** Admission shall require at least one supported configured authentication route.
-  Every required environment binding and every configured authentication binding for the selected agent shall pass validation.
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.2:** In managed mode, admission shall require at least one supported configured authentication route.
+  In managed mode, every required environment binding and every configured authentication binding for the selected agent shall pass validation.
   A valid key shall not hide an invalid required binding, conflicting binding, or malformed authentication configuration.
   Missing, inaccessible, wrong-scope, deleted, and locally revoked bindings shall fail closed.
 - **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.3:** Task, profile, and executor authorization shall precede credential resolution.
@@ -50,7 +50,8 @@ It does not replace the existing secret-scope or workflow requirements.
 - **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.6:** Executor settings shall expose separate API-key and OAuth secret choices on desktop and phone.
   Save and reload shall preserve each method's binding without converting or clearing the other method.
   Labels shall be localized. Both choices shall support keyboard and touch input without horizontal document overflow.
-- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.7:** Admission shall use explicitly configured settings rather than host login state or ambient host credentials.
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.7:** Managed admission shall use explicitly configured settings for controller-side proof.
+  In `executor` mode, admission shall delegate authentication to the destination under [AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.4](../../executors/requirements/remote-agent-credentials.md#req-executors-remote-agent-credentials-002-unified-managed-vs-executor-auth-mode-binding-scopes-and-settings-ui).
   A secret's provider-side validity shall remain an execution-time concern. Admission shall not claim that a provider accepted the credential.
 
 ## Existing contracts

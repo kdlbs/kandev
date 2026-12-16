@@ -57,6 +57,21 @@ Backend SIGTERM at 19:03:06 correlated with the execution failing at 19:03:08 an
 - **AC-PLATFORM-SHUTDOWN-TURN-FAILURE-SUPPRESSION-001.7:** **GIVEN** the same shutdown-race abort, **WHEN** the session state is later read, **THEN** it is not in a terminal FAILED state and has no `last_agent_error`, so no red error banner is shown and the task is resumable.
 - **AC-PLATFORM-SHUTDOWN-TURN-FAILURE-SUPPRESSION-001.8:** **GIVEN** a genuine agent error completion while the backend is running normally (`IsShuttingDown()` false), **WHEN** it arrives, **THEN** the execution is marked `FAILED`, `AgentFailed` is published, and the classifier runs exactly as today.
 
+### REQ-PLATFORM-SHUTDOWN-TURN-FAILURE-SUPPRESSION-002: Resume after interrupted startup
+
+When backend services restart within the same process, an initial launch can
+finish unwinding after the next service starts recovering the session.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-SHUTDOWN-TURN-FAILURE-SUPPRESSION-002.1:** When shutdown cancels initial agent startup, the abandoned launch shall leave an otherwise resumable session eligible for recovery. It shall neither fail the task or session nor add an agent error to its history.
+- **AC-PLATFORM-SHUTDOWN-TURN-FAILURE-SUPPRESSION-002.2:** Cleanup of the interrupted launch shall leave a subsequent resume and its turn intact, including while the replacement is still starting. An eligible resume shall succeed on the same session and retain its saved conversation, if any.
+- **AC-PLATFORM-SHUTDOWN-TURN-FAILURE-SUPPRESSION-002.3:** A genuine startup fault or deadline shall retain its normal failure handling. Explicit cancellation and independently terminal sessions shall retain their existing effect on recovery.
+
+This covers service replacement in one process. It leaves process survival,
+prompt replay and shutdown ordering unchanged. See the
+[shutdown design](../system-design/shutdown-turn-failure-suppression.md).
+
 ## Migrated source detail
 
 ## Why

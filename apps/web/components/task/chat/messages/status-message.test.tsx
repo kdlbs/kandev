@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StateProvider, useAppStore } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import { StatusMessage } from "./status-message";
@@ -63,6 +63,59 @@ describe("StatusMessage model selection warnings", () => {
       screen.getByText("The executor applied the only advertised variation of the saved model."),
     ).toBeTruthy();
     expect(screen.queryByText(/fallback model/i)).toBeNull();
+  });
+});
+
+describe("StatusMessage Copilot interruption notices", () => {
+  it("shows a clarification summary and opens the original warning as plain text", () => {
+    const comment: Message = {
+      id: "copilot-notice-1",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "**Warning:** verify the current state.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: { copilot_interruption_notice: "clarification" },
+    };
+    render(<StatusMessage comment={comment} />);
+
+    expect(
+      screen.getByText("The pending question was interrupted. You can continue the conversation."),
+    ).toBeTruthy();
+    expect(screen.queryByText(comment.content)).toBeNull();
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(details);
+
+    expect(screen.getByTestId("copilot-interruption-details").textContent).toBe(comment.content);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide details" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("shows the generic tool summary and provides a coarse-pointer target", () => {
+    const comment: Message = {
+      id: "copilot-notice-2",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Warning: verify the tool effects.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: { copilot_interruption_notice: "tool" },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(
+      screen.getByText("A tool call was interrupted. Check its effects before retrying."),
+    ).toBeTruthy();
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(details.className).toContain("[@media(pointer:coarse)]:min-h-11");
+    fireEvent.click(details);
+    expect(screen.getByTestId("copilot-interruption-details").textContent).toBe(comment.content);
   });
 });
 
@@ -184,6 +237,58 @@ describe("StatusMessage branch replacement warnings", () => {
     expect(screen.getByText("main")).toBeTruthy();
     expect(screen.getByText(/conversation history continues/i)).toBeTruthy();
     expect(screen.getByText(/code changes.*not recovered/i)).toBeTruthy();
+  });
+});
+
+describe("StatusMessage workflow review skips", () => {
+  it("renders a persisted skip notice returned by task history", () => {
+    const comment: Message = {
+      id: "workflow-review-no-changes:task-1:entry-42",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Automatic code review skipped because the task has no changed files to review.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: {
+        kind: "workflow_review_skipped",
+        reason: "review_no_changes",
+        status: "skipped",
+        workflow_entry_id: "entry-42",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(screen.getByText("No changes to review yet.")).toBeTruthy();
+  });
+});
+
+describe("StatusMessage workflow replacement attach failures", () => {
+  it("localizes the stable kind instead of the backend fallback and offers no recovery control", () => {
+    const comment: Message = {
+      id: "workflow-replacement-attach-failed:task-1:session-destination",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Backend fallback content that must not be rendered.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: {
+        kind: "workflow_replacement_attach_failed",
+        variant: "warning",
+        status: "failed",
+        destination_session_id: "session-destination",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(
+      screen.getByText("The next step couldn't start. Workspace attachment failed."),
+    ).toBeTruthy();
+    expect(screen.queryByText(comment.content)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
@@ -339,6 +444,29 @@ function providerRestoredSuccessMessage(selectorMetadata: Record<string, unknown
   };
 }
 
+describe("StatusMessage Copilot managed plugin warnings", () => {
+  it("renders one muted warning row from the session kind", () => {
+    const comment: Message = {
+      id: "session-1:copilot-managed-plugins-warning",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: { kind: "copilot_managed_plugins_warning" },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    const status = screen.getByTestId("copilot-managed-plugins-warning");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.textContent).toContain(
+      "Copilot could not refresh your organization's plugins. It will continue with the current setup.",
+    );
+  });
+});
+
 describe("StatusMessage detached turn notices", () => {
   it.each([
     ["turn_ended_detached", "The turn ended while Kandev was unreachable."],
@@ -352,5 +480,52 @@ describe("StatusMessage detached turn notices", () => {
     comment.metadata = { kind, episode: "stream-1:7", occurred_at: STATUS_CREATED_AT };
     render(<StatusMessage comment={comment} />);
     expect(screen.getByText(text)).toBeTruthy();
+  });
+});
+
+describe("StatusMessage session notices", () => {
+  it.each([
+    [
+      "managed_plugins",
+      "copilot-managed-plugins-warning",
+      "Copilot could not refresh your organization's plugins.",
+    ],
+    ["skill_budget", "copilot-skill-budget-warning", "Copilot skill prompt budget warning"],
+  ])("localizes the %s condition", (condition, testId, label) => {
+    const comment = modelSelectionWarningMessage();
+    comment.metadata = {
+      kind: "session_notice",
+      session_notice: { agent_type: "copilot-acp", condition, severity: "warning" },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(screen.getByTestId(testId).textContent).toContain(label);
+  });
+
+  it.each([
+    ["info", "tabler-icon-info-circle"],
+    ["warning", "tabler-icon-alert-triangle"],
+    ["error", "tabler-icon-alert-circle"],
+    ["future", "tabler-icon-info-circle"],
+  ])("presents %s severity and renders provider text literally", (severity, icon) => {
+    const comment = modelSelectionWarningMessage();
+    comment.metadata = {
+      kind: "session_notice",
+      session_notice: {
+        agent_type: "claude-acp",
+        severity,
+        title: "Provider advisory",
+        description: "Continued with <strong>another model</strong>.",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    const notice = screen.getByTestId("session-notice");
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.querySelector(`svg.${icon}`)).toBeTruthy();
+    expect(notice.querySelector("strong")).toBeNull();
+    expect(notice.textContent).toContain("Continued with <strong>another model</strong>.");
   });
 });

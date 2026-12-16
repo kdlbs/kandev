@@ -82,8 +82,7 @@ creates no attachment and does not claim newly saved catalog state was delivered
 Shell terminals do not pass through this agent-specific producer.
 
 Keep the configured/excluded evidence in the existing session-owned attachment
-pipeline and API projection. Secret failure and executor filtering remain
-visible even when healthy servers are accepted. Safe definition identity,
+pipeline and API projection. Executor filtering remains visible when healthy servers are accepted. Under the [Shared MCP extension](../../workspaces/system-design/shared-secrets.md#mcp-delivery-extension), a selected binding failure aborts the operation before provider delivery and records sanitized failure evidence; it does not accept a partial healthy set. Safe definition identity,
 revision and origins travel with the operation; credentials, full URL, argv,
 environment and headers do not. Delayed results cannot change a replacement
 execution, process or attachment. Existing reducer bounds and sanitization apply.
@@ -104,3 +103,7 @@ Phone forms use the existing one-scroller settings/review surface, stack complex
 name/secret controls, wrap metadata and retain 44px touch actions. Fine-pointer
 desktop controls retain established compact sizing. Shared Save changes and
 cancel/discard ownership remain intact. All new copy is localized.
+
+## Shared-secret integration
+
+The [Shared-secret extension](../../workspaces/system-design/shared-secrets.md#mcp-delivery-extension) owns policy and use-record semantics. Catalog mutation requires workspace `secret.manage`, while read and scope-selection permissions remain separate. The same extension specifies operation context, selection-before-secret ordering, fatal selected-binding failures, automation validation, and reuse of accepted setup. Implementation and validation are recorded in [MCP Shared secrets](../../../plans/mcp-shared-secrets/plan.md); existing capability and attachment-observation guarantees continue to apply.

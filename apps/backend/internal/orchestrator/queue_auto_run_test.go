@@ -30,7 +30,7 @@ func TestSetQueueAutoRunOffDoesNotCancelActiveTurn(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	agentManager := &mockAgentManager{}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentManager)
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateRunning)
 	_, err := svc.messageQueue.QueueMessage(ctx, "session-1", "task-1", "held", "", messagequeue.QueuedByUser, false, nil)
 	require.NoError(t, err)
@@ -53,7 +53,7 @@ func TestSetQueueAutoRunOnDispatchesPromptableHead(t *testing.T) {
 		repoForExecutionLookup: repo,
 		promptDone:             make(chan struct{}),
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentManager)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentManager, repo, testLogger(), executor.ExecutorConfig{}))
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
 	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
@@ -102,7 +102,7 @@ func TestExecuteQueuedMessageDrainsNextMessageAfterCompletion(t *testing.T) {
 			return &executor.PromptResult{}, nil
 		},
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentManager)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentManager, repo, testLogger(), executor.ExecutorConfig{}))
 	svc.messageCreator = &mockMessageCreator{}
 	svc.messageQueue.SetAutoMergeEnabled(false)
@@ -141,7 +141,7 @@ func TestSetQueueAutoRunOnDoesNotBypassClarification(t *testing.T) {
 	repo := setupTestRepo(t)
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
 	seedPendingClarificationMessage(t, repo, "task-1", "session-1")
-	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc := createTestService(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo())
 	_, err := svc.messageQueue.QueueMessage(ctx, "session-1", "task-1", "held", "", messagequeue.QueuedByUser, false, nil)
 	require.NoError(t, err)
 	require.NoError(t, svc.messageQueue.SetAutoRun(ctx, "session-1", false))
@@ -167,7 +167,7 @@ func TestHandleAgentReady_AutoRunOffHoldsACPAndPassthroughQueues(t *testing.T) {
 			require.NoError(t, err)
 			session.State = models.TaskSessionStateRunning
 			require.NoError(t, repo.UpdateTaskSession(ctx, session))
-			stepGetter := newMockStepGetter()
+			stepGetter := newQueueTestStepGetter("step-1")
 			stepGetter.steps["step-1"] = &wfmodels.WorkflowStep{ID: "step-1", WorkflowID: "wf1", Name: "Work"}
 			agentManager := &mockAgentManager{isPassthrough: passthrough}
 			svc := createTestServiceWithAgent(repo, stepGetter, newMockTaskRepo(), agentManager)
@@ -192,7 +192,7 @@ func TestCIAutomationReplacementTreatsAutoRunOffAsQueuedSuccess(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
-	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc := createTestService(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo())
 	const coalesceKey = "ci-feedback"
 	metadata := map[string]interface{}{messagequeue.MetadataCoalesceKey: coalesceKey}
 	_, _, err := svc.messageQueue.QueueMessageWithCoalesceKey(
@@ -219,7 +219,7 @@ func TestLifecyclePromptTreatsAutoRunOffAsQueuedSuccess(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
-	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc := createTestService(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo())
 	require.NoError(t, svc.messageQueue.SetAutoRun(ctx, "session-1", false))
 	session, err := repo.GetTaskSession(ctx, "session-1")
 	require.NoError(t, err)

@@ -1,15 +1,23 @@
 package themes
 
+const (
+	scopeKeyword  = "keyword"
+	scopeComment  = "comment"
+	scopeVariable = "variable"
+	uiForeground  = "ui.foreground"
+	uiBorder      = "ui.border"
+)
+
 // The v1 import mapping is deliberately narrower than the VS Code workbench API.
 var vscodeColors = map[string][]string{
 	"editor.background":  {"editor.background", "ui.background"},
-	"editor.foreground":  {"editor.foreground", "ui.foreground"},
+	"editor.foreground":  {"editor.foreground", uiForeground},
 	"sideBar.background": {"ui.sidebar"}, "sideBar.foreground": {"ui.sidebar-foreground"}, "sideBar.border": {"ui.sidebar-border"},
-	"panel.background": {"ui.card"}, "panel.border": {"ui.border"},
-	"input.background": {"ui.input"}, "input.foreground": {"ui.foreground"}, "input.border": {"ui.border"},
+	"panel.background": {"ui.card"}, "panel.border": {uiBorder},
+	"input.background": {"ui.input"}, "input.foreground": {uiForeground}, "input.border": {uiBorder},
 	"button.background": {"ui.primary"}, "button.foreground": {"ui.primary-foreground"},
-	"dropdown.background": {"ui.popover"}, "dropdown.foreground": {"ui.popover-foreground"}, "dropdown.border": {"ui.border"},
-	"focusBorder": {"ui.ring"}, "foreground": {"ui.foreground"},
+	"dropdown.background": {"ui.popover"}, "dropdown.foreground": {"ui.popover-foreground"}, "dropdown.border": {uiBorder},
+	"focusBorder": {"ui.ring"}, roleForeground: {uiForeground},
 	"editorCursor.foreground": {"editor.cursor"}, "editor.selectionBackground": {"editor.selection"}, "editor.inactiveSelectionBackground": {"editor.inactive-selection"},
 	"editor.lineHighlightBackground": {"editor.line-highlight"}, "editorLineNumber.foreground": {"editor.line-number"}, "editorLineNumber.activeForeground": {"editor.active-line-number"},
 	"editorGutter.background": {"editor.gutter"}, "editorWidget.background": {"editor.widget-background"}, "editorWidget.foreground": {"editor.widget-foreground"}, "editorWidget.border": {"editor.widget-border"},
@@ -22,5 +30,5 @@ var vscodeColors = map[string][]string{
 }
 
 var scopeAliases = map[string]string{
-	"comment": "comment", "keyword": "keyword", "storage": "keyword", "string": "string", "constant.numeric": "number", "constant.language.boolean": "boolean", "entity.name.type": "type", "support.type": "type", "entity.name.function": "function", "support.function": "function", "variable": "variable", "variable.parameter": "parameter", "variable.other.property": "property", "constant": "constant", "keyword.operator": "operator", "punctuation": "punctuation", "entity.name.tag": "tag", "entity.other.attribute-name": "attribute",
+	scopeComment: scopeComment, scopeKeyword: scopeKeyword, "storage": scopeKeyword, "string": "string", "constant.numeric": "number", "constant.language.boolean": "boolean", "entity.name.type": "type", "support.type": "type", "entity.name.function": "function", "support.function": "function", scopeVariable: scopeVariable, "variable.parameter": "parameter", "variable.other.property": "property", "constant": "constant", "keyword.operator": "operator", "punctuation": "punctuation", "entity.name.tag": "tag", "entity.other.attribute-name": "attribute",
 }

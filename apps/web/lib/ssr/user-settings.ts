@@ -77,6 +77,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     sidebarViews: [],
     sidebarViewsByWorkspace: {},
     sidebarLayoutsByWorkspace: {},
+    officeTaskFiltersByWorkspace: {},
     sidebarActiveViewId: null,
     sidebarDraft: null,
     threadViews: [DEFAULT_THREAD_VIEW],
@@ -91,6 +92,7 @@ export function createDefaultUserSettings(): UserSettingsState {
       agentProfileId: null,
       executorProfileId: null,
       workflowIdsByWorkspace: {},
+      workspaceSourcesByWorkspace: {},
       synced: false,
     },
     jiraSavedViews: undefined,
@@ -234,7 +236,8 @@ export function taskCreateLastUsedHasValue(
     value?.branch ||
     value?.agent_profile_id ||
     value?.executor_profile_id ||
-    Object.keys(value?.workflow_ids_by_workspace ?? {}).length > 0,
+    Object.keys(value?.workflow_ids_by_workspace ?? {}).length > 0 ||
+    Object.keys(value?.workspace_sources_by_workspace ?? {}).length > 0,
   );
 }
 
@@ -246,6 +249,7 @@ function parseTaskCreateLastUsed(value: UserSettingsData["task_create_last_used"
     agentProfileId: value?.agent_profile_id || null,
     executorProfileId: value?.executor_profile_id || null,
     workflowIdsByWorkspace: value?.workflow_ids_by_workspace ?? {},
+    workspaceSourcesByWorkspace: value?.workspace_sources_by_workspace ?? {},
     synced: taskCreateLastUsedHasValue(value),
   };
 }
@@ -269,6 +273,8 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
   return {
     workspaceId: mapNullableString(s.workspace_id, current.workspaceId),
     workflowId: mapNullableString(s.workflow_filter_id, current.workflowId),
+    officeTaskFiltersByWorkspace:
+      s.office_task_filters_by_workspace ?? current.officeTaskFiltersByWorkspace,
     kanbanViewMode: mapNullableString(s.kanban_view_mode, current.kanbanViewMode),
     repositoryIds: s.repository_ids ?? current.repositoryIds,
     tasksListSort: mapDefined(s.tasks_list_sort, current.tasksListSort, parseTasksListSort),

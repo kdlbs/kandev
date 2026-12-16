@@ -77,6 +77,7 @@ function mapCommentResponse(c: TaskCommentResponse): TaskComment {
     source: c.source,
     createdAt: c.createdAt,
     runId: c.runId,
+    runAgentId: c.runAgentId,
     runStatus: c.runStatus,
     runError: c.runError,
   };
@@ -747,6 +748,7 @@ function IssueDetailBody({ id }: { id: string }) {
   const advancedSlot = hasSession ? (
     <TaskAdvancedMode
       task={task}
+      comments={comments}
       onToggleSimple={() => setMode("simple")}
       preferredSessionId={preferredSessionId}
     />

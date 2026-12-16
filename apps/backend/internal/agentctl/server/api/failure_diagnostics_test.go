@@ -66,11 +66,12 @@ func TestAgentConfigureFailureDiagnostic(t *testing.T) {
 		rec := httptest.NewRecorder()
 		server.router.ServeHTTP(rec, req)
 
-		require.Equal(t, http.StatusInternalServerError, rec.Code)
+		require.Equal(t, http.StatusConflict, rec.Code)
 		var response AgentConfigureResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 		require.False(t, response.Success)
 		require.Equal(t, "cannot configure while agent is running", response.Error)
+		require.Equal(t, "agent_running", response.ErrorCode)
 
 		entries := observed.FilterMessage("failed to configure agent").All()
 		require.Len(t, entries, 1)
@@ -95,7 +96,7 @@ func TestAgentConfigureFailureDiagnostic(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		server.router.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusInternalServerError, rec.Code)
+		require.Equal(t, http.StatusConflict, rec.Code)
 
 		entries := observed.FilterMessage("failed to configure agent").All()
 		require.Len(t, entries, 1)

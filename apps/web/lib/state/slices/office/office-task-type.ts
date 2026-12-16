@@ -9,8 +9,7 @@ export type OfficeTask = {
   title: string;
   description?: string;
   status: OfficeTaskStatus;
-  // Pre-normalization backend value (e.g. "SCHEDULING"); read only for a raw
-  // sub-state the canonical union erases (ExecutionIndicator's "Live" dot).
+  // Backend workflow sub-state before normalization (e.g. "SCHEDULING").
   rawStatus?: string;
   priority: OfficeTaskPriority;
   parentId?: string;

@@ -23,21 +23,16 @@ selection, save/reload and unavailable-theme recovery. No new demo instance was
 published for this remediation. The PR remains draft pending remote checks and
 review; local results alone do not assert merge readiness.
 
-## Try it
+## Integration review on 2026-12-16
 
-- Instance: <http://100.122.240.70:36693>
-- Seeded task: <http://100.122.240.70:36693/t/1cbd85bb-d2be-4156-ab65-47cd75516336>
-- In a fresh browser, open Settings > Preferences > Appearance, select
-  **Monocai Color Theme / Monocai**, then **Save changes**. The package is
-  already installed; selection is local to each browser. The earlier Monokai
-  study sample remains available separately.
-- Open `palette.ts`, Changes, chat code and the integrated terminal to compare
-  the palette. The repository contains real sample additions/deletions.
+The integration with current main keeps the new hydration options, PR
+attention state, repository transport controls and plugin changelog guidance.
+The French catalog includes the theme controls. The data-only profile excludes
+source issue providers. Review also covered duplicate variant labels, opaque
+RGBA contrast and read-only prompt contrast in the selected palette.
 
-The listener binds specifically to `100.122.240.70:36693`. Health, page loading,
-WebSocket frames, theme inventory and saved-theme restoration were verified
-through that address from this host. Reachability from another Tailscale device
-has not been independently confirmed.
+To try the feature, follow [Appearance and themes](../../public/appearance.md).
+The following sections record earlier validation on an isolated demo instance.
 
 ## What shipped in this checkout
 
@@ -102,12 +97,6 @@ APIs do not provide unregister operations.
 
 ## Instance ownership and artifacts
 
-Disposable root: `/tmp/kandev-theme-demo-f3ni9kmb`.
-
-This root owns the database, home/data directory, fictional Git repository,
-mock providers, frozen binaries/assets, logs and verification browser profile.
-The developer's normal instance and data were not modified.
-
 The sideloaded package is an original MIT-licensed Monokai-style study fixture:
 `apps/backend/internal/plugins/themes/testdata/sample`. Its stable package ID is
 `theme-study`, version `1.0.0`; the archive is `theme-study-1.0.0.tar.gz` in the
@@ -115,27 +104,6 @@ instance root, SHA-256
 `38efc7f2871a5c74822ff0766007de868f4bbc3b7ba98c755c2c1b02967b0ebe`.
 It was packed with the real CLI, verified and installed using browser upload,
 review and confirmation. It is test support, not a production plugin repository.
-
-`instance.json` records the current process, environment, task/session IDs and
-binary/archive hashes. `verification.json` records the final browser smoke.
-`editor-final.png`, `diff.png` and `appearance.png` capture the inspected UI.
-`validation/` holds command logs; runtime logs are `backend.log` and
-`home/logs/backend-logs.log`. The instance remains running for testing.
-
-Stop from this checkout:
-
-```sh
-scripts/kandev-kill --pidfile /tmp/kandev-theme-demo-f3ni9kmb/backend.pid --yes
-```
-
-Restart after stopping:
-
-```sh
-python3 /tmp/kandev-theme-demo-f3ni9kmb/start.py
-```
-
-After stopping, remove `/tmp/kandev-theme-demo-f3ni9kmb` to discard the sample
-instance and its data. This is temporary storage and will not survive host cleanup.
 
 ## Monocai correction requested after delivery
 
@@ -180,7 +148,7 @@ background for a distinct inset surface. The palette itself is unchanged.
 
 Regression tests failed before the correction. Two desktop/narrow-fine-pointer
 and two phone/wide-touch E2Es passed after the production build. ESLint,
-formatting and whitespace checks passed. The running instance received the new
+formatting and whitespace checks passed. The demo instance received the new
 frontend assets; live Monocai checks confirmed containment and inactive-tab
 contrast of 7.28:1. Desktop and phone captures were inspected. Evidence is in
 `tabs-verification.json`, `tabs-fixed-desktop.png`, `tabs-fixed-phone.png` and

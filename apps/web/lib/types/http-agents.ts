@@ -16,6 +16,12 @@ export type {
   ProviderUsage,
 } from "./agent-profile";
 
+export type {
+  TokenUsageMetricValue,
+  TokenUsageMetrics,
+  TokenUsageRow,
+  TokenUsageResponse,
+} from "./http-usage-history";
 import type { AgentProfile } from "./agent-profile";
 import type { CLIFlag } from "./agent-profile";
 import type { BackendMessage } from "./backend-message";
@@ -393,8 +399,16 @@ export type QuestionImage = {
   label?: string;
 };
 
+/** An agent-declared review group: a pair is compared, a single is shown alone. */
+export type QuestionImageGroup = {
+  kind: "pair" | "single";
+  image_ids: string[];
+};
+
 export type ClarificationQuestion = {
   images?: QuestionImage[];
+  /** Omitted groups show the question's images as a gallery. */
+  image_groups?: QuestionImageGroup[];
   id: string;
   title: string;
   prompt: string;

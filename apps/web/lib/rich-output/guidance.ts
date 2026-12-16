@@ -12,10 +12,10 @@ type Shape = {
 
 // i18n-exempt: Agent-facing discovery policy, not browser copy.
 const routing =
-  "For structured comparisons, recorded checks or chart/graph/plot/preview/KPI/metrics with data: call directly.";
+  "For structured comparisons, recorded checks or chart/graph/plot/KPI/metrics with data: call directly.";
 // i18n-exempt: Host presentation policy for agent discovery.
 const presentation =
-  "Kandev owns axes/legends/tooltips/layout/style. No ASCII/SVG/HTML/separate app. Markdown for small text tables. CSV: workspace-relative. Label series with units. line chart/bar chart/CSV chart; file preview.";
+  "Kandev owns axes/legends/tooltips/layout/style. No ASCII/SVG/HTML/separate app. Markdown for small text tables. CSV: workspace-relative. Label series with units. FilePreview image: workspace-relative path. sandboxUri declares exact alias.";
 
 function objectFields(shape: Shape, includeEnumValues = false): string {
   return Object.entries(shape.properties ?? {})
@@ -56,7 +56,7 @@ function componentGuidance(name: string, props: Shape): string {
       " " +
       common.map((key) => fieldShape(key, fields[key])).join(",") +
       "; " +
-      sources.join(" or ") +
+      sources.join("|") +
       "."
     );
   }
@@ -67,10 +67,10 @@ function componentGuidance(name: string, props: Shape): string {
   }
   if (keys.length === 1 && fields[keys[0]].enum) {
     const values = JSON.stringify(fields[keys[0]].enum![0]);
-    return name + " props:{" + keys[0] + ":" + values + "}.";
+    return name + " " + keys[0] + ":" + values + ".";
   }
   if (keys.length === 1) return name + " " + fieldShape(keys[0], fields[keys[0]]) + ".";
-  return name + " props:{" + objectFields(first) + "}.";
+  return name + " {" + objectFields(first) + "}.";
 }
 
 export function createRichOutputDescription(schema: ToolSchema): string {
@@ -87,11 +87,13 @@ export function createRichOutputDescription(schema: ToolSchema): string {
   const version = schema.properties.version.const;
   const catalogVersion = schema.properties.catalog_version.const;
   // i18n-exempt: Generated shape guidance for the MCP tool contract.
-  const envelope = `version:${version},catalog_version:${catalogVersion}; spec:{root,elements}; Each element: {${elementKeys}}; leaves children:[].`;
+  const envelope = `version:${version},catalog_version:${catalogVersion}; spec:{root,elements}; Each element: {${elementKeys}}; leaves [].`;
   const description = [routing, envelope, ...components, presentation].join(" ");
   if (Array.from(description).length > 650) {
     // i18n-exempt: Build error for overflowing agent discovery metadata.
-    throw new Error("Rich-output discovery exceeds the 650-rune budget.");
+    throw new Error(
+      "Rich-output discovery exceeds the 650-rune budget (" + Array.from(description).length + ").",
+    );
   }
   return description;
 }

@@ -8,7 +8,7 @@ export function mapSnapshotToKanban(snapshot: WorkflowSnapshot, newWorkflowId: s
   const stepIds = new Set(snapshot.steps.map((step) => step.id));
   const tasks = snapshot.tasks
     .filter((task) => !task.is_ephemeral && stepIds.has(task.workflow_step_id))
-    .map(toKanbanTask);
+    .map((task) => toKanbanTask(task, { defaultProjection: "full" }));
   return {
     workflowId: newWorkflowId,
     isLoading: false,

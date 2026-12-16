@@ -24,7 +24,13 @@ afterEach(() => {
 });
 
 function setup(
-  options: { enabled?: boolean; pending?: boolean; locked?: boolean; visible?: boolean } = {},
+  options: {
+    enabled?: boolean;
+    pending?: boolean;
+    locked?: boolean;
+    visible?: boolean;
+    requestFollow?: () => void;
+  } = {},
 ) {
   const element = document.createElement("div");
   const size = { width: 360, height: 500, content: 2000 };
@@ -43,6 +49,7 @@ function setup(
         isVisible: props.visible ?? true,
         initialPlacementPending: props.pending ?? false,
         isProgrammaticScrollLocked: () => props.locked ?? false,
+        requestFollow: props.requestFollow,
       }),
     { initialProps: options },
   );
@@ -92,6 +99,25 @@ describe("native transcript viewport allocation", () => {
       expect(element.scrollTop).toBe(1500);
     },
   );
+
+  it("requests follow on a height change observed at the bottom", () => {
+    const requestFollow = vi.fn();
+    const { size, resize } = setup({ requestFollow });
+    size.height = 300;
+    resize();
+    expect(requestFollow).toHaveBeenCalledOnce();
+  });
+
+  it("does not request follow after a prompt jump left the reader above the bottom", () => {
+    const requestFollow = vi.fn();
+    const { element, size, resize } = setup({ requestFollow });
+    element.scrollTop = 1440;
+    element.dispatchEvent(new Event("scroll"));
+    size.height = 400;
+    resize();
+    expect(requestFollow).not.toHaveBeenCalled();
+    expect(element.scrollTop).toBe(1440);
+  });
 
   it("leaves width reflow to existing message placement and releases observation", () => {
     const { element, size, resize, unmount } = setup();

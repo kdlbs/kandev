@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { openComposerMCP } from "./mcp-composer";
+import { expect, test, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { SessionPage } from "../pages/session-page";
@@ -20,7 +21,7 @@ async function openPackages(page: Page, api: ApiClient, seed: SeedData, touch: b
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle();
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await activate(page.getByTestId("mcp-customize-tab"), touch);
   await expect(page.getByTestId("builtin-mcp-package-configuration")).toBeVisible();
   return task;
@@ -207,7 +208,7 @@ export async function checkBuiltinInheritance(
   };
   await expect.poll(getChoice).toBe("on");
   await page.getByTestId(touch ? "mcp-server-explorer" : "builtin-mcp-packages").screenshot({
-    path: `../../artifacts/mcp-switches/list-task-override-${touch ? "phone" : "desktop"}.png`,
+    path: test.info().outputPath(`list-task-override-${touch ? "phone" : "desktop"}.png`),
   });
   const inherit = page.getByTestId("builtin-mcp-inherit-diagnostics");
   if (touch) await inherit.tap();
@@ -223,6 +224,6 @@ export async function checkBuiltinInheritance(
   await expect.poll(getChoice).toBeUndefined();
   await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
   await page.getByTestId(touch ? "mcp-server-explorer" : "builtin-mcp-packages").screenshot({
-    path: `../../artifacts/mcp-switches/list-task-inherited-${touch ? "phone" : "desktop"}.png`,
+    path: test.info().outputPath(`list-task-inherited-${touch ? "phone" : "desktop"}.png`),
   });
 }

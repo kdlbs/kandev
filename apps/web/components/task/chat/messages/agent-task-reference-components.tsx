@@ -1,8 +1,9 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import type { Components, ExtraProps } from "react-markdown";
+import type { ExtraProps } from "react-markdown";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { cacheableMarkdownComponents } from "@/components/shared/memoized-markdown";
 import { markdownComponents } from "@/components/shared/markdown-components";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { agentTaskReferenceId, agentTaskReferenceLabel } from "@/lib/tasks/agent-task-reference";
@@ -31,7 +32,7 @@ function AgentReferenceAnchor(props: ComponentProps<"a"> & ExtraProps) {
   return <markdownComponents.a {...props} />;
 }
 
-export const agentTaskReferenceComponents: Components = {
+export const agentTaskReferenceComponents = cacheableMarkdownComponents({
   ...markdownComponents,
   a: AgentReferenceAnchor,
-};
+});

@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/office/agents"
 	officemodels "github.com/kandev/kandev/internal/office/models"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
+	officeruntime "github.com/kandev/kandev/internal/office/runtime"
 )
 
 type seedCommentRequest struct {
@@ -37,9 +38,12 @@ type mintRuntimeTokenRequest struct {
 	RunID          string `json:"run_id"`
 	SessionID      string `json:"session_id"`
 	Capabilities   string `json:"capabilities"`
+	DeriveScope    bool   `json:"derive_scope,omitempty"`
 }
 
-func mintRuntimeTokenHandler(agentSvc *agents.AgentService, log *logger.Logger) gin.HandlerFunc {
+func mintRuntimeTokenHandler(
+	agentSvc *agents.AgentService, officeRepo *officesqlite.Repository, log *logger.Logger,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req mintRuntimeTokenRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -49,6 +53,9 @@ func mintRuntimeTokenHandler(agentSvc *agents.AgentService, log *logger.Logger) 
 		if req.AgentProfileID == "" || req.WorkspaceID == "" || req.RunID == "" {
 			c.JSON(http.StatusBadRequest,
 				gin.H{"error": "agent_profile_id, workspace_id, run_id are required"})
+			return
+		}
+		if req.DeriveScope && !populateDerivedRuntimeTokenScope(c, agentSvc, officeRepo, &req) {
 			return
 		}
 		token, err := agentSvc.MintRuntimeJWT(
@@ -66,6 +73,43 @@ func mintRuntimeTokenHandler(agentSvc *agents.AgentService, log *logger.Logger) 
 		}
 		c.JSON(http.StatusOK, gin.H{"token": token})
 	}
+}
+
+func populateDerivedRuntimeTokenScope(
+	c *gin.Context,
+	agentSvc *agents.AgentService,
+	officeRepo *officesqlite.Repository,
+	req *mintRuntimeTokenRequest,
+) bool {
+	if req.TaskID != "" || req.Capabilities != "" || officeRepo == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "derived scope cannot include task or capabilities"})
+		return false
+	}
+	run, err := officeRepo.GetRunByID(c.Request.Context(), req.RunID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "run not found"})
+		return false
+	}
+	runCtx, err := (&officeruntime.ContextBuilder{
+		Agents:       agentSvc,
+		RunnerLister: officeRepo,
+	}).Build(c.Request.Context(), run)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return false
+	}
+	if runCtx.AgentID != req.AgentProfileID || runCtx.WorkspaceID != req.WorkspaceID {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "run identity does not match request"})
+		return false
+	}
+	capabilities, err := json.Marshal(runCtx.Capabilities)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return false
+	}
+	req.TaskID = runCtx.TaskID
+	req.Capabilities = string(capabilities)
+	return true
 }
 
 // seedCommentHandler creates a TaskComment row directly so E2E tests can
