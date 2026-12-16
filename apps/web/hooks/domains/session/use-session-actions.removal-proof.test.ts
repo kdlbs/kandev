@@ -285,8 +285,9 @@ it("preserves the conversation and reports one inline deletion failure", async (
     sessionId: "old",
     action: "delete",
     phase: "failed",
-    reason: "unconfirmed",
-    retryable: true,
+    reason: "checking_failed",
+    retryable: false,
+    canRefresh: true,
   });
   expect(harness.toast).not.toHaveBeenCalled();
   expect(harness.updateToast).not.toHaveBeenCalled();

@@ -14,6 +14,8 @@ export type SessionShutdownReason =
   | "busy";
 
 export type SessionShutdownEntry = {
+  /** Monotonic owner for one request/read lifecycle; stale results must not overwrite a successor. */
+  operationId: number;
   sessionId: string;
   taskId: string;
   action: SessionShutdownAction;

@@ -200,7 +200,7 @@ func TestSessionShutdownIdentityGuard(t *testing.T) {
 			getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
 				return execID, nil
 			},
-			stopAgentWithReasonFunc: func(_ context.Context, executionID, _ string, _ bool) error {
+			stopAgentWithReasonFunc: func(stopCtx context.Context, executionID, _ string, _ bool) error {
 				calls.Add(1)
 				seenMu.Lock()
 				seen = append(seen, executionID)
@@ -208,7 +208,7 @@ func TestSessionShutdownIdentityGuard(t *testing.T) {
 				if calls.Load() == 1 {
 					return errors.New("transport cleanup failure")
 				}
-				return nil
+				return repo.UpdateExecutorRunningStatus(stopCtx, sessionID, models.ExecutorRunningStatusStopped)
 			},
 		}
 		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
@@ -300,7 +300,7 @@ func TestSessionShutdownIdentityGuard(t *testing.T) {
 			getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
 				return execID, nil
 			},
-			stopAgentWithReasonFunc: func(_ context.Context, executionID, _ string, _ bool) error {
+			stopAgentWithReasonFunc: func(stopCtx context.Context, executionID, _ string, _ bool) error {
 				calls.Add(1)
 				if executionID != execID {
 					t.Errorf("delete stop execution = %q, want %q", executionID, execID)
@@ -308,7 +308,7 @@ func TestSessionShutdownIdentityGuard(t *testing.T) {
 				if calls.Load() == 1 {
 					return errors.New("transport cleanup failure")
 				}
-				return nil
+				return repo.UpdateExecutorRunningStatus(stopCtx, sessionID, models.ExecutorRunningStatusStopped)
 			},
 		}
 		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
@@ -436,5 +436,149 @@ func TestSessionShutdownStopRequiresPersistedAbsence(t *testing.T) {
 	}
 	if session.State != models.TaskSessionStateWaitingForInput {
 		t.Fatalf("session state after execution-less settlement = %s", session.State)
+	}
+}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.2
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestSessionShutdownPlanCompletionRequiresPersistedAbsence(t *testing.T) {
+	ctx := context.Background()
+	const (
+		taskID      = "task-stop-plan-persisted-absence"
+		sessionID   = "session-stop-plan-persisted-absence"
+		executionID = "execution-stop-plan-persisted"
+	)
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	seedSessionShutdownExecution(t, repo, taskID, sessionID, executionID, models.ExecutorRunningStatusRunning)
+
+	var stops atomic.Int32
+	var persistStopped atomic.Bool
+	manager := &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+			return executionID, nil
+		},
+		stopAgentWithReasonFunc: func(stopCtx context.Context, _, _ string, _ bool) error {
+			stops.Add(1)
+			if persistStopped.Load() {
+				return repo.UpdateExecutorRunningStatus(stopCtx, sessionID, models.ExecutorRunningStatusStopped)
+			}
+			return nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+
+	err := svc.StopSessionAndWait(ctx, sessionID, "stop", false)
+	if !errors.Is(err, ErrSessionShutdownUnconfirmed) || !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) {
+		t.Fatalf("stop with active persisted runtime = %v, want unconfirmed absence", err)
+	}
+	if stops.Load() != 1 {
+		t.Fatalf("stop calls = %d, want 1", stops.Load())
+	}
+	running, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil || running == nil || running.Status != models.ExecutorRunningStatusRunning {
+		t.Fatalf("persisted runtime after unconfirmed stop = %+v, err=%v", running, err)
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session.State != models.TaskSessionStateCancelled {
+		t.Fatalf("session after unconfirmed stop = %+v, err=%v", session, err)
+	}
+
+	persistStopped.Store(true)
+	if err := svc.StopSessionAndWait(ctx, sessionID, "retry", false); err != nil {
+		t.Fatalf("stop retry after persisted teardown = %v", err)
+	}
+	if stops.Load() != 2 {
+		t.Fatalf("stop retry calls = %d, want 2", stops.Load())
+	}
+}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.3
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestDeleteSessionRefusesActivePersistedRuntimeUntilTeardown(t *testing.T) {
+	ctx := context.Background()
+	const (
+		taskID      = "task-delete-active-persisted"
+		sessionID   = "session-delete-active-persisted"
+		executionID = "execution-delete-active-persisted"
+	)
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	session := seedSessionShutdownExecution(t, repo, taskID, sessionID, executionID, models.ExecutorRunningStatusRunning)
+	expected := testSessionShutdownIdentity(session.QueueIncarnationID, executionID)
+
+	var stops atomic.Int32
+	var removePersisted atomic.Bool
+	manager := &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+			return executionID, nil
+		},
+		stopAgentWithReasonFunc: func(stopCtx context.Context, _, _ string, _ bool) error {
+			stops.Add(1)
+			if removePersisted.Load() {
+				return repo.DeleteExecutorRunningBySessionID(stopCtx, sessionID)
+			}
+			return nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+
+	if err := svc.DeleteSessionWithIdentity(ctx, sessionID, expected); !errors.Is(err, ErrSessionShutdownUnconfirmed) {
+		t.Fatalf("delete with active persisted runtime = %v, want unconfirmed", err)
+	}
+	if stops.Load() != 1 {
+		t.Fatalf("stop calls = %d, want 1", stops.Load())
+	}
+	if _, err := repo.GetTaskSession(ctx, sessionID); err != nil {
+		t.Fatalf("unconfirmed delete removed session: %v", err)
+	}
+	running, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil || running == nil || running.Status != models.ExecutorRunningStatusRunning {
+		t.Fatalf("persisted runtime after refused delete = %+v, err=%v", running, err)
+	}
+
+	// Successful teardown removes the runtime row, which clears the session's
+	// projected execution identity before commit. Deletion must still complete.
+	removePersisted.Store(true)
+	if err := svc.DeleteSessionWithIdentity(ctx, sessionID, expected); err != nil {
+		t.Fatalf("delete after persisted runtime cleanup = %v", err)
+	}
+	if stops.Load() != 2 {
+		t.Fatalf("delete retry stop calls = %d, want 2", stops.Load())
+	}
+	if _, err := repo.GetTaskSession(ctx, sessionID); !errors.Is(err, models.ErrTaskSessionNotFound) {
+		t.Fatalf("session lookup after confirmed delete = %v, want not found", err)
+	}
+}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.3
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5
+func TestSessionShutdownConfirmedRefusesActiveLaunch(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const (
+		taskID    = "task-launch-confirm"
+		sessionID = "session-launch-confirm"
+	)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	manager := &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+			return "", lifecycle.ErrNoExecutionForSession
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+
+	releaseLaunch, err := svc.sessionAdmissions.addLaunch(sessionID)
+	if err != nil {
+		t.Fatalf("add launch admission: %v", err)
+	}
+	if svc.sessionShutdownConfirmed(ctx, sessionID, nil, models.ErrExecutorRunningNotFound) {
+		t.Fatal("shutdown confirmed while an admitted launch remained active")
+	}
+	releaseLaunch()
+	if !svc.sessionShutdownConfirmed(ctx, sessionID, nil, models.ErrExecutorRunningNotFound) {
+		t.Fatal("quiescent session was not confirmed after launch admission drained")
 	}
 }

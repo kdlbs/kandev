@@ -19,7 +19,12 @@ import {
 import { lastAgentErrorStamp, readLastAgentError } from "@/lib/session-last-agent-error";
 import type { TaskSession } from "@/lib/types/http";
 import { isSessionStoppable } from "./session-action-state";
-import { isSessionShutdownBlocked } from "@/lib/session/session-shutdown-state";
+import {
+  clearSessionShutdownEntry,
+  getSessionShutdownEntryFromStore,
+  isSessionShutdownBlocked,
+} from "@/lib/session/session-shutdown-state";
+import { releaseRemovalOwner } from "./session-shutdown-coordination";
 
 /** Subscribes to the target's pending entry in the current application store. */
 export function useSessionRestarting(sessionId: string | null | undefined) {
@@ -76,6 +81,36 @@ async function requestSessionRestart(taskId: string, sessionId: string, connecti
   );
 }
 
+type CapturedShutdownFailure = {
+  operationId?: number;
+  toastId?: string;
+};
+
+function captureFailedShutdown(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string,
+  sessionId: string,
+): CapturedShutdownFailure {
+  const entry = getSessionShutdownEntryFromStore(owner, taskId, sessionId);
+  if (entry?.phase !== "failed") return {};
+  return { operationId: entry.operationId, toastId: entry.toastId };
+}
+
+function clearCapturedShutdownFailure(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string,
+  sessionId: string,
+  captured: CapturedShutdownFailure,
+  dismissToast: (id: string) => void,
+): void {
+  if (captured.operationId === undefined) return;
+  const current = getSessionShutdownEntryFromStore(owner, taskId, sessionId);
+  if (current?.operationId !== captured.operationId || current.phase !== "failed") return;
+  clearSessionShutdownEntry(owner, taskId, sessionId);
+  releaseRemovalOwner(owner, taskId, sessionId);
+  if (captured.toastId) dismissToast?.(captured.toastId);
+}
+
 /**
  * Stops and resumes the captured target under one store-owned pending entry.
  * The entry survives consumer unmounts and is released after either request fails
@@ -90,7 +125,7 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
     [owner, sessionId],
   );
   const { t } = useTranslation();
-  const { toast, updateToast } = useToast();
+  const { toast, updateToast, dismissToast } = useToast();
 
   const restart = useCallback(async () => {
     if (isRestartPending() || isSessionShutdownBlocked(owner, sessionId)) return false;
@@ -109,6 +144,7 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
     const restartSessionId = sessionId;
     const restartTaskId = taskId;
     const initial = owner.getState();
+    const capturedFailure = captureFailedShutdown(owner, restartTaskId, restartSessionId);
     const guidanceSession = initial.taskSessions.items[restartSessionId] ?? session;
     const guidanceOperation = beginSessionRecoveryGuidanceOperation(
       owner,
@@ -135,6 +171,13 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
         owner,
         guidanceOperation,
         currentGuidanceIdentity(owner, restartTaskId, restartSessionId, guidanceSession),
+      );
+      clearCapturedShutdownFailure(
+        owner,
+        restartTaskId,
+        restartSessionId,
+        capturedFailure,
+        dismissToast,
       );
       updateToast(toastId, { title: t("task:sessionRestartRequested"), variant: "success" });
       return true;
@@ -164,7 +207,7 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
       next.delete(restartSessionId);
       pending.setState(next, true);
     }
-  }, [isRestartPending, owner, pending, sessionId, taskId, t, toast, updateToast]);
+  }, [isRestartPending, owner, pending, sessionId, taskId, t, toast, updateToast, dismissToast]);
 
   return { restart, isRestarting, isRestartPending };
 }

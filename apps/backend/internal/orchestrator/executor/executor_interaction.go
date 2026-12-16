@@ -210,10 +210,11 @@ func (e *Executor) resolveExecutionIDForStop(ctx context.Context, sessionID stri
 // session mutation this call is about to make. Callers with no interleaved
 // mutation (stopRegistryRecoveredSession) may register and schedule together
 // via registerAndScheduleStop instead.
-func (e *Executor) registerStopOwner(sessionID, executionID string, force bool) {
+func (e *Executor) registerStopOwner(sessionID, executionID string, force bool) func() {
 	if e.onExecutionStopOwnerRegistration != nil {
-		e.onExecutionStopOwnerRegistration(sessionID, executionID, force)
+		return e.onExecutionStopOwnerRegistration(sessionID, executionID, force)
 	}
+	return nil
 }
 
 func (e *Executor) registerReplacementStopOwner(ctx context.Context, sessionID, executionID string) bool {
@@ -366,9 +367,7 @@ func (e *Executor) stopSession(
 	}
 
 	e.logStop(session, executionID, reason, force)
-	if e.onExecutionStopOwnerRegistration != nil {
-		e.onExecutionStopOwnerRegistration(session.ID, executionID, force)
-	}
+	e.registerStopOwner(session.ID, executionID, force)
 
 	changed, finalState, stateErr := e.transitionSessionState(
 		ctx,

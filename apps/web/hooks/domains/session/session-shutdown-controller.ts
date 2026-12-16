@@ -1,13 +1,11 @@
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
-import { listTaskSessions } from "@/lib/api/domains/session-api";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { WebSocketRequestError } from "@/lib/ws/request-error";
 import { isSessionRestartPending } from "@/lib/session/session-restart-state";
 import {
   clearSessionShutdownEntry,
   getSessionShutdownEntryFromStore,
-  sessionShutdownCopyKey,
   setSessionShutdownEntry,
   type SessionShutdownAction,
   type SessionShutdownEntry,
@@ -16,7 +14,15 @@ import {
 import { prepareSessionRemoval } from "@/lib/ws/handlers/task-primary-focus";
 import { invalidateTaskSessionMembership } from "@/lib/state/task-session-reads";
 import {
-  applyMembership,
+  allocateShutdownOperationId,
+  getRemovalOwner,
+  isShutdownOperationCurrent,
+  reconcileOnce,
+  releaseRemovalOwner,
+  rememberRemovalOwner,
+  takeRemovalOwner,
+} from "./session-shutdown-coordination";
+import {
   applySessionStatus,
   canRetryAction,
   clientConnected,
@@ -24,16 +30,22 @@ import {
   findSession,
   isForbiddenError,
   isOffline,
-  pendingCopyKey,
   readConnectionStatus,
   relationChanged,
 } from "./session-shutdown-effects";
+import {
+  checkEntry,
+  dismissToastFeedback,
+  failEntry,
+  setEntry,
+  type SessionShutdownCallbacks,
+} from "./session-shutdown-feedback";
+import { readReconcileMembership } from "./session-shutdown-membership";
 import type {
   SessionActionFeedback,
   SessionShutdownDeps,
   SessionStatusResponse,
   ShutdownResult,
-  ToastAction,
 } from "./session-shutdown-types";
 
 export type {
@@ -49,11 +61,6 @@ type ShutdownArgs = {
   action: SessionShutdownAction;
   feedback?: SessionActionFeedback;
   expectedIdentity?: ShutdownIdentity;
-};
-type EntryFailure = {
-  reason: SessionShutdownReason;
-  retryable: boolean;
-  canRefresh?: boolean;
 };
 type FailureClassification =
   | {
@@ -72,128 +79,10 @@ type StatusOutcome =
   | { kind: "status"; status: SessionStatusResponse }
   | { kind: "done"; result: ShutdownResult };
 
-function toastActionFor(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  feedback: SessionActionFeedback,
-): ToastAction | undefined {
-  if (feedback !== "toast") return undefined;
-  if (entry.phase === "failed" && entry.retryable) {
-    return {
-      label: deps.t("task:sessionShutdownRetry"),
-      onClick: () => void retrySessionShutdown(deps, entry.sessionId, entry.taskId, feedback),
-    };
-  }
-  if (entry.canRefresh) {
-    return {
-      label: deps.t("task:sessionShutdownRefresh"),
-      onClick: () => void refreshSessionShutdown(deps, entry.sessionId, entry.taskId, feedback),
-    };
-  }
-  return undefined;
-}
-
-function toastVariant(entry: SessionShutdownEntry): "error" | "loading" {
-  return entry.phase === "failed" ? "error" : "loading";
-}
-
-function handleToastDismissed(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  toastId: string,
-): void {
-  const current = getSessionShutdownEntryFromStore(deps.store, entry.taskId, entry.sessionId);
-  if (!current || current.toastId !== toastId) return;
-  if (current.phase === "failed") {
-    // A dismissed or expired failure no longer offers Retry. Release the failed
-    // entry so a fresh eligible action can start with current identity evidence.
-    clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
-    return;
-  }
-  // Pending/checking ownership stays in place; later updates present a new toast.
-  setSessionShutdownEntry(deps.store, { ...current, toastId: undefined });
-}
-
-function presentToast(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  feedback: SessionActionFeedback,
-  previousToastId?: string,
-) {
-  if (feedback !== "toast") return entry.toastId;
-  const title = deps.t(sessionShutdownCopyKey(entry));
-  const action = toastActionFor(deps, entry, feedback);
-  const variant = toastVariant(entry);
-  if (previousToastId) {
-    deps.updateToast(previousToastId, {
-      title,
-      variant,
-      action,
-      duration: 15000,
-      onDismiss: () => handleToastDismissed(deps, entry, previousToastId),
-    });
-    return previousToastId;
-  }
-  let createdToastId = "";
-  createdToastId = deps.toast({
-    title,
-    variant,
-    ...(action ? { action } : {}),
-    duration: 15000,
-    onDismiss: () => handleToastDismissed(deps, entry, createdToastId),
-  });
-  return createdToastId;
-}
-
-function dismissToastFeedback(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  feedback: SessionActionFeedback,
-) {
-  if (feedback !== "toast" || !entry.toastId) return;
-  deps.dismissToast?.(entry.toastId);
-}
-
-function setEntry(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  feedback: SessionActionFeedback,
-  previousToastId?: string,
-): SessionShutdownEntry {
-  const next = { ...entry };
-  if (feedback === "toast") {
-    const preferred = previousToastId ?? next.toastId;
-    const current = getSessionShutdownEntryFromStore(deps.store, next.taskId, next.sessionId);
-    const reusable = preferred && current?.toastId === preferred ? preferred : undefined;
-    next.toastId = presentToast(deps, next, feedback, reusable);
-  }
-  setSessionShutdownEntry(deps.store, next);
-  return next;
-}
-
-function failEntry(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  failure: EntryFailure,
-  feedback: SessionActionFeedback,
-): SessionShutdownEntry {
-  const { reason, retryable, canRefresh = false } = failure;
-  return setEntry(deps, { ...entry, phase: "failed", reason, retryable, canRefresh }, feedback);
-}
-
-function checkEntry(
-  deps: SessionShutdownDeps,
-  entry: SessionShutdownEntry,
-  reason: SessionShutdownReason,
-  canRefresh: boolean,
-  feedback: SessionActionFeedback,
-): SessionShutdownEntry {
-  return setEntry(
-    deps,
-    { ...entry, phase: "checking", reason, retryable: false, canRefresh },
-    feedback,
-  );
-}
+const shutdownCallbacks: SessionShutdownCallbacks = {
+  retry: retrySessionShutdown,
+  refresh: refreshSessionShutdown,
+};
 
 function conflictFailure(kind: unknown): FailureClassification {
   if (kind === "changed") {
@@ -229,50 +118,49 @@ async function readMembershipForReconcile(
   entry: SessionShutdownEntry,
   feedback: SessionActionFeedback,
 ): Promise<MembershipOutcome> {
-  let membership: Awaited<ReturnType<typeof listTaskSessions>>;
-  try {
-    membership = await listTaskSessions(entry.taskId, { cache: "no-store" });
-  } catch (error) {
-    deps.log?.("[session-actions] reconciliation membership refresh failed", error);
-    if (isOffline(deps, error)) {
-      checkEntry(deps, entry, "offline", true, feedback);
-    } else if (isForbiddenError(error)) {
-      failEntry(deps, entry, { reason: "denied", retryable: false }, feedback);
-    } else {
-      failEntry(deps, entry, { reason: "unconfirmed", retryable: true }, feedback);
-    }
+  const outcome = await readReconcileMembership(deps, entry, () =>
+    isShutdownOperationCurrent(deps, entry),
+  );
+  if (outcome.kind === "stale" || !isShutdownOperationCurrent(deps, entry)) {
     return { kind: "done", result: { confirmed: false } };
   }
-  const sessions = Array.isArray(membership?.sessions) ? membership.sessions : null;
-  if (!sessions) {
-    failEntry(deps, entry, { reason: "unconfirmed", retryable: true }, feedback);
-    return { kind: "done", result: { confirmed: false } };
+  if (outcome.kind === "sessions") {
+    return { kind: "sessions", sessions: outcome.sessions };
   }
-  applyMembership(deps.store, entry.taskId, sessions);
-  return { kind: "sessions", sessions };
+  if (outcome.kind === "denied") {
+    failEntry(deps, entry, { reason: "denied", retryable: false }, feedback, shutdownCallbacks);
+  } else if (outcome.kind === "offline") {
+    checkEntry(deps, entry, "offline", feedback, shutdownCallbacks);
+  } else {
+    failEntry(
+      deps,
+      entry,
+      { reason: "checking_failed", retryable: false, canRefresh: true },
+      feedback,
+      shutdownCallbacks,
+    );
+  }
+  return { kind: "done", result: { confirmed: false } };
 }
 
 function resolveSessionRow(
   deps: SessionShutdownDeps,
   entry: SessionShutdownEntry,
   feedback: SessionActionFeedback,
-  confirmRemoval: (() => void) | undefined,
   sessions: TaskSession[],
 ): RowOutcome {
   const row = sessions.find((item) => item.id === entry.sessionId);
   if (row) return { kind: "row", row };
   if (entry.action === "delete") {
-    completeLocalRemoval(deps, entry.taskId, entry.sessionId, confirmRemoval);
+    const removalOwner = takeRemovalOwner(deps.store, entry);
+    completeLocalRemoval(deps, entry.taskId, entry.sessionId, removalOwner);
     clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
     dismissToastFeedback(deps, entry, feedback);
     return { kind: "done", result: { confirmed: true } };
   }
-  if (entry.action === "stop") {
-    clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
-    dismissToastFeedback(deps, entry, feedback);
-    return { kind: "done", result: { confirmed: false } };
-  }
-  failEntry(deps, entry, { reason: "not_found", retryable: false }, feedback);
+  clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
+  releaseRemovalOwner(deps.store, entry.taskId, entry.sessionId);
+  dismissToastFeedback(deps, entry, feedback);
   return { kind: "done", result: { confirmed: false } };
 }
 
@@ -290,19 +178,26 @@ async function readReconcileStatus(
       15000,
     );
   } catch (error) {
+    if (!isShutdownOperationCurrent(deps, entry)) {
+      return { kind: "done", result: { confirmed: false } };
+    }
     deps.log?.("[session-actions] reconciliation status read failed", error);
     if (isOffline(deps, error)) {
-      checkEntry(deps, entry, "offline", true, feedback);
+      checkEntry(deps, entry, "offline", feedback, shutdownCallbacks);
     } else if (isForbiddenError(error)) {
-      failEntry(deps, entry, { reason: "denied", retryable: false }, feedback);
+      failEntry(deps, entry, { reason: "denied", retryable: false }, feedback, shutdownCallbacks);
     } else {
       failEntry(
         deps,
         entry,
         { reason: "checking_failed", retryable: false, canRefresh: true },
         feedback,
+        shutdownCallbacks,
       );
     }
+    return { kind: "done", result: { confirmed: false } };
+  }
+  if (!isShutdownOperationCurrent(deps, entry)) {
     return { kind: "done", result: { confirmed: false } };
   }
   if (!status || typeof status !== "object") {
@@ -311,14 +206,22 @@ async function readReconcileStatus(
       entry,
       { reason: "checking_failed", retryable: false, canRefresh: true },
       feedback,
+      shutdownCallbacks,
     );
     return { kind: "done", result: { confirmed: false } };
   }
   if (status.error) {
-    failEntry(deps, entry, { reason: "not_found", retryable: false }, feedback);
+    failEntry(deps, entry, { reason: "not_found", retryable: false }, feedback, shutdownCallbacks);
     return { kind: "done", result: { confirmed: false } };
   }
   return { kind: "status", status };
+}
+
+function statusIsOlderThanLiveRow(status: SessionStatusResponse, row: TaskSession): boolean {
+  if (!status.updated_at || !row.updated_at) return false;
+  const statusTime = Date.parse(status.updated_at);
+  const rowTime = Date.parse(row.updated_at);
+  return Number.isFinite(statusTime) && Number.isFinite(rowTime) && statusTime < rowTime;
 }
 
 function settleReconcileStatus(
@@ -328,44 +231,98 @@ function settleReconcileStatus(
   row: TaskSession,
   status: SessionStatusResponse,
 ): ShutdownResult {
+  if (!isShutdownOperationCurrent(deps, entry)) return { confirmed: false };
+  const liveRow = findSession(deps.store.getState(), entry.taskId, entry.sessionId);
+  if (!liveRow) {
+    failEntry(deps, entry, { reason: "not_found", retryable: false }, feedback, shutdownCallbacks);
+    return { confirmed: false };
+  }
+  if (relationChanged(entry, liveRow)) {
+    failEntry(
+      deps,
+      entry,
+      { reason: "changed", retryable: false, canRefresh: true },
+      feedback,
+      shutdownCallbacks,
+    );
+    return { confirmed: false, changed: true };
+  }
+  if (statusIsOlderThanLiveRow(status, liveRow)) {
+    failEntry(
+      deps,
+      entry,
+      { reason: "checking_failed", retryable: false, canRefresh: true },
+      feedback,
+      shutdownCallbacks,
+    );
+    return { confirmed: false };
+  }
   applySessionStatus(deps.store, entry.taskId, entry.sessionId, status);
   if (status.shutdown_pending) {
-    checkEntry(deps, entry, "pending", true, feedback);
+    checkEntry(deps, entry, "pending", feedback, shutdownCallbacks);
     return { confirmed: false };
   }
   if (entry.action === "stop" && status.shutdown_confirmed) {
     clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
+    releaseRemovalOwner(deps.store, entry.taskId, entry.sessionId);
     dismissToastFeedback(deps, entry, feedback);
     return { confirmed: true };
   }
   const retryable = canRetryAction(entry.action, status.state ?? row.state);
-  failEntry(deps, entry, { reason: retryable ? "unconfirmed" : "ineligible", retryable }, feedback);
+  failEntry(
+    deps,
+    entry,
+    { reason: retryable ? "unconfirmed" : "ineligible", retryable },
+    feedback,
+    shutdownCallbacks,
+  );
   return { confirmed: false, retryable };
+}
+
+async function reconcileAfterRequestOwned(
+  deps: SessionShutdownDeps,
+  entry: SessionShutdownEntry,
+  feedback: SessionActionFeedback,
+): Promise<ShutdownResult> {
+  if (!isShutdownOperationCurrent(deps, entry)) return { confirmed: false };
+  const checked = checkEntry(
+    deps,
+    entry,
+    isOffline(deps) ? "offline" : "pending",
+    feedback,
+    shutdownCallbacks,
+  );
+  const membership = await readMembershipForReconcile(deps, checked, feedback);
+  if (membership.kind === "done") return membership.result;
+  if (!isShutdownOperationCurrent(deps, checked)) return { confirmed: false };
+  const resolved = resolveSessionRow(deps, checked, feedback, membership.sessions);
+  if (resolved.kind === "done") return resolved.result;
+  if (relationChanged(checked, resolved.row)) {
+    failEntry(
+      deps,
+      checked,
+      { reason: "changed", retryable: false, canRefresh: true },
+      feedback,
+      shutdownCallbacks,
+    );
+    return { confirmed: false, changed: true };
+  }
+  const client = getWebSocketClient();
+  if (!client || !clientConnected(client)) {
+    checkEntry(deps, checked, "offline", feedback, shutdownCallbacks);
+    return { confirmed: false };
+  }
+  const outcome = await readReconcileStatus(deps, client, checked, feedback);
+  if (outcome.kind === "done") return outcome.result;
+  return settleReconcileStatus(deps, checked, feedback, resolved.row, outcome.status);
 }
 
 async function reconcileAfterRequest(
   deps: SessionShutdownDeps,
   entry: SessionShutdownEntry,
   feedback: SessionActionFeedback,
-  confirmRemoval?: () => void,
 ): Promise<ShutdownResult> {
-  const checked = checkEntry(deps, entry, isOffline(deps) ? "offline" : "pending", true, feedback);
-  const membership = await readMembershipForReconcile(deps, checked, feedback);
-  if (membership.kind === "done") return membership.result;
-  const resolved = resolveSessionRow(deps, checked, feedback, confirmRemoval, membership.sessions);
-  if (resolved.kind === "done") return resolved.result;
-  if (relationChanged(checked, resolved.row)) {
-    failEntry(deps, checked, { reason: "changed", retryable: false, canRefresh: true }, feedback);
-    return { confirmed: false, changed: true };
-  }
-  const client = getWebSocketClient();
-  if (!client || !clientConnected(client)) {
-    checkEntry(deps, checked, "offline", true, feedback);
-    return { confirmed: false };
-  }
-  const outcome = await readReconcileStatus(deps, client, checked, feedback);
-  if (outcome.kind === "done") return outcome.result;
-  return settleReconcileStatus(deps, checked, feedback, resolved.row, outcome.status);
+  return reconcileOnce(deps.store, entry, () => reconcileAfterRequestOwned(deps, entry, feedback));
 }
 
 function toastDepsForRetry(
@@ -383,10 +340,7 @@ function entryInProgress(entry: SessionShutdownEntry | undefined): boolean {
   return entry?.phase === "pending" || entry?.phase === "checking";
 }
 
-function shutdownIdentity(
-  args: ShutdownArgs & { feedback: SessionActionFeedback },
-  session: TaskSession | undefined,
-): ShutdownIdentity {
+function shutdownIdentity(args: ShutdownArgs, session: TaskSession | undefined): ShutdownIdentity {
   return {
     incarnationId: args.expectedIdentity?.incarnationId ?? session?.queue_incarnation_id ?? "",
     executionId: args.expectedIdentity?.executionId ?? session?.agent_execution_id ?? "",
@@ -406,9 +360,10 @@ function beginShutdown(
   const retainedToastId =
     feedback === "toast" && existing?.toastId && !deps.dismissToast ? existing.toastId : undefined;
   const identity = shutdownIdentity(args, session);
-  const entry = setEntry(
+  return setEntry(
     deps,
     {
+      operationId: allocateShutdownOperationId(),
       sessionId,
       taskId,
       action,
@@ -422,26 +377,22 @@ function beginShutdown(
       toastId: retainedToastId,
     },
     feedback,
+    shutdownCallbacks,
   );
-  if (feedback === "toast" && entry.toastId) {
-    deps.updateToast(entry.toastId, {
-      title: deps.t(pendingCopyKey(action)),
-      variant: "loading",
-    });
-  }
-  return entry;
 }
 
 function finishShutdownSuccess(
   deps: SessionShutdownDeps,
   entry: SessionShutdownEntry,
   feedback: SessionActionFeedback,
-  confirmRemoval?: () => void,
 ) {
+  const removalOwner = entry.action === "delete" ? takeRemovalOwner(deps.store, entry) : undefined;
   clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
   dismissToastFeedback(deps, entry, feedback);
   if (entry.action === "delete") {
-    completeLocalRemoval(deps, entry.taskId, entry.sessionId, confirmRemoval);
+    completeLocalRemoval(deps, entry.taskId, entry.sessionId, removalOwner);
+  } else {
+    releaseRemovalOwner(deps.store, entry.taskId, entry.sessionId);
   }
 }
 
@@ -450,16 +401,40 @@ async function handleShutdownFailure(
   entry: SessionShutdownEntry,
   feedback: SessionActionFeedback,
   error: unknown,
-  confirmRemoval?: () => void,
 ): Promise<boolean> {
+  if (!isShutdownOperationCurrent(deps, entry)) return false;
   deps.log?.("[session-actions] session shutdown request failed", error);
   const classification = classifyRequestFailure(error);
   if (classification.kind === "reconcile") {
-    const result = await reconcileAfterRequest(deps, entry, feedback, confirmRemoval);
+    const result = await reconcileAfterRequest(deps, entry, feedback);
     return result.confirmed;
   }
-  failEntry(deps, entry, classification, feedback);
+  failEntry(deps, entry, classification, feedback, shutdownCallbacks);
   return false;
+}
+
+function prepareRemovalForRun(
+  store: SessionShutdownDeps["store"],
+  args: ShutdownArgs,
+): (() => void) | undefined {
+  if (args.action !== "delete") {
+    releaseRemovalOwner(store, args.taskId, args.sessionId);
+    return undefined;
+  }
+  return (
+    (args.expectedIdentity ? getRemovalOwner(store, args.taskId, args.sessionId) : undefined) ??
+    prepareSessionRemoval(store, args.sessionId, args.taskId)
+  );
+}
+
+function rememberRemovalForRun(
+  store: SessionShutdownDeps["store"],
+  entry: SessionShutdownEntry,
+  confirmRemoval: (() => void) | undefined,
+): void {
+  if (entry.action === "delete" && confirmRemoval) {
+    rememberRemovalOwner(store, entry, confirmRemoval);
+  }
 }
 
 export async function runSessionShutdown(
@@ -473,12 +448,12 @@ export async function runSessionShutdown(
   const existing = getSessionShutdownEntryFromStore(store, taskId, sessionId);
   if (entryInProgress(existing) || isSessionRestartPending(store, sessionId)) return false;
   const session = findSession(store.getState(), taskId, sessionId);
-  const confirmRemoval =
-    action === "delete" ? prepareSessionRemoval(store, sessionId, taskId) : undefined;
-  const entry = beginShutdown(deps, { sessionId, taskId, action, feedback }, existing, session);
+  const confirmRemoval = prepareRemovalForRun(store, args);
+  const entry = beginShutdown(deps, { ...args, feedback }, existing, session);
+  rememberRemovalForRun(store, entry, confirmRemoval);
   const client = getWebSocketClient();
   if (!client || !clientConnected(client)) {
-    const result = await reconcileAfterRequest(deps, entry, feedback, confirmRemoval);
+    const result = await reconcileAfterRequest(deps, entry, feedback);
     return result.confirmed;
   }
   try {
@@ -492,9 +467,10 @@ export async function runSessionShutdown(
       15000,
     );
   } catch (error) {
-    return handleShutdownFailure(deps, entry, feedback, error, confirmRemoval);
+    return handleShutdownFailure(deps, entry, feedback, error);
   }
-  finishShutdownSuccess(deps, entry, feedback, confirmRemoval);
+  if (!isShutdownOperationCurrent(deps, entry)) return false;
+  finishShutdownSuccess(deps, entry, feedback);
   return true;
 }
 
@@ -511,11 +487,13 @@ export async function retrySessionShutdown(
   const current = findSession(store.getState(), taskId, sessionId);
   if (!current || relationChanged(entry, current)) {
     clearSessionShutdownEntry(store, taskId, sessionId);
+    releaseRemovalOwner(store, taskId, sessionId);
     invalidateTaskSessionMembership(store, taskId);
     return false;
   }
   if (!canRetryAction(entry.action, current.state)) {
-    failEntry(deps, entry, { reason: "ineligible", retryable: false }, feedback);
+    failEntry(deps, entry, { reason: "ineligible", retryable: false }, feedback, shutdownCallbacks);
+    releaseRemovalOwner(store, taskId, sessionId);
     return false;
   }
   const retryEntry = { ...entry };
@@ -549,7 +527,8 @@ export async function refreshSessionShutdown(
   if (!entry) return false;
   // A toast action dismisses its own toast on click. Drop the stale toast id
   // before reconciling so unresolved checking/failure feedback presents a new
-  // reachable toast instead of updating the dismissed id.
+  // reachable toast instead of updating the dismissed id. This also lets an
+  // in-flight reconciliation create fresh feedback through the cleared entry.
   const refreshedEntry =
     feedback === "toast" && entry.toastId ? { ...entry, toastId: undefined } : entry;
   if (refreshedEntry !== entry) {

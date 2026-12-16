@@ -2,11 +2,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useSessionActions } from "./use-session-actions";
 import { WebSocketRequestError } from "@/lib/ws/client";
+import {
+  getSessionShutdownStore,
+  setSessionShutdownEntry,
+} from "@/lib/session/session-shutdown-state";
 
 const SESSION_STOP = "session.stop";
 
 const mockToast = vi.fn().mockReturnValue("toast-1");
 const mockUpdateToast = vi.fn();
+const mockDismissToast = vi.fn();
 const mockRequest = vi.fn();
 const mockRemoveTaskSession = vi.fn();
 const mockSetActiveSession = vi.fn((taskId: string, sessionId: string) => {
@@ -60,7 +65,11 @@ function resetSessionActionMocks() {
   };
 }
 vi.mock("@/components/toast-provider", () => ({
-  useToast: () => ({ toast: mockToast, updateToast: mockUpdateToast }),
+  useToast: () => ({
+    toast: mockToast,
+    updateToast: mockUpdateToast,
+    dismissToast: mockDismissToast,
+  }),
 }));
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => (mockConnected ? { request: mockRequest } : null),
@@ -294,6 +303,57 @@ describe("useSessionActions restart", () => {
       SESSION_STOP,
       "session.launch",
     ]);
+    expect(result.current.shutdownFeedback).toBeUndefined();
+  });
+
+  it("does not clear a newer shutdown failure after a successful restart", async () => {
+    setSessionShutdownEntry(mockStoreApi, {
+      operationId: 998,
+      sessionId: "s1",
+      taskId: "t1",
+      action: "stop",
+      feedback: "inline",
+      phase: "failed",
+      reason: "unconfirmed",
+      retryable: true,
+      canRefresh: false,
+      incarnationId: "inc-1",
+      executionId: "exec-1",
+      previousState: "RUNNING",
+    });
+    const { result } = renderHook(() => useSessionActions({ sessionId: "s1", taskId: "t1" }));
+    let finishStop!: () => void;
+    mockRequest.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishStop = resolve;
+      }),
+    );
+    let pending!: Promise<boolean>;
+    act(() => {
+      pending = result.current.restart();
+    });
+    setSessionShutdownEntry(mockStoreApi, {
+      operationId: 999,
+      sessionId: "s1",
+      taskId: "t1",
+      action: "stop",
+      feedback: "inline",
+      phase: "failed",
+      reason: "unconfirmed",
+      retryable: true,
+      canRefresh: false,
+      incarnationId: "inc-1",
+      executionId: "exec-1",
+      previousState: "RUNNING",
+    });
+    await act(async () => {
+      finishStop();
+      expect(await pending).toBe(true);
+    });
+    expect(getSessionShutdownStore(mockStoreApi).getState()["t1:s1"]).toMatchObject({
+      operationId: 999,
+      phase: "failed",
+    });
   });
 
   it("reports a missing connection", async () => {

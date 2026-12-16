@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -1452,12 +1451,49 @@ func providerHTTPSCloneURL(repo *models.Repository) string {
 	return cloneURL
 }
 
+// sessionMutex is a per-session mutex whose acquisition can honor a request
+// context while preserving the Lock/Unlock surface used by existing callers.
+type sessionMutex struct {
+	token chan struct{}
+}
+
+func newSessionMutex() *sessionMutex {
+	m := &sessionMutex{token: make(chan struct{}, 1)}
+	m.token <- struct{}{}
+	return m
+}
+
+func (m *sessionMutex) Lock() {
+	<-m.token
+}
+
+func (m *sessionMutex) Unlock() {
+	m.token <- struct{}{}
+}
+
+func (m *sessionMutex) LockContext(ctx context.Context) error {
+	if ctx == nil {
+		m.Lock()
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-m.token:
+	}
+	if err := ctx.Err(); err != nil {
+		m.Unlock()
+		return err
+	}
+	return nil
+}
+
 // getSessionLock returns a per-session mutex, creating one if it doesn't exist.
 // This serializes concurrent resume/launch operations on the same session to prevent
 // duplicate agent processes after backend restart.
-func (e *Executor) getSessionLock(sessionID string) *sync.Mutex {
-	val, _ := e.sessionLocks.LoadOrStore(sessionID, &sync.Mutex{})
-	return val.(*sync.Mutex)
+func (e *Executor) getSessionLock(sessionID string) *sessionMutex {
+	val, _ := e.sessionLocks.LoadOrStore(sessionID, newSessionMutex())
+	return val.(*sessionMutex)
 }
 
 // WithSessionOwnership runs fn while holding the session's launch/stop lock.

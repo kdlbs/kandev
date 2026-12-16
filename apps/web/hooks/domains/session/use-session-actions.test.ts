@@ -461,7 +461,10 @@ describe("useSessionActions shutdown retry guards", () => {
       expect(await result.current.remove({ feedback: "inline" })).toBe(true);
     });
     expect(mockRequest).toHaveBeenCalledTimes(1);
-    expect(mockListTaskSessions).toHaveBeenCalledWith("t1", { cache: "no-store" });
+    expect(mockListTaskSessions).toHaveBeenCalledWith(
+      "t1",
+      expect.objectContaining({ cache: "no-store" }),
+    );
     expect(mockRemoveTaskSession).toHaveBeenCalledTimes(1);
     expect(result.current.shutdownFeedback).toBeUndefined();
   });

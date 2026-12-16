@@ -2,6 +2,7 @@ import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession, TaskSessionState } from "@/lib/types/http";
 import { getWebSocketClient } from "@/lib/ws/connection";
+import { ApiError } from "@/lib/api/client";
 import { isWebSocketRequestTimeoutError, WebSocketRequestError } from "@/lib/ws/request-error";
 import type {
   SessionShutdownAction,
@@ -45,6 +46,9 @@ export function isOffline(deps: SessionShutdownDeps, error?: unknown): boolean {
 }
 
 export function isForbiddenError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    return error.status === 401 || error.status === 403;
+  }
   return (
     error instanceof WebSocketRequestError &&
     (error.code === "FORBIDDEN" || error.code === "UNAUTHORIZED")
@@ -88,6 +92,7 @@ export function applyMembership(
   store: StoreApi<AppState>,
   taskId: string,
   sessions: TaskSession[],
+  epochs: object = {},
 ) {
   const setSessions = (
     store.getState() as AppState & {
@@ -95,7 +100,7 @@ export function applyMembership(
     }
   ).setTaskSessionsForTask;
   if (typeof setSessions === "function") {
-    setSessions(taskId, sessions, {});
+    setSessions(taskId, sessions, epochs);
   }
 }
 
@@ -123,9 +128,12 @@ export function applySessionStatus(
 
 export function relationChanged(entry: SessionShutdownEntry, session: TaskSession): boolean {
   const incarnationChanged =
-    !!entry.incarnationId &&
     (session.queue_incarnation_id ?? "").trim() !== entry.incarnationId.trim();
-  const executionChanged = (session.agent_execution_id ?? "").trim() !== entry.executionId.trim();
+  const capturedExecution = entry.executionId.trim();
+  const currentExecution = (session.agent_execution_id ?? "").trim();
+  // An empty captured/unchecked execution is distinct from a newly populated
+  // successor; a captured execution may disappear after confirmed cleanup.
+  const executionChanged = currentExecution !== "" && currentExecution !== capturedExecution;
   return incarnationChanged || executionChanged;
 }
 

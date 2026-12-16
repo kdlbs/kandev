@@ -791,11 +791,12 @@ func TestStopWithSession_ClaimSuppressesLateCancelledLaunchCleanup(t *testing.T)
 	}
 	exec := newTestExecutor(t, manager, repo)
 	var claimed bool
-	exec.SetOnExecutionStopOwnerRegistration(func(sessionID, executionID string, force bool) {
+	exec.SetOnExecutionStopOwnerRegistration(func(sessionID, executionID string, force bool) func() {
 		if sessionID != session.ID || executionID != "execution-legacy-race" || force {
 			t.Fatalf("stop claim = (%q, %q, %v)", sessionID, executionID, force)
 		}
 		claimed = true
+		return nil
 	})
 	exec.SetOnExecutionCleanupClaim(func(sessionID, executionID string) bool {
 		if sessionID != session.ID || executionID != "execution-legacy-race" {
@@ -860,8 +861,9 @@ func TestStopWithSession_RegistersStopOwnerBeforeCancelledWrite(t *testing.T) {
 		},
 	}
 	exec := newTestExecutor(t, manager, repo)
-	exec.SetOnExecutionStopOwnerRegistration(func(string, string, bool) {
+	exec.SetOnExecutionStopOwnerRegistration(func(string, string, bool) func() {
 		order = append(order, "register-owner")
+		return nil
 	})
 
 	if err := exec.stopWithSession(context.Background(), session, "test stop", false); err != nil {

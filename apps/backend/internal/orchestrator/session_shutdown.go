@@ -126,7 +126,7 @@ func (r *sessionAdmissionRegistry) addLaunch(sessionID string) (func(), error) {
 
 func (r *sessionAdmissionRegistry) claimDeletion(sessionID string) (func(), uint64, error) {
 	if sessionID == "" {
-		return nil, 0, nil
+		return func() {}, 0, nil
 	}
 	r.mu.Lock()
 	state := r.stateLocked(sessionID)
@@ -186,6 +186,16 @@ func (r *sessionAdmissionRegistry) isShutdownPending(sessionID string) bool {
 	defer r.mu.Unlock()
 	state, ok := r.states[sessionID]
 	return ok && (state.deleting || state.stopRefs > 0)
+}
+
+func (r *sessionAdmissionRegistry) hasActiveLaunch(sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state, ok := r.states[sessionID]
+	return ok && state.launchRefs > 0
 }
 
 func (s *Service) checkSessionNotDeleting(sessionID string) error {
@@ -256,7 +266,8 @@ func (s *Service) sessionShutdownConfirmed(
 	running *models.ExecutorRunning,
 	runningErr error,
 ) bool {
-	if s.sessionAdmissions.isShutdownPending(sessionID) {
+	if s.sessionAdmissions.isShutdownPending(sessionID) ||
+		s.sessionAdmissions.hasActiveLaunch(sessionID) {
 		return false
 	}
 	if runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
@@ -376,6 +387,8 @@ func (s *Service) handleStopPreparationFailure(
 		return fmt.Errorf("%w: %s", ErrSessionTargetChanged, sessionID)
 	case errors.Is(err, agentruntime.ErrNoExecutionForSession):
 		return s.handleExecutionLessStopFailure(ctx, sessionID, startedAt, err)
+	case errors.Is(err, executor.ErrSessionStopBusy):
+		return fmt.Errorf("%w: %s", ErrSessionOperationBusy, sessionID)
 	case errors.Is(err, models.ErrTaskSessionNotFound),
 		errors.Is(err, ErrSessionOperationBusy),
 		errors.Is(err, ErrSessionShutdownUnconfirmed):
@@ -418,7 +431,13 @@ func (s *Service) waitForSessionStopCompletion(
 		defer releaseStop()
 		stopCtx := context.WithoutCancel(ctx)
 		stopErr := plan.Run(stopCtx)
-		s.settleConfirmedSessionStop(stopCtx, plan, sessionID, stopErr)
+		if stopErr == nil || isConfirmedExecutionAbsence(stopErr) {
+			if verifyErr := s.verifyPersistedExecutionAbsentForSettlement(stopCtx, sessionID); verifyErr != nil {
+				stopErr = fmt.Errorf("%w: %w", ErrSessionShutdownUnconfirmed, verifyErr)
+			} else {
+				s.settleConfirmedSessionStop(stopCtx, plan, sessionID, stopErr)
+			}
+		}
 		releaseStop()
 		done <- stopErr
 	}()
@@ -490,8 +509,12 @@ func (s *Service) verifySessionDeletionOwnership(
 		return fmt.Errorf("%w: recheck session before delete commit: %w", ErrSessionShutdownUnconfirmed, err)
 	}
 	if current == nil || current.TaskID != session.TaskID ||
-		sessionQueueIncarnation(current) != sessionQueueIncarnation(session) ||
-		strings.TrimSpace(current.AgentExecutionID) != strings.TrimSpace(session.AgentExecutionID) {
+		sessionQueueIncarnation(current) != sessionQueueIncarnation(session) {
+		return fmt.Errorf("%w: session %s changed before delete commit", ErrSessionTargetChanged, session.ID)
+	}
+	capturedExecution := strings.TrimSpace(session.AgentExecutionID)
+	currentExecution := strings.TrimSpace(current.AgentExecutionID)
+	if currentExecution != "" && currentExecution != capturedExecution {
 		return fmt.Errorf("%w: session %s changed before delete commit", ErrSessionTargetChanged, session.ID)
 	}
 	return nil
@@ -678,6 +701,10 @@ func (s *Service) recheckPersistedDeletionExecution(
 	if previousID == "" && currentID != "" && !executorRowHasEnded(currentRow.Status) {
 		return fmt.Errorf("%w: new persisted execution %q appeared before delete commit",
 			ErrSessionOperationBusy, currentID)
+	}
+	if !executorRowHasEnded(currentRow.Status) {
+		return fmt.Errorf("%w: persisted runtime for session %q is still %s before delete commit",
+			ErrSessionShutdownUnconfirmed, sessionID, currentRow.Status)
 	}
 	return nil
 }

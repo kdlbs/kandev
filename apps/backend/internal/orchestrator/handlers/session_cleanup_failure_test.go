@@ -524,7 +524,10 @@ func TestSessionShutdownIdentityRefusal(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, newExec, retained.AgentExecutionID)
 
-	// The current owner identity still succeeds.
+	// The current owner identity still succeeds once persisted teardown finishes.
+	manager.setStop(func(stopCtx context.Context, _, _ string, _ bool) error {
+		return repo.UpdateExecutorRunningStatus(stopCtx, sessionID, models.ExecutorRunningStatusStopped)
+	})
 	currentPayload := sessionShutdownPayload(sessionID, session.QueueIncarnationID, newExec)
 	successResponse, err := handler.wsStopSession(ctx, createTestMessage(t, ws.ActionSessionStop, currentPayload))
 	require.NoError(t, err)

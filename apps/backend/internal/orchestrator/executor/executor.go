@@ -1127,7 +1127,7 @@ type CancelledResumeExecutionCleanupFunc func(
 // ExecutionStopOwnerRegistrationFunc records that an explicit teardown path
 // owns one exact session execution. Registration is advisory: the explicit
 // stop still runs, while orphan cleanup uses the record to avoid duplicating it.
-type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool)
+type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool) func()
 
 // ExecutionReplacementStopOwnerRegistrationFunc requires an exact-execution
 // teardown claim before a profile replacement stops the old execution.
@@ -1354,7 +1354,7 @@ type Executor struct {
 	// Per-session locks to prevent concurrent resume/launch operations on the same session.
 	// This prevents race conditions when the backend restarts and multiple resume requests
 	// arrive simultaneously (e.g., from frontend auto-resume).
-	sessionLocks sync.Map // map[string]*sync.Mutex
+	sessionLocks sync.Map // map[string]*sessionMutex
 
 	// Per-task locks for env persistence — concurrent launches for the same
 	// task race in persistTaskEnvironment (each sees existingEnv == nil and

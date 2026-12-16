@@ -486,7 +486,7 @@ function SessionRowActionButton({
           disabled={disabled}
           aria-label={ariaLabel}
           onClick={onClick}
-          className={`w-5 h-5 flex items-center justify-center text-muted-foreground transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${toneClass}`}
+          className={`w-5 h-5 max-md:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 flex items-center justify-center text-muted-foreground transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${toneClass}`}
         >
           {children}
         </button>
@@ -574,7 +574,7 @@ function SessionRowActions({
           label={t("task:sessionShutdownRefresh")}
           ariaLabel={t("task:sessionShutdownRefresh")}
           onClick={refreshAction}
-          toneClass="hover:text-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          toneClass="hover:text-foreground"
         >
           <IconRefresh className="h-3 w-3" />
         </SessionRowActionButton>

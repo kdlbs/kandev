@@ -1,0 +1,88 @@
+import type { StoreApi } from "zustand";
+import type { AppState } from "@/lib/state/store";
+import { listTaskSessions } from "@/lib/api/domains/session-api";
+import type { TaskSession } from "@/lib/types/http";
+import { captureTaskSessionHydrationEpochs } from "@/lib/state/slices/session/hydration-epochs";
+import { getTaskSessionReads, publishTaskSessionMembership } from "@/lib/state/task-session-reads";
+import { raceSharedRead } from "@/lib/state/shared-resource-reads";
+import { applyMembership, isForbiddenError, isOffline } from "./session-shutdown-effects";
+import type { SessionShutdownDeps } from "./session-shutdown-types";
+
+export const RECONCILIATION_MEMBERSHIP_TIMEOUT_MS = 15_000;
+
+export type MembershipReadOutcome =
+  | { kind: "sessions"; sessions: TaskSession[] }
+  | { kind: "stale" }
+  | { kind: "offline" }
+  | { kind: "denied" }
+  | { kind: "checking_failed" };
+
+function abortError(): Error {
+  return new DOMException("The operation was aborted", "AbortError");
+}
+
+async function listTaskSessionsWithBudget(
+  taskId: string,
+  readSignal: AbortSignal,
+  budgetSignal: AbortSignal,
+) {
+  if (readSignal.aborted || budgetSignal.aborted) throw abortError();
+  return listTaskSessions(taskId, { cache: "no-store", init: { signal: readSignal } });
+}
+
+function storedRows(state: AppState, taskId: string): TaskSession[] {
+  return state.taskSessionsByTask?.itemsByTaskId?.[taskId] ?? [];
+}
+
+/**
+ * Reads current membership through the shared task-session read owner, merges
+ * sessions added during the request, and refuses to publish or prove absence
+ * from a superseded response.
+ */
+export async function readReconcileMembership(
+  deps: SessionShutdownDeps,
+  entry: { taskId: string },
+  isCurrentOperation: () => boolean,
+): Promise<MembershipReadOutcome> {
+  const store: StoreApi<AppState> = deps.store;
+  const stateAtStart = store.getState();
+  const idsAtStart = new Set(storedRows(stateAtStart, entry.taskId).map((row) => row.id));
+  const epochs = captureTaskSessionHydrationEpochs(stateAtStart, entry.taskId);
+  const reads = getTaskSessionReads(store);
+  const release = reads.retain(entry.taskId);
+  const generation = reads.generation(entry.taskId);
+  const budget = new AbortController();
+  const timer = setTimeout(() => budget.abort(), RECONCILIATION_MEMBERSHIP_TIMEOUT_MS);
+  try {
+    const response = await raceSharedRead(
+      reads.read(
+        entry.taskId,
+        (signal) => listTaskSessionsWithBudget(entry.taskId, signal, budget.signal),
+        { refresh: true },
+      ),
+      budget.signal,
+    );
+    if (!isCurrentOperation() || !reads.isCurrent(entry.taskId, generation)) {
+      return { kind: "stale" };
+    }
+    const sessions = Array.isArray(response?.sessions) ? response.sessions : null;
+    if (!sessions) return { kind: "checking_failed" };
+    const fetched = new Set(sessions.map((row) => row.id));
+    const addedDuringRead = storedRows(store.getState(), entry.taskId).filter(
+      (row) => !idsAtStart.has(row.id) && !fetched.has(row.id),
+    );
+    const merged = [...sessions, ...addedDuringRead];
+    applyMembership(store, entry.taskId, merged, epochs);
+    publishTaskSessionMembership(store, reads, entry.taskId, generation, response);
+    return { kind: "sessions", sessions: merged };
+  } catch (error) {
+    deps.log?.("[session-actions] reconciliation membership refresh failed", error);
+    if (!isCurrentOperation()) return { kind: "stale" };
+    if (isForbiddenError(error)) return { kind: "denied" };
+    if (isOffline(deps, error)) return { kind: "offline" };
+    return { kind: "checking_failed" };
+  } finally {
+    clearTimeout(timer);
+    release();
+  }
+}

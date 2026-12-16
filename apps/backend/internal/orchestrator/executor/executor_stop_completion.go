@@ -15,6 +15,10 @@ import (
 // must not start or repeat cleanup against the replacement.
 var ErrSessionShutdownIdentityChanged = errors.New("session shutdown identity changed")
 
+// ErrSessionStopBusy reports that the session stop lock could not be acquired
+// within the caller's request context, before any stop side effects started.
+var ErrSessionStopBusy = errors.New("session stop busy")
+
 // SessionShutdownIdentity captures the immutable target evidence supplied by
 // a client for a stop or delete request. Nil fields are not checked for legacy
 // callers that do not send identity evidence.
@@ -104,7 +108,10 @@ func (e *Executor) PrepareSessionStopWithIdentity(
 	expected *SessionShutdownIdentity,
 ) (*SessionStopPlan, error) {
 	sessionLock := e.getSessionLock(sessionID)
-	sessionLock.Lock()
+	if err := sessionLock.LockContext(ctx); err != nil {
+		return nil, fmt.Errorf("%w: session %s lock unavailable: %w",
+			ErrSessionStopBusy, sessionID, err)
+	}
 	defer sessionLock.Unlock()
 	session, err := e.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
@@ -125,11 +132,14 @@ func (e *Executor) PrepareSessionStopWithIdentity(
 		return nil, fmt.Errorf("%w: resolved execution changed", ErrSessionShutdownIdentityChanged)
 	}
 	e.logStop(session, executionID, reason, force)
-	e.registerStopOwner(sessionID, executionID, force)
+	releaseStopOwner := e.registerStopOwner(sessionID, executionID, force)
 	changed, finalState, stateErr := e.transitionSessionState(
 		ctx, session.TaskID, sessionID, models.TaskSessionStateCancelled, reason,
 	)
 	if stateErr != nil {
+		if releaseStopOwner != nil {
+			releaseStopOwner()
+		}
 		return nil, fmt.Errorf("cancel session %q: %w", sessionID, stateErr)
 	}
 	incarnationID := session.QueueIncarnationID
