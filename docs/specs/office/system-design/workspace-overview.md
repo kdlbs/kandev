@@ -3,6 +3,7 @@ status: draft
 system: office
 requirements:
   - REQ-OFFICE-WORKSPACE-OVERVIEW-001
+  - REQ-OFFICE-WORKSPACE-OVERVIEW-002
 created: 2026-09-29
 owners:
   - kandev
@@ -21,6 +22,7 @@ visibility. The task and Office repositories own their existing data.
 | Requirement | Design section |
 | --- | --- |
 | `REQ-OFFICE-WORKSPACE-OVERVIEW-001` | Components, data and contracts, control flow, security |
+| `REQ-OFFICE-WORKSPACE-OVERVIEW-002` | Workspace recent activity projection |
 
 ## Components and responsibilities
 

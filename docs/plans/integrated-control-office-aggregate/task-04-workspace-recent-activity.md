@@ -1,3 +1,20 @@
+---
+id: "04-workspace-recent-activity"
+title: "Show recent activity for the selected workspace"
+status: done
+wave: 2
+depends_on:
+  - "01-office-workspace-aggregate-api"
+plan: "plan.md"
+requirements:
+  - REQ-OFFICE-WORKSPACE-OVERVIEW-002
+acceptance_criteria:
+  - AC-OFFICE-WORKSPACE-OVERVIEW-002.1
+  - AC-OFFICE-WORKSPACE-OVERVIEW-002.2
+system_design:
+  - ../../specs/office/system-design/workspace-overview.md
+---
+
 # Workspace recent activity follow-up
 
 1. Add the opt-in projection under the existing workspace activity read. Reuse persisted
@@ -10,3 +27,7 @@
 
 The first-version workspace overview remains separate. Post the follow-up for
 maintainer discussion before opening an upstream pull request for the API change.
+
+## Results
+
+The optional recent-activity list ships below the Kanban overview. The desktop and phone overview browser suites cover selecting a board and reading its history. The activity component tests cover paging, failures, and clearing the previous board during a switch.
