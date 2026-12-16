@@ -14,6 +14,16 @@ An executor determines where Kandev creates a task environment and runs `agentct
 3. Choose Docker, Kubernetes, SSH, or Sprites when the host boundary or remote location is part of the requirement.
 4. Review credentials, scripts, mounts, and network policy as part of the executor trust boundary.
 
+## Quick Chat executor selection
+
+After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
+
+API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
+
+Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
+
+Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+
 ## Stable remote helpers
 
 Stable standard installs include a manifest for remote helpers. They do not include the helper
@@ -73,7 +83,7 @@ Only administrators can create, edit, or test a Remote Docker executor, and only
 
 Remote Docker reaches its daemon over SSH, not over a daemon URL. The profile stores an SSH target, and Kandev rejects any value carrying a scheme, so `tcp://` is excluded by construction. An unsecured daemon port is remote root; `ssh://` needs no extra setup because Docker's SSH transport runs `docker system dial-stdio` over the connection you already have. The older stored fields `docker_host`, `docker_tls_verify`, and `docker_cert_path` are not used by this runtime.
 
-Remote Docker writes nothing to the remote host's filesystem. The `agentctl` helper, the agent's session directory, and the credential and configuration files seeded into it are all delivered into the container through the Docker Engine API, so they live in Docker-managed storage and are removed when the container is. Nothing accumulates in the SSH user's home directory, and archiving or deleting a task removes that agent's credentials with its container. Agent credential delivery applies in **Kandev managed** mode; **Use remote host credentials** reuses the container image's login instead. `agentctl` and selected portable configuration bundles are still delivered in either mode. Selected portable configuration files land at their declared paths under the container agent's home, `/root` for the default root-run image, including for an agent such as Pi that declares no container session-directory target. See [Remote Credentials](#remote-credentials).
+Remote Docker writes nothing to the remote host's filesystem. The `agentctl` helper, the agent's session directory, and the credential and configuration files seeded into it are all delivered into the container through the Docker Engine API, so they live in Docker-managed storage and are removed when the container is. Nothing accumulates in the SSH user's home directory, and archiving or deleting a task removes that agent's credentials with its container. Agent credential delivery applies in **Kandev managed** mode; **Use remote host credentials** reuses the container image's login instead. `agentctl` and selected portable configuration bundles are still delivered in either mode. Selected portable configuration files land at their declared paths under the container agent's home, `/root` for the default root-run image. Managed credential copies honor the profile's file selections; disabling file copying leaves host credential files out of the container. See [Remote Credentials](#remote-credentials).
 
 That makes the remote host's requirements narrow: an SSH account that can run commands (`docker system dial-stdio` and a platform probe) and open TCP forwards, plus access to the Docker socket. Remote Docker needs no SFTP subsystem and no writable home directory, so a minimal or immutable host where Docker is the only management surface is supported. This is the one place Remote Docker is less demanding than SSH, which does require SFTP and a writable workdir root.
 
@@ -1002,7 +1012,7 @@ To reauthenticate or switch accounts in an existing session:
 
 Legacy file transfers write sensitive material under the remote user's home and are best-effort; selected V2 provisioning must succeed before launch. Verify authentication on the remote after saving. Although the profile editor also stores Git name/email controls for SSH, the current SSH runtime does not apply them; configure Git identity on the remote host yourself.
 
-Pi credential copies merge `~/.pi/agent/auth.json` the same way, by provider. Pi can also take an API key for Anthropic, OpenAI, Gemini or OpenRouter from a stored secret; a credential in the remote `auth.json` takes precedence over it. The **Copy Pi settings and models** bundle copies `settings.json` and `models.json` from `~/.pi/agent`; `models.json` can hold inline API keys, which the copy carries. Kandev reads the default agent directory and ignores `PI_CODING_AGENT_DIR`.
+Pi credential copies merge `~/.pi/agent/auth.json` the same way, by provider. Pi can also take an API key for Anthropic, OpenAI, Gemini or OpenRouter from a stored secret; a credential in the remote `auth.json` takes precedence over it. The **Copy Pi settings and models** bundle copies `settings.json` and `models.json` from `~/.pi/agent`; `models.json` can hold inline API keys, which the copy carries. Kandev reads the default agent directory and ignores `PI_CODING_AGENT_DIR`. On Local Docker, managed mode mounts the per-execution session directory at `/root/.pi` and seeds `auth.json` only when the profile selects **Copy auth files**; legacy implicit profiles keep automatic seeding. Executor mode copies only the bundle.
 
 Kandev copies selected bundle files during fresh provisioning or environment reset. A warm resume keeps remote edits to these files.
 

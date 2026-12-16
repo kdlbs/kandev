@@ -65,6 +65,7 @@ async function scrollUp(testPage: Page, list: ReturnType<SessionPage["activeChat
     .toBeGreaterThan(5);
 }
 
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
 test("Jump to latest returns to the newest grouped reply and preserves auto-scroll", async ({
   testPage,
   apiClient,

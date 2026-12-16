@@ -20,6 +20,7 @@ import (
 type StreamCallbacks struct {
 	OnAgentEvent       func(execution *AgentExecution, event agentctl.AgentEvent)
 	OnStreamDisconnect func(execution *AgentExecution, err error, promptGeneration uint64)
+	OnSessionNotice    func(context.Context, *AgentExecution, models.SessionNotice)
 	// Generation-aware callbacks are used for startup replacement streams. The
 	// lifecycle manager owns the completion signal and callback lease for this
 	// path; the legacy callbacks remain available to isolated callers and tests.
@@ -68,6 +69,10 @@ type StreamManager struct {
 	deliverySubmissionSettler      func(context.Context, *AgentExecution, DeliveryReconciliationIdentity, *journal.Submission) (bool, error)
 	deliveryMu                     sync.RWMutex
 	delivery                       AgentDeliveryRepository
+	startupNoticeRetryMu           sync.Mutex
+	startupNoticeRetries           map[string]struct{}
+	startupNoticeRetryDelays       []time.Duration
+	startupNoticeRetryInterval     time.Duration
 	ackMu                          sync.Mutex
 	ackWorkers                     map[string]*durableDeliveryAckWorker
 	ackStopped                     bool
@@ -192,6 +197,8 @@ func NewStreamManager(log *logger.Logger, callbacks StreamCallbacks, mcpHandler 
 		stopCh:                         stopCh,
 		waitCh:                         make(chan struct{}),
 		ackWorkers:                     make(map[string]*durableDeliveryAckWorker),
+		startupNoticeRetries:           make(map[string]struct{}),
+		startupNoticeRetryInterval:     30 * time.Second,
 		deliveryReconciliations:        make(map[string]*deliveryReconciliationCycle),
 		stoppedReconciliations:         make(map[string]struct{}),
 		reconciliationContext:          reconciliationContext,

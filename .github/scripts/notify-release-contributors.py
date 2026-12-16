@@ -320,6 +320,7 @@ def _extract_references(notes: str, repository: str) -> tuple[list[tuple[int, st
     references: list[tuple[int, str]] = []
     seen: set[tuple[int, str]] = set()
     duplicates = 0
+    notes = re.sub(r"^<!-- kandev-pr-index:v1 -->$.*?^<!-- /kandev-pr-index -->$", "", notes, flags=re.M | re.S)
     for raw_url in URL_RE.findall(notes):
         candidate = raw_url.rstrip(".,;:")
         try:

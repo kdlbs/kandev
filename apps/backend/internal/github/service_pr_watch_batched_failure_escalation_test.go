@@ -24,25 +24,29 @@ type escalationBatchPR struct {
 // reports FAILURE with complete counters counting `failures` failing runs.
 func escalationBatchResponse(t *testing.T, failures int, prs []escalationBatchPR) string {
 	t.Helper()
-	return escalationBatchResponseWithCounts(t, &failures, prs)
+	return escalationBatchResponseWithCounts(t, &failures, 0, prs)
 }
 
 // escalationBatchResponseWithoutCounts builds the provider shape with no
 // bounded counters, as GitHub Enterprise returns for statusCheckRollup.
 func escalationBatchResponseWithoutCounts(t *testing.T, prs []escalationBatchPR) string {
 	t.Helper()
-	return escalationBatchResponseWithCounts(t, nil, prs)
+	return escalationBatchResponseWithCounts(t, nil, 0, prs)
 }
 
-func escalationBatchResponseWithCounts(t *testing.T, failures *int, prs []escalationBatchPR) string {
+func escalationBatchResponseWithCounts(t *testing.T, failures *int, active int, prs []escalationBatchPR) string {
 	t.Helper()
 	rollup := map[string]any{"state": "FAILURE"}
 	if failures != nil {
 		rollup["contexts"] = map[string]any{
-			"totalCount":                 *failures + 1,
-			"checkRunCount":              *failures + 1,
-			"statusContextCount":         0,
-			"checkRunCountsByState":      []any{map[string]any{"state": "FAILURE", "count": *failures}, map[string]any{"state": "SUCCESS", "count": 1}},
+			"totalCount":         *failures + 1 + active,
+			"checkRunCount":      *failures + 1 + active,
+			"statusContextCount": 0,
+			"checkRunCountsByState": []any{
+				map[string]any{"state": "FAILURE", "count": *failures},
+				map[string]any{"state": "SUCCESS", "count": 1},
+				map[string]any{"state": "IN_PROGRESS", "count": active},
+			},
 			"statusContextCountsByState": []any{},
 		}
 	}
@@ -168,6 +172,53 @@ func TestBatchedFailureEscalationSettlesIdenticalRollup(t *testing.T) {
 			got.CheckSummary.Display.Source != checkDisplaySourceSelected ||
 			got.CheckSummary.Display.FailureRecords != 2 {
 			t.Fatalf("stored display = %#v, want the selected success retained", got.CheckSummary)
+		}
+	})
+}
+
+func TestBatchedFailureEscalationRevalidatesWhenActivityChanges(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, service, client, store := setupBatchedPollerTest(t)
+		ctx := context.Background()
+		watch := seedEscalationWatch(t, store, "activity", 42, "feat", "head-a", &TaskPR{})
+		client.AddPR(&PR{
+			Number: 42, State: prStateOpen, HeadSHA: "head-a", HeadBranch: "feat",
+			BaseBranch: "main", RepoOwner: "acme", RepoName: "widget",
+		})
+		prs := []escalationBatchPR{{Number: 42, Head: "head-a", Branch: "feat"}}
+		failures := 1
+		for i, active := range []int{0, 1, 0, 1, 1} {
+			checks := []CheckRun{{Name: "lint", Status: checkStatusCompleted, Conclusion: checkConclusionFail}}
+			if active > 0 {
+				checks = append(checks, CheckRun{Name: "test", Status: checkStatusInProgress})
+			}
+			wantState := checkConclusionFail
+			if i == 4 {
+				// The rerun superseded the failure while the raw counters still include it.
+				checks = checks[1:]
+				wantState = checkStatusPending
+			}
+			client.ReplaceCheckRuns("acme", "widget", "head-a", checks)
+			client.prResponses = append(client.prResponses, escalationBatchResponseWithCounts(t, &failures, active, prs))
+			if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
+				t.Fatalf("sync %d: %v", i, err)
+			}
+			got, err := store.GetTaskPR(ctx, watch.TaskID)
+			if err != nil || got == nil {
+				t.Fatalf("get task PR: err=%v pr=%v", err, got)
+			}
+			if got.CheckSummary == nil || got.CheckSummary.Display == nil ||
+				got.CheckSummary.Display.State != wantState ||
+				got.CheckSummary.Display.IsFailureWithActiveChecks() != (active > 0 && wantState == checkConclusionFail) {
+				t.Fatalf("active count %d at step %d: got display %+v", active, i, got.CheckSummary)
+			}
+			if got.ChecksState != checkConclusionFail {
+				t.Fatalf("activity validation replaced provider checks_state at step %d: %s", i, got.ChecksState)
+			}
+			if client.statusCalls != i+1 {
+				t.Fatalf("active count %d at step %d: %d detailed reads, want %d", active, i, client.statusCalls, i+1)
+			}
+			time.Sleep(time.Minute)
 		}
 	})
 }
@@ -509,11 +560,14 @@ func TestBatchedFailureEscalationPreservesSettledDisplayWithoutBudget(t *testing
 		target:         prDiscoveryHealthTarget{Owner: "acme", Repo: "widget", PRNumber: 42},
 		representative: watch,
 	}
-	key := batchedFailureEscalationKey(watch.ID, "head-a", 3)
-	if !service.claimBatchedFailureEscalation(key, now) {
+	key := batchedWatchFailureKey("legacy", watch)
+	attempt, _ := service.claimBatchedFailureEscalation(
+		batchedFailureRead{key: key, includeCounts: true},
+		rollupFailureSignature(batch, batch.CheckDisplay), now, now, newBatchedFailureEscalationBudget(),
+	)
+	if attempt == nil || !service.finishBatchedFailureEscalation(key, attempt, true) {
 		t.Fatal("seed settled claim")
 	}
-	service.markBatchedFailureEscalationSucceeded(key, now)
 
 	service.escalateBatchedFailure(
 		batchedPRWatchSync{ctx: ctx, client: client, cacheScope: "legacy"},

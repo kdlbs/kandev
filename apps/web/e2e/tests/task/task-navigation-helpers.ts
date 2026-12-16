@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -150,7 +151,7 @@ export async function saveExpandedPaths(
 
 export async function showNavigationFiles(page: Page, mobile: boolean, sessionId?: string) {
   if (mobile) {
-    await page.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(page, "Files");
   } else {
     const session = new SessionPage(page);
     await session.waitForDockviewReady();
@@ -243,6 +244,7 @@ export async function assertProgressiveNavigation(
   const initialRequestOffset = gate.requests.length;
   const ws = watchWs(page);
   await exposeNavigationStore(page);
+  await page.clock.install();
   await page.goto(`/t/${a.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -274,24 +276,31 @@ export async function assertProgressiveNavigation(
   // This assertion is deliberately before release: an unfinished sibling cannot hide the root.
   await expect(session.fileTreeNode(ROOT_FILE)).toBeVisible({ timeout: 15_000 });
   await expect(session.fileTreeNode(`${AVAILABLE}/available.ts`)).toBeVisible({ timeout: 15_000 });
-  gate.release("temporary navigation folder failure");
-  await showNavigationFiles(page, mobile, a.session_id!);
   const status = page
     .locator('[data-testid="files-panel"]:visible')
     .getByTestId("file-tree-refresh-status");
-  await expect(status).toContainText("temporary navigation folder failure", { timeout: 15_000 });
-  await expect(status).toBeVisible();
-  await expect(session.fileTreeNode(`${AVAILABLE}/available.ts`)).toBeVisible({ timeout: 15_000 });
   const retry = status.getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toBeVisible();
-  const retryRequestOffset = gate.requests.length;
-  if (mobile) {
-    const box = await retry.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
-    await retry.tap();
-  } else await retry.click();
-  await waitForTreeResponse(gate, retryRequestOffset, a.session_id!, HELD);
+  // Keep the automatic retry timer paused until the Retry control starts a read.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  try {
+    const error = "temporary navigation folder failure";
+    gate.release(error);
+    await expect(status).toContainText(error, { timeout: 15_000 });
+    await expect(session.fileTreeNode(`${AVAILABLE}/available.ts`)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(retry).toBeVisible();
+    const retryRequestOffset = gate.requests.length;
+    if (mobile) {
+      const box = await retry.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      await retry.tap();
+    } else await retry.click();
+    await waitForTreeResponse(gate, retryRequestOffset, a.session_id!, HELD);
+  } finally {
+    await page.clock.resume();
+  }
   await expect(session.fileTreeNode(`${HELD}/held.ts`)).toBeVisible({ timeout: 15_000 });
   await expect(status).toHaveCount(0);
   const taskBRequestOffset = gate.requests.length;

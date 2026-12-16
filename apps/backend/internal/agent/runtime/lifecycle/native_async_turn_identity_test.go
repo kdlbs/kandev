@@ -214,7 +214,7 @@ func TestNativeAsyncCompletionCannotSettleInitialPromptBeforeAdmission(t *testin
 		context.Background(), fixture.execution, config, "initial prompt", nil, func(string) error {
 			t.Error("initial prompt must not be marked ready before completion")
 			return nil
-		},
+		}, 0,
 	)
 	select {
 	case <-admissionStarted:

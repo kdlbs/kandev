@@ -54,6 +54,14 @@ Stable runs entirely in CI via `.github/workflows/release.yml`, triggered by a m
 
 Before retrying an SDK upload, follow the [partial SDK publication recovery guide](../../../docs/public/release-process.md#recover-partial-sdk-publication).
 
+## Stable highlights
+
+Use the dry-run preview to review curated [PR highlights](../pr/references/release-highlights.md)
+and the complete categorized merge list. A missing highlight does not remove a PR
+from the list. For the release following v0.108.0, composition also reads reviewed
+summaries from `scripts/release/notes/v0.108.0.json` at the selected source.
+Use a normal bump. Existing-tag recovery skips changelog generation.
+
 ## Contributor notices
 
 The `Release` workflow has a `notify_contributors` checkbox. It defaults to false. When selected, the workflow calls the reusable notification workflow after GitHub Release, npm, Homebrew, and Scoop publication all succeed. Dry runs, desktop validation, Nightly, cancellation before the notification job starts, and publication errors skip the call. Cancellation after posting starts can leave partial notices; rerun with the exact tag to complete safely.

@@ -3750,42 +3750,65 @@ func (r *Repository) SetSessionMetadataKey(ctx context.Context, sessionID, key s
 	return nil
 }
 
-// UpdateTaskSessionRuntimeConfigIfCurrentRoute replaces session metadata only
-// while the concrete profile, route generation, and captured row revision
-// still match the request owner.
+// UpdateTaskSessionRuntimeConfigIfCurrentRoute updates the current session
+// metadata while the profile and route generation match the request owner.
 func (r *Repository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
 	ctx context.Context,
 	sessionID string,
 	owner models.SessionRuntimeConfigOwner,
-	expectedUpdatedAt time.Time,
-	metadata map[string]interface{},
+	update func(map[string]interface{}),
 ) (bool, error) {
-	if expectedUpdatedAt.IsZero() {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), sessionID); err != nil {
+		return false, err
+	}
+	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{sessionID}, nil); err != nil {
+		return false, err
+	}
+
+	query := `SELECT COALESCE(metadata, '{}'), updated_at FROM task_sessions
+		WHERE id = ? AND COALESCE(execution_profile_id, '') = ? AND route_generation = ?`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		query += ` FOR UPDATE`
+	}
+	var metadataJSON string
+	var previousUpdatedAt time.Time
+	err = tx.QueryRowContext(ctx, r.db.Rebind(query), sessionID, owner.ExecutionProfileID, owner.RouteGeneration).
+		Scan(&metadataJSON, &previousUpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	metadataJSON, err := marshalSessionMetadata(metadata)
+	if err != nil {
+		return false, err
+	}
+
+	metadata := make(map[string]interface{})
+	if err := unmarshalSessionJSON(metadataJSON, &metadata, "agent session metadata"); err != nil {
+		return false, err
+	}
+	if metadata == nil {
+		metadata = make(map[string]interface{})
+	}
+	update(metadata)
+	metadataJSON, err = marshalSessionMetadata(metadata)
 	if err != nil {
 		return false, err
 	}
 	updatedAt := r.nowUTC()
-	if delta := updatedAt.Sub(expectedUpdatedAt); delta < time.Microsecond {
-		updatedAt = expectedUpdatedAt.Add(time.Microsecond)
+	if updatedAt.Sub(previousUpdatedAt) < time.Microsecond {
+		updatedAt = previousUpdatedAt.Add(time.Microsecond)
 	}
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE task_sessions SET metadata = ?, updated_at = ?
-		WHERE id = ?
-		  AND COALESCE(execution_profile_id, '') = ?
-		  AND route_generation = ?
-		  AND updated_at = ?
-	`), metadataJSON, updatedAt, sessionID, owner.ExecutionProfileID, owner.RouteGeneration, expectedUpdatedAt)
-	if err != nil {
+	if err := r.updateSessionMetadataJSON(ctx, tx, sessionID, metadataJSON, updatedAt); err != nil {
 		return false, err
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
+	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	return rows > 0, nil
+	return true, nil
 }
 
 // SetSessionMetadataKeyIfJSONValue replaces one metadata value only when its

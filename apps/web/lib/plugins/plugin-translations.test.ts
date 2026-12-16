@@ -24,7 +24,7 @@ describe("plugin translations", () => {
     expect(() =>
       registerPluginTranslations(PLUGIN_ID, {
         en: { greeting: "Hello" },
-        fr: { greeting: "Bonjour" },
+        de: { greeting: "Hallo" },
       }),
     ).toThrow("unsupported translation locale");
     expect(() =>

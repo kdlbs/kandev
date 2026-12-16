@@ -578,6 +578,7 @@ type DescriptionInputOptions = {
   onDescriptionValueChange?: (value: string) => void;
   attachments: FileAttachment[];
   clearAttachments: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 function useDescriptionInput({
@@ -588,6 +589,7 @@ function useDescriptionInput({
   onDescriptionValueChange,
   attachments,
   clearAttachments,
+  resetAttachmentClaims,
 }: DescriptionInputOptions) {
   const [description, setDescription] = useState(initialDescription);
   const descriptionRef = useRef(initialDescription);
@@ -617,9 +619,16 @@ function useDescriptionInput({
         setValue: setDescriptionValue,
         getAttachments: () => attachments,
         clearAttachments,
+        resetAttachmentClaims,
       };
     }
-  }, [attachments, clearAttachments, descriptionValueRef, setDescriptionValue]);
+  }, [
+    attachments,
+    clearAttachments,
+    descriptionValueRef,
+    resetAttachmentClaims,
+    setDescriptionValue,
+  ]);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -1046,6 +1055,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
     handleRemoveAttachment,
     handleRetryAttachment,
     clearAttachments,
+    resetAttachmentClaims,
   } = attachmentController ?? internalAttachmentController;
   const { handlePaste, handleDragOver, handleDragLeave, handleDrop } = useAttachmentHandlers(
     disabled,
@@ -1072,6 +1082,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
       onDescriptionValueChange,
       attachments,
       clearAttachments,
+      resetAttachmentClaims,
     });
   useEffect(() => {
     onAttachmentsChange?.(attachments);

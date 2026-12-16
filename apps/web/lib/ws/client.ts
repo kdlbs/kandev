@@ -10,6 +10,7 @@ import type { ConnectionStatus } from "@/lib/types/connection";
 import { generateUUID } from "@/lib/utils";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { dispatchToPluginWsHandlers } from "@/lib/ws/plugin-bridge";
+import { createDeliveryProfileCollector } from "@/lib/ws/delivery-profile";
 import {
   isWebSocketRequestTimeoutError,
   toWebSocketRequestError,
@@ -355,6 +356,18 @@ type RawWebSocketMessage = {
   payload?: unknown;
 };
 
+function deliveryMessageIdentity(value: unknown): {
+  requestId: string | null;
+  action: string | null;
+} {
+  if (!value || typeof value !== "object") return { requestId: null, action: null };
+  const frame = value as { id?: unknown; action?: unknown; event_type?: unknown; type?: unknown };
+  const requestId = typeof frame.id === "string" ? frame.id : null;
+  if (typeof frame.action === "string") return { requestId, action: frame.action };
+  if (typeof frame.event_type === "string") return { requestId, action: frame.event_type };
+  return { requestId, action: typeof frame.type === "string" ? frame.type : null };
+}
+
 const DEFAULT_RECONNECT_OPTIONS: Required<ReconnectOptions> = {
   enabled: true,
   maxAttempts: 10,
@@ -375,6 +388,7 @@ function requestAbortError(signal: AbortSignal): Error {
 export class WebSocketClient {
   private socket: WebSocket | null = null;
   private status: WebSocketStatus = "disconnected";
+  private readonly deliveryProfile = createDeliveryProfileCollector();
   private handlers = new Map<BackendMessageType, Set<MessageHandler<BackendMessageType>>>();
   private pendingRequests = new Map<
     string,
@@ -395,6 +409,7 @@ export class WebSocketClient {
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private intentionalClose = false;
+  private connectionGeneration = 0;
   private subscriptions = new Map<string, number>();
   private sessionSubscriptions = new Map<string, number>();
   private sessionSubscriptionReadiness = new Map<string, SessionSubscriptionReadiness>();
@@ -424,8 +439,14 @@ export class WebSocketClient {
     return this.status;
   }
 
+  /** Monotonic transport generation used to fence resource-level flights. */
+  getConnectionGeneration() {
+    return this.connectionGeneration;
+  }
+
   connect() {
     if (this.socket) return;
+    this.connectionGeneration += 1;
     this.intentionalClose = false;
     this.clearReconnectTimer();
     this.setStatus("connecting");
@@ -442,17 +463,31 @@ export class WebSocketClient {
 
     socket.onmessage = (event) => {
       if (this.socket !== socket) return;
-      const parts = (event.data as string).split("\n");
+      const data = event.data as string;
+      const profileEnabled = this.deliveryProfile.enabled;
+      const token = profileEnabled ? this.deliveryProfile.beginMessage(data.length) : -1;
+      const parts = data.split("\n");
       for (const part of parts) {
         const trimmed = part.trim();
         if (!trimmed) continue;
         try {
           const message = JSON.parse(trimmed) as BackendMessageMap[BackendMessageType];
+          const identity = profileEnabled
+            ? deliveryMessageIdentity(message)
+            : { requestId: null, action: null };
+          if (profileEnabled) {
+            this.deliveryProfile.recordParsed(token, identity.requestId, identity.action);
+          }
           this.handleParsedMessage(message);
+          if (profileEnabled) {
+            this.deliveryProfile.recordDispatched(token, identity.requestId, identity.action);
+          }
         } catch {
+          if (profileEnabled) this.deliveryProfile.recordParseError(token, trimmed.length);
           // Ignore parse errors for individual messages
         }
       }
+      if (profileEnabled) this.deliveryProfile.endMessage(token);
     };
 
     socket.onerror = () => (this.socket === socket ? this.setStatus("error") : undefined);
@@ -476,8 +511,15 @@ export class WebSocketClient {
     this.cleanupPendingRequests();
   }
 
+  private recordDeliverySend(payload: unknown, data: string) {
+    if (!this.deliveryProfile.enabled) return;
+    const identity = deliveryMessageIdentity(payload);
+    this.deliveryProfile.recordSend(identity.requestId, identity.action, data.length);
+  }
+
   send(payload: unknown) {
     const data = JSON.stringify(payload);
+    this.recordDeliverySend(payload, data);
     if (isDebug()) {
       const p = payload as { action?: string; id?: string; type?: string } | null;
       const action = p?.action ?? "?";
@@ -1765,6 +1807,7 @@ export class WebSocketClient {
     if (!pending || pending.timeout !== null) return;
     pending.timeout = setTimeout(() => {
       this.removePendingRequest(id);
+      this.deliveryProfile.recordRequestTimeout(id);
       pending.reject(new WebSocketRequestTimeoutError(pending.action));
     }, pending.timeoutMs);
   }

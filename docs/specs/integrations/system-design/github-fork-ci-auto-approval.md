@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-GITHUB-FORK-CI-APPROVAL-001
@@ -43,22 +43,42 @@ approval.” Use touch-sized targets for the disclosure and switch on phones.
 ## Evaluate and approve
 
 Add approval to the existing PR CI automation evaluation. Use the Actions
-attention result from normal PR sync. A run with `approval_required` wakes
-the same CI automation worker even when the displayed notice is unchanged.
+attention result from normal PR sync. Any unclaimed `approval_required` run in
+the observation wakes the same CI automation worker, even when the displayed
+notice is unchanged or another run makes the overall state `action_required`.
 Use the workflow update event to recheck known waiting PRs on opt-in. The
 worker reads the task's current workflow and PR link before it acts. Ordinary
 sync supplies evidence for links Kandev already tracks.
 
-Read the current PR head and Actions runs with the workspace credential. Use
-the existing run selector and approval classifier to verify each candidate.
-This verifies the exact run ID and attempt for the current fork head and
-distinguishes a fork approval hold from other Actions wait states.
+Read the current PR head with the workspace credential. The candidates are the
+`approval_required` runs in the stored current-head observation. GitHub's
+`head_sha` run listing can omit a run that the check-suite observation
+reports, so re-read each candidate by run ID (`GET /actions/runs/{id}`) and
+read its current-attempt jobs. A run that is no longer `action_required` or now
+has jobs needs no approval. Otherwise the run must be completed,
+`action_required`, and jobless at the current PR head. This verifies the exact
+run ID and attempt and distinguishes a fork approval hold from other Actions
+wait states. When a candidate cannot be re-read or verified, record the
+approval error for that run (`rejected` for a missing run, `ambiguous` for
+unverifiable ownership). Never report success for an unverified hold.
 
-Use GitHub's PR association when present. For the empty association shape,
-require exact base repository, fork identity, head branch, and SHA. Confirm
-that a complete PR listing for the fork branch maps the run to one PR in the
-base repository. A partial listing or a second possible match requires manual
-approval. The head, link, policy, repository scope, and credential must still
+For a `pull_request` run, use GitHub's PR association when present. For the
+empty association shape, require exact base repository, fork identity, head
+branch, and SHA. Confirm that a complete PR listing for the fork branch maps
+the run to one PR in the base repository. A partial listing or a second
+possible match requires manual approval.
+
+A `pull_request_review` or `pull_request_review_comment` run on a fork PR
+reports the base repository as its source and has no PR association in REST.
+Accept that shape only for these events. Its source must be the base or fork
+repository, it must name the PR's head branch and SHA, and any association it
+does carry must be this PR. The same complete fork-branch listing must map it
+to exactly this PR. Classifying these runs as `approval_required` still needs
+fork-source evidence. The monitored check-suite observation supplies it,
+because it carries the PR association and fork identity. See the
+[workflow attention design](github-workflow-attention.md#provider-evidence).
+
+The head, link, policy, repository scope, and credential must still
 match at submission. The API binds the mutation to a run ID. Its
 request has no PR-head or run-attempt precondition, so a concurrent provider
 change can race the final read. Kandev never substitutes a different run ID.

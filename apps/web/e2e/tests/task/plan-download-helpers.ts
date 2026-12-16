@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
@@ -32,8 +33,7 @@ export async function openDownloadPlan(
   await session.waitForChatIdle({ timeout: 45_000 });
   await session.composerReady();
   if (mobile || !(await session.planPanel.isVisible())) await session.togglePlanMode();
-  if (mobile)
-    await page.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).click();
+  if (mobile) await switchMobileTaskView(page, "Plan");
   const panel = page.getByTestId("plan-panel");
   await expect(panel).toContainText("Original plan.");
   const editor = panel.locator(".ProseMirror");

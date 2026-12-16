@@ -93,16 +93,34 @@ func (m *Manager) restartACPWithV1(
 	if err := ctx.Err(); err != nil {
 		return nil, current, err
 	}
+	m.closeOpenCodePlugin(ctx)
+	m.restoreOpenCodePluginEnvironment()
 	m.adapterCfg.ACPProtocolVersion = 1
 	if err := m.createAdapter(); err != nil {
 		return nil, current, err
 	}
+	m.prepareOpenCodePlugin()
+	m.updateFallbackCommandPluginEnv(command)
 	m.cmd = command
 	m.status.Store(StatusStarting)
 	m.exitCode.Store(-1)
 	m.exitErr.Store(errorWrapper{})
 	current, err = m.startManagedProcess()
 	return m.GetAdapter(), current, err
+}
+
+// updateFallbackCommandPluginEnv copies the fresh launch lease bootstrap into
+// the replacement command environment without disturbing the rest of the
+// original snapshot.
+func (m *Manager) updateFallbackCommandPluginEnv(command *exec.Cmd) {
+	if command == nil {
+		return
+	}
+	if value, ok := processEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv); ok {
+		command.Env = upsertEnvValue(command.Env, openCodeConfigContentEnv, value)
+		return
+	}
+	command.Env = removeEnvEntry(command.Env, openCodeConfigContentEnv)
 }
 
 func (m *Manager) retireACPPreviewProcess(ctx context.Context) error {

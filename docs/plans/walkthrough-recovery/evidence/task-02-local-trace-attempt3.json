@@ -1,0 +1,103 @@
+{
+  "scenario": "local",
+  "attempt": 3,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-002.2",
+  "command": "python3 .github/scripts/pr-walkthrough-runner_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "review_fix": "Free-tier shortcut now requires explicitly matching providerID and modelID; contradictory providerID is rejected independently of model presence; absent identities keep ordinary rotation and never select the tier shortcut.",
+  "classification_cases": [
+    {
+      "fixture": "providerID=opencode modelID=demo",
+      "candidate": "opencode/demo",
+      "result": "free_tier_exhausted"
+    },
+    {
+      "fixture": "providerID=other modelID=demo",
+      "candidate": "opencode/demo",
+      "result": null
+    },
+    {
+      "fixture": "providerID=other context=opencode/demo",
+      "candidate": "opencode/demo",
+      "result": null
+    },
+    {
+      "fixture": "providerID=opencode modelID=other context=opencode/demo",
+      "candidate": "opencode/demo",
+      "result": null
+    },
+    {
+      "fixture": "modelID=demo",
+      "candidate": "opencode/demo",
+      "result": "model_quota"
+    },
+    {
+      "fixture": "providerID=opencode context=opencode/demo",
+      "candidate": "opencode/demo",
+      "result": "model_quota"
+    },
+    {
+      "fixture": "providerID=opencode",
+      "candidate": "opencode/demo",
+      "result": null
+    },
+    {
+      "fixture": "AI_APICallError: FreeUsageLimitError",
+      "candidate": "go",
+      "result": "model_quota"
+    },
+    {
+      "fixture": "AI_APICallError: insufficient_quota",
+      "candidate": "free",
+      "result": "model_quota"
+    },
+    {
+      "fixture": "AI_APICallError: rate_limit_exceeded",
+      "candidate": "free",
+      "result": "model_rate_limit"
+    },
+    {
+      "fixture": "ProviderModelNotFoundError",
+      "candidate": "free",
+      "result": "model_unavailable"
+    }
+  ],
+  "supervisor_cases": {
+    "generic_quota_with_go_available": {
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/next-free"
+      ],
+      "go_invoked": false,
+      "first_stop_reason": "model_quota"
+    },
+    "injected_free_tier_text": {
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "go_invoked": false,
+      "attempts": 1,
+      "verification": "passed"
+    },
+    "contradictory_provider_free_tier_signal": {
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "go_invoked": false,
+      "attempts": 1,
+      "verification": "passed"
+    },
+    "rate_limit_and_unavailable_rotation": "existing tests pass"
+  },
+  "probe_observed": [
+    "providerID=opencode modelID=demo free_tier_exhausted",
+    "providerID=other modelID=demo None",
+    "providerID=other context=opencode/demo None",
+    "modelID=demo model_quota"
+  ],
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt3.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt3.txt",
+    "docs/plans/walkthrough-recovery/evidence/review-probe-attempt2.txt"
+  ]
+}

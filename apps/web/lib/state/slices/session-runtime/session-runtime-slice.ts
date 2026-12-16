@@ -241,6 +241,11 @@ function buildTerminalShellProcessActions(set: ImmerSet) {
   };
 }
 
+function bumpCommitsRefetch(state: SessionRuntimeSliceState, environmentId: string) {
+  const prev = state.sessionCommits.refetchTrigger[environmentId] ?? 0;
+  state.sessionCommits.refetchTrigger[environmentId] = prev + 1;
+}
+
 function buildSessionCommitActions(set: ImmerSet) {
   return {
     setSessionCommits: (
@@ -311,8 +316,13 @@ function buildSessionCommitActions(set: ImmerSet) {
     bumpSessionCommitsRefetch: (sessionId: string) =>
       set((draft) => {
         const envKey = draft.environmentIdBySessionId[sessionId] ?? sessionId;
-        const prev = draft.sessionCommits.refetchTrigger[envKey] ?? 0;
-        draft.sessionCommits.refetchTrigger[envKey] = prev + 1;
+        bumpCommitsRefetch(draft, envKey);
+      }),
+    // Git status events route by task environment, so HEAD reconciliation must
+    // invalidate the environment's commits without a session mapping lookup.
+    bumpEnvironmentCommitsRefetch: (environmentId: string) =>
+      set((draft) => {
+        bumpCommitsRefetch(draft, environmentId);
       }),
   };
 }

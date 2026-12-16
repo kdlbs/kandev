@@ -97,6 +97,8 @@ type Config struct {
 	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
+
+	SessionNotices bool
 }
 
 // GetPermissionTimeout returns the configured permission timeout or the default.

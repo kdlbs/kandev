@@ -117,4 +117,57 @@ func TestRegistryValidatesTargetSelectors(t *testing.T) {
 	}
 }
 
+func TestRuntimeFlagAgentMutableExcludesAuthenticationAndCoordinatorKeys(t *testing.T) {
+	for _, key := range []string{
+		"features.auth",
+		"features.coordinator",
+		"features.coordinatorPhase2",
+		"features.coordinatorPhase3",
+		"features.coordinatorPhase31",
+		" features.coordinatorPhase2 ",
+	} {
+		if RuntimeFlagAgentMutable(key) {
+			t.Fatalf("RuntimeFlagAgentMutable(%q) = true, want false", key)
+		}
+	}
+	if !RuntimeFlagAgentMutable("features.office") {
+		t.Fatal("RuntimeFlagAgentMutable refused an ordinary runtime flag")
+	}
+
+	base := FieldDescriptor{
+		FieldPath:      "override",
+		Support:        SupportSupported,
+		Classification: ClassificationWritable,
+		Writable:       true,
+	}
+	for _, key := range []string{
+		"features.auth",
+		"features.coordinator",
+		"features.coordinatorPhase2",
+		"features.coordinatorPhase3",
+		"features.coordinatorPhase31",
+	} {
+		t.Run(key, func(t *testing.T) {
+			field := FieldForTarget(base, &ResourceTarget{
+				ResourceType: "runtime_flag",
+				ResourceID:   stringPtr(key),
+			})
+			if field.Writable || field.Support != SupportException ||
+				field.Classification != ClassificationException ||
+				field.ExceptionReason == "" || field.Recovery == "" {
+				t.Fatalf("FieldForTarget(%q) = %+v, want non-writable exception", key, field)
+			}
+		})
+	}
+
+	ordinary := FieldForTarget(base, &ResourceTarget{
+		ResourceType: "runtime_flag",
+		ResourceID:   stringPtr("features.office"),
+	})
+	if !ordinary.Writable || ordinary.Support != SupportSupported ||
+		ordinary.Classification != ClassificationWritable {
+		t.Fatalf("ordinary runtime flag field = %+v, want writable supported", ordinary)
+	}
+}
+
 func stringPtr(value string) *string { return &value }

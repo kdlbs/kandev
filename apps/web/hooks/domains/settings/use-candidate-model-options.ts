@@ -49,7 +49,6 @@ export function useCandidateModelOptions({
               ...(mode ? { mode } : {}),
               ...(profileId ? { profile_id: profileId } : {}),
               ...(currentLaunch ? { launch_settings: currentLaunch } : {}),
-              refresh: true,
             });
         if (response.status !== "ok" || response.error) return undefined;
         return usableConfigOptions(

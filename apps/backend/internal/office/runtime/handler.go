@@ -13,6 +13,7 @@ import (
 
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/agents"
+	"github.com/kandev/kandev/internal/office/completionpolicy"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/shared"
@@ -389,7 +390,13 @@ func (h *Handler) listSkills(c *gin.Context) {
 		h.respondRuntimeError(c, runCtx, "list_skills", "skills", runCtx.WorkspaceID, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"skills": skills})
+	approved := make([]*models.Skill, 0, len(skills))
+	for _, skill := range skills {
+		if skill.ApprovalState == "" || skill.ApprovalState == models.SkillApprovalStateApproved {
+			approved = append(approved, skill)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"skills": approved})
 }
 
 func (h *Handler) deleteSkill(c *gin.Context) {
@@ -652,6 +659,10 @@ func (h *Handler) resolvePendingApprovers(ctx context.Context, ids []string) []p
 	approvers := make([]pendingApproverResponse, len(ids))
 	for i, id := range ids {
 		approvers[i] = pendingApproverResponse{AgentProfileID: id, Name: id}
+		if id == completionpolicy.HumanApproverSentinel {
+			approvers[i].Name = "You"
+			continue
+		}
 		if h.agentSvc == nil || id == "" {
 			continue
 		}

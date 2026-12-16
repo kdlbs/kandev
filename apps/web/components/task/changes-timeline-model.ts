@@ -75,6 +75,10 @@ export type ChangesTimelineRow =
 export type ChangesTimelineSectionInput = {
   variant: ChangesFileSection;
   files: ChangedFile[];
+  /** Complete section size; defaults to the filtered file count when absent. */
+  count?: number;
+  /** Complete per-repository sizes; filtered counts are used when absent. */
+  repositoryCounts?: Record<string, number>;
   collapsed: boolean;
   selectedKeys: string[];
 };
@@ -125,7 +129,7 @@ function appendWorkingTreeSectionRows(
     kind: "section",
     key: rowKey("section", section.variant),
     variant: section.variant,
-    count: section.files.length,
+    count: section.count ?? section.files.length,
     collapsed: section.collapsed,
     singleRepository,
   });
@@ -154,7 +158,7 @@ function appendWorkingTreeSectionRows(
         repositoryGroupKey,
         variant: section.variant,
         repositoryName: group.repositoryName,
-        count: group.items.length,
+        count: section.repositoryCounts?.[group.repositoryName] ?? group.items.length,
         collapsed,
         treeMode: options.layout === "tree",
       });

@@ -108,3 +108,15 @@ describe("usePlugins shared load", () => {
     await waitFor(() => expect(pluginState.items).toEqual([{ id: "fresh" }]));
   });
 });
+
+it("a post-mutation refresh supersedes a pending pre-mutation read", async () => {
+  const prior = Promise.withResolvers<unknown[]>();
+  listPlugins.mockReturnValueOnce(prior.promise).mockResolvedValueOnce([{ id: "night" }]);
+  const { result } = renderHook(() => usePlugins());
+  const refreshed = result.current.reload();
+  expect(listPlugins).toHaveBeenCalledTimes(2);
+  await refreshed;
+  prior.resolve([]);
+  await prior.promise;
+  expect(pluginState.items).toEqual([{ id: "night" }]);
+});

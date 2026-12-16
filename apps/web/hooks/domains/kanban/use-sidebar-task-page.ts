@@ -16,7 +16,7 @@ import type { SidebarTaskPageResponse, SidebarTaskQuery } from "@/lib/types/http
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
 import { generateUUID } from "@/lib/utils";
 import type { TaskOverview } from "@/lib/state/slices/task-overview-types";
-import { useSidebarPageContext } from "./use-sidebar-page-context";
+import { useSidebarPageContext, type SidebarTaskQueryOverrides } from "./use-sidebar-page-context";
 import { sidebarLoadingState, sidebarResponseState } from "./sidebar-task-page-display";
 import {
   useSidebarLiveRefresh,
@@ -354,25 +354,45 @@ function useSidebarRefreshControls(args: {
   return refresh;
 }
 
-/** Covered views page locally; incomplete views retain one bounded server page. */
-export function useSidebarTaskPage(
-  workspaceId: string | null,
-  enabled = true,
-  localTasks: TaskOverview[] | null = null,
-) {
-  const { view, workspaceGeneration, revision, queryView, viewKey, prefs, accessDenied } =
-    useSidebarPageContext(workspaceId);
-  const { pinnedTaskIds, orderedTaskIds, subtaskOrderByParentId } = prefs;
-  const { t } = useTranslation();
-  const store = useAppStoreApi();
-  const [refreshRevision, setRefreshRevision] = useState(0);
-  const viewKeyRef = useRef("");
+function useSidebarRefreshRefs() {
   const autoLoadKeyRef = useRef("");
   const autoLoadScopeRef = useRef("");
   const queued = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshTrigger = useRef<SidebarPageRefreshTrigger>({ kind: "background" });
 
+  return {
+    autoLoadKey: autoLoadKeyRef,
+    autoLoadScope: autoLoadScopeRef,
+    queued,
+    timer,
+    trigger: refreshTrigger,
+  };
+}
+
+/** Covered views page locally; incomplete views retain one bounded server page. */
+export function useSidebarTaskPage(
+  workspaceId: string | null,
+  enabled = true,
+  localTasks: TaskOverview[] | null = null,
+  queryOverrides?: SidebarTaskQueryOverrides,
+) {
+  const {
+    view,
+    resultView,
+    workspaceGeneration,
+    revision,
+    queryView,
+    viewKey,
+    prefs,
+    accessDenied,
+  } = useSidebarPageContext(workspaceId, queryOverrides);
+  const { pinnedTaskIds, orderedTaskIds, subtaskOrderByParentId } = prefs;
+  const { t } = useTranslation();
+  const store = useAppStoreApi();
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const viewKeyRef = useRef("");
+  const refs = useSidebarRefreshRefs();
   viewKeyRef.current = viewKey;
   const authorizedWorkspaceId = accessDenied ? null : workspaceId;
   const queryWorkspaceId = enabled ? authorizedWorkspaceId : null;
@@ -388,7 +408,7 @@ export function useSidebarTaskPage(
   const error = accessDenied ? t("sidebar:workspaceContextAccessDenied") : loadError;
   const local = useLocalSidebarPage(
     authorizedWorkspaceId,
-    localTasks,
+    queryView.query ? null : localTasks,
     queryView,
     viewKey,
     viewResponse?.page ?? 1,
@@ -414,13 +434,7 @@ export function useSidebarTaskPage(
     currentResponse,
     error,
     activeRequestRef: loader.activeRequestRef,
-    refs: {
-      autoLoadKey: autoLoadKeyRef,
-      autoLoadScope: autoLoadScopeRef,
-      queued,
-      timer,
-      trigger: refreshTrigger,
-    },
+    refs,
   });
 
   const { goToPage, retry } = useSidebarPageNavigation({
@@ -449,6 +463,8 @@ export function useSidebarTaskPage(
     retry,
     goToPage: local.response ? local.goToPage : goToPage,
     scopeKey: viewKey,
+    resultView,
+    queryView,
     view,
     pinnedTaskIds,
     orderedTaskIds,

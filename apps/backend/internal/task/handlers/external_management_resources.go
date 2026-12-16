@@ -356,7 +356,7 @@ func (r *ExternalManagementResources) authorizeWorkflowStepWrite(
 	if err != nil {
 		return nil, err
 	}
-	if err := r.tasks.AuthorizeWorkspaceScope(ctx, workflow.WorkspaceID, authz.ScopeWorkspaceManage); err != nil {
+	if err := r.tasks.AuthorizeWorkspaceScope(ctx, workflow.WorkspaceID, authz.ScopeWorkspaceConfigure); err != nil {
 		return nil, err
 	}
 	return workflow, nil

@@ -216,15 +216,8 @@ func (r *Repository) captureTargetSessionTx(ctx context.Context, tx *sqlx.Tx, v 
 		value := parseTimeString(end.String).UTC().Format(time.RFC3339Nano)
 		v.SessionEndedAt = &value
 	}
-	var content struct {
-		ForkSource string `json:"codex_fork_source_session_id"`
-		ACP        struct {
-			SessionID string `json:"session_id"`
-		} `json:"acp"`
-	}
-	if json.Unmarshal([]byte(raw), &content) == nil {
-		v.ExternalSessionID = content.ACP.SessionID
-		v.Forked = content.ForkSource != ""
+	if transcript, forked, err := usageTranscriptMetadata(raw); err == nil {
+		v.ExternalSessionID, v.Forked = transcript, forked
 	}
 	if v.ExternalSessionID == "" {
 		err = tx.GetContext(ctx, &v.ExternalSessionID, r.db.Rebind(`SELECT COALESCE(resume_token, '') FROM executors_running WHERE session_id = ? LIMIT 1`), v.SessionID)

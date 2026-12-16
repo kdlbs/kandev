@@ -713,15 +713,15 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		harnessGeneration = 1
 	}
 	payloadEvent := event
-	if payloadEvent.TurnID == "" && execution != nil &&
-		event.Type != streams.EventTypeCopilotManagedPluginsWarning {
+	sessionNotice := streams.IsSessionNoticeEvent(event.Type)
+	if payloadEvent.TurnID == "" && execution != nil && !sessionNotice {
 		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 		} else {
 			payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
 		}
 	}
-	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+	if sessionNotice {
 		payloadEvent.TurnID = ""
 		payloadEvent.CanonicalMessageBaseID = ""
 		payloadEvent.CanonicalMessageID = ""
@@ -737,6 +737,10 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliverySequence = 0
 	payloadEvent.DeliverySubmissionID = ""
 	payload, _ := json.Marshal(payloadEvent)
+	submissionID := event.DeliverySubmissionID
+	if sessionNotice {
+		submissionID = ""
+	}
 	return &models.AgentDeliveryEvent{
 		SessionID:         sessionID,
 		IncarnationID:     incarnationID,
@@ -747,7 +751,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		ExpectedStreamID:  durableEventExpectedStreamID(execution),
 		StreamID:          event.DeliveryStreamID,
 		Sequence:          int64(event.DeliverySequence),
-		SubmissionID:      event.DeliverySubmissionID,
+		SubmissionID:      submissionID,
 		EventType:         event.Type,
 		Payload:           payload,
 		Terminal:          event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError,

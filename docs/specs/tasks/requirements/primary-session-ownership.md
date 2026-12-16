@@ -22,7 +22,8 @@ primary session that stopped or was deleted.
 - **Promotion:** Making one session primary and demoting every other session of
   the task in one operation.
 - **Automatic promotion:** A promotion that Kandev starts when the primary
-  session stops or is deleted.
+  session stops or is deleted, or when a newer session becomes live over a
+  dead primary.
 - **Parked session:** A nonterminal session stopped by a workflow profile switch.
 
 ## Requirements
@@ -65,6 +66,15 @@ return to an earlier conversation.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.4:** An automatic promotion shall
   not move queued messages between sessions or change an explicit session
   selection.
+- **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.5:** When a non-primary session
+  enters RUNNING or WAITING_FOR_INPUT without a recorded error, an open
+  recovery block, an action-required dynamic route, or a workflow parking
+  marker, and it started after the primary session, it shall become primary
+  if the primary session is terminal, awaits recovery, or waits for input
+  behind a recorded error. A healthy primary keeps the role. When a task or
+  card opens on its primary or remembered session and that session is dead in
+  the same sense, the web app shall open the newest healthy live session
+  started after it; a session requested by URL is still honored.
 
 ## Out of scope
 

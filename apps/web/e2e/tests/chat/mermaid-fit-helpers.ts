@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
@@ -26,6 +26,13 @@ export const GLUED_MERMAID_MESSAGE = [
   "flowchart LR",
   "  A --> B",
   "```Following prose after the diagram.",
+].join("\n");
+
+export const CHAINED_LABEL_MERMAID_MESSAGE = [
+  "```mermaid",
+  "flowchart LR",
+  '  A -->|"calls"| B -->|"runs"| C',
+  "```",
 ].join("\n");
 
 export async function seedTaskWithWideMermaidMessage(
@@ -107,4 +114,27 @@ export async function expectMermaidMessageUnchanged(
 ): Promise<void> {
   const { messages } = await apiClient.listSessionMessages(sessionId);
   expect(messages.some((message) => message.content === expectedContent)).toBe(true);
+}
+
+export async function expectChainedMermaidDiagram(diagram: Locator): Promise<void> {
+  await expect(diagram).toHaveCount(1, { timeout: 30_000 });
+  const svg = diagram.locator('svg[id^="mermaid-"]');
+  await expect(svg).toHaveCount(1, { timeout: 30_000 });
+  await expect(svg).toBeVisible({ timeout: 30_000 });
+
+  const nodeLabels = svg.locator("g.node span.nodeLabel");
+  await expect(nodeLabels).toHaveCount(3);
+  expect((await nodeLabels.allTextContents()).map((text) => text.trim()).sort()).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
+
+  const edgeLabels = svg.locator("g.edgeLabel span.edgeLabel");
+  await expect(edgeLabels).toHaveCount(2);
+  expect((await edgeLabels.allTextContents()).map((text) => text.trim()).sort()).toEqual([
+    "calls",
+    "runs",
+  ]);
+  await expect(svg.locator('path[data-et="edge"]')).toHaveCount(2);
 }

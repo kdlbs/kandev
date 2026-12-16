@@ -40,12 +40,11 @@ func runtimeConfigResetWorkspaceInfo() *mockWorkspaceInfoProvider {
 }
 
 func runtimeConfigResetExecution(client *agentctl.Client, initialized bool) *AgentExecution {
-	return &AgentExecution{
+	execution := &AgentExecution{
 		ID:                 "exec-runtime-config",
 		TaskID:             "task-1",
 		SessionID:          "session-1",
 		AgentProfileID:     "profile-1",
-		ACPSessionID:       "old-session",
 		AgentCommand:       "auggie --model test",
 		Status:             v1.AgentStatusRunning,
 		WorkspacePath:      "/workspace",
@@ -53,6 +52,8 @@ func runtimeConfigResetExecution(client *agentctl.Client, initialized bool) *Age
 		agentctl:           client,
 		promptDoneCh:       make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("old-session")
+	return execution
 }
 
 func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {

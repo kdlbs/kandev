@@ -17,6 +17,7 @@ import { getPRAggregateStatusColor } from "./pr-task-icon";
 import {
   getCompactPRStatusAccessibleLabels,
   getTaskPRIconCIState,
+  getTaskPRIconCorner,
 } from "./pr-task-workflow-projection";
 
 const NO_FULL_PRS: TaskPR[] = [];
@@ -124,12 +125,14 @@ export function PREntryStatusGlyph({
   status: PREntryStatus;
   size?: "task" | "topbar";
 }) {
+  const corner = getTaskPRIconCorner(NO_FULL_PRS, status.info, false);
   return (
     <PRStatusGlyph
       size={size}
       colorClassName={preEntryStatusColor(status)}
       hasMergeConflicts={status.info.hasMergeConflicts === true}
       ciState={getTaskPRIconCIState(NO_FULL_PRS, status.info, false)}
+      {...corner}
       autoFixEnabled={status.info.autoFixEnabled === true}
       autoMergeEnabled={status.info.autoMergeEnabled === true}
     />

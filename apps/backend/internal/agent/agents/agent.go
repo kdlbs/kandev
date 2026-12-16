@@ -65,6 +65,12 @@ type Agent interface {
 	InstallScript() string
 }
 
+// ProjectWorkspaceDirectoriesAgent marks ACP agents that accept additional
+// server-granted project workspace roots for new and restored sessions.
+type ProjectWorkspaceDirectoriesAgent interface {
+	SupportsProjectWorkspaceDirectories() bool
+}
+
 // VirtualAgent marks an agent family that is visible to settings and profile
 // configuration but cannot launch an inference process itself.
 type VirtualAgent interface {
@@ -116,6 +122,17 @@ type StoredProfilePreserver interface {
 func IsVirtualAgent(agent Agent) bool {
 	virtual, ok := agent.(VirtualAgent)
 	return ok && virtual.IsVirtual()
+}
+
+// ProviderQualifiedModelAgent is an optional capability for harnesses whose
+// model selector names the inference provider as the text before the first
+// "/". The provider qualifies credential-circuit keys so profiles that share
+// the harness and its credentials but select different providers do not share
+// provider health.
+type ProviderQualifiedModelAgent interface {
+	// ModelProvider returns the normalized provider segment of model, or ""
+	// when the selector carries no provider segment.
+	ModelProvider(model string) string
 }
 
 // InferenceAgent is an optional capability marker for agents that support

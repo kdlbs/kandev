@@ -1593,5 +1593,7 @@
   "orgSecretReadOnly": "Só de leitura",
   "orgSecretLoadFailed": "Não foi possível carregar as opções de segredos. As referências existentes são mantidas.",
   "orgSecretConfirmationTitle": "Alargar o acesso à credencial?",
-  "orgSecretConfirmationConfirm": "Confirmar acesso"
+  "orgSecretConfirmationConfirm": "Confirmar acesso",
+  "protectedConfiguration": "Gerido pelo proprietário do espaço de trabalho.",
+  "teamManagedConfiguration": "Gerido pelos responsáveis de manutenção do espaço de trabalho."
 }

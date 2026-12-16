@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MESSAGE_TEXT_KEY } from "./activity-text";
 import en from "../../../src/locales/en/coordinator.json";
+import fr from "../../../src/locales/fr/coordinator.json";
 import ja from "../../../src/locales/ja/coordinator.json";
 import ptPt from "../../../src/locales/pt-pt/coordinator.json";
 import zhCn from "../../../src/locales/zh-cn/coordinator.json";
@@ -8,6 +9,7 @@ import zhHk from "../../../src/locales/zh-hk/coordinator.json";
 import zhTw from "../../../src/locales/zh-tw/coordinator.json";
 
 const LOCALES: Record<string, Record<string, string>> = {
+  fr,
   ja,
   "pt-pt": ptPt,
   "zh-cn": zhCn,

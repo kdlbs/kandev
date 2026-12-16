@@ -1,3 +1,5 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 export type SentryAuthMethod = "auth_token";
 
 export const SENTRY_AUTH_METHOD: SentryAuthMethod = "auth_token";
@@ -7,7 +9,7 @@ export const SENTRY_AUTH_METHOD: SentryAuthMethod = "auth_token";
 // installs replace it with their own host.
 export const SENTRY_DEFAULT_URL = "https://sentry.io";
 
-export interface SentryConfig {
+export interface SentryConfig extends WorkspaceResourceAuthority {
   // ID is the instance UUID: stable for the life of the instance, used as the
   // secret key, client-cache key, and issue-watch foreign key.
   id: string;

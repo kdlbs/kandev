@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   DIALOG_CLOSE_RECOVERY_MS,
   finishClosingDialogAnimations,
+  releaseOrphanedDialogBodyLock,
   useDialogBodyLockRecovery,
 } from "@kandev/ui/lib/dialog-body-lock";
 
@@ -24,6 +25,10 @@ const DIALOG_CONTENT = "dialog-content";
 function lockBody() {
   document.body.style.pointerEvents = "none";
   document.body.setAttribute(SCROLL_LOCKED, "1");
+}
+
+function lockPointerEventsOnly() {
+  document.body.style.pointerEvents = "none";
 }
 
 function isLocked() {
@@ -143,5 +148,56 @@ describe("finishClosingDialogAnimations", () => {
 
   it("reports nothing to do without a closing dialog animation", () => {
     expect(finishClosingDialogAnimations(document)).toBe(false);
+  });
+});
+
+describe("releaseOrphanedDialogBodyLock", () => {
+  it("clears a pointer lock when no modal layer remains", () => {
+    lockPointerEventsOnly();
+
+    expect(releaseOrphanedDialogBodyLock(document)).toBe(true);
+    expect(document.body.style.pointerEvents).toBe("");
+  });
+
+  it("keeps the lock while another modal layer is open", () => {
+    lockPointerEventsOnly();
+    mountContent("open", "alert-dialog-content");
+
+    expect(releaseOrphanedDialogBodyLock(document)).toBe(false);
+    expect(document.body.style.pointerEvents).toBe("none");
+  });
+
+  it("keeps the lock while a dialog is still closing", () => {
+    lockPointerEventsOnly();
+    mountContent("closed", DIALOG_CONTENT, [animation()]);
+
+    expect(releaseOrphanedDialogBodyLock(document)).toBe(false);
+    expect(document.body.style.pointerEvents).toBe("none");
+  });
+
+  it("does not treat unrelated open content as a modal owner", () => {
+    lockPointerEventsOnly();
+    mountContent("open", "accordion-content");
+
+    expect(releaseOrphanedDialogBodyLock(document)).toBe(true);
+    expect(document.body.style.pointerEvents).toBe("");
+  });
+
+  it("releases an orphaned pointer lock after a controlled close", () => {
+    lockPointerEventsOnly();
+    vi.useFakeTimers();
+    const { rerender, unmount } = renderHook(
+      ({ open }: { open: boolean }) => useDialogBodyLockRecovery(open),
+      { initialProps: { open: true } },
+    );
+
+    try {
+      rerender({ open: false });
+      act(() => vi.advanceTimersByTime(DIALOG_CLOSE_RECOVERY_MS));
+      expect(document.body.style.pointerEvents).toBe("");
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
   });
 });

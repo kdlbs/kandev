@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import fs from "node:fs";
 import path from "node:path";
@@ -39,10 +40,7 @@ test("opens and moves workspace root files on a phone without staging or overwri
   const initialListing = watcher.waitForResponse("workspace.root_files.list", {
     requestWhere: (payload) => payload.session_id === sessionId,
   });
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .tap();
+  await switchMobileTaskView(testPage, /Changes$/);
   await initialListing;
   const panel = testPage.getByTestId("mobile-changes-panel");
   const rootFiles = panel.getByTestId("changes-workspace-root-files");
@@ -134,26 +132,17 @@ test("opens and moves workspace root files on a phone without staging or overwri
     viewer.getByText(deepRootFileContent(DEEP_TREE_LEVEL_COUNT), { exact: true }),
   ).toBeVisible();
 
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .tap();
+  await switchMobileTaskView(testPage, /Changes$/);
   await nestedRow.getByRole("button", { name: WORKSPACE_ROOT_NESTED_FILE_PATH }).tap();
   await expect(viewer).toBeVisible();
   await expect(viewer.getByText(WORKSPACE_ROOT_NESTED_FILE_CONTENT, { exact: true })).toBeVisible();
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .tap();
+  await switchMobileTaskView(testPage, /Changes$/);
   await rootFiles.getByRole("button", { name: "dashboard.json" }).tap();
 
   await expect(viewer).toBeVisible();
   await expect(viewer.getByText(workspaceRootFileMarker, { exact: true })).toBeVisible();
 
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .tap();
+  await switchMobileTaskView(testPage, /Changes$/);
   const destinationName = await moveRootFileToSecondRepository(
     testPage,
     rootFiles,

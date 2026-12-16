@@ -190,12 +190,18 @@ type Manager struct {
 	deliverySubmissionHistory   map[uint64]string
 	deliverySubmissionOrder     []uint64
 
-	openCodePluginMu        sync.Mutex
-	openCodePluginSyncMu    sync.Mutex
-	openCodePluginHost      *opencodeplugin.Host
-	openCodePluginValidator openCodePluginAdmissionValidator
-	openCodePluginGuard     openCodePluginAdmissionGuard
-	openCodePluginRetirer   openCodePluginClaimRetirer
+	openCodePluginMu             sync.Mutex
+	openCodePluginSyncMu         sync.Mutex
+	openCodePluginHost           *opencodeplugin.Host
+	openCodePluginValidator      openCodePluginAdmissionValidator
+	openCodePluginGuard          openCodePluginAdmissionGuard
+	openCodePluginScheduledFence openCodePluginScheduledAdmissionGuard
+	openCodePluginRetirer        openCodePluginClaimRetirer
+	openCodePluginScheduledRaw   string
+	openCodePluginScheduledReady bool
+	openCodePluginBaseCaptured   bool
+	openCodePluginBasePresent    bool
+	openCodePluginBaseValue      string
 
 	// diskSampler is the process-wide advisory capacity cache shared by every
 	// instance. Nil falls back to a direct bounded read on the advisory route.
@@ -1034,8 +1040,7 @@ func (m *Manager) submissionForGeneration(generation uint64) string {
 }
 
 func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string {
-	if update.Type == streams.EventTypeMCPStartupWarning ||
-		update.Type == streams.EventTypeCopilotManagedPluginsWarning {
+	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
 	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
@@ -2932,6 +2937,7 @@ func (m *Manager) buildAdapterConfig() error {
 		AuthPolicy:                 m.cfg.AuthPolicy,
 		PromptSuggestions:          m.cfg.PromptSuggestions,
 		CopilotNativeSessionEvents: m.cfg.CopilotNativeSessionEvents,
+		SessionNotices:             m.cfg.SessionNotices,
 	}
 
 	if m.cfg.AuthPolicy != nil && acpcompat.IsAntigravity(m.cfg.AgentType) {
@@ -3961,6 +3967,7 @@ func (m *Manager) persistDeliveryBatchRaw(ctx context.Context, updates []adapter
 			StreamID:          streamID,
 			SubmissionID:      submissionID,
 			Identity:          update.DeliveryEventID,
+			OperationID:       update.OperationID,
 			Type:              update.Type,
 			Payload:           payload,
 			Terminal:          update.Type == adapter.EventTypeComplete || update.Type == adapter.EventTypeError,
@@ -5092,6 +5099,19 @@ func (m *Manager) handlePermissionRequest(ctx context.Context, req *adapter.Perm
 		zap.Bool("human_input", req.HumanInput),
 		zap.Bool("auto_approve", m.cfg.AutoApprovePermissions))
 
+	if m.requiresProjectDelegationEnforcement() {
+		if response, approved := m.autoApproveProjectDelegationPermission(req); approved {
+			return response, nil
+		}
+		toolName := ""
+		if req != nil && req.ToolName != nil {
+			toolName = *req.ToolName
+		}
+		m.logger.Warn("enforced project delegation denied a permission request",
+			zap.String("reason", "project_delegation_tool_denied"),
+			zap.String("tool_name", toolName))
+		return &adapter.PermissionResponse{Cancelled: true}, nil
+	}
 	// A native human question is classified before every automatic policy
 	// branch. Coordinator, managed-MCP, and blanket auto-approval would
 	// otherwise select an offered allow option, which is the user's answer.

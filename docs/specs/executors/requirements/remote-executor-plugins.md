@@ -41,6 +41,7 @@ It specifies core support and a test provider. It does not implement an AWS prov
 - **AC-EXECUTORS-PLUGIN-001.6:** Before provider state is persisted, the host shall validate it against the provider's closed resource-state schema, including required fields, declared scalar types, enums, and numeric bounds. Undeclared or secret fields shall be rejected.
 - **AC-EXECUTORS-PLUGIN-001.7:** Profile updates shall submit blank optional non-secret fields so users can clear their saved values. Secret fields shall retain the existing unchanged, replace, and explicit clear behavior.
 - **AC-EXECUTORS-PLUGIN-001.8:** When no installed, active, compatible plugin declares an available provider, Kandev shall not offer a new plugin remote executor selection or dispatch provider operations. Existing inventory and saved selections shall remain readable and intact.
+- **AC-EXECUTORS-PLUGIN-001.9:** In task creation and handoff, a plugin remote profile with no selected credential methods and no non-empty agent secret bindings across the entire profile shall allow otherwise eligible agents listed in the remote authentication catalog. Absent fields and cleared bindings count as empty. If any method or binding is present, the existing per-agent matching rules shall apply. Agents absent from the catalog shall remain ineligible.
 
 AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the original
 [implementation plan](../../../plans/remote-executor-plugins/plan.md) retains its historical references.

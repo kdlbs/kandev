@@ -24,6 +24,7 @@ import { useSidebarViewTransition } from "@/hooks/domains/sidebar/use-sidebar-vi
 // it is grouping taxonomy rather than this surface's copy, so it migrates with
 // that file. `keywords` are search tokens, not displayed copy.
 function useSidebarCommands(
+  showViewManagementActions: boolean,
   views: SidebarView[],
   onOpenChange: (open: boolean) => void,
   setActiveView: (id: string) => void,
@@ -31,17 +32,19 @@ function useSidebarCommands(
   const { t } = useTranslation();
   const pending = useAppStore((state) => Boolean(selectSidebarViews(state).transitionPending));
   return useMemo<CommandItem[]>(() => {
-    const list: CommandItem[] = [
-      {
-        id: "sidebar-open-filter",
-        label: t("task:openSidebarFilters"),
-        group: "Sidebar",
-        keywords: ["filter", "sort", "group", "view", "sidebar"],
-        disabled: pending,
-        context: pending ? t("common:loadingIndicatorLabel") : undefined,
-        action: () => onOpenChange(true),
-      },
-    ];
+    const list: CommandItem[] = showViewManagementActions
+      ? [
+          {
+            id: "sidebar-open-filter",
+            label: t("task:openSidebarFilters"),
+            group: "Sidebar",
+            keywords: ["filter", "sort", "group", "view", "sidebar"],
+            disabled: pending,
+            context: pending ? t("common:loadingIndicatorLabel") : undefined,
+            action: () => onOpenChange(true),
+          },
+        ]
+      : [];
     for (const view of views) {
       list.push({
         id: `sidebar-switch-view-${view.id}`,
@@ -54,12 +57,13 @@ function useSidebarCommands(
       });
     }
     return list;
-  }, [t, onOpenChange, views, setActiveView, pending]);
+  }, [t, onOpenChange, views, setActiveView, pending, showViewManagementActions]);
 }
 
 export function SidebarFilterBar({
+  showViewManagementActions = true,
   groupingSurface,
-}: { groupingSurface?: "inline" | "sheet" | "drawer" } = {}) {
+}: { showViewManagementActions?: boolean; groupingSurface?: "inline" | "sheet" | "drawer" } = {}) {
   const { t } = useTranslation();
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
@@ -75,7 +79,9 @@ export function SidebarFilterBar({
     newViewDisabledReason,
   } = useSidebarViewPopover();
 
-  useRegisterCommands(useSidebarCommands(views, onOpenChange, setActiveView));
+  useRegisterCommands(
+    useSidebarCommands(showViewManagementActions, views, onOpenChange, setActiveView),
+  );
 
   if (!workspaceId) return null;
 
@@ -89,62 +95,66 @@ export function SidebarFilterBar({
       className="flex h-11 shrink-0 items-center gap-1 border-b border-border/60 bg-transparent px-2 md:h-[30px] md:px-3"
     >
       <SidebarViewChips />
-      <Button
-        {...interactionProps}
-        type="button"
-        variant="ghost"
-        size="sm"
-        className={cn(
-          "h-11 shrink-0 cursor-pointer px-2 text-[11px] md:h-7 [@media(pointer:coarse)]:min-h-11",
-          newViewDisabledReason && "cursor-not-allowed opacity-45",
-        )}
-        onClick={() => {
-          if (newViewDisabledReason) {
-            toast.info(newViewDisabledReason);
-            return;
-          }
-          if (!startNewView({ openPopover: false })) return;
-          // Radix dismisses a controlled popover opened by this outside click.
-          // Open through its registered trigger so focus and layering stay correct.
-          filterTriggerRef.current?.focus();
-          filterTriggerRef.current?.click();
-        }}
-        aria-disabled={pending || !!newViewDisabledReason}
-        data-testid="sidebar-new-view"
-        data-disabled-reason={newViewDisabledReason ?? undefined}
-        aria-label={
-          newViewDisabledReason
-            ? t("task:newViewUnavailable", { newViewDisabledReason })
-            : t("task:newView")
-        }
-        title={newViewDisabledReason ?? undefined}
-      >
-        <IconPlus className="h-3.5 w-3.5" />
-        {t("task:newView")}
-      </Button>
-      <SidebarPluginGroupingPicker parentSurface={groupingSurface} />
-      <SidebarFilterPopover
-        key={workspaceId}
-        open={open}
-        onOpenChange={onOpenChange}
-        renameRequestedViewId={renameRequestedViewId}
-        onRenameRequestHandled={consumeRenameRequest}
-        trigger={
+      {showViewManagementActions && (
+        <>
           <Button
             {...interactionProps}
-            ref={filterTriggerRef}
             type="button"
             variant="ghost"
-            size="icon"
-            className="relative h-11 w-11 shrink-0 cursor-pointer md:h-7 md:w-7 [@media(pointer:coarse)]:size-11"
-            data-testid="sidebar-filter-gear"
-            aria-label={t("task:sidebarFilters")}
+            size="sm"
+            className={cn(
+              "h-11 shrink-0 cursor-pointer px-2 text-[11px] md:h-7 [@media(pointer:coarse)]:min-h-11",
+              newViewDisabledReason && "cursor-not-allowed opacity-45",
+            )}
+            onClick={() => {
+              if (newViewDisabledReason) {
+                toast.info(newViewDisabledReason);
+                return;
+              }
+              if (!startNewView({ openPopover: false })) return;
+              // Radix dismisses a controlled popover opened by this outside click.
+              // Open through its registered trigger so focus and layering stay correct.
+              filterTriggerRef.current?.focus();
+              filterTriggerRef.current?.click();
+            }}
+            aria-disabled={pending || !!newViewDisabledReason}
+            data-testid="sidebar-new-view"
+            data-disabled-reason={newViewDisabledReason ?? undefined}
+            aria-label={
+              newViewDisabledReason
+                ? t("task:newViewUnavailable", { newViewDisabledReason })
+                : t("task:newView")
+            }
+            title={newViewDisabledReason ?? undefined}
           >
-            <IconFilter className="h-4 w-4" />
-            <SidebarFilterIndicators />
+            <IconPlus className="h-3.5 w-3.5" />
+            {t("task:newView")}
           </Button>
-        }
-      />
+          <SidebarPluginGroupingPicker parentSurface={groupingSurface} />
+          <SidebarFilterPopover
+            key={workspaceId}
+            open={open}
+            onOpenChange={onOpenChange}
+            renameRequestedViewId={renameRequestedViewId}
+            onRenameRequestHandled={consumeRenameRequest}
+            trigger={
+              <Button
+                {...interactionProps}
+                ref={filterTriggerRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="relative h-11 w-11 shrink-0 cursor-pointer md:h-7 md:w-7 [@media(pointer:coarse)]:size-11"
+                data-testid="sidebar-filter-gear"
+                aria-label={t("task:sidebarFilters")}
+              >
+                <IconFilter className="h-4 w-4" />
+                <SidebarFilterIndicators />
+              </Button>
+            }
+          />
+        </>
+      )}{" "}
     </div>
   );
 }

@@ -39,8 +39,9 @@ import type {
 import type { ActiveDocument } from "@/lib/state/slices/ui/types";
 import type { BuiltInPreset } from "@/lib/state/layout-manager/presets";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
-import { copilotManagedPluginsWarningMessageId } from "@/lib/copilot-managed-plugins-warning";
+import { useSessionNoticeStatusMessages } from "./use-session-notice-status-messages";
 import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
+import { readReplyOutcome } from "@/lib/ws/handlers/empty-turn-notice";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
@@ -376,35 +377,36 @@ function useConfigurationFeedbackMessages(sessionId: string | null, taskId: stri
   }, [rows, sessionId, taskId]);
 }
 
-function useCopilotManagedPluginsWarningMessage(
-  sessionId: string | null,
-  taskId: string | null,
-  warningAt: string | undefined,
+function useTurnReplyOutcomes(
+  turns:
+    | Array<{ id: string; metadata?: Record<string, unknown>; completed_at?: string }>
+    | undefined,
 ) {
   return useMemo(() => {
-    if (!sessionId || !taskId || !warningAt) return undefined;
-    return [
-      {
-        id: copilotManagedPluginsWarningMessageId(sessionId),
-        session_id: toSessionId(sessionId),
-        task_id: toTaskId(taskId),
-        author_type: "agent",
-        type: "status",
-        created_at: warningAt,
-        content: "",
-        metadata: { kind: "copilot_managed_plugins_warning" },
-      } satisfies Message,
-    ];
-  }, [sessionId, taskId, warningAt]);
+    if (!turns?.length) return undefined;
+    const outcomes = turns.flatMap((turn) => {
+      const replyOutcome = readReplyOutcome(turn.metadata);
+      return replyOutcome
+        ? [{ turnId: turn.id, replyOutcome, completedAt: turn.completed_at }]
+        : [];
+    });
+    return outcomes.length > 0 ? outcomes : undefined;
+  }, [turns]);
 }
+
+type SessionDataOptions = {
+  taskId: string | null;
+  taskDescription: string | null;
+  detailActive: boolean;
+  isEphemeralSurface: boolean;
+};
 
 function useSessionData(
   resolvedSessionId: string | null,
   session: ReturnType<typeof useSessionState>["session"],
-  taskId: string | null,
-  taskDescription: string | null,
-  detailActive: boolean,
+  options: SessionDataOptions,
 ) {
+  const { taskId, taskDescription, detailActive, isEphemeralSurface } = options;
   const {
     messages,
     isLoading: messagesLoading,
@@ -420,6 +422,7 @@ function useSessionData(
   const turns = useAppStore((state) =>
     resolvedSessionId ? state.turns.bySession[resolvedSessionId] : undefined,
   );
+  const turnReplyOutcomes = useTurnReplyOutcomes(turns);
   const activeTurnId = useAppStore((state) =>
     resolvedSessionId ? (state.turns.activeBySession[resolvedSessionId] ?? null) : null,
   );
@@ -438,18 +441,16 @@ function useSessionData(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
-  const copilotManagedPluginsWarning = useCopilotManagedPluginsWarningMessage(
-    isPassthrough ? null : resolvedSessionId,
-    taskId,
-    isPassthrough ? undefined : session?.copilot_managed_plugins_warning_at,
+  const sessionNotices = useSessionNoticeStatusMessages(
+    isPassthrough ? undefined : (session ?? undefined),
   );
   const localStatusMessages = useMemo(() => {
-    const combined = [
-      ...(configurationStatusMessages ?? []),
-      ...(copilotManagedPluginsWarning ?? []),
-    ];
+    const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
-  }, [configurationStatusMessages, copilotManagedPluginsWarning]);
+  }, [configurationStatusMessages, sessionNotices]);
+  const agentCommands = useAppStore((state) =>
+    resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
+  );
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
     historyInitialized,
@@ -460,15 +461,15 @@ function useSessionData(
     currentTurnCompleted,
     pendingAction: session?.pending_action,
     localStatusMessages,
+    turnReplyOutcomes,
+    availableCommands: agentCommands,
+    isEphemeralSurface,
   });
   const { sessionModel, activeModel } = useSessionModel(
     resolvedSessionId,
     session?.agent_profile_id,
   );
   const chatSubmitKey = useAppStore((state) => state.userSettings.chatSubmitKey);
-  const agentCommands = useAppStore((state) =>
-    resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
-  );
   const {
     clearAll: clearQueue,
     editEntry: editQueueEntry,
@@ -531,6 +532,8 @@ export type UseChatPanelStateOptions = {
   sessionId: string | null;
   taskId?: string | null;
   detailActive?: boolean;
+  /** Quick-chat, config-chat and automation-run surfaces own their feedback. */
+  isEphemeralSurface?: boolean;
   /** Disable Dockview and plan-layout mutations for embedded multi-panel hosts. */
   disableWorkbenchEffects?: boolean;
   onOpenFile?: (path: string, repo?: string) => void;
@@ -541,6 +544,7 @@ export function useChatPanelState({
   sessionId,
   taskId: taskIdHint = null,
   detailActive = true,
+  isEphemeralSurface = false,
   disableWorkbenchEffects = false,
   onOpenFile,
   onOpenFileAtLine,
@@ -583,13 +587,12 @@ export function useChatPanelState({
 
   const contextFilesState = useContextFiles(resolvedSessionId);
   const { contextFiles, removeContextFile, unpinFile } = contextFilesState;
-  const sessionData = useSessionData(
-    resolvedSessionId,
-    sessionState.session,
+  const sessionData = useSessionData(resolvedSessionId, sessionState.session, {
     taskId,
-    sessionState.taskDescription,
+    taskDescription: sessionState.taskDescription,
     detailActive,
-  );
+    isEphemeralSurface,
+  });
   const comments = useCommentsState(resolvedSessionId, taskId);
   const previewFeedbackState = usePreviewFeedback(taskId);
   const planCommentMigration = usePlanCommentMigration(taskId);

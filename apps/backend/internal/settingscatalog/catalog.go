@@ -343,14 +343,27 @@ func (r *Registry) ValidateTarget(target ResourceTarget) error {
 
 // RuntimeFlagAgentMutable reports whether the compact settings boundary may
 // persist an override for a runtime flag. Interactive administration retains
-// the separate ability to change installation authentication settings.
+// the separate ability to change installation authentication settings and the
+// single coordinator level.
 func RuntimeFlagAgentMutable(key string) bool {
-	return strings.TrimSpace(key) != "features.auth"
+	trimmed := strings.TrimSpace(key)
+	return trimmed != "features.auth" && !isCoordinatorRuntimeFlagKey(trimmed)
+}
+
+func isCoordinatorRuntimeFlagKey(key string) bool {
+	switch key {
+	case "features.coordinator", "features.coordinatorPhase2",
+		"features.coordinatorPhase3", "features.coordinatorPhase31":
+		return true
+	default:
+		return false
+	}
 }
 
 // FieldForTarget applies target-specific policy to a catalog field. The
-// runtime flag catalog is shared across keys, but authentication enablement is
-// intentionally interactive-only for agent mutations.
+// runtime flag catalog is shared across keys, but authentication enablement
+// and the coordinator compatibility keys are intentionally interactive-only
+// for agent mutations.
 func FieldForTarget(field FieldDescriptor, target *ResourceTarget) FieldDescriptor {
 	if target == nil || target.ResourceType != "runtime_flag" || target.ResourceID == nil ||
 		field.FieldPath != "override" || RuntimeFlagAgentMutable(*target.ResourceID) {
@@ -359,8 +372,13 @@ func FieldForTarget(field FieldDescriptor, target *ResourceTarget) FieldDescript
 	field.Support = SupportException
 	field.Classification = ClassificationException
 	field.Writable = false
-	field.ExceptionReason = "Authentication enablement requires the interactive administration flow."
-	field.Recovery = "Use the interactive authentication settings control and restart the installation."
+	if isCoordinatorRuntimeFlagKey(*target.ResourceID) {
+		field.ExceptionReason = "Coordinator capabilities require one installation level."
+		field.Recovery = "Use the coordinator level setting and restart the installation."
+	} else {
+		field.ExceptionReason = "Authentication enablement requires the interactive administration flow."
+		field.Recovery = "Use the interactive authentication settings control and restart the installation."
+	}
 	return field
 }
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { moveTask } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
-import type { WorkflowChangePayload } from "@/lib/api/domains/kanban-api";
+import type { WorkflowChangePayload, WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import type { Task, Workflow } from "@/lib/types/http";
 import { useToast } from "@/components/toast-provider";
 import { useTranslation } from "react-i18next";
@@ -33,40 +33,87 @@ type SubmitArgs = {
   selectedWorkflow: Workflow | null;
   selectedStepId: string;
   workflowChange: WorkflowChangePayload | undefined;
+  entryOptions?: WorkflowMoveEntryOptions;
+  expectedSourceWorkflowId?: string;
   refreshTask: () => Promise<Task | null>;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
 };
 
-export function useChangeWorkflowSubmit({
-  open,
+function submitMove(
+  taskId: string,
+  workflowId: string,
+  stepId: string,
+  workflowChange: WorkflowChangePayload,
+  entryOptions?: WorkflowMoveEntryOptions,
+) {
+  return moveTask(taskId, {
+    workflow_id: workflowId,
+    workflow_step_id: stepId,
+    workflow_change: workflowChange,
+    ...(entryOptions ? { entry_options: entryOptions } : {}),
+  });
+}
+
+async function refreshAfterStaleSource(refreshTask: () => Promise<Task | null>): Promise<false> {
+  await refreshTask();
+  return false;
+}
+
+function useSubmitStatus() {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<WorkflowChangeError | null>(null);
+  const [uncertainResult, setUncertainResult] = useState(false);
+  return {
+    isSubmitting,
+    setIsSubmitting,
+    submitError,
+    setSubmitError,
+    uncertainResult,
+    setUncertainResult,
+  };
+}
+
+function useSubmitRefs() {
+  const pendingRef = useRef(false);
+  const lastRequestRef = useRef<WorkflowChangeRequestSnapshot | null>(null);
+  return { pendingRef, lastRequestRef };
+}
+
+function useSubmitChangeWorkflow({
   canSubmit,
   task,
   selectedWorkflow,
   selectedStepId,
   workflowChange,
+  entryOptions,
+  expectedSourceWorkflowId,
   refreshTask,
   onOpenChange,
   onSuccess,
-}: SubmitArgs) {
-  const { t } = useTranslation();
-  const { toast } = useToast();
-  const pendingRef = useRef(false);
-  const lastRequestRef = useRef<WorkflowChangeRequestSnapshot | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<WorkflowChangeError | null>(null);
-  const [uncertainResult, setUncertainResult] = useState(false);
-
-  useEffect(() => resetOnOpen(open, lastRequestRef, setSubmitError, setUncertainResult), [open]);
-
-  const submit = useCallback(async () => {
+  pendingRef,
+  lastRequestRef,
+  status,
+  t,
+  toast,
+}: Omit<SubmitArgs, "open"> & {
+  pendingRef: { current: boolean };
+  lastRequestRef: { current: WorkflowChangeRequestSnapshot | null };
+  status: ReturnType<typeof useSubmitStatus>;
+  t: ReturnType<typeof useTranslation>["t"];
+  toast: ReturnType<typeof useToast>["toast"];
+}) {
+  return useCallback(async () => {
     if (!canSubmit || !task || !selectedWorkflow || !selectedStepId || !workflowChange)
       return false;
+    if (expectedSourceWorkflowId && task.workflow_id !== expectedSourceWorkflowId) {
+      return refreshAfterStaleSource(refreshTask);
+    }
     if (pendingRef.current) return false;
     pendingRef.current = true;
-    setIsSubmitting(true);
-    setSubmitError(null);
-    setUncertainResult(false);
+    status.setIsSubmitting(true);
+    status.setSubmitError(null);
+    status.setUncertainResult(false);
     const targetWorkflowId = selectedWorkflow.id;
     const requestOverrides = workflowChange.agent_overrides;
     lastRequestRef.current = {
@@ -75,11 +122,7 @@ export function useChangeWorkflowSubmit({
       overrides: { ...requestOverrides },
     };
     try {
-      await moveTask(task.id, {
-        workflow_id: targetWorkflowId,
-        workflow_step_id: selectedStepId,
-        workflow_change: workflowChange,
-      });
+      await submitMove(task.id, targetWorkflowId, selectedStepId, workflowChange, entryOptions);
       toast({ title: t("task:changeWorkflowSuccess"), variant: "success" });
       onSuccess?.();
       onOpenChange(false);
@@ -91,8 +134,8 @@ export function useChangeWorkflowSubmit({
         stepId: selectedStepId,
         overrides: requestOverrides,
         refreshTask,
-        setSubmitError,
-        setUncertainResult,
+        setSubmitError: status.setSubmitError,
+        setUncertainResult: status.setUncertainResult,
         toast,
         t,
         onSuccess,
@@ -100,7 +143,7 @@ export function useChangeWorkflowSubmit({
       });
     } finally {
       pendingRef.current = false;
-      setIsSubmitting(false);
+      status.setIsSubmitting(false);
     }
   }, [
     canSubmit,
@@ -113,30 +156,83 @@ export function useChangeWorkflowSubmit({
     task,
     toast,
     workflowChange,
+    entryOptions,
+    expectedSourceWorkflowId,
+    pendingRef,
+    lastRequestRef,
+    status,
   ]);
+}
+
+export function useChangeWorkflowSubmit({
+  open,
+  canSubmit,
+  task,
+  selectedWorkflow,
+  selectedStepId,
+  workflowChange,
+  entryOptions,
+  expectedSourceWorkflowId,
+  refreshTask,
+  onOpenChange,
+  onSuccess,
+}: SubmitArgs) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const { pendingRef, lastRequestRef } = useSubmitRefs();
+  const status = useSubmitStatus();
+  useEffect(
+    () => resetOnOpen(open, lastRequestRef, status.setSubmitError, status.setUncertainResult),
+    [open],
+  );
+  const submit = useSubmitChangeWorkflow({
+    canSubmit,
+    task,
+    selectedWorkflow,
+    selectedStepId,
+    workflowChange,
+    entryOptions,
+    expectedSourceWorkflowId,
+    refreshTask,
+    onOpenChange,
+    onSuccess,
+    pendingRef,
+    lastRequestRef,
+    status,
+    t,
+    toast,
+  });
 
   const retryAfterRefresh = useCallback(
     () =>
       retryWorkflowChangeAfterRefresh({
         lastRequest: lastRequestRef.current,
         refreshTask,
-        setSubmitError,
-        setUncertainResult,
+        setSubmitError: status.setSubmitError,
+        setUncertainResult: status.setUncertainResult,
         toast,
         t,
         onSuccess,
         onOpenChange,
       }),
-    [onOpenChange, onSuccess, refreshTask, t, toast],
+    [
+      onOpenChange,
+      onSuccess,
+      refreshTask,
+      t,
+      toast,
+      status.setSubmitError,
+      status.setUncertainResult,
+    ],
   );
 
-  const clearSubmitError = useCallback(() => setSubmitError(null), []);
+  const clearSubmitError = useCallback(() => status.setSubmitError(null), [status.setSubmitError]);
 
   return {
-    isSubmitting,
-    submitError,
-    sourceProfileErrorId: submitError?.source_profile_id,
-    uncertainResult,
+    isSubmitting: status.isSubmitting,
+    submitError: status.submitError,
+    sourceProfileErrorId: status.submitError?.source_profile_id,
+    uncertainResult: status.uncertainResult,
     submit,
     retryAfterRefresh,
     clearSubmitError,

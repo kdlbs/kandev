@@ -82,12 +82,10 @@ test.describe("System update channel", () => {
           }),
         });
       });
-      const completedReload = testPage.waitForRequest(
-        (request) =>
-          request.isNavigationRequest() &&
-          request.frame() === testPage.mainFrame() &&
-          new URL(request.url()).pathname === "/settings/system/updates",
-      );
+      // A navigation request can fire while the old document still reports loaded.
+      const completedReload = testPage.waitForEvent("load", {
+        predicate: (page) => new URL(page.url()).pathname === "/settings/system/updates",
+      });
       await testPage.getByTestId("system-updates-apply").click();
       await expect(testPage.getByRole("alertdialog")).toContainText(NIGHTLY_TAG);
       await testPage.getByTestId("system-updates-apply-confirm").click();
@@ -99,7 +97,7 @@ test.describe("System update channel", () => {
         });
       await expect.poll(() => jobRequests).toBeGreaterThan(0);
       await completedReload;
-      await testPage.waitForLoadState("domcontentloaded");
+      await expect(nightly).toBeChecked();
       await expect(testPage.getByTestId("system-page-title")).toHaveText("Updates");
       await expect(testPage.getByTestId("system-updates-latest")).toHaveText(NIGHTLY_TAG);
       await expect(testPage.getByTestId("system-updates-progress")).toHaveCount(0);

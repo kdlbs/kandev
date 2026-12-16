@@ -190,8 +190,42 @@ func (h *TaskHandlers) externalWorkspaceOperations(
 	if err := h.appendExternalProfileOperations(c, binding, workspaceID, &operations); err != nil {
 		return apiv1.WorkspaceOperations{}, err
 	}
+	if err := h.appendExternalMCPOperations(c, binding, workspaceID, &operations); err != nil {
+		return apiv1.WorkspaceOperations{}, err
+	}
 	operations.Write = uniqueSortedStrings(operations.Write)
 	return operations, nil
+}
+
+func (h *TaskHandlers) appendExternalMCPOperations(
+	c *gin.Context,
+	binding authn.ExternalAgentBinding,
+	workspaceID string,
+	operations *apiv1.WorkspaceOperations,
+) error {
+	if h.externalMCP == nil ||
+		!binding.AllowsManagement("workspaces", "configure_execution") {
+		return nil
+	}
+	if h.externalMCP.CatalogAvailable() {
+		operations.Read = append(operations.Read, "listMCPServers", "getMCPServer")
+	}
+	if h.externalMCP.SelectionsAvailable() &&
+		binding.AllowsManagement("workspaces", "agent_profiles", "configure_execution") {
+		operations.Read = append(operations.Read, "getAgentProfileMCPSelections")
+	}
+	canManage, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
+	if err != nil || !canManage {
+		return err
+	}
+	if h.externalMCP.CatalogAvailable() {
+		operations.Write = append(operations.Write, "createMCPServer", "updateMCPServer")
+	}
+	if h.externalMCP.SelectionsAvailable() &&
+		binding.AllowsManagement("workspaces", "agent_profiles", "configure_execution") {
+		operations.Write = append(operations.Write, "replaceAgentProfileMCPSelections")
+	}
+	return nil
 }
 
 func (h *TaskHandlers) appendExternalSessionOperations(
@@ -308,21 +342,28 @@ func (h *TaskHandlers) appendExternalWorkspaceOperations(
 ) error {
 	operations.Read = append(operations.Read,
 		"getWorkspace", "listWorkflows", "getWorkflow", "listWorkflowSteps", "getWorkflowStep")
-	canCreateWorkflow, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeRepositoryManage)
+	canCreateWorkflow, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceConfigure)
 	if err != nil {
 		return err
 	}
 	if canCreateWorkflow {
 		operations.Write = append(operations.Write, "createWorkflow")
 	}
-	canManageWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
-	if err != nil || !canManageWorkspace {
+	canConfigureWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceConfigure)
+	if err != nil || !canConfigureWorkspace {
 		return err
 	}
 	operations.Write = append(operations.Write,
 		"updateWorkspace", "updateWorkflow", "createWorkflowStep", "updateWorkflowStep")
+	canManageWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
+	if err != nil {
+		return err
+	}
+	if canManageWorkspace && binding.AllowsManagement("workspaces", "delete") {
+		operations.Write = append(operations.Write, "deleteWorkspace")
+	}
 	if binding.AllowsManagement("workspaces", "delete") {
-		operations.Write = append(operations.Write, "deleteWorkspace", "deleteWorkflow", "deleteWorkflowStep")
+		operations.Write = append(operations.Write, "deleteWorkflow", "deleteWorkflowStep")
 	}
 	if binding.AllowsManagement("workspaces", "configure_execution") {
 		operations.Write = append(operations.Write, "reorderWorkflowSteps")

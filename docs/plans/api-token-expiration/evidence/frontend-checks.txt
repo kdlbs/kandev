@@ -1,0 +1,79 @@
+Command: (cd apps/web && pnpm exec vitest run components/settings/account/api-tokens.test.tsx components/settings/account/api-tokens-external.test.tsx components/settings/account/api-tokens-expiration.test.ts)
+
+ RUN  v4.1.11 /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+
+
+ Test Files  3 passed (3)
+      Tests  42 passed (42)
+   Start at  02:36:01
+   Duration  14.38s (transform 436.12s, setup 6.30s, import 7.72s, tests 10.57s, environment 2.48s)
+
+Exit: 0
+
+Command: (cd apps/web && pnpm run lint)
+
+> @kandev/web@0.1.0 lint /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+> oxlint -c oxlint.config.mjs --deny-warnings .
+
+Exit: 0
+
+Command: (cd apps/web && pnpm run typecheck)
+
+> @kandev/web@0.1.0 pretypecheck /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] version pluginsdk/v0.9.0 not in CHANGELOG.md — fell back to 0.109.0
+[changelog] parsed 131 version entries
+
+> @kandev/web@0.1.0 typecheck /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+> pnpm run rich-output:check && tsrs --noEmit --fast
+
+
+> @kandev/web@0.1.0 rich-output:check /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+> tsx scripts/generate-rich-output-catalog.ts --check
+
+Exit: 0
+
+Command: (cd apps/web && pnpm run i18n:check)
+
+> @kandev/web@0.1.0 i18n:check /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+> node scripts/check-i18n-keys.mjs && node scripts/check-trans-indices.mjs && node scripts/check-inline-plurals.mjs && node scripts/check-module-scope-t.mjs && node scripts/check-no-em-dash-ui.mjs && node scripts/check-nonjsx-copy.mjs
+
+
+⚠ 824 catalog entr(ies) not referenced in source:
+  account:apiTokens
+  account:apiTokensBlurb
+  account:selectWorkspace
+  account:workspace
+  agents:cliVersionLabel
+  agents:cliVersionUnknown
+  agents:detectedAt
+  agents:dynamicCandidatePickerDescription
+  agents:dynamicPolicyOutcomeHelp
+  agents:dynamicPolicyRetryHelp
+  agents:dynamicPolicyWaitHelp
+  agents:dynamicRouteAction
+  agents:dynamicRouteActionInfo
+  agents:dynamicRouteRetryDescription
+  agents:dynamicRouteStopDescription
+  agents:dynamicRouteTryNextDescription
+  agents:mcpStrategyOption
+  agents:runtimeAvailableBody
+  agents:runtimeAvailableTitle
+  agents:runtimeFailedTitle
+  … and 804 more
+✓ i18n keys OK — 11277 key(s) referenced, 15175 en entr(ies), 824 orphan(s), pseudo in sync. fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete.
+✓ <Trans> indices OK — 112 element(s) checked.
+✓ no inline English plurals — count-bearing messages use _one/_other.
+✓ no module-scope t() — all copy resolves at render.
+✓ no em dashes in public copy or locale values.
+✓ no non-JSX copy — 4941 guarded file(s) checked.
+Exit: 0
+
+Command: (cd apps/web && pnpm run e2e:sleep-ratchet)
+
+> @kandev/web@0.1.0 e2e:sleep-ratchet /root/.kandev/tasks/kandev-api-tokens-cu_ogo2snun/kandev/apps/web
+> node scripts/check-new-e2e-sleeps.mjs
+
+✓ e2e sleep ratchet — 0 added + 9 modified e2e file(s) clean
+Exit: 0

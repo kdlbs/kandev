@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WebSocketClient, WebSocketRequestError, WebSocketRequestTimeoutError } from "./client";
+import { DeliveryProfileCollector } from "./delivery-profile";
 import { sendQueuedNow } from "../api/domains/queue-api";
 import { setWebSocketClient } from "./connection";
 import { createAppStore } from "@/lib/state/store";
@@ -1648,5 +1649,120 @@ describe("transfer membership across socket replacement", () => {
     await vi.advanceTimersByTimeAsync(300);
     await taskMembershipSettled(store, TASK);
     expect(store.getState().taskOverview.byId[TASK]?.workflowStepId).toBe("step-a-returned");
+  });
+});
+
+describe("browser delivery diagnostics", () => {
+  function collector(capacity = 8) {
+    let now = 0;
+    const profile = new DeliveryProfileCollector({
+      enabled: true,
+      capacity,
+      now: () => now,
+    });
+    return { profile, advance: (ms: number) => (now += ms) };
+  }
+
+  it("retains no samples while disabled", () => {
+    const profile = new DeliveryProfileCollector({ enabled: false });
+    profile.recordSend("request-1", "session.subscribe", 12);
+    expect(profile.beginMessage(4)).toBe(-1);
+    expect(profile.snapshot()).toEqual([]);
+  });
+
+  it("keeps a bounded ring of the newest samples", () => {
+    const { profile, advance } = collector(3);
+    for (let index = 0; index < 5; index++) {
+      profile.recordSend(`request-${index}`, "test.action", index);
+      advance(1);
+    }
+    expect(profile.snapshot().map((sample) => sample.requestId)).toEqual([
+      "request-2",
+      "request-3",
+      "request-4",
+    ]);
+  });
+
+  it("records local send, callback, parse and dispatch deltas", () => {
+    const { profile, advance } = collector();
+    profile.recordSend("request-1", "test.action", 10);
+    advance(5);
+    const token = profile.beginMessage(64);
+    advance(2);
+    profile.recordParsed(token, "request-1", "test.action");
+    advance(3);
+    profile.recordDispatched(token, "request-1", "test.action");
+    profile.endMessage(token);
+
+    const dispatch = profile
+      .snapshot()
+      .find((sample) => sample.stage === "dispatch" && sample.requestId === "request-1");
+    expect(dispatch).toMatchObject({
+      action: "test.action",
+      sendToCallbackMs: 5,
+      callbackToDispatchMs: 5,
+      sendToDispatchMs: 10,
+      outcome: "ok",
+    });
+  });
+
+  it("marks a dispatch without a recorded send as a missing stage", () => {
+    const { profile } = collector();
+    const token = profile.beginMessage(64);
+    profile.recordParsed(token, "unknown-request", "event.notification");
+    profile.recordDispatched(token, "unknown-request", "event.notification");
+    profile.endMessage(token);
+
+    const dispatch = profile.snapshot().find((sample) => sample.stage === "dispatch");
+    expect(dispatch).toMatchObject({ outcome: "missing_send", requestId: "unknown-request" });
+    expect(dispatch?.sendToDispatchMs).toBeUndefined();
+  });
+
+  it("marks a response arriving after a timeout as late", () => {
+    const { profile } = collector();
+    profile.recordSend("late-request", "message.queue.get", 10);
+    profile.recordRequestTimeout("late-request");
+    const token = profile.beginMessage(64);
+    profile.recordParsed(token, "late-request", "message.queue.get");
+    profile.recordDispatched(token, "late-request", "message.queue.get");
+    profile.endMessage(token);
+
+    const dispatch = profile
+      .snapshot()
+      .find((sample) => sample.stage === "dispatch" && sample.requestId === "late-request");
+    expect(dispatch?.outcome).toBe("late_response");
+  });
+
+  it("joins the visible-current marker to its request", () => {
+    const { profile, advance } = collector();
+    profile.recordSend("marker-request", "message.queue.get", 10);
+    advance(5);
+    const token = profile.beginMessage(64);
+    profile.recordParsed(token, "marker-request", "message.queue.get");
+    profile.recordDispatched(token, "marker-request", "message.queue.get");
+    profile.endMessage(token);
+    advance(3);
+    profile.markFirstVisibleCurrentMarker("marker-request");
+
+    const marker = profile.snapshot().find((sample) => sample.stage === "visible_current");
+    expect(marker).toMatchObject({
+      requestId: "marker-request",
+      requestKey: expect.any(Number),
+      durationMs: 8,
+    });
+  });
+
+  it("records parse failures and the first visible current marker", () => {
+    const { profile, advance } = collector();
+    const token = profile.beginMessage(4);
+    profile.recordParseError(token, 4);
+    profile.endMessage(token);
+    advance(4);
+    profile.markFirstVisibleCurrentMarker();
+    profile.markFirstVisibleCurrentMarker();
+
+    const stages = profile.snapshot().map((sample) => sample.stage);
+    expect(stages).toContain("parse");
+    expect(stages.filter((stage) => stage === "visible_current")).toHaveLength(1);
   });
 });

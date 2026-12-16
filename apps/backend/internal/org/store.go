@@ -111,7 +111,7 @@ func isUniqueViolation(err error) bool {
 
 // Get returns one organization by ID.
 func (s *Store) Get(ctx context.Context, id string) (*Org, error) {
-	row := s.ro.QueryRowContext(ctx, s.ro.Rebind(`SELECT `+orgColumns+` FROM orgs WHERE id = ?`), id)
+	row := db.QueryerFor(ctx, s.ro).QueryRowContext(ctx, s.ro.Rebind(`SELECT `+orgColumns+` FROM orgs WHERE id = ?`), id)
 	o, err := scanOrg(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrOrgNotFound

@@ -550,6 +550,18 @@ cat "${FAKE_DOCKER_MANIFEST}"
             12,
         )
 
+        # Retry cleanup deletes its destination, so it must never own apps/web.
+        for job, next_job in (
+            ("e2e", "playwright_image"),
+            ("e2e-containers", "e2e-kubernetes-compatibility"),
+            ("e2e-kubernetes-compatibility", "desktop-e2e"),
+        ):
+            with self.subTest(job=job):
+                block = job_block(workflow, job, next_job)
+                download = block.partition("      - name: Download web build\n")[2].partition("      - name:")[0]
+                self.assertIn("          path: e2e-web-build/\n", download)
+                self.assertIn("tar -xf e2e-web-build/web-dist.tar -C apps/web", block)
+
         action = DOWNLOAD_ARTIFACT_RETRY_ACTION.read_text(encoding="utf-8")
         self.assertEqual(action.count("uses: actions/download-artifact@"), 3)
         self.assertEqual(action.count("continue-on-error: true"), 3)

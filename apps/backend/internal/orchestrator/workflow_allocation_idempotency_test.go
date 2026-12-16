@@ -47,6 +47,9 @@ func allocationFixture(t *testing.T) *allocationHarness {
 	h := &allocationHarness{f: f, entered: make(chan string, 8), release: make(chan struct{})}
 	t.Cleanup(func() { h.once.Do(func() { close(h.release) }); h.wg.Wait() })
 	f.svc.messageQueue = nil
+	f.svc.executor.SetOnSessionStateTransition(f.svc.transitionTaskSessionState)
+	f.svc.executor.SetOnLaunchFailed(f.svc.handleLaunchFailed)
+	f.svc.executor.SetOnEarlyLaunchTaskStateReconcile(f.svc.reconcileTaskStateForEarlyLaunchFailure)
 	f.svc.initWorkflowEngine()
 	h.target = &wfmodels.WorkflowStep{ID: "step-b", WorkflowID: "wf1", AgentProfileID: "profile-b", ProfileSessionStartPolicy: models.WorkflowProfileSessionStartPolicyNew, Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}}}
 	h.source = &wfmodels.WorkflowStep{ID: "step-a", WorkflowID: "wf1", AgentProfileID: "profile-a", ProfileSessionEndPolicy: models.WorkflowProfileSessionEndPolicyPark}
@@ -224,6 +227,9 @@ func TestWorkflowAllocationFailedAndLaunchErrorRefusalControls(t *testing.T) {
 			failed, err := h.f.repo.GetTaskSession(t.Context(), id)
 			require.NoError(t, err)
 			require.Equal(t, models.TaskSessionStateFailed, failed.State)
+			firstFailure, ok := models.LoadLastAgentError(failed.Metadata)
+			require.True(t, ok, "the accepted destination must carry a stamped failure")
+			require.NotEmpty(t, firstFailure.Stamp())
 			if launchError {
 				require.NoError(t, h.f.repo.SetTaskMetadataKey(t.Context(), "t1", models.MetaKeyLastLaunchError, models.TaskLaunchError{Message: "WorkflowAllocation synthetic recorded launch error", OccurredAt: time.Now().UTC(), SessionID: id, Scope: "task", StampValue: "allocation-error"}))
 			}
@@ -233,6 +239,9 @@ func TestWorkflowAllocationFailedAndLaunchErrorRefusalControls(t *testing.T) {
 			rows, route := h.snapshot(t, "failed same-operation replay")
 			preserved, err := h.f.repo.GetTaskSession(t.Context(), id)
 			require.NoError(t, err)
+			replayedFailure, ok := models.LoadLastAgentError(preserved.Metadata)
+			require.True(t, ok)
+			require.Equal(t, firstFailure.Stamp(), replayedFailure.Stamp(), "replay replaced the first failure stamp")
 			t.Run("never_revive_failed", func(t *testing.T) {
 				require.Equal(t, models.TaskSessionStateFailed, preserved.State)
 				turns, e := h.f.repo.ListTurnsBySession(t.Context(), id)

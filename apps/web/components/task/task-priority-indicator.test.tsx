@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { getSessionStateIcon } from "@/lib/ui/state-icons";
 import { TaskPriorityIndicator } from "./task-priority-indicator";
 
 afterEach(cleanup);
@@ -35,6 +36,20 @@ describe("TaskPriorityIndicator", () => {
     expect(critical.querySelector("svg")).not.toBeNull();
     expect(high.querySelector("svg")).not.toBeNull();
     expect(low.querySelector("svg")).not.toBeNull();
+  });
+
+  it("renders a Critical priority glyph distinct from a failed session", () => {
+    const { container } = render(
+      <>
+        <TaskPriorityIndicator priority="critical" />
+        {getSessionStateIcon("FAILED")}
+      </>,
+    );
+    const [criticalSvg, failedSvg] = Array.from(container.querySelectorAll("svg"));
+
+    expect(criticalSvg).toBeDefined();
+    expect(failedSvg).toBeDefined();
+    expect(criticalSvg.innerHTML).not.toBe(failedSvg.innerHTML);
   });
 
   it("gives the indicator an accessible name including the localized label", () => {

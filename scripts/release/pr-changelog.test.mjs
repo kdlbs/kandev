@@ -214,3 +214,52 @@ esac
   assert.throws(() => recover("200"), /Could not confirm absence/);
   assert.throws(() => recover("403"), /Could not confirm absence/);
 });
+
+test("the public index includes every squash even without highlights", (t) => {
+  const f = fixtureRepository(t);
+  f.write("one", "1");
+  f.commit("chore(ci): maintain <details> (#7) (#82)");
+  f.write("two", "2");
+  f.commit("fix: recover (#83)");
+  const body = publishedSection(versionSection(f.compose(), "v1.0.1").body);
+  assert.match(body, /All merged PRs \(2\)/);
+  assert.match(body, /<summary>Bug Fixes \(1\)<\/summary>\n\n- recover /);
+  assert.match(body, /Other changes \(1\)/);
+  assert.match(body, /pull\/82/);
+  assert.doesNotMatch(
+    body,
+    /Highlights|pull\/7|maintain <details>|kandev-prs:/,
+  );
+  f.write("three", "3");
+  f.commit("fix: duplicate (#83)");
+  assert.throws(() => f.compose(), /duplicate merged PR #83/);
+});
+
+test("reviewed highlights are pinned to their original merge and baseline", (t) => {
+  const f = fixtureRepository(t);
+  f.git("tag", "v0.108.0");
+  f.write("one", "1");
+  const sha = f.commit("feat: saved views (#99)");
+  const entry = { schemaVersion: 2, summary: "Use saved views on mobile." };
+  const path = "scripts/release/notes/v0.108.0.json";
+  f.write(path, JSON.stringify([{ sha, number: "99", entry }]));
+  f.commit("chore: curate (#100)");
+  const render = () => f.compose("v0.109.0", "v0.108.0");
+  assert.match(render(), /Use saved views on mobile/);
+  assert.doesNotMatch(f.compose(), /Use saved views on mobile/);
+  f.git("revert", "--no-edit", sha);
+  assert.doesNotMatch(render(), /Use saved views on mobile/);
+  f.git("revert", "--no-edit", "HEAD");
+  assert.match(render(), /Use saved views on mobile/);
+  f.write(path, JSON.stringify(Array(2).fill({ sha, number: "99", entry })));
+  f.commit("chore: duplicate");
+  assert.throws(render, /invalid catch-up/);
+  f.fragment(102, { summary: "Original." });
+  const authored = f.commit("feat: authored (#102)");
+  f.write(path, JSON.stringify([{ sha: authored, number: "102", entry }]));
+  f.commit("chore: conflict");
+  assert.throws(render, /invalid catch-up/);
+  f.write(path, JSON.stringify([{ sha, number: "100", entry }]));
+  f.commit("chore: tamper (#101)");
+  assert.throws(render, /invalid catch-up/);
+});

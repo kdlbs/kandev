@@ -1,9 +1,10 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import { expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import type { UpgradeBackend } from "../fixtures/upgrade-backend";
 import type { UpgradeSeed } from "./upgrade-seed";
-import { sendUpgradeFollowup, waitForUpgradeTurn } from "./upgrade-api";
+import { moveUpgradeTask, sendUpgradeFollowup, waitForUpgradeTurn } from "./upgrade-api";
 import { waitForUpgradeArchive } from "./upgrade-database";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
 import { SessionPage } from "../pages/session-page";
@@ -104,7 +105,7 @@ export async function exerciseUpgradeLifecycle(backend: UpgradeBackend, seed: Up
     )
     .toBe(false);
   await resumeUpgradeTask(backend, fresh, seed.profileId, seed.executorProfileId);
-  await api.moveTask(fresh.id, seed.workflowId, seed.steps[1].id);
+  await moveUpgradeTask(api, fresh.id, seed.workflowId, seed.steps[0].id, seed.steps[1].id);
   await expect
     .poll(async () => (await api.listTaskSessions(fresh.id)).sessions.length, { timeout: 30_000 })
     .toBe(2);
@@ -114,7 +115,7 @@ export async function exerciseUpgradeLifecycle(backend: UpgradeBackend, seed: Up
   expect(next.agent_profile_id).toBe(seed.reviewProfileId);
   expect((await api.getTask(fresh.id)).workflow_step_id).toBe(seed.steps[1].id);
   await waitForUpgradeTurn(api, fresh.id, next.id);
-  await api.moveTask(fresh.id, seed.workflowId, seed.steps.at(-1)!.id);
+  await moveUpgradeTask(api, fresh.id, seed.workflowId, seed.steps[1].id, seed.steps.at(-1)!.id);
   await api.updateTaskState(fresh.id, "COMPLETED");
   expect((await api.getTask(fresh.id)).state).toBe("COMPLETED");
   expect((await api.getTask(fresh.id)).workflow_step_id).toBe(seed.steps.at(-1)!.id);
@@ -185,7 +186,7 @@ export async function browserUpgradeFollowup(
   );
   expect((await backend.api.getTaskPlan(task.id))?.content).toBe("Preserved waiting plan");
   if (backend.info.project.name === "upgrade-mobile") {
-    await page.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+    await switchMobileTaskView(page, "Plan");
   } else {
     await session.activeChat().getByTestId("plan-mode-toggle-button").click();
   }

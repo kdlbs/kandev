@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle, IconLoader2, IconSend2 } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -23,9 +21,15 @@ import { QuickChatMobileRepositoryChip } from "./quick-chat-mobile-repository-ch
 import { ConfigurationChatAction } from "./configuration-chat-action";
 import { generateUUID } from "@/lib/utils";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
-import type { PendingQuickChatCreation } from "./quick-chat-creation";
+import type { PendingQuickChatCreation, QuickChatDestination } from "./quick-chat-creation";
+import { useRepositoryDestination, RepositoryDestination } from "./quick-chat-destination";
 import { QuickChatCreationStatus } from "./quick-chat-creation-status";
-import { QuickChatAgentField, type QuickChatSetupRepositoryState } from "./quick-chat-setup-fields";
+import {
+  QuickChatSetupError,
+  QuickChatSendButton,
+  QuickChatAgentField,
+  type QuickChatSetupRepositoryState,
+} from "./quick-chat-setup-fields";
 import {
   buildOpeningPayload,
   hasUnavailableAttachment,
@@ -53,7 +57,11 @@ type QuickChatSetupProps = {
     agentId: string,
     repositories: QuickChatRepositoryInput[],
     payload: QuickChatOpeningPayload,
-    capturedDraft: { message: string; attachments: FileAttachment[] },
+    capturedDraft: {
+      destination?: QuickChatDestination;
+      message: string;
+      attachments: FileAttachment[];
+    },
   ) => Promise<boolean>;
   onStartConfigChat: (agentId: string, payload: QuickChatOpeningPayload) => Promise<boolean>;
   onKindChange: (kind: QuickChatSessionKind) => void;
@@ -75,57 +83,6 @@ function repositoryAddState(
     return { canAddMore: false, addHint: t("chat:allWorkspaceRepositoriesAdded") };
   }
   return { canAddMore: true, addHint: undefined };
-}
-
-function QuickChatSendButton({
-  disabled,
-  busy,
-  onClick,
-}: {
-  disabled: boolean;
-  busy: boolean;
-  onClick: () => void;
-}) {
-  const { t } = useTranslation();
-  const usesTouchDrawer = useTouchDrawer();
-  const isMobile = useResponsiveBreakpoint().isMobile;
-  const usesTouchTarget = usesTouchDrawer || isMobile;
-  return (
-    <Button
-      type="button"
-      size="icon"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={busy ? t("chat:startingChat") : t("task:sendInput")}
-      data-testid="quick-chat-send"
-      data-dialog-default-action
-      className={`cursor-pointer ${usesTouchTarget ? "h-11 w-11" : "h-7 w-7"}`}
-    >
-      {busy ? (
-        <IconLoader2 className="h-4 w-4 animate-spin" aria-hidden />
-      ) : (
-        <IconSend2 className="h-4 w-4" aria-hidden />
-      )}
-    </Button>
-  );
-}
-
-function QuickChatSetupError({ error }: { error: string | null }) {
-  const { t } = useTranslation();
-  if (!error) return null;
-  return (
-    <div
-      className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
-      data-testid="quick-chat-setup-error"
-      role="alert"
-    >
-      <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-      <div className="min-w-0 space-y-1 break-words">
-        <p className="font-medium">{t("chat:failedToStartQuickChat")}</p>
-        <p className="text-muted-foreground">{error}</p>
-      </div>
-    </div>
-  );
 }
 
 type QuickChatSetupProfileState = {
@@ -188,8 +145,10 @@ function useQuickChatSetupRepositories(
     [draft.repositories],
   );
   const updateRepositories = useCallback(
-    (update: (rows: TaskRepoRow[]) => TaskRepoRow[]) =>
-      onDraftChange({ repositories: update(draft.repositories) }),
+    (update: (rows: TaskRepoRow[]) => TaskRepoRow[]) => {
+      const repositories = update(draft.repositories);
+      onDraftChange({ repositories, ...(!repositories.length ? { destination: undefined } : {}) });
+    },
     [draft.repositories, onDraftChange],
   );
   const handleRepositoryChange = useCallback(
@@ -243,6 +202,7 @@ function useQuickChatSetupActions(args: {
   kind: QuickChatSessionKind;
   draft: QuickChatSetupDraft;
   selectedRepositories: QuickChatRepositoryInput[];
+  destination?: QuickChatDestination;
   profileEnabled: boolean;
   isStarting: boolean;
   hasPendingCreation: boolean;
@@ -287,7 +247,7 @@ function useQuickChatSetupActions(args: {
             args.draft.agentProfileId,
             args.selectedRepositories,
             payload,
-            { message, attachments },
+            { message, attachments, destination: args.destination },
           );
     if (!accepted) submitLock.current = false;
     return accepted;
@@ -316,6 +276,7 @@ function useQuickChatSetupActions(args: {
 }
 
 type QuickChatSetupLayoutProps = {
+  destination: ReturnType<typeof useRepositoryDestination>;
   workspaceId: string;
   kind: QuickChatSessionKind;
   canCreateConfigurationChat: boolean;
@@ -526,13 +487,28 @@ function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
               onDelete={(options) => void onDeleteCreation(options)}
             />
           ) : null}
-          <QuickChatAgentField
-            kind={kind}
-            profiles={profiles}
-            draft={draft}
-            disabled={isStarting}
-            onDraftChange={onDraftChange}
-          />
+          <div
+            className={
+              props.destination.fallback || props.destination.blocked
+                ? "flex flex-col gap-2"
+                : "flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
+            }
+          >
+            <RepositoryDestination
+              model={props.destination}
+              disabled={isStarting || !!pendingCreation}
+              onChange={onDraftChange}
+            />
+            <div className="min-w-0 flex-1">
+              <QuickChatAgentField
+                kind={kind}
+                profiles={profiles}
+                draft={draft}
+                disabled={isStarting}
+                onDraftChange={onDraftChange}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -556,11 +532,17 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
     props.draft,
     props.onDraftChange,
   );
+  const destination = useRepositoryDestination(
+    workspaceId,
+    kind === "chat" && props.draft.repositories.length > 0,
+    props.draft,
+  );
   const actions = useQuickChatSetupActions({
     kind,
     draft: props.draft,
     selectedRepositories: repositories.selectedRepositories,
-    profileEnabled: profile.selectedProfileEnabled,
+    destination: destination.selected,
+    profileEnabled: profile.selectedProfileEnabled && !destination.blocked,
     isStarting,
     hasPendingCreation: kind === "chat" && Boolean(props.pendingCreation),
     onStartQuickChat: props.onStartQuickChat,
@@ -574,6 +556,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
 
   return (
     <QuickChatSetupLayout
+      destination={destination}
       workspaceId={workspaceId}
       kind={kind}
       canCreateConfigurationChat={props.canCreateConfigurationChat}

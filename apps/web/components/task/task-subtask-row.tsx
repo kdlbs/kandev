@@ -5,7 +5,11 @@ import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
 import { aggregatePRStatusColor, hasAnyPRMergeConflict } from "@/components/github/pr-task-icon";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { aggregatePRCIState } from "@/components/github/pr-ci-state";
+import {
+  aggregatePRCIState,
+  conflictHasFailure,
+  getTaskPRCornerProgress,
+} from "@/components/github/pr-ci-state";
 import { aggregateMRStatusColor } from "@/components/gitlab/mr-task-icon";
 import { useTaskMRs } from "@/hooks/domains/gitlab/use-task-mr";
 import { linkToTask } from "@/lib/links";
@@ -28,6 +32,8 @@ function SubtaskCIGlyph({ taskId }: { taskId: string }) {
       <PRStatusGlyph
         colorClassName={aggregatePRStatusColor(prs)}
         ciState={aggregatePRCIState(prs).state}
+        cornerHasProgress={getTaskPRCornerProgress(prs)}
+        cornerHasFailure={conflictHasFailure(prs)}
         hasMergeConflicts={hasAnyPRMergeConflict(prs)}
       />
     );
