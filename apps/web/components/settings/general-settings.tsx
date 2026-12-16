@@ -296,7 +296,7 @@ function useAppearanceSaveContributor({
       editedDuringSaveRef.current = editedDuringSave;
       try {
         const response = Object.keys(patch).length > 0 ? await updateUserSettings(patch) : null;
-        commitTheme(submitted.theme);
+        if (submitted.theme !== saved.theme) commitTheme(submitted.theme);
         commitMenuMode(submitted.settingsMenuMode);
         commitRichOutputAnimations(submitted.richOutputAnimationsEnabled);
         commitChatAnimations(submitted.chatAnimationsEnabled);

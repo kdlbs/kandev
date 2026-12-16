@@ -22,6 +22,14 @@ test("imports, previews, saves and recovers an unavailable theme", async ({
         testPage.evaluate(() => document.documentElement.style.getPropertyValue("--background")),
       )
       .toBe("");
+    const animations = testPage.getByRole("switch", { name: "Chat animations" });
+    const wasChecked = await animations.isChecked();
+    await animations.click();
+    const save = testPage.getByRole("button", { name: "Save changes", exact: true });
+    await save.click();
+    await expect(animations).toHaveAttribute("data-settings-dirty", "false");
+    await testPage.reload();
+    await expect(animations).toBeChecked({ checked: !wasChecked });
     expect(await testPage.evaluate(() => localStorage.getItem("theme"))).toBe(reference);
     await apiClient.rawRequest("POST", `/api/plugins/${id}/enable`, {});
     await expect
