@@ -33,7 +33,10 @@ function shouldRefreshNow(state: AppState): boolean {
   if (counts.retryPending || counts.staleAll) return true;
   const activeWorkspaceId = state.workspaces.activeId;
   if (activeWorkspaceId && counts.staleWorkspaceIds[activeWorkspaceId]) return true;
-  return counts.pickerSurfacesOpen > 0 && Object.keys(counts.staleWorkspaceIds).length > 0;
+  return (
+    (counts.pickerSurfacesOpen > 0 || counts.overviewSurfacesOpen > 0) &&
+    Object.keys(counts.staleWorkspaceIds).length > 0
+  );
 }
 
 function useWorkspaceIdsKey(workspaceItems: AppState["workspaces"]["items"]): string {
@@ -61,8 +64,10 @@ export function useWorkspaceRunningTaskCountsController(): void {
   const connectionStatus = useAppStore((state) => state.connection.status);
   const revision = useAppStore((state) => state.workspaceRunningTaskCounts.revision);
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
-  const pickerOpen = useAppStore(
-    (state) => state.workspaceRunningTaskCounts.pickerSurfacesOpen > 0,
+  const summarySurfaceOpen = useAppStore(
+    (state) =>
+      state.workspaceRunningTaskCounts.pickerSurfacesOpen > 0 ||
+      state.workspaceRunningTaskCounts.overviewSurfacesOpen > 0,
   );
 
   const mounted = useRef(true);
@@ -153,7 +158,7 @@ export function useWorkspaceRunningTaskCountsController(): void {
       return;
     }
     if (shouldRefreshNow(store.getState())) refreshRef.current(false);
-  }, [revision, activeWorkspaceId, pickerOpen, store]);
+  }, [revision, activeWorkspaceId, summarySurfaceOpen, store]);
 
   useForegroundRefresh(() => refreshRef.current(true), true);
 }

@@ -1872,11 +1872,9 @@ func registerWorkspaceAndWorkflowRoutes(p routeParams) {
 	taskhandlers.RegisterWorkspaceRunningTaskCountRoutes(
 		p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
 	)
-	if p.features.IntegratedControl {
-		taskhandlers.RegisterWorkspaceOverviewRoutes(
-			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
-		)
-	}
+	taskhandlers.RegisterWorkspaceOverviewRoutes(
+		p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
+	)
 	if p.features.WorkspaceCollaboration {
 		taskhandlers.RegisterWorkspaceCollaborationRoutes(p.router, p.gateway.Dispatcher, p.taskSvc)
 	}

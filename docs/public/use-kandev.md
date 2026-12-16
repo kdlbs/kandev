@@ -115,6 +115,16 @@ If model discovery requires authentication, the tour's **Settings** link opens t
 saved agent profile without saving the tour draft or marking it complete. Use the
 profile's authentication controls, then return to the tour.
 
+## See which boards need attention
+
+Open the workspace picker and choose **Kanban overview**. The entry appears when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** dashboard keeps its own feature flag.
+
+**Needs your attention** lists tasks across eligible boards with each task's board and recorded reason. Select a task to open it. Boards with more matches link to the full task list. When no tasks need attention across all boards, one quiet-state message names the board count. If part of the overview cannot load, the available results stay visible; select **Retry** to refresh.
+
+**Running** shows the distinct running-task count and the number of boards with running work. Expand it to see the matching tasks and open them. Idle boards stay collapsed until you expand them.
+
+With **Office** enabled, **Recent activity (24 hours)** follows these sections for eligible boards. Choose a board to see its latest changes. Select **Show more** for older events from the same day-long window.
+
 ## Browse coordinator conversations across workspaces
 
 Enable **Integrated control** and **Workspace coordinators** in
