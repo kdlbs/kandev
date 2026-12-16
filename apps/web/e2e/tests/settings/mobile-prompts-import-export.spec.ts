@@ -65,7 +65,12 @@ test.describe("Prompts settings transfer on a phone", () => {
     expect(rowExportBox!.height).toBeGreaterThanOrEqual(44);
     await expectNoHorizontalOverflow(testPage);
 
+    const exportResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" && response.url().includes("/api/v1/prompts/export"),
+    );
     await exportAll.tap();
+    await exportResponse;
     const dialog = testPage.getByRole("dialog", { name: "Export prompts" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveValue(/phone-transfer-export/);
@@ -126,16 +131,21 @@ test.describe("Prompts settings transfer on a phone", () => {
           "",
         ].join("\n"),
       );
+    const importResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && response.url().includes("/api/v1/prompts/import"),
+    );
     await importFooter.tap();
+    await importResponse;
 
     const toast = testPage
       .getByTestId("toast-message")
       .filter({ hasText: /Created: phone-transfer-new/ });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
+    await expect(toast).toBeVisible();
     await expect(toast).toContainText(/Skipped \(already exist\): phone-transfer-existing/);
     await expect(dialog).toBeHidden();
 
-    await expect(promptRow(testPage, "phone-transfer-new")).toBeVisible({ timeout: 10_000 });
+    await expect(promptRow(testPage, "phone-transfer-new")).toBeVisible();
     const { prompts } = await apiClient.listPrompts();
     expect(prompts.some((prompt) => prompt.name === "phone-transfer-new")).toBe(true);
     await expectNoHorizontalOverflow(testPage);

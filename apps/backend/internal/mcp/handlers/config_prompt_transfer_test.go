@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -122,6 +123,23 @@ func TestPromptTransferImportRejectsInvalidDocuments(t *testing.T) {
 	}
 	_, err := svc.GetPromptByName(context.Background(), "dup")
 	require.ErrorIs(t, err, promptservice.ErrPromptNotFound)
+}
+
+// The MCP path enforces the product import limit itself; the HTTP body cap
+// does not apply to it.
+func TestPromptTransferImportRejectsOversizedDocument(t *testing.T) {
+	_, svc, dispatcher := newPromptTransferFixture(t)
+	doc := "version: 1\ntype: kandev_prompts\nprompts: []\n# " +
+		strings.Repeat("a", promptservice.MaxImportDocumentBytes)
+	resp, err := dispatcher.Dispatch(context.Background(),
+		makeWSMessage(t, ws.ActionMCPImportSharedPrompts, map[string]any{"document": doc}))
+	require.NoError(t, err)
+	assertWSError(t, resp, ws.ErrorCodeValidation)
+	prompts, err := svc.ListPrompts(context.Background())
+	require.NoError(t, err)
+	for _, prompt := range prompts {
+		require.NotContains(t, prompt.Content, strings.Repeat("a", 64))
+	}
 }
 
 func TestPromptTransferImportRequiresPermission(t *testing.T) {

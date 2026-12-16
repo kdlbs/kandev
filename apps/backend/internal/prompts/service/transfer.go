@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -11,6 +12,11 @@ import (
 	"github.com/kandev/kandev/internal/prompts/models"
 	promptstore "github.com/kandev/kandev/internal/prompts/store"
 )
+
+// MaxImportDocumentBytes is the product import limit in bytes. HTTP caps the
+// encoded request body at this size; the MCP handler checks the decoded
+// document against the same bound before parsing.
+const MaxImportDocumentBytes = 8 << 20
 
 // ImportResult holds the outcome of a prompt document import. Both slices keep
 // document order and are never null.
@@ -81,9 +87,12 @@ func buildPromptExport(prompts []*models.Prompt) *models.PromptExport {
 }
 
 // ImportPrompts validates the whole document, creates each new name as a
-// manual prompt, skips existing names without changing them, and publishes
-// one change event when it creates at least one prompt. Validation failures
-// and the list-limit pre-check create nothing.
+// manual prompt, and skips existing names without changing them. It publishes
+// one change event whenever at least one prompt stayed created, including when
+// a later write fails: committed rows survive, so clients must refresh. A
+// list-limit rejection undoes the prompts this import created, leaving the
+// library unchanged. Validation failures and the list-limit pre-check create
+// nothing.
 func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExport) (*ImportResult, error) {
 	if document == nil {
 		return nil, fmt.Errorf("%w: document is required", ErrInvalidPrompt)
@@ -91,6 +100,47 @@ func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExpo
 	if err := document.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidPrompt, err)
 	}
+	existingNames, err := s.promptImportPlan(ctx, document)
+	if err != nil {
+		return nil, err
+	}
+	result := &ImportResult{Created: []string{}, Skipped: []string{}}
+	createdIDs := make([]string, 0, len(document.Prompts))
+	for _, entry := range document.Prompts {
+		name := strings.TrimSpace(entry.Name)
+		if existingNames[name] {
+			result.Skipped = append(result.Skipped, name)
+			continue
+		}
+		prompt, err := s.persistPrompt(ctx, entry.Name, entry.Content)
+		if err != nil {
+			if errors.Is(err, ErrPromptListLimit) && s.undoCreatedPrompts(ctx, createdIDs) {
+				return nil, err
+			}
+			// A committed create survives the failure, so clients must refresh
+			// even though the document did not import completely.
+			if len(result.Created) > 0 {
+				s.publishChanged(ctx)
+			}
+			return result, err
+		}
+		createdIDs = append(createdIDs, prompt.ID)
+		result.Created = append(result.Created, name)
+	}
+	if len(result.Created) > 0 {
+		s.publishChanged(ctx)
+	}
+	if s.logger != nil {
+		s.logger.Info("prompts import complete",
+			zap.Int("created", len(result.Created)),
+			zap.Int("skipped", len(result.Skipped)))
+	}
+	return result, nil
+}
+
+// promptImportPlan snapshots the saved names and rejects a document that
+// cannot fit before any write happens.
+func (s *Service) promptImportPlan(ctx context.Context, document *models.PromptExport) (map[string]bool, error) {
 	existing, err := s.repo.ListPrompts(ctx)
 	if err != nil {
 		return nil, err
@@ -110,25 +160,22 @@ func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExpo
 	if len(existing)+creating > promptstore.MaxPromptListItems {
 		return nil, ErrPromptListLimit
 	}
-	result := &ImportResult{Created: []string{}, Skipped: []string{}}
-	for _, entry := range document.Prompts {
-		name := strings.TrimSpace(entry.Name)
-		if existingNames[name] {
-			result.Skipped = append(result.Skipped, name)
-			continue
+	return existingNames, nil
+}
+
+// undoCreatedPrompts deletes the prompts this import created so a rejected
+// import leaves the library unchanged. It reports whether every delete
+// succeeded; rows surviving a partial undo still need the change event.
+func (s *Service) undoCreatedPrompts(ctx context.Context, ids []string) bool {
+	undone := true
+	for _, id := range ids {
+		if err := s.repo.DeletePrompt(ctx, id); err != nil {
+			undone = false
+			if s.logger != nil {
+				s.logger.Error("failed to undo imported prompt",
+					zap.String("prompt_id", id), zap.Error(err))
+			}
 		}
-		if _, err := s.persistPrompt(ctx, entry.Name, entry.Content); err != nil {
-			return nil, err
-		}
-		result.Created = append(result.Created, name)
 	}
-	if len(result.Created) > 0 {
-		s.publishChanged(ctx)
-	}
-	if s.logger != nil {
-		s.logger.Info("prompts import complete",
-			zap.Int("created", len(result.Created)),
-			zap.Int("skipped", len(result.Skipped)))
-	}
-	return result, nil
+	return undone
 }

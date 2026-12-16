@@ -83,7 +83,7 @@ export function PromptImportDialog({
             disabled={!importYaml.trim() || importLoading}
             className={settingsActionClassName("cursor-pointer")}
           >
-            {importLoading ? t("settings:promptImporting") : t("settings:promptImport")}
+            {t("settings:promptImport")}
           </Button>
         </DialogFooter>
       </DialogContent>

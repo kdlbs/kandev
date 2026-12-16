@@ -148,13 +148,17 @@ Settings pages refresh from the existing `PromptsChanged` notification.
   duplicate name returns `400` (MCP: validation error) with a message that
   names the entry index or name. No prompt is created.
 - A list-limit violation returns `422` (MCP: validation error). No prompt is
-  created.
+  created. If a concurrent writer fills the last slot mid-import, the import
+  undoes the prompts it created before reporting the violation, so the
+  no-create guarantee also holds for that race.
 - A concurrent create of the same name between step 2 and step 4 makes that
   create fail with `409`. Earlier creates remain, and the response is an error.
   A retry of the same document skips the prompts that now exist. The store has
   no multi-prompt transaction, and this race needs two simultaneous writers.
+  Any import failure that leaves committed prompts publishes the change event
+  so open clients refresh the partial result.
 - An HTTP request or MCP document larger than 8 MiB is rejected (`413` over
-  HTTP).
+  HTTP; the MCP handler checks the decoded document size before parsing).
 - A row export of a deleted prompt returns `404`. An MCP export with an unknown
   name returns a not-found error.
 - Other export failures return `500` and log the error.

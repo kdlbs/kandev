@@ -41,13 +41,42 @@ const prompt: CustomPrompt = {
 };
 
 const DOCUMENT = "version: 1\ntype: kandev_prompts\nprompts: []\n";
+const SINGLE_DOC = "version: 1\ntype: kandev_prompts\nprompts:\n  - name: One\n    content: x\n";
 const YAML_DOC = "version: 1\n";
+
+// FakeFileReader makes FileReader completion deterministic so the tests can
+// interleave reads with user edits in any order.
+class FakeFileReader {
+  static instances: FakeFileReader[] = [];
+  result = "";
+  onload: ((event: { target: { result?: string } }) => void) | null = null;
+  readAsText(_file: File) {
+    FakeFileReader.instances.push(this);
+  }
+}
+
+function finishFileRead(reader: FakeFileReader, content: string) {
+  reader.result = content;
+  act(() => {
+    (reader.onload as (event: unknown) => void)?.({ target: reader });
+  });
+}
+
+function fileUploadEvent(file: File) {
+  return {
+    target: { files: [file], value: file.name },
+  } as unknown as ChangeEvent<HTMLInputElement>;
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
+  FakeFileReader.instances = [];
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("usePromptTransfer export", () => {
   it("exportAll fetches the document and opens the export dialog", async () => {
@@ -123,6 +152,58 @@ describe("usePromptTransfer export", () => {
     });
 
     expect(result.current.exportOpen).toBe(false);
+  });
+});
+
+describe("usePromptTransfer export supersession", () => {
+  it("a superseded export completion keeps the newer document", async () => {
+    let finishFirst: (value: string) => void = () => undefined;
+    mocks.exportPrompts.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishFirst = resolve;
+      }),
+    );
+    mocks.exportPrompt.mockResolvedValueOnce(SINGLE_DOC);
+    const { result } = renderHook(() => usePromptTransfer());
+
+    act(() => {
+      void result.current.exportAll();
+    });
+    await act(async () => {
+      await result.current.exportPrompt(prompt);
+    });
+    await act(async () => {
+      finishFirst(DOCUMENT);
+    });
+
+    expect(result.current.exportOpen).toBe(true);
+    expect(result.current.exportContent).toBe(SINGLE_DOC);
+    expect(result.current.exportTitle).toBe("Export prompt");
+  });
+
+  it("a late export failure does not close the newer dialog or toast", async () => {
+    let failFirst: (error: Error) => void = () => undefined;
+    mocks.exportPrompts.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        failFirst = reject;
+      }),
+    );
+    mocks.exportPrompt.mockResolvedValueOnce(SINGLE_DOC);
+    const { result } = renderHook(() => usePromptTransfer());
+
+    act(() => {
+      void result.current.exportAll();
+    });
+    await act(async () => {
+      await result.current.exportPrompt(prompt);
+    });
+    await act(async () => {
+      failFirst(new Error("stale failure"));
+    });
+
+    expect(result.current.exportOpen).toBe(true);
+    expect(result.current.exportContent).toBe(SINGLE_DOC);
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 });
 
@@ -226,7 +307,9 @@ describe("usePromptTransfer import", () => {
     expect(result.current.importLoading).toBe(false);
     expect(result.current.importOpen).toBe(false);
   });
+});
 
+describe("usePromptTransfer import file reads", () => {
   it("handleFileUpload reads the selected file into the YAML field", async () => {
     const { result } = renderHook(() => usePromptTransfer());
     const file = new File([YAML_DOC], "prompts.yaml", { type: "text/yaml" });
@@ -238,5 +321,52 @@ describe("usePromptTransfer import", () => {
 
     await waitFor(() => expect(result.current.importYaml).toBe(YAML_DOC));
     expect(target.value).toBe("");
+  });
+
+  it("an edit made while a file read is pending wins over the read result", () => {
+    vi.stubGlobal("FileReader", FakeFileReader);
+    const { result } = renderHook(() => usePromptTransfer());
+
+    act(() => {
+      result.current.handleFileUpload(fileUploadEvent(new File([YAML_DOC], "late.yaml")));
+    });
+    act(() => {
+      result.current.setImportYaml("user edit");
+    });
+    finishFileRead(FakeFileReader.instances[0], YAML_DOC);
+
+    expect(result.current.importYaml).toBe("user edit");
+  });
+
+  it("a second file selection supersedes the first read", () => {
+    vi.stubGlobal("FileReader", FakeFileReader);
+    const { result } = renderHook(() => usePromptTransfer());
+
+    act(() => {
+      result.current.handleFileUpload(fileUploadEvent(new File(["first: doc"], "first.yaml")));
+    });
+    act(() => {
+      result.current.handleFileUpload(fileUploadEvent(new File(["second: doc"], "second.yaml")));
+    });
+    // Completions may arrive in either order; only the latest selection applies.
+    finishFileRead(FakeFileReader.instances[1], "second: doc");
+    finishFileRead(FakeFileReader.instances[0], "first: doc");
+
+    expect(result.current.importYaml).toBe("second: doc");
+  });
+
+  it("closing the import dialog supersedes a pending file read", () => {
+    vi.stubGlobal("FileReader", FakeFileReader);
+    const { result } = renderHook(() => usePromptTransfer());
+
+    act(() => {
+      result.current.handleFileUpload(fileUploadEvent(new File([YAML_DOC], "pending.yaml")));
+    });
+    act(() => {
+      result.current.closeImport();
+    });
+    finishFileRead(FakeFileReader.instances[0], YAML_DOC);
+
+    expect(result.current.importYaml).toBe("");
   });
 });

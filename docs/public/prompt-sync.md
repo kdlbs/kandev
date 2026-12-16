@@ -151,7 +151,7 @@ Kandev rejects the whole document, creating nothing, when:
 
 - The document is invalid, or two entries share a name.
 - The result would exceed the 2,000-prompt list limit.
-- The document is larger than 8 MiB.
+- The document is larger than 8 MiB. Over HTTP the limit applies to the encoded request body, so JSON escaping counts toward it; split very large exports into smaller documents.
 
 A rejected import keeps the dialog open with your YAML so you can fix it. Import requires configuration-management permission. Export is available to everyone who can list saved prompts.
 

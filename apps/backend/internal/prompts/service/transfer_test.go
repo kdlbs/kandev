@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -295,5 +296,171 @@ func TestImportPromptsPublishesOneEventOnlyWhenCreating(t *testing.T) {
 	}
 	if received != 1 {
 		t.Fatalf("all-skip import must not publish, got %d events", received)
+	}
+}
+
+// transferRaceRepo injects write failures into the real repository so the
+// partial-import paths a sequential run cannot reach become deterministic.
+type transferRaceRepo struct {
+	promptstore.Repository
+	createErr    error
+	failCreateAt int // 1-based CreatePrompt call that fails; 0 disables
+	deleteErr    error
+	creates      int
+}
+
+func (r *transferRaceRepo) CreatePrompt(ctx context.Context, prompt *models.Prompt) error {
+	r.creates++
+	if r.failCreateAt > 0 && r.creates == r.failCreateAt {
+		return r.createErr
+	}
+	return r.Repository.CreatePrompt(ctx, prompt)
+}
+
+func (r *transferRaceRepo) DeletePrompt(ctx context.Context, id string) error {
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
+	return r.Repository.DeletePrompt(ctx, id)
+}
+
+func subscribePromptChanges(t *testing.T, svc *Service) *int {
+	t.Helper()
+	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
+	if err != nil {
+		t.Fatalf("logger: %v", err)
+	}
+	eventBus := bus.NewMemoryEventBus(log)
+	t.Cleanup(eventBus.Close)
+	svc.SetEventBus(eventBus, log)
+	count := new(int)
+	_, err = eventBus.Subscribe("prompts.changed", func(_ context.Context, _ *bus.Event) error {
+		*count++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	return count
+}
+
+// A concurrent create that wins a name between the snapshot and the insert
+// keeps the committed prefix, reports the conflict, and still refreshes clients.
+func TestImportPromptsNameRaceKeepsPrefixAndPublishes(t *testing.T) {
+	ctx := context.Background()
+	svc, cleanup := createService(t)
+	t.Cleanup(cleanup)
+	published := subscribePromptChanges(t, svc)
+	svc.repo = &transferRaceRepo{
+		Repository:   svc.repo,
+		failCreateAt: 2,
+		createErr:    fmt.Errorf("UNIQUE constraint failed: custom_prompts.name"),
+	}
+	result, err := svc.ImportPrompts(ctx, transferDoc(
+		models.PromptPortable{Name: "race-first", Content: "a"},
+		models.PromptPortable{Name: "race-winner", Content: "b"},
+		models.PromptPortable{Name: "race-later", Content: "c"},
+	))
+	if !errors.Is(err, ErrPromptAlreadyExists) {
+		t.Fatalf("expected ErrPromptAlreadyExists, got %v", err)
+	}
+	if fmt.Sprint(result.Created) != "[race-first]" {
+		t.Fatalf("committed prefix must be reported: %v", result.Created)
+	}
+	if _, err := svc.GetPromptByName(ctx, "race-first"); err != nil {
+		t.Fatalf("committed prompt must survive: %v", err)
+	}
+	if _, err := svc.GetPromptByName(ctx, "race-later"); !errors.Is(err, ErrPromptNotFound) {
+		t.Fatalf("entries after the conflict must not be created: %v", err)
+	}
+	if *published != 1 {
+		t.Fatalf("partial import must publish one event, got %d", *published)
+	}
+}
+
+// Any other mid-loop failure keeps the committed prefix, reports the error,
+// and still refreshes clients.
+func TestImportPromptsWriteFailureKeepsPrefixAndPublishes(t *testing.T) {
+	ctx := context.Background()
+	svc, cleanup := createService(t)
+	t.Cleanup(cleanup)
+	published := subscribePromptChanges(t, svc)
+	boom := errors.New("database unavailable")
+	svc.repo = &transferRaceRepo{Repository: svc.repo, failCreateAt: 2, createErr: boom}
+	result, err := svc.ImportPrompts(ctx, transferDoc(
+		models.PromptPortable{Name: "keep-first", Content: "a"},
+		models.PromptPortable{Name: "keep-boom", Content: "b"},
+	))
+	if !errors.Is(err, boom) {
+		t.Fatalf("expected the write error, got %v", err)
+	}
+	if fmt.Sprint(result.Created) != "[keep-first]" {
+		t.Fatalf("committed prefix must be reported: %v", result.Created)
+	}
+	if _, err := svc.GetPromptByName(ctx, "keep-first"); err != nil {
+		t.Fatalf("committed prompt must survive: %v", err)
+	}
+	if *published != 1 {
+		t.Fatalf("partial import must publish one event, got %d", *published)
+	}
+}
+
+// A limit rejection racing a concurrent writer undoes the import's own creates
+// and publishes nothing, preserving the no-create guarantee.
+func TestImportPromptsLimitRaceUndoesCreatedPrompts(t *testing.T) {
+	ctx := context.Background()
+	svc, cleanup := createService(t)
+	t.Cleanup(cleanup)
+	published := subscribePromptChanges(t, svc)
+	svc.repo = &transferRaceRepo{
+		Repository:   svc.repo,
+		failCreateAt: 2,
+		createErr:    promptstore.ErrPromptListLimit,
+	}
+	result, err := svc.ImportPrompts(ctx, transferDoc(
+		models.PromptPortable{Name: "undo-first", Content: "a"},
+		models.PromptPortable{Name: "undo-limit", Content: "b"},
+	))
+	if !errors.Is(err, ErrPromptListLimit) {
+		t.Fatalf("expected ErrPromptListLimit, got %v", err)
+	}
+	if result != nil {
+		t.Fatalf("a fully undone import must report no result, got %+v", result)
+	}
+	if _, err := svc.GetPromptByName(ctx, "undo-first"); !errors.Is(err, ErrPromptNotFound) {
+		t.Fatalf("limit rejection must undo created prompts, got %v", err)
+	}
+	if *published != 0 {
+		t.Fatalf("a fully undone import must publish nothing, got %d", *published)
+	}
+}
+
+// When the undo itself fails, the surviving rows still get the change event.
+func TestImportPromptsFailedUndoStillPublishes(t *testing.T) {
+	ctx := context.Background()
+	svc, cleanup := createService(t)
+	t.Cleanup(cleanup)
+	published := subscribePromptChanges(t, svc)
+	svc.repo = &transferRaceRepo{
+		Repository:   svc.repo,
+		failCreateAt: 2,
+		createErr:    promptstore.ErrPromptListLimit,
+		deleteErr:    errors.New("delete failed"),
+	}
+	result, err := svc.ImportPrompts(ctx, transferDoc(
+		models.PromptPortable{Name: "stuck-first", Content: "a"},
+		models.PromptPortable{Name: "stuck-limit", Content: "b"},
+	))
+	if !errors.Is(err, ErrPromptListLimit) {
+		t.Fatalf("expected ErrPromptListLimit, got %v", err)
+	}
+	if fmt.Sprint(result.Created) != "[stuck-first]" {
+		t.Fatalf("surviving rows must be reported: %v", result.Created)
+	}
+	if _, err := svc.GetPromptByName(ctx, "stuck-first"); err != nil {
+		t.Fatalf("surviving prompt must remain readable: %v", err)
+	}
+	if *published != 1 {
+		t.Fatalf("surviving rows must publish one event, got %d", *published)
 	}
 }

@@ -67,6 +67,9 @@ func (h *Handlers) handleImportSharedPrompts(ctx context.Context, msg *ws.Messag
 	if strings.TrimSpace(document) == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "document is required", nil)
 	}
+	if len(document) > promptservice.MaxImportDocumentBytes {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "document exceeds the 8 MiB import limit", nil)
+	}
 	parsed, err := promptservice.ParsePromptExport(document)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)

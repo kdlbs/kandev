@@ -79,6 +79,8 @@ func (h *Handlers) httpImportPrompts(c *gin.Context) {
 			status, message = http.StatusBadRequest, err.Error()
 		case errors.Is(err, service.ErrPromptListLimit):
 			status, message = http.StatusUnprocessableEntity, err.Error()
+		case errors.Is(err, service.ErrPromptAlreadyExists):
+			status, message = http.StatusConflict, err.Error()
 		}
 		logRejection(h.logger, "import prompts rejected", "failed to import prompts", err, status)
 		c.JSON(status, gin.H{"error": message})

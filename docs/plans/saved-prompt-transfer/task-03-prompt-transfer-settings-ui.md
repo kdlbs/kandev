@@ -73,7 +73,8 @@ order in UI-01 and the dialog contents are structural requirements.
 ```bash
 cd apps && pnpm --filter @kandev/web test -- --run components/settings/use-prompt-transfer.test.ts lib/api/domains/settings-api.test.ts components/settings/prompts-settings.test.tsx
 cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check && pnpm run i18n:ratchet
-cd apps/web && pnpm e2e:run tests/settings/prompts-import-export.spec.ts tests/settings/mobile-prompts-import-export.spec.ts
+cd apps/web && pnpm e2e:run tests/settings/prompts-import-export.spec.ts
+cd apps/web && pnpm e2e:run --project mobile-chrome tests/settings/mobile-prompts-import-export.spec.ts
 ```
 
 ## Likely files

@@ -34,7 +34,12 @@ test.describe("Prompts settings transfer", () => {
     await testPage.goto("/settings/prompts");
     await expect(promptRow(testPage, "transfer-export-source")).toBeVisible();
 
+    const exportResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" && response.url().includes("/api/v1/prompts/export"),
+    );
     await testPage.getByTestId("prompt-export-all-button").click();
+    await exportResponse;
     const dialog = testPage.getByRole("dialog", { name: "Export prompts" });
     await expect(dialog).toBeVisible();
     const document = dialog.getByRole("textbox");
@@ -62,7 +67,12 @@ test.describe("Prompts settings transfer", () => {
     const row = promptRow(testPage, "transfer-row-source");
     await expect(row).toBeVisible();
 
+    const exportResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" && response.url().includes("/api/v1/prompts/export"),
+    );
     await row.getByTestId("prompt-export-button").click();
+    await exportResponse;
     const dialog = testPage.getByRole("dialog", { name: "Export prompt" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveValue(/name: transfer-row-source/);
@@ -84,10 +94,16 @@ test.describe("Prompts settings transfer", () => {
     });
 
     await testPage.goto("/settings/prompts");
+    const exportResponse = testPage.waitForResponse((response) =>
+      response.url().includes("/api/v1/prompts/export"),
+    );
     await testPage.getByTestId("prompt-export-all-button").click();
+    await exportResponse;
 
-    const toast = testPage.getByTestId("toast-message").filter({ hasText: /simulated export failure/ });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
+    const toast = testPage
+      .getByTestId("toast-message")
+      .filter({ hasText: /simulated export failure/ });
+    await expect(toast).toBeVisible();
     await expect(testPage.getByRole("dialog", { name: "Export prompts" })).toHaveCount(0);
   });
 
@@ -118,28 +134,36 @@ test.describe("Prompts settings transfer", () => {
         "",
       ].join("\n"),
     );
+    const importResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && response.url().includes("/api/v1/prompts/import"),
+    );
     await dialog.getByRole("button", { name: "Import" }).click();
+    await importResponse;
 
     const toast = testPage
       .getByTestId("toast-message")
       .filter({ hasText: /Created: transfer-fresh/ });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
+    await expect(toast).toBeVisible();
     await expect(toast).toContainText(/Skipped \(already exist\): transfer-existing/);
     await expect(dialog).toBeHidden();
 
     // The refreshed list shows the new prompt without a page reload.
-    await expect(promptRow(testPage, "transfer-fresh")).toBeVisible({ timeout: 10_000 });
+    await expect(promptRow(testPage, "transfer-fresh")).toBeVisible();
     const { prompts } = await apiClient.listPrompts();
     expect(prompts.some((prompt) => prompt.name === "transfer-fresh")).toBe(true);
     expect(prompts.find((prompt) => prompt.name === "transfer-existing")?.content).toBe(
       "Already saved.",
     );
+
+    // A reload proves the imported prompt survives the initial list
+    // hydration, not only the live refresh.
+    await testPage.reload();
+    await expect(promptRow(testPage, "transfer-fresh")).toBeVisible();
+    await expect(promptRow(testPage, "transfer-existing")).toBeVisible();
   });
 
-  test("an uploaded YAML file fills the paste field and imports", async ({
-    testPage,
-    backend,
-  }) => {
+  test("an uploaded YAML file fills the paste field and imports", async ({ testPage, backend }) => {
     test.setTimeout(60_000);
     const documentPath = path.join(backend.tmpDir, `prompts-upload-${Date.now()}.yaml`);
     fs.writeFileSync(
@@ -163,12 +187,17 @@ test.describe("Prompts settings transfer", () => {
     await dialog.getByLabel("Upload YAML file").setInputFiles(documentPath);
     const paste = dialog.getByLabel("Or paste YAML");
     await expect(paste).toHaveValue(/transfer-uploaded/);
+    const importResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && response.url().includes("/api/v1/prompts/import"),
+    );
     await dialog.getByRole("button", { name: "Import" }).click();
+    await importResponse;
 
     await expect(
       testPage.getByTestId("toast-message").filter({ hasText: /Created: transfer-uploaded/ }),
-    ).toBeVisible({ timeout: 10_000 });
-    await expect(promptRow(testPage, "transfer-uploaded")).toBeVisible({ timeout: 10_000 });
+    ).toBeVisible();
+    await expect(promptRow(testPage, "transfer-uploaded")).toBeVisible();
   });
 
   test("a rejected import keeps the dialog and its YAML and toasts the backend reason", async ({
@@ -190,12 +219,17 @@ test.describe("Prompts settings transfer", () => {
       "",
     ].join("\n");
     await dialog.getByLabel("Or paste YAML").fill(rejectedDocument);
+    const importResponse = testPage.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && response.url().includes("/api/v1/prompts/import"),
+    );
     await dialog.getByRole("button", { name: "Import" }).click();
+    await importResponse;
 
     const toast = testPage
       .getByTestId("toast-message")
       .filter({ hasText: /unsupported export type/ });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
+    await expect(toast).toBeVisible();
     // The dialog stays open with the YAML intact so the user can fix it.
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("Or paste YAML")).toHaveValue(/kandev_workflows/);
