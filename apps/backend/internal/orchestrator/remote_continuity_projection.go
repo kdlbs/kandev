@@ -563,8 +563,8 @@ func recoveryStorageBlocked(
 	session *models.TaskSession,
 	health *taskdto.RuntimeStorageHealthDTO,
 ) bool {
-	if health != nil && (health.State == taskdto.RuntimeStorageStateUnavailable ||
-		health.WritePressure || health.FailureStorage != nil) {
+	// Capacity can be unknown after reconnect even while delivery writes succeed.
+	if health != nil && (health.WritePressure || health.FailureStorage != nil) {
 		return true
 	}
 	if session == nil {

@@ -316,7 +316,6 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
         `${privateProject}/../cache/_npx/${fixture.sharedRoot.split("/").at(-1)}/package.json`,
       ),
     ).toContain("dependencies");
-    await apiClient.setPrimarySession(sessionId);
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();

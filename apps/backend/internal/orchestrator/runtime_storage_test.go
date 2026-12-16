@@ -205,3 +205,13 @@ func TestRemoteContinuityProjection(t *testing.T) {
 			"a local session without remote executor context must not show a remote recovery banner")
 	})
 }
+
+func TestRecoveryStorageBlockedDistinguishesCapacityFromDelivery(t *testing.T) {
+	health := &dto.RuntimeStorageHealthDTO{State: dto.RuntimeStorageStateUnavailable}
+	require.False(t, recoveryStorageBlocked(nil, health), "an absent capacity sample does not indicate a failed write")
+	health.WritePressure = true
+	require.True(t, recoveryStorageBlocked(nil, health))
+	health.WritePressure = false
+	health.FailureStorage = &models.AgentErrorStorage{Reason: models.AgentStorageReasonWriteFailed}
+	require.True(t, recoveryStorageBlocked(nil, health))
+}

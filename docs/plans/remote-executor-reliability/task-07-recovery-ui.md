@@ -147,6 +147,8 @@ Visibility assertions missed clipping. Save screenshots, measured text bounds, f
 
 ## Results
 
+- The managed SSH process-exit scenario reached a connected session but disabled its composer because no disk-capacity sample was available. After separating the advisory from delivery write failures, the original SSH scenario sent one follow-up successfully. The desktop and emulated phone recovery and seeded restart cases passed with the rebuilt application. Live controller interruption remains open in order 08.
+
 - The desktop session fixture initially opened an empty task shell because the seeded session was not primary. After selecting that session explicitly, both detached-episode specs passed all three cases with zero retries on desktop Chromium and emulated mobile Chrome. This targeted rerun used the existing backend built from be4b7e352d4f with local changes and the freshness check disabled. It establishes fixture behavior only. Current full-stack verification and the duplicate-send check remain open.
 
 
