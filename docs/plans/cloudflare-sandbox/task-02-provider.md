@@ -1,4 +1,5 @@
 ---
+specification_version: 1
 id: "02-provider"
 title: "Replace the demo with a packaged executor"
 status: done
@@ -90,6 +91,73 @@ controls and at least 44 px touch targets. Compare both views with the
 
 See the [complete preview](plan.md#ascii-ui-preview). Order 03 owns the installed browser checks.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "docs/plans/cloudflare-sandbox/plan.md",
+    "docs/plans/cloudflare-sandbox/task-02-provider.md"
+  ],
+  "scenarios": [
+    {
+      "id": "P1",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-001.1",
+        "AC-EXECUTORS-CLOUDFLARE-001.2",
+        "AC-EXECUTORS-CLOUDFLARE-001.3"
+      ],
+      "owner": "02-provider",
+      "setup": "Load the manifest and a test host.",
+      "action": "Validate profile bounds, missing credentials and a changed origin.",
+      "expected": "Register one provider and reject unsafe settings without allocation.",
+      "check": "TestCloudflareProviderContract and TestValidateExecutorProfile",
+      "surfaces": []
+    },
+    {
+      "id": "P2",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-002.1",
+        "AC-EXECUTORS-CLOUDFLARE-002.2"
+      ],
+      "owner": "02-provider",
+      "setup": "Use a fake SDK host and Worker transport.",
+      "action": "Fail admission, a checkpoint, transfer, digest verification or startup.",
+      "expected": "Prevent invalid bootstrap and retain known handles for recovery.",
+      "check": "TestBootstrapFailure",
+      "surfaces": []
+    },
+    {
+      "id": "P3",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-002.3",
+        "AC-EXECUTORS-CLOUDFLARE-002.4",
+        "AC-EXECUTORS-CLOUDFLARE-002.5"
+      ],
+      "owner": "02-provider",
+      "setup": "Use a fresh provider with an existing resource.",
+      "action": "Recover, attach, lease each port and repeat cleanup.",
+      "expected": "Require matching identity. Preserve uncertainty when cleanup fails.",
+      "check": "TestSandboxLifecycle and TestConnectionLease",
+      "surfaces": []
+    },
+    {
+      "id": "P4",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-001.1"
+      ],
+      "owner": "02-provider",
+      "setup": "Build the plugin and extract its archive.",
+      "action": "Validate checksums, target binaries and release identity.",
+      "expected": "Exclude the template UI and Worker files. Reject invalid archives.",
+      "check": "scripts/verify-package.sh and make test",
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
 
 - P1 (1.1, 1.2, 1.3) Use `TestCloudflareProviderContract` and `TestValidateExecutorProfile`
@@ -148,6 +216,67 @@ Use the [requirements](../../specs/executors/requirements/cloudflare-sandbox.md)
 The scenario suffixes above refer to the acceptance IDs in this file.
 
 ## Results
+
+```json
+[
+  {
+    "id": "P1",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "f0ea0f6e1dec3fdc6092ae3e68990340d9b9af6e5b7e293ade8054c00b83dde7",
+    "observed": "The contract and profile tests passed for valid boundaries and rejected invalid settings.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt": "854dd9ef1b69d6c19d6b1deabbeb7a1bd3f64498773f3d9ffff330be48f07c39"
+    }
+  },
+  {
+    "id": "P2",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "f0ea0f6e1dec3fdc6092ae3e68990340d9b9af6e5b7e293ade8054c00b83dde7",
+    "observed": "Failures blocked launch. A lost admission reply allowed recovery.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt": "854dd9ef1b69d6c19d6b1deabbeb7a1bd3f64498773f3d9ffff330be48f07c39"
+    }
+  },
+  {
+    "id": "P3",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "f0ea0f6e1dec3fdc6092ae3e68990340d9b9af6e5b7e293ade8054c00b83dde7",
+    "observed": "The provider rejected the wrong identity, returned matching HTTP and WebSocket headers and confirmed cleanup only on success.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt": "854dd9ef1b69d6c19d6b1deabbeb7a1bd3f64498773f3d9ffff330be48f07c39"
+    }
+  },
+  {
+    "id": "P4",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "f0ea0f6e1dec3fdc6092ae3e68990340d9b9af6e5b7e293ade8054c00b83dde7",
+    "observed": "All five binaries and the manifest matched their checksums. Negative package and version tests passed.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/provider-checks.txt": "854dd9ef1b69d6c19d6b1deabbeb7a1bd3f64498773f3d9ffff330be48f07c39"
+    }
+  }
+]
+```
 
 Tested the [plugin revision in the plan](plan.md#scope). P1 failed on the original template,
 then passed. P2 and P3 passed with a controlled Worker transport and SDK host.

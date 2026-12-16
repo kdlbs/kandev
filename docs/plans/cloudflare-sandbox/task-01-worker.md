@@ -1,4 +1,5 @@
 ---
+specification_version: 1
 id: "01-worker"
 title: "Control one Cloudflare sandbox per launch"
 status: done
@@ -44,6 +45,59 @@ Go registration, public preview URLs, live deployment and general command execut
 1. Only a valid caller can start the fixed image or reach the authorized runtime port.
 2. Duplicate or delayed requests cannot replace a sandbox or affect a successor.
 3. Expiry revokes access and triggers verifiable cleanup even when Kandev is offline.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "docs/plans/cloudflare-sandbox/plan.md",
+    "docs/plans/cloudflare-sandbox/task-01-worker.md"
+  ],
+  "scenarios": [
+    {
+      "id": "W1",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-001.2",
+        "AC-EXECUTORS-CLOUDFLARE-002.1"
+      ],
+      "owner": "01-worker",
+      "setup": "Use a fake container and shared storage.",
+      "action": "Retry admission after cancellation and object recreation.",
+      "expected": "Only one start succeeds. Invalid credentials fail and a late start cannot undo absence.",
+      "check": "worker/test/sandbox.test.ts",
+      "surfaces": []
+    },
+    {
+      "id": "W2",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-002.2",
+        "AC-EXECUTORS-CLOUDFLARE-002.3"
+      ],
+      "owner": "01-worker",
+      "setup": "Stage the runtime in batches.",
+      "action": "Send a bad digest and exercise both runtime ports with signed leases.",
+      "expected": "Reject invalid uploads and leases. Preserve Kandev authentication on forwarded requests.",
+      "check": "worker/test/sandbox.test.ts and worker/test/transport.test.ts",
+      "surfaces": []
+    },
+    {
+      "id": "W3",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-002.4",
+        "AC-EXECUTORS-CLOUDFLARE-002.5"
+      ],
+      "owner": "01-worker",
+      "setup": "Use a fake clock and simulate a failed deletion.",
+      "action": "Advance through the deadline and retry destruction.",
+      "expected": "Keep the original expiry. Reject stale ownership and confirm loss after retry.",
+      "check": "worker/test/sandbox.test.ts",
+      "surfaces": []
+    }
+  ]
+}
+```
 
 ## Verification
 
@@ -95,6 +149,53 @@ Use the [requirements](../../specs/executors/requirements/cloudflare-sandbox.md)
 The scenario suffixes above refer to the acceptance IDs in this file.
 
 ## Results
+
+```json
+[
+  {
+    "id": "W1",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "040e91245071069fdb9bc06241cb37e96a4d10ea7578f04cccefb69e5adbcaee",
+    "observed": "The fake container started once. Cancellation did not affect the other caller.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/worker-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/worker-checks.txt": "c7825a7aa051b04ac676f6ad4cadd52cc691a341afa71a891a64e18b324f27e4"
+    }
+  },
+  {
+    "id": "W2",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "040e91245071069fdb9bc06241cb37e96a4d10ea7578f04cccefb69e5adbcaee",
+    "observed": "The Worker rejected an invalid digest and expired leases. Forwarding preserved authentication and upgrade headers.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/worker-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/worker-checks.txt": "c7825a7aa051b04ac676f6ad4cadd52cc691a341afa71a891a64e18b324f27e4"
+    }
+  },
+  {
+    "id": "W3",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "040e91245071069fdb9bc06241cb37e96a4d10ea7578f04cccefb69e5adbcaee",
+    "observed": "The alarm retried deletion. Expired and stale requests could not restart compute.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/worker-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/worker-checks.txt": "c7825a7aa051b04ac676f6ad4cadd52cc691a341afa71a891a64e18b324f27e4"
+    }
+  }
+]
+```
 
 Tested the [plugin revision in the plan](plan.md#scope). All five commands above passed.
 The initial tests failed before the Worker existed. All six Worker cases passed.

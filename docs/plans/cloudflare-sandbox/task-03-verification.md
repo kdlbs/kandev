@@ -1,7 +1,8 @@
 ---
+specification_version: 1
 id: "03-verification"
 title: "Verify the installed plugin and a live task"
-status: in_progress
+status: pending
 wave: 3
 depends_on: ["02-provider"]
 plan: "plan.md"
@@ -87,6 +88,76 @@ controls and at least 44 px touch targets. Compare both views with the
 See the [combined preview](plan.md#ascii-ui-preview). Use the host
 `mobile-plugin-executor-profiles.spec.ts` as the touch and breakpoint reference.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "docs/plans/cloudflare-sandbox/plan.md",
+    "docs/plans/cloudflare-sandbox/task-03-verification.md"
+  ],
+  "scenarios": [
+    {
+      "id": "V1",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-001.1",
+        "AC-EXECUTORS-CLOUDFLARE-001.2"
+      ],
+      "owner": "03-verification",
+      "setup": "Install the archive on Kandev 0.109.0 with a TLS fixture.",
+      "action": "Test invalid credentials and disable and enable the provider twice.",
+      "expected": "Expose one provider, keep the token masked and allocate no containers.",
+      "check": "scripts/stable-host-smoke.mjs",
+      "surfaces": []
+    },
+    {
+      "id": "V2",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-001.3"
+      ],
+      "owner": "03-verification",
+      "setup": "Use Chromium and Pixel 5 emulation.",
+      "action": "Create a profile, edit it and select it after reload.",
+      "expected": "Reject invalid lifetimes and retain the saved value on both layouts.",
+      "check": "scripts/stable-host-smoke.mjs",
+      "surfaces": [
+        "desktop",
+        "phone"
+      ]
+    },
+    {
+      "id": "V3",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-002.1",
+        "AC-EXECUTORS-CLOUDFLARE-002.2",
+        "AC-EXECUTORS-CLOUDFLARE-002.3",
+        "AC-EXECUTORS-CLOUDFLARE-002.4"
+      ],
+      "owner": "03-verification",
+      "setup": "Use a dedicated Worker and disposable repository.",
+      "action": "Run a task, restart the host and reconnect after agent Stop.",
+      "expected": "Preserve one workspace, file, handle and original deadline across reconnects.",
+      "check": "Guarded live script and manual V3 task test",
+      "surfaces": []
+    },
+    {
+      "id": "V4",
+      "ac": [
+        "AC-EXECUTORS-CLOUDFLARE-002.4",
+        "AC-EXECUTORS-CLOUDFLARE-002.5"
+      ],
+      "owner": "03-verification",
+      "setup": "Use the test task and a second short-lived sandbox.",
+      "action": "Archive the task, wait for the other sandbox to expire and check Cloudflare.",
+      "expected": "Confirm both containers stop and old connections cannot restore them.",
+      "check": "Guarded live script and manual V4 cleanup test",
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
 
 - V1 (1.1, 1.2) Install the verified archive into a fresh host. Verify one provider,
@@ -150,6 +221,59 @@ The scenario suffixes above refer to the acceptance IDs in this file.
 
 ## Results
 
+```json
+[
+  {
+    "id": "V1",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "85447bc06f8cc676b8b57e819f28f4bde510ca873f8849ad483899239532979a",
+    "observed": "The fixture received no allocation calls. Provider discovery and redaction passed.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/browser.txt"
+    ],
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/browser.txt": "1b25c21ea3d8d6a1badafaf482a8a3262a7aaeecca499e21119fa7cde878e494"
+    }
+  },
+  {
+    "id": "V2",
+    "attempt": 1,
+    "revision": "53f694d244a57b069a86b5700a4cfe16d920f2f5",
+    "digest": "85447bc06f8cc676b8b57e819f28f4bde510ca873f8849ad483899239532979a",
+    "observed": "Both layouts rejected 361 minutes, kept the edit to 45 minutes and allowed selection.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/cloudflare-sandbox/evidence/browser.txt",
+      "docs/plans/cloudflare-sandbox/evidence/desktop.png",
+      "docs/plans/cloudflare-sandbox/evidence/phone.png"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "docs/plans/cloudflare-sandbox/evidence/desktop.png",
+        "simplicity": "The profile edit stays on one page.",
+        "visual": "The lifetime limit sits beside the name and the saved value is visible.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone": {
+        "capture": "docs/plans/cloudflare-sandbox/evidence/phone.png",
+        "simplicity": "The fields form one vertical sequence.",
+        "visual": "The lifetime limit fits below the name. The touch input shows the saved value without horizontal scrolling.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "docs/plans/cloudflare-sandbox/evidence/browser.txt": "1b25c21ea3d8d6a1badafaf482a8a3262a7aaeecca499e21119fa7cde878e494",
+      "docs/plans/cloudflare-sandbox/evidence/desktop.png": "109cde5af9016fdcf88c04ab6c33f600c78d5718ee8b1b2990b9ac006b13c8c7",
+      "docs/plans/cloudflare-sandbox/evidence/phone.png": "624c8c8c337e0b03e2b32c26437f80c6702c2ced6c2b77501658e1c78c9cc295"
+    }
+  }
+]
+```
+
 Tested the [plugin revision in the plan](plan.md#scope) on Linux x64.
 The installation commands above passed. The isolated browser check used local
 OpenSSL and Chromium library paths. The verified Kandev 0.109.0 Linux x64 archive
@@ -163,7 +287,7 @@ had SHA-256 `c362723948efe436e1a4d7c7090f942faf051f50d2e1b8a8943ce2966b4d327b`.
   saved 60, persisted an edit to 45 across reload and selected the saved profile.
   The editor showed the six-hour limit. The test checked keyboard and touch input,
   field heights, layout at 767 and 768 px, and horizontal overflow.
-  See `.build/desktop.png` and `.build/phone.png` in the plugin workspace.
+  See the [desktop](evidence/desktop.png) and [phone](evidence/phone.png) captures.
   Physical keyboard and device safe-area behavior remain unverified.
   Early runs exposed a stale template assertion, an incorrect alert selector
   and an incorrect fetch response check. The corrected script passed on rerun.
