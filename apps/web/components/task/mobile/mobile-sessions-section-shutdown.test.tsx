@@ -1,8 +1,10 @@
+/* eslint-disable sonarjs/no-duplicate-string -- row action tests share short UI labels. */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MobileSessionsPicker } from "./mobile-sessions-section";
 import type { TaskSession } from "@/lib/types/http";
+import { isSessionShutdownEntryInProgress } from "@/lib/session/session-shutdown-state";
 
 const mocks = vi.hoisted(() => ({
   sessions: [] as TaskSession[],
@@ -48,9 +50,8 @@ vi.mock("@/hooks/domains/session/use-session-actions", () => ({
       resume: vi.fn(),
       restart: () => mocks.restartSession(sessionId),
       isRestarting: mocks.isRestarting,
-      isPending: feedback?.phase === "pending" || feedback?.phase === "checking",
-      isBlocked:
-        feedback?.phase === "pending" || feedback?.phase === "checking" || mocks.isRestarting,
+      isPending: isSessionShutdownEntryInProgress(feedback as never),
+      isBlocked: isSessionShutdownEntryInProgress(feedback as never) || mocks.isRestarting,
       shutdownFeedback: feedback,
       retryShutdown: mocks.retryShutdown,
       refreshShutdown: mocks.refreshShutdown,
@@ -225,6 +226,33 @@ describe("Mobile session shutdown fresh actions", () => {
     expect(stop.getAttribute("data-disabled")).toBeNull();
     fireEvent.click(stop);
     expect(mocks.stopSession).toHaveBeenCalledWith("session-b", { feedback: "inline" });
+  });
+
+  it("offers read-only Refresh and keeps Stop disabled for checking_failed", () => {
+    renderPicker(
+      [session(SESSION_A, START_TIME), session("session-b", SECOND_TIME, { state: "RUNNING" })],
+      {
+        "session-b": shutdownEntry({
+          phase: "failed",
+          reason: "checking_failed",
+          retryable: false,
+          canRefresh: true,
+        }),
+      },
+    );
+    const row = screen.getByTestId("mobile-session-row-session-b");
+    fireEvent.pointerDown(within(row).getByRole("button", { name: "Session actions" }), {
+      pointerType: "mouse",
+      button: 0,
+      ctrlKey: false,
+    });
+    const stop = screen.getByRole("menuitem", { name: "Stop" });
+    expect(stop.getAttribute("data-disabled")).not.toBeNull();
+    const refresh = screen.getByRole("menuitem", { name: "Refresh" });
+    expect(refresh.getAttribute("data-disabled")).toBeNull();
+    fireEvent.click(refresh);
+    expect(mocks.refreshShutdown).toHaveBeenCalledTimes(1);
+    expect(mocks.stopSession).not.toHaveBeenCalled();
   });
 
   it("offers Refresh from the row menu while checking", () => {

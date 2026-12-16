@@ -7,7 +7,11 @@ import {
   clearSessionShutdownEntry,
   getSessionShutdownStore,
 } from "@/lib/session/session-shutdown-state";
-import { invalidateTaskSessionMembership } from "@/lib/state/task-session-reads";
+import {
+  forgetTaskSessionMembershipProof,
+  invalidateTaskSessionMembership,
+  registerTaskSessionMembershipProof,
+} from "@/lib/state/task-session-reads";
 
 const mockToast = vi.fn();
 const mockUpdateToast = vi.fn();
@@ -346,6 +350,31 @@ describe("session shutdown reconciliation coordination", () => {
       });
     },
   );
+
+  it("refuses deletion proof when publication invalidates the read generation", async () => {
+    setShutdownSession("FAILED");
+    mockRequest.mockRejectedValueOnce(new WebSocketRequestTimeoutError(SESSION_DELETE));
+    mockListTaskSessions.mockResolvedValueOnce({ sessions: [], total: 0 });
+    registerTaskSessionMembershipProof(mockStoreApi as never, "t1", "other", () => {
+      invalidateTaskSessionMembership(mockStoreApi as never, "t1");
+    });
+    try {
+      const actions = renderActions();
+      await act(async () => {
+        expect(await actions.result.current.remove({ feedback: "inline" })).toBe(false);
+      });
+      expect(mockConfirmRemoval).not.toHaveBeenCalled();
+      expect(mockRemoveTaskSession).not.toHaveBeenCalled();
+      expect(actions.result.current.shutdownFeedback).toMatchObject({
+        phase: "failed",
+        reason: "checking_failed",
+        retryable: false,
+        canRefresh: true,
+      });
+    } finally {
+      forgetTaskSessionMembershipProof(mockStoreApi as never, "other");
+    }
+  });
 
   it("forwards captured identity on Retry and distinguishes empty captured incarnation", async () => {
     setShutdownSession("RUNNING", "inc-1", "exec-old");

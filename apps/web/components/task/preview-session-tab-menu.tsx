@@ -1,4 +1,5 @@
 "use client";
+import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
 import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { shareableSessionStateClient } from "@/components/task/share/share-button";
@@ -60,8 +61,7 @@ export function PreviewSessionTabMenu({
         handleRestart: restart,
         isRestarting,
         isPending,
-        canRefreshShutdown:
-          shutdownFeedback?.phase === "checking" && shutdownFeedback.canRefresh === true,
+        canRefreshShutdown: isSessionShutdownRefreshAvailable(shutdownFeedback),
         handleRefreshShutdown: refreshShutdown,
       }}
       onDelete={(event) => onRequestDelete(session.id, event, () => remove({ feedback: "toast" }))}

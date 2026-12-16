@@ -102,7 +102,21 @@ export function clearSessionShutdownEntry(
 }
 
 export function isSessionShutdownEntryInProgress(entry: SessionShutdownEntry | undefined): boolean {
-  return entry?.phase === "pending" || entry?.phase === "checking";
+  return (
+    entry?.phase === "pending" ||
+    entry?.phase === "checking" ||
+    (entry?.phase === "failed" && entry.reason === "checking_failed")
+  );
+}
+
+/** Read-only Refresh is reachable while checking or after an inconclusive check. */
+export function isSessionShutdownRefreshAvailable(
+  entry: SessionShutdownEntry | undefined,
+): boolean {
+  return (
+    entry?.canRefresh === true &&
+    (entry.phase === "checking" || (entry.phase === "failed" && entry.reason === "checking_failed"))
+  );
 }
 
 export function isSessionShutdownPending(

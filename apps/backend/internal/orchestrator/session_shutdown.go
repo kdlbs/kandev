@@ -35,6 +35,10 @@ type SessionShutdownIdentity = executor.SessionShutdownIdentity
 
 const sessionShutdownWaitBound = 15 * time.Second
 
+// sessionShutdownOperationBudget bounds server-side preparation and waiting
+// even when the WebSocket hub context has no deadline.
+var sessionShutdownOperationBudget = sessionShutdownWaitBound
+
 type sessionAdmissionState struct {
 	deleting      bool
 	deletionToken uint64
@@ -356,24 +360,36 @@ func (s *Service) StopSessionAndWaitWithIdentity(
 			releaseStop()
 		}
 	}()
-	if err := s.validateExpectedStopIdentity(ctx, sessionID, expected); err != nil {
+	operationCtx, cancel := context.WithTimeout(ctx, sessionShutdownOperationBudget)
+	defer cancel()
+	if err := s.validateExpectedStopIdentity(operationCtx, sessionID, expected); err != nil {
 		return err
 	}
-	s.resetTransientRetryWithContext(ctx, sessionID, true)
 	s.logger.Info("stopping session execution",
 		zap.String("session_id", sessionID),
 		zap.String("reason", reason),
 		zap.Bool("force", force))
+	startedAt := time.Now()
+	plan, err := s.executor.PrepareSessionStopWithIdentity(
+		operationCtx, sessionID, reason, force, expected,
+	)
+	if err != nil {
+		handled := s.handleStopPreparationFailure(operationCtx, sessionID, startedAt, err)
+		if handled == nil && errors.Is(err, agentruntime.ErrNoExecutionForSession) {
+			s.applySessionStopSideEffects(operationCtx, sessionID)
+		}
+		return handled
+	}
+	s.applySessionStopSideEffects(operationCtx, sessionID)
+	stopReleased = true
+	return s.waitForSessionStopCompletion(operationCtx, sessionID, plan, startedAt, releaseStop)
+}
+
+func (s *Service) applySessionStopSideEffects(ctx context.Context, sessionID string) {
+	s.resetTransientRetryWithContext(ctx, sessionID, true)
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForSession(sessionID)
 	}
-	startedAt := time.Now()
-	plan, err := s.executor.PrepareSessionStopWithIdentity(ctx, sessionID, reason, force, expected)
-	if err != nil {
-		return s.handleStopPreparationFailure(ctx, sessionID, startedAt, err)
-	}
-	stopReleased = true
-	return s.waitForSessionStopCompletion(ctx, sessionID, plan, startedAt, releaseStop)
 }
 
 func (s *Service) handleStopPreparationFailure(

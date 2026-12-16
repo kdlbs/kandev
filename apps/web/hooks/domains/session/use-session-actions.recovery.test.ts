@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useSessionActions } from "./use-session-actions";
 import { WebSocketRequestError, WebSocketRequestTimeoutError } from "@/lib/ws/client";
+import { ApiError } from "@/lib/api/client";
 import { getSessionShutdownStore } from "@/lib/session/session-shutdown-state";
 
 const mockToast = vi.fn();
@@ -385,6 +386,60 @@ describe("useSessionActions refresh keeps pending checking and offline toast rea
     expect(mockUpdateToast.mock.calls.filter(([id]) => id === "toast-2").at(-1)?.[1]).toMatchObject(
       { action: expect.objectContaining({ label: "Refresh" }) },
     );
+  });
+});
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4, AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5
+describe("useSessionActions inconclusive membership recovery", () => {
+  beforeEach(resetSessionActionMocks);
+
+  it("blocks fresh mutations and preserves Refresh after the failure toast is dismissed", async () => {
+    setShutdownSession("RUNNING");
+    mockRequest.mockRejectedValueOnce(new WebSocketRequestTimeoutError(SESSION_STOP));
+    mockListTaskSessions.mockRejectedValueOnce(new ApiError("unavailable", 503, null));
+    const { result } = renderShutdownActions();
+    await act(async () => {
+      expect(await result.current.stop({ feedback: "toast" })).toBe(false);
+    });
+    expect(result.current.shutdownFeedback).toMatchObject({
+      phase: "failed",
+      reason: "checking_failed",
+      retryable: false,
+      canRefresh: true,
+      toastId: "toast-1",
+    });
+    expect(result.current.isBlocked).toBe(true);
+    act(() => {
+      mockDismissToast("toast-1");
+    });
+    expect(result.current.shutdownFeedback).toMatchObject({
+      phase: "failed",
+      reason: "checking_failed",
+      canRefresh: true,
+    });
+    expect(result.current.shutdownFeedback?.toastId).toBeUndefined();
+    expect(result.current.isBlocked).toBe(true);
+    await act(async () => {
+      expect(await result.current.stop({ feedback: "inline" })).toBe(false);
+      expect(await result.current.remove({ feedback: "inline" })).toBe(false);
+      expect(await result.current.restart()).toBe(false);
+    });
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    mockListTaskSessions.mockResolvedValueOnce(changedRow("exec-1"));
+    mockRequest.mockResolvedValueOnce({
+      session_id: "s1",
+      state: "CANCELLED",
+      shutdown_confirmed: true,
+    });
+    await act(async () => {
+      expect(await result.current.refreshShutdown()).toBe(true);
+    });
+    expect(result.current.shutdownFeedback).toBeUndefined();
+    expect(result.current.isBlocked).toBe(false);
+    expect(mockRequest.mock.calls.map(([action]) => action)).toEqual([
+      SESSION_STOP,
+      "task.session.status",
+    ]);
   });
 });
 

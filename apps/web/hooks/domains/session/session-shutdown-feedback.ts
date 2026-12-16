@@ -1,6 +1,7 @@
 import {
   clearSessionShutdownEntry,
   getSessionShutdownEntryFromStore,
+  isSessionShutdownEntryInProgress,
   sessionShutdownCopyKey,
   setSessionShutdownEntry,
   type SessionShutdownEntry,
@@ -66,12 +67,12 @@ function handleToastDismissed(
 ): void {
   const current = getSessionShutdownEntryFromStore(deps.store, entry.taskId, entry.sessionId);
   if (!current || current.toastId !== toastId) return;
-  if (current.phase === "failed") {
+  if (current.phase === "failed" && !isSessionShutdownEntryInProgress(current)) {
     clearSessionShutdownEntry(deps.store, entry.taskId, entry.sessionId);
     releaseRemovalOwner(deps.store, entry.taskId, entry.sessionId);
     return;
   }
-  // Pending/checking ownership stays in place; later updates present a new toast.
+  // Pending/checking and inconclusive-check ownership stays in place; later updates present a new toast.
   setSessionShutdownEntry(deps.store, { ...current, toastId: undefined });
 }
 

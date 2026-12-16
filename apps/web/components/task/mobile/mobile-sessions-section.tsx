@@ -1,4 +1,5 @@
 "use client";
+import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconPlus, IconStar } from "@tabler/icons-react";
@@ -195,10 +196,7 @@ function SessionRowTrailingActions({
           onRestart={() => void actions.restart()}
           isRestarting={actions.isRestarting}
           isPending={actions.isPending}
-          canRefreshShutdown={
-            actions.shutdownFeedback?.phase === "checking" &&
-            actions.shutdownFeedback.canRefresh === true
-          }
+          canRefreshShutdown={isSessionShutdownRefreshAvailable(actions.shutdownFeedback)}
           onRefreshShutdown={() => void actions.refreshShutdown()}
           onAskDelete={onAskDelete}
           onHandoffProfile={onHandoffProfile}

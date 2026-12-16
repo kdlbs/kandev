@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -580,5 +581,93 @@ func TestSessionShutdownConfirmedRefusesActiveLaunch(t *testing.T) {
 	releaseLaunch()
 	if !svc.sessionShutdownConfirmed(ctx, sessionID, nil, models.ErrExecutorRunningNotFound) {
 		t.Fatal("quiescent session was not confirmed after launch admission drained")
+	}
+}
+
+type sessionShutdownRecordingLSP struct {
+	stopCalls atomic.Int32
+}
+
+func (*sessionShutdownRecordingLSP) HasActiveLSPLease(string) bool             { return false }
+func (*sessionShutdownRecordingLSP) HasActiveLSPLeaseForExecution(string) bool { return false }
+func (l *sessionShutdownRecordingLSP) StopLSPLeasesForSession(string)          { l.stopCalls.Add(1) }
+func (*sessionShutdownRecordingLSP) StopLSPLeasesForTask(string)               {}
+func (*sessionShutdownRecordingLSP) StopLSPLeasesForExecution(string)          {}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.2
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestSessionShutdownStopPreparationHasServerBudgetAndNoBusySideEffects(t *testing.T) {
+	ctx := context.Background()
+	const (
+		taskID      = "task-stop-server-budget"
+		sessionID   = "session-stop-server-budget"
+		executionID = "execution-stop-server-budget"
+	)
+	previousBudget := sessionShutdownOperationBudget
+	sessionShutdownOperationBudget = 100 * time.Millisecond
+	t.Cleanup(func() { sessionShutdownOperationBudget = previousBudget })
+
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	seedSessionShutdownExecution(t, repo, taskID, sessionID, executionID, models.ExecutorRunningStatusRunning)
+	var stopCalls atomic.Int32
+	manager := &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+			return executionID, nil
+		},
+		stopAgentWithReasonFunc: func(context.Context, string, string, bool) error {
+			stopCalls.Add(1)
+			return nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+	lsp := &sessionShutdownRecordingLSP{}
+	svc.SetLSPLeaseLifecycle(lsp)
+	var retryCancelled atomic.Bool
+	svc.transientRetries.Store(sessionID, &transientRetryEntry{
+		taskID: taskID,
+		cancel: func() { retryCancelled.Store(true) },
+	})
+
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	holderDone := make(chan struct{})
+	go func() {
+		defer close(holderDone)
+		svc.executor.WithSessionOwnership(sessionID, func() {
+			close(locked)
+			<-release
+		})
+	}()
+	<-locked
+
+	started := time.Now()
+	err := svc.StopSessionAndWait(ctx, sessionID, "busy stop", true)
+	elapsed := time.Since(started)
+	close(release)
+	<-holderDone
+
+	if !errors.Is(err, ErrSessionOperationBusy) {
+		t.Fatalf("busy stop error = %v, want ErrSessionOperationBusy", err)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("busy stop blocked for %s despite server budget %s", elapsed, sessionShutdownOperationBudget)
+	}
+	if stopCalls.Load() != 0 {
+		t.Fatalf("busy stop called runtime %d times", stopCalls.Load())
+	}
+	if lsp.stopCalls.Load() != 0 {
+		t.Fatalf("busy stop stopped LSP leases %d times", lsp.stopCalls.Load())
+	}
+	if retryCancelled.Load() {
+		t.Fatal("busy stop reset transient retry state")
+	}
+	if _, ok := svc.transientRetries.Load(sessionID); !ok {
+		t.Fatal("busy stop removed transient retry ownership")
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session.State != models.TaskSessionStateWaitingForInput {
+		t.Fatalf("session after busy stop = %+v, err=%v", session, err)
 	}
 }

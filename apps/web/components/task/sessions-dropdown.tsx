@@ -1,4 +1,5 @@
 "use client";
+import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -416,10 +417,7 @@ function SessionRow({
           session={session}
           isPrimary={isPrimary}
           blocked={actions.isBlocked}
-          canRefreshShutdown={
-            actions.shutdownFeedback?.phase === "checking" &&
-            actions.shutdownFeedback.canRefresh === true
-          }
+          canRefreshShutdown={isSessionShutdownRefreshAvailable(actions.shutdownFeedback)}
           onSetPrimary={onSetPrimary ?? actions.setPrimary}
           onStop={() => void actions.stop({ feedback })}
           onResume={() => void actions.resume().then((ok) => ok && loadSessions(true))}

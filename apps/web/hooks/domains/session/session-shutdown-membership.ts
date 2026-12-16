@@ -11,7 +11,12 @@ import type { SessionShutdownDeps } from "./session-shutdown-types";
 export const RECONCILIATION_MEMBERSHIP_TIMEOUT_MS = 15_000;
 
 export type MembershipReadOutcome =
-  | { kind: "sessions"; sessions: TaskSession[] }
+  | {
+      kind: "sessions";
+      sessions: TaskSession[];
+      isCurrent: () => boolean;
+      release: () => void;
+    }
   | { kind: "stale" }
   | { kind: "offline" }
   | { kind: "denied" }
@@ -75,6 +80,7 @@ export async function readReconcileMembership(
   const generation = reads.generation(entry.taskId);
   const budget = new AbortController();
   const timer = setTimeout(() => budget.abort(), RECONCILIATION_MEMBERSHIP_TIMEOUT_MS);
+  let keepLease = false;
   try {
     const response = await raceSharedRead(
       reads.read(
@@ -84,9 +90,8 @@ export async function readReconcileMembership(
       ),
       budget.signal,
     );
-    if (!isCurrentOperation() || !reads.isCurrent(entry.taskId, generation)) {
-      return { kind: "stale" };
-    }
+    if (!isCurrentOperation()) return { kind: "stale" };
+    if (!reads.isCurrent(entry.taskId, generation)) return { kind: "checking_failed" };
     const sessions = validMembershipSessions(response, entry.taskId);
     if (!sessions) return { kind: "checking_failed" };
     const fetched = new Set(sessions.map((row) => row.id));
@@ -96,7 +101,15 @@ export async function readReconcileMembership(
     const merged = [...sessions, ...addedDuringRead];
     applyMembership(store, entry.taskId, merged, epochs);
     publishTaskSessionMembership(store, reads, entry.taskId, generation, response);
-    return { kind: "sessions", sessions: merged };
+    if (!isCurrentOperation()) return { kind: "stale" };
+    if (!reads.isCurrent(entry.taskId, generation)) return { kind: "checking_failed" };
+    keepLease = true;
+    return {
+      kind: "sessions",
+      sessions: merged,
+      isCurrent: () => isCurrentOperation() && reads.isCurrent(entry.taskId, generation),
+      release,
+    };
   } catch (error) {
     deps.log?.("[session-actions] reconciliation membership refresh failed", error);
     if (!isCurrentOperation()) return { kind: "stale" };
@@ -105,6 +118,6 @@ export async function readReconcileMembership(
     return { kind: "checking_failed" };
   } finally {
     clearTimeout(timer);
-    release();
+    if (!keepLease) release();
   }
 }

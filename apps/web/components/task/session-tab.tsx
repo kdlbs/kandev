@@ -1,4 +1,5 @@
 "use client";
+import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
@@ -149,8 +150,7 @@ function useSessionTabActions(
     isRestarting,
     isPending,
     isBlocked,
-    canRefreshShutdown:
-      shutdownFeedback?.phase === "checking" && shutdownFeedback.canRefresh === true,
+    canRefreshShutdown: isSessionShutdownRefreshAvailable(shutdownFeedback),
     shutdownFeedback,
     handleRetryShutdown,
     handleRefreshShutdown,

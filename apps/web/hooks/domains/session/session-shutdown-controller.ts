@@ -72,7 +72,12 @@ type FailureClassification =
   | { kind: "reconcile" };
 type ShutdownIdentity = { incarnationId: string; executionId: string };
 type MembershipOutcome =
-  | { kind: "sessions"; sessions: TaskSession[] }
+  | {
+      kind: "sessions";
+      sessions: TaskSession[];
+      isCurrent: () => boolean;
+      release: () => void;
+    }
   | { kind: "done"; result: ShutdownResult };
 type RowOutcome = { kind: "row"; row: TaskSession } | { kind: "done"; result: ShutdownResult };
 type StatusOutcome =
@@ -125,7 +130,12 @@ async function readMembershipForReconcile(
     return { kind: "done", result: { confirmed: false } };
   }
   if (outcome.kind === "sessions") {
-    return { kind: "sessions", sessions: outcome.sessions };
+    return {
+      kind: "sessions",
+      sessions: outcome.sessions,
+      isCurrent: outcome.isCurrent,
+      release: outcome.release,
+    };
   }
   if (outcome.kind === "denied") {
     failEntry(deps, entry, { reason: "denied", retryable: false }, feedback, shutdownCallbacks);
@@ -294,8 +304,23 @@ async function reconcileAfterRequestOwned(
   );
   const membership = await readMembershipForReconcile(deps, checked, feedback);
   if (membership.kind === "done") return membership.result;
-  if (!isShutdownOperationCurrent(deps, checked)) return { confirmed: false };
-  const resolved = resolveSessionRow(deps, checked, feedback, membership.sessions);
+  let resolved: RowOutcome;
+  try {
+    if (!isShutdownOperationCurrent(deps, checked)) return { confirmed: false };
+    if (!membership.isCurrent()) {
+      failEntry(
+        deps,
+        checked,
+        { reason: "checking_failed", retryable: false, canRefresh: true },
+        feedback,
+        shutdownCallbacks,
+      );
+      return { confirmed: false };
+    }
+    resolved = resolveSessionRow(deps, checked, feedback, membership.sessions);
+  } finally {
+    membership.release();
+  }
   if (resolved.kind === "done") return resolved.result;
   if (relationChanged(checked, resolved.row)) {
     failEntry(
