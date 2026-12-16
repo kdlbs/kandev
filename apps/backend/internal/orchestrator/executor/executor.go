@@ -100,6 +100,14 @@ type executorStore interface {
 	GetTaskPlan(ctx context.Context, taskID string) (*models.TaskPlan, error)
 }
 
+type AgentProjectContextPathResolver func(context.Context, string) (string, error)
+
+// AgentProjectDelegationPolicyResolver returns the backend-owned enforced
+// delegation policy for a project coordinator launch.
+type AgentProjectDelegationPolicyResolver func(
+	context.Context, string, string, string,
+) (*mcpprofile.ProjectDelegationPolicy, error)
+
 // sessionMetadataKeyStateSetter is an optional repository capability. Legacy
 // test stores can keep their existing metadata API, while the SQL repository
 // can guard recovery markers against a concurrent stop or archive.
@@ -754,6 +762,7 @@ type LaunchAgentRequest struct {
 	// compatibility with code paths that have not yet been updated.
 	Repositories     []RepoSpec
 	WorkspaceFolders []WorkspaceFolderSpec
+	ProjectWorkspace *ProjectWorkspaceAccess
 
 	// RouteOverride carries a provider-routing override resolved by the
 	// office scheduler. nil when routing is disabled or this is a kanban
@@ -765,6 +774,14 @@ type WorkspaceFolderSpec struct {
 	Name                  string
 	LocalPath             string
 	WorkspaceRelativePath string
+}
+
+// ProjectWorkspaceAccess grants the project context and isolated task
+// repository worktrees to the managed agent runtime.
+type ProjectWorkspaceAccess struct {
+	ContextPath             string
+	Tier                    string
+	RepositoryWorktreePaths []string
 }
 
 // RepoSpec describes one repository for a multi-repo task launch from the
@@ -836,6 +853,10 @@ const McpModeOffice = mcpmode.Office
 // McpModeAutomation selects the fixed coordinator MCP surface for tasks
 // created by a user-configured automation.
 const McpModeAutomation = mcpmode.Automation
+
+const McpModeProjectCoordinator = mcpmode.ProjectCoordinator
+
+const McpModeProjectWorker = mcpmode.ProjectWorker
 
 // McpModeCoordinator selects the fixed six-tool MCP surface for a workspace
 // coordinator's conversation session
@@ -1223,20 +1244,22 @@ type CoordinatorLookup interface {
 
 // Executor manages agent execution for tasks
 type Executor struct {
-	builtinPolicyReader           BuiltinPolicyReader
-	autonomousExecutorContext     func(context.Context, string, string) (context.Context, error)
-	executorAdmission             func(context.Context, string, string, string) (context.Context, error)
-	agentManager                  AgentManagerClient
-	attachmentReader              AttachmentReader
-	repo                          executorStore
-	secretStore                   secrets.SecretStore
-	shellPrefs                    ShellPreferenceProvider
-	managedRuntimeSingleUserOwner func() (string, bool)
-	capabilities                  ExecutorTypeCapabilities
-	gitlabCredentials             GitLabCredentialResolver
-	logger                        *logger.Logger
-	canvasesEnabled               bool
-	workspaceCollaborationEnabled bool
+	builtinPolicyReader                  BuiltinPolicyReader
+	autonomousExecutorContext            func(context.Context, string, string) (context.Context, error)
+	executorAdmission                    func(context.Context, string, string, string) (context.Context, error)
+	agentManager                         AgentManagerClient
+	attachmentReader                     AttachmentReader
+	repo                                 executorStore
+	secretStore                          secrets.SecretStore
+	shellPrefs                           ShellPreferenceProvider
+	managedRuntimeSingleUserOwner        func() (string, bool)
+	capabilities                         ExecutorTypeCapabilities
+	gitlabCredentials                    GitLabCredentialResolver
+	logger                               *logger.Logger
+	canvasesEnabled                      bool
+	workspaceCollaborationEnabled        bool
+	agentProjectContextPathResolver      AgentProjectContextPathResolver
+	agentProjectDelegationPolicyResolver AgentProjectDelegationPolicyResolver
 
 	// coordinators resolves a coordinator conversation task to its
 	// coordinator and reports profile readiness, for the fail-closed
@@ -1582,6 +1605,28 @@ func (e *Executor) SetCanvasesEnabled(enabled bool) {
 // the report-only delivery mode. Applied before any new session launch.
 func (e *Executor) SetWorkspaceCollaborationEnabled(enabled bool) {
 	e.workspaceCollaborationEnabled = enabled
+}
+
+func (e *Executor) SetAgentProjectContextPathResolver(resolver AgentProjectContextPathResolver) {
+	e.agentProjectContextPathResolver = resolver
+}
+
+func (e *Executor) SetAgentProjectDelegationPolicyResolver(resolver AgentProjectDelegationPolicyResolver) {
+	e.agentProjectDelegationPolicyResolver = resolver
+}
+
+func (e *Executor) resolveAgentProjectContextPath(ctx context.Context, projectID string) (string, error) {
+	if projectID == "" || e.agentProjectContextPathResolver == nil {
+		return "", fmt.Errorf("agent project context path resolver is unavailable")
+	}
+	path, err := e.agentProjectContextPathResolver(ctx, projectID)
+	if err != nil {
+		return "", fmt.Errorf("resolve agent project context: %w", err)
+	}
+	if path == "" {
+		return "", fmt.Errorf("agent project context path is unavailable")
+	}
+	return path, nil
 }
 
 // SetOnTaskStateChange sets a callback for task state changes.

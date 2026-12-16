@@ -45,6 +45,7 @@ export type RemoteRepository = {
 
 export type UseRemoteRepositoriesResult = {
   repos: RemoteRepository[];
+  allRepos?: RemoteRepository[];
   availableProviders: RemoteRepositoryProvider[];
   providerCatalog?: RemoteRepositoryProviderCatalogEntry[];
   loading: boolean;
@@ -201,6 +202,29 @@ function useAllowedRepositoryProviders(providers: UseRemoteRepositoriesOptions["
   return { allowedProviders, pluginProviders };
 }
 
+export function builtInRepositoryProviderForURL(
+  value: string,
+  gitlabHost?: string,
+): "github" | "gitlab" | "azure_devops" | undefined {
+  const scp = value.trim().match(/^git@([^:]+):/i);
+  const host = scp?.[1]?.toLowerCase() ?? parseHost(value);
+  if (host === "github.com" || host === "www.github.com") return "github";
+  if (host === "gitlab.com" || matchGitLabProjectURL(value, gitlabHost)) {
+    return "gitlab";
+  }
+  if (host === "dev.azure.com" || host === "ssh.dev.azure.com") return "azure_devops";
+  return undefined;
+}
+
+function parseHost(value: string): string | undefined {
+  try {
+    const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+    return new URL(candidate).host.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
 export function useRemoteRepositories(
   workspaceId: string,
   options?: UseRemoteRepositoriesOptions,
@@ -239,10 +263,11 @@ export function useRemoteRepositories(
     refreshVersion,
   );
 
-  const repos = useMemo(
-    () => filterRepositoryResults([...builtInSource.repos, ...pluginSource.repos], query),
-    [builtInSource.repos, pluginSource.repos, query],
+  const allRepos = useMemo(
+    () => [...builtInSource.repos, ...pluginSource.repos],
+    [builtInSource.repos, pluginSource.repos],
   );
+  const repos = useMemo(() => filterRepositoryResults(allRepos, query), [allRepos, query]);
   const providerCatalog = useMemo(
     () => (requireReadiness ? [...builtInCatalog, ...pluginAvailability.catalog] : undefined),
     [builtInCatalog, pluginAvailability.catalog, requireReadiness],
@@ -282,6 +307,7 @@ export function useRemoteRepositories(
   );
   return {
     repos,
+    allRepos,
     availableProviders,
     providerCatalog,
     loading,

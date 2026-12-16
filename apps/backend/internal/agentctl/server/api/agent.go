@@ -76,9 +76,10 @@ type DurableDeliveryInfo struct {
 
 // NewSessionRequest is a request to create a new ACP session
 type NewSessionRequest struct {
-	MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	Cwd           string                       `json:"cwd"` // Working directory for the session
-	McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
+	MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	Cwd                   string                       `json:"cwd"` // Working directory for the session
+	McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
+	AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
 }
 
 // NewSessionResponse is the response to a new session call
@@ -95,6 +96,7 @@ type LoadSessionRequest struct {
 	MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
 	SessionID             string                        `json:"session_id"`
 	McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
+	AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
 	SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
 }
 
@@ -1179,8 +1181,8 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 	ctx, cancel := context.WithTimeout(ctx, constants.SessionNewTimeout)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
@@ -1200,26 +1202,36 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 
 	ctx = s.startMCPAttachmentAttempt(ctx, mcpServers, req.MCPResolution)
 	attachmentContext, _ := streams.MCPAttachmentContextFromContext(ctx)
-	sessionID, err := adapter.NewSession(ctx, mcpServers)
-	s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
+	var sessionID string
+	if len(req.AdditionalDirectories) > 0 {
+		workspaceAdapter, ok := agentAdapter.(adapter.ProjectWorkspaceAdapter)
+		if !ok {
+			err = fmt.Errorf("agent does not support project workspace directories")
+		} else {
+			sessionID, err = workspaceAdapter.NewSessionWithAdditionalDirectories(ctx, mcpServers, req.AdditionalDirectories)
+		}
+	} else {
+		sessionID, err = agentAdapter.NewSession(ctx, mcpServers)
+	}
+	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
 	if err != nil {
-		logSessionOperationFailure(s.logger, "new session failed", "new", adapter, err)
-		details := sessionOperationErrorDetails(adapter, err, nil)
+		logSessionOperationFailure(s.logger, "new session failed", "new", agentAdapter, err)
+		details := sessionOperationErrorDetails(agentAdapter, err, nil)
 		resp, _ := ws.NewError(
 			msg.ID,
 			msg.Action,
 			ws.ErrorCodeInternalError,
-			sessionOperationErrorMessage(adapter, err, err.Error()),
+			sessionOperationErrorMessage(agentAdapter, err, err.Error()),
 			details,
 		)
 		return resp
 	}
 
-	s.procMgr.SyncOpenCodePluginSession(adapter)
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
-		ModelState:          sessionModelState(adapter),
+		ModelState:          sessionModelState(agentAdapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
 	})
 	return resp
@@ -1243,8 +1255,8 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	ctx, cancel := context.WithTimeout(ctx, constants.SessionLoadTimeout)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
@@ -1265,9 +1277,20 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	ctx = s.startMCPAttachmentAttempt(ctx, mcpServers, req.MCPResolution)
 	attachmentContext, _ := streams.MCPAttachmentContextFromContext(ctx)
 	ctx = streams.WithSessionSettingsPolicy(ctx, req.SessionSettingsPolicy)
-	if err := adapter.LoadSession(ctx, req.SessionID, mcpServers); err != nil {
-		s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
-		logSessionOperationFailure(s.logger, "load session failed", "load", adapter, err)
+	var loadErr error
+	if len(req.AdditionalDirectories) > 0 {
+		workspaceAdapter, ok := agentAdapter.(adapter.ProjectWorkspaceAdapter)
+		if !ok {
+			loadErr = fmt.Errorf("agent does not support project workspace directories")
+		} else {
+			loadErr = workspaceAdapter.LoadSessionWithAdditionalDirectories(ctx, req.SessionID, mcpServers, req.AdditionalDirectories)
+		}
+	} else {
+		loadErr = agentAdapter.LoadSession(ctx, req.SessionID, mcpServers)
+	}
+	if err := loadErr; err != nil {
+		s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
+		logSessionOperationFailure(s.logger, "load session failed", "load", agentAdapter, err)
 		code := ws.ErrorCodeInternalError
 		details := map[string]interface{}(nil)
 		var restoreErr *acptransport.SessionRestoreError
@@ -1285,27 +1308,27 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 				details["recovery_action"] = "continue_from_history"
 			}
 			if code == ws.ErrorCodeInternalError {
-				details = sessionOperationErrorDetails(adapter, err, details)
+				details = sessionOperationErrorDetails(agentAdapter, err, details)
 			}
 		} else {
-			details = sessionOperationErrorDetails(adapter, err, details)
+			details = sessionOperationErrorDetails(agentAdapter, err, details)
 		}
 		resp, _ := ws.NewError(
 			msg.ID,
 			msg.Action,
 			code,
-			sessionOperationErrorMessage(adapter, err, err.Error()),
+			sessionOperationErrorMessage(agentAdapter, err, err.Error()),
 			details,
 		)
 		return resp
 	}
-	s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
+	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
 
-	s.procMgr.SyncOpenCodePluginSession(adapter)
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{
 		Success:             true,
 		SessionID:           req.SessionID,
-		ModelState:          sessionModelState(adapter),
+		ModelState:          sessionModelState(agentAdapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
 	})
 	return resp
@@ -1914,7 +1937,17 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 
 	ctx = s.startMCPAttachmentAttempt(ctx, mcpServers, req.MCPResolution)
 	attachmentContext, _ := streams.MCPAttachmentContextFromContext(ctx)
-	sessionID, err := sr.ResetSession(ctx, mcpServers)
+	var sessionID string
+	if len(req.AdditionalDirectories) > 0 {
+		workspaceAdapter, ok := agentAdapter.(adapter.ProjectWorkspaceAdapter)
+		if !ok {
+			err = fmt.Errorf("agent does not support project workspace directories")
+		} else {
+			sessionID, err = workspaceAdapter.ResetSessionWithAdditionalDirectories(ctx, mcpServers, req.AdditionalDirectories)
+		}
+	} else {
+		sessionID, err = sr.ResetSession(ctx, mcpServers)
+	}
 	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
 	if err != nil {
 		logSessionOperationFailure(s.logger, "session reset failed", "reset", agentAdapter, err)

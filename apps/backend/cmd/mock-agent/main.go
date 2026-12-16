@@ -177,7 +177,8 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 			},
 			McpCapabilities: acp.McpCapabilities{Sse: true},
 			SessionCapabilities: acp.SessionCapabilities{
-				Close: &acp.SessionCloseCapabilities{},
+				AdditionalDirectories: &acp.SessionAdditionalDirectoriesCapabilities{},
+				Close:                 &acp.SessionCloseCapabilities{},
 			},
 			Meta: meta,
 		},
