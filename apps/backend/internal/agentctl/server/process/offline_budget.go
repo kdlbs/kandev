@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"go.uber.org/zap"
 )
 
@@ -294,6 +295,12 @@ const cancelCauseOfflineBudget = "offline_budget"
 // a completion whose turn the offline budget cancelled, with stop reason
 // cancelled and the budget cause. An error terminal keeps its error.
 func (m *Manager) applyTerminalStamp(update adapter.AgentEvent) adapter.AgentEvent {
+	// Scheduled turns own no submission, so offline-budget stamps do not apply.
+	// Keeping their committed payload deterministic preserves journal replay
+	// identity validation after restart.
+	if streams.IsOpencodeScheduledTurnData(update.Data) {
+		return update
+	}
 	stamp := m.stampTerminal(update.DeliverySubmissionID)
 	update.DetachedAtCommit = stamp.detached
 	committed := stamp.committedAt

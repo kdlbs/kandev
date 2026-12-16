@@ -6,6 +6,7 @@ import {
   PLUGIN_ID,
   uninstallFixturePlugin,
 } from "../../helpers/plugin-fixture";
+import { settledBoundingBox } from "../../helpers/settled-box";
 import {
   expectSidebarReadFailure,
   openPhoneList,
@@ -115,6 +116,15 @@ async function capturePreview(
   expect(
     (geometry as { document: { horizontalOverflow: boolean } }).document.horizontalOverflow,
   ).toBe(false);
+}
+
+async function expectInsetViewDrawer(page: import("@playwright/test").Page) {
+  const drawer = await settledBoundingBox(page.getByTestId("mobile-menu-drawer-content"));
+  expect(drawer.x).toBeGreaterThanOrEqual(8);
+  expect(drawer.x + drawer.width).toBeLessThanOrEqual(393 - 8);
+  expect(drawer.height).toBeLessThanOrEqual(852 * 0.75);
+  expect(drawer.y + drawer.height).toBeLessThanOrEqual(852 - 8);
+  await expect(page.getByTestId("mobile-list-view-editor-scroll")).toHaveCSS("overflow-y", "auto");
 }
 
 async function setPhoneTheme(page: import("@playwright/test").Page, dark: boolean) {
@@ -237,10 +247,7 @@ test("captures phone List previews and linked plugin overrides", async ({
     await testPage.getByTestId("mobile-topbar-page-context").tap();
     const options = testPage.getByRole("dialog", { name: "View options" });
     await expect(options.getByTestId("mobile-list-view-editor")).toBeVisible();
-    const lightDrawer = await testPage.getByTestId("mobile-menu-drawer-content").boundingBox();
-    expect(lightDrawer?.x).toBeGreaterThanOrEqual(8);
-    expect(lightDrawer?.width).toBeLessThanOrEqual(393 - 16);
-    expect(lightDrawer?.height).toBeLessThanOrEqual(852 * 0.75);
+    await expectInsetViewDrawer(testPage);
     await capturePreview(testPage, testInfo, "ui-04-phone-view-options-light-393x852");
     await options.getByTestId("sidebar-sort-settings-toggle").tap();
     await expect(options.getByTestId("sidebar-sort-chain-editor")).toBeVisible();
@@ -284,14 +291,7 @@ test("captures phone List previews and linked plugin overrides", async ({
     await testPage.getByTestId("mobile-topbar-page-context").tap();
     const darkOptions = testPage.getByRole("dialog", { name: "View options" });
     await expect(darkOptions.getByTestId("mobile-list-view-editor")).toBeVisible();
-    const collapsedDrawer = await testPage.getByTestId("mobile-menu-drawer-content").boundingBox();
-    expect(collapsedDrawer?.x).toBeGreaterThanOrEqual(8);
-    expect(collapsedDrawer?.width).toBeLessThanOrEqual(393 - 16);
-    expect(collapsedDrawer?.height).toBeLessThanOrEqual(852 * 0.75);
-    await expect(darkOptions.getByTestId("mobile-list-view-editor-scroll")).toHaveCSS(
-      "overflow-y",
-      "auto",
-    );
+    await expectInsetViewDrawer(testPage);
     await capturePreview(testPage, testInfo, "ui-04-phone-view-options-dark-393x852");
     await darkOptions.getByTestId("sidebar-sort-settings-toggle").tap();
     await expect(darkOptions.getByTestId("sidebar-sort-chain-editor")).toBeVisible();
