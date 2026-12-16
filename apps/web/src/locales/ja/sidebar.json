@@ -258,7 +258,6 @@
   "workspaceActivity.workspace": "ワークスペース",
   "workspaceActivity.kind.task_created": "タスク作成",
   "workspaceActivity.kind.task_moved": "タスク移動",
-  "workspaceActivity.kind.task_completed": "タスク完了",
   "workspaceActivity.kind.session_started": "セッション開始",
   "workspaceActivity.kind.session_finished": "セッション終了",
   "workspaceActivity.kind.office_activity": "Office アクティビティ",

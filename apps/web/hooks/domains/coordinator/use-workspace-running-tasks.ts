@@ -25,14 +25,16 @@ type RunningReadsSnapshot = {
 export function useWorkspaceRunningOverviewTasks(
   enabled: boolean,
   boardIds: string[],
-  revision: number,
-  runningCountsRevision: number,
+  retry: number,
 ): Record<string, RunningTaskRead> {
   const identity = useAppStore(workspaceOverviewReadIdentity);
   const store = useAppStoreApi();
+  const snapshotRevision = useAppStore(
+    (state) => state.workspaceRunningTaskCounts.snapshotRevision,
+  );
   const boardKey = boardIds.join("|");
   const ids = useMemo(() => (boardKey ? boardKey.split("|") : []), [boardKey]);
-  const owner = useMemo(() => ({}), [enabled, identity, revision, runningCountsRevision, boardKey]);
+  const owner = useMemo(() => ({}), [enabled, identity, retry, snapshotRevision, boardKey]);
   const [snapshot, setSnapshot] = useState<RunningReadsSnapshot>();
   const committedOwner = useRef<object | null>(null);
 
@@ -63,7 +65,7 @@ export function useWorkspaceRunningOverviewTasks(
       );
     });
     return () => controller.abort();
-  }, [enabled, ids, identity, owner, revision, runningCountsRevision, store]);
+  }, [enabled, ids, identity, owner, store]);
 
   return enabled && snapshot?.owner === owner ? snapshot.reads : {};
 }

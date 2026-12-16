@@ -258,7 +258,6 @@
   "workspaceActivity.workspace": "Espaço de trabalho",
   "workspaceActivity.kind.task_created": "Tarefa criada",
   "workspaceActivity.kind.task_moved": "Tarefa movida",
-  "workspaceActivity.kind.task_completed": "Tarefa concluída",
   "workspaceActivity.kind.session_started": "Sessão iniciada",
   "workspaceActivity.kind.session_finished": "Sessão terminada",
   "workspaceActivity.kind.office_activity": "Atividade do Office",

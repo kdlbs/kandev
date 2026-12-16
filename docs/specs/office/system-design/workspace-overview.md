@@ -85,6 +85,9 @@ uses the existing Office workspace authorization. It is not a cross-workspace au
 export, and does not return transcripts, prompts, or actor secrets.
 
 Pages contain 20 records, ordered by descending event time and then event identity.
-The opaque cursor carries the page boundary and original upper timestamp. Failure
-returns an error, not an empty list. A workspace selection change or explicit refresh
-restarts the read. Consumers use the same scoped endpoint per visible workspace.
+The opaque cursor carries the page boundary and original upper timestamp. Every
+page is limited to the last 24 hours at request time. Transition entries report
+the recorded move. Protected automation entries omit task and session references
+unless the authenticated reader created the run. A workspace selection change
+or explicit refresh restarts the read. Consumers use the same scoped endpoint
+per visible workspace and distinguish a failed read from an empty page.

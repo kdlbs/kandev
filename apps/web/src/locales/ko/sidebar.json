@@ -258,7 +258,6 @@
   "workspaceActivity.workspace": "작업공간",
   "workspaceActivity.kind.task_created": "작업 생성",
   "workspaceActivity.kind.task_moved": "작업 이동",
-  "workspaceActivity.kind.task_completed": "작업 완료",
   "workspaceActivity.kind.session_started": "세션 시작",
   "workspaceActivity.kind.session_finished": "세션 종료",
   "workspaceActivity.kind.office_activity": "Office 활동",

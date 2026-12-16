@@ -269,7 +269,6 @@
   "workspaceActivity.workspace": "Espace de travail",
   "workspaceActivity.kind.task_created": "Tâche créée",
   "workspaceActivity.kind.task_moved": "Tâche déplacée",
-  "workspaceActivity.kind.task_completed": "Tâche terminée",
   "workspaceActivity.kind.session_started": "Session démarrée",
   "workspaceActivity.kind.session_finished": "Session terminée",
   "workspaceActivity.kind.office_activity": "Activité du bureau",

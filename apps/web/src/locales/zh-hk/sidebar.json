@@ -258,7 +258,6 @@
   "workspaceActivity.workspace": "工作區",
   "workspaceActivity.kind.task_created": "已建立工作",
   "workspaceActivity.kind.task_moved": "已移動工作",
-  "workspaceActivity.kind.task_completed": "已完成工作",
   "workspaceActivity.kind.session_started": "已開始工作階段",
   "workspaceActivity.kind.session_finished": "已結束工作階段",
   "workspaceActivity.kind.office_activity": "Office 活動",

@@ -38,7 +38,7 @@ and does not change workspace access.
 
 #### Acceptance criteria
 
-- **AC-OFFICE-WORKSPACE-OVERVIEW-002.1:** The read-only list shall return the newest 20 records from the last 24 hours and allow paging within that window. Sources include task creations and transitions, session starts and ends, Office activity and automation runs. Task and session links shall use existing destinations.
+- **AC-OFFICE-WORKSPACE-OVERVIEW-002.1:** The read-only list shall return the newest 20 records from the last 24 hours and allow paging without returning records more than 24 hours old. Sources include task creations and transitions, session starts and ends, Office activity and automation runs. Task and session links shall use existing destinations. Protected automation links shall be visible only to the authenticated creator.
 - **AC-OFFICE-WORKSPACE-OVERVIEW-002.2:** Changing workspaces shall clear the previous workspace's results. The list shall distinguish a failed read from an empty window.
 
 ## Out of scope

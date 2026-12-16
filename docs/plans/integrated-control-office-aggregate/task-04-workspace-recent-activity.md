@@ -31,3 +31,5 @@ maintainer discussion before opening an upstream pull request for the API change
 ## Results
 
 The optional recent-activity list ships below the Kanban overview. The desktop and phone overview browser suites cover selecting a board and reading its history. The activity component tests cover paging, failures, and clearing the previous board during a switch.
+
+The recent-activity checks also cover the request-time cutoff, protected automation links, recorded move labels, and strict timestamp parsing.

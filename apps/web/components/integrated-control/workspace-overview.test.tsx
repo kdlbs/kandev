@@ -164,6 +164,17 @@ it("lists a blocked task with zero input waits instead of reporting quiet", asyn
   expect(screen.queryByTestId(QUIET_ID)).toBeNull();
 });
 
+it("keeps a board's unavailable attention state visible when its input-wait count is zero", async () => {
+  api.tasks.mockImplementation(async (id: string) => {
+    if (id === "beta") throw new Error("Unable to read beta");
+    return emptyTasks;
+  });
+  renderOverview();
+  const beta = await screen.findByTestId(BETA_ROW_ID);
+  await waitFor(() => expect(beta.querySelector("details")?.open).toBe(true));
+  expect(await within(beta).findByText("Waiting tasks could not be loaded.")).toBeTruthy();
+});
+
 it("links the waiting total to the inbox only when the Needs-you Inbox is enabled", async () => {
   renderOverview();
   const total = await screen.findByTestId(TOTAL_ID);
@@ -260,6 +271,24 @@ it("expands the running summary and loads matching tasks with board identity and
     "/t/run-2",
   );
   expect(api.running).toHaveBeenCalledWith("alpha", expect.objectContaining({ cache: "no-store" }));
+});
+
+it("retries running details while leaving the section expanded", async () => {
+  api.running.mockRejectedValueOnce(new Error("Unable to read running tasks")).mockResolvedValue({
+    total: 1,
+    truncated: false,
+    tasks: [{ task_id: "retried-task", title: "Recovered running task" }],
+  });
+  renderOverview();
+  const toggle = await screen.findByTestId(RUNNING_TOGGLE_ID);
+  fireEvent.click(toggle);
+
+  const details = screen.getByTestId(RUNNING_DETAILS_ID);
+  fireEvent.click(await within(details).findByRole("button", { name: "Retry" }));
+
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(await within(details).findByText("Recovered running task")).toBeTruthy();
+  expect(api.counts).toHaveBeenCalledTimes(1);
 });
 
 it("shows unavailable running state and offers recovery through the shared Retry", async () => {

@@ -16,6 +16,8 @@ export type WorkspaceRunningTaskCountsState = {
   scopeRevision: number;
   /** Bumps when any count-affecting task event invalidates the snapshot. */
   revision: number;
+  /** Bumps when an authorized count read is applied. */
+  snapshotRevision: number;
   /** Fences every row when an event cannot name a workspace. */
   allRevision: number;
   /** Per-workspace invalidation fences captured before a read. */
@@ -63,6 +65,7 @@ export const defaultWorkspaceRunningTaskCountsState: WorkspaceRunningTaskCountsS
   loaded: false,
   scopeRevision: 0,
   revision: 0,
+  snapshotRevision: 0,
   allRevision: 0,
   rowRevisionByWorkspaceId: {},
   staleAll: false,
@@ -124,6 +127,7 @@ export function createWorkspaceRunningTaskCountActions(
       set((draft) => {
         const counts = draft.workspaceRunningTaskCounts;
         counts.byWorkspaceId = nextByWorkspaceId;
+        counts.snapshotRevision += 1;
         counts.staleWorkspaceIds = nextStaleIds;
         counts.staleAll = false;
         counts.retryPending = false;

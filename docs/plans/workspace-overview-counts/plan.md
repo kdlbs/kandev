@@ -93,7 +93,7 @@ PR verifies UI-02 with counts and reasons applied to the same visible rows.
 
 ## Tests
 
-- `TestWorkspaceOverviewRoutes` verifies route registration with Office disabled and safe rejection when Integrated Control is disabled, covering `.1` and `.6`.
+- `TestWorkspaceOverviewRoutes` verifies route registration with Office disabled and with Integrated Control in either state, covering `.1` and `.6`.
 - `TestWorkspaceOverviewCounts` covers access filtering, zero versus unavailable, deterministic session selection, batching, and route cancellation, covering `.2` through `.4`.
 - Desktop and phone coordinator E2E cases exercise the Office-off count read. The dependent overview consumer exercises a failed row and a direct task link, covering `.1`, `.4`, and `.5`.
 
@@ -126,3 +126,5 @@ two readable Kanban workspaces without including Office workspaces.
 After Task 04, [Task 05: Actionable Kanban overview](task-05-actionable-kanban-overview.md)
 organizes the page around tasks that need a response and tasks still running.
 People with one board continue to land on that board.
+
+The PR fixup passed 16 desktop and 11 phone tests with freshly built app binaries, web assets, and the fixture plugin. The local browser runner used `KANDEV_E2E_SKIP_FRESHNESS=1` for the older Send Now fixture, which these specs do not exercise. The versioned work orders record the exact inputs, verification logs, and applicable desktop and phone captures.

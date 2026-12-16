@@ -21,7 +21,7 @@ func TestWorkspaceActivityWindowAndPagination(t *testing.T) {
 		`ALTER TABLE task_step_transitions ADD COLUMN session_id TEXT`,
 		`CREATE TABLE IF NOT EXISTS office_activity_log (id TEXT PRIMARY KEY, workspace_id TEXT, target_type TEXT, target_id TEXT, session_id TEXT, created_at TIMESTAMP)`,
 		`CREATE TABLE automations (id TEXT PRIMARY KEY, workspace_id TEXT)`,
-		`CREATE TABLE automation_runs (id TEXT PRIMARY KEY, automation_id TEXT, task_id TEXT, session_id TEXT, display_title TEXT, created_at TIMESTAMP)`,
+		`CREATE TABLE automation_runs (id TEXT PRIMARY KEY, automation_id TEXT, task_id TEXT, session_id TEXT, display_title TEXT, created_at TIMESTAMP, protected_creator_user_id TEXT NOT NULL DEFAULT '')`,
 	} {
 		_, err := db.Exec(statement)
 		require.NoError(t, err)
@@ -44,17 +44,17 @@ func TestWorkspaceActivityWindowAndPagination(t *testing.T) {
 	run(`UPDATE task_sessions SET completed_at=? WHERE id='s-own'`, now)
 	run(`INSERT INTO task_step_transitions (id,task_id,to_workflow_step_id,occurred_at,session_id) VALUES (1,'own','work',?,'s-foreign'),(2,'own','done',?,'s-own')`, now, now)
 	run(`INSERT INTO automations VALUES ('auto-a','workspace-a'),('auto-b','workspace-b')`)
-	run(`INSERT INTO automation_runs VALUES ('run-a','auto-a','own','s-own','Title A',?),('run-b','auto-b','foreign','s-foreign','Title B',?)`, now, now)
+	run(`INSERT INTO automation_runs VALUES ('run-a','auto-a','own','s-own','Title A',?,'creator'),('run-b','auto-b','foreign','s-foreign','Title B',?,'')`, now, now)
 	for i := 0; i < 22; i++ {
 		run(`INSERT INTO office_activity_log (id,workspace_id,actor_type,actor_id,action,target_type,target_id,session_id,created_at) VALUES (?,'workspace-a','system','office','test','task','foreign','s-foreign',?)`, fmt.Sprintf("entry-%02d", i), now)
 	}
 
 	ctx := context.Background()
-	first, err := repo.ReadWorkspaceActivity(ctx, "workspace-a", sqlite.WorkspaceActivityCursor{AsOf: now})
+	first, err := repo.ReadWorkspaceActivity(ctx, "workspace-a", "another-user", sqlite.WorkspaceActivityCursor{AsOf: now}, now)
 	require.NoError(t, err)
 	require.Len(t, first.Events, 20)
 	require.NotNil(t, first.NextCursor)
-	second, err := repo.ReadWorkspaceActivity(ctx, "workspace-a", *first.NextCursor)
+	second, err := repo.ReadWorkspaceActivity(ctx, "workspace-a", "another-user", *first.NextCursor, now)
 	require.NoError(t, err)
 	require.Len(t, second.Events, 8)
 	require.Nil(t, second.NextCursor)
@@ -71,6 +71,22 @@ func TestWorkspaceActivityWindowAndPagination(t *testing.T) {
 	}
 	require.NotContains(t, events, "task:old")
 	require.NotContains(t, events, "automation:run-b")
-	require.Equal(t, "task_completed", events["move:2"].Kind)
+	require.Equal(t, "task_moved", events["move:2"].Kind)
 	require.Equal(t, "s-own", events["move:2"].SessionID)
+	require.Empty(t, events["automation:run-a"].TaskID)
+	require.Empty(t, events["automation:run-a"].SessionID)
+
+	creatorPage, err := repo.ReadWorkspaceActivity(ctx, "workspace-a", "creator", sqlite.WorkspaceActivityCursor{AsOf: now}, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, creatorPage.Events)
+	require.Equal(t, "automation:run-a", creatorPage.Events[0].ID)
+	require.Equal(t, "own", creatorPage.Events[0].TaskID)
+	require.Equal(t, "s-own", creatorPage.Events[0].SessionID)
+
+	// A continuation may only show records inside the current retention window.
+	later, err := repo.ReadWorkspaceActivity(ctx, "workspace-a", "another-user", *first.NextCursor, now.Add(24*time.Hour-30*time.Minute))
+	require.NoError(t, err)
+	for _, event := range later.Events {
+		require.False(t, event.OccurredAt.Before(now.Add(-30*time.Minute)))
+	}
 }

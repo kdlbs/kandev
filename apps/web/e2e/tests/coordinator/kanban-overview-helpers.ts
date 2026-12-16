@@ -1,3 +1,4 @@
+import { tabTo } from "../../helpers/keyboard-focus";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { BackendContext } from "../../fixtures/backend";
@@ -46,7 +47,7 @@ async function toggleRunning(page: Page, mobile: boolean, toggle: Locator) {
     await assertTarget(toggle, true);
     await toggle.tap();
   } else {
-    await toggle.focus();
+    await tabTo(toggle);
     await page.keyboard.press("Enter");
   }
   await expect(toggle).toHaveAttribute("aria-expanded", "true");

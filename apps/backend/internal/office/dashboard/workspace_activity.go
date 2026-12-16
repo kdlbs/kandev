@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"go.uber.org/zap"
 )
 
 type workspaceActivityReader interface {
-	ReadWorkspaceActivity(context.Context, string, sqlite.WorkspaceActivityCursor) (*sqlite.WorkspaceActivityPage, error)
+	ReadWorkspaceActivity(context.Context, string, string, sqlite.WorkspaceActivityCursor, time.Time) (*sqlite.WorkspaceActivityPage, error)
 }
 
 func workspaceActivityCursor(raw string, now time.Time) (sqlite.WorkspaceActivityCursor, bool) {
@@ -43,14 +44,19 @@ func (h *Handler) recentWorkspaceActivity(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "workspace activity unavailable"})
 		return
 	}
-	cursor, ok := workspaceActivityCursor(c.Query("cursor"), time.Now().UTC())
+	now := time.Now().UTC()
+	cursor, ok := workspaceActivityCursor(c.Query("cursor"), now)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid activity cursor"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
-	page, err := reader.ReadWorkspaceActivity(ctx, c.Param("wsId"), cursor)
+	var viewerID string
+	if identity, ok := authn.IdentityFromContext(ctx); ok && !identity.Synthetic {
+		viewerID = identity.UserID
+	}
+	page, err := reader.ReadWorkspaceActivity(ctx, c.Param("wsId"), viewerID, cursor, now)
 	if err != nil {
 		h.logger.Warn("workspace activity read failed", zap.Error(err))
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "workspace activity unavailable"})

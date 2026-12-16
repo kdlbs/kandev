@@ -19,7 +19,7 @@ import { WorkspaceOverviewRunning } from "./workspace-overview-running";
 import { WorkspaceRecentActivity } from "./workspace-recent-activity";
 
 const linkClass =
-  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11";
+  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
 
 export function WorkspaceOverview() {
   const { t } = useTranslation();
@@ -74,7 +74,7 @@ export function WorkspaceOverview() {
         <Button
           variant="ghost"
           size="sm"
-          className="max-md:min-h-11"
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           disabled={overview.status === "loading"}
           onClick={refresh}
         >
@@ -88,7 +88,6 @@ export function WorkspaceOverview() {
           runningSummary={runningSummary}
           partial={partial}
           revision={revision}
-          runningCountsRevision={runningCounts.revision}
           refresh={refresh}
           officeEnabled={officeEnabled}
           selectedWorkspace={selectedWorkspace}
@@ -105,7 +104,6 @@ function OverviewBody({
   runningSummary,
   partial,
   revision,
-  runningCountsRevision,
   refresh,
   officeEnabled,
   selectedWorkspace,
@@ -116,7 +114,6 @@ function OverviewBody({
   runningSummary: ReturnType<typeof summarizeRunningTasks>;
   partial: boolean;
   revision: number;
-  runningCountsRevision: number;
   refresh: () => void;
   officeEnabled: boolean;
   selectedWorkspace: string;
@@ -150,12 +147,7 @@ function OverviewBody({
     <>
       <OverviewTotal total={total} partial={partial} refresh={refresh} />
       <WorkspaceOverviewAttention overview={overview} />
-      <WorkspaceOverviewRunning
-        summary={runningSummary}
-        revision={revision}
-        runningCountsRevision={runningCountsRevision}
-        onRetry={refresh}
-      />
+      <WorkspaceOverviewRunning summary={runningSummary} />
       {officeEnabled && (
         <WorkspaceRecentActivity
           workspaces={boards}
@@ -203,7 +195,12 @@ function OverviewTotal({
           data-testid="workspace-overview-partial"
         >
           {t("sidebar:workspaceOverview.partial")}
-          <Button variant="link" size="sm" className="max-md:min-h-11" onClick={refresh}>
+          <Button
+            variant="link"
+            size="sm"
+            className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            onClick={refresh}
+          >
             {t("sidebar:retry")}
           </Button>
         </span>

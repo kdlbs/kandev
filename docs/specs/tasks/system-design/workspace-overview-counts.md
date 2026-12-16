@@ -154,7 +154,8 @@ rows from the scoped waiting-task reads. Carry the board ID and display name
 alongside each task. Use each filtered result’s total to distinguish an empty
 board from a truncated preview. The primary-session input count alone cannot
 establish an empty attention list because blocked tasks can have zero input
-waits. Keep loading and partial reads distinct from a confirmed quiet state.
+waits. Show loading and unavailable board reads in the expanded rows. Collapse
+rows by default after a successful read finds no attention tasks.
 
 Intersect the shared running-count snapshot with eligible Kanban board IDs.
 Count boards with positive known counts. For expanded details, extend the
@@ -166,6 +167,7 @@ activity selector scoped to eligible boards below both task sections.
 
 While the overview is open, the shell reconciles running-task invalidations
 from background boards as well as the active board. An expanded list refreshes
-when its running-task snapshot is invalidated, including when a task changes
-on a board that already appears in the list. Closing the overview releases its
-interest in background updates.
+after an accepted count snapshot, including reconnect and foreground reads
+that leave the totals unchanged. Count invalidation and snapshot acceptance
+use separate revisions. The details Retry refreshes the expanded list in place.
+Closing the overview releases its interest in background updates.

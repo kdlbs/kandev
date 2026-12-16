@@ -34,7 +34,7 @@ export function WorkspaceRecentActivity({
         <label className="flex items-center gap-2 text-sm">
           {t("sidebar:workspaceActivity.workspace")}
           <select
-            className="max-w-44 max-md:min-h-11 cursor-pointer rounded border bg-background px-2 py-1"
+            className="max-w-44 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 cursor-pointer rounded border bg-background px-2 py-1"
             value={workspaceId}
             onChange={(event) => onSelect(event.target.value)}
           >
@@ -70,13 +70,21 @@ function ActivityList({ workspaceId }: { workspaceId: string }) {
       {status === "failed" && (
         <div className="flex items-center gap-2" role="status">
           <p>{t("sidebar:workspaceActivity.error")}</p>
-          <Button className="max-md:min-h-11" variant="ghost" onClick={retry}>
+          <Button
+            className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            variant="ghost"
+            onClick={retry}
+          >
             {t("sidebar:retry")}
           </Button>
         </div>
       )}
       {status === "ready" && next && (
-        <Button className="max-md:min-h-11" variant="outline" onClick={() => read(next)}>
+        <Button
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          variant="outline"
+          onClick={() => read(next)}
+        >
           {t("sidebar:workspaceActivity.more")}
         </Button>
       )}
@@ -93,7 +101,7 @@ function ActivityRow({ event }: { event: WorkspaceActivityEvent }) {
       <span className="min-w-0 break-words">
         {event.task_id ? (
           <Link
-            className="inline-flex cursor-pointer items-center underline underline-offset-4 max-md:min-h-11"
+            className="inline-flex cursor-pointer items-center underline underline-offset-4 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
             href={linkToTask(event.task_id, { sessionId: event.session_id })}
           >
             {label}

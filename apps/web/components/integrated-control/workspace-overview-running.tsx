@@ -12,28 +12,14 @@ import { linkToTask, linkToTasks } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
 const linkClass =
-  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11";
+  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
 
-export function WorkspaceOverviewRunning({
-  summary,
-  revision,
-  runningCountsRevision,
-  onRetry,
-}: {
-  summary: RunningTaskSummary;
-  revision: number;
-  runningCountsRevision: number;
-  onRetry: () => void;
-}) {
+export function WorkspaceOverviewRunning({ summary }: { summary: RunningTaskSummary }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const [retry, setRetry] = useState(0);
   const boardIds = summary.boardsWithRunning.map((board) => board.id);
-  const reads = useWorkspaceRunningOverviewTasks(
-    expanded,
-    boardIds,
-    revision,
-    runningCountsRevision,
-  );
+  const reads = useWorkspaceRunningOverviewTasks(expanded, boardIds, retry);
   return (
     <section
       aria-labelledby="workspace-overview-running-heading"
@@ -49,7 +35,11 @@ export function WorkspaceOverviewRunning({
         onToggle={() => setExpanded((value) => !value)}
       />
       {expanded && summary.boardsWithRunning.length > 0 && (
-        <RunningDetails boards={summary.boardsWithRunning} reads={reads} onRetry={onRetry} />
+        <RunningDetails
+          boards={summary.boardsWithRunning}
+          reads={reads}
+          onRetry={() => setRetry((value) => value + 1)}
+        />
       )}
     </section>
   );
@@ -145,7 +135,12 @@ function RunningDetails({
         <RunningBoardDetails key={board.id} board={board} read={reads[board.id]} />
       ))}
       {anyUnavailable && (
-        <Button variant="ghost" size="sm" className="max-md:min-h-11" onClick={onRetry}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          onClick={onRetry}
+        >
           {t("sidebar:retry")}
         </Button>
       )}

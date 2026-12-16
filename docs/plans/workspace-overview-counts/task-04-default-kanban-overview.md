@@ -2,6 +2,7 @@
 id: "04-default-kanban-overview"
 title: "Default Kanban overview"
 status: done
+specification_version: 1
 wave: 4
 depends_on:
   - "03-picker-overview"
@@ -39,7 +40,97 @@ Deliver AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1, .2, .4 and .6.
 
 The [dashboard layout work order](task-05-actionable-kanban-overview.md) uses the eligible boards established here.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/app-sidebar/app-sidebar-workspace-picker.test.tsx",
+    "apps/web/components/app-sidebar/app-sidebar-workspace-picker.tsx",
+    "apps/web/components/workspaces/workspace-picker-content.tsx",
+    "apps/web/e2e/tests/layout/workspace-picker-shortcut.spec.ts",
+    "apps/web/lib/workspaces/workspace-type.test.ts",
+    "apps/web/lib/workspaces/workspace-type.ts",
+    "apps/web/src/spa-routes.integrated-control.test.ts",
+    "apps/web/src/spa-routes.tsx"
+  ],
+  "scenarios": [
+    {
+      "id": "default-kanban-scope",
+      "owner": "kandev",
+      "setup": "Seed Kanban and Office workspaces and vary the Integrated Control flag and workspace access.",
+      "action": "Use the picker and direct route on desktop and phone, then run the scoped-read route and stale-response tests.",
+      "expected": "Two readable Kanban boards enable the picker entry. Office boards and former account responses stay out of Kanban overview.",
+      "check": "(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp -run '^TestWorkspace(Overview|RunningTaskCounts)' -count=1) && (cd apps/web && pnpm exec vitest run components/app-sidebar/app-sidebar-workspace-picker.test.tsx components/integrated-control/workspace-overview.test.tsx components/integrated-control/workspace-recent-activity.test.tsx hooks/domains/coordinator/use-workspace-overview.test.tsx hooks/domains/coordinator/use-workspace-running-tasks.test.tsx hooks/domains/workspace/use-workspace-running-task-counts.test.tsx lib/api/domains/workspace-activity-api.test.ts src/spa-routes.integrated-control.test.ts) && (cd apps/web && pnpm e2e:run --host --no-build --project chromium e2e/tests/coordinator/integrated-control.spec.ts e2e/tests/layout/workspace-picker-shortcut.spec.ts -- --retries=0) && (cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/coordinator/mobile-integrated-control.spec.ts -- --retries=0)",
+      "ac": [
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1",
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.2",
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.4",
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6"
+      ],
+      "surfaces": [
+        "desktop",
+        "phone"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp -run '^TestWorkspace(Overview|RunningTaskCounts)' -count=1)
+(cd apps/web && pnpm exec vitest run components/app-sidebar/app-sidebar-workspace-picker.test.tsx components/integrated-control/workspace-overview.test.tsx components/integrated-control/workspace-recent-activity.test.tsx hooks/domains/coordinator/use-workspace-overview.test.tsx hooks/domains/coordinator/use-workspace-running-tasks.test.tsx hooks/domains/workspace/use-workspace-running-task-counts.test.tsx lib/api/domains/workspace-activity-api.test.ts src/spa-routes.integrated-control.test.ts)
+(cd apps/web && pnpm e2e:run --host --no-build --project chromium e2e/tests/coordinator/integrated-control.spec.ts e2e/tests/layout/workspace-picker-shortcut.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/coordinator/mobile-integrated-control.spec.ts -- --retries=0)
+```
+
 ## Results
+
+```json
+[
+  {
+    "id": "default-kanban-scope",
+    "attempt": 1,
+    "observed": "Two readable Kanban boards enable the picker entry. Office boards and former account responses stay out of Kanban overview.",
+    "revision": "98505ddbfc91832ac2fce91e5bd41d2f8ec93619 with PR fixup working-tree changes captured in the input digest",
+    "digest": "c22bbd8941952d3f39eff4b62b5f623e1002904f93c8bdac36903a40452602f3",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-overview-go.log",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-web.log",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-desktop.log",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-phone.log"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-desktop-picker.png",
+        "simplicity": "Kanban overview is the first action in the open picker.",
+        "visual": "The overview action and workspace rows have distinct spacing and readable labels.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-phone-picker.png",
+        "simplicity": "The navigation sheet exposes the workspace picker and its overview action.",
+        "visual": "The dropdown stays inside the phone viewport and its actions have room for touch.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-overview-go.log": "5a08e3a938f70b2a9c1b945837ba916d9e10d7fc7a54321ed7af60d92a219ea4",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-web.log": "72d90cc77c87d7b4b25cb12815c42d67b62b25fc4740b207bd2e1f0f6935824e",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-desktop.log": "e20e3aceac16d8f0c1bc896031a8faf49c1e8366cba6c7d4762c040b60475898",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-phone.log": "bb91619ea541d71439c9961b8a66792c18cf6f8ea1a26b2e7752f45899131708",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-desktop-picker.png": "e84378079501de0d64fc7781aa8011da60b2c6163bab11913ee8995e58656245",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-phone-picker.png": "691bc13fc97ab99356c4e12bc30bfb6897e069e8815ddaff7083e3e1184bde0b"
+    }
+  }
+]
+```
 
 - Overview count and per-workspace detail routes are registered in both Integrated Control flag states with the existing browser-session and organization access checks. Overview rows and counts include only Kanban workspaces using the empty native `office_workflow_id` default; Office workspaces stay in the shared running-task counts and return 404 from the Kanban detail read.
 - The desktop and phone workspace picker offers Kanban overview with two readable Kanban workspaces independently of the Integrated Control flag. Office workspaces do not count toward the threshold, and the broader dashboard and coordinator navigation keep their flags. The `/control/workspace-overview` deep link resolves independently of the coordinator and Integrated Control gates and shows Kanban-specific minimum copy with fewer than two boards.

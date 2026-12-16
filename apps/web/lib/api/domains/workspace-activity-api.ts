@@ -1,3 +1,4 @@
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import { fetchJson } from "../client";
 
 export type WorkspaceActivityEvent = {
@@ -19,7 +20,7 @@ function isActivityEvent(value: unknown): value is WorkspaceActivityEvent {
     event.id.length > 0 &&
     typeof event.kind === "string" &&
     typeof event.occurred_at === "string" &&
-    Number.isFinite(Date.parse(event.occurred_at)) &&
+    parseStrictRfc3339Timestamp(event.occurred_at) !== null &&
     [event.title, event.task_id, event.session_id].every(
       (field) => field === undefined || typeof field === "string",
     )

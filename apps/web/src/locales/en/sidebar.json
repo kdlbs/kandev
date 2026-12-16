@@ -258,7 +258,6 @@
   "workspaceActivity.workspace": "Workspace",
   "workspaceActivity.kind.task_created": "Task created",
   "workspaceActivity.kind.task_moved": "Task moved",
-  "workspaceActivity.kind.task_completed": "Task completed",
   "workspaceActivity.kind.session_started": "Session started",
   "workspaceActivity.kind.session_finished": "Session ended",
   "workspaceActivity.kind.office_activity": "Office activity",

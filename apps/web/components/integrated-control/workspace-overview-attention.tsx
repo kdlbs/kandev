@@ -12,7 +12,7 @@ import { linkToTask, linkToTasks } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
 const linkClass =
-  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11";
+  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
 
 type ReadyOverview = Extract<WorkspaceOverviewState, { status: "ready" }>;
 
@@ -90,9 +90,7 @@ function AttentionBoardRow({
 }) {
   const { t } = useTranslation();
   const taskTotal = tasks?.status === "ready" ? tasks.data.total : null;
-  const [open, setOpen] = useState(
-    row.status !== "ready" || row.waiting_input_tasks > 0 || (taskTotal ?? 0) > 0,
-  );
+  const [open, setOpen] = useState(taskTotal !== 0);
   useEffect(() => {
     if (taskTotal !== null) setOpen(taskTotal > 0);
   }, [taskTotal]);
