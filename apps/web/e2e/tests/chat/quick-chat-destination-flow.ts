@@ -41,7 +41,7 @@ export function destinationScenarios() {
           }),
         );
         await page.route("**/api/v1/remote-credentials", (route) =>
-          route.fulfill({ json: { auth_specs: [{ id: "mock", methods: [] }] } }),
+          route.fulfill({ json: { auth_specs: [{ id: "mock-agent", methods: [] }] } }),
         );
         const dialog = await openQuickChatSetup(page);
         await selectAgentIfNeeded(dialog, page);

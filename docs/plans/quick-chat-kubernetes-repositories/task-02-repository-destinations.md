@@ -214,4 +214,16 @@ checks remain outstanding independently of these destination scenarios.
 
 ## Results
 
-Pending implementation. Browser mockups do not establish functional results.
+Implemented in `e3c09a9fc828`. The Quick Chat Go handler tests and all 246
+Quick Chat frontend tests passed. These include explicit profile validation,
+retry binding and draft recovery. The type and translation checks passed.
+
+Managed Chromium and mobile Chrome tests passed for host repository creation
+and for both destination scenarios. The browser tests use the real host
+backend. They simulate SSH and Sprites defaults, Kubernetes profiles and a
+rejected creation request. They check the submitted IDs, draft retention and
+the Send button after profile removal. The mobile repository suite passed
+all four tests.
+
+Live remote execution and a lost response during a live Kubernetes session
+remain unverified. Keep this work order open for that evidence.
