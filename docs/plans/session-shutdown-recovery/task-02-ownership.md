@@ -44,6 +44,7 @@ Changes to task deletion, authorization scope or the durable cleanup worker.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agent/runtime/errors.go",
     "apps/backend/internal/agent/runtime/facade.go",
     "apps/backend/internal/agent/runtime/lifecycle/execution_absence.go",
     "apps/backend/internal/agent/runtime/lifecycle/execution_absence_test.go",
@@ -68,6 +69,8 @@ Changes to task deletion, authorization scope or the durable cleanup worker.
     "apps/backend/internal/orchestrator/session_delete_contract_test.go",
     "apps/backend/internal/orchestrator/session_launch.go",
     "apps/backend/internal/orchestrator/session_shutdown.go",
+    "apps/backend/internal/orchestrator/session_shutdown_delete_test.go",
+    "apps/backend/internal/orchestrator/session_shutdown_recovery_test.go",
     "apps/backend/internal/orchestrator/session_stop_settle.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/pkg/websocket/actions.go"
@@ -515,6 +518,91 @@ sequential
     },
     "verdict": "pass",
     "resolution": "Fourth review recheck was web-scoped; backend refusal classification unchanged and race evidence refreshed."
+  },
+  {
+    "id": "stop-result",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "8356cd4652b9af07cae1aa8948fc1659395aa16ea44efcee9620cfd5a456be64",
+    "observed": "Refreshed race run after lint refactor passed TestSessionShutdownStopResult, handler shutdown/identity tests and lifecycle persisted-absence tests: blocked teardown waited then settled once retaining history; late failure and persisted-active empty-registry cases returned SESSION_SHUTDOWN_UNCONFIRMED retaining rows and 0 stops until persisted absence was proven, then authorized fresh retry succeeded without leaks.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log": "0e2fcc479489477c817c697ed1480354219075fe30bf1ab6a268f339c2d5c0a7",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md": "bf38d4f62be2698350c00d5b86360dedb62667919c9b6e55e3fcf0f51d61c435"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase and hook-driven lint refactor (runtime facade alias, complexity helper extraction, dead helper removal, test file split); behavior unchanged and race evidence rerun."
+  },
+  {
+    "id": "delete-once",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "8356cd4652b9af07cae1aa8948fc1659395aa16ea44efcee9620cfd5a456be64",
+    "observed": "Refreshed race run passed TestSessionShutdownDeleteOnce and delete identity guards: delayed cleanup removed only target once preserving sibling/workspace state; stale eligible delete returned ErrSessionTargetChanged with 0 stops and retained successor; same-owner delete retry removed only target.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log": "0e2fcc479489477c817c697ed1480354219075fe30bf1ab6a268f339c2d5c0a7",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md": "bf38d4f62be2698350c00d5b86360dedb62667919c9b6e55e3fcf0f51d61c435"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase and non-behavioral lint/test-structure refactor; race evidence rerun."
+  },
+  {
+    "id": "launch-race",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "8356cd4652b9af07cae1aa8948fc1659395aa16ea44efcee9620cfd5a456be64",
+    "observed": "Refreshed race run passed TestSessionShutdownLaunchRace: duplicate delete, manual resume, automatic recovery and queued dispatch refused with ErrSessionOperationBusy and 0 runtime calls under admission/commit pauses with one removal event; stale stop completion did not settle replacement.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log": "0e2fcc479489477c817c697ed1480354219075fe30bf1ab6a268f339c2d5c0a7",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md": "bf38d4f62be2698350c00d5b86360dedb62667919c9b6e55e3fcf0f51d61c435"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase and non-behavioral lint/test-structure refactor; race evidence rerun."
+  },
+  {
+    "id": "interrupted",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "8356cd4652b9af07cae1aa8948fc1659395aa16ea44efcee9620cfd5a456be64",
+    "observed": "Refreshed race run passed TestSessionShutdownInterrupted and TestSessionShutdownStopRequiresPersistedAbsence: inventory errors, active persisted rows and unreachable runtime lookup failed closed retaining session/turn/runtime row with 0 stops; fresh retry succeeded after persisted STOPPED without replaying stop.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log": "0e2fcc479489477c817c697ed1480354219075fe30bf1ab6a268f339c2d5c0a7",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md": "bf38d4f62be2698350c00d5b86360dedb62667919c9b6e55e3fcf0f51d61c435"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase and non-behavioral lint/test-structure refactor; race evidence rerun."
+  },
+  {
+    "id": "classification",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "8356cd4652b9af07cae1aa8948fc1659395aa16ea44efcee9620cfd5a456be64",
+    "observed": "Refreshed race run passed TestSessionShutdownErrors, TestSessionShutdownRefusal and handler TestSessionShutdownIdentityRefusal: cause chains preserved, denied/ineligible/uncertain/changed responses distinct without secret leaks, stale stop/delete returned CONFLICT kind=changed with 0 stops while same-owner identity succeeded.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-ownership-tests.log": "0e2fcc479489477c817c697ed1480354219075fe30bf1ab6a268f339c2d5c0a7",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-02-observed.md": "bf38d4f62be2698350c00d5b86360dedb62667919c9b6e55e3fcf0f51d61c435"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase and non-behavioral lint/test-structure refactor; race evidence rerun."
   }
 ]
 ```

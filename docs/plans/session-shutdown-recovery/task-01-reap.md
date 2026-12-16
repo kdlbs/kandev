@@ -240,6 +240,40 @@ sequential
     },
     "verdict": "pass",
     "resolution": "Fourth review recheck clarified checking-status menu Refresh in linked design and refreshed race evidence; no Task 01 code change was required."
+  },
+  {
+    "id": "late-drain",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "1c93a7942f36e688c1ecc7a90966b71c25bdca98cf78da7d0c28133d1465640e",
+    "observed": "Refreshed race run on rebased delivery checkout passed TestWaitForProcessExit_MissingGroupLateDrain: delayed worker completion stayed pending without early return, completed within grace without repeat signal, termination count stayed 1, status Stopped and mainReapPending false; immediate completion returned under 500ms with 0 terminations. Backend process code unchanged since review.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-process-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-process-tests.log": "b63d6a5ae14982a64f0a492883554a38adac2a0535672c01e114ece2f638f7ca",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-observed.md": "81c847961741e8baa9fcfd7497844f39e7ad390cac507752c7beea467b10d9a9"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase onto current main and hook-driven non-behavioral refactors; evidence rerun and hashes refreshed."
+  },
+  {
+    "id": "unresolved",
+    "attempt": 5,
+    "revision": "1effb629207a",
+    "digest": "1c93a7942f36e688c1ecc7a90966b71c25bdca98cf78da7d0c28133d1465640e",
+    "observed": "Refreshed race run on rebased delivery checkout passed TestSessionShutdownPendingCleanup: held worker, live descendant and auxiliary errors expired boundedly with preserved errors, mainReapPending true, retained private owners and termination count 1; release made retry succeed with owners closable and still 1 termination. Backend process code unchanged since review.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-process-tests.log",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-observed.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-process-tests.log": "b63d6a5ae14982a64f0a492883554a38adac2a0535672c01e114ece2f638f7ca",
+      "~/.cache/kdev-control/runs/session-shutdown-recovery/task-01-observed.md": "81c847961741e8baa9fcfd7497844f39e7ad390cac507752c7beea467b10d9a9"
+    },
+    "verdict": "pass",
+    "resolution": "Delivery refresh after rebase onto current main and hook-driven non-behavioral refactors; evidence rerun and hashes refreshed."
   }
 ]
 ```
