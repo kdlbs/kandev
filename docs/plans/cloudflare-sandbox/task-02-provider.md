@@ -56,7 +56,7 @@ Host edits, publication, template data migration and live cloud access.
 ## ASCII UI preview
 
 UI-01 covers AC-EXECUTORS-CLOUDFLARE-001.1 through 001.3 in the installed browser check.
-The current demo registers a Template sidebar entry and chat action. Remove both.
+The original demo registered a Template sidebar entry and chat action. Remove both.
 Use the normal plugin settings and executor profile routes.
 
 ```text
@@ -134,6 +134,8 @@ without weakening checksum or tag checks. Preserve operator access to cleanup af
 ## Dependencies
 
 Complete `01-worker` first. Run commands from the Cloudflare plugin repository root.
+For packaging, place a Kandev checkout at `../kandev` that contains the commit
+named in the plugin's `.kandev-tooling-ref`.
 
 ## Parallelism
 
@@ -147,7 +149,7 @@ The scenario suffixes above refer to the acceptance IDs in this file.
 
 ## Results
 
-Plugin checkout 13009021 with local edits. P1 failed on the original template,
+Tested the [plugin revision in the plan](plan.md#scope). P1 failed on the original template,
 then passed. P2 and P3 passed with a controlled Worker transport and SDK host.
 The progress test exposed zero counts. The corrected provider supplies valid counts.
 P4 initially required template UI files. Updated checks reject those files instead.

@@ -25,23 +25,26 @@ implements `pluginsdk.ExecutorProviderPlugin`. It failed. No release or catalog 
 
 Deliver the [requirements](../../specs/executors/requirements/cloudflare-sandbox.md)
 through the [provider design](../../specs/executors/system-design/cloudflare-sandbox.md).
-All implementation paths below refer to the attached `kdlbs-kandev-plugin-cloudflare-main`
-checkout. Kandev holds the design package only. Exclude host changes, automatic
-deployment, production credentials, publication and edits to any existing installation.
+All implementation paths are relative to the
+[Cloudflare plugin at bdbd61e5](https://github.com/kdlbs/kandev-plugin-cloudflare/tree/bdbd61e52afc1a412fde59f54141583a697dca93).
+The merged revision has the same Git tree as the tested branch at
+[53f694d2](https://github.com/kdlbs/kandev-plugin-cloudflare/commit/53f694d244a57b069a86b5700a4cfe16d920f2f5).
+Kandev holds the design package only. Exclude host changes, automatic deployment,
+production credentials, publication and edits to any existing installation.
 
 ## Technical approach
 
 Start with the Worker so that the Go implementation can use a tested operation protocol.
 Replace the template in one package change. Check the installed result before claiming
-that Cloudflare works. Use the existing SDK 0.1.0 provider interface. Target Kandev
-0.109.0 as the proposed minimum host for retained session and terminal support.
-Verify this target during delivery. Keep the packaging tool version separately pinned.
+that Cloudflare works. Use the existing SDK 0.1.0 provider interface. Use Kandev
+0.109.0 as the minimum host for retained session and terminal support.
+Keep the packaging tool version separately pinned.
 No new Kandev feature flag, custom React surface or provider API is necessary.
 
 ## ASCII UI preview
 
 UI-01 covers AC-EXECUTORS-CLOUDFLARE-001.1 through 001.3 in the installed browser check.
-The current demo registers a Template sidebar entry and chat action. Remove both.
+The original demo registered a Template sidebar entry and chat action. Remove both.
 Use the normal plugin settings and executor profile routes.
 
 ```text
@@ -109,8 +112,11 @@ python3 scripts/lint-spec-files.py --all
 git diff --check -- docs/specs docs/decisions docs/plans/cloudflare-sandbox
 ```
 
-The local documentation validator exempts this documentation-only change.
-A separate coverage check with a simulated runtime change resolved all three work orders.
+The PR documentation coverage check in `.github/scripts/pr-docs.cjs` exempts
+documentation-only changes. A run with a simulated runtime change resolved all three work orders.
+The plugin [test suite](https://github.com/kdlbs/kandev-plugin-cloudflare/actions/runs/49779356322)
+and [package and installation checks](https://github.com/kdlbs/kandev-plugin-cloudflare/actions/runs/49779356259)
+passed on the tested branch.
 The Worker and provider checks passed. The full archive installed on an isolated
 Linux x64 Kandev 0.109.0 host. Profile creation and selection passed on desktop
 Chromium and an emulated phone. The released runtime also ran in a local container.

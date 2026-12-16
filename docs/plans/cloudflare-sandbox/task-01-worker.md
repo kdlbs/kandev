@@ -96,7 +96,7 @@ The scenario suffixes above refer to the acceptance IDs in this file.
 
 ## Results
 
-Plugin checkout 13009021 with local edits. All five commands above passed.
+Tested the [plugin revision in the plan](plan.md#scope). All five commands above passed.
 The initial tests failed before the Worker existed. All six Worker cases passed.
 W1 confirmed one start and late-request rejection. W2 checked ordered writes,
 a full 4 MiB upload, checksum failure, stale ownership, both port paths and authentication on simulated upgrades.

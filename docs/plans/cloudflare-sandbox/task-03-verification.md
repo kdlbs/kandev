@@ -52,7 +52,7 @@ Release tags, marketplace registration, automatic account changes and production
 ## ASCII UI preview
 
 UI-01 covers AC-EXECUTORS-CLOUDFLARE-001.1 through 001.3 in the installed browser check.
-The current demo registers a Template sidebar entry and chat action. Remove both.
+The original demo registered a Template sidebar entry and chat action. Remove both.
 Use the normal plugin settings and executor profile routes.
 
 ```text
@@ -150,7 +150,7 @@ The scenario suffixes above refer to the acceptance IDs in this file.
 
 ## Results
 
-Tested the plugin checkout at 13009021 with local edits on Linux x64.
+Tested the [plugin revision in the plan](plan.md#scope) on Linux x64.
 The installation commands above passed. The isolated browser check used local
 OpenSSL and Chromium library paths. The verified Kandev 0.109.0 Linux x64 archive
 had SHA-256 `c362723948efe436e1a4d7c7090f942faf051f50d2e1b8a8943ce2966b4d327b`.
@@ -171,7 +171,9 @@ had SHA-256 `c362723948efe436e1a4d7c7090f942faf051f50d2e1b8a8943ce2966b4d327b`.
   The live script refused to run without opt-in. No Worker revision was deployed.
   No cloud resources were created.
 
-For additional local evidence, `bash .build/verify-runtime.sh` ran the released
+The following checks used temporary local scripts outside the published repository.
+For repeatable installation checks, use the commands in [Verification](#verification).
+The local command `bash .build/verify-runtime.sh` ran the released
 agentctl in a network-isolated Podman container. Authentication, instance port
 41001, health and a Git file change passed. A temporary local harness ran
 `node .build/offline.mjs --package "$(make -s package-file)"` against the Worker
@@ -190,6 +192,7 @@ The extracted Worker passed dependency installation, type checking, tests and bu
 ## Resume
 
 Use an authorized disposable Worker, repository, agent profile and reachable test host.
-Follow the plugin README for the environment variables and the guarded live command.
+Follow the [plugin test guide](https://github.com/kdlbs/kandev-plugin-cloudflare/blob/bdbd61e52afc1a412fde59f54141583a697dca93/README.md#test-a-dedicated-cloudflare-deployment)
+for the environment variables and the guarded live command.
 Run the separate task checks in V3 and V4. Confirm removal in Cloudflare even after
 a failed test. Record the deployment revision, outcome and any unresolved resources.
