@@ -320,11 +320,7 @@ function restoreTimelineAnchor<Row extends ChangesTimelineRowIdentity>(
 ) {
   const anchor = state.anchorRef.current;
   if (state.previousRowsRef.current === rows || !anchor) return;
-  const target = resolveChangesTimelineAnchor(rows, anchor, indexByKey);
-  const offset = target ? virtualizer.getOffsetForIndex(target.index, "start")?.[0] : undefined;
-  if (target && offset !== undefined) {
-    virtualizer.scrollToOffset(scrollTopForChangesTimelineAnchor(offset, anchor.viewportOffset));
-  }
+  restoreAnchor(rows, anchor, indexByKey, virtualizer);
 }
 
 function restorePresentationAnchor<Row extends ChangesTimelineRowIdentity>(
@@ -336,9 +332,26 @@ function restorePresentationAnchor<Row extends ChangesTimelineRowIdentity>(
   const anchor = state.pendingPresentationAnchorRef.current;
   if (!anchor) return;
   state.pendingPresentationAnchorRef.current = null;
+  restoreAnchor(rows, anchor, indexByKey, virtualizer);
+}
+
+function restoreAnchor<Row extends ChangesTimelineRowIdentity>(
+  rows: Row[],
+  anchor: ChangesTimelineAnchor,
+  indexByKey: Map<string, number>,
+  virtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, HTMLDivElement>>,
+) {
   const target = resolveChangesTimelineAnchor(rows, anchor, indexByKey);
-  const offset = target ? virtualizer.getOffsetForIndex(target.index, "start")?.[0] : undefined;
-  if (target && offset !== undefined) {
+  const item = target ? virtualizer.measurementsCache[target.index] : undefined;
+  if (!target || !item) return;
+  // getOffsetForIndex and scrollToOffset read scrollHeight, which forces a layout. Rows get a
+  // new array on every git status update, so leave the scroll alone while the anchor row
+  // keeps its place.
+  const current = virtualizer.scrollOffset;
+  const wanted = item.start - virtualizer.options.scrollPaddingStart - anchor.viewportOffset;
+  if (current !== null && Math.abs(wanted - current) < 0.5) return;
+  const offset = virtualizer.getOffsetForIndex(target.index, "start")?.[0];
+  if (offset !== undefined) {
     virtualizer.scrollToOffset(scrollTopForChangesTimelineAnchor(offset, anchor.viewportOffset));
   }
 }

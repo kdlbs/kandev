@@ -306,27 +306,36 @@ it("returns focus to the surviving owner section when the focused row is removed
   expect(document.activeElement).not.toBe(screen.getByTestId("section-b"));
 });
 
-it("reads no layout when it re-renders with unchanged rows", async () => {
-  const rows = Array.from({ length: 200 }, (_, index) => ({ key: `row-${index}`, index }));
+it.each([
+  ["the same rows", false],
+  ["equal rows in a new array (a git status update)", true],
+])("reads no layout when it re-renders with %s", async (_, newArray) => {
+  const makeRows = () =>
+    Array.from({ length: 200 }, (_, index) => ({ key: `row-${index}`, index }));
+  const rows = makeRows();
   const { rerender } = render(<TestViewport rows={rows} />);
   const scrollViewport = screen.getByTestId(SCROLL_VIEWPORT_TEST_ID);
   act(() => resizeObservers.forEach((observer) => observer.emit()));
   await waitFor(() => expect(screen.getByTestId("timeline-row-0")).toBeTruthy());
-  const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
   const reads = vi.fn();
-  Object.defineProperty(scrollViewport, "scrollTop", {
-    configurable: true,
-    get() {
-      reads();
-      return scrollTop.get!.call(this);
-    },
-    set(value: number) {
-      scrollTop.set!.call(this, value);
-    },
-  });
+  for (const name of ["scrollTop", "scrollHeight"] as const) {
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, name)!;
+    Object.defineProperty(scrollViewport, name, {
+      configurable: true,
+      get() {
+        reads(name);
+        return native.get!.call(this);
+      },
+      set(value: number) {
+        native.set?.call(this, value);
+      },
+    });
+  }
 
-  // A parent re-render (a store update from a WebSocket message) must not force a layout.
-  for (let tick = 0; tick < 5; tick++) rerender(<TestViewport rows={rows} />);
+  // A store update from a WebSocket message re-renders the panel; it must not force a layout.
+  for (let tick = 0; tick < 5; tick++) {
+    rerender(<TestViewport rows={newArray ? makeRows() : rows} />);
+  }
 
   expect(reads).not.toHaveBeenCalled();
 });
