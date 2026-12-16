@@ -58,7 +58,7 @@ func recordLaunch(t *testing.T, m *Manager, req TaskEnvironmentConflictRequest) 
 	}
 	definitions = append(definitions, runtimeenv.Definition{Key: "KANDEV_TASK_ID", Literal: "task-1", Origin: runtimeenv.OriginManagedRuntime})
 	launch := &LaunchRequest{SessionID: "session-1", EnvironmentDefinitions: definitions}
-	m.persistLaunchEnvironmentRecord(ctx, launch.SessionID, m.newLaunchEnvironmentRecord(ctx, launch, nil))
+	m.persistLaunchEnvironmentRecord(ctx, launch.SessionID, m.newLaunchEnvironmentRecord(ctx, launch, nil, nil))
 }
 
 func pendingKeys(t *testing.T, m *Manager, req TaskEnvironmentConflictRequest) map[string]string {

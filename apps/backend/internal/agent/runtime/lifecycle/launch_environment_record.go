@@ -7,8 +7,12 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // LaunchEnvironmentRecordStore persists one launch record per session.
@@ -24,9 +28,10 @@ func (m *Manager) SetLaunchEnvironmentRecordStore(store LaunchEnvironmentRecordS
 
 // newLaunchEnvironmentRecord fingerprints the user-manageable definitions as
 // the reset-needed check collects them: repository bindings and executor
-// profile values from the launch request plus agent profile values, before
-// launch-mode filters. A failure is logged and leaves the launch unrecorded.
-func (m *Manager) newLaunchEnvironmentRecord(ctx context.Context, req *LaunchRequest, profileInfo *AgentProfileInfo) *runtimeenv.LaunchRecord {
+// profile values from the launch request plus agent profile values, filtered
+// by the launch's provider policy. A failure is logged and leaves the launch
+// unrecorded.
+func (m *Manager) newLaunchEnvironmentRecord(ctx context.Context, req *LaunchRequest, profileInfo *AgentProfileInfo, policy *runtimeenv.ProviderPolicy) *runtimeenv.LaunchRecord {
 	if m.launchEnvironmentStore == nil || req.SessionID == "" {
 		return nil
 	}
@@ -39,7 +44,7 @@ func (m *Manager) newLaunchEnvironmentRecord(ctx context.Context, req *LaunchReq
 		m.logger.Warn("launch environment record skipped", zap.String("session_id", req.SessionID), zap.Error(err))
 		return nil
 	}
-	record, err := runtimeenv.NewLaunchRecord(definitions, revision)
+	record, err := runtimeenv.NewLaunchRecord(definitions, revision, policy)
 	if err != nil {
 		m.logger.Warn("launch environment record skipped", zap.String("session_id", req.SessionID), zap.Error(err))
 		return nil
@@ -105,4 +110,31 @@ func (m *Manager) readLaunchEnvironmentRecord(ctx context.Context, sessionID str
 		return nil, nil
 	}
 	return &record, nil
+}
+
+// launchProviderPolicy describes the provider-credential filter that
+// strictEnvironmentDefinitions applies to this launch, in the same order of
+// precedence. The proxy policy also covers the keys proxyProfileInfo strips
+// from the agent profile.
+func launchProviderPolicy(req *LaunchRequest, agentConfig agents.Agent) *runtimeenv.ProviderPolicy {
+	switch {
+	case req.LLMProxy != nil:
+		return &runtimeenv.ProviderPolicy{
+			Mode: runtimeenv.ProviderPolicyProxy,
+			Keys: mergeEnvironmentKeys(proxyLaunchStripKeys(req, agentConfig), llmProxyStripKeys(agentConfig, nil)),
+		}
+	case req.AgentAuthMode == authmode.Executor:
+		return &runtimeenv.ProviderPolicy{
+			Mode:     runtimeenv.ProviderPolicyExecutorOwned,
+			Keys:     remoteauth.ProviderEnvKeys(agentConfig),
+			Prefixes: providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor),
+		}
+	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
+		return &runtimeenv.ProviderPolicy{
+			Mode: runtimeenv.ProviderPolicyAgentLiteralsFirst,
+			Keys: remoteauth.ProviderEnvKeys(agentConfig),
+		}
+	default:
+		return nil
+	}
 }

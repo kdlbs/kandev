@@ -114,7 +114,7 @@ func TestFingerprintIgnoresShadowedLowerTierChanges(t *testing.T) {
 }
 
 func TestNewLaunchRecordHoldsNoValuesOrSecretIDs(t *testing.T) {
-	record, err := NewLaunchRecord(fpBase(), fpRevisions(map[string]string{fpSecretID: "rev-1"}))
+	record, err := NewLaunchRecord(fpBase(), fpRevisions(map[string]string{fpSecretID: "rev-1"}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

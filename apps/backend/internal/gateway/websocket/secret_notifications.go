@@ -26,8 +26,9 @@ type secretChangedPayload struct {
 }
 
 // SecretEventBroadcaster forwards events.SecretChanged to the clients that can
-// list the secret: workspace readers for a Workspace secret, the acting user
-// for any other secret, and every client in single-user mode.
+// list the secret: workspace readers for a Shared Workspace secret, the acting
+// user (the owner) for a personal or Global secret, and every client in
+// single-user mode.
 type SecretEventBroadcaster struct {
 	subscription bus.Subscription
 	closeMu      sync.Mutex
@@ -73,8 +74,9 @@ func (b *SecretEventBroadcaster) Close() {
 	}
 }
 
-// routeSecretChanged sends only the secret and workspace IDs. Under auth, an
-// event with neither a workspace nor an actor is dropped.
+// routeSecretChanged sends only the secret and workspace IDs. A personal
+// secret's change goes only to its owner, even when it is a Workspace secret.
+// Under auth, an event with no audience is dropped.
 func routeSecretChanged(hub secretChangeHub, data interface{}, log *logger.Logger) {
 	payload := secretChangedPayload{
 		SecretID:    extractStringField(data, "secret_id"),
@@ -89,12 +91,22 @@ func routeSecretChanged(hub secretChangeHub, data interface{}, log *logger.Logge
 		return
 	}
 	actor := extractStringField(data, "actor_user_id")
+	personal := extractBoolField(data, "personal")
 	switch {
-	case payload.WorkspaceID != "":
+	case payload.WorkspaceID != "" && !personal:
 		hub.BroadcastToWorkspaceOrDrop(payload.WorkspaceID, msg)
 	case actor != "":
 		hub.SendToIdentity(actor, msg)
 	case !hub.workspaceScopeEnforced():
 		hub.Broadcast(msg)
 	}
+}
+
+func extractBoolField(data interface{}, key string) bool {
+	m, ok := data.(map[string]interface{})
+	if !ok {
+		return false
+	}
+	value, _ := m[key].(bool)
+	return value
 }

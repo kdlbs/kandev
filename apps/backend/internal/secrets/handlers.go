@@ -385,6 +385,7 @@ func (h *Handler) deleteSecret(c *gin.Context, id string) error {
 // deleteSecretForWorkspace deletes a secret, targeting the workspace when
 // workspaceID is non-empty and falling back to the global scope otherwise.
 func (h *Handler) deleteSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
+	personal := h.service.isPersonalSecret(ctx, id, workspaceID)
 	var err error
 	if workspaceID != "" {
 		err = h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force)
@@ -392,7 +393,7 @@ func (h *Handler) deleteSecretForWorkspace(ctx context.Context, id, workspaceID 
 		err = h.service.Delete(ctx, id, force)
 	}
 	if err == nil {
-		h.service.publishChange(ctx, id, workspaceID)
+		h.service.publishChange(ctx, id, workspaceID, personal)
 	}
 	return err
 }
@@ -456,9 +457,10 @@ func (h *Handler) transferSecret(ctx context.Context, id, sourceWorkspaceID stri
 		}
 		return item, err
 	}
+	personal := h.service.isPersonalSecret(ctx, id, sourceWorkspaceID)
 	item, err := h.service.Move(ctx, id, sourceWorkspaceID, req)
 	if err == nil {
-		h.service.publishChange(ctx, id, sourceWorkspaceID)
+		h.service.publishChange(ctx, id, sourceWorkspaceID, personal)
 		h.service.publishItemChange(ctx, item)
 	}
 	return item, err

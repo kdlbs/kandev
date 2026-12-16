@@ -219,6 +219,16 @@ is pure:
    changes. The diff uses it to tell a definition change from a value change
    (AC-004.8).
 
+Before step 1, the definitions pass through the launch's provider policy
+(`ProviderPolicy`), which mirrors the provider-credential filter
+`strictEnvironmentDefinitions` applies: `agent_literals_first` for a managed
+remote launch (`PreferAgentProviderLiterals`), `executor_owned` when the
+destination owns provider auth (drop non-repository provider keys), and
+`proxy` when the LLM proxy supplies credentials (drop every provider key). The
+record stores the policy, its provider keys, and its key prefixes, so the
+reset-needed check applies the same filter to current definitions and tracks
+the provider value the agent actually received.
+
 The salt is 32 random bytes per record. The digest prevents offline guessing
 of short literals across records, and the record never holds a value, a
 secret ID, or a literal.
@@ -243,7 +253,8 @@ Record value, stored as JSON:
   "version": 2,
   "salt": "base64…",
   "keys": { "API_URL": "hex…", "NPM_TOKEN": "hex…" },
-  "definitions": { "API_URL": "hex…", "NPM_TOKEN": "hex…" }
+  "definitions": { "API_URL": "hex…", "NPM_TOKEN": "hex…" },
+  "provider_policy": { "mode": "agent_literals_first", "keys": ["ANTHROPIC_API_KEY"] }
 }
 ```
 
@@ -332,15 +343,19 @@ boundary.
 The secrets service publishes `events.SecretChanged` after a successful
 create, update (name, value, or policy), move, copy, or delete, through an
 optional event publisher set at wiring. The internal payload carries the
-secret ID, scope, owner kind, workspace ID, and owner user ID. A publish
+secret ID, the workspace ID for a Workspace secret, the acting user ID, and
+whether the secret is personal. A publish
 failure is logged and does not fail the write.
 
 The WebSocket broadcaster sends `secret.changed` with `{ "secret_id": "…",
 "workspace_id": "…" }` only:
 
-- Workspace scope: `BroadcastToWorkspaceOrDrop(workspace_id)`.
-- User-owned Global secret: to the owner's connected clients through the
-  hub's identity routing, without `workspace_id`.
+- Shared Workspace secret: `BroadcastToWorkspaceOrDrop(workspace_id)`.
+- Personal secret, Workspace or Global: to the owner's connected clients
+  through the hub's identity routing. Other workspace readers cannot list it,
+  so they do not learn its ID or when it changes. Before a delete or move, the
+  handler reads the secret's owner kind; an unreadable secret counts as
+  personal.
 - Organization secrets: dropped; the panel picks them up on visibility and
   refresh (AC-003.5).
 
@@ -355,7 +370,10 @@ session's executor or agent profile, or any `secret.changed` event, calls the
 panel's `reload` after a 300 ms trailing debounce, so a burst of saves reloads
 once. `reload` re-reads profiles, secrets, conflicts, and the reset-needed
 check. A `repository.updated` event already updates the store, whose bindings
-key re-runs the conflict and reset-needed checks.
+key re-runs the conflict and reset-needed checks. The env file listing and the
+reset-needed check also re-run when the session state or its task environment
+identity changes, so a panel left open through a reset and relaunch shows the
+new environment's files.
 
 Ranks mirror the launch tiers in
 `apps/backend/internal/agent/runtime/environment/tier.go`. The rank tooltip

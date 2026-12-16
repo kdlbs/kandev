@@ -22,6 +22,7 @@ func secretChangePublisher(eventBus bus.EventBus, log *logger.Logger) func(conte
 			"secret_id":     change.SecretID,
 			"workspace_id":  change.WorkspaceID,
 			"actor_user_id": change.ActorUserID,
+			"personal":      change.Personal,
 		}
 		if err := eventBus.Publish(ctx, events.SecretChanged, bus.NewEvent(events.SecretChanged, "secrets", data)); err != nil {
 			log.Warn("failed to publish secret change", zap.String("secret_id", change.SecretID), zap.Error(err))

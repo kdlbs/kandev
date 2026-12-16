@@ -221,12 +221,18 @@ export function EnvFileGroups({
     if (!showNotes) return null;
     const note =
       state.status === "loading" ? "task:envPanelLoading" : "task:envPanelEnvFilesUnavailable";
-    return <EnvironmentGroupNote sectionItem>{t(note)}</EnvironmentGroupNote>;
+    return (
+      <EnvironmentGroupNote sectionItem testId={`env-files-${state.status}`}>
+        {t(note)}
+      </EnvironmentGroupNote>
+    );
   }
   return (
     <>
       {showNotes && groups.length === 0 && !state.truncated && (
-        <EnvironmentGroupNote sectionItem>{t("task:envPanelEnvFilesEmpty")}</EnvironmentGroupNote>
+        <EnvironmentGroupNote sectionItem testId="env-files-empty">
+          {t("task:envPanelEnvFilesEmpty")}
+        </EnvironmentGroupNote>
       )}
       {groups.map((group) => (
         <EnvFileView key={fileTestId(group)} group={group} actions={actions} />

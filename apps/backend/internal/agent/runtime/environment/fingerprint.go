@@ -41,6 +41,9 @@ type LaunchRecord struct {
 	Salt        []byte            `json:"salt"`
 	Keys        map[string]string `json:"keys"`
 	Definitions map[string]string `json:"definitions"`
+	// ProviderPolicy is the provider-credential filter the launch applied to
+	// its definitions; a comparison applies it to current definitions too.
+	ProviderPolicy *ProviderPolicy `json:"provider_policy,omitempty"`
 }
 
 // KeyChange names one key whose definition differs from a LaunchRecord.
@@ -63,23 +66,28 @@ func UserManageableOrigin(origin string) bool {
 		strings.HasPrefix(origin, OriginRepositoryPrefix)
 }
 
-// NewLaunchRecord fingerprints definitions with a fresh random salt.
-func NewLaunchRecord(definitions []Definition, revision RevisionFunc) (LaunchRecord, error) {
+// NewLaunchRecord fingerprints definitions, filtered by the launch's provider
+// policy, with a fresh random salt.
+func NewLaunchRecord(definitions []Definition, revision RevisionFunc, policy *ProviderPolicy) (LaunchRecord, error) {
+	definitions = policy.Apply(definitions)
 	salt := make([]byte, launchRecordSaltBytes)
 	if _, err := rand.Read(salt); err != nil {
 		return LaunchRecord{}, fmt.Errorf("generate launch record salt: %w", err)
 	}
 	return LaunchRecord{
-		Version:     LaunchRecordVersion,
-		Salt:        salt,
-		Keys:        Fingerprint(definitions, revision, salt),
-		Definitions: Fingerprint(definitions, nil, salt),
+		Version:        LaunchRecordVersion,
+		Salt:           salt,
+		Keys:           Fingerprint(definitions, revision, salt),
+		Definitions:    Fingerprint(definitions, nil, salt),
+		ProviderPolicy: policy,
 	}, nil
 }
 
 // DiffLaunchRecord compares current definitions with a record, using the
-// record's salt, and returns the changed keys sorted by key.
+// record's salt and provider policy, and returns the changed keys sorted by
+// key.
 func DiffLaunchRecord(record LaunchRecord, definitions []Definition, revision RevisionFunc) []KeyChange {
+	definitions = record.ProviderPolicy.Apply(definitions)
 	current := Fingerprint(definitions, revision, record.Salt)
 	currentDefinitions := Fingerprint(definitions, nil, record.Salt)
 	changes := make([]KeyChange, 0)

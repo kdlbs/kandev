@@ -206,17 +206,8 @@ function useSessionIdentity(sessionId: string | null) {
   return { session, taskId, workspaceId: workspaceId ?? null };
 }
 
-/**
- * The reset-needed check. Besides the panel's own reload triggers it re-runs
- * when the session state or the task environment identity changes, so a reset
- * relaunch clears the marks.
- */
-function useEnvironmentPendingState(
-  sessionId: string | null,
-  reloadKey: string,
-  sessionState: string | undefined,
-  taskEnvironmentId: string | null,
-): PendingState {
+/** The reset-needed check; reloads whenever reloadKey changes. */
+function useEnvironmentPendingState(sessionId: string | null, reloadKey: string): PendingState {
   const load = useMemo(
     () =>
       sessionId
@@ -229,11 +220,7 @@ function useEnvironmentPendingState(
         : null,
     [sessionId],
   );
-  return useReloadableLoad(
-    LOADING_PENDING,
-    load,
-    `${reloadKey}:${sessionState ?? ""}:${taskEnvironmentId ?? ""}`,
-  );
+  return useReloadableLoad(LOADING_PENDING, load, reloadKey);
 }
 
 /** Reloads on profile and secret change events made elsewhere. */
@@ -278,14 +265,13 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
     [sessionId],
   );
   const bindingsKey = attachedBindingsKey(roots, repositories);
-  const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, `${reloadToken}:${bindingsKey}`);
   const taskEnvironmentId = session?.task_environment_id ?? null;
-  const pending = useEnvironmentPendingState(
-    sessionId,
-    `${reloadToken}:${bindingsKey}`,
-    session?.state,
-    taskEnvironmentId,
-  );
+  // Env files and the reset-needed check belong to the session's current
+  // environment, so both reload when its state or environment identity changes.
+  const environmentKey = `${session?.state ?? ""}:${taskEnvironmentId ?? ""}`;
+  const remoteKey = `${reloadToken}:${bindingsKey}:${environmentKey}`;
+  const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, remoteKey);
+  const pending = useEnvironmentPendingState(sessionId, remoteKey);
   const executorProfileId = session?.executor_profile_id;
   const agentProfileId = session?.agent_profile_id;
   useLiveRefresh({ executorProfileId, agentProfileId }, reload);

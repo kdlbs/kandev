@@ -57,6 +57,8 @@ func TestSecretChangedRoutesByScope(t *testing.T) {
 		broadcasts int
 	}{
 		{"workspace secret", map[string]interface{}{"secret_id": "s1", "workspace_id": "ws-1", "actor_user_id": "u1"}, true, 1, 0, 0},
+		{"personal workspace secret", map[string]interface{}{"secret_id": "s1", "workspace_id": "ws-1", "actor_user_id": "u1", "personal": true}, true, 0, 1, 0},
+		{"personal workspace secret without actor", map[string]interface{}{"secret_id": "s1", "workspace_id": "ws-1", "personal": true}, true, 0, 0, 0},
 		{"personal secret under auth", map[string]interface{}{"secret_id": "s1", "actor_user_id": "u1"}, true, 0, 1, 0},
 		{"no actor under auth", map[string]interface{}{"secret_id": "s1"}, true, 0, 0, 0},
 		{"single-user mode", map[string]interface{}{"secret_id": "s1"}, false, 0, 0, 1},

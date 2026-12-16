@@ -1,10 +1,14 @@
 package secrets
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/kandev/kandev/internal/authz"
 )
 
 type changeRecorder struct{ changes []ChangeEvent }
@@ -35,7 +39,7 @@ func TestSecretWritesPublishOneChangeWithoutSecretData(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	want := ChangeEvent{SecretID: created.ID, WorkspaceID: "ws-1"}
+	want := ChangeEvent{SecretID: created.ID, WorkspaceID: "ws-1", Personal: true}
 	assertChanges(t, "create", recorder.take(), want)
 
 	rec = doTransferHTTP(t, router, http.MethodPut, "/api/v1/secrets/"+created.ID+"?workspace_id=ws-1", `{"value":"value-2"}`)
@@ -45,6 +49,39 @@ func TestSecretWritesPublishOneChangeWithoutSecretData(t *testing.T) {
 	assertChanges(t, "update", recorder.take(), want)
 
 	rec = doTransferHTTP(t, router, http.MethodDelete, "/api/v1/secrets/"+created.ID+"?workspace_id=ws-1", "")
+	if rec.Code >= http.StatusBadRequest {
+		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body)
+	}
+	assertChanges(t, "delete", recorder.take(), want)
+}
+
+func TestSharedSecretChangeIsNotPersonal(t *testing.T) {
+	svc, _ := newSharedTestService(t, map[string]authz.WorkspaceRole{"owner": authz.WorkspaceRoleOwner})
+	svc.SetReferenceChecker(func(context.Context, string) ([]Reference, error) { return nil, nil })
+	recorder := &changeRecorder{}
+	svc.SetChangePublisher(recorder.publish)
+	router := newSecretsHTTPRouter(t, svc)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body)).WithContext(sharedTestContext("owner"))
+		req.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+
+	rec := request(http.MethodPost, "/api/v1/secrets",
+		`{"name":"shared-token","value":"v","scope":"workspace","owner_kind":"workspace","workspace_id":"ws","use_policy":"collaborators"}`)
+	if rec.Code >= http.StatusBadRequest {
+		t.Fatalf("create status = %d: %s", rec.Code, rec.Body)
+	}
+	var created SecretListItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	want := ChangeEvent{SecretID: created.ID, WorkspaceID: "ws", ActorUserID: "owner"}
+	assertChanges(t, "create", recorder.take(), want)
+
+	rec = request(http.MethodDelete, "/api/v1/secrets/"+created.ID+"?workspace_id=ws", "")
 	if rec.Code >= http.StatusBadRequest {
 		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body)
 	}

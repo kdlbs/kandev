@@ -104,6 +104,7 @@ test.describe("Task Environment panel", () => {
       await expect(promoted).not.toHaveAttribute("data-pending");
       await expect(testPage.getByTestId("env-chip-pending")).toHaveCount(0);
       await expect(testPage.getByTestId("env-fresh-environment")).toBeVisible();
+      await expect(panel.getByTestId("env-files-unavailable")).toBeVisible();
 
       // The Terminal and Files panes stop showing the deleted environment.
       await session.clickTab("Terminal");
@@ -127,10 +128,15 @@ test.describe("Task Environment panel", () => {
 
       // The session restarts in a new environment with the current values,
       // and its terminal binds to that environment.
+      // The panel stays open through the relaunch, so it reloads by itself:
+      // Workspace files come from the new environment, whose worktree has no .env.
+      await apiClient.addUserMessage(fixture.taskId, fixture.sessionId, "/e2e:simple-message");
+      await expect(testPage.getByTestId("env-fresh-environment")).toHaveCount(0, {
+        timeout: 60_000,
+      });
+      await expect(panel.getByTestId("env-files-empty")).toBeVisible();
       await session.clickSessionChatTab();
-      await session.sendMessage("/e2e:simple-message");
       await session.expectChatResponseVisible("simple mock response", 1, { timeout: 60_000 });
-      await expect(testPage.getByTestId("env-fresh-environment")).toHaveCount(0);
       await session.clickTab("Terminal");
       await expect(testPage.getByTestId("environment-reset-notice")).toHaveCount(0);
       await session.expectTerminalConnected();
