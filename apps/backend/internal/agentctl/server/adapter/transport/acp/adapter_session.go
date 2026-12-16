@@ -332,6 +332,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 		a.resetPromptSuggestionOrigin(priorPromptTurn)
 	}
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
+	a.invalidateScheduledTurnOwnership()
 	if !a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents) {
 		a.discardPendingSessionStartupWarnings()
 		barrierErr := context.Cause(a.lifetimeCtx)
@@ -840,6 +841,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 		a.resetPromptSuggestionOrigin(priorPromptTurn)
 	}
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
+	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, true, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
@@ -970,6 +972,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
 	a.configGeneration++
 	a.mu.Unlock()
+	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)

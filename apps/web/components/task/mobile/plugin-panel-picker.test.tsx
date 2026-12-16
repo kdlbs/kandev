@@ -10,7 +10,6 @@ vi.mock("@/components/state-provider", () => ({
           "session-1": { id: "session-1", is_passthrough: false },
         },
       },
-      features: { agentBackgroundWork: false },
     }),
 }));
 import { pluginRegistry } from "@/lib/plugins/registry";

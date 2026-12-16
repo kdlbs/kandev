@@ -783,12 +783,9 @@ Background Work stays reachable without the chip. On desktop, open it from the
 appears in History with its actual **Unknown** status and never implies
 completion. Unknown work can return to Active when new evidence arrives.
 
-Background inspection is standard behavior in the shipped profiles. Operators
-can disable it with the `features.agentBackgroundWork` runtime toggle
-(`KANDEV_FEATURES_AGENT_BACKGROUND_WORK`); when it is off, the chip, entries,
-reads, and job controls are unavailable, and existing chat behavior is
-unchanged. The toggle is separate from the Claude background prompt handoff
-experiment.
+Background Work is available in all managed sessions. Each provider determines
+which jobs and controls are available. Observation-only jobs have no controls.
+The Claude background prompt handoff experiment remains independent.
 
 The chip never changes how a prompt is admitted. A foreground that is still
 generating keeps its normal **Queue** behavior. An idle foreground accepts an
@@ -1495,7 +1492,7 @@ to review an action and return to your list.
 **Archive**
 
 - Kandev removes archived tasks from active views. Saved views that include archived tasks still show them.
-- While the request is pending, the task shows a spinner and **Archiving in progress** appears at the bottom left of the page. Archive success uses the same corner. An open dialog can cover it. If the archive fails, the task returns to its normal state.
+- On the sidebar and phone picker, the task shows a spinner in its row while pending without a progress toast. The desktop Tasks list keeps the row visible without a busy state until the archive settles. A successful archive updates the active views without a success notification. If the archive fails, the task returns to its normal state and Kandev reports the error, including inline in an open phone picker.
 - Several archives can be pending at once. Each row keeps its own spinner and ignores repeated archive requests until its own request settles, and Kandev does not switch you to a task that is also being archived.
 - Runtime stop and cleanup run in the background with a 60-second timeout. Cleanup failure does not undo the archive. Kandev preserves a runtime or environment when it cannot stop a nonterminal session, or while another active task uses a shared environment or worktree.
 
@@ -1566,7 +1563,7 @@ Unarchiving a task cancels a pending worktree recheck. If the recheck is already
 
 **Delete**
 
-- While deletion is pending, the task stays dimmed with a spinner in the sidebar and phone task picker. It disappears when deletion succeeds. If deletion fails and the task is still available, the row returns to its normal state.
+- While deletion is pending, the task stays dimmed with a spinner in the sidebar and phone task picker. It disappears when deletion succeeds without a generic success toast. If deletion fails and the task is still available, the row returns to its normal state and the failure remains visible. Retained-file and pending-cleanup notices still appear when applicable.
 - Delete is permanent. If **Also delete _N_ subtasks** is off, direct children become root tasks. If it is on, Kandev deletes the descendants. If a new child arrives before deletion finishes, Kandev keeps the parent and reports a conflict. Refresh the deletion preview before retrying. Ephemeral and automation-created children may be excluded from the cascade preview, so refreshing alone may return the same conflict while one retains its parent relationship.
 - Executor cleanup follows the same asynchronous retry and restart-reconciliation rules as archive.
 - If normal verified deletion cannot confirm that the agent stopped, the task remains available and deletion reports an error. Retry after resolving the reported problem.

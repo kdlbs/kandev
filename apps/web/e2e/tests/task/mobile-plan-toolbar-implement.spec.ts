@@ -47,7 +47,7 @@ async function seedMobileTaskWithPlan(testPage: Page, apiClient: ApiClient, seed
   // the button's real precondition, instead of on the button's own pending
   // state. Everything downstream of this does have one signal, and uses it.
   await expect(session.planPanel).toContainText(PLAN_STEP);
-  return { sessionId: task.session_id!, session };
+  return { taskId: task.id, sessionId: task.session_id!, session };
 }
 
 async function openMobilePlanPanel(testPage: Page, session: SessionPage) {
@@ -126,4 +126,120 @@ test.describe("mobile: Plan toolbar implement", () => {
     await expect(testPage.getByTestId("plan-toolbar-implement-button")).toBeVisible();
     await expect(testPage.getByTestId("plan-toolbar-implement-button")).toBeDisabled();
   });
+});
+
+test("phone composer groups Implement with Plan and keeps fresh implementation reachable", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  test.setTimeout(120000);
+  const { session, taskId, sessionId } = await seedMobileTaskWithPlan(
+    testPage,
+    apiClient,
+    seedData,
+  );
+  await switchMobileTaskView(testPage, "Chat");
+  const chat = session.activeChat();
+  const row = chat.getByTestId("composer-context-row");
+  const primary = chat.getByTestId("implement-plan-button");
+  await expect(row.getByText("Plan", { exact: true })).toBeVisible();
+  await expect(primary).toBeVisible();
+  for (const width of [390, 360, 320]) {
+    await testPage.setViewportSize({ width, height: 760 });
+    const chip = (await row.getByText("Plan", { exact: true }).boundingBox())!;
+    const implement = (await primary.boundingBox())!;
+    expect(Math.abs(chip.y + chip.height / 2 - implement.y - implement.height / 2)).toBeLessThan(2);
+    expect(implement.height).toBeGreaterThanOrEqual(44);
+    expect((await row.boundingBox())!.height).toBe(44);
+  }
+  await prCapture.screenshot("composer-plan-actions", {
+    caption: "Plan and Implement share one line at 320px",
+  });
+  await chat.getByTestId("implement-plan-menu-trigger").tap();
+  await expect(testPage.getByTestId("implement-fresh-menu-item")).toBeVisible();
+  await testPage.keyboard.press("Escape");
+  await testPage.evaluate(() => {
+    document.documentElement.style.fontSize = "32px";
+  });
+  await expect(primary).toBeHidden();
+  await chat.getByTestId("phone-composer-more").tap();
+  await expect(testPage.getByRole("button", { name: "Implement", exact: true })).toBeVisible();
+  await testPage.keyboard.press("Escape");
+  await testPage.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await expect(primary).toBeVisible();
+  await row.getByTestId("context-chip-remove").tap();
+  await expect(row).toHaveCount(0);
+  await chat.getByTestId("phone-composer-more").tap();
+  await expect(testPage.getByRole("button", { name: "Implement", exact: true })).toBeVisible();
+  const fresh = testPage.getByRole("button", { name: "Implement in fresh agent", exact: true });
+  await fresh.tap();
+  await expect
+    .poll(async () => (await apiClient.listTaskSessions(taskId)).sessions.length, {
+      timeout: 30000,
+    })
+    .toBe(2);
+  const started = (await apiClient.listTaskSessions(taskId)).sessions.find(
+    (s) => s.id !== sessionId,
+  )!;
+  await expect
+    .poll(async () => (await apiClient.getTaskPlan(taskId))?.implementation_started_session_id, {
+      timeout: 30000,
+    })
+    .toBe(started.id);
+});
+
+test("phone composer starts implementation in the current session from the Plan row", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120000);
+  const { taskId, sessionId, session } = await seedMobileTaskWithPlan(
+    testPage,
+    apiClient,
+    seedData,
+  );
+  await switchMobileTaskView(testPage, "Chat");
+  const chat = session.activeChat();
+  const implement = chat.getByTestId("implement-plan-button");
+  await expect(implement).toBeVisible();
+  const upload = Promise.withResolvers<void>();
+  await testPage.route("**/api/v1/attachments", async (route) => {
+    await upload.promise;
+    await route.continue();
+  });
+  const uploaded = testPage.waitForResponse(
+    (resp) => resp.url().endsWith("/api/v1/attachments") && resp.request().method() === "POST",
+  );
+  await chat
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "implementation-notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Review notes"),
+    });
+  try {
+    await expect(implement).toBeDisabled();
+    await expect(chat.getByTestId("implement-plan-menu-trigger")).toBeDisabled();
+  } finally {
+    upload.resolve();
+  }
+  expect((await uploaded).ok()).toBe(true);
+  await expect(implement).toBeEnabled();
+  const box = (await implement.boundingBox())!;
+  await implement.tap({ position: { x: box.width - 2, y: box.height / 2 } });
+  await expect
+    .poll(async () => (await apiClient.getTaskPlan(taskId))?.implementation_started_session_id, {
+      timeout: 30000,
+    })
+    .toBe(sessionId);
+  await testPage.reload();
+  await session.waitForLoad();
+  expect((await apiClient.listTaskSessions(taskId)).sessions).toHaveLength(1);
+  expect((await apiClient.getTaskPlan(taskId))?.implementation_started_session_id).toBe(sessionId);
 });

@@ -37,6 +37,7 @@ import { useEffectiveSidebarView } from "@/hooks/domains/sidebar/use-effective-s
 import { useMobileListResults } from "@/hooks/use-mobile-list-results";
 import { MobileListToolbar } from "./mobile-list-toolbar";
 import { MobileTasksActions } from "./mobile-tasks-actions";
+import { MobileTaskActionError } from "@/components/task/mobile/mobile-task-action-error";
 import type { MobileTaskStep } from "./mobile-tasks-create-dialog";
 import { useTaskListFacets } from "@/hooks/use-task-list-facets";
 import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
@@ -283,13 +284,10 @@ function useMobileTaskPageInteractions(active: boolean, model: MobileListPageMod
   const setSearchOpen = useAppStore((state) => state.setMobileKanbanSearchOpen);
   const selection = useTaskSheetSelectionController();
   const keepPageOpen = useCallback(() => {}, []);
-  const actions = useSheetActions(
-    workspaceId,
-    keepPageOpen,
-    selection,
-    undefined,
-    data.tasksWithRepositories,
-  );
+  const actions = useSheetActions(workspaceId, keepPageOpen, selection, {
+    pageTasks: data.tasksWithRepositories,
+    surfaceOpen: active,
+  });
   const rename = useMobileTaskRename();
   const edit = useSidebarTaskEdit(data.allTasks);
   const linking = useMobileTaskLinking(workspaceId, data.allTasks);
@@ -454,6 +452,10 @@ function MobileListResultsSurface({
         onApplyFilterEdit={results.applyFilterEdit}
         onClearFilterDraft={results.clearFilterDraft}
         workspaceId={workspaceId}
+      />
+      <MobileTaskActionError
+        message={interactions.actions.actionError}
+        onDismiss={interactions.actions.clearActionError}
       />
       <main className="flex min-h-0 flex-1 flex-col">
         <div

@@ -20,6 +20,10 @@ export interface OutboxOptions {
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Test seam: overrides jitter randomness. */
   readonly random?: () => number;
+  /** Reports a dropped, exhausted, or rejected observation. */
+  readonly onGap?: (observation: Observation, reason: string) => void;
+  /** Reports an observation the host accepted. */
+  readonly onAccepted?: (observation: Observation) => void;
 }
 
 interface QueueItem {
@@ -33,6 +37,9 @@ interface QueueItem {
  * accepts it. A failed batch applies one awaited, abortable backoff to the whole
  * queue, so a fast 503 or network failure cannot burn every retry before the
  * first delay elapses and a new enqueue cannot bypass the failed batch's delay.
+ * A batch is detached from the unsent queue while its request is in flight, so
+ * capacity trimming cannot discard an observation whose delivery outcome is
+ * still unknown.
  */
 export class Outbox {
   private readonly send: OutboxOptions["send"];
@@ -40,6 +47,8 @@ export class Outbox {
   private readonly now: () => number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   private readonly random: () => number;
+  private readonly onGap: ((observation: Observation, reason: string) => void) | undefined;
+  private readonly onAccepted: ((observation: Observation) => void) | undefined;
   private readonly abort = new AbortController();
   private readonly queue: QueueItem[] = [];
   private bytes = 0;
@@ -55,6 +64,8 @@ export class Outbox {
     this.now = options.now ?? Date.now;
     this.sleep = options.sleep ?? abortableSleep;
     this.random = options.random ?? Math.random;
+    this.onGap = options.onGap;
+    this.onAccepted = options.onAccepted;
     if (options.signal.aborted) {
       this.closed = true;
       this.abort.abort();
@@ -99,6 +110,7 @@ export class Outbox {
         this.gapReported = true;
         this.log("outbox_gap", { dropped: dropped.observation.eventId });
       }
+      this.notifyGap(dropped.observation, "outbox_capacity");
     }
     if (this.queue.length === 0) this.retryAt = 0;
   }
@@ -110,8 +122,9 @@ export class Outbox {
   }
 
   private async run(): Promise<void> {
+    let pending: QueueItem[] = [];
     while (!this.closed) {
-      if (this.queue.length === 0) {
+      if (pending.length === 0 && this.queue.length === 0) {
         await this.waitForWork();
         continue;
       }
@@ -120,19 +133,26 @@ export class Outbox {
         await this.sleep(delay, this.abort.signal);
         continue;
       }
-      const batch = this.takeBatch();
-      if (batch.length === 0) continue;
+      if (pending.length === 0) {
+        pending = this.takeBatch();
+        if (pending.length === 0) continue;
+      }
       try {
-        const response = await this.send(batch.map((item) => item.observation));
-        const retried = this.accept(batch, response);
-        if (retried.length === 0) {
+        const response = await this.send(pending.map((item) => item.observation));
+        pending = this.accept(pending, response);
+        if (pending.length === 0) {
           this.retryAt = 0;
         } else {
-          this.scheduleBackoff(retried);
+          this.scheduleBackoff(pending);
         }
       } catch {
         if (this.closed) return;
-        this.retryLater(batch);
+        pending = this.retryBatch(pending);
+        if (pending.length === 0) {
+          this.retryAt = 0;
+        } else {
+          this.scheduleBackoff(pending);
+        }
       }
     }
   }
@@ -155,9 +175,20 @@ export class Outbox {
   private takeBatch(): QueueItem[] {
     const batch: QueueItem[] = [];
     let bytes = 0;
-    for (let index = 0; index < this.queue.length; index += 1) {
+    let index = 0;
+    while (index < this.queue.length) {
       const item = this.queue[index];
-      if (!item) continue;
+      if (!item) {
+        index += 1;
+        continue;
+      }
+      if (item.bytes > MAX_EVENT_REQUEST_BYTES - 4096) {
+        this.queue.splice(index, 1);
+        this.bytes -= item.bytes;
+        this.log("outbox_gap", { dropped: item.observation.eventId, reason: "too_large" });
+        this.notifyGap(item.observation, "too_large");
+        continue;
+      }
       if (
         batch.length > 0 &&
         (batch.length >= MAX_EVENTS_PER_REQUEST ||
@@ -165,30 +196,30 @@ export class Outbox {
       ) {
         break;
       }
-      if (item.bytes > MAX_EVENT_REQUEST_BYTES - 4096) {
-        this.remove(item);
-        index -= 1;
-        this.log("outbox_gap", { dropped: item.observation.eventId, reason: "too_large" });
-        continue;
-      }
       batch.push(item);
       bytes += item.bytes;
+      this.queue.splice(index, 1);
+      this.bytes -= item.bytes;
     }
     return batch;
   }
 
   private accept(batch: QueueItem[], response: EventResponse): QueueItem[] {
     const accepted = new Set(response.accepted);
-    const rejected = new Set(response.rejected.map((item) => item.eventId));
+    const rejected = new Map(response.rejected.map((item) => [item.eventId, item.code]));
     const retried: QueueItem[] = [];
     for (const item of batch) {
-      if (!accepted.has(item.observation.eventId) && !rejected.has(item.observation.eventId)) {
+      const eventId = item.observation.eventId;
+      const rejection = rejected.get(eventId);
+      if (!accepted.has(eventId) && rejection === undefined) {
         if (this.retryItem(item)) retried.push(item);
         continue;
       }
-      this.remove(item);
-      if (rejected.has(item.observation.eventId)) {
-        this.log("observation_rejected", { eventId: item.observation.eventId });
+      if (rejection !== undefined) {
+        this.log("observation_rejected", { eventId, code: rejection });
+        this.notifyGap(item.observation, `rejected:${rejection}`);
+      } else {
+        this.notifyAccepted(item.observation);
       }
     }
     if (response.rejected.length === 0) {
@@ -197,10 +228,12 @@ export class Outbox {
     return retried;
   }
 
-  private retryLater(batch: QueueItem[]): void {
-    const retried = batch.filter((item) => this.retryItem(item));
-    if (retried.length === 0) return;
-    this.scheduleBackoff(retried);
+  private retryBatch(batch: QueueItem[]): QueueItem[] {
+    const retried: QueueItem[] = [];
+    for (const item of batch) {
+      if (this.retryItem(item)) retried.push(item);
+    }
+    return retried;
   }
 
   private scheduleBackoff(items: readonly QueueItem[]): void {
@@ -214,18 +247,27 @@ export class Outbox {
   private retryItem(item: QueueItem): boolean {
     item.attempts += 1;
     if (item.attempts > 20) {
-      this.remove(item);
       this.log("observation_retry_exhausted", { eventId: item.observation.eventId });
+      this.notifyGap(item.observation, "retry_exhausted");
       return false;
     }
     return true;
   }
 
-  private remove(item: QueueItem): void {
-    const index = this.queue.indexOf(item);
-    if (index < 0) return;
-    this.queue.splice(index, 1);
-    this.bytes -= item.bytes;
+  private notifyGap(observation: Observation, reason: string): void {
+    try {
+      this.onGap?.(observation, reason);
+    } catch {
+      this.log("outbox_gap_reporter_failed", { eventId: observation.eventId });
+    }
+  }
+
+  private notifyAccepted(observation: Observation): void {
+    try {
+      this.onAccepted?.(observation);
+    } catch {
+      this.log("outbox_accept_reporter_failed", { eventId: observation.eventId });
+    }
   }
 }
 

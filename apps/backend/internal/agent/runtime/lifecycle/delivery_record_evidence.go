@@ -238,6 +238,14 @@ func sameDeliveryRecordDescriptor(left, right journal.RecoveryDescriptor) bool {
 			return false
 		}
 	}
+	if len(left.ScheduledOperations) != len(right.ScheduledOperations) {
+		return false
+	}
+	for i := range left.ScheduledOperations {
+		if left.ScheduledOperations[i] != right.ScheduledOperations[i] {
+			return false
+		}
+	}
 	return true
 }
 

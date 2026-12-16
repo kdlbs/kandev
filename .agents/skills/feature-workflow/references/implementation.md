@@ -15,11 +15,18 @@ the first failure while it is observable.
 2. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
    and phone views. Record simplicity and visual quality separately or explain
    why neither applies.
-3. Keep the first failure. Fix authorized issues and repeat the failing
-   and adjacent checks. Follow the guide's retry limits. Record blocked
-   checks and pause when evidence or authority is missing.
-4. Update Results and the manifest. Validate the [evidence handoff](evidence-handoff.md)
-   before submitting work for review.
+3. Keep the first failure. Fix authorized issues and repeat failed and
+   adjacent checks. Follow [recovery and retry limits](../../qa/references/ui-review.md#select-and-recheck).
+   Finish independent checks even if one outcome remains blocked.
+4. Include new helpers and fixtures in the inputs. Update Results and the
+   manifest. Mark only verified orders `done` and check their manifest items.
+   For incomplete work, leave the item unchecked, record the blocker and
+   next safe action in Resume, and stop without a completion signal.
+5. Immediately before handing off the versioned package, run the full
+   [implementation check](evidence-handoff.md#implementation-check).
+   Require exit zero and `action=complete`. Neither `validate` nor `next`
+   proves completion. If the check fails, keep Implement open. Include
+   the command, action, base and identity in a successful handoff.
 
 When correcting a review finding, reproduce it first. Add regression
 coverage when appropriate, refresh the affected evidence and return it

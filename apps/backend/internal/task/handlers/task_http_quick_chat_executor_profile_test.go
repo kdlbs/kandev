@@ -208,7 +208,7 @@ func TestHTTPStartQuickChatPluginExecutorProfile(t *testing.T) {
 		waitForQuickChatStartDispatch(t, orch)
 	})
 
-	t.Run("repository retry clears a stored plugin profile for Worktree", func(t *testing.T) {
+	t.Run("repository retry keeps a stored plugin binding", func(t *testing.T) {
 		stored := &models.ExecutorProfile{ID: "profile-stored", Name: "Stored"}
 		h, orch, repo, executorID := newPluginQuickChatHandlerForTest(t, stored)
 		orch.startCreatedCalled = make(chan struct{}, 1)
@@ -232,19 +232,19 @@ func TestHTTPStartQuickChatPluginExecutorProfile(t *testing.T) {
 		h.httpStartQuickChat(retry)
 
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		require.Equal(t, models.ExecutorIDWorktree, repo.task.Metadata[models.MetaKeyExecutorID])
-		require.Equal(t, "", repo.task.Metadata[models.MetaKeyExecutorProfileID])
+		require.Equal(t, executorID, repo.task.Metadata[models.MetaKeyExecutorID])
+		require.Equal(t, stored.ID, repo.task.Metadata[models.MetaKeyExecutorProfileID])
 		prepare := quickChatPrepareRequests(orch)
 		require.Len(t, prepare, 1)
-		require.Equal(t, models.ExecutorIDWorktree, prepare[0].ExecutorID)
-		require.Empty(t, prepare[0].ExecutorProfileID)
+		require.Equal(t, executorID, prepare[0].ExecutorID)
+		require.Equal(t, stored.ID, prepare[0].ExecutorProfileID)
 		require.Zero(t, repo.createTaskCalls)
 		waitForQuickChatStartDispatch(t, orch)
 	})
 
 	t.Run("worktree binding write failure keeps the receipt", func(t *testing.T) {
 		stored := &models.ExecutorProfile{ID: "profile-stored", Name: "Stored"}
-		h, orch, repo, executorID := newPluginQuickChatHandlerForTest(t, stored)
+		h, orch, repo, _ := newPluginQuickChatHandlerForTest(t, stored)
 		repo.mergeMetadataErr = errors.New("metadata store unavailable")
 		externalID, err := service.NewQuickChatCreationExternalID("user-a", quickChatCreationTestID)
 		require.NoError(t, err)
@@ -255,9 +255,7 @@ func TestHTTPStartQuickChatPluginExecutorProfile(t *testing.T) {
 			IsEphemeral: true,
 			ExternalID:  externalID,
 			Metadata: map[string]interface{}{
-				models.MetaKeyAgentProfileID:    "profile-1",
-				models.MetaKeyExecutorID:        executorID,
-				models.MetaKeyExecutorProfileID: stored.ID,
+				models.MetaKeyAgentProfileID: "profile-1",
 			},
 		}
 

@@ -26,6 +26,11 @@ type promptTurn struct {
 }
 
 func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
+	releaseForeground, err := a.scheduledOwnership.BeginForeground(ctx)
+	if err != nil {
+		return err
+	}
+	defer releaseForeground()
 	turn, blocks, err := a.beginPrompt(ctx, message, attachments, generation)
 	if err != nil {
 		return err

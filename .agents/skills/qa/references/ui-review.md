@@ -6,6 +6,13 @@ with no visible effect, explain why the review does not apply.
 
 ## Walk the flow
 
+Record each required layout and state separately. Inspect the capture
+and check focus, hit testing, clipping and obstruction. For a keyboard
+overlay measure the control bottom and the unobscured boundary in the
+same CSS pixel coordinates. Test while the keyboard state is active.
+A resized viewport passing cannot clear a failed overlay. Label simulated
+and physical environments accurately. Block any required untested state.
+
 1. Name the user goal and start where someone would discover the feature.
    Before acting, identify the apparent primary action and expected result.
    Follow the shortest discoverable path. Count avoidable choices, repeated
@@ -50,6 +57,16 @@ criteria. Manually classify every review path and check exclusions before
 selecting the owning spec and adjacent journeys from the feature map.
 For each viewport record separate simplicity and visual observations,
 their user impact, a verdict and a capture in Results.
+
+If a managed run is waiting for a shared build lock, check the holder
+and recent build progress. Allow active compilation to finish within
+the task or runner deadline. If neither sets one, record a bounded wait
+based on recent comparable builds before waiting. A launcher startup
+timeout covers startup only. Continue unrelated checks without starting a competing
+build. Never remove another job's lock or stop its process. If the run
+exits before tests start, preserve the logs and retry the isolated check
+once contention clears, subject to the limits below. Report an exhausted
+budget as blocked with the last observed stage and the command to resume.
 
 When a probe fails, keep its bundle and recheck doctor. Classify the
 cause as environment, harness, guidance, product or unresolved. Only for

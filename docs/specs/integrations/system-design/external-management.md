@@ -92,7 +92,7 @@ two preview columns in the same transaction. Keep malformed or conflicting
 credentials unusable. Test preview migration and previous-release token
 reads on SQLite and PostgreSQL.
 
-Continue using the `kandev_agent_` prefix, digest storage, 30-day expiration,
+Continue using the `kandev_agent_` prefix, digest storage, [external token expiration](external-agent-access.md),
 one-time secret response, and account-owned revoke route. For rotation,
 mint a replacement with the desired grant, verify it in the client, and
 revoke the old token. Extend the account record with `workspace_scope`,

@@ -63,13 +63,8 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (
-    selector: (state: {
-      tasks: { activeSessionId: string };
-      features: { agentBackgroundWork: boolean };
-    }) => unknown,
-  ) =>
-    selector({ tasks: { activeSessionId: SESSION_ID }, features: { agentBackgroundWork: true } }),
+  useAppStore: (selector: (state: { tasks: { activeSessionId: string } }) => unknown) =>
+    selector({ tasks: { activeSessionId: SESSION_ID } }),
 }));
 
 function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {

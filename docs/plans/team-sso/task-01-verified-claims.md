@@ -68,6 +68,7 @@ Reviewed [@Fclem’s draft #5934](https://github.com/kdlbs/kandev/pull/5934) at 
     "apps/backend/internal/plugins/manifest/manifest.go",
     "apps/backend/internal/plugins/manifest/validate.go",
     "apps/backend/internal/plugins/manifest/manifest_test.go",
+    "apps/backend/internal/plugins/manifest/themes_test.go",
     "apps/backend/internal/plugins/runtime/manager.go",
     "apps/backend/internal/plugins/invoke.go",
     "apps/backend/internal/plugins/handlers.go",
@@ -229,6 +230,8 @@ The second attempts supersede the interrupted implementation. After the matrix p
 The earlier full backend suite timed out in backendapp and reported PostgreSQL failures in secrets and office/routines. The secrets rerun passed with a keyword DSN. The office fixture still fails on the unchanged prior revision because its schema references a missing tasks table. The focused results below do not claim a green full suite.
 
 Attempt 3 covers the review corrections to PR #5950. The independent probes and local logs use `F=$HOME/.cache/kdev-control/runs/5950-fix`. The host checks a separate approval snapshot on each side of both RPCs. The restart tests reopen the upgraded database without reconstructing its schema. The earlier full-suite limitations remain recorded above.
+
+Attempt 4 rechecks the contract and upgrade after integrating the theme manifest changes from main. The PR adds an explicit test decision that theme packages cannot declare the native auth contract.
 
 ```json
 [
@@ -496,6 +499,66 @@ Attempt 3 covers the review corrections to PR #5950. The independent probes and 
       "~/.cache/kdev-control/runs/5950-fix/schema-red.log": "bbe7d1f6d077fc9993d8824d46ccd93ba14546a214ac80ba92b5a10d58202b3d",
       "~/.cache/kdev-control/runs/5950-fix/index.log": "b2b6dafc8af36fe70975b9bca10283f5cc58194755cedb271074e35b3472fba4",
       "~/.cache/kdev-control/runs/5950-fix/index_cells.go": "b8e71d620ad5419d6724b493a542321a769cf240d330ac96228b37def7b54008"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "claims",
+    "attempt": 4,
+    "revision": "1d4610f46a8beb221db5681392752a75e7f03ba0-dirty",
+    "digest": "96d3832a945eeb3480d0ac31465eadc21480b67bbcb94ad88e9fefeaa4cd0597",
+    "observed": "The plugin contract, runtime, manifest, packaging and fixture suites passed on the updated base. The theme manifest rejects auth_contract and classifies it explicitly as disallowed.",
+    "resolution": "Integrate main at b02f59c5860893541797ed01186a762a78c3f128 and classify the native auth field in the theme profile tests. Prior race and independent approval checks are recorded in attempt 3.",
+    "commands": [
+      "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture ./internal/plugins ./internal/plugins/{manifest,pkgtar,runtime})"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr5950-fixup/final-packages.log",
+      "~/.cache/kdev-control/runs/pr5950-fixup/merge-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr5950-fixup/final-packages.log": "e9f6b9b4479b7af14914fdb767546f3a8a0d09684ee9a2b030d5b7eabf97286f",
+      "~/.cache/kdev-control/runs/pr5950-fixup/merge-retry.log": "1d4deb92daffacb05d3163acb7060a446adbae52ab39d67073a971020e89bb6e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "incomplete",
+    "attempt": 4,
+    "revision": "1d4610f46a8beb221db5681392752a75e7f03ba0-dirty",
+    "digest": "96d3832a945eeb3480d0ac31465eadc21480b67bbcb94ad88e9fefeaa4cd0597",
+    "observed": "The plugin contract, runtime, manifest, packaging and fixture suites passed on the updated base. The theme manifest rejects auth_contract and classifies it explicitly as disallowed.",
+    "resolution": "Integrate main at b02f59c5860893541797ed01186a762a78c3f128 and classify the native auth field in the theme profile tests. Prior race and independent approval checks are recorded in attempt 3.",
+    "commands": [
+      "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture ./internal/plugins ./internal/plugins/{manifest,pkgtar,runtime})"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr5950-fixup/final-packages.log",
+      "~/.cache/kdev-control/runs/pr5950-fixup/merge-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr5950-fixup/final-packages.log": "e9f6b9b4479b7af14914fdb767546f3a8a0d09684ee9a2b030d5b7eabf97286f",
+      "~/.cache/kdev-control/runs/pr5950-fixup/merge-retry.log": "1d4deb92daffacb05d3163acb7060a446adbae52ab39d67073a971020e89bb6e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 4,
+    "revision": "1d4610f46a8beb221db5681392752a75e7f03ba0-dirty",
+    "digest": "96d3832a945eeb3480d0ac31465eadc21480b67bbcb94ad88e9fefeaa4cd0597",
+    "observed": "All ten prior-build and candidate compatibility cells passed on the updated base. The upgraded targets preserved the expected credentials, settings and identity links across restart and recovery.",
+    "resolution": "Integrate main at b02f59c5860893541797ed01186a762a78c3f128 and classify the native auth field in the theme profile tests. Prior race and independent approval checks are recorded in attempt 3.",
+    "commands": [
+      "(cd apps/backend && go test -trimpath -tags fts5 -failfast -timeout 30m -count=1 -v -run '^Test(SSOUpgradeCompatibility|PluginSSOBridge)' ./internal/backendapp)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr5950-fixup/final-matrix.log",
+      "~/.cache/kdev-control/runs/pr5950-fixup/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr5950-fixup/final-matrix.log": "cdae4b303a93283bbc57ada8b363920431fbd5cae8644d4390c806c77f270641",
+      "~/.cache/kdev-control/runs/pr5950-fixup/report.json": "a33d85b343e5db675a116083d72d468fffaed08862d622eb42c4485c3a4608db"
     },
     "verdict": "pass"
   }

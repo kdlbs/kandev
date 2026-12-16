@@ -5,17 +5,49 @@ Keep durable implementation results in the existing
 Use the workflow's handoff channel for a concise pointer. Keep recordings
 and raw captures private and out of Git.
 
-For a plan package, replace `<initiative>` with its directory name and run
-the following from the repository root.
+## Requirement changes
+
+When an authorized decision changes a criterion, the package owner appends
+a dated entry under **Decisions** in the shared plan before handing off.
+Record the decision source and authority, affected criterion and scenario
+IDs, previous and current expectations, reason and checks to repeat.
+Update the linked requirements, design and orders where affected. Keep
+earlier results and artifacts under distinct attempt paths. Recheck changed
+expectations with fresh evidence.
+
+For a changed scenario with the same ID, append the next numbered attempt
+with its resolution. If a decision retires an ID, archive its definition,
+attempts and proof together in the private run directory first. Verify the
+copy and record its location and hashes in Decisions. Remove the retired
+ID from Scenarios and its attempts from Results together. Keep shared proof
+in place. Move newly added, unreferenced artifacts out of the checkout.
+Preserve coverage for every active criterion and rerun the handoff check.
+
+Include a pointer to the entry in the handoff. A different session may
+never have seen the message. Compare the entry with available instructions
+and the actual diff. If authority is unclear, clarify before weakening a
+check or asking someone to restore a superseded assertion. A failing
+test or a changed plan alone cannot authorize a new expectation.
+
+## Implementation check
+
+For a complete feature package replace the example path and comparison
+ref with the reviewed scope. Run from the repository root.
 
 ```sh
-python3 scripts/plan.py next "docs/plans/<initiative>" --json
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --json
 ```
 
-For a subset, repeat `--only ID` for each authorized order. Inspect the JSON.
-Only `action=complete` indicates finished orders. A zero exit code alone
-can also mean work remains. Check the actual results, including legacy
-orders whose evidence the validator cannot verify.
+Require exit zero and `action=complete`. Pass the identity and base to the
+reviewer. Reconcile all reported paths. Preserve unrelated edits in place
+and use an isolated checkout for a mixed scope. Refresh evidence after any
+input or executable permission change. Keep proof in a private run directory.
+Retain failures with their hashes. Referenced attempts with sanitized
+captures or reports under the package's evidence directory can use PNG,
+JPG, WebM, TXT or JSON. Keep executable inputs explicit.
+
+Use `next --only ID` to report partial progress. A partial selection or
+legacy order without verified evidence cannot certify the entire package.
 
 ## Handoff template
 

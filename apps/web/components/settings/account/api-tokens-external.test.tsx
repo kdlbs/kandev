@@ -3,6 +3,7 @@ import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
 import { SettingsTargetProvider } from "@/components/settings/settings-target-provider";
+import { formatDateTime } from "@/lib/i18n/formats";
 import { ApiTokens } from "./api-tokens";
 
 const WORKSPACE_NAME = vi.hoisted(() => "Homelab");
@@ -14,6 +15,19 @@ const PERMANENT_DELETION_GRANT = "Permanent deletion";
 const ALL_WORKSPACES_OPTION = "All workspaces I can access";
 const EMPTY_TOKENS_TEST_ID = "api-tokens-empty";
 const NO_WORKSPACES_TEST_ID = "api-tokens-no-workspaces";
+const EXPIRATION_FIELD = "api-tokens-expiration";
+const EXPIRATION_SUMMARY_FIELD = "api-tokens-expiration-summary";
+const EXPIRATION_DAYS_FIELD = "api-tokens-expiration-days";
+const EXPIRATION_ERROR_FIELD = "api-tokens-expiration-error";
+const RESULT_EXPIRATION_FIELD = "api-tokens-result-expiration";
+const RAW_VALUE_FIELD = "api-tokens-raw-value";
+const PERSONAL_ACCESS_OPTION = "Personal access token";
+const NO_EXPIRATION = "No expiration";
+const CUSTOM_DAYS = "Custom days";
+const ESTIMATED_EXPIRY = "Estimated expiry";
+const VALID_UNTIL_REVOKED = "Valid until revoked.";
+const RETRY_HELPER = "Retry helper";
+const TEST_USER = "user";
 const TOKEN_TEST_IDS = {
   create: "api-tokens-create",
   type: "api-tokens-type",
@@ -77,13 +91,13 @@ beforeEach(async () => {
   api.listTokens.mockResolvedValue({ tokens: [] });
   api.mintToken.mockImplementation(async ({ name }: { name: string }) => ({
     token: `pat-${name}`,
-    record: { id: name, user_id: "user", name, created_at: TOKEN_CREATED_AT },
+    record: { id: name, user_id: TEST_USER, name, created_at: TOKEN_CREATED_AT },
   }));
   api.mintExternalAgentToken.mockImplementation(async ({ name }: { name: string }) => ({
     token: `agent-${name}`,
     record: {
       id: name,
-      user_id: "user",
+      user_id: TEST_USER,
       name,
       kind: "external_agent",
       created_at: TOKEN_CREATED_AT,
@@ -118,9 +132,10 @@ describe("external agent token creation", () => {
         name: "Task triage",
         workspace_id: "ws-1",
         access: "create",
+        ttl_hours: 720,
       }),
     );
-    expect(((await screen.findByTestId("api-tokens-raw-value")) as HTMLInputElement).value).toBe(
+    expect(((await screen.findByTestId(RAW_VALUE_FIELD)) as HTMLInputElement).value).toBe(
       "agent-Task triage",
     );
   });
@@ -165,9 +180,10 @@ describe("external agent token creation", () => {
           "configure_execution",
           "delete",
         ],
+        ttl_hours: 720,
       }),
     );
-    expect(((await screen.findByTestId("api-tokens-raw-value")) as HTMLInputElement).value).toBe(
+    expect(((await screen.findByTestId(RAW_VALUE_FIELD)) as HTMLInputElement).value).toBe(
       "agent-Release helper",
     );
   });
@@ -176,7 +192,7 @@ describe("external agent token creation", () => {
     api.mintExternalAgentToken.mockRejectedValueOnce(new Error("temporary failure"));
     await chooseExternalAgent();
     fireEvent.change(screen.getByTestId(TOKEN_TEST_IDS.name), {
-      target: { value: "Retry helper" },
+      target: { value: RETRY_HELPER },
     });
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.access));
     fireEvent.click(await screen.findByRole("option", { name: MANAGE_ACCESS_OPTION }));
@@ -184,9 +200,7 @@ describe("external agent token creation", () => {
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));
 
     expect(await screen.findByTestId(TOKEN_TEST_IDS.error)).not.toBeNull();
-    expect((screen.getByTestId(TOKEN_TEST_IDS.name) as HTMLInputElement).value).toBe(
-      "Retry helper",
-    );
+    expect((screen.getByTestId(TOKEN_TEST_IDS.name) as HTMLInputElement).value).toBe(RETRY_HELPER);
     expect((screen.getByTestId(TOKEN_TEST_IDS.access) as HTMLButtonElement).textContent).toBe(
       MANAGE_ACCESS_OPTION,
     );
@@ -232,6 +246,7 @@ describe("external management tokens without workspaces", () => {
         workspace_scope: { mode: "all_accessible" },
         access: "manage",
         management_grants: ["workspaces"],
+        ttl_hours: 720,
       }),
     );
   });
@@ -278,6 +293,7 @@ describe("external management tokens without workspaces", () => {
         workspace_scope: { mode: "all_accessible" },
         access: "manage",
         management_grants: ["agent_profiles"],
+        ttl_hours: 720,
       }),
     );
   });
@@ -309,7 +325,7 @@ describe("external token list", () => {
       tokens: [
         {
           id: "expired",
-          user_id: "user",
+          user_id: TEST_USER,
           name: "Old runner",
           kind: "external_agent",
           created_at: TOKEN_CREATED_AT,
@@ -336,7 +352,7 @@ describe("external token list", () => {
       tokens: [
         {
           id: "managed",
-          user_id: "user",
+          user_id: TEST_USER,
           name: "Release helper",
           kind: "external_agent",
           created_at: TOKEN_CREATED_AT,
@@ -372,7 +388,7 @@ describe("external token list", () => {
       tokens: [
         {
           id: "unavailable",
-          user_id: "user",
+          user_id: TEST_USER,
           name: "Old helper",
           kind: "external_agent",
           created_at: TOKEN_CREATED_AT,
@@ -400,7 +416,7 @@ describe("inactive management tokens", () => {
       tokens: [
         {
           id: "inactive",
-          user_id: "user",
+          user_id: TEST_USER,
           name: "Managed token",
           kind: "external_agent",
           created_at: TOKEN_CREATED_AT,
@@ -419,4 +435,153 @@ describe("inactive management tokens", () => {
     expect(await screen.findByTestId("api-tokens-status")).not.toBeNull();
     expect(screen.queryByTestId("api-tokens-read-only-access")).toBeNull();
   });
+});
+
+async function chooseExpiration(optionName: string) {
+  fireEvent.click(screen.getByTestId(EXPIRATION_FIELD));
+  fireEvent.click(await screen.findByRole("option", { name: optionName }));
+}
+
+async function chooseTokenType(optionName: string) {
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.type));
+  fireEvent.click(await screen.findByRole("option", { name: optionName }));
+}
+
+async function assertCustomDaysAndTypeReset() {
+  await chooseExternalAgent();
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain("30 days");
+  expect(screen.getByTestId(EXPIRATION_SUMMARY_FIELD).textContent).toContain(ESTIMATED_EXPIRY);
+
+  await chooseExpiration(CUSTOM_DAYS);
+  const days = screen.getByTestId(EXPIRATION_DAYS_FIELD) as HTMLInputElement;
+  fireEvent.change(days, { target: { value: "366" } });
+  expect(screen.getByTestId(EXPIRATION_ERROR_FIELD).textContent).toBe(
+    "Enter a whole number from 1 to 365.",
+  );
+  expect(screen.getByTestId(TOKEN_TEST_IDS.submit).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));
+  expect(api.mintExternalAgentToken).not.toHaveBeenCalled();
+
+  fireEvent.change(days, { target: { value: "14" } });
+  expect(screen.queryByTestId(EXPIRATION_ERROR_FIELD)).toBeNull();
+  expect(screen.getByTestId(EXPIRATION_SUMMARY_FIELD).textContent).toContain(ESTIMATED_EXPIRY);
+  await chooseExpiration(NO_EXPIRATION);
+  expect(screen.queryByTestId(EXPIRATION_DAYS_FIELD)).toBeNull();
+  expect(screen.getByTestId(EXPIRATION_SUMMARY_FIELD).textContent).toBe(VALID_UNTIL_REVOKED);
+  await chooseExpiration(CUSTOM_DAYS);
+  expect((screen.getByTestId(EXPIRATION_DAYS_FIELD) as HTMLInputElement).value).toBe("14");
+
+  await chooseTokenType(PERSONAL_ACCESS_OPTION);
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain(NO_EXPIRATION);
+  expect(screen.queryByTestId(EXPIRATION_DAYS_FIELD)).toBeNull();
+  await chooseTokenType(EXTERNAL_AGENT_OPTION);
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain("30 days");
+  await chooseExpiration(CUSTOM_DAYS);
+  expect((screen.getByTestId(EXPIRATION_DAYS_FIELD) as HTMLInputElement).value).toBe("");
+}
+
+async function assertRetryKeepsSelection() {
+  await chooseExternalAgent();
+  fireEvent.change(screen.getByTestId(TOKEN_TEST_IDS.name), {
+    target: { value: RETRY_HELPER },
+  });
+  await chooseExpiration("7 days");
+  api.mintExternalAgentToken.mockRejectedValueOnce(new Error("unsupported lifetime"));
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));
+  expect(await screen.findByTestId(TOKEN_TEST_IDS.error)).not.toBeNull();
+  expect((screen.getByTestId(TOKEN_TEST_IDS.name) as HTMLInputElement).value).toBe(RETRY_HELPER);
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain("7 days");
+  expect(api.mintExternalAgentToken).not.toHaveBeenCalledWith(
+    expect.objectContaining({ ttl_hours: 720 }),
+  );
+
+  const savedExpiry = "2026-02-01T10:00:00Z";
+  api.mintExternalAgentToken.mockResolvedValueOnce({
+    token: "agent-Retry helper",
+    record: {
+      id: RETRY_HELPER,
+      user_id: TEST_USER,
+      name: RETRY_HELPER,
+      kind: "external_agent",
+      created_at: TOKEN_CREATED_AT,
+      expires_at: savedExpiry,
+      workspace_id: "ws-1",
+      workspace_name: WORKSPACE_NAME,
+      access: "read",
+      status: "active",
+    },
+  });
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));
+  await screen.findByTestId(RAW_VALUE_FIELD);
+  expect(api.mintExternalAgentToken).toHaveBeenLastCalledWith({
+    name: RETRY_HELPER,
+    workspace_id: "ws-1",
+    access: "read",
+    ttl_hours: 168,
+  });
+  expect(screen.getByTestId(RESULT_EXPIRATION_FIELD).textContent).toContain(
+    formatDateTime(savedExpiry),
+  );
+}
+
+async function assertExplicitNoExpirationAndDismissalReset() {
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.create));
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain(NO_EXPIRATION);
+  await chooseTokenType(EXTERNAL_AGENT_OPTION);
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain("30 days");
+  await chooseExpiration(NO_EXPIRATION);
+  expect(screen.getByTestId(EXPIRATION_SUMMARY_FIELD).textContent).toBe(VALID_UNTIL_REVOKED);
+  fireEvent.change(screen.getByTestId(TOKEN_TEST_IDS.name), {
+    target: { value: "Always on" },
+  });
+  api.mintExternalAgentToken.mockResolvedValueOnce({
+    token: "agent-Always on",
+    record: {
+      id: "Always on",
+      user_id: TEST_USER,
+      name: "Always on",
+      kind: "external_agent",
+      created_at: TOKEN_CREATED_AT,
+      expires_at: null,
+      workspace_id: "ws-1",
+      workspace_name: WORKSPACE_NAME,
+      access: "read",
+      status: "active",
+    },
+  });
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));
+  await screen.findByTestId(RAW_VALUE_FIELD);
+  expect(api.mintExternalAgentToken).toHaveBeenLastCalledWith({
+    name: "Always on",
+    workspace_id: "ws-1",
+    access: "read",
+    ttl_hours: 0,
+  });
+  expect(screen.getByTestId(RESULT_EXPIRATION_FIELD).textContent).toBe(NO_EXPIRATION);
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.create));
+  await chooseTokenType(EXTERNAL_AGENT_OPTION);
+  await chooseExpiration(CUSTOM_DAYS);
+  fireEvent.change(screen.getByTestId(EXPIRATION_DAYS_FIELD), {
+    target: { value: "30" },
+  });
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.create));
+  expect(screen.getByTestId(EXPIRATION_FIELD).textContent).toContain(NO_EXPIRATION);
+  expect(screen.queryByTestId(EXPIRATION_DAYS_FIELD)).toBeNull();
+}
+
+// @covers AC-AUTH-AUTH-001.18
+// @covers AC-AUTH-AUTH-001.19
+// @covers AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.8
+describe("external token expiration", () => {
+  it("validates custom days and resets on type change", assertCustomDaysAndTypeReset);
+  it("preserves the selected lifetime after a rejected submission", assertRetryKeepsSelection);
+  it(
+    "submits explicit No expiration and resets on dismissal",
+    assertExplicitNoExpirationAndDismissalReset,
+  );
 });

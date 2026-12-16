@@ -2849,6 +2849,7 @@ func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
 
 // httpStartQuickChatRequest is the request body for starting a quick chat session.
 type httpStartQuickChatRequest struct {
+	ExecutorProfileID string                         `json:"executor_profile_id,omitempty"`
 	CreationID        string                         `json:"creation_id,omitempty"`
 	Title             string                         `json:"title,omitempty"`
 	RepositoryID      string                         `json:"repository_id,omitempty"`
@@ -2955,9 +2956,7 @@ func (body *httpStartQuickChatRequest) resolveParams(workspace *models.Workspace
 	}
 	repos := body.buildRepositories()
 	executorID := body.ExecutorID
-	if len(repos) > 0 {
-		executorID = models.ExecutorIDWorktree
-	} else if executorID == "" && workspace.DefaultExecutorID != nil {
+	if executorID == "" && workspace.DefaultExecutorID != nil {
 		executorID = *workspace.DefaultExecutorID
 	}
 
@@ -3042,8 +3041,8 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
 			return
 		}
-		if err := h.applyQuickChatExecutorProfile(ctx, &params); err != nil {
-			h.respondQuickChatExecutorProfileError(c, err)
+		if err := h.resolveNewQuickChatExecutor(ctx, &params, &body); err != nil {
+			h.respondQuickChatExecutorSelectionError(c, err)
 			return
 		}
 	} else {

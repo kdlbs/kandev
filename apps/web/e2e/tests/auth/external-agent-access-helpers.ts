@@ -1,4 +1,11 @@
 import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
+import {
+  assertSavedLifetime,
+  captureTokenSurface,
+  formattedLocalExpiry,
+  type SavedTokenRecord,
+} from "./token-expiration-helpers";
 
 export type ExternalAgentFixture = {
   workspaceID: string;
@@ -30,7 +37,9 @@ export async function mintExternalTokenInUI(
   page: Page,
   fixture: ExternalAgentFixture,
   touch: boolean,
+  capture?: PrAssetCapture,
 ) {
+  const prefix = touch ? "phone" : "desktop";
   const activate = async (testId: string) => {
     const target = page.getByTestId(testId);
     if (touch) await target.tap();
@@ -52,9 +61,26 @@ export async function mintExternalTokenInUI(
   if (touch) {
     await expect(page.locator('[data-slot="drawer-content"]')).toBeVisible();
   }
+  await expect(page.getByTestId("api-tokens-expiration")).toContainText("No expiration");
+  await expect(page.getByTestId("api-tokens-expiration-summary")).toHaveText(
+    "Valid until revoked.",
+  );
   await activateSelect("api-tokens-type");
   await chooseOption("External agent");
+  await expect(page.getByTestId("api-tokens-expiration")).toContainText("30 days");
+  await expect(page.getByTestId("api-tokens-expiration-summary")).toContainText("Estimated expiry");
+  await captureTokenSurface(
+    page,
+    capture,
+    `${prefix}-agent-default`,
+    "External agent default lifetime",
+  );
   await page.getByTestId("api-tokens-name").fill("Dot");
+  await activateSelect("api-tokens-expiration");
+  await chooseOption("7 days");
+  await expect(page.getByTestId("api-tokens-expiration")).toContainText("7 days");
+  await expect(page.getByTestId("api-tokens-expiration-summary")).toContainText("Estimated expiry");
+  await captureTokenSurface(page, capture, `${prefix}-preset`, "Selected 7-day lifetime");
   const workspaceSelection = page.getByTestId("api-tokens-workspace-selection");
   const workspaceCheckboxes = workspaceSelection.getByRole("checkbox");
   let matchedWorkspace = false;
@@ -73,13 +99,28 @@ export async function mintExternalTokenInUI(
   await activateSelect("api-tokens-access");
   await chooseOption("Submit tasks");
   await expect(page.getByTestId("api-tokens-automation-notice")).toBeVisible();
+  const mintResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/v1/auth/external-agent-tokens") &&
+      response.request().method() === "POST" &&
+      response.status() === 201,
+  );
   await activate("api-tokens-mint-submit");
+  const body = (await (await mintResponse).json()) as {
+    record: SavedTokenRecord;
+  };
+  assertSavedLifetime(body.record, 168);
+  const expiresAt = body.record.expires_at as string;
+  const expectedExpiry = await formattedLocalExpiry(page, expiresAt);
+  const resultExpiry = page.getByTestId("api-tokens-result-expiration");
+  await expect(resultExpiry).toContainText("Expires");
+  await expect(resultExpiry).toContainText(expectedExpiry);
   const tokenField = page.getByTestId("api-tokens-raw-value");
   await expect(tokenField).toBeVisible();
   if (touch) {
     await expect(page.getByRole("button", { name: "Copy token" })).toBeVisible();
   }
-  return tokenField.inputValue();
+  return { token: await tokenField.inputValue(), expiresAt };
 }
 
 export async function createExternalTask(

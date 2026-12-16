@@ -145,3 +145,36 @@ describe("useSheetArchiveActions", () => {
     expect(result.current.archivingTask).toBeNull();
   });
 });
+
+describe("useSheetArchiveActions error feedback", () => {
+  it("reports a localized failure and clears the previous error when a retry starts", async () => {
+    const store = makeStore();
+    const onStart = vi.fn();
+    const onError = vi.fn();
+    const archiveAndSwitch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() =>
+      useSheetArchiveActions(
+        store as Parameters<typeof useSheetArchiveActions>[0],
+        archiveAndSwitch as unknown as Parameters<typeof useSheetArchiveActions>[1],
+        WORKSPACE_ID,
+        { onStart, onError },
+      ),
+    );
+
+    act(() => result.current.handleArchiveTask(TASK_ONE));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await result.current.handleArchiveConfirm({ cascade: false });
+    });
+    expect(onError).toHaveBeenCalledWith("Failed to archive task");
+    expect(result.current.archivingTask).toBeNull();
+
+    act(() => result.current.handleArchiveTask(TASK_ONE, { cascade: false }));
+    await waitFor(() => expect(archiveAndSwitch).toHaveBeenCalledTimes(2));
+    expect(onStart).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+});

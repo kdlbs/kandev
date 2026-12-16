@@ -4,7 +4,10 @@ import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
 
 export type QuickChatCreationState = "submitting" | "unknown" | "incomplete" | "accepted";
 
+export type QuickChatDestination = { executorId: string; profileId?: string };
+
 export type PendingQuickChatCreation = {
+  destination?: QuickChatDestination;
   creationId: string;
   clientMessageId: string;
   message: string;
