@@ -31,7 +31,17 @@ export function PreviewSessionTabMenu({
   onShareRequested: (sessionId: string) => void;
   onHandoff: (sessionId: string, profileId: string) => void;
 }) {
-  const { setPrimary, stop, resume, remove, restart, isRestarting } = useSessionActions({
+  const {
+    setPrimary,
+    stop,
+    resume,
+    remove,
+    restart,
+    isRestarting,
+    isPending,
+    refreshShutdown,
+    shutdownFeedback,
+  } = useSessionActions({
     sessionId: session.id,
     taskId,
   });
@@ -49,6 +59,10 @@ export function PreviewSessionTabMenu({
         handleResume: resume,
         handleRestart: restart,
         isRestarting,
+        isPending,
+        canRefreshShutdown:
+          shutdownFeedback?.phase === "checking" && shutdownFeedback.canRefresh === true,
+        handleRefreshShutdown: refreshShutdown,
       }}
       onDelete={(event) => onRequestDelete(session.id, event, () => remove({ feedback: "toast" }))}
       onShare={() => onShareRequested(session.id)}

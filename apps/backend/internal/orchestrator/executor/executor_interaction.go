@@ -431,13 +431,19 @@ func (e *Executor) StopExecution(ctx context.Context, executionID string, reason
 		zap.String("reason", reason),
 		zap.Bool("force", force))
 	if err := e.agentManager.StopAgentWithReason(ctx, executionID, reason, force); err != nil {
+		if errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) {
+			e.logger.Warn("failed to stop agent by execution id",
+				zap.String("agent_execution_id", executionID),
+				zap.Error(err))
+			return fmt.Errorf("stop execution %q: %w", executionID, err)
+		}
 		if errors.Is(err, lifecycle.ErrExecutionNotFound) || errors.Is(err, runtimeapi.ErrNotFound) {
 			return fmt.Errorf("%w: %w: %w", ErrExecutionNotFound, runtimeapi.ErrNotFound, err)
 		}
 		e.logger.Warn("failed to stop agent by execution id",
 			zap.String("agent_execution_id", executionID),
 			zap.Error(err))
-		return fmt.Errorf("%w: stop execution %q: %w", ErrExecutionNotFound, executionID, err)
+		return fmt.Errorf("stop execution %q: %w", executionID, err)
 	}
 	return nil
 }

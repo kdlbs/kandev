@@ -281,12 +281,14 @@ it("preserves the conversation and reports one inline deletion failure", async (
   expect(store.getState().tasks.activeSessionId).toBe("old");
   expect(store.getState().taskSessions.items.old.state).toBe("CANCELLED");
   expect(deletedSeen).toBe(false);
-  expect(harness.toast).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      variant: "error",
-      description: "connection lost",
-    }),
-  );
+  expect(result.current.shutdownFeedback).toMatchObject({
+    sessionId: "old",
+    action: "delete",
+    phase: "failed",
+    reason: "unconfirmed",
+    retryable: true,
+  });
+  expect(harness.toast).not.toHaveBeenCalled();
   expect(harness.updateToast).not.toHaveBeenCalled();
 });
 

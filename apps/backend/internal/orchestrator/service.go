@@ -1583,6 +1583,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent

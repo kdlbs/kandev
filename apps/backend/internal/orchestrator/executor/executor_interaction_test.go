@@ -873,6 +873,85 @@ func TestStopWithSession_RegistersStopOwnerBeforeCancelledWrite(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestSessionShutdownErrors(t *testing.T) {
+	primary := errors.New("primary cleanup failed")
+	auxiliary := errors.New("auxiliary cleanup failed")
+	for _, tc := range []struct {
+		name               string
+		stopErr            error
+		wantCauses         []error
+		confirmedAbsence   bool
+		legacyNotFoundFlag bool
+	}{
+		{
+			name:               "ordinary transport failure preserves cause",
+			stopErr:            errors.New("connection refused"),
+			wantCauses:         []error{},
+			confirmedAbsence:   false,
+			legacyNotFoundFlag: false,
+		},
+		{
+			name:               "joined cleanup failure preserves every cause",
+			stopErr:            errors.Join(primary, auxiliary),
+			wantCauses:         []error{primary, auxiliary},
+			confirmedAbsence:   false,
+			legacyNotFoundFlag: false,
+		},
+		{
+			name: "unconfirmed persisted absence is not confirmed absence",
+			stopErr: fmt.Errorf("verify persisted runtime absence: %w: %w: %w",
+				lifecycle.ErrExecutionNotFound, lifecycle.ErrExecutionAbsenceUnconfirmed,
+				errors.New("database is locked")),
+			wantCauses:         []error{lifecycle.ErrExecutionAbsenceUnconfirmed},
+			confirmedAbsence:   false,
+			legacyNotFoundFlag: false,
+		},
+		{
+			name:               "missing registry entry is reported as confirmed absence",
+			stopErr:            fmt.Errorf("missing: %w", lifecycle.ErrExecutionNotFound),
+			wantCauses:         []error{lifecycle.ErrExecutionNotFound},
+			confirmedAbsence:   true,
+			legacyNotFoundFlag: true,
+		},
+		{
+			name:               "explicit runtime absence is reported as confirmed absence",
+			stopErr:            fmt.Errorf("absent: %w", runtimeapi.ErrNotFound),
+			wantCauses:         []error{runtimeapi.ErrNotFound},
+			confirmedAbsence:   true,
+			legacyNotFoundFlag: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exec := newTestExecutor(t, &mockAgentManager{
+				stopAgentWithReasonFunc: func(context.Context, string, string, bool) error {
+					return tc.stopErr
+				},
+			}, newMockRepository())
+			err := exec.StopExecution(context.Background(), "execution-1", "cleanup", true)
+			if err == nil {
+				t.Fatal("StopExecution returned nil for failure")
+			}
+			if !errors.Is(err, tc.stopErr) && len(tc.wantCauses) == 0 {
+				t.Fatalf("StopExecution error = %v, want original failure chain", err)
+			}
+			for _, cause := range tc.wantCauses {
+				if !errors.Is(err, cause) {
+					t.Fatalf("StopExecution error = %v, want cause %v", err, cause)
+				}
+			}
+			if errors.Is(err, ErrExecutionNotFound) != tc.legacyNotFoundFlag {
+				t.Fatalf("StopExecution error = %v, ErrExecutionNotFound = %v, want %v",
+					err, errors.Is(err, ErrExecutionNotFound), tc.legacyNotFoundFlag)
+			}
+			if errors.Is(err, runtimeapi.ErrNotFound) != tc.confirmedAbsence {
+				t.Fatalf("StopExecution error = %v, runtime ErrNotFound = %v, want %v",
+					err, errors.Is(err, runtimeapi.ErrNotFound), tc.confirmedAbsence)
+			}
+		})
+	}
+}
+
 func TestStopExecution_PreservesRuntimeFailureClassification(t *testing.T) {
 	runtimeFailure := errors.New("runtime teardown failed")
 	tests := []struct {
@@ -903,16 +982,14 @@ func TestStopExecution_PreservesRuntimeFailureClassification(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("StopExecution error = %v, want %v", err, tt.wantErr)
 			}
-			if !errors.Is(err, ErrExecutionNotFound) {
-				t.Fatalf("StopExecution error = %v, want legacy ErrExecutionNotFound", err)
+			confirmedAbsence := errors.Is(tt.stopErr, lifecycle.ErrExecutionNotFound)
+			if confirmedAbsence != errors.Is(err, ErrExecutionNotFound) {
+				t.Fatalf("StopExecution error = %v, ErrExecutionNotFound classification = %v, want %v",
+					err, errors.Is(err, ErrExecutionNotFound), confirmedAbsence)
 			}
-			if errors.Is(tt.stopErr, lifecycle.ErrExecutionNotFound) &&
-				!errors.Is(err, runtimeapi.ErrNotFound) {
-				t.Fatalf("StopExecution error = %v, want public runtime ErrNotFound", err)
-			}
-			if !errors.Is(tt.stopErr, lifecycle.ErrExecutionNotFound) &&
-				errors.Is(err, runtimeapi.ErrNotFound) {
-				t.Fatalf("StopExecution error = %v, real failure must not look like exact runtime absence", err)
+			if confirmedAbsence != errors.Is(err, runtimeapi.ErrNotFound) {
+				t.Fatalf("StopExecution error = %v, runtime not-found classification = %v, want %v",
+					err, errors.Is(err, runtimeapi.ErrNotFound), confirmedAbsence)
 			}
 		})
 	}

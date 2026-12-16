@@ -1939,6 +1939,21 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	allowFollowupDrain := reservation == nil || reservation.requiredExecutionID == ""
 	promptCtx = s.queuedRecoveryContext(promptCtx, reservation)
+	admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(promptCtx, reservedSessionID)
+	if admitErr != nil {
+		if errors.Is(admitErr, ErrSessionOperationBusy) {
+			allowFollowupDrain = false
+			s.requeueMessageForReservation(promptCtx, reservation, queuedMsg, "session-shutdown-busy")
+		} else {
+			s.logger.Warn("queued dispatch admission failed",
+				zap.String("session_id", reservedSessionID),
+				zap.String("queue_id", queuedMsg.ID),
+				zap.Error(admitErr))
+		}
+		return
+	}
+	defer releaseAdmission()
+	promptCtx = admittedCtx
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
 		if allowFollowupDrain {

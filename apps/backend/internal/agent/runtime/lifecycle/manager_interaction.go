@@ -1532,7 +1532,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		if handled, err := m.stopPersistedStandaloneExecution(ctx, executionID, reason, force, stopWatch); handled {
 			return err
 		}
-		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+		return m.missingExecutionStopError(ctx, executionID)
 	}
 	execution.cancelStartupRecovery()
 	stopCtx := ctx

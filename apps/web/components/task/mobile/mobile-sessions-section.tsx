@@ -1,26 +1,13 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { IconDotsVertical, IconPlus, IconStar } from "@tabler/icons-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { IconPlus, IconStar } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@kandev/ui/dropdown-menu";
 import { AgentLogo } from "@/components/agent-logo";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useAppStore } from "@/components/state-provider";
 import { useTaskSessions } from "@/hooks/use-task-sessions";
-import {
-  useSessionActions,
-  isSessionStoppable,
-  isSessionDeletable,
-  isSessionResumable,
-} from "@/hooks/domains/session/use-session-actions";
-import { HandoffDropdownMenuSub } from "../handoff-profile-menu-items";
+import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { NewSessionDialog, type HandoffPreset } from "../new-session-dialog";
 import { MobilePillButton } from "./mobile-pill-button";
 import { MobilePickerSheet } from "./mobile-picker-sheet";
@@ -33,7 +20,8 @@ import type { AgentProfileOption } from "@/lib/state/slices";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { MobileSessionDeleteConfirmation } from "./mobile-session-delete-confirmation";
-import { useSessionMenuOpeningGesture } from "./use-session-menu-opening-gesture";
+import { SessionShutdownFeedback } from "../session-shutdown-feedback";
+import { SessionActionsMenu } from "./session-actions-menu";
 
 type SessionRow = {
   id: string;
@@ -144,112 +132,6 @@ function StateBadge({
   );
 }
 
-type SessionActionsMenuProps = {
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  taskId: string;
-  state: TaskSessionState | null;
-  isPrimary: boolean;
-  onSetPrimary: () => void;
-  onStop: () => void;
-  onResume: () => void;
-  onRestart: () => void;
-  isRestarting: boolean;
-  onAskDelete: () => void;
-  onHandoffProfile: (profileId: string) => void;
-};
-
-/** Exposes touch-accessible session actions and blocks conflicting lifecycle requests during restart. */
-function SessionActionsMenu({
-  triggerRef,
-  taskId,
-  state,
-  isPrimary,
-  onSetPrimary,
-  onStop,
-  onResume,
-  onRestart,
-  isRestarting,
-  onAskDelete,
-  onHandoffProfile,
-}: SessionActionsMenuProps) {
-  const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const pendingDelete = useRef(false);
-  const { open, setOpen, triggerProps } = useSessionMenuOpeningGesture();
-  const hasLifecycleAction =
-    !!state &&
-    (isSessionStoppable(state) || isSessionResumable(state) || isSessionDeletable(state));
-
-  return (
-    <DropdownMenu modal open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={triggerRef}
-          variant="ghost"
-          size="icon-sm"
-          className="cursor-pointer h-11 w-11 md:h-7 md:w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          {...triggerProps}
-          aria-label={t("task:sessionActions")}
-        >
-          <IconDotsVertical className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onClick={(e) => e.stopPropagation()}
-        onCloseAutoFocus={(event) => {
-          if (!pendingDelete.current) return;
-          event.preventDefault();
-          pendingDelete.current = false;
-          onAskDelete();
-        }}
-      >
-        <DropdownMenuItem
-          className="cursor-pointer"
-          onSelect={onSetPrimary}
-          disabled={isPrimary || !state}
-        >
-          {t("task:setAsPrimary")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {state && isSessionStoppable(state) && (
-          <DropdownMenuItem className="cursor-pointer" onSelect={onStop} disabled={isRestarting}>
-            {t("task:stop")}
-          </DropdownMenuItem>
-        )}
-        {(isRestarting || (state && isSessionStoppable(state))) && (
-          <DropdownMenuItem
-            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-            onSelect={onRestart}
-            disabled={isRestarting}
-          >
-            {t("task:restartSession")}
-          </DropdownMenuItem>
-        )}
-        {state && isSessionResumable(state) && (
-          <DropdownMenuItem className="cursor-pointer" onSelect={onResume} disabled={isRestarting}>
-            {t("task:resume")}
-          </DropdownMenuItem>
-        )}
-        {state && isSessionDeletable(state) && (
-          <DropdownMenuItem
-            className="cursor-pointer text-destructive focus:text-destructive"
-            disabled={isRestarting}
-            onSelect={() => {
-              if (isMobile) pendingDelete.current = true;
-              else onAskDelete();
-            }}
-          >
-            {t("task:delete")}
-          </DropdownMenuItem>
-        )}
-        {hasLifecycleAction && <DropdownMenuSeparator />}
-        <HandoffDropdownMenuSub taskId={taskId} onSelectProfile={onHandoffProfile} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function SessionIdentity({ row }: { row: SessionRow }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -299,7 +181,7 @@ function SessionRowTrailingActions({
         targetName={row.agentLabel}
         onCancel={onCancelDelete}
         onClose={onCancelDelete}
-        onConfirm={() => void actions.remove()}
+        onConfirm={() => void actions.remove({ feedback: "inline" })}
       />
       {(!isConfirming || isMobile) && (
         <SessionActionsMenu
@@ -308,10 +190,16 @@ function SessionRowTrailingActions({
           state={row.state}
           isPrimary={row.isPrimary}
           onSetPrimary={() => void actions.setPrimary()}
-          onStop={() => void actions.stop()}
+          onStop={() => void actions.stop({ feedback: "inline" })}
           onResume={() => void actions.resume()}
           onRestart={() => void actions.restart()}
           isRestarting={actions.isRestarting}
+          isPending={actions.isPending}
+          canRefreshShutdown={
+            actions.shutdownFeedback?.phase === "checking" &&
+            actions.shutdownFeedback.canRefresh === true
+          }
+          onRefreshShutdown={() => void actions.refreshShutdown()}
           onAskDelete={onAskDelete}
           onHandoffProfile={onHandoffProfile}
         />
@@ -397,6 +285,15 @@ function SessionRowItem({
           actions={actions}
         />
       </div>
+      {actions.shutdownFeedback && (
+        <div className="px-2 pb-2" data-testid={`mobile-session-feedback-wrap-${row.id}`}>
+          <SessionShutdownFeedback
+            entry={actions.shutdownFeedback}
+            onRetry={() => actions.retryShutdown({ feedback: "inline" })}
+            onRefresh={actions.refreshShutdown}
+          />
+        </div>
+      )}
       {handoffPreset && (
         <NewSessionDialog
           open={handoffOpen}

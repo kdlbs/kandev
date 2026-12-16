@@ -368,13 +368,23 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 ) <-chan error {
 	result := make(chan error, 1)
 	e.auditCeilingBypass(ctx, "runAgentProcessAsync", sessionID, true, zap.String("agent_execution_id", agentExecutionID))
+	releaseAdmission, admissionRetained := retainLaunchAdmission(ctx)
+	if !admissionRetained {
+		result <- ErrSessionDeletionInProgress
+		close(result)
+		return result
+	}
 	var startAttemptID string
 	if len(expectedStartAttemptID) > 0 {
 		startAttemptID = expectedStartAttemptID[0]
 	}
 	go func() {
 		var startupErr error
-		defer func() { result <- startupErr; close(result) }()
+		defer func() {
+			releaseAdmission()
+			result <- startupErr
+			close(result)
+		}()
 		startParent := context.WithoutCancel(ctx)
 		updateCtx := startParent
 		if isCancellableResumeContext(ctx) {
