@@ -116,7 +116,10 @@ backend over the existing MCP WebSocket actions:
   through a narrow `PromptTransfer` interface. The import handler checks
   `canWriteSharedPrompts` first.
 - `internal/mcp/profile/builtin_catalog.go` maps both tools to
-  `PackageConfiguration`, so task, Office, and automation catalogs exclude them.
+  `PackageConfiguration`. The Office catalog never includes that package; the
+  task and automation catalogs include it only when the effective manifest
+  explicitly grants the Configuration package (default policy: available),
+  like every other configuration-management tool.
 - `config/prompts/config-context.md` and `docs/public/automation-and-mcp.md`
   describe both tools. `docs/public/coverage.json` lists them.
 
