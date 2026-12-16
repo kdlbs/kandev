@@ -484,7 +484,7 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 	}
 	instance.Metadata[MetadataKeyDockerStateVolume] = getMetadataString(req.Metadata, MetadataKeyDockerStateVolume)
 	instance.Metadata[MetadataKeyAgentStateLayout] = getMetadataString(req.Metadata, MetadataKeyAgentStateLayout)
-	copyDockerJournalMetadata(instance.Metadata, req.Metadata)
+	copyDockerJournalMetadata(instance.Metadata, req)
 	return instance, nil
 }
 

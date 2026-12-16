@@ -560,7 +560,7 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 		MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
 		MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
 	}
-	copyDockerJournalMetadata(metadata, req.Metadata)
+	copyDockerJournalMetadata(metadata, req)
 	return &ExecutorInstance{
 		InstanceID:                req.InstanceID,
 		TaskID:                    req.TaskID,

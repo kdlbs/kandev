@@ -315,14 +315,10 @@ func testRemoteContinuityDockerRecovery(t *testing.T) {
 	instance := &ExecutorInstance{
 		InstanceID: "execution-session-docker-owner", TaskID: "task-docker", SessionID: "session-docker-owner",
 		ContainerID: "container-replacement", StopReason: StopReasonRecoverableAgentFailure,
-		Metadata: map[string]interface{}{
-			MetadataKeyDockerJournalVolume:   volumeName,
-			MetadataKeyTaskEnvironmentID:     "environment-docker",
-			MetadataKeyDurableJournalPath:    config.DurableJournalContainerPath,
-			MetadataKeyDurableJournalOwnerID: "session-docker-owner",
-			MetadataKeyDeliveryRetention:     DeliveryRetentionJournaled,
-		},
+		Metadata: make(map[string]interface{}),
 	}
+	copyDockerJournalMetadata(instance.Metadata, req)
+	require.Equal(t, req.TaskEnvironmentID, instance.Metadata[MetadataKeyTaskEnvironmentID])
 	require.NoError(t, exec.StopInstance(ctx, instance, false))
 	engine.mu.Lock()
 	_, stillStored := engine.volumes[volumeName]

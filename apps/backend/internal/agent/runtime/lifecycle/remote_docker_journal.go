@@ -129,9 +129,14 @@ func recordDockerJournalMetadata(req *ExecutorCreateRequest, config ContainerCon
 	req.Metadata[MetadataKeyDeliveryRetention] = DeliveryRetentionJournaled
 }
 
-func copyDockerJournalMetadata(dst, src map[string]interface{}) {
-	if dst == nil {
+func copyDockerJournalMetadata(dst map[string]interface{}, req *ExecutorCreateRequest) {
+	if dst == nil || req == nil {
 		return
+	}
+	src := req.Metadata
+	// Retirement must verify the same environment label used when creating the volume.
+	if req.TaskEnvironmentID != "" && getMetadataString(src, MetadataKeyDockerJournalVolume) != "" {
+		dst[MetadataKeyTaskEnvironmentID] = req.TaskEnvironmentID
 	}
 	for _, key := range []string{
 		MetadataKeyDockerJournalVolume, MetadataKeyDurableJournalPath,

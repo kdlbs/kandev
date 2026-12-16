@@ -91,7 +91,7 @@ func launchDockerContainer(
 	if dir := getMetadataString(req.Metadata, MetadataKeyAgentStateDir); dir != "" {
 		metadata[MetadataKeyAgentStateDir] = dir
 	}
-	copyDockerJournalMetadata(metadata, req.Metadata)
+	copyDockerJournalMetadata(metadata, req)
 	if worktreeID := getMetadataString(req.Metadata, MetadataKeyWorktreeID); worktreeID != "" {
 		metadata["worktree_id"] = worktreeID
 		metadata["worktree_path"] = dockerWorkspacePath
