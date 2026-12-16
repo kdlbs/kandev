@@ -66,6 +66,16 @@ Exercise OPENCODE-PLUGIN-005.1 and .2 and BACKGROUND-WORK-008.3 in tests/task/op
 
 ## Verification results
 
+- CI follow-up covered stop ordering under prompt lock contention, decoded
+  bootstrap paths and closing the journal before simulating storage loss.
+  Focused tests passed in seven Go packages, including the SQLite writer
+  admission case, and changed-package Go lint reported no issues.
+  Windows confirmation and the full CI run remain remote checks.
+- Chromium preview feedback passed after waiting for the image dialog to
+  close before sending the queued-turn fixture through the send button.
+  Mobile list previews passed after measuring settled drawer bounds in both
+  themes. Both drawers retained the 75% height limit and 8px insets.
+
 - Local ACP selection now admits every eligible structured ACP task launch
   with ordinary local credentials without version, agent ID, or native-binary
   gates. The chosen executable stays unchanged. One fresh v1 fallback replaces
@@ -123,10 +133,10 @@ Exercise OPENCODE-PLUGIN-005.1 and .2 and BACKGROUND-WORK-008.3 in tests/task/op
   replay. Idle rollover moves operation state and abandoned successor streams
   remove it; foreign/unproven terminals remain rejected and event pruning is
   unchanged.
-- The plugin package typecheck, 40 unit tests, opt-in conformance against
+- The plugin package typecheck, 46 unit tests, opt-in conformance against
   packaged OpenCode 2.2.0, and artifact check passed. The generated artifact
   SHA-256 is
-  `99ca0a0587bfbe74c6c9b4ce75812c4c922c8ec972b05738b5b41e35875e8abc`.
+  `6e687440d0b435fb165efb6fb502a10be1fb1c5594931f7b0ca5bc8b0cc7a13b`.
 - Isolated real OpenCode tests passed: packaged shell outcomes on 2.2.0 and
   2.4.2, plus the attributed scheduled turn on 2.5.1 through the v1 fallback.
   The negotiated ACP v2 scheduled path is exercised separately through the v2

@@ -160,6 +160,7 @@ func TestScheduledTurnOwnership(t *testing.T) {
 
 	// Commit failures do not acknowledge and preserve the retry boundary.
 	validator.setValid(true)
+	require.NoError(t, manager.deliveryJournal.Close())
 	manager.deliveryJournalMu.Lock()
 	manager.deliveryJournal = nil
 	manager.deliveryJournalErr = errors.New("journal offline")

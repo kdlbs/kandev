@@ -198,7 +198,16 @@ func TestOpenCodePluginFallbackEnvironmentRestoresBaseConfiguration(t *testing.T
 	require.NotNil(t, host)
 	oldBootstrap := host.BootstrapPath()
 	injected := processEnvValue(manager.cfg.AgentEnv, openCodeConfigContentEnv)
-	require.Contains(t, injected, oldBootstrap)
+	var composed map[string]any
+	require.NoError(t, json.Unmarshal([]byte(injected), &composed))
+	plugins, ok := composed["plugins"].([]any)
+	require.True(t, ok)
+	require.Len(t, plugins, 2)
+	entry, ok := plugins[1].(map[string]any)
+	require.True(t, ok)
+	options, ok := entry["options"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, oldBootstrap, options["bootstrapFile"])
 	command := &exec.Cmd{Env: []string{openCodeConfigContentEnv + "=" + injected}}
 	manager.closeOpenCodePlugin(context.Background())
 	manager.restoreOpenCodePluginEnvironment()

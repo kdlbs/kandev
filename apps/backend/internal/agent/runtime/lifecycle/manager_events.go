@@ -539,13 +539,25 @@ func (m *Manager) releaseExecutionScheduledTurn(execution *AgentExecution, err e
 	if execution == nil {
 		return
 	}
-	execution.promptLifecycleMu.Lock()
+	if !execution.promptLifecycleMu.TryLock() {
+		// Stop and removal must not wait behind a prompt lifecycle operation.
+		go func() {
+			execution.promptLifecycleMu.Lock()
+			releaseScheduledTurnOwnershipLocked(execution, err)
+			execution.promptLifecycleMu.Unlock()
+		}()
+		return
+	}
+	releaseScheduledTurnOwnershipLocked(execution, err)
+	execution.promptLifecycleMu.Unlock()
+}
+
+func releaseScheduledTurnOwnershipLocked(execution *AgentExecution, err error) {
 	resetScheduledTurnOwnershipLocked(execution)
 	release := execution.scheduledTurnRelease
 	execution.scheduledTurnRelease = nil
 	execution.scheduledTurnPublishing = false
 	closeScheduledTurnRelease(release, err)
-	execution.promptLifecycleMu.Unlock()
 }
 
 func (m *Manager) noteForegroundTurnStarted(execution *AgentExecution) {
