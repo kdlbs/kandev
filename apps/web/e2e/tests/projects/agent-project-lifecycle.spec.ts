@@ -40,16 +40,38 @@ test("desktop project manager reviews a worker report and preserves its history"
 
     await lifecycle.getByRole("tab", { name: "Workers", exact: true }).click();
     const workerTitle = `Desktop review ${Date.now()}`;
-    await createLifecycleWorker(lifecycle, workerTitle, false);
+    const workerCreatePath = `/api/v1/workspaces/${seedData.workspaceId}/agent-projects/${project.id}/workers`;
+    await testPage.route(
+      `**${workerCreatePath}`,
+      (route) => route.fulfill({ status: 409, json: { error: "Simulated worker conflict" } }),
+      { times: 1 },
+    );
+    await createLifecycleWorker(
+      lifecycle,
+      workerTitle,
+      false,
+      async ({ form, titleInput, promptInput, createButton }) => {
+        const conflictResponsePromise = testPage.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" && response.url().endsWith(workerCreatePath),
+        );
+        await createButton.click();
+        expect((await conflictResponsePromise).status()).toBe(409);
+        await expect(lifecycle.getByRole("alert")).toHaveText("Simulated worker conflict");
+        await expect(form).toBeVisible();
+        await expect(titleInput).toHaveValue(workerTitle);
+        await expect(promptInput).toHaveValue("/e2e:agent-project-worker-report");
+      },
+    );
     let workerTaskId = "";
     await expect
       .poll(async () => {
         const view = await readLifecycleProject(apiClient, seedData.workspaceId, project.id);
-        workerTaskId =
-          view.workers.find((worker) => worker.title === workerTitle)?.worker_task_id ?? "";
-        return workerTaskId;
+        const workers = view.workers.filter((worker) => worker.title === workerTitle);
+        workerTaskId = workers[0]?.worker_task_id ?? "";
+        return workers.length;
       })
-      .not.toBe("");
+      .toBe(1);
     await waitForLatestSessionDone(
       apiClient,
       workerTaskId,

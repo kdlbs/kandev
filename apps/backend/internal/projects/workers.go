@@ -333,8 +333,10 @@ func (s *Service) workerView(ctx context.Context, projectID string, summary Task
 	if err != nil || task == nil || task.AgentProjectID != projectID {
 		return WorkerView{}, ErrInvalidProject
 	}
-	review, err := s.ensureWorkerReview(ctx, projectID, task.ID)
-	if err != nil {
+	review, err := s.store.GetReview(ctx, task.ID)
+	if errors.Is(err, ErrWorkerNotFound) {
+		review = defaultWorkerReview(projectID, task.ID)
+	} else if err != nil {
 		return WorkerView{}, err
 	}
 	view := WorkerView{

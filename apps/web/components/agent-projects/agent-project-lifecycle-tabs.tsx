@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import {
   WorkerCreateForm,
   WorkerReviewCard,
+  type WorkerCreateDraft,
   type WorkerActionHandler,
 } from "./agent-project-lifecycle-workers";
 
@@ -21,6 +22,10 @@ function WorkerListTab({
   workers,
   creating,
   setCreating,
+  draft,
+  setDraft,
+  formId,
+  showCreateSubmit,
   busy,
   onCreate,
   onAction,
@@ -31,6 +36,10 @@ function WorkerListTab({
   workers: AgentProjectWorker[];
   creating: boolean;
   setCreating: (value: boolean) => void;
+  draft: WorkerCreateDraft;
+  setDraft: Dispatch<SetStateAction<WorkerCreateDraft>>;
+  formId: string;
+  showCreateSubmit: boolean;
   busy: boolean;
   onCreate: Parameters<typeof WorkerCreateForm>[0]["onCreate"];
   onAction: WorkerActionHandler;
@@ -44,10 +53,11 @@ function WorkerListTab({
           workspaceId={workspaceId}
           project={project}
           busy={busy}
-          onCreate={async (payload) => {
-            await onCreate(payload);
-            setCreating(false);
-          }}
+          draft={draft}
+          setDraft={setDraft}
+          formId={formId}
+          showSubmitButton={showCreateSubmit}
+          onCreate={onCreate}
         />
       ) : (
         <Button
@@ -230,6 +240,10 @@ export function ProjectLifecycleTabContent({
   reports,
   creating,
   setCreating,
+  draft,
+  setDraft,
+  formId,
+  showCreateSubmit,
   busy,
   onCreate,
   onAction,
@@ -244,6 +258,10 @@ export function ProjectLifecycleTabContent({
   reports: AgentProjectWorker[];
   creating: boolean;
   setCreating: (value: boolean) => void;
+  draft: WorkerCreateDraft;
+  setDraft: Dispatch<SetStateAction<WorkerCreateDraft>>;
+  formId: string;
+  showCreateSubmit: boolean;
   busy: boolean;
   onCreate: Parameters<typeof WorkerCreateForm>[0]["onCreate"];
   onAction: WorkerActionHandler;
@@ -260,6 +278,10 @@ export function ProjectLifecycleTabContent({
           workers={workers}
           creating={creating}
           setCreating={setCreating}
+          draft={draft}
+          setDraft={setDraft}
+          formId={formId}
+          showCreateSubmit={showCreateSubmit}
           busy={busy}
           onCreate={onCreate}
           onAction={onAction}

@@ -134,6 +134,26 @@ func TestProjectArchiveDirty(t *testing.T) {
 			},
 			wantError: "unpublished",
 		},
+		{
+			name: "assume-unchanged tracked edit",
+			prepare: func(t *testing.T, checkout string) {
+				runGit(t, checkout, "update-index", "--assume-unchanged", "README.md")
+				if err := os.WriteFile(filepath.Join(checkout, "README.md"), []byte("hidden local output\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantError: "hidden",
+		},
+		{
+			name: "skip-worktree tracked edit",
+			prepare: func(t *testing.T, checkout string) {
+				runGit(t, checkout, "update-index", "--skip-worktree", "README.md")
+				if err := os.WriteFile(filepath.Join(checkout, "README.md"), []byte("hidden local output\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantError: "hidden",
+		},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,9 +164,18 @@ func TestProjectArchiveDirty(t *testing.T) {
 			configureArchiveWorkspace(f, worker.WorkerTaskID, taskservice.ProjectWorkerArchiveWorkspace{
 				RepositoryID: "repo-1", SourcePath: source, RemoteURL: remote, CheckoutPath: checkout, Owned: true,
 			})
+			workspace := taskservice.ProjectWorkerArchiveWorkspace{
+				RepositoryID: "repo-1", SourcePath: source, RemoteURL: remote, CheckoutPath: checkout, Owned: true,
+			}
+			if err := preflightArchiveWorkspace(ctx, workspace); err != nil {
+				t.Fatalf("clean baseline preflight: %v", err)
+			}
 			session := f.addWorkerSession(worker.WorkerTaskID, models.TaskSessionStateWaitingForInput)
 			report := f.submitAndReadyReport(t, worker.WorkerTaskID, session.ID, "turn-dirty", "sub-dirty", "Dirty", nil)
 			tt.prepare(t, checkout)
+			if err := preflightArchiveWorkspace(ctx, workspace); !errors.Is(err, ErrCleanupBlocked) || !strings.Contains(err.Error(), tt.wantError) {
+				t.Fatalf("dirty preflight = %v, want blocked with %q", err, tt.wantError)
+			}
 			view, err := f.service.AcceptWorkerByCoordinator(ctx, project.MainTaskID, WorkerActionRequest{
 				WorkerTaskID: worker.WorkerTaskID, ReportID: report.ReportID, Generation: report.Generation,
 				RequestID: "accept-dirty",

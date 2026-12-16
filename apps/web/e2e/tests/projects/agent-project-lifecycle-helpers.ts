@@ -78,7 +78,17 @@ async function openMobileProjects(page: Page): Promise<Locator> {
   return menu;
 }
 
-export async function createLifecycleWorker(surface: Locator, title: string, touch: boolean) {
+export async function createLifecycleWorker(
+  surface: Locator,
+  title: string,
+  touch: boolean,
+  beforeRetry?: (draft: {
+    form: Locator;
+    titleInput: Locator;
+    promptInput: Locator;
+    createButton: Locator;
+  }) => Promise<void>,
+) {
   const newWorker = surface.getByRole("button", { name: "New worker", exact: true });
   if (touch) await newWorker.tap();
   else await newWorker.click();
@@ -91,6 +101,7 @@ export async function createLifecycleWorker(surface: Locator, title: string, tou
   await titleInput.fill(title);
   await promptInput.fill("/e2e:agent-project-worker-report");
   const create = form.getByRole("button", { name: "Create worker", exact: true });
+  await beforeRetry?.({ form, titleInput, promptInput, createButton: create });
   await expect(create).toBeEnabled();
   const submitted = surface
     .page()

@@ -8,7 +8,25 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
+
+type readDuringCreation struct {
+	*lifecycleTasksStub
+	service       *Service
+	readReviewErr error
+}
+
+func (r *readDuringCreation) CreateAgentProjectTask(ctx context.Context, req *taskservice.CreateTaskRequest) (taskservice.CreateTaskResult, error) {
+	result, err := r.lifecycleTasksStub.CreateAgentProjectTask(ctx, req)
+	if err == nil {
+		_, err = r.service.Get(ctx, req.WorkspaceID, req.AgentProjectID)
+		if err == nil {
+			_, r.readReviewErr = r.service.store.GetReview(ctx, result.Task.ID)
+		}
+	}
+	return result, err
+}
 
 func TestProjectReviewCreate(t *testing.T) {
 	ctx := context.Background()
@@ -37,6 +55,31 @@ func TestProjectReviewCreate(t *testing.T) {
 	review, err := f.service.store.GetReview(ctx, second.WorkerTaskID)
 	if err != nil || !review.AutoArchive {
 		t.Fatalf("stored second review = %#v, %v", review, err)
+	}
+}
+
+func TestProjectReviewConcurrentReadKeepsCreationChoice(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkerLifecycleFixture(t)
+	project := f.createProject(t, DelegationModeAdvisory)
+	readTasks := &readDuringCreation{lifecycleTasksStub: f.tasks, service: f.service}
+	f.service.tasks = readTasks
+
+	worker := f.createWorker(t, project.MainTaskID, CreateWorkerRequest{
+		Title: "Opted worker", Prompt: "Run", AutoArchive: true,
+	})
+	if !worker.AutoArchive {
+		t.Fatal("created worker auto_archive = false, want true")
+	}
+	actual, err := f.service.store.GetReview(ctx, worker.WorkerTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !actual.AutoArchive {
+		t.Fatal("project read erased the worker's auto_archive choice")
+	}
+	if !errors.Is(readTasks.readReviewErr, ErrWorkerNotFound) {
+		t.Fatalf("project read initialized a missing worker review: %v", readTasks.readReviewErr)
 	}
 }
 

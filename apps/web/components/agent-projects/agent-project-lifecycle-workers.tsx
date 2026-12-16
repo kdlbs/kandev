@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
@@ -8,6 +8,24 @@ import type { AgentProject, AgentProjectWorker } from "@/lib/types/http-agent-pr
 import { useTranslation } from "react-i18next";
 
 type RepositoryChoice = { id: string; name: string };
+
+export type WorkerCreateDraft = {
+  title: string;
+  prompt: string;
+  tier: "economy" | "frontier";
+  autoArchive: boolean;
+  repositoryIds: string[];
+};
+
+export function createWorkerCreateDraft(): WorkerCreateDraft {
+  return {
+    title: "",
+    prompt: "",
+    tier: "economy",
+    autoArchive: false,
+    repositoryIds: [],
+  };
+}
 
 function WorkerRepositorySelection({
   choices,
@@ -85,30 +103,33 @@ function WorkerCreationOptions({
   );
 }
 
-export function WorkerCreateForm({
-  workspaceId,
-  project,
-  busy,
-  onCreate,
-}: {
+type WorkerCreatePayload = {
+  title: string;
+  prompt: string;
+  tier: "economy" | "frontier";
+  repositories?: Array<{ repositoryId: string }>;
+  autoArchive: boolean;
+};
+
+type WorkerCreateFormProps = {
   workspaceId: string;
   project: AgentProject;
   busy: boolean;
-  onCreate: (payload: {
-    title: string;
-    prompt: string;
-    tier: "economy" | "frontier";
-    repositories?: Array<{ repositoryId: string }>;
-    autoArchive: boolean;
-  }) => Promise<void>;
-}) {
+  draft: WorkerCreateDraft;
+  setDraft: Dispatch<SetStateAction<WorkerCreateDraft>>;
+  formId: string;
+  showSubmitButton?: boolean;
+  onCreate: (payload: WorkerCreatePayload) => Promise<boolean>;
+};
+
+function WorkerCreateFormFields({
+  workspaceId,
+  project,
+  draft,
+  setDraft,
+}: Pick<WorkerCreateFormProps, "workspaceId" | "project" | "draft" | "setDraft">) {
   const { t } = useTranslation();
   const { repositories } = useRepositories(workspaceId, true);
-  const [title, setTitle] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [tier, setTier] = useState<"economy" | "frontier">("economy");
-  const [autoArchive, setAutoArchive] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
   const choices = useMemo(
     () =>
       project.repository_ids.map((id) => ({
@@ -117,34 +138,27 @@ export function WorkerCreateForm({
       })),
     [project.repository_ids, repositories],
   );
-  const toggleRepository = (id: string) =>
-    setSelected((current) =>
-      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
-    );
+  const toggleRepository = (id: string) => {
+    setDraft((current) => ({
+      ...current,
+      repositoryIds: current.repositoryIds.includes(id)
+        ? current.repositoryIds.filter((value) => value !== id)
+        : [...current.repositoryIds, id],
+    }));
+  };
   return (
-    <form
-      className="space-y-3 border-b pb-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onCreate({
-          title: title.trim(),
-          prompt: prompt.trim(),
-          tier,
-          repositories: selected.length
-            ? selected.map((repositoryId) => ({ repositoryId }))
-            : undefined,
-          autoArchive,
-        });
-      }}
-    >
+    <>
       <label className="block space-y-1 text-sm font-medium">
         {t("projects:workerTitle")}
         <input
           className="h-9 w-full rounded-md border bg-background px-3 font-normal max-md:h-11 [@media(pointer:coarse)]:h-11"
           required
           maxLength={120}
-          value={title}
-          onChange={(event) => setTitle(event.currentTarget.value)}
+          value={draft.title}
+          onChange={(event) => {
+            const title = event.currentTarget.value;
+            setDraft((current) => ({ ...current, title }));
+          }}
         />
       </label>
       <label className="block space-y-1 text-sm font-medium">
@@ -152,29 +166,69 @@ export function WorkerCreateForm({
         <textarea
           className="min-h-24 w-full rounded-md border bg-background px-3 py-2 font-normal max-md:min-h-28"
           required
-          value={prompt}
-          onChange={(event) => setPrompt(event.currentTarget.value)}
+          value={draft.prompt}
+          onChange={(event) => {
+            const prompt = event.currentTarget.value;
+            setDraft((current) => ({ ...current, prompt }));
+          }}
         />
       </label>
       <WorkerCreationOptions
-        tier={tier}
-        autoArchive={autoArchive}
-        setTier={setTier}
-        setAutoArchive={setAutoArchive}
+        tier={draft.tier}
+        autoArchive={draft.autoArchive}
+        setTier={(tier) => setDraft((current) => ({ ...current, tier }))}
+        setAutoArchive={(autoArchive) => setDraft((current) => ({ ...current, autoArchive }))}
       />
       <WorkerRepositorySelection
         choices={choices}
-        selected={selected}
-        onReset={() => setSelected([])}
+        selected={draft.repositoryIds}
+        onReset={() => setDraft((current) => ({ ...current, repositoryIds: [] }))}
         onToggle={toggleRepository}
       />
-      <Button
-        type="submit"
-        disabled={busy || !title.trim() || !prompt.trim()}
-        className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-      >
-        {t("projects:createWorker")}
-      </Button>
+    </>
+  );
+}
+
+export function WorkerCreateForm({
+  workspaceId,
+  project,
+  busy,
+  draft,
+  setDraft,
+  formId,
+  showSubmitButton = true,
+  onCreate,
+}: WorkerCreateFormProps) {
+  const { t } = useTranslation();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void onCreate({
+      title: draft.title.trim(),
+      prompt: draft.prompt.trim(),
+      tier: draft.tier,
+      repositories: draft.repositoryIds.length
+        ? draft.repositoryIds.map((repositoryId) => ({ repositoryId }))
+        : undefined,
+      autoArchive: draft.autoArchive,
+    });
+  };
+  return (
+    <form id={formId} className="space-y-3" onSubmit={submit}>
+      <WorkerCreateFormFields
+        workspaceId={workspaceId}
+        project={project}
+        draft={draft}
+        setDraft={setDraft}
+      />
+      {showSubmitButton && (
+        <Button
+          type="submit"
+          disabled={busy || !draft.title.trim() || !draft.prompt.trim()}
+          className="h-7 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        >
+          {t("projects:createWorker")}
+        </Button>
+      )}
     </form>
   );
 }

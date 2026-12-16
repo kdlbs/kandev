@@ -214,14 +214,18 @@ func (s *Service) ensureWorkerReview(ctx context.Context, projectID, workerTaskI
 	if !errors.Is(err, ErrWorkerNotFound) {
 		return nil, err
 	}
-	review = &WorkerReview{
-		WorkerTaskID: workerTaskID, ProjectID: projectID, Generation: 1,
-		State: WorkerStateWorking, UpdatedAt: nowMillis(),
-	}
+	review = defaultWorkerReview(projectID, workerTaskID)
 	if err := s.store.EnsureReview(ctx, *review); err != nil {
 		return nil, err
 	}
 	return s.store.GetReview(ctx, workerTaskID)
+}
+
+func defaultWorkerReview(projectID, workerTaskID string) *WorkerReview {
+	return &WorkerReview{
+		WorkerTaskID: workerTaskID, ProjectID: projectID, Generation: 1,
+		State: WorkerStateWorking, UpdatedAt: nowMillis(),
+	}
 }
 
 func (s *Service) reportResultFor(ctx context.Context, report *WorkerReport) (*WorkerReportResult, error) {

@@ -293,6 +293,9 @@ func checkPublishedRefs(ctx context.Context, workspace taskservice.ProjectWorker
 }
 
 func requireCleanGitCheckout(ctx context.Context, checkoutPath, repositoryID string) error {
+	if err := requireVisibleGitIndex(ctx, checkoutPath, repositoryID); err != nil {
+		return err
+	}
 	status, err := gitOutput(ctx, checkoutPath, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return fmt.Errorf("%w: repository %s checkout is unavailable", ErrCleanupBlocked, repositoryID)
@@ -314,6 +317,26 @@ func requireCleanGitCheckout(ctx context.Context, checkoutPath, repositoryID str
 	// A clean gitlink cannot prove that nested refs and ignored files are preserved.
 	if strings.TrimSpace(submodules) != "" {
 		return fmt.Errorf("%w: repository %s submodule publication could not be verified", ErrCleanupBlocked, repositoryID)
+	}
+	return nil
+}
+
+func requireVisibleGitIndex(ctx context.Context, checkoutPath, repositoryID string) error {
+	entries, err := gitOutput(ctx, checkoutPath, "ls-files", "-v", "-z")
+	if err != nil {
+		return fmt.Errorf("%w: repository %s tracked-file visibility check failed", ErrCleanupBlocked, repositoryID)
+	}
+	for _, entry := range strings.Split(entries, "\x00") {
+		if entry == "" {
+			continue
+		}
+		if len(entry) < 3 || entry[1] != ' ' {
+			return fmt.Errorf("%w: repository %s tracked-file visibility check failed", ErrCleanupBlocked, repositoryID)
+		}
+		tag := entry[0]
+		if tag == 'S' || tag >= 'a' && tag <= 'z' {
+			return fmt.Errorf("%w: repository %s has tracked files hidden from worktree checks", ErrCleanupBlocked, repositoryID)
+		}
 	}
 	return nil
 }

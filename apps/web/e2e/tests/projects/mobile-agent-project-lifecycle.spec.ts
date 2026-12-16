@@ -19,6 +19,8 @@ test("phone project manager supports worker review and explains blocked enforcem
   prCapture,
 }) => {
   test.setTimeout(240_000);
+  const normalViewport = testPage.viewportSize();
+  if (!normalViewport) throw new Error("The mobile project must use a fixed viewport");
   const fixtureName = `project-lifecycle-phone-${Date.now()}`;
   const fixture = await setupAgentProjectFixture(apiClient, backend, seedData, fixtureName);
   let projectId = "";
@@ -45,9 +47,7 @@ test("phone project manager supports worker review and explains blocked enforcem
     const newWorker = lifecycle.getByRole("button", { name: "New worker", exact: true });
     await assertProjectTouchTarget(newWorker);
     await newWorker.tap();
-    const form = lifecycle.locator("form").filter({
-      has: testPage.getByRole("button", { name: "Create worker", exact: true }),
-    });
+    const form = lifecycle.locator("form");
     await expect(form).toBeVisible();
     const titleInput = form.getByRole("textbox", { name: "Worker title" });
     const promptInput = form.getByRole("textbox", { name: "Task prompt" });
@@ -56,10 +56,40 @@ test("phone project manager supports worker review and explains blocked enforcem
     await promptInput.fill("/e2e:agent-project-worker-report");
     await assertProjectTouchTarget(titleInput);
     await assertProjectTouchTarget(promptInput);
-    const createWorker = form.getByRole("button", { name: "Create worker", exact: true });
+
+    await settingsTab.tap();
+    await lifecycle.getByRole("tab", { name: "Workers", exact: true }).tap();
+    await expect(titleInput).toHaveValue(workerTitle);
+    await expect(promptInput).toHaveValue("/e2e:agent-project-worker-report");
+
+    await testPage.setViewportSize({ width: 360, height: 465 });
+    const scrollRegion = lifecycle.getByTestId("agent-project-lifecycle-scroll");
+    const dismiss = lifecycle.getByTestId("agent-project-lifecycle-back");
+    const createWorker = lifecycle.getByRole("button", { name: "Create worker", exact: true });
+    await expect(scrollRegion).toBeVisible();
+    await expect(dismiss).toBeVisible();
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    await assertProjectTouchTarget(dismiss);
+
+    await scrollRegion.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await expect.poll(() => scrollRegion.evaluate((element) => element.scrollTop)).toBe(0);
+    await expect(createWorker).toBeInViewport({ ratio: 1 });
     await assertProjectTouchTarget(createWorker);
+
+    await scrollRegion.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect
+      .poll(() => scrollRegion.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    await expect(createWorker).toBeInViewport({ ratio: 1 });
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+
     await expect(createWorker).toBeEnabled();
     await createWorker.tap();
+    await testPage.setViewportSize(normalViewport);
 
     let workerTaskId = "";
     await expect
@@ -140,6 +170,7 @@ test("phone project manager supports worker review and explains blocked enforcem
       caption: "Phone project settings with enforced delegation unavailable for this profile",
     });
   } finally {
+    await testPage.setViewportSize(normalViewport);
     await fixture.cleanup(projectId || undefined);
   }
 });
