@@ -297,6 +297,36 @@ async function attentionAndRunning(context: Context, mobile: boolean, prCapture:
   }
 }
 
+async function retryRunningDetails(page: Page, running: Locator, mobile: boolean) {
+  const runningRead = /\/api\/v1\/workspaces\/[^/]+\/overview\/tasks\?filter=running/;
+  await page.route(runningRead, (route) =>
+    route.fulfill({ status: 503, json: { error: "unavailable" } }),
+  );
+  const toggle = running.getByTestId("workspace-overview-running-toggle");
+  await toggleRunning(page, mobile, toggle);
+  const details = running.getByTestId("workspace-overview-running-details");
+  const retry = details.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await page.unroute(runningRead);
+
+  if (mobile) {
+    await assertTarget(retry, true);
+    await retry.tap();
+  } else {
+    await tabTo(retry);
+    await page.keyboard.press("Enter");
+    await expect(toggle).toBeFocused();
+  }
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const firstTask = details.getByRole("link").first();
+  await expect(firstTask).toBeVisible();
+  if (!mobile) {
+    await page.keyboard.press("Tab");
+    await expect(firstTask).toBeFocused();
+  }
+  return details;
+}
+
 async function quietAndFailure(context: Context, mobile: boolean, prCapture: PrAssetCapture) {
   const { testPage: page, backend, apiClient, seedData } = context;
   const release = await backend.useEnv({
@@ -334,8 +364,8 @@ async function quietAndFailure(context: Context, mobile: boolean, prCapture: PrA
     const toggle = refreshedRunning.getByTestId("workspace-overview-running-toggle");
     await expect(toggle).toContainText("2 tasks running");
     await expect(toggle).toContainText("across 1 board");
-    await toggleRunning(page, mobile, toggle);
-    const details = refreshedRunning.getByTestId("workspace-overview-running-details");
+    const details = await retryRunningDetails(page, refreshedRunning, mobile);
+    if (!mobile) await prCapture.screenshot("desktop-kanban-overview-retry-focus");
     await expect(details.getByRole("link", { name: "Quiet board running A" })).toHaveAttribute(
       "href",
       `/t/${runningA.task_id}`,

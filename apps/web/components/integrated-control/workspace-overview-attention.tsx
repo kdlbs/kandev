@@ -174,8 +174,8 @@ function AttentionBoardBody({
               <Link className={`${linkClass} min-w-0 break-words`} href={linkToTask(task.task_id)}>
                 {task.title || t("common:unknown")}
               </Link>
-              <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                <span>{row.name}</span>
+              <span className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+                <span className="min-w-0 wrap-anywhere">{row.name}</span>
                 <span>{t(`sidebar:workspaceOverview.reason.${task.wait_reason}`)}</span>
               </span>
             </li>

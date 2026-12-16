@@ -127,4 +127,7 @@ After Task 04, [Task 05: Actionable Kanban overview](task-05-actionable-kanban-o
 organizes the page around tasks that need a response and tasks still running.
 People with one board continue to land on that board.
 
+Task 05 also records the review corrections for long board names at phone
+width and for keyboard focus when retrying the expanded Running list.
+
 The PR fixup passed 16 desktop and 11 phone tests with freshly built app binaries, web assets, and the fixture plugin. The local browser runner used `KANDEV_E2E_SKIP_FRESHNESS=1` for the older Send Now fixture, which these specs do not exercise. The versioned work orders record the exact inputs, verification logs, and applicable desktop and phone captures.

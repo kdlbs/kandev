@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronDown } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -18,6 +18,7 @@ export function WorkspaceOverviewRunning({ summary }: { summary: RunningTaskSumm
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [retry, setRetry] = useState(0);
+  const disclosureRef = useRef<HTMLButtonElement>(null);
   const boardIds = summary.boardsWithRunning.map((board) => board.id);
   const reads = useWorkspaceRunningOverviewTasks(expanded, boardIds, retry);
   return (
@@ -32,13 +33,17 @@ export function WorkspaceOverviewRunning({ summary }: { summary: RunningTaskSumm
       <RunningSummary
         summary={summary}
         expanded={expanded}
+        disclosureRef={disclosureRef}
         onToggle={() => setExpanded((value) => !value)}
       />
       {expanded && summary.boardsWithRunning.length > 0 && (
         <RunningDetails
           boards={summary.boardsWithRunning}
           reads={reads}
-          onRetry={() => setRetry((value) => value + 1)}
+          onRetry={() => {
+            disclosureRef.current?.focus();
+            setRetry((value) => value + 1);
+          }}
         />
       )}
     </section>
@@ -48,10 +53,12 @@ export function WorkspaceOverviewRunning({ summary }: { summary: RunningTaskSumm
 function RunningSummary({
   summary,
   expanded,
+  disclosureRef,
   onToggle,
 }: {
   summary: RunningTaskSummary;
   expanded: boolean;
+  disclosureRef: Ref<HTMLButtonElement>;
   onToggle: () => void;
 }) {
   const { t } = useTranslation();
@@ -79,6 +86,7 @@ function RunningSummary({
     <div className="space-y-1">
       {hasRunning && (
         <button
+          ref={disclosureRef}
           type="button"
           aria-expanded={expanded}
           data-testid="workspace-overview-running-toggle"
@@ -157,7 +165,7 @@ function RunningBoardDetails({
 }) {
   return (
     <div data-testid={`workspace-overview-running-board-${board.id}`} className="space-y-1">
-      <h3 className="text-xs font-medium text-muted-foreground">{board.name}</h3>
+      <h3 className="wrap-anywhere text-xs font-medium text-muted-foreground">{board.name}</h3>
       <RunningBoardBody board={board} read={read} />
     </div>
   );
