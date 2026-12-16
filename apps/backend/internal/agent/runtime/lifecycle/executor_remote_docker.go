@@ -443,6 +443,9 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 	ctx context.Context, session *remoteDockerSession, req *ExecutorCreateRequest,
 ) (*ExecutorInstance, error) {
 	if getMetadataString(req.Metadata, MetadataKeyContainerID) == "" && req.PreviousExecutionID == "" {
+		if replaceErr := remoteDockerJournalReplacementAllowed(ctx, session, req); replaceErr != nil {
+			return nil, replaceErr
+		}
 		return nil, nil
 	}
 
@@ -451,6 +454,9 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 	if err != nil {
 		if errors.Is(err, errContainerEndpointResolution) || errors.Is(err, errReconnectOwnerBlocked) {
 			return nil, err
+		}
+		if replaceErr := remoteDockerJournalReplacementAllowed(ctx, session, req); replaceErr != nil {
+			return nil, replaceErr
 		}
 		if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
 			if durableStateVolumeAvailable(ctx, session.dockerClient, req) {
@@ -469,12 +475,16 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 			zap.String("instance_id", req.InstanceID), zap.Error(err))
 		return nil, nil
 	}
+	if err := verifyRemoteDockerJournalStorage(ctx, session.dockerClient, req, instance.ContainerID); err != nil {
+		return nil, fmt.Errorf("remote docker: retained journal storage is unavailable: %w", err)
+	}
 	instance.RuntimeName = r.Name()
 	if instance.Metadata == nil {
 		instance.Metadata = map[string]interface{}{}
 	}
 	instance.Metadata[MetadataKeyDockerStateVolume] = getMetadataString(req.Metadata, MetadataKeyDockerStateVolume)
 	instance.Metadata[MetadataKeyAgentStateLayout] = getMetadataString(req.Metadata, MetadataKeyAgentStateLayout)
+	copyDockerJournalMetadata(instance.Metadata, req.Metadata)
 	return instance, nil
 }
 

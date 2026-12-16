@@ -12,6 +12,7 @@ import {
   repositoryId as toRepositoryId,
   sessionId as toSessionId,
   taskId as toTaskId,
+  type RecoverySummary,
   type TaskSession,
 } from "@/lib/types/http";
 
@@ -966,5 +967,107 @@ describe("queue state reincarnation", () => {
     store.getState().setTaskSession(makeSession({ queue_incarnation_id: "new-incarnation" }));
 
     expectQueueStateCleared(store);
+  });
+});
+
+function recoverySummary(
+  taskId: ReturnType<typeof toTaskId>,
+  sessionId: ReturnType<typeof toSessionId>,
+  overrides: Partial<RecoverySummary> = {},
+): RecoverySummary {
+  return {
+    task_id: taskId,
+    session_id: sessionId,
+    generation: 2,
+    revision: 3,
+    workspace_lifetime: "persistent_volume",
+    output_recovery: "journaled",
+    offline_budget_minutes: 15,
+    offline_cancellation: "supported",
+    connection: "connected",
+    last_confirmed_sync_at: "2026-04-20T00:00:00Z",
+    history_integrity: "verified",
+    turn_disposition: "completed",
+    safe_action: "none",
+    ...overrides,
+  };
+}
+
+describe("remote continuity recovery summary ordering", () => {
+  it("keeps the latest authorized summary for the correct task only", () => {
+    const store = makeStore();
+    const secondTask = toTaskId("task-2");
+    const secondSession = toSessionId("session-2");
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(
+        TASK_ID,
+        makeSession({ recovery_summary: recoverySummary(TASK_ID, SESSION_ID) }),
+      );
+    store.getState().upsertTaskSessionFromEvent(
+      secondTask,
+      makeSession({
+        id: secondSession,
+        recovery_summary: recoverySummary(secondTask, secondSession, {
+          connection: "stopped",
+          safe_action: "resume",
+        }),
+      }),
+    );
+
+    // Delayed old generation with a larger revision is rejected.
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        recovery_summary: recoverySummary(TASK_ID, SESSION_ID, {
+          generation: 1,
+          revision: 999,
+          connection: "reconnecting",
+        }),
+      }),
+    );
+    // Delayed old revision within the same generation is rejected.
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        recovery_summary: recoverySummary(TASK_ID, SESSION_ID, {
+          generation: 2,
+          revision: 2,
+          connection: "reconnecting",
+        }),
+      }),
+    );
+    expect(store.getState().taskSessions.items[SESSION_ID].recovery_summary).toMatchObject({
+      generation: 2,
+      revision: 3,
+      connection: "connected",
+    });
+    expect(store.getState().taskSessions.items[secondSession].recovery_summary?.connection).toBe(
+      "stopped",
+    );
+
+    // A snapshot from a higher generation supersedes the previous owner.
+    store.getState().setTaskSession(
+      makeSession({
+        recovery_summary: recoverySummary(TASK_ID, SESSION_ID, {
+          generation: 3,
+          revision: 1,
+          connection: "catching_up",
+          history_integrity: "unverified",
+        }),
+      }),
+    );
+    expect(store.getState().taskSessions.items[SESSION_ID].recovery_summary).toMatchObject({
+      generation: 3,
+      revision: 1,
+      connection: "catching_up",
+    });
+    expect(store.getState().taskSessions.items[secondSession].recovery_summary?.connection).toBe(
+      "stopped",
+    );
+
+    // A duplicate snapshot omitting the projection does not erase it.
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "RUNNING" }));
+    expect(store.getState().taskSessions.items[SESSION_ID].recovery_summary?.generation).toBe(3);
   });
 });

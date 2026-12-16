@@ -457,12 +457,26 @@ func extractAgentID(methodID string) string {
 
 // createAgentInstance creates a per-instance server on the agentctl control server
 // running inside the sprite. Returns the port of the per-instance server.
+func spritesAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateInstanceRequest, error) {
+	instanceReq := agentctlInstanceRequest(req, spritesWorkspacePath)
+	journalPath, err := spritesAgentctlJournalPath(req)
+	if err != nil {
+		return agentctl.CreateInstanceRequest{}, err
+	}
+	instanceReq.DurableJournalPath = journalPath
+	instanceReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
+	return instanceReq, nil
+}
+
 func (r *SpritesExecutor) createAgentInstance(
 	ctx context.Context,
 	sprite *sprites.Sprite,
 	req *ExecutorCreateRequest,
 ) (*agentctl.CreateInstanceResponse, error) {
-	instanceReq := agentctlInstanceRequest(req, spritesWorkspacePath)
+	instanceReq, err := spritesAgentctlCreateRequest(req)
+	if err != nil {
+		return nil, err
+	}
 	reqJSON, err := json.Marshal(instanceReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal instance request: %w", err)

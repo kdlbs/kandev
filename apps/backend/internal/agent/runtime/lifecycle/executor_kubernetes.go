@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"github.com/kandev/kandev/internal/agent/agents"
 	"os"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -133,6 +132,9 @@ func (r *KubernetesExecutor) CreateInstance(ctx context.Context, req *ExecutorCr
 func (r *KubernetesExecutor) createSessionInstance(ctx context.Context, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
 	if req == nil || req.InstanceID == "" {
 		return nil, errKubernetesLifecycleRequestIncomplete
+	}
+	if err := validateKubernetesJournalRequest(req); err != nil {
+		return nil, err
 	}
 	unlock := r.lockInstance(req.InstanceID)
 	defer unlock()
@@ -309,6 +311,7 @@ func (l *kubernetesFreshLaunch) checkpoint(
 	)
 	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
+	applyKubernetesJournalMetadata(metadata, l.req, l.storageLayout)
 	return checkpointKubernetesRuntimeInventory(ctx, l.req, metadata)
 }
 
@@ -366,6 +369,7 @@ func (l *kubernetesFreshLaunch) complete(
 	copyWorkspaceSlotInventory(l.req, metadata)
 	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
+	applyKubernetesJournalMetadata(metadata, l.req, l.storageLayout)
 	metadata[MetadataKeyKubernetesAgentctlInstanceID] = l.req.InstanceID
 	// A fresh lifecycle-managed launch already has provisional Pod/PVC inventory.
 	// Manager persists the final ready row only after both required runtime secret
@@ -508,23 +512,15 @@ func applyKubernetesDurableJournalPath(createRequest *agentctl.CreateInstanceReq
 	if createRequest == nil || req == nil {
 		return
 	}
-	mode := getMetadataString(req.Metadata, MetadataKeyKubernetesRuntimeWorkspaceMode)
-	if mode == "" {
-		mode = getMetadataString(req.Metadata, MetadataKeyKubernetesWorkspaceMode)
-	}
-	if mode != string(kubeexecutor.WorkspaceModeManagedPVC) && mode != string(kubeexecutor.WorkspaceModeExistingClaim) {
+	layout, _ := kubeexecutor.ParseStorageLayout(getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout))
+	owner := strings.TrimSpace(req.DurableJournalOwnerID)
+	journalPath, err := kubernetesJournalPathFor(kubernetesWorkspaceMode(req.Metadata), layout, owner)
+	if err != nil || journalPath == "" {
 		createRequest.DurableJournalPath = ""
 		return
 	}
-	if req.DurableJournalOwnerID == "" {
-		createRequest.DurableJournalPath = ""
-		return
-	}
-	root := path.Join(kubernetesWorkspacePath, ".kandev", "agentctl-journals")
-	if getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout) == string(kubeexecutor.StorageLayoutSplitV1) {
-		root = durableJournalContainerRoot
-	}
-	createRequest.DurableJournalPath = path.Join(root, req.DurableJournalOwnerID, "delivery.bbolt")
+	createRequest.DurableJournalPath = journalPath
+	createRequest.DurableJournalInitialize = boolPtr(strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath)) == "")
 }
 
 type kubernetesAgentctlInstanceControl interface {

@@ -552,24 +552,26 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 	if conn.createdInstance {
 		createdAgentctlInstanceID = conn.instanceID
 	}
+	metadata := map[string]interface{}{
+		MetadataKeyIsRemote:                       true,
+		MetadataKeyContainerID:                    info.ID,
+		MetadataKeyReuseExistingProcess:           conn.reusingProcess,
+		MetadataKeyRemoteDockerAgentctlInstanceID: instanceID,
+		MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
+		MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
+	}
+	copyDockerJournalMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
-		InstanceID:      req.InstanceID,
-		TaskID:          req.TaskID,
-		SessionID:       req.SessionID,
-		RuntimeName:     r.Name(),
-		Client:          client,
-		ContainerID:     info.ID,
-		ContainerIP:     containerIP,
-		WorkspacePath:   dockerWorkspacePath,
-		ReusedWorkspace: true,
-		Metadata: map[string]interface{}{
-			MetadataKeyIsRemote:                       true,
-			MetadataKeyContainerID:                    info.ID,
-			MetadataKeyReuseExistingProcess:           conn.reusingProcess,
-			MetadataKeyRemoteDockerAgentctlInstanceID: instanceID,
-			MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
-			MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
-		},
+		InstanceID:                req.InstanceID,
+		TaskID:                    req.TaskID,
+		SessionID:                 req.SessionID,
+		RuntimeName:               r.Name(),
+		Client:                    client,
+		ContainerID:               info.ID,
+		ContainerIP:               containerIP,
+		WorkspacePath:             dockerWorkspacePath,
+		ReusedWorkspace:           true,
+		Metadata:                  metadata,
 		AuthToken:                 refreshedAuthToken,
 		ControlAuthToken:          conn.authToken,
 		CreatedAgentctlInstanceID: createdAgentctlInstanceID,
@@ -899,9 +901,10 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
-	if req.DurableJournalHostRoot != "" && req.DurableJournalOwnerID != "" {
+	if req.DurableJournalOwnerID != "" {
 		if path, err := durableJournalContainerPath(req); err == nil {
 			createReq.DurableJournalPath = path
+			createReq.DurableJournalInitialize = boolPtr(false)
 		}
 	}
 	applyAgentAuthPolicyToCreateRequest(createReq, req)

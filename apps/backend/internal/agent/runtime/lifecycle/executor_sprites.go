@@ -199,8 +199,9 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	sprite, err := r.stepCreateSprite(launchCtx, client, spriteName, reconnect, report)
 	if err != nil {
 		if reconnect && errors.Is(err, spritesutil.ErrSpriteNotFound) {
-			if req.WorkspaceReuseRequired {
-				return nil, fmt.Errorf("%w: existing Sprite workspace is unavailable", models.ErrWorkspaceReuseUnsafe)
+			if !spritesMayAutoProvisionFreshOnMissing(req) {
+				return nil, fmt.Errorf("%w: %w: existing Sprite workspace is unavailable",
+					models.ErrWorkspaceReuseUnsafe, spritesutil.ErrSpriteNotFound)
 			}
 			oldName := spriteName
 			spriteName = r.fallbackToFreshSandbox(req, progressPlan, report, oldName)
@@ -215,6 +216,10 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 			return nil, err
 		}
+	}
+	if err := r.prepareSpritesDeliveryJournal(launchCtx, sprite, req, reconnect); err != nil {
+		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		return nil, err
 	}
 	if err := r.preflightGitHubCredentialBroker(launchCtx, sprite, req); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
@@ -592,6 +597,14 @@ func (r *SpritesExecutor) buildInstanceResult(
 	if response != nil && response.ID != "" {
 		helperID = response.ID
 	}
+	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
+		MetadataKeySpriteName:           spriteName,
+		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),
+		MetadataKeySpriteCreatedAt:      sprite.CreatedAt,
+		MetadataKeyLocalPort:            localPort,
+		MetadataKeyReuseExistingProcess: reusingExisting,
+		MetadataKeyIsRemote:             true,
+	}, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:  req.InstanceID,
 		TaskID:      req.TaskID,
@@ -602,14 +615,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 			agentctl.WithSessionID(req.SessionID),
 			agentctl.WithBuiltinMCPScopedRoutes(response != nil && response.ScopedMCPRoutes)),
 		WorkspacePath: spritesWorkspacePath,
-		Metadata: map[string]interface{}{
-			MetadataKeySpriteName:           spriteName,
-			MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),
-			MetadataKeySpriteCreatedAt:      sprite.CreatedAt,
-			MetadataKeyLocalPort:            localPort,
-			MetadataKeyReuseExistingProcess: reusingExisting,
-			MetadataKeyIsRemote:             true,
-		},
+		Metadata:      metadata,
 	}
 }
 

@@ -1,6 +1,13 @@
 // Detached-episode status records render localized copy on mobile.
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { useRegularMode } from "../../helpers/regular-mode";
+import {
+  remoteContinuityProfilesScenario,
+  remoteContinuityTaskScenario,
+} from "../../helpers/remote-continuity";
+
+useRegularMode();
 
 const DETACHED = "The turn ended while Kandev was unreachable.";
 const PAUSED = "The turn was paused because Kandev stayed unreachable beyond the offline budget.";
@@ -34,5 +41,40 @@ test.describe("Detached episode status records (mobile)", () => {
     const chat = session.activeChat();
     await expect(chat.getByText(DETACHED, { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(chat.getByText(PAUSED, { exact: true })).toBeVisible();
+    await expect(testPage.getByTestId("remote-continuity-summary")).toHaveCount(0);
+  });
+
+  test("shows remote continuity profile estimates before launch", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityProfilesScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
+  });
+
+  test("shows remote continuity session facts, actions, and ordering", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityTaskScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
   });
 });

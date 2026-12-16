@@ -4,13 +4,19 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 
+	"github.com/kandev/kandev/internal/agent/executor"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -267,4 +273,117 @@ func TestSpritesRecoveryClassifiesMissingSavedSprite(t *testing.T) {
 	if len(created) != 0 {
 		t.Fatalf("recovery provisioned replacement Sprites %q", created)
 	}
+}
+
+func TestRemoteContinuitySpritesController(t *testing.T) {
+	const (
+		sessionID     = "session-sprites-controller"
+		taskID        = "task-sprites-controller"
+		executionID   = "execution-sprites-controller"
+		incarnationID = "incarnation-sprites-controller"
+		streamID      = "incarnation-sprites-controller:g2"
+	)
+	ctx := context.Background()
+	home := t.TempDir()
+	workspace, fileHashes := writeSpriteDirtyFixture(t)
+	request := spriteJournalRequest(home, sessionID, false)
+	request.TaskID, request.TaskEnvironmentID = taskID, "environment-"+taskID
+	journalPath, err := resolveSpriteDeliveryJournal(ctx, request, localSpriteJournalRunner{}, false)
+	require.NoError(t, err)
+	stream := continuityReplayStream(sessionID, incarnationID, streamID, "native-sprites-controller", 2, 3, true)
+	events := continuityReplayEvents(t, stream, 3, true)
+	retained, err := journal.Open(journal.Config{Path: journalPath})
+	require.NoError(t, err)
+	_, err = retained.AppendBatch(ctx, events)
+	require.NoError(t, err)
+	require.NoError(t, retained.Close())
+	journalBefore, err := os.ReadFile(journalPath)
+	require.NoError(t, err)
+
+	repo := newContinuityReplayRepository()
+	repo.addStream(stream, 2, "native-sprites-controller")
+	server := newContinuityReplayServer(t)
+	server.addPeer(executionID, &continuityReplayPeer{
+		association: agentctl.AgentSessionAssociation{
+			InstanceID: executionID, SessionID: sessionID,
+			IncarnationID: incarnationID, HarnessGeneration: 2,
+			NativeSessionID: "native-sprites-controller", AgentStatus: agentProcessStatusRunning,
+		},
+		stream: stream, events: events, pageSize: 2, dropAtRequest: 2,
+		projected: repo.projectedCount,
+	})
+	metadata := map[string]interface{}{
+		MetadataKeyOriginalWorkspacePath: workspace,
+		MetadataKeyTaskEnvironmentID:     "environment-" + taskID,
+	}
+	for key, value := range request.Metadata {
+		metadata[key] = value
+	}
+	row := &models.ExecutorRunning{
+		ID: sessionID, SessionID: sessionID, TaskID: taskID,
+		AgentExecutionID: executionID, Runtime: agentruntime.RuntimeSprites,
+		ExecutionProfileID: "profile-sprites-controller", Status: models.ExecutorRunningStatusReady,
+		Metadata: metadata,
+	}
+	buildManager := func() (*Manager, *remoteRecoveryRetry) {
+		backend := &task08DetailedRecoveryBackend{MockExecutor: &MockExecutor{name: executor.NameSprites}}
+		backend.recoveryResult = func(records []*models.ExecutorRunning) ([]*ExecutorInstance, map[string]RecoveryCandidateOutcome, error) {
+			require.Len(t, records, 1)
+			record := records[0]
+			return []*ExecutorInstance{{
+				InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
+				RuntimeName: record.Runtime, WorkspacePath: workspace,
+				AgentProfileID: record.ExecutionProfileID,
+				Client:         server.client(executionID, sessionID),
+				Metadata:       cloneRemoteRecoveryRecord(record).Metadata,
+			}}, nil, nil
+		}
+		mgr, _ := task08ManagerWithBackend(t, backend)
+		writer := &task08ExecutorInventoryWriter{
+			invariantWriter: invariantWriter{prior: cloneRemoteRecoveryRecord(row)},
+			rows:            []*models.ExecutorRunning{row},
+		}
+		mgr.SetExecutorRunningWriter(writer)
+		provider := &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
+			sessionID: task08RemoteSnapshot(row),
+		}}
+		mgr.workspaceInfoProvider = provider
+		mgr.streamManager.setAgentDeliveryRepository(repo)
+		entry := mgr.queueRemoteRecovery(row, provider.snapshots[sessionID])
+		require.NotNil(t, entry)
+		return mgr, entry
+	}
+
+	first, firstEntry := buildManager()
+	first.retryRemoteRecovery(ctx, firstEntry)
+	require.Same(t, firstEntry, first.pendingRemoteRecoveryForSession(sessionID))
+	require.ErrorIs(t, first.recoveryGuard.CheckLaunchAllowed(sessionID), ErrSessionRecoveryGuarded)
+	require.Equal(t, int64(2), repo.projectedCount(streamID))
+	require.Equal(t, fileHashes, spriteFileHashes(t, workspace),
+		"controller shutdown before replay completion must preserve dirty files")
+	require.NoError(t, first.Stop())
+
+	// Reconstruct the controller manager with the same database while the helper and files stay live.
+	second, secondEntry := buildManager()
+	t.Cleanup(func() { require.NoError(t, second.Stop()) })
+	second.retryRemoteRecovery(ctx, secondEntry)
+	require.Nil(t, second.pendingRemoteRecoveryForSession(sessionID))
+	require.Equal(t, int64(3), repo.projectedCount(streamID))
+	sequences := repo.projectedSequences(streamID)
+	require.Equal(t, []int64{1, 2, 3}, sequences, "recovered output must be committed once and in order")
+	terminal := repo.projectedEvent(streamID, 3)
+	require.NotNil(t, terminal)
+	require.True(t, terminal.Terminal)
+	current, tracked := second.executionStore.GetBySessionID(sessionID)
+	require.True(t, tracked)
+	require.Equal(t, executionID, current.ID, "the reconstructed controller must reattach the exact execution")
+	require.Eventually(t, func() bool {
+		return server.peerSnapshot(executionID).ackHighWater == 3
+	}, 3*time.Second, 10*time.Millisecond)
+	require.Equal(t, fileHashes, spriteFileHashes(t, workspace),
+		"dirty tracked and untracked files must keep their hashes across controller recovery")
+	journalAfter, err := os.ReadFile(journalPath)
+	require.NoError(t, err)
+	require.Equal(t, journalBefore, journalAfter,
+		"controller recovery must preserve the retained journal bytes")
 }

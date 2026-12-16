@@ -388,6 +388,8 @@ type Manager struct {
 	// attach tracks the live backend event-stream connections (see
 	// attachment.go). Zero value correctly starts an instance detached.
 	attach attachTracker
+	// offlineClock is nil in production and injects a controlled clock in tests.
+	offlineClock offlineBudgetClock
 	// turnOutcomeMu guards recorder wiring independently of lifecycle transitions.
 	turnOutcomeMu            sync.RWMutex
 	turnOutcomeRecorder      TurnOutcomeRecorder
@@ -630,7 +632,18 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 	}
 	if cfg.DurableJournalPath != "" {
-		m.deliveryJournal, m.deliveryJournalErr = journal.Open(journal.Config{Path: cfg.DurableJournalPath})
+		if cfg.DurableJournalInitialize != nil && *cfg.DurableJournalInitialize {
+			if prepErr := journal.PrepareFreshOwner(cfg.DurableJournalPath); prepErr != nil {
+				m.deliveryJournalErr = fmt.Errorf("prepare delivery journal: %w", prepErr)
+			}
+		}
+		if m.deliveryJournalErr == nil {
+			openConfig := journal.Config{Path: cfg.DurableJournalPath}
+			if cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize {
+				openConfig.ExistingOnly = true
+			}
+			m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
+		}
 		if m.deliveryJournalErr == nil {
 			m.deliveryLimit = m.deliveryJournal.MaxEventBytes()
 			sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()

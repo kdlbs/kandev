@@ -31,6 +31,29 @@ import (
 
 var spritesInteractive = flag.Bool("sprites.interactive", false, "block after setup for manual sprite debugging")
 
+func TestSpritesE2ERemoteContinuity(t *testing.T) {
+	spec := remoteContinuityProviderSpec{
+		Name: "Sprites", EnvKey: "SPRITES", ExecutorType: "sprites",
+		Journaled: true, PersistentFiles: true, Sprites: true,
+	}
+	if os.Getenv("SPRITES_API_TOKEN") == "" {
+		t.Fatalf("prerequisite missing for Sprites continuity: set SPRITES_API_TOKEN for an isolated disposable test organization")
+	}
+	t.Run("HostRestartRecovery", func(t *testing.T) {
+		runRemoteContinuityRestartTrials(t, spec)
+	})
+	t.Run("HostRestartFailure", func(t *testing.T) {
+		runRemoteContinuityAbsentWorkerScenario(t, spec)
+		runRemoteContinuityExplicitStopScenario(t, spec)
+	})
+	t.Run("RestartNoDispatch", func(t *testing.T) {
+		runRemoteContinuityRestartNoDispatchScenario(t, spec)
+	})
+	t.Run("Overnight", func(t *testing.T) {
+		runRemoteContinuityOvernightScenario(t, spec)
+	})
+}
+
 func TestSpritesE2E_FullFlow(t *testing.T) {
 	t.Skip("")
 	token := os.Getenv("SPRITES_API_TOKEN")

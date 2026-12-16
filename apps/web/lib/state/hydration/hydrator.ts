@@ -22,7 +22,8 @@ import { getQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-ses
 import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
 import { mergeRuntimeStorageHealth } from "@/lib/session-delivery-storage";
-import type { RuntimeStorageHealth } from "@/lib/types/http";
+import { mergeRecoverySummary } from "@/lib/session-recovery-summary";
+import type { RuntimeStorageHealth, TaskSession } from "@/lib/types/http";
 import { admitTaskSessionRows, isConfirmedSessionRemoved } from "@/lib/state/session-removal";
 import {
   captureActiveTurnWindowObservation,
@@ -644,15 +645,20 @@ function hydrateTaskSessions(
   const previousCursors = new Map<string, string | undefined>();
   const previousStorage = new Map<string, RuntimeStorageHealth | null | undefined>();
   const incomingStorage = new Map<string, RuntimeStorageHealth | null | undefined>();
+  const previousSummary = new Map<string, TaskSession["recovery_summary"]>();
+  const incomingSummary = new Map<string, TaskSession["recovery_summary"]>();
   const items = prepareHydratedSessionItems(draft, incoming.items ?? {}, requestEpochs, {
     previousCursors,
     previousStorage,
     incomingStorage,
+    previousSummary,
+    incomingSummary,
   });
 
   const { confirmedRemovals: _ignoredRemovals, ...snapshot } = incoming;
   deepMerge(draft.taskSessions, { ...snapshot, items });
   applyHydratedRuntimeStorage(draft, previousStorage, incomingStorage);
+  applyHydratedRecoverySummary(draft, previousSummary, incomingSummary);
 
   for (const [sessionId, previousCursor] of previousCursors) {
     if (draft.taskSessions.items[sessionId]?.last_read_message_id !== previousCursor) {
@@ -670,6 +676,8 @@ function prepareHydratedSessionItems(
     previousCursors: Map<string, string | undefined>;
     previousStorage: Map<string, RuntimeStorageHealth | null | undefined>;
     incomingStorage: Map<string, RuntimeStorageHealth | null | undefined>;
+    previousSummary: Map<string, TaskSession["recovery_summary"]>;
+    incomingSummary: Map<string, TaskSession["recovery_summary"]>;
   },
 ): NonNullable<HydrationState["taskSessions"]>["items"] {
   const items = { ...incomingItems };
@@ -687,6 +695,8 @@ function prepareHydratedSessionItems(
     state.previousCursors.set(sessionId, existing?.last_read_message_id);
     state.previousStorage.set(sessionId, existing?.runtime_storage_health);
     state.incomingStorage.set(sessionId, session.runtime_storage_health);
+    state.previousSummary.set(sessionId, existing?.recovery_summary);
+    state.incomingSummary.set(sessionId, session.recovery_summary);
     if (existing && hasNewerReadCursor(currentEpoch, requestEpoch)) {
       items[sessionId] = {
         ...session,
@@ -708,6 +718,20 @@ function applyHydratedRuntimeStorage(
     const chosen = mergeRuntimeStorageHealth(storage, incomingStorage.get(sessionId));
     if (chosen) merged.runtime_storage_health = chosen;
     else delete merged.runtime_storage_health;
+  }
+}
+
+function applyHydratedRecoverySummary(
+  draft: Draft<AppState>,
+  previousSummary: ReadonlyMap<string, TaskSession["recovery_summary"]>,
+  incomingSummary: ReadonlyMap<string, TaskSession["recovery_summary"]>,
+): void {
+  for (const [sessionId, summary] of previousSummary) {
+    const merged = draft.taskSessions.items[sessionId];
+    if (!merged) continue;
+    const chosen = mergeRecoverySummary(summary, incomingSummary.get(sessionId));
+    if (chosen !== undefined) merged.recovery_summary = chosen;
+    else delete merged.recovery_summary;
   }
 }
 

@@ -5,12 +5,14 @@ package journal
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -196,9 +198,28 @@ func Open(config Config) (journal *Journal, err error) {
 	if config.Path == "" {
 		return nil, fmt.Errorf("journal path is required")
 	}
-	if config.ReadOnly {
+	existing, inspectErr := inspectJournalPath(config.Path)
+	if inspectErr != nil {
+		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), inspectErr)
+	}
+	if config.ReadOnly || existing {
 		config.ExistingOnly = true
-	} else {
+	}
+	if existing {
+		if ownerErr := validateExistingOwnerMarkers(config.Path); ownerErr != nil {
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ownerErr)
+		}
+	}
+	if !existing {
+		missing, retainedErr := retainedDirectoryMissingJournal(config.Path)
+		if retainedErr != nil {
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), retainedErr)
+		}
+		if missing {
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ErrJournalCorrupt)
+		}
+	}
+	if !config.ReadOnly {
 		if err := os.MkdirAll(filepath.Dir(config.Path), 0o700); err != nil {
 			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), fmt.Errorf("create journal directory: %w", err))
 		}
@@ -227,8 +248,164 @@ func Open(config Config) (journal *Journal, err error) {
 		_ = db.Close()
 		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), err)
 	}
+	if !config.ReadOnly {
+		if markerErr := consumeInitializeMarker(config.Path); markerErr != nil {
+			_ = db.Close()
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), markerErr)
+		}
+		if markerErr := writeJournalInitializedMarker(config.Path); markerErr != nil {
+			_ = db.Close()
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), markerErr)
+		}
+	}
 	journal.refreshMetrics()
 	return journal, nil
+}
+
+func retainedDirectoryMissingJournal(path string) (bool, error) {
+	dir := filepath.Dir(path)
+	handled, missing, err := ownedDirectoryJournalMissing(dir)
+	if err != nil || handled {
+		return missing, err
+	}
+	return unownedDirectoryJournalMissing(path, dir)
+}
+
+func ownedDirectoryJournalMissing(dir string) (bool, bool, error) {
+	ownerMarker := filepath.Join(dir, ownerMarkerName)
+	ownerInfo, ownerErr := os.Lstat(ownerMarker)
+	if errors.Is(ownerErr, os.ErrNotExist) {
+		return false, false, nil
+	}
+	if ownerErr != nil {
+		return true, false, fmt.Errorf("inspect journal owner marker: %w", ownerErr)
+	}
+	if !ownerInfo.Mode().IsRegular() {
+		return true, true, nil
+	}
+	if exists, _, err := journalMarkerStatus(dir, lostMarkerName); err != nil {
+		return true, false, err
+	} else if exists {
+		return true, true, nil
+	}
+	ownerBytes, err := os.ReadFile(ownerMarker)
+	if err != nil {
+		return true, false, fmt.Errorf("read journal owner marker: %w", err)
+	}
+	owner := strings.TrimSpace(string(ownerBytes))
+	initExists, initRegular, err := journalMarkerStatus(dir, InitializeMarkerName)
+	if err != nil {
+		return true, false, err
+	}
+	if !initExists || !initRegular {
+		return true, true, nil
+	}
+	initBytes, err := os.ReadFile(filepath.Join(dir, InitializeMarkerName))
+	if err != nil {
+		return false, false, fmt.Errorf("read journal initialization marker: %w", err)
+	}
+	if owner == "" || owner != filepath.Base(dir) || strings.TrimSpace(string(initBytes)) != owner {
+		return true, true, nil
+	}
+	return true, false, nil
+}
+
+func unownedDirectoryJournalMissing(path, dir string) (bool, error) {
+	for _, name := range []string{InitializeMarkerName, lostMarkerName} {
+		exists, _, err := journalMarkerStatus(dir, name)
+		if err != nil || exists {
+			return exists, err
+		}
+	}
+	if _, err := os.Lstat(journalInitializedMarkerPath(path)); err == nil {
+		return true, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("inspect journal initialized marker: %w", err)
+	}
+	return filepath.Base(filepath.Dir(dir)) == ownerDirectoryName, nil
+}
+
+func journalMarkerStatus(dir, name string) (exists bool, regular bool, err error) {
+	info, err := os.Lstat(filepath.Join(dir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("inspect journal marker %s: %w", name, err)
+	}
+	return true, info.Mode().IsRegular(), nil
+}
+
+func validateExistingOwnerMarkers(path string) error {
+	dir := filepath.Dir(path)
+	if _, err := os.Lstat(filepath.Join(dir, lostMarkerName)); err == nil {
+		return ErrJournalCorrupt
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect journal lost marker: %w", err)
+	}
+	ownerInfo, err := os.Lstat(filepath.Join(dir, ownerMarkerName))
+	if errors.Is(err, os.ErrNotExist) {
+		if filepath.Base(filepath.Dir(dir)) == ownerDirectoryName {
+			return ErrJournalCorrupt
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect journal owner marker: %w", err)
+	}
+	if !ownerInfo.Mode().IsRegular() {
+		return ErrJournalCorrupt
+	}
+	ownerBytes, err := os.ReadFile(filepath.Join(dir, ownerMarkerName))
+	if err != nil {
+		return fmt.Errorf("read journal owner marker: %w", err)
+	}
+	owner := strings.TrimSpace(string(ownerBytes))
+	if owner == "" || owner != filepath.Base(dir) {
+		return ErrJournalCorrupt
+	}
+	return nil
+}
+
+func journalInitializedMarkerPath(path string) string {
+	dir := filepath.Dir(path)
+	sum := sha256.Sum256([]byte(dir))
+	return filepath.Join(filepath.Dir(dir), journalInitializedMarkerPrefix+fmt.Sprintf("%x", sum[:8]))
+}
+
+func writeJournalInitializedMarker(path string) error {
+	if err := os.WriteFile(journalInitializedMarkerPath(path), []byte("initialized\n"), 0o600); err != nil {
+		return fmt.Errorf("write journal initialized marker: %w", err)
+	}
+	return nil
+}
+
+func consumeInitializeMarker(path string) error {
+	err := os.Remove(filepath.Join(filepath.Dir(path), InitializeMarkerName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("consume journal initialization marker: %w", err)
+	}
+	return nil
+}
+
+// inspectJournalPath distinguishes a new journal path from retained state.
+// An existing path must be a non-empty regular file; it is never initialized
+// or replaced just because its contents fail to open later.
+func inspectJournalPath(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect delivery journal path: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return true, ErrJournalCorrupt
+	}
+	return true, nil
 }
 
 func (j *Journal) initialize() error {

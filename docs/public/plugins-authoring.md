@@ -2612,6 +2612,38 @@ The maintained fixture's [provider implementation](../../apps/backend/cmd/plugin
 and [contract tests](../../apps/backend/cmd/plugin-fixture/executor_provider_test.go)
 show a deterministic provider and HTTPS lease service.
 
+### Retained journal storage
+
+A provider may opt in to durable agentctl journal replay for a retained resource
+by setting the optional `journal_storage` field on `ExecutorResourceDescriptor`.
+Omission preserves the legacy limited-recovery behavior. Kandev never upgrades
+an existing owner implicitly and never probes provider storage outside the
+declared resource.
+
+Version 1 requires all of these fields:
+
+- `version`: `1`. Unrecognized versions are treated as unavailable before launch
+  and the execution keeps limited recovery.
+- `root`: a private, clean, absolute directory path on the retained resource,
+  outside the `/workspace` checkout. Relative paths, traversal, and workspace
+  paths reject the launch.
+- `resource_identity`: the exact retained `resource_handle`. A missing or
+  conflicting identity rejects the launch.
+- `lifetime`: `resource`. Any other lifetime is rejected.
+
+Kandev derives the owner-scoped journal path under
+`<root>/<delivery-owner-id>/delivery.bbolt`, sends it to agentctl, and records
+the owner binding in executor metadata. Keep the root private and accessible
+only through the retained resource. Do not return it in URLs, leases, or
+browser diagnostics.
+
+On recovery that requires the recorded journal, the resource descriptor must
+still expose version 1 with the same root and matching resource identity. A
+missing capability, changed root, or foreign identity blocks reopening the
+recorded journal instead of starting a fresh one. Workspace lifetime remains
+independent: a journal can survive only while the provider retains the
+resource, and a journal does not guarantee a running process.
+
 ## Task-oriented recipes
 
 The snippets below are deliberately small. Keep the full template Makefile and

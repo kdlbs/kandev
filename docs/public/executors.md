@@ -277,6 +277,37 @@ agent. Backend tools and credential services require connectivity to Kandev.
 If the retained journal is unavailable, Kandev blocks unsafe prompt admission.
 It does not silently use a less durable path.
 
+### Recovery guarantees and status
+
+Before launch, the task executor selector shows the selected profile's expected
+workspace lifetime, output recovery, offline limit, and whether automatic turn
+cancellation at the limit is supported. Open **Details** for the full preflight
+explanation. The estimate never exposes provider storage paths. An unsupported
+or unknown value stays visible instead of implying a guarantee.
+
+An active task shows the verified recovery facts separately from process
+status: workspace lifetime, output recovery, history integrity, turn outcome,
+connection state, last confirmed sync, and the offline policy. The last
+confirmed sync time comes from committed delivery receipts, not a heartbeat.
+It stays unknown when no committed receipt exists. While recovery is checking,
+facts stay unknown; during catch-up the status shows progress without claiming
+completion.
+
+**Details** opens an anchored panel on desktop or a phone sheet with focus
+return and touch-sized controls. While a verified live reattachment is in
+progress, recovery actions stay hidden. A verified stopped session offers the
+existing **Resume** action on the same workspace. Only a confirmed missing
+Sprite replaces **Resume** with **Start fresh**, together with a warning that
+unpushed files in the lost Sprite cannot be recovered. Timeouts, authorization
+errors, and unavailable journals never qualify as confirmed loss. When delivery
+storage is blocked, unsafe sending is disabled and storage details remain
+available.
+
+After verification the status collapses to a compact connected summary showing
+the last confirmed sync. Updates carry a backend generation and monotonic
+revision; a stale or foreign snapshot cannot overwrite a newer authorized
+summary.
+
 ### Offline budget
 
 While an agent cannot reach Kandev, its Kandev tool calls wait for the

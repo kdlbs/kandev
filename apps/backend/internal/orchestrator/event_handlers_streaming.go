@@ -2401,6 +2401,7 @@ func (s *Service) publishTaskSessionStateChanged(
 		}
 	}
 	_ = s.eventBus.Publish(ctx, events.TaskSessionStateChanged, bus.NewEvent(events.TaskSessionStateChanged, "task-session", eventData))
+	s.publishRecoverySummary(ctx, sessionID)
 }
 
 // maybePromotePrimary promotes the next best active session to primary when the

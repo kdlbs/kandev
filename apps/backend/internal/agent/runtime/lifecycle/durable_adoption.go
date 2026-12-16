@@ -338,7 +338,8 @@ func validateRecoveredStream(status *agentctl.DeliveryStatus) error {
 
 func validateRecoveredCursor(cursor uint64, stream *journal.Stream) error {
 	if stream != nil && stream.FirstRetained > 0 && cursor != ^uint64(0) && cursor+1 < stream.FirstRetained {
-		return fmt.Errorf("%w: retained stream no longer covers the SQL projected cursor", ErrDurableAdoptionBlocked)
+		return fmt.Errorf("%w: %w: %s", ErrDurableAdoptionBlocked, ErrAgentDeliveryHistoryGap,
+			models.AgentDeliveryHistoryGapDetails(stream.StreamID, int64(cursor)+1, int64(stream.FirstRetained)-1))
 	}
 	return nil
 }

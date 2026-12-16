@@ -1,0 +1,84 @@
+---
+status: draft
+system: platform
+requirements:
+  - REQ-PLATFORM-REMOTE-CONTINUITY-001
+  - REQ-PLATFORM-REMOTE-CONTINUITY-002
+  - REQ-PLATFORM-REMOTE-CONTINUITY-003
+  - REQ-PLATFORM-REMOTE-CONTINUITY-004
+  - REQ-PLATFORM-REMOTE-CONTINUITY-005
+  - REQ-PLATFORM-REMOTE-CONTINUITY-006
+---
+
+# Remote executor continuity design
+
+## Purpose and boundaries
+
+Platform coordinates [remote recovery](durable-agent-reattachment.md), [delivery](durable-agent-delivery.md) and [storage diagnostics](delivery-storage-diagnostics.md). Executor adapters select storage and prove ownership. The native harness controls its own credentials and process lifetime. No provider uptime or backup guarantee follows from journal support.
+
+## Requirement mapping
+
+| Requirement | Design section |
+| --- | --- |
+| `REQ-PLATFORM-REMOTE-CONTINUITY-001` | Control flow |
+| `REQ-PLATFORM-REMOTE-CONTINUITY-002` | Persistence |
+| `REQ-PLATFORM-REMOTE-CONTINUITY-003` | Persistence |
+| `REQ-PLATFORM-REMOTE-CONTINUITY-004` | Failure and recovery |
+| `REQ-PLATFORM-REMOTE-CONTINUITY-005` | Data and contracts |
+| `REQ-PLATFORM-REMOTE-CONTINUITY-006` | Components and responsibilities |
+
+## Components and responsibilities
+
+Keep the remote detach branch in `Manager.StopAgentWithReason` independent of standalone survival. On restart, inventory saved executions through `remote_recovery.go`. Use existing pending recovery guards and retry backoff. Verify provider resource, workspace owner, execution, session, incarnation, harness generation and stream with the authenticated control path before adoption. Keep run-owned sessions with their existing owner. Fence stale retries against explicit Stop, archive and replacement.
+
+Controller startup is reconciliation only. Never invoke Start, native Resume or queue dispatch as a side effect of inventory or replay. Preserve independently authorized workflow execution. On task open, attach to the verified running stream without another prompt. For stopped sessions apply the existing open-time preference and queued-session guards. Explicit Resume keeps the ACP conversation and implicitly settles only eligible unknown submissions under [undelivered prompt recovery](../requirements/undelivered-prompt-recovery.md). Never resend an uncertain prompt or discard unresolved evidence.
+
+A running match can reattach. A verified stopped match can settle retained output and offer the existing Resume on the same workspace. Keep Details read-only. Add no new retry or recovery commands. Unknown connectivity retains the guard. Only a confirmed missing Sprite can offer Start fresh in this flow because Resume cannot restore a destroyed filesystem. Warn that branch recreation cannot recover unpushed edits. Require explicit selection. Timeouts, authorization failures and unavailable journals never qualify. Disable automatic fresh provisioning in the missing-Sprite reconnect path when it would conceal a lost task environment. Keep the prior resource reference and history. Recheck ownership before a user-requested replacement.
+
+## Data and contracts
+
+Extend existing executor profile and task-session projections with an optional recovery summary. Preflight derives expected storage from the selected profile. Runtime evidence overrides estimates. Show unknown until verified. Include workspace lifetime (resource, persistent volume, ephemeral or unknown), output (journaled, limited, unavailable or unknown), effective budget minutes and cancellation support, connection (connected, disconnected, reconnecting, catching up or stopped), last committed sync time, history (verified through cursor, incomplete or unverified), turn disposition and safe action. Treat these as independent fields. Never infer output protection from disk capacity, process status or workspace presence.
+
+Use the existing session read and WebSocket notification pattern with session identity, generation and monotonic revision. Ignore stale updates, reload the authorized snapshot after reconnect and clear prior session state on switch. Derive sync time from committed delivery receipts, never a heartbeat. Use unknown if unavailable. Reuse existing loss records and saved executor metadata for durable facts. No new event ledger. Older clients ignore additions and older servers leave capabilities unknown.
+
+Use the task creation executor selector for expected guarantees, the task chat status area for live exceptions, and the existing details popover or mobile sheet for full status. Preserve drafts and focus. Localize with i18next in every locale. Wrap SimpleStatusMessage text within the viewport, keep warnings legible, and announce state transitions once. Never expose a retry that resubmits a prompt of unknown outcome.
+
+## Control flow
+
+1. On creation pass the existing delivery owner and stream identity to agentctl. Record expected retention on the exact new execution. Confirm negotiated delivery version and durable status before dispatch. Preserve legacy classification for pre-upgrade executions without a durable promise.
+2. On recovery use the backend's contiguous committed receipt as the replay cursor. Retain the existing journal protocol, bounded replay pages and live handoff. Deduplicate by owner, stream and sequence. Acknowledge only committed contiguous data. If interrupted after projection but before acknowledgement, re-read the receipt and resume without dispatching again.
+3. Reconcile through the observed high-water mark before declaring catch-up complete. Reject stale generations. A pruned interval enters existing loss recovery. Unknown legacy coverage stays unverified even if a terminal event arrived. A previously journaled or newly required stream cannot fall through to legacy acceptance on a missing route or changed storage response.
+
+## Persistence
+
+- Sprites and plugins currently share `agentctlInstanceRequest`. Select paths in their respective callers. For a new Sprite, prepare a private writable directory outside the checkout on the retained Sprite filesystem, under the helper's resolved home, scoped by validated DurableJournalOwnerID. Reopen the same delivery.bbolt on helper replacement. Fail closed on missing expected state. Never initialize over an existing owner.
+- SSH keeps its task-relative journal. Kubernetes keeps `applyKubernetesDurableJournalPath` for managed PVC and existing claim, preserving split-v1 and legacy roots. Verify claim identity on pod replacement. Ephemeral storage stays limited. A PVC preserves files, never a running process by itself.
+- For new remote Docker owners, mount a daemon-local named volume at the journal root, scoped to the task environment with per-owner subdirectories. Reuse existing volume ownership and cleanup mechanisms. Persist volume identity in executor metadata before dispatch. Verify labels and identity before remount, and open existing state on recovery. Keep old container-local journals tied to their retained container. Never mount an empty volume over them. Report workspace lifetime independently.
+- For plugins, use an optional versioned resource capability for a retained private root and resource identity. Validate the returned scope through the existing plugin control boundary. Omission keeps legacy behavior. No implicit upgrade, filesystem probing outside the resource or assumption of provider support.
+- Keep established storage on disconnect, stop, failed recovery and controller restart. Use existing terminal cleanup and journal retirement barriers after verified ownership and final settlement. Roll back only resources created by a failed new launch. Downgrade requires draining new durable owners before running a controller that cannot read their retention metadata.
+
+## Failure and recovery
+
+Follow [detached MCP wait](../requirements/detached-mcp-call-wait.md), especially 004.5, 004.7 and 004.11. The default is 15 minutes. A stable 30-second attachment resets the clock. Brief flaps cannot extend it. Only durable dispatch registers an in-flight turn. Preserve the existing single decision under the tracker mutex, terminal ordering, cancellation failure handling and no resend of uncertain calls. Budget expiry never authorizes workspace destruction. Legacy sessions can exhaust tool waits while their turn continues.
+
+Storage full, inaccessible, corrupt or missing must surface the existing storage or loss diagnosis. Block unsafe admission and preserve the original journal. Retry transient provider failures through the existing manager. Do not retry destructive operations or start another agent on ambiguity.
+
+## Security
+
+Resolve roots within provider-owned storage. Reject traversal, symlink escape, foreign claims, stale labels and identity collisions. Enforce existing workspace authorization on every read and action. Never forward provider credentials to browser diagnostics. Isolate synthetic outage fixtures from real tasks.
+
+## Observability
+
+Record provider type, capability, transition, retry reason and gap classification in bounded structured diagnostics. Keep identifiers out of metric labels. Exclude message bodies, tokens and filesystem paths. Correlate test-only receipts, process identity, file hashes and dispatch count in private evidence.
+
+## Release compatibility
+
+Use the saved per-owner binding as the rollout boundary. No runtime switch changes an existing owner. Disabling replay mid-turn could abandon acknowledged state. Limit initial deployment to disposable owners, halt new launches on a regression and keep the compatible controller available until all affected owners settle. Verify the old controller can handle remaining records before downgrade.
+
+## Related decisions
+
+- [Remote journal ownership](../../../decisions/2026-12-15-remote-journal-ownership.md)
+
+- [Delivery loss recovery](../../../decisions/2026-10-11-honest-delivery-loss-recovery.md)
+- [Delivery retirement](../../../decisions/2026-10-05-backend-delivery-retirement-checkpoints.md)
+- [Kubernetes storage](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md)

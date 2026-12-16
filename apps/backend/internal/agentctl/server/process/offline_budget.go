@@ -39,6 +39,38 @@ type budgetCancelRecord struct {
 	decidedAt    time.Time
 }
 
+// offlineBudgetClock is the timing seam for the offline budget. Production
+// uses real time; tests can advance a controlled clock deterministically.
+type offlineBudgetClock interface {
+	Now() time.Time
+	AfterFunc(d time.Duration, f func()) budgetTimer
+}
+
+type budgetTimer interface {
+	Stop() bool
+}
+
+type realOfflineBudgetClock struct{}
+
+func (realOfflineBudgetClock) Now() time.Time { return time.Now() }
+
+func (realOfflineBudgetClock) AfterFunc(d time.Duration, f func()) budgetTimer {
+	return time.AfterFunc(d, f)
+}
+
+func (m *Manager) offlineBudgetClock() offlineBudgetClock {
+	if m != nil && m.offlineClock != nil {
+		return m.offlineClock
+	}
+	return realOfflineBudgetClock{}
+}
+
+func (m *Manager) offlineNow() time.Time { return m.offlineBudgetClock().Now() }
+
+func (m *Manager) offlineAfterFunc(d time.Duration, f func()) budgetTimer {
+	return m.offlineBudgetClock().AfterFunc(d, f)
+}
+
 // budgetClock is the offline budget state of one instance, guarded by the
 // attachTracker mutex. The zero value has no budget.
 type budgetClock struct {
@@ -50,8 +82,8 @@ type budgetClock struct {
 	deadlinePassed bool
 	stable         bool
 	gen            uint64
-	budgetTimer    *time.Timer
-	stableTimer    *time.Timer
+	budgetTimer    budgetTimer
+	stableTimer    budgetTimer
 	inFlight       string
 	record         *budgetCancelRecord
 }
@@ -65,7 +97,7 @@ func (m *Manager) StartOfflineBudget(budget time.Duration) {
 	b := &t.budget
 	b.enabled = true
 	b.budget = budget
-	m.restartClockLocked(time.Now())
+	m.restartClockLocked(m.offlineNow())
 }
 
 // StopOfflineBudget disables the budget and stops its timers. It is
@@ -93,7 +125,7 @@ func (m *Manager) restartClockLocked(now time.Time) {
 	if b.budgetTimer != nil {
 		b.budgetTimer.Stop()
 	}
-	b.budgetTimer = time.AfterFunc(b.budget, m.onBudgetTimer)
+	b.budgetTimer = m.offlineAfterFunc(b.budget, m.onBudgetTimer)
 }
 
 func (m *Manager) armStabilityLocked() {
@@ -106,7 +138,7 @@ func (m *Manager) armStabilityLocked() {
 	if b.stableTimer != nil {
 		b.stableTimer.Stop()
 	}
-	b.stableTimer = time.AfterFunc(stableAttachmentWindow, func() { m.onStable(gen) })
+	b.stableTimer = m.offlineAfterFunc(stableAttachmentWindow, func() { m.onStable(gen) })
 }
 
 func (m *Manager) onStable(gen uint64) {
@@ -119,7 +151,7 @@ func (m *Manager) onStable(gen uint64) {
 	}
 	b.stable = true
 	b.deadlinePassed = false
-	m.restartClockLocked(time.Now())
+	m.restartClockLocked(m.offlineNow())
 	if b.exhausted {
 		b.exhausted = false
 		t.changeLocked()
@@ -140,10 +172,10 @@ func (m *Manager) lastStreamEndedLocked() func() {
 	if b.stable {
 		b.stable = false
 		b.deadlinePassed = false
-		m.restartClockLocked(time.Now())
+		m.restartClockLocked(m.offlineNow())
 		return nil
 	}
-	if b.deadlinePassed || !time.Now().Before(b.deadline) {
+	if b.deadlinePassed || !m.offlineNow().Before(b.deadline) {
 		gen := b.gen
 		return func() { m.decideBudget(gen) }
 	}
@@ -154,7 +186,7 @@ func (m *Manager) onBudgetTimer() {
 	t := &m.attach
 	t.mu.Lock()
 	b := &t.budget
-	if !b.enabled || b.exhausted || time.Now().Before(b.deadline) {
+	if !b.enabled || b.exhausted || m.offlineNow().Before(b.deadline) {
 		t.mu.Unlock()
 		return
 	}
@@ -175,7 +207,7 @@ func (m *Manager) decideBudget(gen uint64) {
 	t := &m.attach
 	t.mu.Lock()
 	b := &t.budget
-	now := time.Now()
+	now := m.offlineNow()
 	if !b.enabled || len(t.streams) > 0 || b.exhausted || now.Before(b.deadline) || b.gen != gen {
 		t.mu.Unlock()
 		return
@@ -320,7 +352,7 @@ func (m *Manager) stampTerminal(submission string) terminalStamp {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	b := &t.budget
-	stamp := terminalStamp{detached: len(t.streams) == 0, committedAt: time.Now()}
+	stamp := terminalStamp{detached: len(t.streams) == 0, committedAt: m.offlineNow()}
 	if submission == "" {
 		return stamp
 	}
