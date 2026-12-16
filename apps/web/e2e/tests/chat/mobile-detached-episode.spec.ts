@@ -9,8 +9,8 @@ import {
 
 useRegularMode();
 
-const DETACHED = "The turn ended while Kandev was unreachable.";
-const PAUSED = "The turn was paused because Kandev stayed unreachable beyond the offline budget.";
+const DETACHED = "Work stopped while Kandev was disconnected.";
+const PAUSED = "Work paused because Kandev could not reconnect.";
 
 test.describe("Detached episode status records (mobile)", () => {
   test("renders the detached and budget-pause notices", async ({

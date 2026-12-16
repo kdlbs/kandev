@@ -54,7 +54,7 @@ Platform owns the shared recovery outcome across remote executors. Each provider
 #### Acceptance criteria
 
 - **AC-PLATFORM-REMOTE-CONTINUITY-004.1:** All journaled remote turns shall follow the existing [offline budget](detached-mcp-call-wait.md) rules, including stable reattachment, single cancellation of the correct turn, cancellation failure and visible terminal outcome.
-- **AC-PLATFORM-REMOTE-CONTINUITY-004.2:** For sessions without durable dispatch tracking, Kandev shall disclose that automatic turn cancellation is unavailable while continuing to enforce the supported tool wait limit. Calls of unknown outcome shall never be resent automatically.
+- **AC-PLATFORM-REMOTE-CONTINUITY-004.2:** For sessions without durable dispatch tracking, Kandev shall report the lack of automatic cancellation in diagnostics and continue to enforce the supported tool wait limit. Calls of unknown outcome shall never be resent automatically.
 
 ### REQ-PLATFORM-REMOTE-CONTINUITY-005: Show recovery guarantees and limits
 
@@ -62,7 +62,7 @@ Platform owns the shared recovery outcome across remote executors. Each provider
 
 #### Acceptance criteria
 
-- **AC-PLATFORM-REMOTE-CONTINUITY-005.1:** Before launch and in an active task on desktop and phone, users shall see the workspace lifetime, output recovery capability and effective offline policy, including unknown or unsupported states.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.1:** Before launch and in an active task on desktop and phone, users shall see how long files are retained and whether missed messages can be recovered, including limitations and unknowns. Explain recovery in plain language without exposing offline duration or policy controls.
 - **AC-PLATFORM-REMOTE-CONTINUITY-005.2:** After disconnect and reload, users shall see connection progress, last confirmed sync or unknown, independent history integrity and turn outcome, and a safe next action. Notices shall remain readable and operable without clipping on phones and at zoom.
 
 ### REQ-PLATFORM-REMOTE-CONTINUITY-006: Prove recovery after host shutdown

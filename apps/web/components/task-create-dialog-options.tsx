@@ -40,11 +40,7 @@ import {
 import { AgentLogo } from "@/components/agent-logo";
 import { getCapabilityWarning } from "@/lib/capability-warning";
 import { normalizeRecoveryEstimate } from "@/lib/session-recovery-summary";
-import {
-  recoveryEstimateOutputText,
-  recoveryOfflineLimitText,
-  recoveryWorkspaceLifetimeText,
-} from "@/lib/recovery-display";
+import { recoveryEstimateOutputText, recoveryWorkspaceLifetimeText } from "@/lib/recovery-display";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { branchOptionValue, buildBranchKeywords } from "./branch-picker-options";
 import {
@@ -418,7 +414,6 @@ export function useExecutorProfileOptions(
         ? [
             recoveryWorkspaceLifetimeText(recoveryEstimate.workspace_lifetime, t),
             recoveryEstimateOutputText(recoveryEstimate.output_recovery, t),
-            recoveryOfflineLimitText(recoveryEstimate.offline_budget_minutes, t),
           ].join(" · ")
         : null;
       const renderLabelContent = (includeRecovery: boolean) => (

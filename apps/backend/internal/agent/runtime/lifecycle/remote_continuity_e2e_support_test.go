@@ -31,41 +31,51 @@ import (
 )
 
 const (
-	remoteContinuityDisposableSuffix      = "_DISPOSABLE"
-	remoteContinuityExecutorConfigSuffix  = "_EXECUTOR_CONFIG"
-	remoteContinuityProfileConfigSuffix   = "_PROFILE_CONFIG"
-	remoteContinuityProfileEnvSuffix      = "_PROFILE_ENV"
-	remoteContinuityRemoveWorkerSuffix    = "_REMOVE_WORKER_COMMAND"
-	remoteContinuityCleanupSuffix         = "_CLEANUP_COMMAND"
-	remoteContinuityBackendBinaryEnv      = "KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY"
-	remoteContinuityMockAgentBinaryEnv    = "KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY"
-	remoteContinuityAgentctlBinaryEnv     = "KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY"
-	remoteContinuityPluginPackageEnv      = "KANDEV_REMOTE_CONTINUITY_PLUGIN_PACKAGE"
-	remoteContinuityBulkMessageCount      = 1000
-	remoteContinuityDefaultSpritesBudget  = "15"
-	remoteContinuityRequestTimeout        = 20 * time.Second
-	remoteContinuityReadyTimeout          = 90 * time.Second
-	remoteContinuityShutdownGraceTimeout  = 20 * time.Second
-	remoteContinuityPluginFixtureID       = "kandev-plugin-e2e"
-	remoteContinuityPluginFixtureKey      = "remote-sandbox"
-	remoteContinuityPluginFixtureSecret   = "fixture-profile-secret-never-return-this"
-	remoteContinuityPluginDefaultImage    = "fixture-agent:stable"
-	remoteContinuityPluginDefaultRegion   = "eu-west-1"
-	remoteContinuityPluginDefaultLabel    = "continuity-fixture"
-	remoteContinuityDirtyTrackedName      = "continuity-dirty-tracked.txt"
-	remoteContinuityDirtyUntrackedName    = "continuity-dirty-untracked.txt"
-	remoteContinuityDirtyTrackedContent   = "tracked dirty content from continuity fixture\n"
-	remoteContinuityDirtyUntrackedContent = "untracked dirty content from continuity fixture\n"
+	remoteContinuityDisposableSuffix         = "_DISPOSABLE"
+	remoteContinuityExecutorConfigSuffix     = "_EXECUTOR_CONFIG"
+	remoteContinuityProfileConfigSuffix      = "_PROFILE_CONFIG"
+	remoteContinuityProfileEnvSuffix         = "_PROFILE_ENV"
+	remoteContinuityRemoveWorkerSuffix       = "_REMOVE_WORKER_COMMAND"
+	remoteContinuityCleanupSuffix            = "_CLEANUP_COMMAND"
+	remoteContinuityBackendBinaryEnv         = "KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY"
+	remoteContinuityMockAgentBinaryEnv       = "KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY"
+	remoteContinuityAgentctlBinaryEnv        = "KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY"
+	remoteContinuityPluginPackageEnv         = "KANDEV_REMOTE_CONTINUITY_PLUGIN_PACKAGE"
+	remoteContinuityBulkMessageCount         = 1000
+	remoteContinuityDefaultSpritesBudget     = "15"
+	remoteContinuityRequestTimeout           = 20 * time.Second
+	remoteContinuityReadyTimeout             = 90 * time.Second
+	remoteContinuityShutdownGraceTimeout     = 20 * time.Second
+	remoteContinuitySpriteAgentWaitSeconds   = 210
+	remoteContinuitySpriteOwnerMarkerTimeout = 2 * time.Minute
+	remoteContinuitySpriteAgentPath          = "/usr/local/libexec/kandev-mock-agent"
+	remoteContinuitySpriteAgentWrapperPath   = "/usr/local/bin/mock-agent"
+	remoteContinuitySpriteAgentReadyPath     = "/tmp/kandev-continuity-mock-agent-ready"
+	remoteContinuitySpriteAgentLogPath       = "/tmp/kandev-continuity-agent-output"
+	remoteContinuitySpriteOwnerMarkerPath    = "/tmp/kandev-continuity-owner"
+	remoteContinuitySpriteReleaseFirstPath   = "/tmp/kandev-continuity-release-1"
+	remoteContinuitySpriteReleaseSecondPath  = "/tmp/kandev-continuity-release-2"
+	remoteContinuityPluginFixtureID          = "kandev-plugin-e2e"
+	remoteContinuityPluginFixtureKey         = "remote-sandbox"
+	remoteContinuityPluginFixtureSecret      = "fixture-profile-secret-never-return-this"
+	remoteContinuityPluginDefaultImage       = "fixture-agent:stable"
+	remoteContinuityPluginDefaultRegion      = "eu-west-1"
+	remoteContinuityPluginDefaultLabel       = "continuity-fixture"
+	remoteContinuityDirtyTrackedName         = "continuity-dirty-tracked.txt"
+	remoteContinuityDirtyUntrackedName       = "continuity-dirty-untracked.txt"
+	remoteContinuityDirtyTrackedContent      = "tracked dirty content from continuity fixture\n"
+	remoteContinuityDirtyUntrackedContent    = "untracked dirty content from continuity fixture\n"
 )
 
 type remoteContinuityProviderSpec struct {
-	Name            string
-	EnvKey          string
-	ExecutorType    string
-	Journaled       bool
-	PersistentFiles bool
-	PluginFixture   bool
-	Sprites         bool
+	Name                  string
+	EnvKey                string
+	ExecutorType          string
+	Journaled             bool
+	PersistentFiles       bool
+	PluginFixture         bool
+	Sprites               bool
+	GateSpriteAgentOutput bool
 }
 
 type remoteContinuityHarnessConfig struct {
@@ -79,10 +89,13 @@ type remoteContinuityHarnessConfig struct {
 	ExecutorConfig       map[string]string
 	ProfileConfig        map[string]string
 	ProfileEnv           []map[string]string
+	SpritesSecretID      string
+	SpriteOwnerMarker    string
 	RemoveWorkerCommand  string
 	CleanupCommand       string
 	SpritesToken         string
 	SpritesToCleanup     []string
+	SpritesOwnerMarkers  map[string]string
 	DisposableMarkerUsed bool
 }
 
@@ -108,14 +121,16 @@ type remoteContinuityEvent struct {
 }
 
 type remoteContinuityFixtureResources struct {
-	WorkspaceID string
-	WorkflowID  string
-	StepID      string
-	ExecutorID  string
-	ProfileID   string
-	TaskID      string
-	SessionID   string
-	AgentID     string
+	WorkspaceID       string
+	WorkflowID        string
+	StepID            string
+	ExecutorID        string
+	ProfileID         string
+	TaskID            string
+	SessionID         string
+	AgentID           string
+	SpriteName        string
+	SpriteOwnerMarker string
 }
 
 func envKey(spec remoteContinuityProviderSpec, suffix string) string {
@@ -155,7 +170,6 @@ func requireSpritesRemoteContinuityConfig(t *testing.T, cfg *remoteContinuityHar
 	cfg.ExecutorConfig = parseRemoteContinuityJSONMap(t, envKey(cfg.Spec, remoteContinuityExecutorConfigSuffix), cfg.Prefix, map[string]string{})
 	profileConfig := map[string]string{"offline_budget_minutes": remoteContinuityDefaultSpritesBudget}
 	cfg.ProfileConfig = parseRemoteContinuityJSONMap(t, envKey(cfg.Spec, remoteContinuityProfileConfigSuffix), cfg.Prefix, profileConfig)
-	cfg.ProfileEnv = []map[string]string{{"key": "SPRITES_API_TOKEN", "value": token}}
 	cfg.RemoveWorkerCommand = strings.TrimSpace(os.Getenv(envKey(cfg.Spec, remoteContinuityRemoveWorkerSuffix)))
 	cfg.CleanupCommand = strings.TrimSpace(os.Getenv(envKey(cfg.Spec, remoteContinuityCleanupSuffix)))
 }
@@ -752,7 +766,9 @@ func (c *remoteContinuityController) fileContentHash(t *testing.T, sessionID, pa
 
 func (c *remoteContinuityController) writeDirtyFiles(t *testing.T, sessionID string) map[string]string {
 	t.Helper()
-	c.prepareDirtyGitWorkspace(t, sessionID)
+	if !c.Harness.Spec.Sprites {
+		c.prepareDirtyGitWorkspace(t, sessionID)
+	}
 	c.requireDirtyGitStatus(t, sessionID)
 	return map[string]string{
 		remoteContinuityDirtyTrackedName:   c.fileContentHash(t, sessionID, remoteContinuityDirtyTrackedName),

@@ -17,6 +17,8 @@ legacy_specs: []
 
 ## Overview
 
+The user narrowed verification to a short outage of an isolated Kandev host with a live Sprite. An eight-hour run and a physical phone are outside this review. Keep desktop and emulated phone checks. Recovery UI should explain what happens to files and messages without displaying or configuring the offline duration. The runtime limit remains unchanged.
+
 Make it safe to assess a remote task after losing the host connection. First protect delivery during repeated reconnects. Add verified provider storage, check offline policy, show the guarantees and exercise real controller shutdown. [Requirements](../../specs/platform/requirements/remote-executor-continuity.md) · [Design](../../specs/platform/system-design/remote-executor-continuity.md).
 
 ### Baseline
@@ -52,12 +54,11 @@ Reuse agentctl delivery v2, the persisted contiguous receipt, remote recovery gu
 ### Desktop · executor selector and task details
 
 ```text
-Before launch    Sprites   Files until Sprite deletion   Journal expected
-                 Offline limit 15 min                          [Details]
+Before launch    Sprites
+                 Files stay until the workspace is removed
+                 Missed messages can be restored
 
-Task             Connected      Last confirmed sync 18:20
-                 History incomplete. Check saved changes before continuing.
-                 [Details]
+Task             Connected      Last saved 18:20     [Details]
 ```
 
 ### Phone · task and recovery sheet
@@ -65,21 +66,18 @@ Task             Connected      Last confirmed sync 18:20
 ```text
 Before launch
 [ Sprites                      v ]
-  Files until Sprite deletion
-  Output recovery limited
-  Turn may continue offline
+  Files stay until the workspace is removed
+  Missed messages can be restored
 
 Task
-[ Connected       Last sync 18:20 ]
-  Some output is missing.
-  Check saved changes.
+  Some messages are missing.
+  Check recent changes before continuing.
 [ Details ]
 
-Recovery details               [x]
-Workspace    Sprite retained
-Output       History incomplete
-Turn         Completed
-Offline limit              15 min
+Details                            [x]
+Files            Files stay until the workspace is removed
+Saved messages   Some messages are missing
+Work             Complete
 ```
 
 The views illustrate different sessions. For an eligible stopped session show the existing [Resume] beside Details. Resume preserves ACP history and handles eligible unknown prompts implicitly. Only confirmed Sprite loss substitutes [Start fresh] with a warning about unpushed files. No recovery action appears during live reattachment. Required for AC-PLATFORM-REMOTE-CONTINUITY-005.1 and AC-PLATFORM-REMOTE-CONTINUITY-005.2 are independent workspace, history and turn facts, wrapping text, an accessible details control and an appropriate next action. Use a phone sheet with focus return and 44px touch targets. On desktop keep details anchored. While checking, show unknown. During catch-up show progress without a success claim. Disable unsafe sending on blocked storage and offer storage details. After verification collapse to a compact connected summary. Copy and timestamps are illustrative.
@@ -126,7 +124,7 @@ Start with 01. Orders 02 through 04 consume the same recovery rules. Order 05 fo
 
 - Task 01-06 feature tests passed on controlled provider/transport fixtures: `TestRemoteContinuityReplay`, `TestRemoteContinuitySprites`, `TestRemoteContinuitySpritesController`, `TestRemoteContinuityDocker`, `TestRemoteContinuityStorageSSH`, `TestRemoteContinuityStorageKubernetes`, `TestRemoteContinuityPlugin`, `TestRemoteContinuityBudget`, and `TestRemoteContinuityBudgetAdapters`, plus focused lifecycle/process regression tests. `make -C pluginsdk test` passed race-enabled SDK tests and the plugin fixture Go tests passed.
 - Task 07 verification passed: `TestRemoteContinuityProfile`, `TestRemoteContinuityProjection`, `TestRemoteContinuityRevision`; frontend `vitest` for recovery summary ordering/merge and composer tests (82 tests); `pnpm run typecheck`; changed-file `oxlint --deny-warnings`; `pnpm i18n:check`, `pnpm lint:i18n`; specification and decision validation; `git diff --check`.
-- Task 08 build-tag compilation passed for `remote_continuity_e2e` and `sprites_e2e`; prerequisite failures are explicit (no skips). Live Sprites, SSH, remote Docker, Kubernetes, plugin-fixture, and at-least-eight-hour overnight evidence are blocked because the required private tokens, disposable targets, cluster/daemon/hosts, and packaged fixture target are unavailable in this environment; Playwright browser execution was not completed in this shared environment. Those cases are recorded blocked or not run, never passed.
+- Task 08 live Sprites checks passed on 2026-12-16 with a deterministic test agent and isolated controllers. After SIGTERM and SIGKILL, each Sprite produced the rest of its 1,000 messages while the host was down. Both reattached with exact history and unchanged dirty files. See task 08 for measurements and limits. Live SSH, remote Docker, Kubernetes and plugin trials remain open.
 
 ## Rollout
 

@@ -148,6 +148,10 @@ func TestPrepareFreshOwnerPreservesExistingDirectoryOnRejection(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o750); err != nil {
 				t.Fatal(err)
 			}
+			// A restrictive umask can strip the group bits during MkdirAll.
+			if err := os.Chmod(dir, 0o750); err != nil {
+				t.Fatal(err)
+			}
 			path := filepath.Join(dir, "delivery.bbolt")
 			switch tc {
 			case "existing-journal":

@@ -12,10 +12,8 @@ import { useTranslation } from "react-i18next";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
 import { normalizeRecoverySummary } from "@/lib/session-recovery-summary";
 import {
-  recoveryCancellationText,
   recoveryConnectionText,
   recoveryHistoryText,
-  recoveryOfflineLimitText,
   recoveryOutputText,
   recoverySummaryDetailsLabel,
   recoveryTurnText,
@@ -53,7 +51,6 @@ function adviceKeyForSummary(summary: RecoverySummary | null): string | null {
   if (summary.connection === "disconnected") return "task:recoveryDisconnectedAdvice";
   if (summary.history_integrity === "unverified") return "task:recoveryHistoryUnverifiedAdvice";
   if (summary.output_recovery === "limited") return "task:recoveryOutputLimitedAdvice";
-  if (summary.turn_disposition === "paused") return "task:recoveryTurnPausedAdvice";
   return null;
 }
 
@@ -92,7 +89,9 @@ function connectionHasWarning(
     summary?.workspace_lost ||
     summary?.send_blocked ||
     summary?.output_recovery === "unavailable" ||
+    summary?.output_recovery === "limited" ||
     summary?.history_integrity === "incomplete" ||
+    summary?.history_integrity === "unverified" ||
     connection === "disconnected",
   );
 }
@@ -163,16 +162,6 @@ function RecoveryDetailRows({ summary }: { summary: RecoverySummary | null }) {
       value: recoveryTurnText(summary?.turn_disposition, t),
     },
     {
-      key: "offline-limit",
-      label: t("task:recoveryFieldOfflineLimit"),
-      value: recoveryOfflineLimitText(summary?.offline_budget_minutes, t),
-    },
-    {
-      key: "cancellation",
-      label: t("task:recoveryFieldCancellation"),
-      value: recoveryCancellationText(summary?.offline_cancellation, t),
-    },
-    {
       key: "connection",
       label: t("task:recoveryFieldConnection"),
       value: recoveryConnectionText(summary?.connection, t),
@@ -200,58 +189,46 @@ function RecoveryDetailRows({ summary }: { summary: RecoverySummary | null }) {
   );
 }
 
-function RecoveryNotices({
+function RecoveryNotice({
   adviceKey,
-  sendBlocked,
-  showStartFresh,
+  warning,
+  summary,
 }: {
   adviceKey: string | null;
-  sendBlocked: boolean;
-  showStartFresh: boolean;
+  warning: boolean;
+  summary: RecoverySummary | null;
 }) {
   const { t } = useTranslation();
+  if (!adviceKey) return null;
+  const connection = summary?.connection ?? "unknown";
+  const active = connectionIsActive(summary, connection);
+  const { Icon } = connectionVisualState(summary, false);
   return (
-    <>
-      {adviceKey && (
-        <p
-          role="status"
-          className="mt-1 min-w-0 break-words text-muted-foreground [overflow-wrap:anywhere]"
-        >
-          {t(adviceKey)}
-        </p>
+    <p
+      role="status"
+      data-testid="remote-continuity-warning"
+      className={cn(
+        "flex min-w-0 flex-1 items-start gap-1.5 break-words [overflow-wrap:anywhere]",
+        warning ? "text-amber-700 dark:text-amber-500" : "text-muted-foreground",
       )}
-      {sendBlocked && (
-        <p
-          role="status"
-          data-testid="remote-continuity-send-blocked"
-          className="mt-1 min-w-0 break-words text-amber-700 dark:text-amber-500 [overflow-wrap:anywhere]"
-        >
-          {t("task:recoverySendingBlocked")}
-        </p>
-      )}
-      {showStartFresh && (
-        <p
-          role="status"
-          data-testid="remote-continuity-workspace-lost-warning"
-          className="mt-1 min-w-0 break-words text-amber-700 dark:text-amber-500 [overflow-wrap:anywhere]"
-        >
-          {t("task:recoveryUnpushedFilesWarning")}
-        </p>
-      )}
-    </>
+    >
+      <Icon
+        aria-hidden="true"
+        className={cn("mt-0.5 size-3.5 shrink-0", active && "animate-spin")}
+      />
+      <span className="min-w-0">{t(adviceKey)}</span>
+    </p>
   );
 }
 
 function RecoveryControls({
   summary,
-  sendBlocked,
   showResume,
   showStartFresh,
   busy,
   onRecovery,
 }: {
   summary: RecoverySummary | null;
-  sendBlocked: boolean;
   showResume: boolean;
   showStartFresh: boolean;
   busy: boolean;
@@ -259,20 +236,12 @@ function RecoveryControls({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <RecoveryDetailsControl
         testId="remote-continuity-details"
         panelTestId="remote-continuity-details-panel"
         title={t("task:recoveryDetailsTitle")}
         label={recoverySummaryDetailsLabel(t)}
-        secondaryAction={
-          sendBlocked
-            ? {
-                testId: "remote-continuity-storage-details",
-                label: t("task:recoveryStorageDetails"),
-              }
-            : undefined
-        }
       >
         <RecoveryDetailRows summary={summary} />
       </RecoveryDetailsControl>
@@ -313,10 +282,11 @@ function summarizeRecoveryView(
 ) {
   const compact = isCompactConnected(summary);
   const safeAction = summary?.safe_action ?? "none";
+  const connection = summary?.connection ?? "unknown";
   return {
     compact,
     adviceKey: compact ? null : adviceKeyForSummary(summary),
-    sendBlocked: summary?.send_blocked === true,
+    warning: connectionHasWarning(summary, connection, compact),
     showResume: safeAction === "resume" && session.state !== "COMPLETED",
     showStartFresh: safeAction === "start_fresh" && summary?.workspace_lost === true,
     lastSyncText: summaryLastSyncText(summary, t),
@@ -350,6 +320,7 @@ function RemoteContinuitySummaryContent({
   const onRecovery = (action: "resume" | "fresh_start") => {
     invokeRecoveryAction(recoveryActions, action);
   };
+  const hasNotice = view.adviceKey !== null;
 
   return (
     <div
@@ -358,29 +329,33 @@ function RemoteContinuitySummaryContent({
       data-compact={view.compact ? "true" : "false"}
       data-history={summary?.history_integrity ?? "unknown"}
       className={cn(
-        "my-1 min-w-0 rounded-md border px-2 py-2 text-xs",
-        view.compact ? "border-border/60 bg-muted/20" : "border-amber-500/25 bg-amber-500/5",
+        "my-1 min-w-0 text-xs",
+        view.compact && "text-muted-foreground",
+        !view.compact &&
+          view.warning &&
+          "rounded-md border border-amber-500/25 bg-amber-500/5 px-2 py-1.5",
+        !view.compact && !view.warning && "py-0.5",
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <SummaryConnectionBadge summary={summary} compact={view.compact} />
-        <span className="min-w-0 break-words text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
-          {view.lastSyncText}
-        </span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {hasNotice ? (
+          <RecoveryNotice adviceKey={view.adviceKey} warning={view.warning} summary={summary} />
+        ) : (
+          <>
+            <SummaryConnectionBadge summary={summary} compact={view.compact} />
+            <span className="min-w-0 break-words tabular-nums [overflow-wrap:anywhere]">
+              {view.lastSyncText}
+            </span>
+          </>
+        )}
+        <RecoveryControls
+          summary={summary}
+          showResume={view.showResume}
+          showStartFresh={view.showStartFresh}
+          busy={recoveryActions.busyAction !== null}
+          onRecovery={onRecovery}
+        />
       </div>
-      <RecoveryNotices
-        adviceKey={view.adviceKey}
-        sendBlocked={view.sendBlocked}
-        showStartFresh={view.showStartFresh}
-      />
-      <RecoveryControls
-        summary={summary}
-        sendBlocked={view.sendBlocked}
-        showResume={view.showResume}
-        showStartFresh={view.showStartFresh}
-        busy={recoveryActions.busyAction !== null}
-        onRecovery={onRecovery}
-      />
     </div>
   );
 }

@@ -33,7 +33,7 @@ Changing executor ownership, provider provisioning or replay rules.
 
 ## Acceptance
 
-- Correct profile limits and session-specific progress, verified sync time or unknown, preserved draft and no stale overwrite.
+- Plain language about files and missed messages without advanced settings, session-specific progress, verified sync time or unknown, preserved draft and no stale overwrite.
 - Full text wraps, no horizontal overflow, actions have accessible names and keyboard or touch access. No duplicate send.
 
 ## ASCII UI preview
@@ -43,12 +43,11 @@ Changing executor ownership, provider provisioning or replay rules.
 ### Desktop · executor selector and task details
 
 ```text
-Before launch    Sprites   Files until Sprite deletion   Journal expected
-                 Offline limit 15 min                          [Details]
+Before launch    Sprites
+                 Files stay until the workspace is removed
+                 Missed messages can be restored
 
-Task             Connected      Last confirmed sync 18:20
-                 History incomplete. Check saved changes before continuing.
-                 [Details]
+Task             Connected      Last saved 18:20     [Details]
 ```
 
 ### Phone · task and recovery sheet
@@ -56,21 +55,18 @@ Task             Connected      Last confirmed sync 18:20
 ```text
 Before launch
 [ Sprites                      v ]
-  Files until Sprite deletion
-  Output recovery limited
-  Turn may continue offline
+  Files stay until the workspace is removed
+  Missed messages can be restored
 
 Task
-[ Connected       Last sync 18:20 ]
-  Some output is missing.
-  Check saved changes.
+  Some messages are missing.
+  Check recent changes before continuing.
 [ Details ]
 
-Recovery details               [x]
-Workspace    Sprite retained
-Output       History incomplete
-Turn         Completed
-Offline limit              15 min
+Details                            [x]
+Files            Files stay until the workspace is removed
+Saved messages   Some messages are missing
+Work             Complete
 ```
 
 The views illustrate different sessions. For an eligible stopped session show the existing [Resume] beside Details. Resume preserves ACP history and handles eligible unknown prompts implicitly. Only confirmed Sprite loss substitutes [Start fresh] with a warning about unpushed files. No recovery action appears during live reattachment. Required for AC-PLATFORM-REMOTE-CONTINUITY-005.1 and AC-PLATFORM-REMOTE-CONTINUITY-005.2 are independent workspace, history and turn facts, wrapping text, an accessible details control and an appropriate next action. Use a phone sheet with focus return and 44px touch targets. On desktop keep details anchored. While checking, show unknown. During catch-up show progress without a success claim. Disable unsafe sending on blocked storage and offer storage details. After verification collapse to a compact connected summary. Copy and timestamps are illustrative.
@@ -78,7 +74,7 @@ The views illustrate different sessions. For an eligible stopped session show th
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/internal/agent/runtime/lifecycle/remote_recovery_evidence.go", "apps/web/components/task-create-dialog-selectors.tsx", "apps/web/components/task/chat/messages/status-message.tsx", "apps/web/components/task/chat/session-delivery-storage-notice.tsx", "apps/web/lib/types/session-events.ts", "apps/web/lib/ws/handlers/session-delivery-storage.ts", "apps/web/e2e/tests/chat/detached-episode.spec.ts", "apps/web/e2e/tests/chat/mobile-detached-episode.spec.ts", "docs/public/executors.md", "apps/backend/internal/task/dto/dto.go", "apps/backend/internal/task/dto/runtime_storage.go", "apps/backend/internal/task/dto/runtime_storage_test.go", "apps/backend/internal/task/handlers/task_http_handlers.go", "apps/backend/internal/task/handlers/executor_profile_handlers.go", "apps/backend/internal/task/handlers/executor_profile_handlers_test.go", "apps/backend/internal/events/types.go", "apps/backend/internal/gateway/websocket/session_notifications.go", "apps/backend/internal/gateway/websocket/session_notifications_test.go", "apps/web/lib/types/http.ts", "apps/web/lib/state/slices/session/session-slice.ts", "apps/web/lib/state/slices/session/session-slice.upsert.test.ts", "apps/web/lib/ws/handlers/session-delivery-storage.test.ts", "apps/web/src/locales/en/task.json", "apps/web/src/locales/fr/task.json", "apps/web/src/locales/ja/task.json", "apps/web/src/locales/ko/task.json", "apps/web/src/locales/pt-pt/task.json", "apps/web/src/locales/zh-cn/task.json", "apps/web/src/locales/zh-hk/task.json", "apps/web/src/locales/zh-tw/task.json", "apps/web/src/locales/pseudo/task.json", "apps/backend/internal/orchestrator/remote_continuity_projection.go", "apps/backend/internal/orchestrator/runtime_storage_test.go", "apps/backend/internal/task/dto/remote_continuity.go", "apps/backend/internal/task/models/session_continuity.go", "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition.go", "apps/backend/internal/backendapp/boot_state.go", "apps/backend/internal/backendapp/boot_state_task_detail.go", "apps/backend/pkg/websocket/actions.go", "apps/web/components/executor-recovery-estimate.tsx", "apps/web/components/recovery-details-control.tsx", "apps/web/components/task/chat/remote-continuity-summary.tsx", "apps/web/components/task/chat/composer-status-notices.tsx", "apps/web/components/task/chat/messages/simple-status-message.tsx", "apps/web/components/task/chat/use-composer-props.ts", "apps/web/components/task-create-dialog-form-body.tsx", "apps/web/components/task-create-dialog-options.tsx", "apps/web/components/combobox.tsx", "apps/web/lib/recovery-display.ts", "apps/web/lib/session-recovery-summary.ts", "apps/web/lib/state/hydration/hydrator.ts", "apps/web/lib/state/slices/session/session-merge.ts", "apps/web/e2e/helpers/remote-continuity.ts", "apps/backend/internal/backendapp/boot_session_runtime_test.go", "apps/backend/internal/task/handlers/executor_handlers.go", "apps/backend/internal/orchestrator/event_handlers_streaming.go", "apps/backend/internal/orchestrator/service.go", "apps/web/lib/session-recovery-summary.test.ts", "apps/web/lib/recovery-display.test.ts"], "scenarios": [{"id": "recovery-ui-recovery", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.1"], "owner": "07-recovery-ui", "setup": "Desktop and phone with durable, limited and unknown profiles, two tasks and a draft", "action": "Switch profiles, launch, interrupt sync, reconnect, switch tasks and reload with a delayed old event", "expected": "Correct profile limits and session-specific progress, verified sync time or unknown, preserved draft and no stale overwrite", "check": "Playwright chromium and mobile-chrome with layout bounds and screenshots", "surfaces": ["desktop", "phone"]}, {"id": "recovery-ui-failure", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.2"], "owner": "07-recovery-ui", "setup": "Desktop and phone with durable, limited and unknown profiles, two tasks and a draft", "action": "Show partial history, failed storage, missing workspace and paused status at 320 and 390 CSS pixels and desktop 200% zoom", "expected": "Full text wraps, no horizontal overflow, actions have accessible names and keyboard or touch access. No duplicate send", "check": "Playwright chromium and mobile-chrome with layout bounds and screenshots", "surfaces": ["desktop", "phone"]}, {"id": "profile-estimate", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.1"], "owner": "07-recovery-ui", "setup": "Authorized and unauthorized profile reads for retained and ephemeral layouts", "action": "Load the executor selector before launch", "expected": "Only authorized estimates appear and no private root leaks", "check": "executor_profile_handlers_test.go / TestRemoteContinuityProfile", "surfaces": []}, {"id": "session-projection", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.2"], "owner": "07-recovery-ui", "setup": "Live and stale generations with persisted receipts", "action": "Read a snapshot and emit notifications across restart and reconnect", "expected": "Authorized facts match the receipt. Revisions increase within an owner and stale generations cannot overwrite state", "check": "runtime_storage_test.go / TestRemoteContinuityProjection and session_notifications_test.go / TestRemoteContinuityRevision", "surfaces": []}, {"id": "session-merge", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.2"], "owner": "07-recovery-ui", "setup": "Two tasks with delayed snapshots and out-of-order notifications", "action": "Apply duplicates, an old generation with a larger revision, then reload", "expected": "Latest authorized summary persists for the correct task only", "check": "session-delivery-storage.test.ts and session-slice.upsert.test.ts / remote continuity ordering", "surfaces": []}]}
+{"version": 1, "inputs": ["apps/backend/internal/agent/runtime/lifecycle/remote_recovery_evidence.go", "apps/web/components/task-create-dialog-selectors.tsx", "apps/web/components/task/chat/messages/status-message.tsx", "apps/web/components/task/chat/session-delivery-storage-notice.tsx", "apps/web/lib/types/session-events.ts", "apps/web/lib/ws/handlers/session-delivery-storage.ts", "apps/web/e2e/tests/chat/detached-episode.spec.ts", "apps/web/e2e/tests/chat/mobile-detached-episode.spec.ts", "docs/public/executors.md", "apps/backend/internal/task/dto/dto.go", "apps/backend/internal/task/dto/runtime_storage.go", "apps/backend/internal/task/dto/runtime_storage_test.go", "apps/backend/internal/task/handlers/task_http_handlers.go", "apps/backend/internal/task/handlers/executor_profile_handlers.go", "apps/backend/internal/task/handlers/executor_profile_handlers_test.go", "apps/backend/internal/events/types.go", "apps/backend/internal/gateway/websocket/session_notifications.go", "apps/backend/internal/gateway/websocket/session_notifications_test.go", "apps/web/lib/types/http.ts", "apps/web/lib/state/slices/session/session-slice.ts", "apps/web/lib/state/slices/session/session-slice.upsert.test.ts", "apps/web/lib/ws/handlers/session-delivery-storage.test.ts", "apps/web/src/locales/en/task.json", "apps/web/src/locales/fr/task.json", "apps/web/src/locales/ja/task.json", "apps/web/src/locales/ko/task.json", "apps/web/src/locales/pt-pt/task.json", "apps/web/src/locales/zh-cn/task.json", "apps/web/src/locales/zh-hk/task.json", "apps/web/src/locales/zh-tw/task.json", "apps/web/src/locales/pseudo/task.json", "apps/backend/internal/orchestrator/remote_continuity_projection.go", "apps/backend/internal/orchestrator/runtime_storage_test.go", "apps/backend/internal/task/dto/remote_continuity.go", "apps/backend/internal/task/models/session_continuity.go", "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition.go", "apps/backend/internal/backendapp/boot_state.go", "apps/backend/internal/backendapp/boot_state_task_detail.go", "apps/backend/pkg/websocket/actions.go", "apps/web/components/executor-recovery-estimate.tsx", "apps/web/components/recovery-details-control.tsx", "apps/web/components/task/chat/remote-continuity-summary.tsx", "apps/web/components/task/chat/composer-status-notices.tsx", "apps/web/components/task/chat/messages/simple-status-message.tsx", "apps/web/components/task/chat/use-composer-props.ts", "apps/web/components/task-create-dialog-form-body.tsx", "apps/web/components/task-create-dialog-options.tsx", "apps/web/components/combobox.tsx", "apps/web/lib/recovery-display.ts", "apps/web/lib/session-recovery-summary.ts", "apps/web/lib/state/hydration/hydrator.ts", "apps/web/lib/state/slices/session/session-merge.ts", "apps/web/e2e/helpers/remote-continuity.ts", "apps/backend/internal/backendapp/boot_session_runtime_test.go", "apps/backend/internal/task/handlers/executor_handlers.go", "apps/backend/internal/orchestrator/event_handlers_streaming.go", "apps/backend/internal/orchestrator/service.go", "apps/web/lib/session-recovery-summary.test.ts", "apps/web/lib/recovery-display.test.ts", "apps/web/components/task/chat/messages/status-message.test.tsx", "apps/web/e2e/helpers/remote-continuity-restart.ts"], "scenarios": [{"id": "recovery-ui-recovery", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.1"], "owner": "07-recovery-ui", "setup": "Desktop and phone with durable, limited and unknown profiles, two tasks and a draft", "action": "Switch profiles, launch, interrupt sync, reconnect, switch tasks and reload with a delayed old event", "expected": "Plain language about files and missed messages without advanced settings, session-specific progress, verified sync time or unknown, preserved draft and no stale overwrite", "check": "Playwright chromium and mobile-chrome with layout bounds and screenshots", "surfaces": ["desktop", "phone"]}, {"id": "recovery-ui-failure", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.2"], "owner": "07-recovery-ui", "setup": "Desktop and phone with durable, limited and unknown profiles, two tasks and a draft", "action": "Show partial history, failed storage, missing workspace and paused status at 320 and 390 CSS pixels and desktop 200% zoom", "expected": "Full text wraps, no horizontal overflow, actions have accessible names and keyboard or touch access. No duplicate send", "check": "Playwright chromium and mobile-chrome with layout bounds and screenshots", "surfaces": ["desktop", "phone"]}, {"id": "profile-estimate", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.1"], "owner": "07-recovery-ui", "setup": "Authorized and unauthorized profile reads for retained and ephemeral layouts", "action": "Load the executor selector before launch", "expected": "Only authorized estimates appear and no private root leaks", "check": "executor_profile_handlers_test.go / TestRemoteContinuityProfile", "surfaces": []}, {"id": "session-projection", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.2"], "owner": "07-recovery-ui", "setup": "Live and stale generations with persisted receipts", "action": "Read a snapshot and emit notifications across restart and reconnect", "expected": "Authorized facts match the receipt. Revisions increase within an owner and stale generations cannot overwrite state", "check": "runtime_storage_test.go / TestRemoteContinuityProjection and session_notifications_test.go / TestRemoteContinuityRevision", "surfaces": []}, {"id": "session-merge", "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.2"], "owner": "07-recovery-ui", "setup": "Two tasks with delayed snapshots and out-of-order notifications", "action": "Apply duplicates, an old generation with a larger revision, then reload", "expected": "Latest authorized summary persists for the correct task only", "check": "session-delivery-storage.test.ts and session-slice.upsert.test.ts / remote continuity ordering", "surfaces": []}]}
 ```
 
 ## Verification
@@ -97,6 +93,8 @@ git diff --check
 
 ## Files likely touched
 
+- `apps/web/e2e/helpers/remote-continuity-restart.ts`
+- `apps/web/components/task/chat/messages/status-message.test.tsx`
 - `apps/backend/internal/agent/runtime/lifecycle/remote_recovery_evidence.go`
 - `apps/web/components/task-create-dialog-selectors.tsx`
 - `apps/web/components/task/chat/messages/status-message.tsx`
@@ -146,6 +144,11 @@ Visibility assertions missed clipping. Save screenshots, measured text bounds, f
 [Requirements](../../specs/platform/requirements/remote-executor-continuity.md) · [Design](../../specs/platform/system-design/remote-executor-continuity.md) · [Provider matrix](plan.md#technical-approach). Include new source and test paths in scenario inputs before recording results.
 
 ## Results
+
+- The user requested plain language and no offline duration or setting in the task UI. The picker now shows just two lines about files and missed messages. The active task shows one compact status or one warning, and a single Details control. The underlying offline policy is unchanged.
+- Inspected Chromium and emulated phone screenshots with seeded tasks, including the selector, compact connected state and the warning when sending is paused. The browser tests cover focus return, keyboard dismissal, phone touch targets, wrapping, draft preservation and disabled sending after confirmed workspace loss. Live controller tests used the API and a real Sprite separately from these browser checks.
+
+### Earlier runs
 
 - The managed SSH process-exit scenario reached a connected session but disabled its composer because no disk-capacity sample was available. After separating the advisory from delivery write failures, the original SSH scenario sent one follow-up successfully. The desktop and emulated phone recovery and seeded restart cases passed with the rebuilt application. Live controller interruption remains open in order 08.
 

@@ -4,12 +4,16 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	sprites "github.com/superfly/sprites-go"
 )
@@ -38,6 +42,7 @@ func parseRemoteContinuityCleanupCommand(key, raw, prefix string) (string, error
 func registerRemoteContinuityCleanup(t *testing.T, cfg *remoteContinuityHarnessConfig) {
 	t.Helper()
 	t.Cleanup(func() {
+		defer http.DefaultClient.CloseIdleConnections()
 		if cfg.Spec.Sprites {
 			cleanupOwnedRemoteContinuitySprites(t, cfg)
 			return
@@ -58,13 +63,18 @@ func cleanupOwnedRemoteContinuitySprites(t *testing.T, cfg *remoteContinuityHarn
 
 	names := append([]string(nil), cfg.SpritesToCleanup...)
 	sort.Strings(names)
-	client := sprites.New(cfg.SpritesToken)
+	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
 	for _, name := range names {
 		if !strings.HasPrefix(name, spritesNamePrefix) {
 			t.Errorf("refusing to clean up Sprite without the expected Kandev name prefix: %q", name)
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ownerMarker := cfg.SpritesOwnerMarkers[name]
+		if ownerMarker == "" {
+			t.Errorf("refusing to clean up Sprite %q without its fixture ownership marker", name)
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), remoteContinuitySpriteOwnerMarkerTimeout)
 		exists, err := remoteContinuitySpriteExists(ctx, client, name)
 		if err != nil {
 			cancel()
@@ -74,6 +84,11 @@ func cleanupOwnedRemoteContinuitySprites(t *testing.T, cfg *remoteContinuityHarn
 		if !exists {
 			cancel()
 			t.Logf("continuity Sprite already absent after fixture run: %s", name)
+			continue
+		}
+		if err := waitForRemoteContinuitySpritesOwnerMarker(ctx, client.Sprite(name), ownerMarker); err != nil {
+			cancel()
+			t.Errorf("refusing to clean up Sprite %q with an unverified ownership marker: %v", name, err)
 			continue
 		}
 		if err := client.DeleteSprite(ctx, name); err != nil {
@@ -148,5 +163,88 @@ func TestRemoteContinuityCleanupCommandIsRequiredAndPrefixScoped(t *testing.T) {
 	}
 	if command != "remove-fixture --name fixture-prefix" {
 		t.Fatalf("cleanup command = %q, want prefix-scoped command", command)
+	}
+}
+
+func TestRemoteContinuitySpritesProfileUsesGlobalSecretAndPreparedWorkspace(t *testing.T) {
+	type capturedRequest struct {
+		path string
+		body map[string]any
+	}
+	var mu sync.Mutex
+	var requests []capturedRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer r.Body.Close()
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "read request body", http.StatusInternalServerError)
+			return
+		}
+		var body map[string]any
+		if err := json.Unmarshal(data, &body); err != nil {
+			http.Error(w, "decode request body", http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		requests = append(requests, capturedRequest{path: r.URL.Path, body: body})
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/api/v1/secrets":
+			_, _ = w.Write([]byte(`{"id":"fixture-global-secret"}`))
+		case "/api/v1/executors/executor-1/profiles":
+			_, _ = w.Write([]byte(`{"id":"fixture-profile"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	controller := &remoteContinuityController{
+		BaseURL: server.URL,
+		Harness: &remoteContinuityHarnessConfig{
+			Spec:          remoteContinuityProviderSpec{Name: "Sprites", EnvKey: "SPRITES", Sprites: true},
+			Prefix:        "kandev-continuity-test",
+			ProfileConfig: map[string]string{},
+			SpritesToken:  "synthetic-sprites-token",
+		},
+	}
+	if got := createRemoteContinuityProfile(t, controller, "executor-1"); got != "fixture-profile" {
+		t.Fatalf("profile ID = %q, want fixture-profile", got)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(requests) != 2 || requests[0].path != "/api/v1/secrets" || requests[1].path != "/api/v1/executors/executor-1/profiles" {
+		t.Fatalf("profile setup requests = %#v, want global secret followed by profile", requests)
+	}
+	if requests[0].body["scope"] != "global" || requests[0].body["value"] != "synthetic-sprites-token" {
+		t.Fatalf("global secret request = %#v", requests[0].body)
+	}
+	profile := requests[1].body
+	envVars, ok := profile["env_vars"].([]any)
+	if !ok || len(envVars) != 1 {
+		t.Fatalf("profile env_vars = %#v, want one global secret reference", profile["env_vars"])
+	}
+	envVar, ok := envVars[0].(map[string]any)
+	if !ok || envVar["key"] != "SPRITES_API_TOKEN" || envVar["secret_id"] != "fixture-global-secret" {
+		t.Fatalf("profile Sprite credential = %#v, want secret_id reference", envVars[0])
+	}
+	if _, hasRawValue := envVar["value"]; hasRawValue {
+		t.Fatal("Sprite profile must persist a global secret reference, not a literal value")
+	}
+	if strings.Contains(fmt.Sprint(profile), "synthetic-sprites-token") {
+		t.Fatal("Sprite token leaked into the executor profile request")
+	}
+	prepareScript, ok := profile["prepare_script"].(string)
+	if !ok {
+		t.Fatalf("profile prepare_script = %#v, want a prepared empty-workspace script", profile["prepare_script"])
+	}
+	for _, marker := range []string{
+		"git init -q -b main", "git commit -q", remoteContinuityDirtyTrackedName,
+		remoteContinuityDirtyUntrackedName, "{{kandev.agentctl.install}}", "{{kandev.agentctl.start}}",
+	} {
+		if !strings.Contains(prepareScript, marker) {
+			t.Errorf("Sprites prepare script missing %q", marker)
+		}
 	}
 }

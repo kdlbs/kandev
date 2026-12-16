@@ -1,5 +1,4 @@
 import type {
-  OfflineCancellationSupport,
   OutputRecovery,
   RecoveryConnection,
   RecoveryHistoryIntegrity,
@@ -89,25 +88,6 @@ export function recoveryHistoryText(
 
 export function recoveryTurnText(value: RecoveryTurnDisposition | undefined, t: Translate): string {
   return t(TURN_KEYS[value ?? "unknown"] ?? TURN_KEYS.unknown);
-}
-
-export function recoveryOfflineLimitText(minutes: number | null | undefined, t: Translate): string {
-  return typeof minutes === "number" && Number.isSafeInteger(minutes) && minutes > 0
-    ? t("task:recoveryOfflineLimitValue", { minutes })
-    : t("task:recoveryOfflineLimitUnknown");
-}
-
-export function recoveryCancellationText(
-  support: OfflineCancellationSupport | undefined,
-  t: Translate,
-): string {
-  if (support === "supported") return t("task:recoveryCancellationSupported");
-  if (support === "unsupported") return t("task:recoveryCancellationUnsupported");
-  return t("task:recoveryCancellationUnknown");
-}
-
-export function recoveryEstimateButtonLabel(profileName: string, t: Translate): string {
-  return t("task:recoveryEstimateDetailsLabel", { profile: profileName });
 }
 
 export function recoverySummaryDetailsLabel(t: Translate): string {

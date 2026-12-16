@@ -23,7 +23,6 @@ type RecoveryDetailsControlProps = {
   label: string;
   children: ReactNode;
   triggerClassName?: string;
-  secondaryAction?: { testId: string; label: string };
 };
 
 type RecoveryDetailsTriggerProps = ComponentPropsWithoutRef<"button"> & {
@@ -69,7 +68,6 @@ export function RecoveryDetailsControl({
   label,
   children,
   triggerClassName,
-  secondaryAction,
 }: RecoveryDetailsControlProps) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
@@ -87,19 +85,6 @@ export function RecoveryDetailsControl({
               {triggerLabel}
             </RecoveryDetailsTrigger>
           </DrawerTrigger>
-          {secondaryAction && (
-            <button
-              type="button"
-              data-testid={secondaryAction.testId}
-              aria-label={secondaryAction.label}
-              aria-haspopup="dialog"
-              aria-expanded={drawerOpen}
-              className={triggerClass}
-              onClick={() => setDrawerOpen(true)}
-            >
-              {secondaryAction.label}
-            </button>
-          )}
         </div>
         <DrawerContent
           data-testid={panelTestId}
@@ -134,19 +119,6 @@ export function RecoveryDetailsControl({
             {triggerLabel}
           </RecoveryDetailsTrigger>
         </PopoverTrigger>
-        {secondaryAction && (
-          <button
-            type="button"
-            data-testid={secondaryAction.testId}
-            aria-label={secondaryAction.label}
-            aria-haspopup="dialog"
-            aria-expanded={popoverOpen}
-            className={triggerClass}
-            onClick={() => setPopoverOpen(true)}
-          >
-            {secondaryAction.label}
-          </button>
-        )}
       </span>
       <PopoverContent
         data-testid={panelTestId}

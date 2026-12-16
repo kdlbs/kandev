@@ -3,9 +3,11 @@
 package lifecycle
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
+	sprites "github.com/superfly/sprites-go"
 
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
@@ -22,6 +25,188 @@ const (
 	remoteContinuityTrackedBaselineContent = "tracked baseline content from continuity fixture\n"
 	remoteContinuityQueuePromptContent     = "Protected queued workflow prompt"
 )
+
+func remoteContinuitySpritesPrepareScript(ownerMarker string, gateBulkOutput bool) string {
+	wrapper := remoteContinuitySpritesMockAgentWrapper(gateBulkOutput)
+	script := `#!/bin/bash
+set -euo pipefail
+mkdir -p /workspace /usr/local/libexec /usr/local/bin
+cd /workspace
+git init -q -b main
+git config user.email "continuity@example.test"
+git config user.name "Continuity Fixture"
+git config --global --add safe.directory /workspace
+cat > __TRACKED_NAME__ <<'CONTINUITY_BASELINE'
+tracked baseline content from continuity fixture
+CONTINUITY_BASELINE
+git add -- __TRACKED_NAME__
+git commit -q -m "continuity baseline"
+cat > __TRACKED_NAME__ <<'CONTINUITY_DIRTY'
+tracked dirty content from continuity fixture
+CONTINUITY_DIRTY
+cat > __UNTRACKED_NAME__ <<'CONTINUITY_UNTRACKED'
+untracked dirty content from continuity fixture
+CONTINUITY_UNTRACKED
+cat > /usr/local/bin/mock-agent <<'CONTINUITY_AGENT_WRAPPER'
+__AGENT_WRAPPER__
+CONTINUITY_AGENT_WRAPPER
+chmod 0755 /usr/local/bin/mock-agent
+printf '%s\n' '__OWNER_PREFIX__' > __OWNER_MARKER__
+{{kandev.agentctl.install}}
+{{kandev.agentctl.start}}
+`
+	return strings.NewReplacer(
+		"__TRACKED_NAME__", remoteContinuityDirtyTrackedName,
+		"__UNTRACKED_NAME__", remoteContinuityDirtyUntrackedName,
+		"__AGENT_WRAPPER__", wrapper,
+		"__OWNER_PREFIX__", ownerMarker,
+		"__OWNER_MARKER__", remoteContinuitySpriteOwnerMarkerPath,
+	).Replace(script)
+}
+
+func remoteContinuitySpritesMockAgentWrapper(gateBulkOutput bool) string {
+	gateCode := ""
+	if gateBulkOutput {
+		gateCode = fmt.Sprintf(`        if b"Bulk message 1 of %d:" in line:
+            wait_for_release(%q)
+        elif b"Bulk message 2 of %d:" in line:
+            wait_for_release(%q)
+`, remoteContinuityBulkMessageCount, remoteContinuitySpriteReleaseFirstPath,
+			remoteContinuityBulkMessageCount, remoteContinuitySpriteReleaseSecondPath)
+	}
+	return fmt.Sprintf(`#!/usr/bin/env python3
+import os
+import subprocess
+import sys
+import time
+
+agent = %q
+ready = %q
+log_path = %q
+wait_seconds = %d
+
+def wait_for_release(path):
+    deadline = time.monotonic() + wait_seconds
+    while not os.path.exists(path):
+        if time.monotonic() >= deadline:
+            print("continuity fixture timed out waiting for " + path, file=sys.stderr)
+            raise SystemExit(124)
+        time.sleep(0.05)
+
+deadline = time.monotonic() + wait_seconds
+while not os.path.exists(ready):
+    if time.monotonic() >= deadline:
+        print("continuity fixture timed out waiting for mock-agent upload", file=sys.stderr)
+        raise SystemExit(124)
+    time.sleep(0.05)
+if not os.access(agent, os.X_OK):
+    print("continuity mock-agent upload is not executable", file=sys.stderr)
+    raise SystemExit(126)
+
+process = subprocess.Popen(
+    [agent, *sys.argv[1:]], stdin=sys.stdin.buffer, stdout=subprocess.PIPE,
+    stderr=sys.stderr.buffer,
+)
+with open(log_path, "ab", buffering=0) as observed:
+    for line in process.stdout:
+        observed.write(line)
+        sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+%sreturn_code = process.wait()
+raise SystemExit(return_code)
+`, remoteContinuitySpriteAgentPath, remoteContinuitySpriteAgentReadyPath,
+		remoteContinuitySpriteAgentLogPath, remoteContinuitySpriteAgentWaitSeconds, gateCode)
+}
+
+func uploadRemoteContinuitySpritesMockAgent(
+	ctx context.Context,
+	client *sprites.Client,
+	cfg *remoteContinuityHarnessConfig,
+	spriteName string,
+	ownerMarker string,
+) error {
+	binary, err := os.ReadFile(cfg.MockAgentBinary)
+	if err != nil {
+		return fmt.Errorf("read Sprite mock-agent binary: %w", err)
+	}
+	sprite := client.Sprite(spriteName)
+	if err := waitForRemoteContinuitySpritesOwnerMarker(ctx, sprite, ownerMarker); err != nil {
+		return err
+	}
+	filesystem := sprite.Filesystem()
+	if err := filesystem.WriteFileContext(ctx, remoteContinuitySpriteAgentPath, binary, 0o755); err != nil {
+		return fmt.Errorf("upload Sprite mock-agent binary: %w", err)
+	}
+	if err := filesystem.WriteFileContext(ctx, remoteContinuitySpriteAgentReadyPath, []byte("ready\n"), 0o644); err != nil {
+		return fmt.Errorf("release Sprite mock-agent wrapper: %w", err)
+	}
+	return nil
+}
+
+func waitForRemoteContinuitySpritesOwnerMarker(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	want string,
+) error {
+	deadline := time.NewTimer(remoteContinuitySpriteOwnerMarkerTimeout)
+	defer deadline.Stop()
+	interval := time.NewTicker(250 * time.Millisecond)
+	defer interval.Stop()
+	for {
+		marker, err := readRemoteContinuitySpritesFile(ctx, sprite, remoteContinuitySpriteOwnerMarkerPath)
+		if err == nil {
+			if strings.TrimSpace(string(marker)) != want {
+				return fmt.Errorf("Sprite ownership marker did not match the launched fixture")
+			}
+			return nil
+		}
+		if !isSpritesNotFound(err) {
+			return fmt.Errorf("read Sprite ownership marker: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait for Sprite ownership marker: %w", ctx.Err())
+		case <-deadline.C:
+			return fmt.Errorf("timed out waiting for Sprite ownership marker")
+		case <-interval.C:
+		}
+	}
+}
+
+func readRemoteContinuitySpritesFile(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	path string,
+) ([]byte, error) {
+	filesystem := sprite.Filesystem()
+	reader, ok := filesystem.(interface {
+		ReadFileContext(context.Context, string) ([]byte, error)
+	})
+	if !ok {
+		return filesystem.ReadFile(path)
+	}
+	return reader.ReadFileContext(ctx, path)
+}
+
+func remoteContinuitySpritesBulkOutputCount(t *testing.T, cfg *remoteContinuityHarnessConfig, spriteName string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), remoteContinuityRequestTimeout)
+	defer cancel()
+	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
+	data, err := readRemoteContinuitySpritesFile(ctx, client.Sprite(spriteName), remoteContinuitySpriteAgentLogPath)
+	require.NoError(t, err, "read independent Sprite mock-agent output")
+	return strings.Count(string(data), "Bulk message ")
+}
+
+func releaseRemoteContinuitySpritesGate(t *testing.T, cfg *remoteContinuityHarnessConfig, spriteName, gatePath string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), remoteContinuityRequestTimeout)
+	defer cancel()
+	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
+	filesystem := client.Sprite(spriteName).Filesystem()
+	require.NoError(t, filesystem.WriteFileContext(ctx, gatePath, []byte("released\n"), 0o644),
+		"release independent Sprite mock-agent output gate")
+}
 
 type remoteContinuityRuntimeCounters struct {
 	Sessions            int

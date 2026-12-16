@@ -2,8 +2,6 @@ import { expect, it } from "vitest";
 import {
   recoveryOutputText,
   recoveryEstimateOutputText,
-  recoveryOfflineLimitText,
-  recoveryCancellationText,
   recoveryTurnText,
 } from "./recovery-display";
 const translate = (key: string, options?: Record<string, unknown>) =>
@@ -16,10 +14,7 @@ it.each([
   expect(recoveryOutputText(state, translate)).toBe("task:recoveryOutput" + suffix);
   expect(recoveryEstimateOutputText(state, translate)).toBe("task:recoveryEstimateOutput" + suffix);
 });
-it("keeps unavailable limits and cancellation distinct from a confirmed pause", () => {
-  for (const value of [null, undefined, 0, -1, 1.5])
-    expect(recoveryOfflineLimitText(value, translate)).toBe("task:recoveryOfflineLimitUnknown");
-  expect(recoveryOfflineLimitText(30, translate)).toBe("task:recoveryOfflineLimitValue 30");
-  expect(recoveryCancellationText(undefined, translate)).toBe("task:recoveryCancellationUnknown");
+it("keeps the paused work state distinct from a completed state", () => {
   expect(recoveryTurnText("paused", translate)).toBe("task:recoveryTurnPaused");
+  expect(recoveryTurnText("completed", translate)).toBe("task:recoveryTurnCompleted");
 });

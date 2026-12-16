@@ -3922,7 +3922,8 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 // provenance. The digest is computed from resolved environment definitions and
 // is never derived from task or transport identifiers.
 func managedRuntimeInstallContext(execution *AgentExecution) *agentctltypes.ManagedRuntimeInstallContext {
-	if execution == nil || execution.ManagedRuntimeInstallerEnvDigest == "" ||
+	if execution == nil || !supportsManagedRuntimeStartupRecovery(execution.RuntimeName) ||
+		execution.ManagedRuntimeInstallerEnvDigest == "" ||
 		execution.ManagedRuntimeOwnerUserID == "" {
 		return nil
 	}

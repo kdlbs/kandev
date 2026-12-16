@@ -41,7 +41,7 @@ Extend existing executor profile and task-session projections with an optional r
 
 Use the existing session read and WebSocket notification pattern with session identity, generation and monotonic revision. Ignore stale updates, reload the authorized snapshot after reconnect and clear prior session state on switch. Derive sync time from committed delivery receipts, never a heartbeat. Use unknown if unavailable. Reuse existing loss records and saved executor metadata for durable facts. No new event ledger. Older clients ignore additions and older servers leave capabilities unknown.
 
-Use the task creation executor selector for expected guarantees, the task chat status area for live exceptions, and the existing details popover or mobile sheet for full status. Preserve drafts and focus. Localize with i18next in every locale. Wrap SimpleStatusMessage text within the viewport, keep warnings legible, and announce state transitions once. Never expose a retry that resubmits a prompt of unknown outcome.
+Keep budget minutes and cancellation support in runtime diagnostics. Omit the advanced policy and its controls from task creation, chat and recovery details. Describe files and missed messages in plain language in the executor selector. Show one actionable warning in chat when recovery needs attention. Use one details popover or mobile sheet for context. Preserve drafts and focus. Localize with i18next in every locale. Wrap SimpleStatusMessage text within the viewport, keep warnings legible, and announce state transitions once. Never expose a retry that resubmits a prompt of unknown outcome.
 
 ## Control flow
 

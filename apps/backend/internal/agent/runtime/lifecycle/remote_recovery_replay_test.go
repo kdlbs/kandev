@@ -29,6 +29,7 @@ import (
 type remoteRecoveryReplayRepository struct {
 	recordingAgentDeliveryRepository
 	failedSecondProjection bool
+	projectionDeadline     time.Time
 }
 
 func (*remoteRecoveryReplayRepository) GetCurrentHarnessSessionGeneration(
@@ -54,6 +55,9 @@ func (r *remoteRecoveryReplayRepository) ProjectAgentDeliveryEvent(
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
 ) (bool, error) {
+	if r.projectionDeadline.IsZero() {
+		r.projectionDeadline, _ = ctx.Deadline()
+	}
 	if event.Sequence == 2 && !r.failedSecondProjection {
 		r.failedSecondProjection = true
 		return false, context.DeadlineExceeded
@@ -278,7 +282,9 @@ func TestRemoteRecoveryRetriesAfterPartialReplayTimeout(t *testing.T) {
 		availabilityPayload.Store(&payload)
 	}
 
+	started := time.Now()
 	mgr.retryRemoteRecovery(context.Background(), entry)
+	require.True(t, repository.projectionDeadline.After(started.Add(remoteRecoveryAttemptTimeout+time.Second)), "journal catch-up needs a separate deadline from provider lookup")
 	_, tracked := mgr.executionStore.Get(row.AgentExecutionID)
 	require.False(t, tracked, "a timed out partial replay must release the temporary execution")
 	require.Same(t, entry, mgr.pendingRemoteRecoveryForSession(sessionID),

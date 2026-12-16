@@ -311,10 +311,7 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
               popoverPortal
             />
             {selectedOption?.recoveryEstimate && (
-              <ExecutorRecoveryEstimate
-                profileName={props.executorProfileName ?? selectedOption.label}
-                estimate={selectedOption.recoveryEstimate}
-              />
+              <ExecutorRecoveryEstimate estimate={selectedOption.recoveryEstimate} />
             )}
           </>
         ) : (
@@ -394,10 +391,7 @@ export const SessionSelectors = memo(function SessionSelectors({
           popoverPortal
         />
         {selectedOption?.recoveryEstimate && (
-          <ExecutorRecoveryEstimate
-            profileName={selectedOption.label}
-            estimate={selectedOption.recoveryEstimate}
-          />
+          <ExecutorRecoveryEstimate estimate={selectedOption.recoveryEstimate} />
         )}
       </div>
     </div>

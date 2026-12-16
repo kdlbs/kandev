@@ -177,66 +177,59 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
 
     const selector = dialog.getByTestId("executor-profile-selector");
     await selector.click();
-    await page.locator(`[role="option"][data-value="${durable.id}"]`).click();
+    const durableOption = page.locator(`[role="option"][data-value="${durable.id}"]`);
+    await expect(durableOption).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
+    await durableOption.click();
     const estimate = dialog.getByTestId("executor-recovery-estimate");
-    await expect(estimate).toContainText("Files last while the resource is retained");
-    await expect(estimate).toContainText("Journal expected");
-    await expect(estimate).toContainText("Offline limit 15 min");
-    await expect(estimate).toContainText("Automatic turn cancellation at the limit is available.");
+    await expect(estimate).toContainText("Files stay until the workspace is removed");
+    await expect(estimate).toContainText("Missed messages can be restored");
+    await expect(estimate).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
+    await expect(dialog).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
+    const estimateLines = estimate.locator("p");
+    await expect(estimateLines).toHaveCount(2);
+    await expect(estimateLines.nth(0)).toHaveText("Files stay until the workspace is removed");
+    await expect(estimateLines.nth(1)).toHaveText("Missed messages can be restored");
+    await expect(estimate.getByRole("button", { name: /details/i })).toHaveCount(0);
 
     await prCapture.screenshot(`remote-continuity-profiles-${testInfo.project.name}`, {
-      caption: "Executor selector shows preflight workspace, output, and offline guarantees.",
+      caption: "Executor selector shows concise workspace and message recovery expectations.",
     });
-    const details = estimate.getByTestId("executor-recovery-estimate-details");
-    if (mobile) expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    if (mobile) await details.tap();
-    else await details.click();
-    await expect(details).toHaveAttribute("aria-expanded", "true");
-    const panel = page.getByTestId("executor-recovery-estimate-details-panel");
-    await expect(panel).toContainText("Recovery details");
-    await expect(panel).toContainText("Files last while the resource is retained");
-    await expect(panel).toContainText("Journal expected");
-    await assertLocatorWithinViewportX(panel, "executor recovery estimate details");
-    if (mobile) {
-      await panel.getByRole("button", { name: "Close", exact: true }).tap();
-    } else {
-      await page.keyboard.press("Escape");
-    }
-    await expect(panel).toBeHidden();
-    await expect(details).toHaveAttribute("aria-expanded", "false");
-    await expect(details).toBeFocused();
-
-    await details.focus();
-    await page.keyboard.press("Enter");
-    await expect(details).toHaveAttribute("aria-expanded", "true");
-    await expect(panel).toContainText("Recovery details");
-    if (mobile) {
-      await panel.getByRole("button", { name: "Close", exact: true }).tap();
-    } else {
-      await page.keyboard.press("Escape");
-    }
-    await expect(panel).toBeHidden();
-    await expect(details).toHaveAttribute("aria-expanded", "false");
-    await expect(details).toBeFocused();
     await expect(
-      page.getByText("Files last while the resource is retained", { exact: true }),
+      page.getByText("Files stay until the workspace is removed", { exact: true }),
     ).toHaveCount(1);
-    await expect(page.getByText("Journal expected", { exact: true })).toHaveCount(1);
-    await expect(page.getByText("Offline limit 15 min", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Missed messages can be restored", { exact: true })).toHaveCount(1);
+    await expect(
+      page.getByText(/offline|budget|minutes?|journal|cancellation|output recovery/i),
+    ).toHaveCount(0);
 
     await selector.click();
-    await page.locator(`[role="option"][data-value="${limited.id}"]`).click();
-    await expect(estimate).toContainText("Output recovery limited");
-    await expect(estimate).toContainText("Offline limit 30 min");
-    await expect(estimate).toContainText(
-      "Automatic turn cancellation is unavailable. The tool wait limit still applies.",
+    const limitedOption = page.locator(`[role="option"][data-value="${limited.id}"]`);
+    await expect(limitedOption).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
+    await limitedOption.click();
+    await expect(estimate).toContainText("Some messages may be lost if the connection drops");
+    await expect(estimate).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
 
     await selector.click();
-    await page.locator(`[role="option"][data-value="${unknown.id}"]`).click();
-    await expect(estimate).toContainText("Workspace lifetime unknown");
-    await expect(estimate).toContainText("Output recovery unknown");
-    await expect(estimate).toContainText("Automatic turn cancellation support is unknown.");
+    const unknownOption = page.locator(`[role="option"][data-value="${unknown.id}"]`);
+    await expect(unknownOption).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
+    await unknownOption.click();
+    await expect(estimate).toContainText("File status is unknown");
+    await expect(estimate).toContainText("Message status is unknown");
+    await expect(estimate).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
 
     await expect(dialog.getByTestId("task-title-input")).toHaveValue(
       "Remote continuity draft title",
@@ -261,21 +254,59 @@ type TaskRecoveryRuntime = {
   summaryRow: Locator;
   editor: Locator;
   mobile: boolean;
+  prCapture: PrAssetCapture;
+  testInfo: TestInfo;
   initialA: RecoverySummary;
   pushSummaryA: (overrides: Partial<RecoverySummary>) => Promise<void>;
   triggerUpdate: (payload: RecoverySummary) => void;
 };
 
 async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
-  const { page, summaryRow, editor, mobile, initialA, pushSummaryA, triggerUpdate } = runtime;
+  const {
+    page,
+    summaryRow,
+    editor,
+    mobile,
+    prCapture,
+    testInfo,
+    initialA,
+    pushSummaryA,
+    triggerUpdate,
+  } = runtime;
+  await pushSummaryA({
+    connection: "connected",
+    output_recovery: "unavailable",
+    offline_cancellation: "unsupported",
+    history_integrity: "unverified",
+    safe_action: "storage",
+    send_blocked: true,
+    last_confirmed_sync_at: null,
+  });
+  await expect(summaryRow.getByRole("status")).toContainText(
+    "Kandev can't save new messages right now, so sending is paused.",
+  );
+  await expect(summaryRow.getByRole("status")).toHaveCount(1);
+  await expect(summaryRow.getByRole("button", { name: /details/i })).toHaveCount(1);
+  await expect(summaryRow.getByTestId("remote-continuity-storage-details")).toHaveCount(0);
+  await expect(page.getByTestId("submit-message-button")).toBeDisabled();
+  await expect(editor).toHaveText("Keep this remote continuity draft");
+  await verifyTaskDetailsPanel(page, mobile);
+  await prCapture.screenshot(`remote-continuity-warning-${testInfo.project.name}`, {
+    caption: "One clear warning explains why sending is paused, with recovery details available.",
+  });
+  await verifyTaskResponsiveLayout(
+    page,
+    summaryRow.getByTestId("remote-continuity-warning").locator("span").first(),
+    testInfo,
+  );
+
   await pushSummaryA({ connection: "reconnecting", history_integrity: "incomplete" });
   await expect(summaryRow).toHaveAttribute("data-state", "reconnecting");
   await expect(summaryRow).toHaveAttribute("data-history", "incomplete");
-  await expect(summaryRow).toContainText("Reconnecting");
-  await expect(summaryRow).not.toContainText("Connected");
   await expect(summaryRow).toContainText(
-    "Some output is missing. Check saved changes before continuing.",
+    "Some messages are missing. Check recent changes before continuing.",
   );
+  await expect(summaryRow.getByRole("status")).toHaveCount(1);
   await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
   await expect(editor).toHaveText("Keep this remote continuity draft");
 
@@ -294,8 +325,9 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   });
   await expect(summaryRow).toHaveAttribute("data-state", "stopped");
   await expect(summaryRow).toContainText(
-    "Some output is missing. Check saved changes before continuing.",
+    "Some messages are missing. Check recent changes before continuing.",
   );
+  await expect(summaryRow.getByRole("status")).toHaveCount(1);
   await expect(page.getByTestId("remote-continuity-resume")).toBeVisible();
   if (mobile) {
     expect(
@@ -308,27 +340,15 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
     history_integrity: "incomplete",
     safe_action: "start_fresh",
     workspace_lost: true,
+    send_blocked: true,
   });
-  await expect(page.getByTestId("remote-continuity-workspace-lost-warning")).toContainText(
-    "Starting fresh creates a new workspace",
+  await expect(summaryRow.getByRole("status")).toContainText(
+    "The previous workspace is gone. Starting fresh can't recover files that weren't uploaded to your repository.",
   );
+  await expect(summaryRow.getByRole("status")).toHaveCount(1);
   await expect(page.getByTestId("remote-continuity-start-fresh")).toBeVisible();
   await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
-
-  await pushSummaryA({
-    connection: "connected",
-    output_recovery: "unavailable",
-    offline_cancellation: "unsupported",
-    history_integrity: "unverified",
-    safe_action: "storage",
-    send_blocked: true,
-    last_confirmed_sync_at: null,
-  });
-  await expect(page.getByTestId("remote-continuity-send-blocked")).toBeVisible();
-  await expect(page.getByTestId("remote-continuity-storage-details")).toBeVisible();
   await expect(page.getByTestId("submit-message-button")).toBeDisabled();
-  await expect(editor).toHaveText("Keep this remote continuity draft");
-  await verifyTaskDetailsPanel(page, mobile);
 }
 
 async function verifyTaskDetailsPanel(page: Page, mobile: boolean) {
@@ -338,9 +358,11 @@ async function verifyTaskDetailsPanel(page: Page, mobile: boolean) {
   else await details.click();
   await expect(details).toHaveAttribute("aria-expanded", "true");
   const detailsPanel = page.getByTestId("remote-continuity-details-panel");
-  await expect(detailsPanel).toContainText("Recovery details");
-  await expect(detailsPanel).toContainText("Offline limit 15 min");
-  await expect(detailsPanel).toContainText("Last confirmed sync unknown");
+  await expect(detailsPanel).toContainText("Details");
+  await expect(detailsPanel).toContainText("Last saved time is unknown");
+  await expect(detailsPanel).not.toContainText(
+    /offline|budget|minutes?|cancellation|journal|output recovery/i,
+  );
   await assertLocatorWithinViewportX(detailsPanel, "remote continuity details");
   if (mobile) {
     const close = detailsPanel.getByRole("button", { name: "Close", exact: true });
@@ -355,6 +377,7 @@ async function verifyTaskDetailsPanel(page: Page, mobile: boolean) {
 }
 
 async function verifyTaskResponsiveLayout(page: Page, advice: Locator, testInfo: TestInfo) {
+  const initialViewport = page.viewportSize();
   await assertNoDocumentHorizontalOverflow(page, "remote continuity active task");
   if (testInfo.project.name === "chromium") {
     await page.setViewportSize({ width: 390, height: 900 });
@@ -367,6 +390,7 @@ async function verifyTaskResponsiveLayout(page: Page, advice: Locator, testInfo:
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
     });
+    if (initialViewport) await page.setViewportSize(initialViewport);
     return;
   }
   for (const width of [320, 390]) {
@@ -379,6 +403,7 @@ async function verifyTaskResponsiveLayout(page: Page, advice: Locator, testInfo:
       );
     }
   }
+  if (initialViewport) await page.setViewportSize(initialViewport);
 }
 
 async function verifyTaskBState(options: {
@@ -395,7 +420,7 @@ async function verifyTaskBState(options: {
   await expect(summaryRow).toHaveAttribute("data-state", "stopped");
   await expect(summaryRow).toHaveAttribute("data-history", "unverified");
   await expect(summaryRow).toContainText(
-    "Saved output cannot be verified. Check saved changes before continuing.",
+    "Saved messages haven't been checked. Check recent changes before continuing.",
   );
   await expect(summaryRow).not.toContainText("18:20");
   await expect(page.getByTestId("remote-continuity-resume")).toBeVisible();
@@ -412,7 +437,7 @@ async function verifyTaskBState(options: {
   await expect(page.getByTestId("chat-input-area")).toBeVisible();
   await expect(summaryRow).toHaveAttribute("data-state", "stopped");
   await expect(summaryRow).toContainText(
-    "Saved output cannot be verified. Check saved changes before continuing.",
+    "Saved messages haven't been checked. Check recent changes before continuing.",
   );
 }
 
@@ -513,7 +538,6 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     const summaryRow = page.getByTestId("remote-continuity-summary");
     await expect(summaryRow).toHaveAttribute("data-compact", "true");
     await expect(summaryRow).toContainText("Connected");
-    await expect(summaryRow).toContainText("Last confirmed sync");
     const editor = page.getByTestId("chat-input-editor");
     await editor.fill("Keep this remote continuity draft");
     await expect(editor).toHaveText("Keep this remote continuity draft");
@@ -533,22 +557,25 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
       summaryRow,
       editor,
       mobile,
+      prCapture,
+      testInfo,
       initialA,
       pushSummaryA,
       triggerUpdate: (payload) => notify?.(payload),
     });
 
-    const advice = summaryRow.locator('[role="status"]').first();
-    await prCapture.screenshot(`remote-continuity-active-${testInfo.project.name}`, {
-      caption: "Independent workspace, history, turn, and offline facts above the composer.",
-    });
-    await verifyTaskResponsiveLayout(page, advice, testInfo);
-
     // After verification, collapse to the compact connected summary.
     await pushSummaryA({});
     await expect(summaryRow).toHaveAttribute("data-compact", "true");
     await expect(summaryRow).toContainText("Connected");
+    await expect(summaryRow).toContainText("Last saved");
+    await expect(summaryRow).not.toContainText(
+      /offline|budget|minutes?|journal|cancellation|output recovery/i,
+    );
     await expect(page.getByTestId("submit-message-button")).toBeEnabled();
+    await prCapture.screenshot(`remote-continuity-active-${testInfo.project.name}`, {
+      caption: "The connected workspace shows its last saved time.",
+    });
 
     await verifyTaskBState({
       page,

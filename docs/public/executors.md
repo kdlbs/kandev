@@ -289,19 +289,16 @@ It does not silently use a less durable path.
 
 ### Recovery guarantees and status
 
-Before launch, the task executor selector shows the selected profile's expected
-workspace lifetime, output recovery, offline limit, and whether automatic turn
-cancellation at the limit is supported. Open **Details** for the full preflight
-explanation. The estimate never exposes provider storage paths. An unsupported
-or unknown value stays visible instead of implying a guarantee.
+When you select a remote executor, look below its name to see how long your
+files stay available and whether Kandev can restore missed messages. These
+are separate. The agent can save changes on the remote machine even if some
+messages never reach Kandev.
 
-An active task shows the verified recovery facts separately from process
-status: workspace lifetime, output recovery, history integrity, turn outcome,
-connection state, last confirmed sync, and the offline policy. The last
-confirmed sync time comes from committed delivery receipts, not a heartbeat.
-It stays unknown when no committed receipt exists. While recovery is checking,
-facts stay unknown; during catch-up the status shows progress without claiming
-completion.
+If Kandev goes offline, the remote agent can keep working while its machine
+and tools are available. When Kandev reconnects, it checks the original
+session and restores saved messages. Wait for **Restoring messages** to
+finish before sending the same request again. If messages are missing,
+check the files for changes the agent already made.
 
 **Details** opens an anchored panel on desktop or a phone sheet with focus
 return and touch-sized controls. While a verified live reattachment is in
@@ -313,10 +310,9 @@ errors, and unavailable journals never qualify as confirmed loss. When delivery
 storage is blocked, unsafe sending is disabled and storage details remain
 available.
 
-After verification the status collapses to a compact connected summary showing
-the last confirmed sync. Updates carry a backend generation and monotonic
-revision; a stale or foreign snapshot cannot overwrite a newer authorized
-summary.
+When everything is back in sync, the task shows **Connected** and **Last
+saved**. This time refers to saved messages. It tells you nothing about when
+your files were last committed or pushed.
 
 ### Offline budget
 

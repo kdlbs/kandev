@@ -190,14 +190,25 @@ async function verifySessionAfterRestart(
     await expect(summary).toHaveAttribute("data-state", "connected");
     await expect(summary).toHaveAttribute("data-compact", "true");
     await expect(summary).toContainText("Connected");
-    await expect(summary).toContainText("Last confirmed sync");
+    await expect(summary).toContainText("Last saved");
   } else {
     await expect(summary).toHaveAttribute("data-state", "stopped");
-    await expect(summary).toContainText("Stopped");
-    await expect(summary).toContainText(
-      "Saved output cannot be verified. Check saved changes before continuing.",
+    await expect(summary.getByTestId("remote-continuity-warning")).toHaveText(
+      "Saved messages haven't been checked. Check recent changes before continuing.",
     );
+    await expect(summary.getByRole("status")).toHaveCount(1);
     await expect(page.getByTestId("remote-continuity-resume")).toBeVisible();
+    const mobile = (page.viewportSize()?.width ?? 0) < 600;
+    const details = summary.getByTestId("remote-continuity-details");
+    if (mobile) await details.tap();
+    else await details.click();
+    const detailsPanel = page.getByTestId("remote-continuity-details-panel");
+    await expect(detailsPanel.getByTestId("remote-continuity-detail-connection")).toHaveText(
+      "Stopped",
+    );
+    if (mobile) await detailsPanel.getByRole("button", { name: "Close", exact: true }).tap();
+    else await page.keyboard.press("Escape");
+    await expect(detailsPanel).toBeHidden();
   }
   expect(await renderedMessageIds(page)).toEqual(inventory.rows.map((row) => row.id));
 }

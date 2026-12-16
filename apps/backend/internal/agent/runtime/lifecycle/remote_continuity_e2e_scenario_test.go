@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -51,17 +52,26 @@ func createRemoteContinuityFixtureWithPrompt(
 	if task.SessionID == "" {
 		task.SessionID = waitRemoteContinuitySession(t, controller, task.ID)
 	}
+	spriteName := ""
+	spriteOwnerMarker := ""
 	if controller.Harness.Spec.Sprites {
-		recordRemoteContinuitySpriteName(t, controller, task.SessionID)
+		spriteOwnerMarker = controller.Harness.SpriteOwnerMarker
+		spriteName = recordRemoteContinuitySpriteName(t, controller, task.SessionID, spriteOwnerMarker)
 	}
 	return remoteContinuityFixtureResources{
 		WorkspaceID: workspaceID, WorkflowID: workflowID, StepID: stepID,
 		ExecutorID: executorID, ProfileID: profileID, TaskID: task.ID,
 		SessionID: task.SessionID, AgentID: agentProfileID,
+		SpriteName: spriteName, SpriteOwnerMarker: spriteOwnerMarker,
 	}
 }
 
-func recordRemoteContinuitySpriteName(t *testing.T, controller *remoteContinuityController, sessionID string) {
+func recordRemoteContinuitySpriteName(
+	t *testing.T,
+	controller *remoteContinuityController,
+	sessionID string,
+	ownerMarker string,
+) string {
 	t.Helper()
 	var spriteName string
 	waitRemoteContinuityCondition(t, 2*time.Minute, func() bool {
@@ -77,6 +87,17 @@ func recordRemoteContinuitySpriteName(t *testing.T, controller *remoteContinuity
 		return spriteName != ""
 	})
 	controller.Harness.SpritesToCleanup = append(controller.Harness.SpritesToCleanup, spriteName)
+	if controller.Harness.SpritesOwnerMarkers == nil {
+		controller.Harness.SpritesOwnerMarkers = make(map[string]string)
+	}
+	controller.Harness.SpritesOwnerMarkers[spriteName] = ownerMarker
+	ctx, cancel := context.WithTimeout(context.Background(), spriteUploadTimeout)
+	defer cancel()
+	client := sprites.New(controller.Harness.SpritesToken, sprites.WithDisableControl())
+	if err := uploadRemoteContinuitySpritesMockAgent(ctx, client, controller.Harness, spriteName, ownerMarker); err != nil {
+		t.Fatalf("install continuity mock-agent on fixture-owned Sprite %q: %v", spriteName, err)
+	}
+	return spriteName
 }
 
 func createRemoteContinuityExecutor(t *testing.T, controller *remoteContinuityController) string {
@@ -118,12 +139,40 @@ func createRemoteContinuityProfile(
 		"name": "Continuity " + controller.Harness.Spec.Name, "config": controller.Harness.ProfileConfig,
 		"prepare_script": "", "cleanup_script": "",
 	}
-	if len(controller.Harness.ProfileEnv) > 0 {
+	if controller.Harness.Spec.Sprites {
+		if controller.Harness.SpriteOwnerMarker == "" {
+			controller.Harness.SpriteOwnerMarker = uniqueRemoteContinuityPrefix()
+		}
+		body["prepare_script"] = remoteContinuitySpritesPrepareScript(
+			controller.Harness.SpriteOwnerMarker,
+			controller.Harness.Spec.GateSpriteAgentOutput,
+		)
+		secretID := controller.createRemoteContinuitySpritesSecret(t)
+		body["env_vars"] = []map[string]string{{"key": "SPRITES_API_TOKEN", "secret_id": secretID}}
+	} else if len(controller.Harness.ProfileEnv) > 0 {
 		body["env_vars"] = controller.Harness.ProfileEnv
 	}
 	controller.requestJSON(t, http.MethodPost, "/api/v1/executors/"+executorID+"/profiles", body, &profile)
 	require.NotEmpty(t, profile.ID, "continuity profile create returned no id")
 	return profile.ID
+}
+
+func (c *remoteContinuityController) createRemoteContinuitySpritesSecret(t *testing.T) string {
+	t.Helper()
+	if c.Harness.SpritesSecretID != "" {
+		return c.Harness.SpritesSecretID
+	}
+	var secret struct {
+		ID string `json:"id"`
+	}
+	c.requestJSON(t, http.MethodPost, "/api/v1/secrets", map[string]any{
+		"name":  "Continuity Sprites " + c.Harness.Prefix,
+		"scope": "global",
+		"value": c.Harness.SpritesToken,
+	}, &secret)
+	require.NotEmpty(t, secret.ID, "continuity global Sprite secret returned no id")
+	c.Harness.SpritesSecretID = secret.ID
+	return secret.ID
 }
 
 func waitRemoteContinuitySession(
@@ -158,25 +207,32 @@ func waitRemoteContinuityBulkFirstMessage(t *testing.T, controller *remoteContin
 	return events
 }
 
+var bulkSequencePattern = regexp.MustCompile(`Bulk message ([0-9]+) of 1000:`)
+
 func bulkNumberedSequences(events []remoteContinuityEvent) []int {
-	sequences := make([]int, 0, remoteContinuityBulkMessageCount)
+	var sequences []int
 	for _, event := range events {
-		const prefix = "Bulk message "
-		const marker = " of 1000:"
-		if !strings.HasPrefix(event.Content, prefix) {
+		if event.Author != "agent" {
 			continue
 		}
-		rest := strings.TrimPrefix(event.Content, prefix)
-		index := strings.Index(rest, marker)
-		if index <= 0 {
-			continue
-		}
-		sequence, err := strconv.Atoi(rest[:index])
-		if err == nil {
-			sequences = append(sequences, sequence)
+		// Adjacent streamed chunks, including the introductory text, can share one chat row.
+		for _, match := range bulkSequencePattern.FindAllStringSubmatch(event.Content, -1) {
+			sequence, err := strconv.Atoi(match[1])
+			if err == nil {
+				sequences = append(sequences, sequence)
+			}
 		}
 	}
 	return sequences
+}
+
+func TestRemoteContinuityGroupedBulkMessages(t *testing.T) {
+	events := []remoteContinuityEvent{
+		{Author: "user", Content: "Bulk message 4 of 1000:"},
+		{Author: "agent", Content: "Generating…Bulk message 1 of 1000: text Bulk message 2 of 1000: text"},
+		{Author: "agent", Content: "Bulk message 2 of 1000: duplicate"},
+	}
+	require.Equal(t, []int{1, 2, 2}, bulkNumberedSequences(events))
 }
 
 func requireOneDispatchOnePrompt(t *testing.T, controller *remoteContinuityController, sessionID string) {
@@ -220,6 +276,9 @@ func signalName(sig syscall.Signal) string {
 
 func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProviderSpec, sig syscall.Signal) {
 	t.Helper()
+	if spec.Sprites {
+		spec.GateSpriteAgentOutput = true
+	}
 	cfg := requireRemoteContinuityHarness(t, spec)
 	root := t.TempDir()
 	registerRemoteContinuityCleanup(t, cfg)
@@ -234,6 +293,10 @@ func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProvider
 		hashes = controller.writeDirtyFiles(t, resources.SessionID)
 	}
 	executionID := controller.queryString(t, `SELECT agent_execution_id FROM executors_running WHERE session_id = ?`, resources.SessionID)
+	if spec.Sprites {
+		runSpritesRemoteContinuityRestartSequence(t, cfg, &controller, root, resources, executionID, sig, hashes)
+		return
+	}
 	firstShutdown := controller.stop(t, sig)
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
@@ -254,6 +317,67 @@ func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProvider
 	verifyRemoteContinuityRestartResult(t, controller, resources, hashes)
 	t.Logf("continuity evidence provider=%s signal=%s first_shutdown=%s second_shutdown=%s execution_id=%s session_id=%s sql_projection_complete=true",
 		spec.Name, signalName(sig), firstShutdown.Format(time.RFC3339Nano), secondShutdown.Format(time.RFC3339Nano), executionID, resources.SessionID)
+}
+
+func runSpritesRemoteContinuityRestartSequence(
+	t *testing.T,
+	cfg *remoteContinuityHarnessConfig,
+	controller **remoteContinuityController,
+	root string,
+	resources remoteContinuityFixtureResources,
+	executionID string,
+	sig syscall.Signal,
+	hashes map[string]string,
+) {
+	t.Helper()
+	require.Equal(t, 1, remoteContinuitySpritesBulkOutputCount(t, cfg, resources.SpriteName),
+		"mock-agent must be held after the first warm output")
+	firstShutdown := (*controller).stop(t, sig)
+	releaseRemoteContinuitySpritesGate(t, cfg, resources.SpriteName, remoteContinuitySpriteReleaseFirstPath)
+	waitForRemoteContinuitySpriteBulkOutput(t, cfg, resources.SpriteName, 2)
+	require.Len(t, bulkNumberedSequences((*controller).readEvents(t, resources.SessionID)), 1,
+		"the offline controller must not project output while stopped")
+
+	*controller = newRemoteContinuityController(t, cfg, root)
+	(*controller).start(t)
+	assertRemoteContinuityNoAutomaticPrompt(t, *controller, resources, executionID)
+	waitForRemoteContinuityProjectedBulkCount(t, *controller, resources.SessionID, 2)
+	secondShutdown := (*controller).stop(t, sig)
+	releaseRemoteContinuitySpritesGate(t, cfg, resources.SpriteName, remoteContinuitySpriteReleaseSecondPath)
+	waitForRemoteContinuitySpriteBulkOutput(t, cfg, resources.SpriteName, remoteContinuityBulkMessageCount)
+	require.Len(t, bulkNumberedSequences((*controller).readEvents(t, resources.SessionID)), 2,
+		"the second offline controller must not project output while stopped")
+
+	*controller = newRemoteContinuityController(t, cfg, root)
+	(*controller).start(t)
+	waitRemoteContinuityReplayComplete(t, *controller, resources.SessionID)
+	verifyRemoteContinuityRestartResult(t, *controller, resources, hashes)
+	t.Logf("continuity evidence provider=Sprites signal=%s first_shutdown=%s second_shutdown=%s execution_id=%s session_id=%s offline_agent_messages=1000 sql_projection_complete=true",
+		signalName(sig), firstShutdown.Format(time.RFC3339Nano), secondShutdown.Format(time.RFC3339Nano), executionID, resources.SessionID)
+}
+
+func waitForRemoteContinuitySpriteBulkOutput(
+	t *testing.T,
+	cfg *remoteContinuityHarnessConfig,
+	spriteName string,
+	want int,
+) {
+	t.Helper()
+	waitRemoteContinuityCondition(t, 5*time.Minute, func() bool {
+		return remoteContinuitySpritesBulkOutputCount(t, cfg, spriteName) >= want
+	})
+}
+
+func waitForRemoteContinuityProjectedBulkCount(
+	t *testing.T,
+	controller *remoteContinuityController,
+	sessionID string,
+	want int,
+) {
+	t.Helper()
+	waitRemoteContinuityCondition(t, 2*time.Minute, func() bool {
+		return len(bulkNumberedSequences(controller.readEvents(t, sessionID))) >= want
+	})
 }
 
 func waitRemoteContinuityMidReplay(t *testing.T, controller *remoteContinuityController, sessionID string) {
@@ -290,7 +414,16 @@ func assertRemoteContinuityNoAutomaticPrompt(
 func waitRemoteContinuityReplayComplete(t *testing.T, controller *remoteContinuityController, sessionID string) {
 	t.Helper()
 	waitRemoteContinuityCondition(t, 5*time.Minute, func() bool {
-		return len(bulkNumberedSequences(controller.readEvents(t, sessionID))) == remoteContinuityBulkMessageCount
+		events := controller.readEvents(t, sessionID)
+		if len(bulkNumberedSequences(events)) < remoteContinuityBulkMessageCount {
+			return false
+		}
+		for _, event := range events {
+			if event.Author == "agent" && strings.Contains(event.Content, "Done. Emitted") {
+				return true
+			}
+		}
+		return false
 	})
 }
 
@@ -369,8 +502,13 @@ func removeRemoteContinuityWorker(t *testing.T, controller *remoteContinuityCont
 		require.NoError(t, json.Unmarshal([]byte(metadata), &decoded))
 		name, _ := decoded[MetadataKeySpriteName].(string)
 		require.NotEmpty(t, name, "sprites recovery row has no saved sprite_name for absence scenario")
-		client := sprites.New(controller.Harness.SpritesToken)
-		require.NoError(t, client.DeleteSprite(context.Background(), name))
+		marker := controller.Harness.SpritesOwnerMarkers[name]
+		require.NotEmpty(t, marker, "refusing to remove an unowned Sprite")
+		client := sprites.New(controller.Harness.SpritesToken, sprites.WithDisableControl())
+		ctx, cancel := context.WithTimeout(context.Background(), remoteContinuitySpriteOwnerMarkerTimeout)
+		defer cancel()
+		require.NoError(t, waitForRemoteContinuitySpritesOwnerMarker(ctx, client.Sprite(name), marker))
+		require.NoError(t, client.DeleteSprite(ctx, name))
 		t.Logf("continuity removed disposable sprite provider=%s sprite=%s", controller.Harness.Spec.Name, name)
 		return
 	}

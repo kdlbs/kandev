@@ -65,6 +65,15 @@ func TestSpritesRecoverySupportsDetailedUnknownClassification(t *testing.T) {
 }
 
 func TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning(t *testing.T) {
+	for _, status := range []string{"running", "warm"} {
+		t.Run(status, func(t *testing.T) {
+			checkSavedSpriteRecovery(t, status)
+		})
+	}
+}
+
+func checkSavedSpriteRecovery(t *testing.T, status string) {
+	t.Helper()
 	var mu sync.Mutex
 	var requests []string
 	var instanceLookups []string
@@ -99,7 +108,7 @@ func TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"name":"kandev-saved","id":"sprite-saved","status":"running"}`))
+		_, _ = w.Write([]byte(`{"name":"kandev-saved","id":"sprite-saved","status":"` + status + `"}`))
 	}))
 	defer api.Close()
 
