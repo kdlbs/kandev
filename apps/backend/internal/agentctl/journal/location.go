@@ -113,10 +113,13 @@ func PrepareFreshOwner(path string) error {
 	if !validOwnerID(owner) {
 		return fmt.Errorf("journal owner directory name is invalid")
 	}
-	if err := ensureFreshOwnerDirectory(dir); err != nil {
+	if err := validateFreshOwnerDirectory(dir); err != nil {
 		return err
 	}
 	if err := ensureFreshJournalAbsent(path); err != nil {
+		return err
+	}
+	if err := ensureFreshOwnerDirectory(dir); err != nil {
 		return err
 	}
 	if err := rejectFreshLostMarker(dir); err != nil {
@@ -128,17 +131,23 @@ func PrepareFreshOwner(path string) error {
 	return ensureFreshInitializationMarker(filepath.Join(dir, InitializeMarkerName), owner)
 }
 
-func ensureFreshOwnerDirectory(dir string) error {
+func validateFreshOwnerDirectory(dir string) error {
 	info, err := os.Lstat(dir)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return fmt.Errorf("create journal owner directory: %w", err)
-		}
-	case err != nil:
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("inspect journal owner directory: %w", err)
-	case !info.IsDir() || info.Mode()&os.ModeSymlink != 0:
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("journal owner path is not a directory")
+	}
+	return nil
+}
+
+func ensureFreshOwnerDirectory(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create journal owner directory: %w", err)
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return fmt.Errorf("secure journal owner directory: %w", err)
