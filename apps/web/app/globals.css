@@ -2522,12 +2522,10 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   }
 }
 
-/* When large text or extra actions wrap, reserve a line for typing above
-   the actual toolbar height. Long drafts still scroll within the editor. */
-.composer-editor-shell:has(.phone-composer-toolbar) {
-  min-height: min-content;
-}
+/* A definite flex basis lets the full-height editor scroll within the
+   remaining space when the phone toolbar adds rows. */
 .composer-editor-field:has(~ .phone-composer-toolbar) {
+  flex-basis: 0px;
   contain: size;
   min-height: 3rem;
 }
