@@ -36,9 +36,9 @@ export function TaskDeleteDialogTitle({
       <AlertDialogTitle
         data-testid="task-delete-heading"
         title={accessibleTitle}
-        className="min-w-0 max-w-full truncate whitespace-nowrap text-base font-semibold"
+        className="min-w-0 max-w-full text-base font-semibold"
       >
-        {title}
+        <span className="block min-w-0 max-w-full truncate whitespace-nowrap">{title}</span>
       </AlertDialogTitle>
     </AlertDialogHeader>
   );

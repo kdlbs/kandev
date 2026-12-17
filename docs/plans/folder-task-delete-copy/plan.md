@@ -191,6 +191,15 @@ This package:
   AC-TASKS-DELETE-RECOVERY-003.2/.5 and the `dialog-render` and `consequences`
   scenarios. Recheck symlinked worktree classification, retain-mode context,
   plural copy, locale validation, and the independent desktop/phone dialog.
+- The delivery CI snapshot for PR #5969 at `02168a354c3965ab470ade90495d8c5fc0aee50e`
+  exposed a delete-title CSS contract failure and two test fixtures without the
+  workspace-folder repository required by preflight. The title now keeps the
+  shared balanced-wrap styling while a nested span owns single-line ellipsis;
+  `NewTestServer` and the inventory-repair lifecycle fixture now provide their
+  SQLite folder repository. The fix restores the existing
+  AC-TASKS-DELETE-RECOVERY-003.1 title behavior and test setup; deletion
+  consequences and acceptance criteria are unchanged. Exact RED and GREEN
+  evidence is in `evidence/ci-fixup-checks.txt`.
 
 ## Requirements
 

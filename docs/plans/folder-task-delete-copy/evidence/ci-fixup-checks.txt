@@ -1,0 +1,103 @@
+Delivery CI fix-up — 2026-12-17
+
+PR #5969, branch feature/clarify-delete-dialo-ccd. The CI snapshot at head
+02168a354c3965ab470ade90495d8c5fc0aee50e reported six failed checks: Backend
+Tests (4/4), Run Backend Tests, E2E Shards 11/28 and 19/28, E2E Tests Passed,
+and pr-walkthrough-generate. All were terminal, with no pending checks.
+
+The two E2E shards failed the existing desktop and mobile confirmation
+hierarchy tests. Both observed `text-wrap: nowrap balance` on the delete
+heading, where the design-system contract expects `balance`. The title's
+single-line truncation is now on a child span; the heading keeps the shared
+balanced text wrapping and the full title attribute. The presentation remains
+one-line truncated as required by AC-TASKS-DELETE-RECOVERY-003.1.
+
+Backend CI failed because `NewTestServer` and the inventory-repair lifecycle
+test service did not provide `WorkspaceFolders`. Both fixtures now pass their
+SQLite repository as the folder repository so delete preflight can inspect the
+same source inventory as production.
+
+RED evidence before those changes:
+
+- `go test -trimpath -tags fts5 -count=1 -run '^TestTaskCRUD$' ./internal/integration`
+  failed because the workspace-folder repository was not configured.
+- `go test -trimpath -tags fts5 -count=1 -run TestLegacyAliasLifecycle ./internal/task/inventoryrepair`
+  failed in lifecycle delete preflights because the folder repository was not
+  configured.
+- Desktop and mobile Playwright cases failed because the computed heading
+  `text-wrap` was `nowrap balance` rather than `balance`.
+- An initial filtered subtest invocation skipped `TestTaskCRUD` setup and
+  returned `task_ids is required`; that invalid selector attempt is retained
+  separately and was superseded by the full `TestTaskCRUD` reproduction.
+
+Checks after the fix:
+
+- `go test -trimpath -tags fts5 -count=1 ./internal/task/service/` passed
+  (105.664s).
+- `go test -trimpath -tags fts5 -count=1 ./internal/task/handlers/` passed
+  (63.577s).
+- `go test -trimpath -tags fts5 -count=1 -run '^TestTaskCRUD$' ./internal/integration`
+  passed (0.297s).
+- `go test -trimpath -tags fts5 -count=1 ./internal/task/inventoryrepair`
+  passed (49.486s).
+- The five focused web test files passed 93/93.
+- `cd apps/web && pnpm run typecheck` passed.
+- `cd apps/web && pnpm exec oxlint components/task/task-delete-dialog-presentation.tsx`
+  passed with no findings.
+- `cd apps && pnpm exec prettier --check web/components/task/task-delete-dialog-presentation.tsx`
+  passed; `gofmt -l apps/backend/internal/integration/integration_test.go apps/backend/internal/task/inventoryrepair/legacy_alias_lifecycle_test.go`
+  reported no changed Go files.
+- `bash scripts/lint-go-changed apps/backend/internal/integration/integration_test.go apps/backend/internal/task/inventoryrepair/legacy_alias_lifecycle_test.go`
+  passed with 0 issues.
+- A fresh managed production build and the desktop Chromium confirmation
+  scenario passed 1/1. The phone Chrome scenario passed 1/1 at 320px and 393px.
+  Both ran with retries disabled. The flows verify title wrapping, dialog
+  containment, cancel/reopen/confirm recovery, and task state after deletion.
+
+Exact E2E commands:
+
+- `cd apps/web && pnpm e2e:run tests/task/confirmation-text-hierarchy.spec.ts -- --grep 'preserves Dialog and Delete behavior with compact desktop actions' --retries=0`
+- `cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile-confirmation-text-hierarchy.spec.ts -- --grep 'keeps a pseudo-localized delete confirmation contained at 320px and 393px' --retries=0`
+- Focused web tests:
+  `cd apps && pnpm --filter @kandev/web test -- --run components/task/task-cleanup-summary.test.ts components/task/task-delete-confirm-dialog.test.tsx components/task/task-delete-dialog-context.test.tsx components/task/task-delete-keep-files.test.ts hooks/use-task-delete-preflight.test.ts`
+
+Private logs, including the preserved RED runs, are under
+`/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/`:
+
+- Integration RED (full setup):
+  `ci-fix-integration-red-full.log`, SHA-256
+  `5ffc2e653506dc896b490f7f7c341af37d6364edbc3d371f81da5dd2fa189985`.
+- Inventory-repair RED:
+  `ci-fix-inventoryrepair-red.log`, SHA-256
+  `aec2c286c76165fc56a2f70bc5698055067e18d76d3eef8fde9844414776d77c`.
+- Desktop E2E RED:
+  `ci-fix-desktop-e2e-red.log`, SHA-256
+  `46549c2705273a8ffc21edd945d64b0cadf6938121c949ba48fa00c353bbd6da`.
+- Mobile E2E RED:
+  `ci-fix-mobile-e2e-red.log`, SHA-256
+  `f00468a16e98a59d20745872254fefbc8bf6b82def88f6bba4be1a04aadf1ed8`.
+- Desktop E2E GREEN:
+  `ci-fix-desktop-e2e-green.log`, SHA-256
+  `a708652447bfbc944926f01e6456992172deb65f0443ab35c6c390bbb43cc71c`.
+- Mobile E2E GREEN:
+  `ci-fix-mobile-e2e-green.log`, SHA-256
+  `2a9979ba376dc91c6f0e4863084c85352f419cc75e903de81e1c700389988039`.
+- Focused web tests:
+  `ci-fix-web-focused.log`, SHA-256
+  `86bd8aca26b7808932792d56bbb4330d15193211e274a999f72fba595e9c79a8`.
+- Full task service and handlers:
+  `ci-fix-service.log`, SHA-256
+  `0f31e70c263ccd9b049205f4f85f2f0543c5bdf8def53a7ddf459410ee5faf98`;
+  `ci-fix-handlers.log`, SHA-256
+  `80b1355bf725cd9295ce28d15dd885db1b694a807fb9151b7f1fd04d35947976`.
+- Integration and inventory-repair GREEN:
+  `ci-fix-integration.log`, SHA-256
+  `d6b51dba0ce5b4bbadc3ace791e406cde3154470ee718c25e7580b1bae76a0f5`;
+  `ci-fix-inventoryrepair.log`, SHA-256
+  `d2ac0fadcebfd36562028a24035548654d9684d0f7e3dd4ba97af8066f41cc62`.
+
+The walkthrough job's `Run OpenCode walkthrough` step was cancelled on the
+old head (run 50130766796, job 154580799482). It is outside the required status
+check set and will be re-evaluated by the fresh PR event. No acceptance
+criterion or deletion behavior changed in this fix-up. The pushed revision
+still requires fresh CI and automated-review results.
