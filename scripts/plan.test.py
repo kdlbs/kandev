@@ -13,6 +13,56 @@ PACKAGE = Path("docs/plans/example")
 
 
 class HandoffTest(HandoffFixture):
+    def test_package_journey_once_and_scoped_freshness(self):
+        orders = [dict(id="api", scenarios=[dict(id="contract", risk="high", cadence="early")]),
+                  dict(id="ui"), dict(id="other"),
+                  dict(id="flow", depends_on=["api", "ui"], inputs=["api.py", "ui.py"],
+                       scenarios=[dict(id="create", cadence="integrated", risk="standard")])]
+        digests = self.multi_order_digests(orders)
+        def context(*args):
+            return self.cli("plan.py", "context", self.folder, *args)
+        self.assertEqual(context()["next"], "api")
+        self.assertEqual(context("--only", "flow")["eligible"], [])
+        for order in orders[:3]:
+            key = order["id"]
+            order.update(status="done", results=[self.local_attempt("contract" if key == "api" else key,
+                                                                    digests[key], key)])
+        self.write_multi_order_package(orders)
+        result = context()
+        self.assertEqual(result["eligible"], ["flow"])
+        self.assertEqual([s["id"] for s in result["focus"]["scenarios"]], ["create"])
+        self.assertNotIn("synthetic local proof", json.dumps(result))
+        orders[-1].update(status="done", results=[self.local_attempt("create", digests["flow"], "flow")])
+        self.write_multi_order_package(orders)
+        self.assertEqual(context("--phase", "review")["ready"]["implementation"], True)
+        self.assertFalse(context()["eligible"])
+        for name, stale in [("other", {"other"}), ("api", {"api", "flow"})]:
+            path = self.root / (name + ".py")
+            path.write_text("changed")
+            errors = self.cli("plan.py", "context", self.folder, ok=False)["errors"]
+            self.assertEqual({e.split(":")[0] for e in errors if "stale" in e}, stale)
+            path.write_text("source")
+
+    def test_shared_id_has_one_owner_per_package(self):
+        self.write_multi_order_package([dict(id="api")] + [
+            dict(id=name, depends_on=["api"], inputs=["api.py"],
+                 scenarios=[dict(id="create", cadence="integrated")]) for name in ("one", "two")])
+        result = self.cli("plan.py", "validate", self.folder, ok=False)
+        self.assertIn("duplicate integrated journey", str(result["errors"]))
+
+    def test_scheduling_cannot_skip_early_proof_or_omit_inputs(self):
+        for scenario, reason in [
+            (dict(id="risk", risk="high"), "early"),
+            (dict(id="risk", cadence="early", phase="review", blocking_gate="review"), "implement"),
+            (dict(id="flow", cadence="integrated"), "inputs"),
+            (dict(id="flow", cadence="sometimes"), "cadence"),
+        ]:
+            with self.subTest(scenario=scenario):
+                self.write_multi_order_package([dict(id="api"),
+                    dict(id="ui", depends_on=["api"], scenarios=[scenario])])
+                result = self.cli("plan.py", "validate", self.folder, ok=False)
+                self.assertIn(reason, str(result["errors"]))
+
     def write_multi_order_package(self, orders):
         for path in self.folder.glob("task-*.md"):
             path.unlink()

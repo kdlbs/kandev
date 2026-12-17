@@ -141,13 +141,14 @@ Read Resume and inspect the current diff before continuing. Save a fresh
 checkpoint before interruption. Include the shared UI review for rendered
 changes. Require current results for every owned scenario before step 5.
 
-1. Read the work order, requirements, system design, plan, and scoped
-   `AGENTS.md`.
+1. Read the relevant work order, requirements, design, plan and scoped
+   `AGENTS.md`. Reuse unchanged sections already in context. Load shared
+   journeys at their scheduled order. Run risky prerequisites early.
 2. Change only that work order to `in_progress`.
 3. Implement with `/tdd`. Use `/e2e` and `/mobile-parity` when applicable.
 4. Run the exact targeted verification commands.
-5. After implementation and targeted checks pass, change only the current work
-   order to `done`.
+5. Mark only a verified order with no open dependencies or evidence gaps
+   `done`. Keep approved later obligations in Resume and continue eligible work.
 6. After every linked work order passes, verify the implementation still matches
    each paired requirement and system design. If it does, promote each paired
    draft requirement to `active` and each paired draft system design to `current`,

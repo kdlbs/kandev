@@ -154,6 +154,13 @@ Replace raw whole-file hashing of `plan.md` and `task-*.md` in `scripts/plan.py 
 
 ## Blocker continuation and gate authority
 
+The context command projects the existing dependency and proof inspection
+into order paths, gaps and next-order scenarios. It cannot authorize handoff.
+Use the [package verification rules](../../guide/plans-and-work-orders.md#package-verification).
+Integrated orders depend on explicit contributors and include their inputs
+and deletions so the existing order digest invalidates shared proof. The
+reviewer independently evaluates the complete experience on the final candidate.
+
 Align `/planner-orchestration`, `/spec-driven-development`, and `/feature-workflow` references (`analysis.md`, `implementation.md`, `review.md`, `review-report.md`, `delivery.md`, `evidence-handoff.md`):
 
 - On a blocker, persist a `Resume` JSON checkpoint, `pause_reason`, and observed proof attempt, recompute `scripts/plan.py next --json` across the entire authorized scope, continue all safe independent ready orders without prompting, and never re-select blocked or paused orders.

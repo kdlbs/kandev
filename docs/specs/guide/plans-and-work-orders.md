@@ -80,6 +80,36 @@ After edits invalidate and repeat affected checks. Failed, blocked, unrun
 or stale required scenarios prevent done. Check off the matching plan item
 only on completion. Review retained criteria before promoting the package.
 
+## Package verification
+
+Group shared checks by the inputs that invalidate them. Use a final version 1
+work order per independent journey group. Use a unique integrated scenario ID per package. Its Scenarios block is the shared
+verification manifest. No second checklist is needed.
+
+- Lightweight changes use focused checks such as a valid and invalid CLI case
+  or a documentation example. Standard changes add the affected integration
+  and browser paths. For auth, migrations, data loss, protocols, concurrency
+  or a critical assumption, put an early checkpoint in the contributing order
+  before other work relies on it. Keep the final journey where applicable.
+- Optional scenario fields are `risk` (lightweight, standard by default, high)
+  and `cadence` (focused by default, early, integrated). High risk marks the
+  early checkpoint, which must pass at Implement. Use standard for the later
+  integrated regression. Scheduling never overrides phase or gate approval.
+- Example: orders 01-api and 02-form prove their own contracts. Order 03-create
+  lists both in `depends_on`, declares the union of their inputs and deletions
+  plus fixtures and shared dependencies, and owns one integrated create journey
+  with desktop and phone surfaces, AC IDs, owner, phase and blocking gate.
+  Exercise submit, persisted readback and recovery once on the integrated
+  candidate. Add separate checks only for distinct acceptance risks.
+- List every contributor directly. Include shared runtime/configuration files
+  wherever they can invalidate results. Keep unrelated checks in separate
+  orders. A change to an order input invalidates all its attempts for reuse.
+  Shared plan or spec edits can require wider rechecks. Preserve earlier
+  attempts. Reopen stale orders and recheck adjacent behavior when needed.
+- Local proof can advance eligible work. Keep unfinished obligations visible
+  in Resume and use the full phase handoff for approval. A focused pass never
+  substitutes for the integrated journey.
+
 ## Phased scenarios
 
 Keep product behavior in requirements and phase-specific verification in

@@ -138,9 +138,12 @@ Treat the OpenCode App as trusted semantic evidence only when `trusted_producer=
 
 ## Continue an authorized package
 
-After the design handoff and explicit implementation request, intersect
-`eligible` from `next --json` with the requested scope. For a subset repeat `--only ID` for each authorized
-order. Check action and next before continuing. Prefer resuming your
+After authorization use `python3 scripts/plan.py context <package> --json`
+for compact navigation. Read the selected work order and its Resume. Reuse
+unchanged guidance and proofs. Refresh after relevant changes, interruptions
+or blockers. Use `next --json` for full diagnostics and legacy details.
+Intersect `eligible` with the requested scope. For a subset repeat `--only ID` for each authorized
+order. Check errors and next before continuing. Prefer resuming your
 own interrupted order, then use plan order. Check that an active order is
 yours. Never start a second session or delegate based on eligibility.
 Compare the checkpoint with the checkout and recheck changed inputs.

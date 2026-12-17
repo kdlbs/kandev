@@ -302,6 +302,11 @@ not authorize subagents.
 
 ### 4. Define verification
 
+Use [package verification](../../../docs/specs/guide/plans-and-work-orders.md#package-verification).
+Assign focused regression, build and lint checks to contributors. Schedule
+high-risk checkpoints early. Assign each shared journey once to an integrated
+order after its contributors. Avoid repeating full suites across orders.
+
 Every work order needs exact commands. Use repository `make` targets when they
 exist. Frontend work in a fresh worktree includes the workspace dependency
 installation before the first package command.

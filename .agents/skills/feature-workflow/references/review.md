@@ -11,6 +11,13 @@ on entry. An automatic transition does not establish readiness. If the
 check fails, keep Review open, report the exact gaps and continue feasible
 independent checks. Require a fresh passing check before approval.
 
+Use `python3 scripts/plan.py context <package> --phase review --json`
+to locate orders and gaps. Run one integrated review. Challenge the original
+plan against user preferences, especially unnecessary steps and visual clutter.
+Reuse fresh secondary evidence by inspecting it and recording your own findings.
+Repeat affected and adjacent probes after fixes, widening for shared inputs or
+uncertain impact. Issue fresh approval for the revised identity.
+
 Review every scenario whose `blocking_gate` is `implement` or `review`.
 Carry each approved delivery obligation forward in `deferred_obligations`
 exactly as reported by the implementation handoff. Hosted, staging and device

@@ -6,13 +6,21 @@ and [TDD](../../tdd/SKILL.md) in dependency order. Before editing production
 code, apply the test-value gate and run the applicable failing case. Preserve
 the first failure while it is observable.
 
-1. Run each order's exact checks. For nonvisual changes, prove behavior
+Use `python3 scripts/plan.py context <package> --json` for navigation.
+Keep logs in private artifacts. Read the summary first and expand failures.
+Wait for running builds and reuse matching outputs after checking their inputs.
+Avoid repeating package validation or broad audits after every local edit.
+
+1. Run each order's exact checks. Keep scoped regression, build, lint and
+   high-risk prerequisites early. Run shared journeys once at their integrated
+   order on unchanged inputs. For nonvisual changes, prove behavior
    at the affected boundary. For CLI changes check command output, exit
    status and side effects in isolation. For rendered outcomes use
    [E2E](../../e2e/SKILL.md) and [isolated controls](../../control-kandev/SKILL.md)
    to prove the outcome in the running app. Check persistence or recovery
    where applicable. Stop disposable instances after use.
-2. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
+2. Capture functional proof and check obvious usability defects at the
+   rendered journey. The initial reviewer owns full design QA. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
    and phone views. Record simplicity and visual quality separately or explain
    why neither applies.
 3. Keep the first failure. Fix authorized issues and repeat failed and

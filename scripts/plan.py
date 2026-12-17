@@ -209,6 +209,16 @@ def evidence(task, content, order, linked_specs):
         phase = scenario.get("phase", "implement")
         gate = scenario.get("blocking_gate", "implement")
         kind = scenario.get("verification_kind", "local")
+        cadence = scenario.get("cadence", "focused")
+        risk = scenario.get("risk", "standard")
+        if cadence not in ("focused", "early", "integrated"):
+            raise ValueError(f"invalid cadence for {scenario['id']}")
+        if risk not in ("lightweight", "standard", "high"):
+            raise ValueError(f"invalid risk for {scenario['id']}")
+        if risk == "high" and cadence != "early":
+            raise ValueError("high risk requires an early checkpoint")
+        if cadence == "early" and (phase != "implement" or gate != "implement"):
+            raise ValueError("early checkpoints must pass in implement")
         if phase not in PHASE_RANK or gate not in PHASE_RANK:
             raise ValueError(f"invalid phase or blocking_gate for {scenario['id']}")
         if PHASE_RANK[gate] < PHASE_RANK[phase]:
@@ -303,7 +313,23 @@ def has_verification_command(body):
                for block in blocks for line in block.splitlines())
 
 
-def inspect(folder, contracts=None, review_report=None):
+def check_integrated(record, cache):
+    details = record["details"]
+    if not details or not any(s.get("cadence") == "integrated" for s in details["scenarios"].values()):
+        return
+    contributors = [cache[target] for kind, target, _ in record["dependencies"] if kind == "depends_on"]
+    if not contributors:
+        raise ValueError("integrated journeys require depends_on contributors")
+    for prior in contributors:
+        if not prior["details"]:
+            raise ValueError("integrated journeys require versioned contributors")
+        for field in ("inputs", "deleted"):
+            missing = set(prior["details"]["config"].get(field, [])) - set(details["config"].get(field, []))
+            if missing:
+                raise ValueError(f"{record['task']['id']}: missing contributor {field}: {sorted(missing)}")
+
+
+def inspect(folder, contracts=None, review_report=None, briefs=None):
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
     if folder.is_symlink() or folder.parent != plans or plans != Path.cwd() / "docs/plans" or specs != Path.cwd() / "docs/specs":
@@ -402,6 +428,16 @@ def inspect(folder, contracts=None, review_report=None):
     for file in files:
         visit(file)
     graph.prepare()
+    shared = set()
+    for record in cache.values():
+        check_integrated(record, cache)
+        if record["details"]:
+            for scenario in record["details"]["scenarios"].values():
+                if scenario.get("cadence") == "integrated":
+                    key = (record["file"].parent, scenario["id"])
+                    if key in shared:
+                        raise ValueError(f"duplicate integrated journey {scenario['id']}")
+                    shared.add(key)
 
     def has_later_obligation(file, seen=None):
         seen = seen or set()
@@ -527,6 +563,8 @@ def inspect(folder, contracts=None, review_report=None):
             errors.append(f"{task['id']}: {visible_gaps}")
         elif status == "done" and not satisfies(file, "implement"):
             errors.append(f"{task['id']}: done with open dependencies")
+        if briefs is not None:
+            briefs[task["id"]] = details
         orders.append(order)
 
     diagnostics = []
@@ -836,16 +874,38 @@ def handoff(folder, phase, base=None, report=None):
     return result
 
 
+def compact_context(orders, briefs, readiness, phase, errors):
+    # A navigation hint only. Handoff still checks the entire package and diff.
+    eligible = [o["id"] for o in orders if o["state"] in ("ready", "active", "resumable")]
+    resume = [o["id"] for o in orders if o["state"] == "resumable"]
+    selected = next(iter(resume or eligible), None) if phase == "implement" else None
+    result = dict(phase=phase, errors=errors, next=selected, eligible=eligible, advisory=True,
+                  ready={k: v["ready"] and not errors for k, v in readiness.items()},
+                  orders=[dict(id=o["id"], state=o["state"], path="docs/plans/" + o["path"],
+                               gaps=o["evidence_gaps"], start=o["start_blockers"], finish=o["finish_blockers"])
+                          for o in orders])
+    if selected and briefs[selected]:
+        order = next(o for o in orders if o["id"] == selected)
+        result["focus"] = dict(digest=order["digest"], scenarios=[
+            dict(id=s["id"], cadence=s.get("cadence", "focused"), risk=s.get("risk", "standard"),
+                 gate=s.get("blocking_gate", "implement"), owner=s["owner"])
+            for s in briefs[selected]["scenarios"].values()])
+    if phase in ("review", "delivery"):
+        result["blockers"] = readiness[phase]["blockers"]
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["validate", "next", "handoff"])
-    parser.add_argument("--phase", choices=["plan", "implement", "delivery"])
+    parser.add_argument("command", choices=["validate", "next", "handoff", "context"])
+    parser.add_argument("--phase", choices=["plan", *PHASES])
     parser.add_argument("--base")
     parser.add_argument("--report", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
     args = parser.parse_args()
+    briefs = {}
     diagnostics, readiness = [], {phase: dict(ready=False, eligible=[], blockers=[]) for phase in PHASES}
     try:
         if args.command == "handoff":
@@ -854,9 +914,12 @@ def main():
             result = handoff(args.folder.absolute(), args.phase, args.base, args.report)
             print(json.dumps(result) if args.json else result["action"])
             return 0
-        if args.phase or args.base or args.report:
+        if args.command == "context":
+            if args.base or args.report or args.phase == "plan":
+                raise ValueError("context takes an execution phase, no base or report")
+        elif args.phase or args.base or args.report:
             raise ValueError("--phase and --base require handoff")
-        orders, errors, diagnostics, readiness = inspect(args.folder.absolute())
+        orders, errors, diagnostics, readiness = inspect(args.folder.absolute(), briefs=briefs if args.command == "context" else None)
         all_ids = {order["id"] for order in orders}
         partial_selection = bool(args.only and set(args.only) != all_ids)
     except (TypeError, AttributeError, RuntimeError, OSError, KeyError, ValueError, yaml.YAMLError) as exc:
@@ -869,7 +932,9 @@ def main():
         orders = [o for o in orders if o["id"] in args.only]
     if errors:
         orders = []
-    if args.json:
+    if args.command == "context":
+        print(json.dumps(compact_context(orders, briefs, readiness, args.phase or "implement", errors)))
+    elif args.json:
         eligible = [o["id"] for o in orders if not o["start_blockers"] and
                     o["state"] in ("ready", "resumable", "active")]
         resume = [o["id"] for o in orders if o["state"] == "resumable"]

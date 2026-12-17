@@ -3,6 +3,11 @@
 The existing session assigned to delivery owns commit, push, PR creation
 and fixup. Use the user-started primary conversation by default.
 
+Use `python3 scripts/plan.py context <package> --phase delivery --json`
+to locate obligations before checking the approved report. Reuse unchanged
+evidence. Wait for CI completion and inspect failures selectively. Return
+material corrections to Review before delivery.
+
 Compare the [handoff](evidence-handoff.md) and reviewer verdict with the
 changes being published. If review is required, pause on missing approval,
 unresolved blockers or changed behavior pending a fresh verdict. Check

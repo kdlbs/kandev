@@ -52,7 +52,11 @@ because its observer timed out.
 
 ## Before starting: create the pipeline
 
-Create these tasks immediately (use your task/todo tracking tool if available):
+Run this checklist once per integrated candidate. Use the existing package
+as the tracker. After fixes recheck affected and adjacent paths, broadening
+when dependencies or uncertainty warrant it. The independent reviewer owns
+the final design assessment, including whether the original plan was simple
+enough for the user.
 
 1. **Understand the intent** — Read task/PR/commits to understand what was built
 2. **Trace the wiring** — Verify the feature is actually connected end-to-end
@@ -61,7 +65,7 @@ Create these tasks immediately (use your task/todo tracking tool if available):
 5. **Verify test coverage** — Check for missing tests and report gaps
 6. **Report** — Summarize findings with verdict
 
-Mark each task in_progress when you begin it and completed when you finish it.
+Keep one concise verdict with evidence pointers and any open limitations.
 
 ---
 

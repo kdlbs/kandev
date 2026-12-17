@@ -360,6 +360,56 @@ Round-7 privacy correction: removed reviewer session identifiers from identity-b
       "/root/.cache/kdev-control/runs/phased-verification-gates/review-corrections/round-7/review-cli-help.txt": "39ace5d19738537f975bb3596f6edbe3144aff9d4930091352b471d1ecabc0c4"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "authoring-behavior-vs-evidence",
+    "attempt": 6,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "6778ec46edd264bd1ca3777aae4efe891e867404c776b6acde9dd26a5e0b84f7",
+    "observed": "Workflow and guide checks, harness lint, specification lint and catalog validation passed.",
+    "resolution": "Revalidated after package scheduling, compact context and skill updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/specs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/docs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/catalog.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness.txt": "0ccbdb0c44a8d2c12918c8a5945f9c31f5a3b34ee42261ec8eaa622db2b4cdfa",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/specs.txt": "255fd4e68638d8596482813c71c145bbce0b723646c2cebc4fc7944c68748344",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/docs.txt": "ba01f4c0cdb8fcd845dea86c81680d94a95527beb2f5f6ba018eacb16794298b",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "workflow-blocker-and-gate-rules",
+    "attempt": 6,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "6778ec46edd264bd1ca3777aae4efe891e867404c776b6acde9dd26a5e0b84f7",
+    "observed": "Workflow and guide checks, harness lint, specification lint and catalog validation passed.",
+    "resolution": "Revalidated after package scheduling, compact context and skill updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/specs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/docs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/catalog.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness.txt": "0ccbdb0c44a8d2c12918c8a5945f9c31f5a3b34ee42261ec8eaa622db2b4cdfa",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/specs.txt": "255fd4e68638d8596482813c71c145bbce0b723646c2cebc4fc7944c68748344",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/docs.txt": "ba01f4c0cdb8fcd845dea86c81680d94a95527beb2f5f6ba018eacb16794298b",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
+    },
+    "verdict": "pass"
   }
 ]
 ```

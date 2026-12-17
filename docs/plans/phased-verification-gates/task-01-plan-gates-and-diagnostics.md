@@ -17,6 +17,7 @@ acceptance_criteria:
   - AC-PLATFORM-VERIFICATION-WORKFLOWS-014.2
   - AC-PLATFORM-VERIFICATION-WORKFLOWS-014.3
   - AC-PLATFORM-VERIFICATION-WORKFLOWS-015.1
+  - AC-PLATFORM-VERIFICATION-WORKFLOWS-015.3
 system_design:
   - ../../specs/platform/system-design/verification-workflows.md
 ---
@@ -58,6 +59,16 @@ Extend `scripts/plan.py` with optional phased scenario metadata (`phase`, `prere
     "scripts/handoff_fixture.py"
   ],
   "scenarios": [
+    {
+      "id": "package-verification",
+      "ac": ["AC-PLATFORM-VERIFICATION-WORKFLOWS-015.3"],
+      "owner": "01-plan-gates-and-diagnostics",
+      "setup": "Use isolated temporary API, UI and unrelated orders plus a shared journey.",
+      "action": "Run the plan tests for context, scheduling and changed inputs.",
+      "expected": "Only the integrated order remains eligible after contributor checks. Changed inputs invalidate only dependent proofs. Missing inputs and late risk checks fail.",
+      "check": "python3 scripts/plan.test.py -v",
+      "surfaces": []
+    },
     {
       "id": "pilot-credential-blocked-transport",
       "ac": [
@@ -526,6 +537,66 @@ Round-7 privacy correction: removed reviewer session identifiers from identity-b
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/phased-verification-gates/review-corrections/round-7/plan-suite.txt": "ef0b4404a5642a31011dc101e867f17c2a7ba34369349c74079268d4c41170c3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "package-verification",
+    "attempt": 1,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "51f6be06bfc9ba08fdc1ccfcd22f84d3f49b635436ca2fccbbd6019320ab5f61",
+    "observed": "Shared flow eligible once after focused proofs. Unrelated changes preserved it. Shared changes invalidated it. Duplicate IDs, omitted inputs and late checkpoints rejected.",
+    "resolution": "Revalidated after package scheduling, compact context and skill updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt": "7d2c47373809b63eac00baf079e0823e2431a1de39bb14e7a5c76bbeb8bd7a52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-credential-blocked-transport",
+    "attempt": 9,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "51f6be06bfc9ba08fdc1ccfcd22f84d3f49b635436ca2fccbbd6019320ab5f61",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Revalidated after package scheduling, compact context and skill updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt": "7d2c47373809b63eac00baf079e0823e2431a1de39bb14e7a5c76bbeb8bd7a52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-preview-deployment-gates",
+    "attempt": 9,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "51f6be06bfc9ba08fdc1ccfcd22f84d3f49b635436ca2fccbbd6019320ab5f61",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Revalidated after package scheduling, compact context and skill updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt": "7d2c47373809b63eac00baf079e0823e2431a1de39bb14e7a5c76bbeb8bd7a52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "split-identity-and-legacy-resumed",
+    "attempt": 9,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "51f6be06bfc9ba08fdc1ccfcd22f84d3f49b635436ca2fccbbd6019320ab5f61",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Revalidated after package scheduling, compact context and skill updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt": "7d2c47373809b63eac00baf079e0823e2431a1de39bb14e7a5c76bbeb8bd7a52"
     },
     "verdict": "pass"
   }

@@ -66,6 +66,11 @@ Nonvisual harness and CLI changes. Exercise real temporary Git repositories, syn
 
 ## Decisions
 
+The requested efficiency follow-up uses focused checks per contributor,
+early risk checkpoints and integrated journey orders. Order 01 covers compact
+navigation and scheduling. Orders 03 and 04 cover QA and workflow guidance.
+Revalidate the revised candidate independently before delivery.
+
 ### 2026-12-17 — Correct phased dependency and review identity gates
 
 - **Source and authority:** Independent reviewer findings returned through the Kandev correction handoff, within the approved implementation scope for this package.
@@ -83,6 +88,10 @@ Nonvisual harness and CLI changes. Exercise real temporary Git repositories, syn
 - **Checks to repeat:** Both dependency-edge review blockers and recovery, matching IDs across packages, same-package Review-only proof, delivery-only Review readiness, both synthetic pilots, all four work-order checks, documentation/spec/harness validation, and the full Implement handoff.
 
 ## Verification results
+
+Package verification follow-up supersedes the earlier candidate. All checks
+below passed locally on synthetic inputs. Full logs are retained privately
+under the package run directory. Independent Review must use the new identity.
 
 Historical verification result, superseded by the Round-5 and later review corrections: A prior candidate was tested on `branch-cgm` against base `7e9761fcedf91cc8d2e5dfa4e009829efc49150f` with working-tree changes present. Its Implement handoff returned `action=complete`, identity `ec81ca7162dd75ca703b804b603d4bd6ed7ede6f7bffde0162864705a7d5f43a`, no diagnostics and all three readiness gates true. The full Plan suite passed 30 tests, Review passed 9 tests, control passed 17 tests, documentation and spec suites passed, and harness lint passed all 221 files. Both synthetic pilots passed. Later independent Review probes found additional blockers and superseded this candidate evidence.
 

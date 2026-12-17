@@ -153,6 +153,7 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.1:** On a blocker, an agent shall record a Resume checkpoint and observed proof, recompute readiness across the entire authorized scope, continue every safe independent order without prompting and avoid repeatedly selecting blocked work. When diagnostics flag an unnecessary start dependency, the agent shall request dependency reconsideration from the original planner through an authorized existing channel and reconcile decisions across sessions.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.2:** A failed implementation gate shall never permit signaling step completion. Any correction requested during Review shall return exclusively to the assigned reviewer, who retains sole authority to approve Review.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.3:** Compact context shall expose eligible orders and evidence gaps without replaying logs or granting approval. High-risk checkpoints shall gate dependent work early. A shared journey shall run once per unchanged input set after its contributors pass, with independent package QA and renewed evidence for affected inputs.
 
 ### REQ-PLATFORM-VERIFICATION-WORKFLOWS-016: Discover capabilities safely, recover from transient contention and label proof provenance
 
