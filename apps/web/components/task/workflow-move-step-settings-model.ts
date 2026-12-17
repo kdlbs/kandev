@@ -131,7 +131,8 @@ function sameModelValue(
  * Patch that rebases model, options, and mode on new defaults, or null when
  * the draft already matches them. Defaults change when another profile is
  * chosen. Only the user's differences from the old defaults are kept, and of
- * those only the ones the new defaults do not already use.
+ * those only the ones the new defaults do not already use. Without a baseline
+ * every drafted value is the user's own.
  */
 export function stepSettingsRebased(
   draft: WorkflowMoveStepSettingsDraft,
@@ -140,7 +141,10 @@ export function stepSettingsRebased(
   const next = defaults?.model.known ? defaults.model : undefined;
   if (!next) return null;
   const patch: Partial<WorkflowMoveStepSettingsDraft> = {};
-  if (draft.modelBaseline && !sameModelValue(draft.modelBaseline, next)) {
+  const baselineMoved = draft.modelBaseline
+    ? !sameModelValue(draft.modelBaseline, next)
+    : stepSettingsChangesModel(draft);
+  if (baselineMoved) {
     const explicit = modelChanges(draft);
     const rebased = stepSettingsModelPatch(
       { model: explicit.model, config_options: explicit.configOptions },
@@ -152,6 +156,42 @@ export function stepSettingsRebased(
   }
   if (draft.sessionMode && next.mode && draft.sessionMode === next.mode) patch.sessionMode = "";
   return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/**
+ * Patch that keeps the draft relative to the current defaults, or null when
+ * it already is: clears On/Off choices equal to their default, rebases model,
+ * options, and mode, and drops a mode a first start cannot apply.
+ */
+export function stepSettingsReconcilePatch(
+  draft: WorkflowMoveStepSettingsDraft,
+  defaults: WorkflowMovePreviewDefaults | undefined,
+  sessionless: boolean,
+): Partial<WorkflowMoveStepSettingsDraft> | null {
+  const patch = {
+    ...stepSettingsTogglesAtDefault(draft, defaults),
+    ...stepSettingsRebased(draft, defaults),
+    ...(sessionless && draft.sessionMode ? { sessionMode: "" } : {}),
+  };
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/**
+ * Reports whether changed step settings reflect the latest preview, so a
+ * submit sends only real overrides. Unchanged settings and a form without a
+ * preview need no wait.
+ */
+export function stepSettingsSettled(
+  draft: WorkflowMoveStepSettingsDraft,
+  context:
+    | { defaults?: WorkflowMovePreviewDefaults; pending: boolean; sessionless?: boolean }
+    | undefined,
+): boolean {
+  if (!context || stepSettingsOverrideCount(draft) === 0) return true;
+  return (
+    !context.pending &&
+    !stepSettingsReconcilePatch(draft, context.defaults, Boolean(context.sessionless))
+  );
 }
 
 /** Keeps only the model and option values that differ from the defaults. */

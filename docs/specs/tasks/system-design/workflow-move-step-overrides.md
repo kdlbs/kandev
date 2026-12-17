@@ -322,8 +322,13 @@ step, and on launches it even on a step that normally waits.
   profile choice, the section clears any On/Off value that now equals its
   default. `stepSettingsRebased` does the same for the model, options, and
   mode: it keeps only values that differ from the new defaults and records
-  the new defaults as `modelBaseline`. Defaults never depend on their own
-  control's value, so this settles after one pass.
+  the new defaults as `modelBaseline`; without a baseline every drafted
+  value counts as the user's own. `stepSettingsReconcilePatch` combines these
+  patches. Defaults never depend on their own control's value, so this
+  settles after one pass. A Move click or shortcut while changed step
+  settings wait for the preview or this reconciliation stays busy and submits
+  the reconciled draft once `stepSettingsSettled` holds
+  (`useWorkflowMoveSubmit`'s `ready`); a failed preview does not hold it.
 - `lib/api/domains/workflow-move-session-overrides.ts` mirrors the backend
   normalization of the six fields. `normalizeWorkflowMoveEntryOptions` merges
   its result, so the preview key and the move request see the same values.

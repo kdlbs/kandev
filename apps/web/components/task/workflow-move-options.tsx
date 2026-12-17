@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState } from "react";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
@@ -34,6 +34,7 @@ import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 import {
   EMPTY_STEP_SETTINGS,
   stepSettingsPayload,
+  stepSettingsSettled,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 import {
@@ -92,8 +93,9 @@ export function useWorkflowMoveOptionsForm() {
 export type WorkflowMoveStepSettingsContext = {
   taskId: string;
   defaults?: WorkflowMovePreviewDefaults;
+  /** The preview is loading or failed, so defaults are not current. */
   pending: boolean;
-  /** The task has no session, so the entry is a first start. */
+  /** The task has no session, so the entry is a first start; unknown until loaded. */
   sessionless?: boolean;
 };
 
@@ -220,8 +222,25 @@ export function workflowMoveStepSettingsContext(
     taskId,
     defaults: state.preview?.defaults,
     pending: state.status !== "success",
-    sessionless: state.status === "success" && !state.preview?.source_session_id,
+    sessionless: state.status === "success" ? !state.preview?.source_session_id : undefined,
   };
+}
+
+/**
+ * Reports whether a submit can send the draft as is: changed step settings
+ * wait while the preview loads and until they are reconciled with it. A
+ * failed preview does not hold the submit.
+ */
+export function workflowMoveDraftReady(
+  draft: WorkflowMoveOptionsDraft,
+  state: Pick<WorkflowMovePreviewState, "status" | "preview">,
+): boolean {
+  if (!draft.stepSettings) return true;
+  return stepSettingsSettled(draft.stepSettings, {
+    defaults: state.preview?.defaults,
+    pending: state.status === "loading",
+    sessionless: state.status === "success" ? !state.preview?.source_session_id : undefined,
+  });
 }
 
 /** Result contract for move-options submits: `false` keeps the form open. */
@@ -238,20 +257,6 @@ type WorkflowMoveOptionsFormProps = {
   onSubmit: WorkflowMoveOptionsSubmit;
   onCancel?: () => void;
 };
-
-type WorkflowMoveOptionsStateProps = {
-  onSubmit: WorkflowMoveOptionsSubmit;
-  isMoving: boolean;
-};
-
-function useWorkflowMoveOptionsFormState({ onSubmit, isMoving }: WorkflowMoveOptionsStateProps) {
-  const { draft, patchDraft, resetDraft } = useWorkflowMoveOptionsForm();
-  const submission = useWorkflowMoveSubmit(isMoving, async () => {
-    const result = await onSubmit(workflowMoveOptionsPayload(draft));
-    if (result !== false) resetDraft();
-  });
-  return { draft, patchDraft, ...submission };
-}
 
 function WorkflowMoveOptionsActions({
   busy,
@@ -303,24 +308,59 @@ function WorkflowMoveOptionsActions({
  * A submit that resolves to `false` (failed move) keeps the draft and the
  * form open so nothing the user typed is lost.
  */
-export function WorkflowMoveOptionsForm({
+export function WorkflowMoveOptionsForm(props: WorkflowMoveOptionsFormProps) {
+  const form = useWorkflowMoveOptionsForm();
+  if (!props.previewTarget) return <WorkflowMoveOptionsFormBody {...props} form={form} />;
+  return <PreviewedMoveOptionsForm {...props} target={props.previewTarget} form={form} />;
+}
+
+type WorkflowMoveOptionsFormBodyProps = WorkflowMoveOptionsFormProps & {
+  form: ReturnType<typeof useWorkflowMoveOptionsForm>;
+  previewState?: WorkflowMovePreviewState;
+};
+
+/** Live preview for a known target; its recipient scopes the step settings. */
+function PreviewedMoveOptionsForm({
+  target,
+  ...props
+}: WorkflowMoveOptionsFormBodyProps & { target: WorkflowMovePreviewTarget }) {
+  const previewState = useWorkflowMovePreviewForTarget(
+    target,
+    workflowMoveOptionsPayload(props.form.draft),
+  );
+  return (
+    <WorkflowMoveOptionsFormBody {...props} previewTarget={target} previewState={previewState} />
+  );
+}
+
+function WorkflowMoveOptionsFormBody({
+  form: { draft, patchDraft, resetDraft },
   previewTarget,
+  previewState,
   isMoving,
   isTouchSurface,
   instructionsRows,
   autoFocusInstructions,
   onSubmit,
   onCancel,
-}: WorkflowMoveOptionsFormProps) {
-  const { draft, patchDraft, busy, submit, onKeyDown } = useWorkflowMoveOptionsFormState({
-    onSubmit,
+}: WorkflowMoveOptionsFormBodyProps) {
+  const entryOptions = workflowMoveOptionsPayload(draft);
+  const { busy, submit, onKeyDown } = useWorkflowMoveSubmit(
     isMoving,
-  });
-  const layout = (stepSettingsContext?: WorkflowMoveStepSettingsContext, preview?: ReactNode) => (
+    async () => {
+      if ((await onSubmit(entryOptions)) !== false) resetDraft();
+    },
+    !previewState || workflowMoveDraftReady(draft, previewState),
+  );
+  return (
     <div className="grid gap-4" onKeyDownCapture={onKeyDown}>
       <WorkflowMoveOptionsFields
         draft={draft}
-        stepSettingsContext={stepSettingsContext}
+        stepSettingsContext={
+          previewTarget && previewState
+            ? workflowMoveStepSettingsContext(previewTarget.taskId, previewState)
+            : undefined
+        }
         onDraftChange={patchDraft}
         isTouchSurface={isTouchSurface}
         instructionsRows={instructionsRows}
@@ -332,36 +372,10 @@ export function WorkflowMoveOptionsForm({
         onCancel={onCancel}
         onSubmit={() => void submit()}
       />
-      {preview}
+      {previewState && (
+        <WorkflowMovePreviewDisclosure state={previewState} isTouchSurface={isTouchSurface} />
+      )}
     </div>
-  );
-  if (!previewTarget) return layout();
-  return (
-    <PreviewedMoveOptions
-      target={previewTarget}
-      entryOptions={workflowMoveOptionsPayload(draft)}
-      isTouchSurface={isTouchSurface}
-      render={layout}
-    />
-  );
-}
-
-/** Live preview for a known target; its recipient scopes the step settings. */
-function PreviewedMoveOptions({
-  target,
-  entryOptions,
-  isTouchSurface,
-  render,
-}: {
-  target: WorkflowMovePreviewTarget;
-  entryOptions?: WorkflowMoveEntryOptions;
-  isTouchSurface: boolean;
-  render: (stepSettingsContext?: WorkflowMoveStepSettingsContext, preview?: ReactNode) => ReactNode;
-}) {
-  const state = useWorkflowMovePreviewForTarget(target, entryOptions);
-  return render(
-    workflowMoveStepSettingsContext(target.taskId, state),
-    <WorkflowMovePreviewDisclosure state={state} isTouchSurface={isTouchSurface} />,
   );
 }
 

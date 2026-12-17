@@ -6,6 +6,8 @@ import {
   stepSettingsOverrideCount,
   stepSettingsPayload,
   stepSettingsRebased,
+  stepSettingsReconcilePatch,
+  stepSettingsSettled,
   stepSettingsToggleValue,
   stepSettingsTogglesAtDefault,
 } from "./workflow-move-step-settings-model";
@@ -140,5 +142,40 @@ describe("step settings after the defaults change", () => {
     const next = { ...editedOnA, ...stepSettingsRebased(editedOnA, defaultsFor(profileB)) };
     expect(stepSettingsRebased(next, defaultsFor(profileB))).toBeNull();
     expect(stepSettingsRebased(editedOnA, undefined)).toBeNull();
+  });
+
+  it("rebases a model chosen before any default was known", () => {
+    const chosenEarly = { ...EMPTY_STEP_SETTINGS, agentProfileId: "profile-b", model: "smart" };
+    const next = { ...chosenEarly, ...stepSettingsRebased(chosenEarly, defaultsFor(profileB)) };
+    expect(stepSettingsPayload(next)).toEqual({ agent_profile_id: "profile-b" });
+    expect(stepSettingsRebased(next, defaultsFor(profileB))).toBeNull();
+    expect(stepSettingsRebased(EMPTY_STEP_SETTINGS, defaultsFor(profileB))).toBeNull();
+  });
+});
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
+describe("step settings ready to submit", () => {
+  const defaults = {
+    model: { known: true, id: "smart", mode: "mode2" },
+    plan_mode: { known: true, enabled: false },
+    auto_start: { known: true, enabled: true },
+  };
+  const changed = { ...EMPTY_STEP_SETTINGS, agentProfileId: "profile-b", model: "smart" };
+
+  it("waits for the preview and the reconciliation of changed settings", () => {
+    expect(stepSettingsSettled(changed, { defaults, pending: true })).toBe(false);
+    expect(stepSettingsSettled(changed, { defaults, pending: false })).toBe(false);
+    const reconciled = { ...changed, ...stepSettingsReconcilePatch(changed, defaults, false) };
+    expect(stepSettingsSettled(reconciled, { defaults, pending: false })).toBe(true);
+  });
+
+  it("does not wait for unchanged settings or a missing preview", () => {
+    expect(stepSettingsSettled(EMPTY_STEP_SETTINGS, { defaults, pending: true })).toBe(true);
+    expect(stepSettingsSettled(changed, undefined)).toBe(true);
+  });
+
+  it("drops a mode a first start cannot apply", () => {
+    const withMode = { ...EMPTY_STEP_SETTINGS, sessionMode: "mode3" };
+    expect(stepSettingsReconcilePatch(withMode, defaults, true)).toEqual({ sessionMode: "" });
   });
 });

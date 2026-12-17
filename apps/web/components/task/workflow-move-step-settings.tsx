@@ -28,8 +28,7 @@ import {
   stepSettingsChangesModel,
   stepSettingsOverrideCount,
   stepSettingsProfilePatch,
-  stepSettingsRebased,
-  stepSettingsTogglesAtDefault,
+  stepSettingsReconcilePatch,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 
@@ -60,8 +59,9 @@ type StepSettingsProps = {
 export function WorkflowMoveStepSettings(props: StepSettingsProps) {
   const [open, setOpen] = useState(false);
   const isOffice = useAppStore((s) => s.taskOverview.byId[props.taskId]?.isFromOffice === true);
-  const defaults = useSettledDefaults(props.defaults, Boolean(props.pending));
-  useReconcileWithDefaults(props.settings, defaults, Boolean(props.sessionless), props.onChange);
+  const defaults = useSettled(props.defaults, Boolean(props.pending));
+  const sessionless = Boolean(useSettled(props.sessionless, props.sessionless === undefined));
+  useReconcileWithDefaults(props.settings, defaults, sessionless, props.onChange);
   if (isOffice) return null;
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid="workflow-move-step-settings">
@@ -72,7 +72,7 @@ export function WorkflowMoveStepSettings(props: StepSettingsProps) {
         onResetAll={() => props.onChange(STEP_SETTINGS_RESET)}
       />
       <CollapsibleContent className="min-w-0">
-        <StepSettingsFields {...props} defaults={defaults} />
+        <StepSettingsFields {...props} defaults={defaults} sessionless={sessionless} />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -135,13 +135,13 @@ function StepSettingsHeader({
   );
 }
 
-/** Keeps the last settled defaults while the preview reloads or fails. */
-function useSettledDefaults(defaults: WorkflowMovePreviewDefaults | undefined, pending: boolean) {
-  const [settled, setSettled] = useState(defaults);
-  if (!pending && defaults !== settled) {
-    setSettled(defaults);
+/** Keeps the last settled value while the preview reloads or fails. */
+function useSettled<T>(value: T, pending: boolean): T {
+  const [settled, setSettled] = useState(value);
+  if (!pending && value !== settled) {
+    setSettled(value);
   }
-  return pending ? settled : defaults;
+  return pending ? settled : value;
 }
 
 /**
@@ -157,12 +157,8 @@ function useReconcileWithDefaults(
   onChange: OnChange,
 ) {
   useEffect(() => {
-    const patch = {
-      ...stepSettingsTogglesAtDefault(settings, defaults),
-      ...stepSettingsRebased(settings, defaults),
-      ...(sessionless && settings.sessionMode ? { sessionMode: "" } : {}),
-    };
-    if (Object.keys(patch).length > 0) onChange(patch);
+    const patch = stepSettingsReconcilePatch(settings, defaults, sessionless);
+    if (patch) onChange(patch);
   }, [settings, defaults, sessionless, onChange]);
 }
 

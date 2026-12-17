@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { dwell } from "../../helpers/causal-waits";
@@ -102,8 +103,24 @@ test("shows plan mode a mobile move turned on for a step without its own plan mo
   await expect(planToggle).toHaveAttribute("data-plan-enabled", "true", { timeout: 30_000 });
 });
 
+/** Opens a select and checks that every option is touch-sized. */
+async function expectTouchSizedOptions(page: Page, trigger: Locator) {
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.tap();
+  const options = page.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const count = await options.count();
+  expect(count).toBeGreaterThan(1);
+  // The menu zooms in from 95%, so measure once the rows settle.
+  for (let index = 0; index < count; index++) {
+    await expect
+      .poll(async () => (await options.nth(index).boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(44);
+  }
+}
+
 /** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5 */
-test("offers touch-sized profile rows in a mobile move", async ({
+test("offers touch-sized profile and mode rows in a mobile move", async ({
   testPage,
   apiClient,
   seedData,
@@ -114,19 +131,13 @@ test("offers touch-sized profile rows in a mobile move", async ({
   await expect(testPage.getByTestId("workflow-move-options")).toBeVisible();
   await expandStepSettings(testPage);
 
+  const mode = testPage.getByTestId("workflow-move-session-mode");
+  await expectTouchSizedOptions(testPage, mode);
+  await testPage.keyboard.press("Escape");
+  await expect(testPage.getByRole("option").first()).toBeHidden();
+
   const profile = testPage.getByTestId("workflow-move-agent-profile");
-  await profile.scrollIntoViewIfNeeded();
-  await profile.tap();
-  const options = testPage.getByRole("option");
-  await expect(options.first()).toBeVisible();
-  const count = await options.count();
-  expect(count).toBeGreaterThan(1);
-  // The menu zooms in from 95%, so measure once the rows settle.
-  for (let index = 0; index < count; index++) {
-    await expect
-      .poll(async () => (await options.nth(index).boundingBox())?.height ?? 0)
-      .toBeGreaterThanOrEqual(44);
-  }
+  await expectTouchSizedOptions(testPage, profile);
   await testPage.getByRole("option", { name: MOVE_PROFILE_NAME, exact: true }).tap();
   await expect(profile).toContainText(MOVE_PROFILE_NAME);
   await expect(testPage.getByTestId("workflow-move-step-settings-toggle")).toContainText(
