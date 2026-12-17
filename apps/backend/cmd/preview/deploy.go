@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/ports"
@@ -176,7 +178,7 @@ func buildPreviewArtifact(ctx context.Context, binDir, tarPath string, skipWebIn
 	return nil
 }
 
-func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteName string, port int) (string, error) {
+func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteName string, port int) (resultURL string, deployErr error) {
 	client := newSpriteClient(spritesToken)
 	defer func() { _ = client.Close() }()
 
@@ -187,9 +189,18 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 	}
 
 	fmt.Fprintln(os.Stderr, "uploading bundle...")
-	if err := uploadBundle(ctx, sprite, tarPath); err != nil {
+	pendingBundle, err := uploadBundle(ctx, sprite, tarPath)
+	if err != nil {
 		return "", fmt.Errorf("upload bundle: %w", err)
 	}
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if err := sprite.CommandContext(cleanupCtx, "rm", "-f", "--", pendingBundle).Run(); err != nil {
+			deployErr = errors.Join(deployErr, fmt.Errorf("clean staged preview bundle: %w", err))
+			resultURL = ""
+		}
+	}()
 
 	// Enable the public URL before extracting the bundle. This sets the auth
 	// mode on the sprite (not the service), so it is safe to call before the
@@ -206,7 +217,7 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 	}
 
 	fmt.Fprintln(os.Stderr, "extracting and configuring...")
-	if err := extractBundle(ctx, sprite, port, previewOrigin); err != nil {
+	if err := extractBundle(ctx, sprite, port, previewOrigin, pendingBundle); err != nil {
 		return "", fmt.Errorf("extract bundle: %w", err)
 	}
 
