@@ -106,7 +106,8 @@ test("mobile plugin row: whole card opens settings, controls still act", async (
     await expect(testPage).toHaveURL(new RegExp(`/settings/plugins/${PLUGIN_ID}$`));
     const detail = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
     await expect(detail).toBeVisible();
-    await expect(detail.getByTestId("plugin-unsigned-badge")).toHaveCount(0);
+    const detailHeader = detail.locator("h2").locator("xpath=..");
+    await expect(detailHeader.getByText("unsigned", { exact: true })).toHaveCount(0);
     await expect(connection).toHaveCount(0);
     await testPage.getByTestId("plugin-details").locator("summary").tap();
     const manifest = testPage.getByTestId("plugin-manifest-card");

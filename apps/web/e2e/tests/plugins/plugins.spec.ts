@@ -849,7 +849,8 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     await expect(testPage).toHaveURL(new RegExp(`/settings/plugins/${PLUGIN_ID}$`));
     const detailOverview = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
     await expect(detailOverview).toBeVisible();
-    await expect(detailOverview.getByTestId("plugin-unsigned-badge")).toHaveCount(0);
+    const detailHeader = detailOverview.locator("h2").locator("xpath=..");
+    await expect(detailHeader.getByText("unsigned", { exact: true })).toHaveCount(0);
     await testPage.getByTestId("plugin-details").locator("summary").click();
     const manifest = testPage.getByTestId("plugin-manifest-card");
     await expect(manifest).toBeVisible();
