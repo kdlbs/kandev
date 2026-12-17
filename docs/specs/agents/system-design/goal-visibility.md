@@ -115,8 +115,12 @@ as the existing ordering pair. Use the same rule for initial, enriched and
 rollback snapshots so an earlier provider creation time cannot defeat an
 accepted replacement. Advance monotonically within the ordered adapter stream
 even for same-millisecond updates. These are local ordering values only and
-must never be displayed as provider times. Keep full provider timestamp pairs
-on the existing timestamped path. Keep transport generation and session guards
+must never be displayed as provider times. Keep provider timestamps on streams
+that only send complete pairs. Once a Claude stream sends a partial snapshot,
+assign subsequent full snapshots local ordering keys too. Compare their original
+pairs separately, discard older pairs and reuse the same keys on replay so a
+clear stays effective. Reset this state for a different session.
+Keep transport generation and session guards
 ahead of acceptance. Neither a browser reload nor sparse metadata may assign
 fresh observation times to stored data.
 

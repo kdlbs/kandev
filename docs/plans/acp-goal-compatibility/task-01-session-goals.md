@@ -142,7 +142,7 @@ v2 changes, transcript parsing, provider upgrades or new dependencies.
       ],
       "owner": "01-session-goals",
       "setup": "Feed captured-shape session updates for flat and nested Codex, negotiated Claude and an unrelated dialect.",
-      "action": "Send active, sparse idle, enrichment, replacement, rollback, clear, same-millisecond reactivation, inactive and malformed states. Replay late data and change attachments.",
+      "action": "Send active, sparse idle, enrichment, mixed provider and observation timestamps, replacement, rollback, clear, same-millisecond reactivation, inactive and malformed states. Replay late data and change attachments.",
       "expected": "Only explicit accepted active goals appear. Check stored metadata and published session info, then delayed hydration. Unrelated or stale data cannot erase or revive the goal. No control request.",
       "check": "Run the ACP, orchestrator, mock and Vitest checks. Compare decoded updates, persisted metadata, WebSocket projection and client state.",
       "surfaces": []
@@ -384,6 +384,134 @@ Use the [plan and probe evidence](plan.md), linked designs,
       "~/.cache/kdev-control/runs/acp-goal-tru345c6/mobile-agent-goal--phone-goal-active.png": "f690131616be338ad3e0142029d3e5f13cdd196eb7ad3214d685312cf476f06a",
       "~/.cache/kdev-control/runs/acp-goal-tru345c6/mobile-agent-goal--phone-agent-goal.png": "f5f4455830a5d42f7a8cd65b76b901cbe4439de1927d509b872ce59a819c3f40",
       "~/.cache/kdev-control/runs/acp-goal-tru345c6/mobile-agent-goal--phone-goal-cleared.png": "004d3daa9cd742e141842c79eac4372d7219db18e5a9f792cbcfd188fdad65ad"
+    }
+  },
+  {
+    "id": "handshake",
+    "attempt": 2,
+    "resolution": "Repeated after separating provider timestamps from the ordering of mixed Claude snapshots.",
+    "revision": "fe7eb7574c + working tree",
+    "digest": "ee22c820a964322d234eebce6e5a2e1657f04c98708b02e87eeade66b1c2b798",
+    "observed": "The initial pipe checks found missing Air metadata and an absent Claude disable instruction. The ACP race suite now passes the two handshakes, negative peers, prediction policy, shell updates, nested spawns and permission identity checks.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/red.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/acp.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/red.txt": "e28a4100bf18b707211b88ca718c053805c82b043f771e46535e35a67689a101",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/acp.txt": "1c637569bc22c5e0c51e29cba882aa56c7936a1b402336009d56f99093086891"
+    }
+  },
+  {
+    "id": "snapshots",
+    "attempt": 2,
+    "resolution": "Repeated after separating provider timestamps from the ordering of mixed Claude snapshots.",
+    "revision": "fe7eb7574c + working tree",
+    "digest": "ee22c820a964322d234eebce6e5a2e1657f04c98708b02e87eeade66b1c2b798",
+    "observed": "The initial adapter omitted the flat key. The server accepted a replay with equal timestamps after clear. The mixed timestamp regression also failed before the correction. The corrected conversion, persisted session and publication tests, mock scenarios and delayed frontend hydration tests passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/red.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/replay-red.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mock-red.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mixed-red.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/acp.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/orchestrator.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mock.txt",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/web.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/red.txt": "e28a4100bf18b707211b88ca718c053805c82b043f771e46535e35a67689a101",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/replay-red.txt": "c1f30e5a01a9d25fd06c53d65f6e9be8f62a183e400b058b48c24ba1c84a5190",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mock-red.txt": "27411697461321344b6232a786d923dfd284a241d42558318f3f33bf56a8d50c",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mixed-red.txt": "2598686c1f3c82b9356a51c0fcb99ff3624019ea04fda6e400de448e3494a2fb",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/acp.txt": "1c637569bc22c5e0c51e29cba882aa56c7936a1b402336009d56f99093086891",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/orchestrator.txt": "2ad50b7fadf005160a4c3b1f0565ab2c2ccd34e297f4894fe902e969b239939e",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mock.txt": "abb62db53801c97428d810ff70070fef7b1f9c1508f41dc7bcec6982dc7afe9c",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/web.txt": "b780dff029ccdd4e93afa260e2844aa9ac7ddad3bbf49e194d4ba2a456cbf6b0"
+    }
+  },
+  {
+    "id": "task-chat",
+    "attempt": 2,
+    "resolution": "Repeated after separating provider timestamps from the ordering of mixed Claude snapshots.",
+    "revision": "fe7eb7574c + working tree",
+    "digest": "ee22c820a964322d234eebce6e5a2e1657f04c98708b02e87eeade66b1c2b798",
+    "observed": "Chromium task chat preserved the objective across idle and reload, exposed hover and focus details, then stayed cleared after reload. Long text and Quick Chat passed too.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/desktop.txt"
+    ],
+    "review": {
+      "desktop/active": {
+        "capture": "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/agent-goal--desktop-goal-active.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The objective is reachable from the composer in one step.",
+        "visual_verdict": "pass",
+        "visual": "The compact chip aligns with the controls above the input, clear of the update notice."
+      },
+      "desktop/popover": {
+        "capture": "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/agent-goal--desktop-goal-popover.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The objective and automatic continuation explanation are together.",
+        "visual_verdict": "pass",
+        "visual": "The popover fits above the input and the objective wraps inside the panel."
+      },
+      "desktop/cleared": {
+        "capture": "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/agent-goal--desktop-goal-cleared.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The clear confirmation stays in chat and the chip disappears.",
+        "visual_verdict": "pass",
+        "visual": "The status row stays aligned with no empty badge or overlay after reload."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/desktop.txt": "e61364a5432b418b989e543f454f3de1f3db87596551b362244d580481760252",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/agent-goal--desktop-goal-active.png": "39500fc5e52cd22e4547eb4c78389f309ae87c36e59c9dc40e31b3c81bc63f22",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/agent-goal--desktop-goal-popover.png": "2b5e3bbb662fb2059df6947211f3327c029fc278faed34870b9243190cbac84e",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/agent-goal--desktop-goal-cleared.png": "57d2d7cfd39ae20d442f35096c727652383b61d182bb06fa31ecfff79f77016a"
+    }
+  },
+  {
+    "id": "quick-chat",
+    "attempt": 2,
+    "resolution": "Repeated after separating provider timestamps from the ordering of mixed Claude snapshots.",
+    "revision": "fe7eb7574c + working tree",
+    "digest": "ee22c820a964322d234eebce6e5a2e1657f04c98708b02e87eeade66b1c2b798",
+    "observed": "Mobile Chrome displayed the sparse Claude objective, opened details on tap and removed the chip on completion and clear. The delayed acknowledgement case passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/phone.txt"
+    ],
+    "review": {
+      "phone/active": {
+        "capture": "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mobile-agent-goal--phone-goal-active.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The chip provides one tap access above the input.",
+        "visual_verdict": "pass",
+        "visual": "The status is legible alongside the toolbar with the composer still visible."
+      },
+      "phone/drawer": {
+        "capture": "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mobile-agent-goal--phone-agent-goal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer puts the objective and explanation together.",
+        "visual_verdict": "pass",
+        "visual": "The long objective wraps inside the panel and the close button remains accessible."
+      },
+      "phone/cleared": {
+        "capture": "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mobile-agent-goal--phone-goal-cleared.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The confirmation stays in chat with no remaining chip.",
+        "visual_verdict": "pass",
+        "visual": "The composer and action icons are unobstructed after clear."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/phone.txt": "8b8109195cf6744b40323b2df0552dcfc08c604eea3a42d3dacaecfbcf426e47",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mobile-agent-goal--phone-goal-active.png": "91170ec6e728cdb129b9aac94486af41f2b94eeab983854a1305c721bc1651f6",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mobile-agent-goal--phone-agent-goal.png": "1a202344e21de2599e513ae3cbd19175f8e3ba03e0dfd401625ddec07a90584e",
+      "~/.cache/kdev-control/runs/acp-goal-tru345c6/round2/mobile-agent-goal--phone-goal-cleared.png": "4eaa538b006d55507919db7b944efdeb256410d19e1e1fe83917e0c4ca152ec8"
     }
   }
 ]

@@ -221,7 +221,7 @@ type Adapter struct {
 	// would race with concurrent readers.
 	promptSuggestionSupport bool
 	airGoals                bool
-	lastGoalObservation     int64
+	goalOrder               airGoalOrder
 
 	// Update channel
 	updatesCh chan AgentEvent

@@ -119,6 +119,16 @@ All 41 focused web tests and five desktop and mobile browser tests passed.
 Real bridge verification covered initialization. The session and browser tests
 used synthetic goal events without an authenticated provider run.
 
+## Decisions
+
+On 2026-12-17, PR review identified a mixed timestamp case under the existing
+goal freshness rules (.5 and .6, snapshots). A full update with a provider
+creation time before a partial update's observation time could be ignored.
+The adapter now keeps both shapes in stream order after a partial update and
+preserves the ordering of full pairs independently. The regression test
+reproduced the comparison failure before the correction. Repeat all four
+scenarios against this change.
+
 ## Risks
 
 Air metadata changes the bridge's tool reports and Claude prediction defaults.

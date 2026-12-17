@@ -39,7 +39,7 @@ func airMetadata(meta map[string]any) (jb, air map[string]any) {
 
 // sessionInfoMeta consumes the negotiated key once. A missing key preserves
 // the legacy flat metadata, while an explicit null overrides a flat snapshot.
-func (a *Adapter) sessionInfoMeta(meta map[string]any) map[string]any {
+func (a *Adapter) sessionInfoMeta(sessionID string, meta map[string]any) map[string]any {
 	jb, air := airMetadata(meta)
 	raw, exists := air["goal"]
 	if !exists {
@@ -56,34 +56,84 @@ func (a *Adapter) sessionInfoMeta(meta map[string]any) map[string]any {
 	delete(air, "goal")
 	jb["air"] = air
 	out["jetbrains"] = jb
-	out["goal"] = a.normalizedAirGoal(raw)
+	if a.dialect.goalBridge != verifiedClaudeSuggestionBridgeName && a.dialect.goalBridge != mockAgentID {
+		out["goal"] = raw
+		return out
+	}
+	if a.goalOrder.sessionID != sessionID {
+		a.goalOrder = airGoalOrder{sessionID: sessionID}
+	}
+	if goal, accept := a.goalOrder.normalize(raw); accept {
+		out["goal"] = goal
+	} else {
+		delete(out, "goal")
+	}
 	return out
 }
 
-// normalizedAirGoal runs under a.mu in notification order. Claude emits both
-// optimistic and enriched snapshots without an update time. Give them one
-// monotonic ordering domain, including rollbacks after a rejected command.
-func (a *Adapter) normalizedAirGoal(raw any) any {
+// airGoalOrder is scoped to the attached Claude stream under a.mu. Once a
+// sparse snapshot arrives, both timestamps are local ordering keys. Provider
+// timestamps still identify replays, including after an explicit clear.
+type airGoalOrder struct {
+	sessionID string
+	observed  float64
+	lastFull  *airGoalTime
+}
+
+type airGoalTime struct {
+	created, updated, observed float64
+}
+
+func (o *airGoalOrder) next() float64 {
+	o.observed = max(float64(time.Now().UnixMilli()), o.observed+1)
+	return o.observed
+}
+
+// normalize returns false for a stale snapshot. A malformed replacement
+// explicitly clears the goal, as does a null from the bridge.
+func (o *airGoalOrder) normalize(raw any) (any, bool) {
 	goal, ok := raw.(map[string]any)
 	if !ok {
-		return nil
+		return nil, true
 	}
-	_, hasCreated := goal["createdAt"]
-	_, hasUpdated := goal["updatedAt"]
-	if hasCreated && hasUpdated {
-		return goal
+	created, valid := goal["createdAt"].(float64)
+	if _, present := goal["createdAt"]; present && (!valid || created < 0) {
+		return nil, true
 	}
-	if hasUpdated || (a.dialect.goalBridge != verifiedClaudeSuggestionBridgeName && a.dialect.goalBridge != mockAgentID) {
-		return nil
+	if value, present := goal["updatedAt"]; present {
+		updated, ok := value.(float64)
+		if !valid || !ok || updated < 0 {
+			return nil, true
+		}
+		return o.full(goal, created, updated)
 	}
-	if created, ok := goal["createdAt"].(float64); hasCreated && (!ok || created < 0) {
-		return nil
+	if o.observed == 0 && o.lastFull != nil {
+		o.observed = o.lastFull.created
 	}
-	a.lastGoalObservation = max(time.Now().UnixMilli(), a.lastGoalObservation+1)
-	stamp := float64(a.lastGoalObservation)
+	stamp := o.next()
 	return map[string]any{
 		"objective": goal["objective"], "status": goal["status"],
 		"createdAt": stamp, "updatedAt": stamp,
 		"controlMethod": goal["controlMethod"],
+	}, true
+}
+
+func (o *airGoalOrder) full(goal map[string]any, created, updated float64) (any, bool) {
+	last := o.lastFull
+	if last != nil && (created < last.created || (created == last.created && updated < last.updated)) {
+		return nil, false
 	}
+	if last == nil || created != last.created || updated != last.updated {
+		last = &airGoalTime{created: created, updated: updated}
+		if o.observed != 0 {
+			last.observed = o.next()
+		}
+		o.lastFull = last
+	}
+	if last.observed == 0 {
+		return goal, true
+	}
+	out := maps.Clone(goal)
+	out["createdAt"], out["updatedAt"] = last.observed, last.observed
+	return out, true
 }

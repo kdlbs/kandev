@@ -136,3 +136,23 @@ func TestClaudeGoalHandshakePreservesShellUpdates(t *testing.T) {
 	require.NotNil(t, completed)
 	require.Equal(t, "/tmp", completed.NormalizedPayload.ShellExec().Output.Stdout)
 }
+
+func TestClaudeGoalMixedTimestamps(t *testing.T) {
+	a := connectTestAgent(t, claudeAgentID, goalBridge("@agentclientprotocol/claude-agent-acp"))
+	initializeTestAgent(t, a)
+	send := func(payload string) map[string]any {
+		return goalEventMeta(t, a, `{"jetbrains":{"air":{"version":1,"goal":`+payload+`}}}`)
+	}
+	initial := send(`{"objective":"Ship","status":"active","createdAt":10,"updatedAt":15}`)["goal"].(map[string]any)
+	require.Equal(t, float64(10), initial["createdAt"])
+	sparse := send(`{"objective":"Ship","status":"active"}`)["goal"].(map[string]any)
+	const full = `{"objective":"Ship","status":"complete","createdAt":10,"updatedAt":20}`
+	complete := send(full)["goal"].(map[string]any)
+	require.Greater(t, complete["createdAt"].(float64), sparse["createdAt"].(float64))
+	require.Equal(t, "complete", complete["status"])
+	send("null")
+	require.Equal(t, complete, send(full)["goal"], "a replay must keep its original order after clear")
+	require.NotContains(t, send(`{"objective":"Ship","status":"active","createdAt":10,"updatedAt":19}`), "goal")
+	active := send(`{"objective":"Verify","status":"active","createdAt":11,"updatedAt":12}`)["goal"].(map[string]any)
+	require.Greater(t, active["createdAt"].(float64), complete["createdAt"].(float64))
+}
