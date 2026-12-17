@@ -13,6 +13,8 @@ type ciEventFixture struct {
 	ChecksPassing               int
 	MergeableState              string
 	ReviewState                 string
+	ReviewCount                 int
+	RequiredReviews             int
 	HasMergeConflicts           *bool
 	WorkflowAttentionState      string
 	WorkflowAttentionHeadSHA    string
@@ -39,17 +41,19 @@ func (f ciEventFixture) checkDisplayHead() string {
 
 func ciEvent(number int, fixture ciEventFixture) map[string]interface{} {
 	event := map[string]interface{}{
-		"repository_id":   "repo-1",
-		"owner":           "acme",
-		"repo":            "widget",
-		"pr_number":       number,
-		"state":           fixture.State,
-		"head_sha":        fixture.HeadSHA,
-		"checks_state":    fixture.ChecksState,
-		"checks_total":    fixture.ChecksTotal,
-		"checks_passing":  fixture.ChecksPassing,
-		"mergeable_state": fixture.MergeableState,
-		"review_state":    fixture.ReviewState,
+		"repository_id":    "repo-1",
+		"owner":            "acme",
+		"repo":             "widget",
+		"pr_number":        number,
+		"state":            fixture.State,
+		"head_sha":         fixture.HeadSHA,
+		"checks_state":     fixture.ChecksState,
+		"checks_total":     fixture.ChecksTotal,
+		"checks_passing":   fixture.ChecksPassing,
+		"mergeable_state":  fixture.MergeableState,
+		"review_state":     fixture.ReviewState,
+		"review_count":     fixture.ReviewCount,
+		"required_reviews": fixture.RequiredReviews,
 	}
 	if fixture.HasMergeConflicts != nil {
 		event["has_merge_conflicts"] = *fixture.HasMergeConflicts
@@ -253,8 +257,8 @@ func TestCIStateProjectionAggregatesOpenPRsAndPrioritizes(t *testing.T) {
 			CheckDisplayState: "pending", CheckDisplayHeadSHA: "head-i",
 		}),
 	)
-	if idleConflict.CornerHasProgress {
-		t.Fatalf("idle conflict representative borrowed sibling progress: %+v", idleConflict)
+	if !idleConflict.CornerHasProgress || idleConflict.Number != 51 {
+		t.Fatalf("active conflict did not win with its own progress: %+v", idleConflict)
 	}
 	progressingConflict := summarizeCIEvent(t,
 		ciEvent(53, ciEventFixture{
@@ -347,7 +351,7 @@ func TestCIStateEventRebuildParity(t *testing.T) {
 	}
 }
 
-func TestCIStateConflictFailureIsLocal(t *testing.T) {
+func TestCIStateWinnerOwnsCIAndConflictCorner(t *testing.T) {
 	mixed := ciEventFixture{State: "open", HeadSHA: "head", CheckDisplayState: "failure",
 		CheckDisplaySource: "selected", CheckDisplayHasActiveChecks: true,
 		CheckDisplayObservedAt: "2026-12-04T12:00:00Z", CheckDisplayHeadSHA: "head"}
@@ -359,9 +363,33 @@ func TestCIStateConflictFailureIsLocal(t *testing.T) {
 			conflict.CheckDisplayHasActiveChecks = false
 		}
 		got := summarizeCIEvent(t, ciEvent(1, mixed), ciEvent(2, conflict))
-		if !got.CornerHasProgress || got.CornerHasFailure != failed || got.CIPRNumber != 1 {
+		wantCI := prCIStateInProgress
+		if failed {
+			wantCI = prCIStateFailed
+		}
+		if !got.CornerHasProgress || got.CornerHasFailure != failed ||
+			got.CIPRNumber != 2 || got.Number != 2 || got.CIState != wantCI {
 			t.Fatalf("conflict failure = %t, summary = %+v", failed, got)
 		}
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2
+// @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3
+func TestCIStateProjectionRecognizesRequiredReviewShortfall(t *testing.T) {
+	got := summarizeCIEvent(t,
+		ciEvent(200, ciEventFixture{
+			State: prStateOpen, ReviewState: prStateApproved,
+			ChecksState: prStateSuccess, MergeableState: "clean",
+			ReviewCount: 1, RequiredReviews: 2,
+		}),
+		ciEvent(1, ciEventFixture{
+			State: prStateOpen, ChecksState: prStateSuccess, MergeableState: prStateBlocked,
+		}),
+	)
+	if got.Number != 200 || got.AggregateState != prStateAwaiting ||
+		got.CIState != prCIStateNone || got.HasMergeConflicts {
+		t.Fatalf("winner = %+v, want #200 awaiting review with no CI or conflict", got)
 	}
 }
 
@@ -381,11 +409,11 @@ func TestCIStateCornerHasProgress(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "conflict progress on a sibling does not move the idle conflict PR",
+			name: "lower-ranked sibling progress does not mark the selected idle conflict PR",
 			fixtures: []ciEventFixture{
 				{State: "open", HeadSHA: "head-a", MergeableState: "dirty"},
 				{
-					State: "open", HeadSHA: "head-b", MergeableState: "dirty",
+					State: "open", HeadSHA: "head-b",
 					CheckDisplayState: "pending", CheckDisplayHeadSHA: "head-b",
 				},
 			},

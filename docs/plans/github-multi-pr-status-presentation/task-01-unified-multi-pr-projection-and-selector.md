@@ -1,0 +1,413 @@
+---
+id: "01-unified-multi-pr-projection-and-selector"
+specification_version: 1
+title: "Unify multi-PR projection and winning-PR selector"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001
+acceptance_criteria:
+  - AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1
+  - AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2
+  - AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3
+system_design:
+  - ../../specs/integrations/system-design/github-multi-pr-status-presentation.md
+---
+
+# Task 01: Unify multi-PR projection and winning-PR selector
+
+## Summary
+
+Implement the open non-draft > open draft > terminal pool precedence and single
+unified winning-PR attention ranking in both the Go task-status projector and
+the shared frontend PR status selectors so collapsed task, topbar, composer,
+and subtask glyphs stay coherent between compact and hydrated states.
+
+## In scope
+
+- Update `apps/backend/internal/task/statussummary/projector_pr.go` so
+  `derivePullRequestSummary` partitions PRs into active non-draft, draft, and
+  terminal pools, selects one winning PR by the unified attention rank and
+  deterministic tie-breaker, and populates collapsed glyph fields
+  (`AggregateState`, `HasMergeConflicts`, `CIState`, `CornerHasProgress`,
+  `CornerHasFailure`) from that single winner while preserving `Count`,
+  `OpenCount`, and open-PR automation flags.
+- Add `selectWinningTaskPR` in frontend GitHub status helpers and route
+  `aggregatePRStatusColor`, `pickDefaultPR`, `PRTaskIcon`, `PRTopbarButton`,
+  `PRStatusChip`, and `SubtaskCIGlyph` through it so collapsed color and corner
+  marks come from the same winner.
+- Preserve per-PR rows in hover tooltips/drawers and complete accessible labels
+  describing non-winning or draft siblings' independent conditions.
+- Add and update Go and Vitest unit/component tests proving parity between Go
+  projection and TypeScript full-PR selection.
+
+## Out of scope
+
+- Popover tab rendering (`PRTab`), tab wrapping, repo truncation, and moving
+  the unlink button to `PRCIPopoverHeader` (owned by Task 02).
+- Playwright E2E suite updates (owned by Task 03).
+
+## Acceptance
+
+1. A task with a conflicted open draft PR and a non-draft open PR with running
+   CI projects and renders the non-draft PR's yellow color and amber progress
+   ring (without the draft's red conflict triangle) in both compact and
+   hydrated views, while keeping the draft's conflict visible in full tooltip
+   summaries and accessible text (`AC-001.1`, `AC-001.3`).
+2. When multiple open non-draft PRs have different states (conflict, failing+running
+   CI, idle failing CI, workflow approval, running CI, ready), one winning PR
+   drives base color, corner symbol, progress ring, failure ring color, and
+   `pickDefaultPR` identically in Go and TypeScript (`AC-001.2`, `AC-001.3`).
+3. Single-PR tasks (including a single conflicted draft PR) and all-draft /
+   all-terminal multi-PR tasks retain their existing conflict, CI, and color
+   presentation (`AC-001.1`, `AC-001.2`).
+
+## ASCII UI preview
+
+Relevant excerpts of [UI-01 and UI-02 in plan.md](plan.md#ascii-ui-preview)
+(`AC-001.1`–`.3`):
+
+```text
+Desktop task row (UI-01):
+BEFORE: [PR(yellow) + red ! + 2]
+AFTER:  [PR(yellow) + amber ring + 2]
+        Active #5953 drives color and corner; draft #3920 remains in tooltip.
+
+Phone composer chip (UI-02):
+BEFORE: [checks] [yellow PR + red !] [2]
+AFTER:  [checks] [yellow PR + amber ring] [2]
+        The selected status is the same before and after the drawer opens.
+```
+
+The structural requirements are that one winning PR drives collapsed glyph
+color, conflict/CI corner, progress ring, and default tab, while status details
+continue to name each linked PR. Exact labels and spacing are illustrative.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/backendapp/status_summary_adapter.go",
+    "apps/backend/internal/task/statussummary/model.go",
+    "apps/backend/internal/task/statussummary/projector.go",
+    "apps/backend/internal/task/statussummary/projector_ci_state_test.go",
+    "apps/backend/internal/task/statussummary/projector_events.go",
+    "apps/backend/internal/task/statussummary/projector_pr.go",
+    "apps/backend/internal/task/statussummary/projector_pr_precedence_test.go",
+    "apps/backend/internal/task/statussummary/rebuild.go",
+    "docs/specs/integrations/requirements/github-pr-ci-bubble.md",
+    "docs/specs/integrations/requirements/github-pr-conflict-indicator.md",
+    "apps/web/components/github/pr-status-chip.ci-state.test.tsx",
+    "apps/web/components/github/pr-status-chip.test.tsx",
+    "apps/web/components/github/pr-status-chip.tsx",
+    "apps/web/components/github/pr-task-icon.compact-ci.test.tsx",
+    "apps/web/components/github/pr-task-icon.test.ts",
+    "apps/web/components/github/pr-task-icon.winner.test.ts",
+    "apps/web/components/github/pr-task-icon.tsx",
+    "apps/web/components/github/pr-task-status.ts",
+    "apps/web/components/github/pr-topbar-button.ci-state.test.tsx",
+    "apps/web/components/github/pr-topbar-button.tsx",
+    "apps/web/components/task/task-subtask-row.test.tsx",
+    "apps/web/components/task/task-subtask-row.tsx"
+  ],
+  "scenarios": [
+    {
+      "id": "draft-plus-active-precedence",
+      "ac": [
+        "AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1",
+        "AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3"
+      ],
+      "owner": "01-unified-multi-pr-projection-and-selector",
+      "setup": "Task with open draft PR having has_merge_conflicts=true and open non-draft PR having pending checks",
+      "action": "Project TaskStatusSummary in Go and render PRTaskIcon, PRTopbarButton, PRStatusChip, and SubtaskCIGlyph in Vitest",
+      "expected": "Collapsed glyph shows non-draft yellow + amber progress ring without conflict triangle; compact summary matches hydrated state; tooltip summary and accessible text retain draft conflict details",
+      "check": "go test ./internal/task/statussummary/... and targeted Vitest consumer suites; browser UI review is recorded in Task 03",
+      "surfaces": []
+    },
+    {
+      "id": "mixed-open-single-winner-parity",
+      "ac": [
+        "AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2",
+        "AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3"
+      ],
+      "owner": "01-unified-multi-pr-projection-and-selector",
+      "setup": "Multi-PR fixtures combining conflict (idle) + failed_in_progress, approval_required + in_progress, and all-draft conflicted + draft clean",
+      "action": "Evaluate Go projector_pr and frontend selectWinningTaskPR/aggregatePRStatusColor/pickDefaultPR",
+      "expected": "Go projection and frontend selector pick the identical winning PR and derive both color and corner marks strictly from that winner, including multi-PR aggregate-state color parity",
+      "check": "go test ./internal/task/statussummary/... and vitest targeted suites",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Highest-risk boundary: drift between Go `derivePullRequestSummary` (compact
+rows on reload) and frontend `selectWinningTaskPR` (hydrated rows/topbar).
+Verify equivalent multi-PR matrices in both Go and Vitest. Desktop and phone
+browser captures and visual review are owned by Task 03, which validates these
+same collapsed consumers in the integrated flow. The cases are:
+- Conflicted draft + running active PR -> active PR wins color, corner, and
+  `pickDefaultPR`, while tooltip/aria retains draft conflict.
+- Idle conflict + failing-while-running non-draft PR -> conflict PR wins color
+  (red), corner (red triangle, no borrowed spinner), and `pickDefaultPR`.
+- Workflow approval + running non-draft PR -> approval PR wins lock badge and
+  `pickDefaultPR` regardless of array creation order.
+- All-draft multi-PR task -> conflicted draft still shows muted icon + red
+  triangle.
+
+```sh
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/statussummary/... -run 'Test.*PR|Test.*CI|Test.*Conflict|Test.*Precedence')
+(cd apps && pnpm --filter @kandev/web exec vitest run components/github/pr-task-icon.test.ts components/github/pr-task-icon.winner.test.ts components/github/pr-task-icon-conflicts.test.ts components/github/pr-ci-state.test.ts components/github/pr-topbar-button.ci-state.test.tsx components/github/pr-status-chip.test.tsx components/github/pr-status-chip.ci-state.test.tsx components/github/pr-task-icon.ci-bubble.test.tsx components/github/pr-task-icon.compact-ci.test.tsx components/task/task-subtask-row.test.tsx)
+```
+
+## Files likely touched
+
+- `apps/backend/internal/task/statussummary/projector_pr.go`
+- `apps/backend/internal/task/statussummary/projector_pr_precedence_test.go`
+- `apps/backend/internal/task/statussummary/projector_pr_observation_test.go`
+- `apps/backend/internal/task/statussummary/projector_ci_state_test.go`
+- `docs/specs/integrations/requirements/github-pr-ci-bubble.md`
+- `docs/specs/integrations/requirements/github-pr-conflict-indicator.md`
+- `apps/web/components/github/pr-task-icon.tsx`
+- `apps/web/components/github/pr-ci-state.ts`
+- `apps/web/components/github/pr-task-pr-compact.ts`
+- `apps/web/components/github/pr-topbar-button.tsx`
+- `apps/web/components/github/pr-status-chip.tsx`
+- `apps/web/components/task/task-subtask-row.tsx`
+- `apps/web/components/github/pr-task-icon.test.ts`
+- `apps/web/components/github/pr-task-icon-conflicts.test.ts`
+- `apps/web/components/github/pr-ci-state.test.ts`
+- `apps/web/components/github/pr-topbar-button.ci-state.test.tsx`
+- `apps/web/components/github/pr-status-chip.ci-state.test.tsx`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- Watch for circular imports between `pr-task-icon.tsx` and `pr-ci-state.ts`
+  when extracting the unified winner selector; keep pure ranking helpers in one
+  leaf module if needed.
+- Existing `projector_workflow_approval_test.go` or `pr-task-icon.negative-projection.test.tsx`
+  cases with mixed draft/active PRs may need expectation updates if they
+  previously expected a draft conflict to override an active sibling.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Plan](plan.md)
+- [Requirements](../../specs/integrations/requirements/github-multi-pr-status-presentation.md)
+- [System design](../../specs/integrations/system-design/github-multi-pr-status-presentation.md)
+
+## Results
+
+Design clarification source: `AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3`
+requires compact rows to match hydrated rows, while the requirements explicitly
+exclude changing single-PR status color rules. This resolves the prior system
+-design ambiguity: for multi-PR summaries, `AggregateState` mirrors the winning
+PR's hydrated color decision; single-PR summaries keep
+`pullRequestAggregateState(winner)`. The internal projector also carries the
+already stored `review_count` needed to rank required-review shortfalls; no
+summary wire field or database column was added. Desktop and phone screenshot
+and visual review evidence is recorded in Task 03.
+
+The independent review of handoff identity
+`9b93187556dc5ac4c33df5edf12bf17e47e5407f900ce2ffe8c087df9d53ce65` found
+compact/hydrated status precedence differences at review and check-display
+boundaries, missing all-terminal status glyphs, and compact-only conflict or
+approval loss before hydration. The multi-PR Go projection now follows the
+frontend color branch order and awaiting-review rule while preserving the
+single-PR aggregate path; terminal and compact-only indicators use their
+available summary pool. These correct AC-001.1 through AC-001.3 without
+changing their expected behavior. Red and green test evidence is recorded in
+attempt 3 below.
+
+```json
+[
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 1,
+    "observed": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 (working tree before lint correction)",
+    "digest": "c1c69555f1c3e36da3cc4ee0f584c46c63c25aa9175b8cdb076813656aefbcb0",
+    "verdict": "fail",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint.log": "f46e1ac17af1fd91567d36c86f0fccbbb8745be3269d519a64187bdcc2d2c357"
+    },
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 2,
+    "observed": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 with the current uncommitted changes",
+    "digest": "5704600fd12de65aa437688a2c352375312953b88a72c62324ab2dfa76119790",
+    "verdict": "pass",
+    "resolution": "Removed the unnecessary test-fixture spread that oxlint flagged, then reran frontend tests, typecheck, lint, Go projection tests, and diff checks successfully. Desktop and phone browser review is assigned to Task 03.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/backend-status-summary.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-vitest-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-typecheck-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint-final-status.txt",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/diff-check.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/backend-status-summary.log": "187f9b1d0ed862ed12110d7ef03c95cbc0e910685c7d52f208943c9f93060751",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-vitest-final.log": "0dd2a31a54e6cf45362073d9b1e14732b9027d253265f818ca35564556671ebd",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-typecheck-final.log": "9efac934074e5d015983896ba90fdb0c0beb9e774b390100dd89737faba3dae8",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint-final-status.txt": "3399276442fda89e5da2af7c55e3f2b520f54b04e09ebe880b457a9ebe309393",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/diff-check.log": "cec008285586fdaf0052bfdabe10eff9725146e49a4966b5181a0761e168f66d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/specs-validate.log": "dd950f6d6eb77939c4dd52f4291bcc738e75e8d147e7689f406bd40055e08e92",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/specs-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 1,
+    "observed": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 (working tree before lint correction)",
+    "digest": "c1c69555f1c3e36da3cc4ee0f584c46c63c25aa9175b8cdb076813656aefbcb0",
+    "verdict": "fail",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint.log": "f46e1ac17af1fd91567d36c86f0fccbbb8745be3269d519a64187bdcc2d2c357"
+    },
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 2,
+    "observed": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 with the current uncommitted changes",
+    "digest": "5704600fd12de65aa437688a2c352375312953b88a72c62324ab2dfa76119790",
+    "verdict": "pass",
+    "resolution": "Removed the unnecessary test-fixture spread that oxlint flagged, then reran frontend tests, typecheck, lint, Go projection tests, and diff checks successfully. Desktop and phone browser review is assigned to Task 03.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/backend-status-summary.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-vitest-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-typecheck-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint-final-status.txt",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/diff-check.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/backend-status-summary.log": "187f9b1d0ed862ed12110d7ef03c95cbc0e910685c7d52f208943c9f93060751",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-vitest-final.log": "0dd2a31a54e6cf45362073d9b1e14732b9027d253265f818ca35564556671ebd",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-typecheck-final.log": "9efac934074e5d015983896ba90fdb0c0beb9e774b390100dd89737faba3dae8",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/web-oxlint-final-status.txt": "3399276442fda89e5da2af7c55e3f2b520f54b04e09ebe880b457a9ebe309393",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/diff-check.log": "cec008285586fdaf0052bfdabe10eff9725146e49a4966b5181a0761e168f66d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/specs-validate.log": "dd950f6d6eb77939c4dd52f4291bcc738e75e8d147e7689f406bd40055e08e92",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/specs-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 3,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713",
+    "observed": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 with review-fix changes in the working tree",
+    "digest": "8ed7d9023299051eecc307248dcb21861b5703a9b5bdc7417c10ef803629dd7c",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-red.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-red.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-tests-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint-pass.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-tests-rerun.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-typecheck-rerun.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint-rerun.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-red.log": "5d11fe379853c60545539ba696396259527e6aa55353515463df2d35399d3560",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-red.log": "c7deadd65e3f18ad7e07b9c421ec687ae974a2a8476c56f6f1c2b69353fd07fc",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint.log": "d0d5b7738ee1dcb765da3724926595d1ab548eb2c83a0361f5bc577b123cd17f",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-tests-final2.log": "a14602a60e6206399fb19907d354586ed9c37421c782bb50dbaabaefdb4dd5a4",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint-pass.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-tests-rerun.log": "9966e42aa7bd67cd1e5e328ec480f84274bd9519fc3513d666f5e88dbaccd24b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-typecheck-rerun.log": "88a570e9ce27f8caa7847d316e02c9cd62b16731c9ffe05627f6a5311df28b8c",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint.log": "df304f7ecd94f359be4d119ad2dca53fee5cca0a03d451a45d7394613f945f8b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint-rerun.log": "7e92825c3213bf7505cce53f301812acee8d3806fcd7a79081ae8289e58831ae"
+    },
+    "resolution": "The new Go and TypeScript boundary cases reproduced compact/hydrated divergence before the fix. The final projection preserves legacy single-PR state while matching multi-PR awaiting-review and color precedence; terminal and empty-hydration compact states now retain their glyphs. Cyclop first reported complexity 16 in the multi aggregate, then the extracted queue/draft helper brought it below the limit. The final Go and frontend checks passed after two intermediate scoped lint retries were blocked by another active repository lint."
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 3,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713",
+    "observed": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 with review-fix changes in the working tree",
+    "digest": "8ed7d9023299051eecc307248dcb21861b5703a9b5bdc7417c10ef803629dd7c",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-red.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-red.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-tests-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint-pass.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-tests-rerun.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-typecheck-rerun.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint-rerun.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-red.log": "5d11fe379853c60545539ba696396259527e6aa55353515463df2d35399d3560",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-red.log": "c7deadd65e3f18ad7e07b9c421ec687ae974a2a8476c56f6f1c2b69353fd07fc",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint.log": "d0d5b7738ee1dcb765da3724926595d1ab548eb2c83a0361f5bc577b123cd17f",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-tests-final2.log": "a14602a60e6206399fb19907d354586ed9c37421c782bb50dbaabaefdb4dd5a4",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/go-lint-pass.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-tests-rerun.log": "9966e42aa7bd67cd1e5e328ec480f84274bd9519fc3513d666f5e88dbaccd24b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-typecheck-rerun.log": "88a570e9ce27f8caa7847d316e02c9cd62b16731c9ffe05627f6a5311df28b8c",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint.log": "df304f7ecd94f359be4d119ad2dca53fee5cca0a03d451a45d7394613f945f8b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint-rerun.log": "7e92825c3213bf7505cce53f301812acee8d3806fcd7a79081ae8289e58831ae"
+    },
+    "resolution": "The paired Go and TypeScript cases now agree on awaiting-review rank/color, branch-protection ordering, explicit conflict clearing, and ready state with pending display checks. The added all-terminal chip and compact-summary cases pass with the existing winner matrix. Final Go tests, scoped lint, all nine requested Vitest suites, web typecheck, and web lint passed."
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 4,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 (working tree with Prettier formatting)",
+    "observed": "The approved draft/active winner assertions remained unchanged after Prettier normalized two test expressions; the status-summary Go tests and all nine targeted Vitest suites passed.",
+    "digest": "e2658cfab92ab0dd9ab8b59cf9bff8e7d961aa25c7b0b0ad8912e8f2c2ebf0e9",
+    "verdict": "pass",
+    "resolution": "A normal commit hook formatted the test file. Reran the Go status-summary package and the nine targeted frontend suites against the formatted input; no assertion or behavior changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/go-statussummary-recheck.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/web-vitest-recheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/go-statussummary-recheck.log": "5c35548ebf5ac35dc80840feec316fbc325fa7ddf562e0a1d46083dbb9d6a815",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/web-vitest-recheck.log": "36304e7a44f06b88778ca894c4532bfb771f7a8784aa899e64322013fcef24c0"
+    }
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 4,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 (working tree with Prettier formatting)",
+    "observed": "Go multi-PR status tests and all nine frontend winner, glyph, and accessibility suites passed against the formatted input.",
+    "digest": "e2658cfab92ab0dd9ab8b59cf9bff8e7d961aa25c7b0b0ad8912e8f2c2ebf0e9",
+    "verdict": "pass",
+    "resolution": "A normal commit hook formatted the test file. Reran the Go status-summary package and the nine targeted frontend suites against the formatted input; no assertion or behavior changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/go-statussummary-recheck.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/web-vitest-recheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/go-statussummary-recheck.log": "5c35548ebf5ac35dc80840feec316fbc325fa7ddf562e0a1d46083dbb9d6a815",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/web-vitest-recheck.log": "36304e7a44f06b88778ca894c4532bfb771f7a8784aa899e64322013fcef24c0"
+    }
+  }
+]
+```

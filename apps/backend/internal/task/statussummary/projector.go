@@ -268,6 +268,7 @@ type pullRequestObservation struct {
 	hasMergeConflicts         *bool
 	mergeQueueState           string
 	unresolvedReviewCount     int
+	reviewCount               int
 	pendingReviewCount        int
 	requiredReviews           int
 	checksTotal               int

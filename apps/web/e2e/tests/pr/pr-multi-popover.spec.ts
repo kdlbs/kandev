@@ -141,6 +141,93 @@ async function associateTwoPRs(apiClient: ApiClient, workspaceId: string, taskId
   });
 }
 
+type StatusPRFixture = {
+  repo: string;
+  number: number;
+  title?: string;
+  checksState?: string;
+  checksTotal?: number;
+  checksPassing?: number;
+  reviewState?: string;
+  reviewCount?: number;
+  requiredReviews?: number;
+  mergeableState?: string;
+  hasMergeConflicts?: boolean;
+};
+
+async function associateStatusPR(
+  apiClient: ApiClient,
+  workspaceId: string,
+  taskId: string,
+  fixture: StatusPRFixture,
+) {
+  const {
+    repo,
+    number,
+    title = `PR ${number}`,
+    checksState = "success",
+    checksTotal = 2,
+    checksPassing = checksState === "success" ? checksTotal : 0,
+    reviewState = "",
+    reviewCount = 0,
+    requiredReviews,
+    mergeableState = "",
+    hasMergeConflicts,
+  } = fixture;
+  await apiClient.mockGitHubAssociateTaskPR({
+    workspace_id: workspaceId,
+    task_id: taskId,
+    owner: OWNER,
+    repo,
+    pr_number: number,
+    pr_url: `https://github.com/${OWNER}/${repo}/pull/${number}`,
+    pr_title: title,
+    head_branch: `feature/${number}`,
+    base_branch: "main",
+    author_login: "test-user",
+    state: "open",
+    checks_state: checksState,
+    checks_total: checksTotal,
+    checks_passing: checksPassing,
+    review_state: reviewState,
+    review_count: reviewCount,
+    ...(requiredReviews === undefined ? {} : { required_reviews: requiredReviews }),
+    mergeable_state: mergeableState,
+    ...(hasMergeConflicts === undefined ? {} : { has_merge_conflicts: hasMergeConflicts }),
+  });
+}
+
+async function expectLongRepositoryTab(
+  tab: import("@playwright/test").Locator,
+  repo: string,
+  number: number,
+) {
+  await expect(tab).toHaveAttribute("title", `${OWNER}/${repo} #${number}`);
+  const repoLabel = tab.getByText(repo, { exact: true });
+  await expect(repoLabel).toBeVisible();
+  await expect(repoLabel).toHaveCSS("text-overflow", "ellipsis");
+  expect(await repoLabel.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
+    true,
+  );
+
+  const numberLabel = tab.getByText(`#${number}`, { exact: true });
+  await expect(numberLabel).toBeVisible();
+  await numberLabel.scrollIntoViewIfNeeded();
+  const numberBox = await numberLabel.boundingBox();
+  expect(numberBox).not.toBeNull();
+  expect(numberBox!.width).toBeGreaterThan(0);
+  expect(
+    await numberLabel.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        bounds.x + bounds.width / 2,
+        bounds.y + bounds.height / 2,
+      );
+      return hit?.closest('[role="tab"]') === element.closest('[role="tab"]');
+    }),
+  ).toBe(true);
+}
+
 async function openTaskAndWait(
   testPage: import("@playwright/test").Page,
   apiClient: ApiClient,
@@ -381,6 +468,173 @@ test.describe("Multi-PR CI popover", () => {
     await expect(session.prCheckGroupCount("passed")).toHaveText("4");
   });
 
+  // @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1, AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2, AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3
+  test("active running PR wins over a conflicted draft before and after reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const title = "Draft and active PR coherence";
+    const seed = await seedTask(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    await associateStatusPR(apiClient, seedData.workspaceId, seed.taskId, {
+      repo: "projects",
+      number: 3920,
+      title: "Draft project refactor",
+      checksState: "success",
+      mergeableState: "draft",
+      hasMergeConflicts: true,
+    });
+    await associateStatusPR(apiClient, seedData.workspaceId, seed.taskId, {
+      repo: "projects",
+      number: 5953,
+      title: "Active project update",
+      checksState: "pending",
+      checksTotal: 4,
+      checksPassing: 1,
+    });
+    const session = await openTaskAndWait(testPage, apiClient, seed, title);
+
+    const expectWinner = async () => {
+      const sidebarIcon = session.prTaskIcon(seed.taskId);
+      const topbar = session.prTopbarButton();
+      await expect(sidebarIcon).toHaveAttribute("data-pr-count", "2");
+      await expect(sidebarIcon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+      await expect(sidebarIcon.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
+      await expect(sidebarIcon).toHaveClass(/text-yellow-500/);
+      await expect(topbar).toHaveAttribute("data-pr-count", "2");
+      await expect(topbar.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+      await expect(topbar.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
+      await expect(topbar.locator("span.relative").first()).toHaveClass(/text-yellow-500/);
+
+      await session.hoverPRTopbar();
+      const draftTab = session.prMultiPopoverTab(OWNER, "projects", 3920);
+      const activeTab = session.prMultiPopoverTab(OWNER, "projects", 5953);
+      await expect(activeTab).toHaveAttribute("aria-selected", "true");
+      await expect(draftTab).toHaveAttribute("aria-selected", "false");
+      await expect(draftTab.locator("span.relative").first()).toHaveClass(/text-muted-foreground/);
+      await expect(draftTab.getByTestId("pr-merge-conflict-warning")).toBeVisible();
+      await expect(activeTab.locator("span.relative").first()).toHaveClass(/text-yellow-500/);
+      await expect(activeTab.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+      await expect(session.prPopoverPRLink()).toHaveAttribute(
+        "href",
+        "https://github.com/acme/projects/pull/5953",
+      );
+    };
+
+    await expectWinner();
+    await testPage.reload();
+    const reloaded = new SessionPage(testPage);
+    await reloaded.waitForLoad();
+    await expectWinner();
+    await prCapture.screenshot("desktop-draft-active-popover", {
+      caption:
+        "The active running PR drives the collapsed icon and selected tab while the draft tab keeps its own muted conflict glyph",
+    });
+  });
+
+  // @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4 and AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1
+  test("long repository tabs wrap at two and four PRs with the number still visible", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const title = "Long repository PR tabs";
+    const seed = await seedTask(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    const fixtures: StatusPRFixture[] = [
+      {
+        repo: "platform-gst-apps-codebusters-web-dashboard",
+        number: 1203,
+        checksState: "failure",
+        checksTotal: 3,
+        checksPassing: 1,
+      },
+      {
+        repo: "backend-shared-services-migration",
+        number: 418,
+        checksState: "pending",
+        checksTotal: 4,
+        checksPassing: 2,
+      },
+      {
+        repo: "observability-workflow-health-monitoring",
+        number: 55,
+        checksState: "success",
+        mergeableState: "dirty",
+        hasMergeConflicts: true,
+      },
+      {
+        repo: "design-system-component-registry",
+        number: 92,
+        checksState: "success",
+        reviewState: "approved",
+        reviewCount: 2,
+        requiredReviews: 2,
+        mergeableState: "clean",
+      },
+    ];
+    for (const fixture of fixtures.slice(0, 2)) {
+      await associateStatusPR(apiClient, seedData.workspaceId, seed.taskId, fixture);
+    }
+    const session = await openTaskAndWait(testPage, apiClient, seed, title);
+    await session.hoverPRTopbar();
+    const tabs = session.prMultiPopoverTabs();
+    await expect(tabs.getByRole("tab")).toHaveCount(2);
+    await expect(tabs).toHaveJSProperty("scrollWidth", await tabs.evaluate((el) => el.clientWidth));
+    for (const fixture of fixtures.slice(0, 2)) {
+      const tab = session.prMultiPopoverTab(OWNER, fixture.repo, fixture.number);
+      await expectLongRepositoryTab(tab, fixture.repo, fixture.number);
+      await expect(tab.locator("svg").first()).toBeVisible();
+    }
+
+    for (const fixture of fixtures.slice(2)) {
+      await associateStatusPR(apiClient, seedData.workspaceId, seed.taskId, fixture);
+    }
+    await expect(tabs.getByRole("tab")).toHaveCount(4);
+    await expect
+      .poll(() => tabs.evaluate((element) => element.scrollWidth <= element.clientWidth))
+      .toBe(true);
+    for (const fixture of fixtures) {
+      const tab = session.prMultiPopoverTab(OWNER, fixture.repo, fixture.number);
+      await expectLongRepositoryTab(tab, fixture.repo, fixture.number);
+      await expect(tab.locator("svg").first()).toBeVisible();
+    }
+    await expect(
+      session
+        .prMultiPopoverTab(OWNER, fixtures[0].repo, fixtures[0].number)
+        .getByTestId("pr-ci-bubble-failed"),
+    ).toBeVisible();
+    await expect(
+      session
+        .prMultiPopoverTab(OWNER, fixtures[1].repo, fixtures[1].number)
+        .getByTestId("pr-ci-bubble-in-progress"),
+    ).toBeVisible();
+    await expect(
+      session
+        .prMultiPopoverTab(OWNER, fixtures[2].repo, fixtures[2].number)
+        .getByTestId("pr-merge-conflict-warning"),
+    ).toBeVisible();
+    await prCapture.screenshot("desktop-long-repository-tabs-four", {
+      caption:
+        "Four long repository names wrap into the bounded tab strip, with status glyphs and PR numbers visible",
+    });
+  });
+
   test("chat-input chip aggregates multiple PRs and opens the tabbed popover", async ({
     testPage,
     apiClient,
@@ -412,7 +666,7 @@ test.describe("Multi-PR CI popover", () => {
     );
   });
 
-  test("unlinks one PR tab and keeps the association detached after reload", async ({
+  test("unlinks the selected PR from the header, recovers from failure, and persists after reload", async ({
     testPage,
     apiClient,
     seedData,
@@ -431,8 +685,16 @@ test.describe("Multi-PR CI popover", () => {
     const session = await openTaskAndWait(testPage, apiClient, seed, title);
 
     await session.hoverPRTopbar();
-    const removeWeb = session.prMultiPopoverRemove(OWNER, "web", 42);
-    await expect(removeWeb).toBeVisible();
+    const tabs = session.prMultiPopoverTabs();
+    const selectedTab = session.prMultiPopoverTab(OWNER, "api", 77);
+    await selectedTab.click();
+    await expect(selectedTab).toHaveAttribute("aria-selected", "true");
+    const removeAPI = session.prMultiPopoverRemove(OWNER, "api", 77);
+    const openPR = session.prPopoverPRLink();
+    await expect(removeAPI).toBeVisible();
+    await expect(openPR).toHaveAttribute("href", "https://github.com/acme/api/pull/77");
+    await expect(tabs.locator('[data-testid^="pr-popover-remove-"]')).toHaveCount(0);
+    await expect(removeAPI.locator("..").getByTestId("pr-popover-pr-link")).toHaveCount(1);
 
     let releaseDelete!: () => void;
     let notifyDeleteStarted!: () => void;
@@ -442,42 +704,55 @@ test.describe("Multi-PR CI popover", () => {
     const deleteStarted = new Promise<void>((resolve) => {
       notifyDeleteStarted = resolve;
     });
+    let deleteAttempts = 0;
     await testPage.route("**/api/v1/github/task-prs/*", async (route) => {
       if (route.request().method() !== "DELETE") return route.continue();
+      deleteAttempts += 1;
+      if (deleteAttempts === 1) {
+        return route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "temporary unlink failure" }),
+        });
+      }
       notifyDeleteStarted();
       await deleteGate;
       await route.continue();
     });
-    await removeWeb.locator("..").hover();
-    await expect(removeWeb).toHaveCSS("opacity", "1");
-    await waitForFiniteAnimations(testPage.getByTestId("pr-multi-popover"));
-    await prCapture.screenshot("desktop-pr-unlink-popover", {
-      caption: "Desktop multi-PR popover with the unlink control inside the hovered tab",
+    await waitForFiniteAnimations(session.prTopbarPopoverAggregate());
+    await prCapture.screenshot("desktop-pr-header-unlink", {
+      caption: "Desktop multi-PR popover with the selected PR unlink beside Open PR",
     });
-    await removeWeb.click();
+
+    await removeAPI.click();
+    await expect(testPage.getByTestId("toast-message")).toContainText(
+      "Failed to unlink pull request",
+    );
+    await expect(selectedTab).toHaveAttribute("aria-selected", "true");
+    await expect(removeAPI).toBeEnabled();
+
+    await removeAPI.click();
     await deleteStarted;
-    await expect(removeWeb).toBeDisabled();
-    await expect(removeWeb.locator("svg")).toHaveClass(/animate-spin/);
-    await session.prMultiPopoverTab(OWNER, "api", 77).hover();
-    await expect(removeWeb).toHaveCSS("opacity", "0.6");
-    await expect(removeWeb).toHaveCSS("pointer-events", "auto");
+    await expect(removeAPI).toBeDisabled();
+    await expect(removeAPI.locator("svg")).toHaveClass(/animate-spin/);
     releaseDelete();
 
-    // Removing the first association collapses the multi-PR control to the
-    // remaining single PR without touching the remote PR itself.
-    await expect(session.prTopbarButton()).toHaveAttribute("data-pr-number", "77");
+    // Removing the selected association collapses the multi-PR control to the
+    // remaining PR and returns focus to its trigger.
+    await expect(session.prTopbarButton()).toHaveAttribute("data-pr-number", "42");
     await expect(session.prTopbarButton()).toBeFocused();
-    await expect(session.prMultiPopoverRemove(OWNER, "web", 42)).toHaveCount(0);
+    await expect(session.prMultiPopoverRemove(OWNER, "api", 77)).toHaveCount(0);
+    await testPage.unroute("**/api/v1/github/task-prs/*");
 
     // The tombstone is persisted in Kandev, so a fresh page load does not
-    // resurrect the older merged/follow-up PR association.
+    // resurrect the removed PR association.
     await testPage.reload();
     const reloaded = new SessionPage(testPage);
     await reloaded.waitForLoad();
-    await expect(reloaded.prTopbarButton()).toHaveAttribute("data-pr-number", "77");
+    await expect(reloaded.prTopbarButton()).toHaveAttribute("data-pr-number", "42");
   });
 
-  test("keeps the unlink control inside a stable tab outline and reveals it on hover or focus", async ({
+  test("keeps the selected PR unlink beside Open PR without adding tab actions", async ({
     testPage,
     apiClient,
     seedData,
@@ -496,38 +771,24 @@ test.describe("Multi-PR CI popover", () => {
     await session.hoverPRTopbar();
 
     const activeTab = session.prMultiPopoverTab(OWNER, "web", 42);
-    const inactiveTab = session.prMultiPopoverTab(OWNER, "api", 77);
+    const tabs = session.prMultiPopoverTabs();
+    const remove = session.prMultiPopoverRemove(OWNER, "web", 42);
+    const openPR = session.prPopoverPRLink();
+    await expect(activeTab).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.locator('[data-testid^="pr-popover-remove-"]')).toHaveCount(0);
+    await expect(remove.locator("..").getByTestId("pr-popover-pr-link")).toHaveCount(1);
     await testPage.evaluate(() => document.fonts.ready);
-    await waitForFiniteAnimations(session.prTopbarPopover());
-    for (const tab of [activeTab, inactiveTab]) {
-      const wrapper = tab.locator("..");
-      const remove = wrapper.getByTestId(/^pr-popover-remove-/);
-      await expect(remove).toHaveCSS("opacity", "0");
-      await expect(remove).toHaveCSS("pointer-events", "none");
-      const widthBeforeReveal = (await wrapper.boundingBox())?.width;
-
-      await wrapper.hover();
-      await expect(remove).toHaveCSS("opacity", "1");
-      await expect(remove).toHaveCSS("pointer-events", "auto");
-      const [wrapperBox, removeBox] = await Promise.all([
-        wrapper.boundingBox(),
-        remove.boundingBox(),
-      ]);
-      expect(wrapperBox).not.toBeNull();
-      expect(removeBox).not.toBeNull();
-      expect(Math.abs(wrapperBox!.width - (widthBeforeReveal ?? 0))).toBeLessThan(0.5);
-      expect(removeBox!.x).toBeGreaterThanOrEqual(wrapperBox!.x);
-      expect(removeBox!.y).toBeGreaterThanOrEqual(wrapperBox!.y);
-      expect(removeBox!.x + removeBox!.width).toBeLessThanOrEqual(
-        wrapperBox!.x + wrapperBox!.width,
-      );
-      expect(removeBox!.y + removeBox!.height).toBeLessThanOrEqual(
-        wrapperBox!.y + wrapperBox!.height,
-      );
-    }
-
-    await activeTab.focus();
-    await expect(session.prMultiPopoverRemove(OWNER, "web", 42)).toHaveCSS("opacity", "1");
+    await waitForFiniteAnimations(session.prTopbarPopoverAggregate());
+    const [removeBox, openBox] = await Promise.all([remove.boundingBox(), openPR.boundingBox()]);
+    expect(removeBox).not.toBeNull();
+    expect(openBox).not.toBeNull();
+    await expect(remove).toHaveClass(/h-7 w-7/);
+    expect(removeBox!.width).toBeGreaterThan(24);
+    expect(removeBox!.width).toBeLessThan(29);
+    expect(removeBox!.height).toBeGreaterThan(24);
+    expect(removeBox!.height).toBeLessThan(29);
+    expect(removeBox!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width - 1);
+    await expect(remove).toBeVisible();
   });
 
   test("clicking the multi-PR button still opens the dropdown with per-PR rows", async ({
@@ -573,11 +834,10 @@ test.describe("Multi-PR CI popover", () => {
 
     await session.hoverPRTopbar();
     const inactiveChip = session.prMultiPopoverTab(OWNER, "api", 77);
-    const inactiveOutline = inactiveChip.locator("..");
     const inactiveChipIcon = inactiveChip.locator("svg");
     const chipIconColor = await computedStyle(inactiveChipIcon, "color");
     await inactiveChip.hover();
-    await expect.poll(() => computedStyle(inactiveOutline, "backgroundColor")).toBe(expectedMuted);
+    await expect.poll(() => computedStyle(inactiveChip, "backgroundColor")).toBe(expectedMuted);
     expect(await computedStyle(inactiveChipIcon, "color")).toBe(chipIconColor);
 
     await session.prTopbarButton().click();

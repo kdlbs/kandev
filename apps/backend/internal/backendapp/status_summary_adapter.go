@@ -75,6 +75,7 @@ func (r *githubTaskStatusSummaryPRReader) ListTaskStatusSummaryPullRequests(
 				HasMergeConflicts:        pr.HasMergeConflicts,
 				MergeQueueState:          pr.MergeQueueState,
 				UnresolvedReviewCount:    pr.UnresolvedReviewThreads,
+				ReviewCount:              pr.ReviewCount,
 				PendingReviewCount:       pr.PendingReviewCount,
 				RequiredReviews:          requiredReviews,
 				ChecksTotal:              pr.ChecksTotal,

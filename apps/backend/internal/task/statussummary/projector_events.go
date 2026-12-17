@@ -985,6 +985,7 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 		hasMergeConflicts:         boolPointerField(data, "has_merge_conflicts"),
 		mergeQueueState:           stringField(data, "merge_queue_state"),
 		unresolvedReviewCount:     intValueOrZero(data["unresolved_review_threads"]),
+		reviewCount:               intValueOrZero(data["review_count"]),
 		pendingReviewCount:        intValueOrZero(data["pending_review_count"]),
 		checksTotal:               intValueOrZero(data["checks_total"]),
 		checksPassing:             intValueOrZero(data["checks_passing"]),

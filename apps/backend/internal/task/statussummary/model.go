@@ -189,9 +189,9 @@ type PullRequestSummary struct {
 	HasMergeConflicts          bool   `json:"has_merge_conflicts,omitempty"`
 	MergeConflictPRNumber      int    `json:"merge_conflict_pr_number,omitempty"`
 	MergeConflictRepository    string `json:"merge_conflict_repository,omitempty"`
-	// CIState is the display-only CI classification for the highest-priority
-	// open pull request. "none" is an explicit clear; an omitted field in a
-	// legacy payload means unknown.
+	// CIState is the display-only CI classification for the winning pull
+	// request. "none" is an explicit clear; an omitted field in a legacy
+	// payload means unknown.
 	CIState        string `json:"ci_state"`
 	CIPRNumber     int    `json:"ci_pr_number,omitempty"`
 	CIRepository   string `json:"ci_repository,omitempty"`
@@ -202,11 +202,10 @@ type PullRequestSummary struct {
 	URL            string `json:"url,omitempty"`
 
 	CIHasActiveChecks bool `json:"ci_has_active_checks,omitempty"`
-	// CornerHasProgress reports queued or running selected checks on the PR
-	// that owns the upper-right corner. A conflict PR owns the corner when one
-	// exists; otherwise the chosen CI PR does.
+	// CornerHasProgress reports selected-check activity on the winning PR when
+	// its corner status symbol needs a separate progress ring.
 	CornerHasProgress bool `json:"corner_has_progress,omitempty"`
-	// CornerHasFailure tracks mixed CI on the conflict PR even when another PR wins CI selection.
+	// CornerHasFailure tracks mixed CI on the winning PR when it has a conflict.
 	CornerHasFailure bool `json:"corner_has_failure,omitempty"`
 }
 

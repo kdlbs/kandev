@@ -49,6 +49,7 @@ type PullRequestInput struct {
 	HasMergeConflicts        *bool
 	MergeQueueState          string
 	UnresolvedReviewCount    int
+	ReviewCount              int
 	PendingReviewCount       int
 	RequiredReviews          int
 	ChecksTotal              int
