@@ -1697,8 +1697,7 @@ manifest.yaml                      # authoritative; read BEFORE any code runs
 server/plugin-<goos>-<goarch>[.exe]  # any subset; host platform key required at install
 ui/bundle.js                       # optional (frontend half)
 ui/*.css / assets/icon.svg         # optional
-checksums.txt                      # "sha256  path" for every other file
-checksums.txt.sig                  # OPTIONAL ed25519 signature (unsigned → warn)
+checksums.txt                      # SHA-256 entry for every other file
 ```
 
 Manifest additions (replaces base_url; endpoints block is REMOVED):

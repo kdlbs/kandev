@@ -40,7 +40,6 @@ const verifiedPackage = (overrides = {}) => ({
   id: "foo",
   version: "1.2.0",
   sha256: "a".repeat(64),
-  signed: false,
   ...overrides,
 });
 

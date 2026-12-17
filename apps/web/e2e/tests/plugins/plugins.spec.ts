@@ -19,7 +19,7 @@
  *      (POST /api/plugins/install, multipart) — the backend extracts it to
  *      the worker's isolated `<KANDEV_HOME_DIR>/plugins/kandev-plugin-e2e/`
  *      and spawns it synchronously, so it comes back `active` in the same
- *      response. No signature was attached, so the unsigned badge shows.
+ *      response.
  *   2. Reload the SPA — the boot payload now carries the active plugin — and
  *      confirm its nav item, top-level route, `task-sidebar` slot, and
  *      `main-top-bar` slot render via the real `/api/plugins/:id/bundle`
@@ -188,7 +188,7 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     apiClient,
     seedData,
     backend,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(90_000);
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       app_status_bar_enabled: true,
@@ -203,7 +203,13 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     const pluginRow = testPage.getByTestId(`plugin-row-${PLUGIN_ID}`);
     await expect(pluginRow).toBeVisible({ timeout: 15_000 });
     await expect(pluginRow.getByText("Active", { exact: true })).toBeVisible();
-    await expect(pluginRow.getByTestId("plugin-unsigned-badge")).toBeVisible();
+    await expect(pluginRow.getByTestId("plugin-unsigned-badge")).toHaveCount(0);
+    const desktopRowCapture = testInfo.outputPath("plugin-row-desktop.png");
+    await pluginRow.screenshot({ path: desktopRowCapture });
+    await testInfo.attach("plugin-row-desktop", {
+      path: desktopRowCapture,
+      contentType: "image/png",
+    });
     // Successful install closes the dialog (use-plugin-actions.ts afterInstall).
     await expect(testPage.getByTestId("install-plugin-dialog")).toBeHidden();
 
@@ -819,7 +825,7 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     testPage,
     apiClient,
     backend,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(90_000);
     const pluginsDir = path.join(backend.tmpDir, ".kandev", "plugins");
     const secretToken = "ghp_e2e_secret_token";
@@ -841,9 +847,28 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     // page behind a name that no longer looks clickable.
     await pluginRow.click({ position: { x: 600, y: 12 } });
     await expect(testPage).toHaveURL(new RegExp(`/settings/plugins/${PLUGIN_ID}$`));
-    await expect(testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`)).toBeVisible();
+    const detailOverview = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
+    await expect(detailOverview).toBeVisible();
+    await expect(detailOverview.getByTestId("plugin-unsigned-badge")).toHaveCount(0);
     await testPage.getByTestId("plugin-details").locator("summary").click();
-    await expect(testPage.getByTestId("plugin-manifest-card")).toBeVisible();
+    const manifest = testPage.getByTestId("plugin-manifest-card");
+    await expect(manifest).toBeVisible();
+    await expect(manifest.getByText("Signed", { exact: true })).toHaveCount(0);
+    await expect(manifest.getByText("Declared author", { exact: true })).toBeVisible();
+    const desktopHeaderCapture = testInfo.outputPath("plugin-detail-header-desktop.png");
+    await detailOverview.locator("h2").locator("xpath=..").screenshot({
+      path: desktopHeaderCapture,
+    });
+    await testInfo.attach("plugin-detail-header-desktop", {
+      path: desktopHeaderCapture,
+      contentType: "image/png",
+    });
+    const desktopManifestCapture = testInfo.outputPath("plugin-manifest-desktop.png");
+    await manifest.screenshot({ path: desktopManifestCapture });
+    await testInfo.attach("plugin-manifest-desktop", {
+      path: desktopManifestCapture,
+      contentType: "image/png",
+    });
 
     // --- Fill the config_schema-driven form: secret token + plain string ---
     const tokenInput = testPage.getByTestId("plugin-config-field-api_token").locator("input");
