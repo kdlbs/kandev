@@ -56,8 +56,6 @@ const (
 	transferTableRecoveryArtifacts     = "task_environment_recovery_artifacts"
 	transferTablePluginInstances       = "plugin_instances"
 	transferTableTurnRepositoryChanges = "turn_repository_changes"
-	transferProviderGitHub             = "github"
-	transferProviderGitHubHost         = "https://github.com"
 )
 
 // transferRepositoryRemapRelations are rebound in place. Each has a stable
@@ -655,8 +653,9 @@ func validateTransferRepositoryMapping(
 	return mapping, nil
 }
 
-// validateTransferProviderRecords requires provider observations to keep the
-// exact provider resource identity across the mapping.
+// validateTransferProviderRecords requires provider observations to name the
+// same provider resource across the mapping. A confirmed different resource is
+// never remapped; identity that cannot be proved leaves the move retryable.
 func validateTransferProviderRecords(
 	catalog transferRepositoryCatalog, current *models.TaskTransferRepositorySnapshot, mapping map[string]string,
 ) error {
@@ -675,21 +674,15 @@ func validateTransferProviderRecords(
 			continue
 		}
 		source, destination := registrations[reference.RepositoryID], registrations[mapping[reference.RepositoryID]]
-		if transferProviderIdentity(source) != transferProviderIdentity(destination) {
+		switch models.CompareTaskTransferProviderIdentity(source, destination) {
+		case models.TaskTransferIdentityMatch:
+		case models.TaskTransferIdentityMismatch:
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "provider resource identity differs in the destination")
+		default:
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "provider resource identity is not proved")
 		}
 	}
 	return nil
-}
-
-func transferProviderIdentity(registration models.TaskTransferRepositoryRegistration) string {
-	provider := strings.ToLower(strings.TrimSpace(registration.Provider))
-	host := strings.ToLower(strings.TrimRight(strings.TrimSpace(registration.ProviderHost), "/"))
-	if host == "" && provider == transferProviderGitHub {
-		host = transferProviderGitHubHost
-	}
-	return strings.Join([]string{provider, host, registration.ProviderScope, registration.ProviderRepoID,
-		registration.ProviderOwner, registration.ProviderName}, "\x00")
 }
 
 func sameTransferRegistrations(left, right []models.TaskTransferRepositoryRegistration) bool {
