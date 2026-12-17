@@ -385,3 +385,9 @@ func TestKubernetesLiveExecutionUsesRemoteContainerShellRouting(t *testing.T) {
 	require.True(t, manager.IsRemoteSession(context.Background(), req.SessionID))
 	require.True(t, manager.ShouldUseContainerShell(context.Background(), req.SessionID))
 }
+
+func TestRemoteContinuityStorageKubernetes(t *testing.T) {
+	t.Run("kubernetes-recovery", testRemoteContinuityStorageKubernetesRecovery)
+	t.Run("kubernetes-failure", testRemoteContinuityStorageKubernetesFailure)
+	t.Run("kubernetes-ephemeral", testRemoteContinuityStorageKubernetesEphemeral)
+}

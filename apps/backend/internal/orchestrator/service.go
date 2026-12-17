@@ -781,6 +781,8 @@ type Service struct {
 	deliverySessionStateTestHook func()
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
+	// remoteContinuity owns the revisioned recovery projection per session.
+	remoteContinuity remoteContinuityProjectionState
 
 	// Components
 	queue     *queue.TaskQueue

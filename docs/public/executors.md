@@ -287,6 +287,33 @@ agent. Backend tools and credential services require connectivity to Kandev.
 If the retained journal is unavailable, Kandev blocks unsafe prompt admission.
 It does not silently use a less durable path.
 
+### Recovery guarantees and status
+
+When you select a remote executor, look below its name to see how long your
+files stay available and whether Kandev can restore missed messages. These
+are separate. The agent can save changes on the remote machine even if some
+messages never reach Kandev.
+
+If Kandev goes offline, the remote agent can keep working while its machine
+and tools are available. When Kandev reconnects, it checks the original
+session and restores saved messages. Wait for **Restoring messages** to
+finish before sending the same request again. If messages are missing,
+check the files for changes the agent already made.
+
+**Details** opens an anchored panel on desktop or a phone sheet with focus
+return and touch-sized controls. While a verified live reattachment is in
+progress, recovery actions stay hidden. A verified stopped session offers the
+existing **Resume** action on the same workspace. Only a confirmed missing
+Sprite replaces **Resume** with **Start fresh**, together with a warning that
+unpushed files in the lost Sprite cannot be recovered. Timeouts, authorization
+errors, and unavailable journals never qualify as confirmed loss. When delivery
+storage is blocked, unsafe sending is disabled and storage details remain
+available.
+
+When everything is back in sync, the task shows **Connected** and **Last
+saved**. This time refers to saved messages. It tells you nothing about when
+your files were last committed or pushed.
+
 ### Offline budget
 
 While an agent cannot reach Kandev, its Kandev tool calls wait for the

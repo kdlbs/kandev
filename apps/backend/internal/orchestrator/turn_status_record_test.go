@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func stampedEvent() watcher.AgentEventData {
@@ -90,4 +91,40 @@ func TestTurnStatusRecordNeedsATerminalIdentity(t *testing.T) {
 	svc.recordTurnStatusNotice(context.Background(), event)
 
 	require.Empty(t, messages.sessionMessages)
+}
+
+func TestTurnStatusRecordBudgetCancelPersistsPauseAndNormalTerminalClearsIt(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-pause-marker", "sess-pause-marker", models.TaskSessionStateWaitingForInput)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	messages := &mockMessageCreator{}
+	svc.messageCreator = messages
+	ctx := context.Background()
+	event := stampedEvent()
+	event.TaskID = "task-pause-marker"
+	event.SessionID = "sess-pause-marker"
+	decided := time.Date(2026, 10, 26, 9, 45, 0, 0, time.UTC)
+	event.CancelCause = "offline_budget"
+	event.CancelDecidedAt = &decided
+
+	svc.recordTurnStatusNotice(ctx, event)
+
+	session, err := repo.GetTaskSession(ctx, "sess-pause-marker")
+	require.NoError(t, err)
+	pause, ok := models.LoadOfflineBudgetPause(session.Metadata)
+	require.True(t, ok, "budget cancel must persist the paused marker")
+	require.Equal(t, "stream-1:7", pause.Episode)
+	require.Equal(t, decided, pause.DecidedAt)
+
+	normal := stampedEvent()
+	normal.TaskID = "task-pause-marker"
+	normal.SessionID = "sess-pause-marker"
+	normal.DeliverySequence = 8
+	normal.CancelCause = ""
+	svc.recordTurnStatusNotice(ctx, normal)
+
+	session, err = repo.GetTaskSession(ctx, "sess-pause-marker")
+	require.NoError(t, err)
+	_, ok = models.LoadOfflineBudgetPause(session.Metadata)
+	require.False(t, ok, "a later normal terminal must clear the paused marker")
 }

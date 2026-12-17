@@ -5,6 +5,7 @@ import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migra
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
+import { RemoteContinuitySummary } from "./remote-continuity-summary";
 import type { ChatPanelState } from "./use-chat-panel-state";
 
 /** Announces restart progress without showing the competing agent-start hint. */
@@ -30,6 +31,7 @@ export function ComposerStatusNotices({
           {t("task:sessionActionRestart")}
         </p>
       )}
+      <RemoteContinuitySummary session={panelState.session} />
       <SessionDeliveryStorageNotice
         taskId={panelState.taskId ?? panelState.session?.task_id}
         health={panelState.session?.runtime_storage_health}

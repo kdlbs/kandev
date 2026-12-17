@@ -134,6 +134,9 @@ const (
 	// capacity observation. It is independent of journal writes and transcript
 	// persistence.
 	TaskSessionRuntimeStorageChanged = "task_session.runtime_storage_changed"
+	// TaskSessionRecoverySummaryChanged carries the revisioned remote recovery
+	// projection for one authorized session.
+	TaskSessionRecoverySummaryChanged = "task_session.recovery_summary_changed"
 
 	// TaskSessionReadCursorChanged carries a session's persisted read cursor
 	// (last_read_message_id and its created_at) after a write. The task
@@ -709,6 +712,16 @@ func BuildSessionRuntimeStorageSubject(sessionID string) string {
 // BuildSessionRuntimeStorageWildcardSubject subscribes to every advisory storage event.
 func BuildSessionRuntimeStorageWildcardSubject() string {
 	return TaskSessionRuntimeStorageChanged + ".*"
+}
+
+// BuildSessionRecoverySummarySubject creates one session's recovery summary subject.
+func BuildSessionRecoverySummarySubject(sessionID string) string {
+	return TaskSessionRecoverySummaryChanged + "." + sessionID
+}
+
+// BuildSessionRecoverySummaryWildcardSubject subscribes to every recovery summary event.
+func BuildSessionRecoverySummaryWildcardSubject() string {
+	return TaskSessionRecoverySummaryChanged + ".*"
 }
 
 // BuildSessionPromptUsageSubject creates a prompt usage subject for a specific session

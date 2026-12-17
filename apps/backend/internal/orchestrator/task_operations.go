@@ -5209,6 +5209,11 @@ func (s *Service) attemptColdResume(
 // caller may retry or queue once the other launch settles), while any other
 // readiness failure stays terminal.
 func (s *Service) awaitRacedResume(ctx context.Context, sessionID string) error {
+	// Startup reconciliation can restore an execution after the initial lookup.
+	// Bind its callbacks to the prompt owner before accepting readiness.
+	if err := s.bindExistingResumeAttempt(ctx, sessionID); err != nil {
+		return err
+	}
 	s.recoverAgentPromptStreamIfNeeded(ctx, sessionID)
 	readyErr := s.waitForAgentPromptReady(ctx, sessionID)
 	if readyErr == nil {

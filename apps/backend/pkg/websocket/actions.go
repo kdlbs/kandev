@@ -132,6 +132,7 @@ const (
 	ActionSessionWorkspaceRecoveryGet     = "session.workspace_recovery.get"
 	ActionSessionWorkspaceRecoveryChanged = "session.workspace_recovery.changed"
 	ActionSessionRuntimeStorageChanged    = "task_session.runtime_storage_changed"
+	ActionSessionRecoverySummaryChanged   = "task_session.recovery_summary_changed"
 	ActionSessionResetContext             = "session.reset_context"
 	ActionSessionStop                     = "session.stop"
 	ActionSessionDelete                   = "session.delete"

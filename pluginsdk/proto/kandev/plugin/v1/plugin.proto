@@ -2184,6 +2184,18 @@ message ExecutorProviderCapabilities {
   uint64 maximum_lifetime_seconds = 8;
 }
 
+// Optional additive retained delivery journal capability. Omission keeps
+// legacy limited-recovery behavior. Version 1 declares a private journal root
+// on the retained resource, the owning resource identity, and the lifetime
+// ("resource") for which replay is promised. Providers must reject traversal
+// and foreign-owner paths and keep the root private.
+message ExecutorJournalStorage {
+  uint32 version = 1;
+  string root = 2;
+  string resource_identity = 3;
+  string lifetime = 4;
+}
+
 message ExecutorResourceDescriptor {
   string resource_handle = 1;
   string state_json = 2;
@@ -2192,6 +2204,7 @@ message ExecutorResourceDescriptor {
   string expires_at = 5;
   string retention = 6;
   uint32 state_version = 7;
+  ExecutorJournalStorage journal_storage = 8;
 }
 
 message ValidateExecutorProfileRequest {
