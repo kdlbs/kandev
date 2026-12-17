@@ -321,7 +321,7 @@ func previewDispatch(input workflowMovePreviewInput, outcome WorkflowMovePreview
 	if !previewEntryStartsAgent(input, outcome) {
 		return WorkflowMovePreviewDispatchNoPrompt
 	}
-	if workflowmove.SkipLeavesNoPrompt(input.EntryOptions) {
+	if workflowmove.SkipLeavesNoPrompt(input.EntryOptions) || previewEntryPromptEmptyForReusedSession(input, outcome) {
 		return WorkflowMovePreviewDispatchNoPrompt
 	}
 	if previewSessionDispatchDeferred(input.SourceSession) || previewSessionDispatchDeferred(input.TargetSession) {
@@ -355,6 +355,33 @@ func previewEntryHasPrompt(destination *wfmodels.WorkflowStep, options *workflow
 		return false
 	}
 	return destination.Prompt != ""
+}
+
+// previewEntryPromptEmptyForReusedSession mirrors the runtime rule that an
+// already-started session receives no entry turn when the composed prompt is
+// empty: no step prompt or instructions, no workflow prompt, no first-prompt
+// task-description fallback, and no plan-mode or config-mode preamble.
+func previewEntryPromptEmptyForReusedSession(input workflowMovePreviewInput, outcome WorkflowMovePreviewOutcome) bool {
+	recipient := input.TargetSession
+	if recipient == nil && outcome == WorkflowMovePreviewOutcomeReuseCurrent {
+		recipient = input.SourceSession
+	}
+	reused := outcome == WorkflowMovePreviewOutcomeReuseCurrent || outcome == WorkflowMovePreviewOutcomeReuseOther
+	if !reused || recipient == nil || recipient.State == models.TaskSessionStateCreated {
+		return false
+	}
+	if previewEntryHasPrompt(input.Destination, input.EntryOptions) || input.WorkflowHasPrompt {
+		return false
+	}
+	if input.TaskHasDescription && !input.PromptedSessionIDs[recipient.ID] {
+		return false
+	}
+	passthrough := input.TargetPassthrough || recipient.IsPassthrough
+	if !passthrough && input.Destination.HasOnEnterAction(wfmodels.OnEnterEnablePlanMode) {
+		return false
+	}
+	configMode, _ := recipient.Metadata["config_mode"].(bool)
+	return !configMode
 }
 
 func previewSessionDispatchDeferred(session *models.TaskSession) bool {
