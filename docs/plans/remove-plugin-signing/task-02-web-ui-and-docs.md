@@ -381,6 +381,100 @@ make build-web
     },
     "verdict": "pass",
     "resolution": "Corrected stale public alt text and list numbering, promoted the paired specs and plan per spec-driven-development Phase 5 step 6, and reran the requested validators plus i18n, typecheck, and unit tests; all passed."
+  },
+  {
+    "id": "installed-plugins-no-unsigned-badge-desktop",
+    "attempt": 3,
+    "revision": "3a028426bb6e814d8c804e86ca4b1e52062b3153 (formatted fixture committed; validation evidence refreshed)",
+    "digest": "b29c526628dc6eefda4c033b0f01f315855e7d3d407f3691bd4ff0ed906bb16c",
+    "command": "(cd apps/web && E2E_PORT_OFFSET=27 KANDEV_E2E_DOCKER_PROBE_TIMEOUT=0 pnpm e2e:run --host --no-build --project chromium -- e2e/tests/plugins/plugins.spec.ts)",
+    "observed": "The managed Chromium plugin suite passed all 17 tests on the formatted task input. It verified the installed row and detail surfaces have no unsigned badge, the Manifest card has no Signed row and retains Declared author, and package recovery, enable/disable, and uninstall flows still work. Fresh row and Manifest captures were reviewed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-e2e-desktop.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/plugins-pr-capture--plugin-row-desktop.png",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/plugins-pr-capture--plugin-manifest-desktop.png",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-pr-capture-manifest.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-e2e-desktop.log": "20c3a4b54da96af660ba245ec1c65c6ff1da40c2f0d5a6c10103fee780bd44e0",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/plugins-pr-capture--plugin-row-desktop.png": "9297cd0559fe203edc0f4688cd5490dd592d818ccd668c2011255bc4a13ae241",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/plugins-pr-capture--plugin-manifest-desktop.png": "8ea622aec2e3bd65c1f0420a6bdb2e58a92f1240acdb70ebd34a4c98fc113807",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-pr-capture-manifest.json": "5cf26353f9f07b7877ba09af4a15549fccec593f69a3b5cde2d26ad6d5df9076"
+    },
+    "review": {
+      "desktop": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "capture": "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/plugins-pr-capture--plugin-manifest-desktop.png",
+        "simplicity": "The row retains plugin identity, Active and Setup required status, repository information, and usable actions. The Manifest card retains declared author and other metadata.",
+        "visual": "The current desktop captures are clear and free of transient overlays; the obsolete badge and Signed row are absent."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Reran the full managed Chromium plugin suite after the pre-commit formatter changed only line wrapping in theme-package-fixture.ts; all 17 tests passed."
+  },
+  {
+    "id": "installed-plugins-no-unsigned-badge-phone",
+    "attempt": 3,
+    "revision": "3a028426bb6e814d8c804e86ca4b1e52062b3153 (formatted fixture committed; validation evidence refreshed)",
+    "digest": "b29c526628dc6eefda4c033b0f01f315855e7d3d407f3691bd4ff0ed906bb16c",
+    "command": "(cd apps/web && E2E_PORT_OFFSET=26 KANDEV_E2E_DOCKER_PROBE_TIMEOUT=0 pnpm e2e:run --host --no-build --project mobile-chrome -- e2e/tests/plugins/mobile-plugin-settings-row.spec.ts)",
+    "observed": "The managed Pixel 5 mobile-chrome flow passed. It verified the installed row, detail header, and Manifest card have no signing indicators, Declared author remains visible, touch controls remain usable, and the page has zero horizontal overflow. Fresh row and Manifest captures were reviewed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-e2e-phone.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/mobile-plugins-pr-capture--plugin-row-phone.png",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/mobile-plugins-pr-capture--plugin-manifest-phone.png",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-pr-capture-manifest.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-e2e-phone.log": "321696db7273f6e468f55ad870bd84bc391b74aba8576c26edc8592ed5872520",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/mobile-plugins-pr-capture--plugin-row-phone.png": "1081b03c03bdcfa373fcf98bd5a2aae0a66c5dabe0f334e2049c4203a8462976",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/mobile-plugins-pr-capture--plugin-manifest-phone.png": "04bba75a26a33de27706a37b31750f0e9fe8e4087eae876073f803b2791f515f",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-pr-capture-manifest.json": "5cf26353f9f07b7877ba09af4a15549fccec593f69a3b5cde2d26ad6d5df9076"
+    },
+    "review": {
+      "phone": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "capture": "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/mobile-plugins-pr-capture--plugin-manifest-phone.png",
+        "simplicity": "The plugin row remains readable with status and all touch actions, and the detail Manifest keeps the declared author.",
+        "visual": "The current Pixel 5 captures fit the phone viewport without horizontal overflow and show no unsigned badge or Signed row."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Reran the managed Pixel 5 plugin flow after the formatter change; it passed and retained the same responsive behavior."
+  },
+  {
+    "id": "locales-and-public-docs-clean",
+    "attempt": 3,
+    "revision": "3a028426bb6e814d8c804e86ca4b1e52062b3153 (formatted fixture committed; validation evidence refreshed)",
+    "digest": "b29c526628dc6eefda4c033b0f01f315855e7d3d407f3691bd4ff0ed906bb16c",
+    "command": "pnpm --filter @kandev/web run i18n:check; NODE_OPTIONS=--max-old-space-size=8192 pnpm --filter @kandev/web exec tsc --noEmit; targeted Vitest plugin suites (17 files); node scripts/validate-public-docs.mjs; node --test scripts/validate-public-docs.test.mjs; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all; git diff --check HEAD^ HEAD; public-doc stale-signing-claim search",
+    "observed": "i18n passed with all supported locales complete and zero missing keys; the checker continues to report 824 existing workspace-wide orphan entries. Typecheck passed, 208 tests passed in 17 files, public docs validated 61 pages, all 63 public-doc tests passed, list-docs validated 502 decisions and 2325 specifications, spec lint passed, the committed diff passed whitespace checks, and the public-doc search found no stale signing-status, signed-or-unsigned, or checksums.txt.sig claims. Backend and web builds remain applicable from the prior passing attempt because the only new code change was formatting in an E2E fixture.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-i18n.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-typecheck-result.txt",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-unit.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-public-docs-validator.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-public-docs-tests.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-list-docs.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-spec-lint.log",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-diff-check-result.txt",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-public-docs-inspection.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-i18n.log": "6c98611b86565186dc018f879e576c692d1429eab51775724c5dd7f977c8634a",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-typecheck-result.txt": "5882143abb580b68dd6bc349887e18fa7d42f134d058756ee93a4713ff34e70b",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-unit.log": "903ac084ef0e9659b03022401a323a5ced81fbffa84fd85f1027a51916200f12",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-public-docs-validator.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-public-docs-tests.log": "3bc02a118cdc49ddeabc30f0b70309fc5d03f9c8750c82fd1b789ccef4f3384d",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-list-docs.log": "7bf127a1dc9e28e7f43cec7784a2fae44b4d62b655be4eac2189bb73d06d693c",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-diff-check-result.txt": "9c04947160e031280df14fd10f1ee845598f0eedeaf299d651e4ea3d2e91324f",
+      "~/.cache/kdev-control/runs/remove-plugin-signing/attempt-04/task-02-public-docs-inspection.txt": "19c709755cfa57bc2a330cb13947113fae611cab9fcd43379e54479deb5eda05"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the docs, locale, type, unit, list, and spec checks after the formatter changed an input file; all passed with the existing orphan-catalog limitation unchanged."
   }
 ]
 ```
