@@ -90,37 +90,15 @@ func (s *Service) transferRegistrationsEquivalent(
 	if sourceLocal != (strings.TrimSpace(candidate.LocalPath) != "") {
 		return false
 	}
-	match, conflict := transferProviderIdentityMatch(source, candidate)
-	if conflict {
+	identity := models.CompareTaskTransferProviderIdentity(source, candidate)
+	if identity == models.TaskTransferIdentityMismatch {
 		return false
 	}
 	if sourceLocal {
 		return backing.same(source.LocalPath, candidate.LocalPath)
 	}
-	return match && s.transferProviderHostConfigured(ctx, destinationWorkspaceID, candidate)
-}
-
-// transferProviderIdentityMatch compares provider identities. Immutable
-// provider repository IDs decide whenever both sides carry one, so a
-// mismatched ID is never downgraded to an owner/name match.
-func transferProviderIdentityMatch(source, candidate models.TaskTransferRepositoryRegistration) (match, conflict bool) {
-	if source.ProviderScope != "" && source.ProviderRepoID != "" &&
-		candidate.ProviderScope != "" && candidate.ProviderRepoID != "" {
-		same := source.Provider == candidate.Provider && source.ProviderScope == candidate.ProviderScope &&
-			source.ProviderRepoID == candidate.ProviderRepoID
-		return same, !same
-	}
-	if source.Provider == "" || source.ProviderOwner == "" || source.ProviderName == "" ||
-		candidate.Provider == "" || candidate.ProviderOwner == "" || candidate.ProviderName == "" {
-		return false, false
-	}
-	same := sameProviderIdentity(
-		&models.Repository{Provider: source.Provider, ProviderHost: source.ProviderHost,
-			ProviderOwner: source.ProviderOwner, ProviderName: source.ProviderName},
-		&models.Repository{Provider: candidate.Provider, ProviderHost: candidate.ProviderHost,
-			ProviderOwner: candidate.ProviderOwner, ProviderName: candidate.ProviderName},
-	)
-	return same, !same
+	return identity == models.TaskTransferIdentityMatch &&
+		s.transferProviderHostConfigured(ctx, destinationWorkspaceID, candidate)
 }
 
 const transferGitLabDefaultHost = "https://gitlab.com"

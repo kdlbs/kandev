@@ -423,6 +423,11 @@ func TestTransferTaskRepositoryBindingsRejectUnprovableContext(t *testing.T) {
 			mustExecTransferTest(t, f.repo, `UPDATE task_repositories SET branch_policy_id = 'policy-source' WHERE id = 'tr-local'`)
 			return f.command(t, "branch-policy", forwardRepositoryMapping())
 		}, repoerrors.TaskTransferRepositoryUnsupported},
+		{"confirmed different provider resource", func(t *testing.T, f *repositoryTransferFixture) models.TaskTransferCommand {
+			mustExecTransferTest(t, f.repo, `UPDATE repositories SET provider_repo_id = '41' WHERE id = ?`, transferRepoSourceGitHub)
+			mustExecTransferTest(t, f.repo, `UPDATE repositories SET provider_repo_id = '42' WHERE id = ?`, transferRepoDestinationGitHub)
+			return f.command(t, "provider-mismatch", forwardRepositoryMapping())
+		}, repoerrors.TaskTransferRepositoryUnsupported},
 		{"inventory changed after preflight", func(t *testing.T, f *repositoryTransferFixture) models.TaskTransferCommand {
 			command := f.command(t, "inventory-changed", forwardRepositoryMapping())
 			now := time.Now().UTC()
@@ -518,6 +523,48 @@ func runRepositoryProofInvalidatedScenario(t *testing.T, repo *Repository) {
 	replay, err := repo.TransferTask(ctx, command)
 	if err != nil || !replay.IdempotentReplay || replay.OperationID != receipt.OperationID {
 		t.Fatalf("replay = %+v, %v", replay, err)
+	}
+}
+
+func TestTransferTaskRepositoryOneSidedProviderIDStaysRetryable(t *testing.T) {
+	runRepositoryOneSidedProviderIDScenario(t, newRepoForWorkflowSourceTests(t))
+}
+
+// runRepositoryOneSidedProviderIDScenario backfills the provider repository ID
+// on the destination registration only. The PR watch and link stay
+// equivalent by host, owner, and name, so a durable Web attempt is a
+// retryable quiescence refusal, never a terminal barrier, and commits once
+// quiescence is attested.
+func runRepositoryOneSidedProviderIDScenario(t *testing.T, repo *Repository) {
+	t.Helper()
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, repo)
+	mustExecTransferTest(t, repo, `UPDATE repositories SET provider_repo_id = '42' WHERE id = ?`, transferRepoDestinationGitHub)
+	command := fixture.command(t, "one-sided-provider-id", forwardRepositoryMapping())
+	command.DurableRejection = true
+	command.RepositoryProof.RuntimeQuiescenceProved = false
+
+	_, err := repo.TransferTask(ctx, command)
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+		t.Fatalf("unattested transfer error = %v, want repository_runtime_busy", err)
+	}
+	if results := repositoryTransferAuditResults(t, repo, command.IdempotencyKey); strings.Join(results, ",") != "conflict" {
+		t.Fatalf("audit = %v, want one non-barrier conflict row", results)
+	}
+	if fixture.placement(t) != "ws-source" {
+		t.Fatal("unattested transfer changed placement")
+	}
+
+	command.RepositoryProof = fixture.proof(t, "ws-destination", forwardRepositoryMapping())
+	if _, err := repo.TransferTask(ctx, command); err != nil {
+		t.Fatalf("same-key transfer with attested quiescence: %v", err)
+	}
+	var watchRepositoryID string
+	if err := repo.db.Get(&watchRepositoryID, repo.db.Rebind(`SELECT repository_id FROM github_pr_watches WHERE id = 'pr-watch'`)); err != nil {
+		t.Fatalf("read PR watch: %v", err)
+	}
+	if watchRepositoryID != transferRepoDestinationGitHub {
+		t.Fatalf("PR watch repository = %q, want destination", watchRepositoryID)
 	}
 }
 

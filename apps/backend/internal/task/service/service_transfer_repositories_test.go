@@ -102,6 +102,11 @@ func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testin
 		registration.ProviderScope, registration.ProviderRepoID = "github.com", repoID
 		return registration
 	}
+	bare := func(id, workspaceID, repoID string) *models.Repository {
+		registration := githubTransferRegistration(id, workspaceID)
+		registration.ProviderRepoID = repoID
+		return registration
+	}
 	local := func(id, workspaceID, path string) *models.Repository {
 		return &models.Repository{ID: id, WorkspaceID: workspaceID, Name: "app", SourceType: "local", LocalPath: path}
 	}
@@ -120,6 +125,10 @@ func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testin
 		}()}, githubTransferRegistration("src", "transfer-ws-source"), "dst"},
 		{"authoritative id mismatch is never a URL match", []*models.Repository{scoped("dst", "transfer-ws-destination", "2")},
 			scoped("src", "transfer-ws-source", "1"), ""},
+		{"bare provider id mismatch is never a URL match", []*models.Repository{bare("dst", "transfer-ws-destination", "2")},
+			bare("src", "transfer-ws-source", "1"), ""},
+		{"one-sided provider id falls back to host and name", []*models.Repository{bare("dst", "transfer-ws-destination", "2")},
+			githubTransferRegistration("src", "transfer-ws-source"), "dst"},
 		{"duplicate destination registrations are ambiguous", []*models.Repository{
 			githubTransferRegistration("dst-a", "transfer-ws-destination"),
 			githubTransferRegistration("dst-b", "transfer-ws-destination"),

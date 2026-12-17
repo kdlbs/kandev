@@ -111,13 +111,20 @@ Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
 - The remap rewrites live IDs in place after the placement update. It verifies
   that every reference names a destination registration before the census and
   receipt.
-- The service preflight uses the new-task identity rules. Immutable provider
-  IDs decide when both sides carry them; otherwise matching uses the normalized
-  provider host, owner, and name, and requires a verified destination
-  GitHub/GitLab origin. A local registration matches only a local registration
-  with the same Git common directory. Production code never sets
-  `RuntimeQuiescenceProved`, so every repository-backed transfer stays refused
-  as `repository_runtime_busy` until 02 integrates its eligibility gate.
+- Service preflight and the reservation share
+  `models.CompareTaskTransferProviderIdentity`. When both registrations carry
+  a provider repository ID, the IDs decide: an explicit scope bounds a scoped
+  ID, and the normalized provider host bounds a bare built-in ID. Unequal IDs
+  never fall back to a name match. Only when either side lacks an ID does the
+  verified host, owner, and name decide. A confirmed different provider
+  resource on a PR/MR observation is `repository_context_unsupported`. An
+  unprovable one, including a one-sided lazy ID backfill whose names do not
+  match, is `repository_mapping_required`. A remote match also requires a
+  verified destination GitHub/GitLab origin. A local registration matches only
+  a local registration with the same Git common directory. Production code
+  never sets `RuntimeQuiescenceProved`, so every repository-backed transfer
+  stays refused as `repository_runtime_busy` until 02 integrates its
+  eligibility gate.
 - `repository_mapping_required` and `repository_runtime_busy` are non-terminal
   for durable Web attempts. The HTTP adapter allowlists all three codes; MCP is
   unchanged.
@@ -139,11 +146,20 @@ Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
   service test got `repository_runtime_busy` and the mapping table had no proof.
 - GREEN: the verification command passed with
   `go test -race -tags fts5 … -run 'Transfer|ProviderIdentity|ResolveRepoInput'`.
-  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 315 passed,
-  0 skipped, and 16 PostgreSQL tests executed.
+  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 321 passed,
+  0 skipped, and 17 PostgreSQL tests executed.
 - Remote contribution follow-up: before the guard, a durable transfer with a
   valid or malformed persisted binding committed on both dialects. After it,
   `TestTransferTaskRepositoryRemoteContributionIsUnsupported` and its
   PostgreSQL counterpart pass. Each asserts a terminal `failed` audit row with
   no change to placement, bindings or the binding metadata.
+- Provider identity follow-up: before the shared comparison, the service
+  mapped bare GitHub IDs `1` and `2` by owner and name. A destination-only ID
+  backfill also made the PR watch a terminal refusal on both dialects. After
+  it, the bare-mismatch and one-sided preflight cases pass.
+  `TestTransferTaskRepositoryOneSidedProviderIDStaysRetryable` and its
+  PostgreSQL counterpart get `repository_runtime_busy` with one `conflict` row
+  and no `failed` barrier while unattested. The same key then commits and
+  remaps the watch with the internal attestation. Two different IDs stay
+  `repository_context_unsupported`.
 - `golangci-lint run` passed on the touched packages.

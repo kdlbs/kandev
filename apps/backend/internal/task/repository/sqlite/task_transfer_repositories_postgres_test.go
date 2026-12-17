@@ -30,3 +30,7 @@ func TestPostgresTransferTaskRepositoryProofInvalidatedUnderReservationStaysRetr
 func TestPostgresTransferTaskRepositoryRemoteContributionIsUnsupported(t *testing.T) {
 	runRepositoryRemoteContributionScenario(t, newPostgresRepositoryTransferRepo)
 }
+
+func TestPostgresTransferTaskRepositoryOneSidedProviderIDStaysRetryable(t *testing.T) {
+	runRepositoryOneSidedProviderIDScenario(t, newPostgresRepositoryTransferRepo(t))
+}
