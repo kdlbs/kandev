@@ -60,7 +60,7 @@ No changes to coordinator waits, retry admission, evidence freshness, UI or unre
       "setup": "Seed a connected running task with an open linked PR and capture a healthy baseline.",
       "action": "Record each local reason with positive delay, future retry and conservative fallback, including wrapped pacing. Read the Inbox endpoint after each.",
       "expected": "HTTP 200, ready health, no category or retry deadline, unchanged completeness and no running task row.",
-      "check": "TestInboxAttentionHealthLocalAdmission via GET /api/v1/github/inbox-attention?workspace_id=workspace and InboxAttentionRetryAt",
+      "check": "TestInboxAttentionHealthLocalAdmission via GET /api/v1/github/inbox-attention?workspace_id=workspace, asserting response Health.RetryAt",
       "surfaces": []
     },
     {
@@ -70,7 +70,7 @@ No changes to coordinator waits, retry admission, evidence freshness, UI or unre
       "setup": "Seed two relevant targets. Record primary reset and secondary conservative fallback in separate cases on A, coalesced with a local pacing admission.",
       "action": "Advance the clock, record local pacing on A and success on B, read again after deadline expiry, then record success on A.",
       "expected": "The provider error in a joined local/provider result is retained. A stays degraded and rate limited with original timestamp and deadline through later local pacing and sibling success. Deadline expiry does not recover it; same-target success restores ready with no deadline.",
-      "check": "TestInboxAttentionHealthLocalAdmission with ListInboxAttention and InboxAttentionRetryAt readbacks at each step",
+      "check": "TestInboxAttentionHealthLocalAdmission via GET /api/v1/github/inbox-attention?workspace_id=workspace, asserting Health.RetryAt after each transition",
       "surfaces": []
     }
   ]
@@ -265,6 +265,36 @@ sequential
     },
     "verdict": "pass",
     "resolution": "Filter only local admission leaves before health classification, treat an empty filtered local outcome as ignored, and continue treating original nil as a successful provider observation."
+  },
+  {
+    "id": "local-wait",
+    "attempt": 4,
+    "revision": "301581dd5c5b97a05338fdc2e256a80ca9b64856+dirty-review-correction",
+    "digest": "55e7379eb76535cdb23ba18ed1e876ac55f37909ddddabcdcd1d6f06f4ec0a20",
+    "observed": "PASS: The HTTP test reads InboxAttentionPage.Health from GET and verifies no local-only retry deadline. The scenario check now describes that response assertion.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review5958-1797466562689/local-admission-review-fix.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review5958-1797466562689/local-admission-review-fix.log": "b4380248d344effd09194a589dca1ea768c338e831071b5982f81cbb5482b125"
+    },
+    "verdict": "pass",
+    "resolution": "Removed the unsupported InboxAttentionRetryAt claim from the scenario check; the test's GET response assertions are unchanged."
+  },
+  {
+    "id": "provider-recovery",
+    "attempt": 7,
+    "revision": "301581dd5c5b97a05338fdc2e256a80ca9b64856+dirty-review-correction",
+    "digest": "55e7379eb76535cdb23ba18ed1e876ac55f37909ddddabcdcd1d6f06f4ec0a20",
+    "observed": "PASS: The HTTP test reads InboxAttentionPage.Health from GET after each provider/local transition and verifies the retained RetryAt and same-target recovery. The scenario check now describes those response assertions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review5958-1797466562689/local-admission-review-fix.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review5958-1797466562689/local-admission-review-fix.log": "b4380248d344effd09194a589dca1ea768c338e831071b5982f81cbb5482b125"
+    },
+    "verdict": "pass",
+    "resolution": "Removed the unsupported InboxAttentionRetryAt and direct ListInboxAttention readback claims; the existing HTTP response assertions are unchanged."
   }
 ]
 ```
