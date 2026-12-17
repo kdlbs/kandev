@@ -52,7 +52,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, and FreeHand. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, and ZCode. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -156,6 +156,49 @@ Requirements and behavior:
   events lost while OpenCode or the executor was stopped.
 
 Codex questions sent through Kandev's `ask_user_question_kandev` MCP tool or through the native app-server `item/tool/requestUserInput` method use the normal clarification UI. Native options and permitted free-text answers map back to Codex's answer format. Secret questions fail closed because Kandev's clarification flow stores answers in the conversation. If Codex resolves a pending request, Kandev closes the corresponding clarification.
+
+### ZCode
+
+Kandev runs the local [ZCode CLI](https://zcode.z.ai/en/docs/configuration)
+through the community [zcode-acp-server](https://github.com/william0wang/zcode-acp)
+bridge. Kandev manages the bridge version and downloads it through `npx` on
+first use. The bridge runs as the Kandev user and can access the workspace
+and local ZCode credentials.
+
+1. Install ZCode and Node.js 24 or later on the Kandev host. As the user
+   running Kandev, check that `zcode --version`, `node --version` and
+   `npx --version` work.
+2. Sign in with `zcode login zai` or `zcode login bigmodel` for your account.
+3. In **Settings > Agents**, select **Rescan**. Open a **ZCode** profile
+   and refresh its capabilities.
+4. Choose any model the bridge advertises, including models from custom
+   providers. Check the provider when names repeat. **GLM-5.3** and
+   **GLM-5.3-Flash** are separate choices. Under **Fallback settings**,
+   enable **Require exact model** to
+   stop the task if ZCode cannot confirm your selection.
+5. Save the profile and select it when starting a task.
+
+If the picker only shows **GLM-5.3**, the bridge may be showing its startup
+fallback. Check the following on the Kandev host.
+
+- Kandev follows a `zcode` symlink to `zcode.cjs` so the bridge can find the
+  installed provider catalog. For a shell wrapper, set `ZCODE_BIN` in the
+  backend environment to the absolute path of the actual `zcode.cjs` and
+  restart Kandev. Keep `zcode` on `PATH` for discovery.
+- The bridge can require additional account setup after a CLI login. Select
+  the plan in ZCode Desktop or follow the bridge's
+  [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
+  for an individual plan key. Enter the key only at the terminal prompt.
+- An explicit `ZCODE_PROVIDER` limits the catalog to one provider. Check the
+  backend environment if you expect more providers.
+
+Refresh capabilities after changing your setup. Reselect the model if its
+provider changed. A listing alone does not confirm that an account can run
+the model.
+
+Kandev requests `build` mode for new sessions. Check the active mode before
+starting work. An explicit `session.mode` in `~/.config/zcode-acp/config.json`
+overrides that default. Kandev can show only the approval requests ZCode sends.
 
 ### MiniMax Code
 
