@@ -90,7 +90,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 		zap.String("agent_id", req.AgentID),
 		zap.String("model", model))
 
-	env := sanitizeEnvForAgent(cfg)
+	env := sanitizeACPEnvForAgent(req.AgentID, cfg)
 	env, envErr := prepareAntigravityUtilityEnv(ctx, req.AgentID, cfg, env)
 	if envErr != nil {
 		return &PromptResponse{Success: false, Error: envErr.Error()}, nil
@@ -587,7 +587,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 			}
 		}
 	}()
-	env := sanitizeEnvForAgent(cfg)
+	env := sanitizeACPEnvForAgent(req.AgentID, cfg)
 	env, envErr := prepareAntigravityUtilityEnv(ctx, req.AgentID, cfg, env)
 	if envErr != nil {
 		return &ProbeResponse{Success: false, Error: envErr.Error(), FailureCode: ProbeFailureUnsupportedContext}, nil
@@ -2050,12 +2050,17 @@ func scrubTmpPaths(s string) string {
 // probe/inference subprocesses; the persistent session path strips in
 // process.Manager.buildAdapterConfig instead.
 func sanitizeEnvForAgent(cfg *InferenceConfigDTO) []string {
+	return sanitizeACPEnvForAgent("", cfg)
+}
+
+func sanitizeACPEnvForAgent(agentID string, cfg *InferenceConfigDTO) []string {
 	env := os.Environ()
 	if cfg != nil {
 		for key, value := range cfg.Env {
 			env = RemoveEnvEntry(env, key)
 			env = append(env, key+"="+value)
 		}
+		env = acpcompat.PrepareZCodeEnv(agentID, env)
 		for _, key := range cfg.StripEnv {
 			env = RemoveEnvEntry(env, key)
 		}

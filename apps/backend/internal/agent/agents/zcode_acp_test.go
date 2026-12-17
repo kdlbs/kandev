@@ -93,28 +93,14 @@ func TestZCodeConcurrentDiscovery(t *testing.T) {
 }
 
 // @covers AC-AGENTS-ZCODE-001.1 AC-AGENTS-ZCODE-001.2
-func TestZCodeCatalogEntry(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses a POSIX executable link")
-	}
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	t.Setenv("ZCODE_BIN", "")
-	entry := filepath.Join(dir, "zcode.cjs")
-	if err := os.WriteFile(entry, []byte("#!/usr/bin/env node\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(entry, filepath.Join(dir, "zcode")); err != nil {
-		t.Fatal(err)
-	}
+func TestZCodeRuntimePathsStayLocal(t *testing.T) {
+	t.Setenv("ZCODE_BIN", "/backend/zcode.cjs")
+	t.Setenv("ZCODE_NODE", "/backend/node")
 	a := NewZCodeACP()
-	for _, want := range []string{entry, filepath.Join(dir, "other.cjs")} {
-		if want != entry {
-			t.Setenv("ZCODE_BIN", want)
-		}
-		for _, env := range []map[string]string{a.Runtime().Env, RuntimeEnvFor(a)} {
-			if env["ZCODE_BIN"] != want || env["ZCODE_MODEL"] != "" || env["ZCODE_PROVIDER"] != "" {
-				t.Fatalf("expected catalog entry %q without model or provider pin, got %v", want, env)
+	for _, env := range []map[string]string{a.Runtime().Env, RuntimeEnvFor(a)} {
+		for _, name := range []string{"ZCODE_BIN", "ZCODE_NODE", "ZCODE_MODEL", "ZCODE_PROVIDER"} {
+			if _, ok := env[name]; ok {
+				t.Errorf("machine setting %s leaked into shared defaults", name)
 			}
 		}
 	}
@@ -135,46 +121,4 @@ func TestZCodeACPCommands(t *testing.T) {
 			t.Fatalf("unexpected bridge defaults: %v", env)
 		}
 	}
-}
-
-// @covers AC-AGENTS-ZCODE-001.1 AC-AGENTS-ZCODE-001.2
-func TestZCodeWrapper(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX launcher")
-	}
-	dir := t.TempDir()
-	t.Setenv("HOME", dir)
-	t.Setenv("PATH", dir)
-	t.Setenv("ZCODE_BIN", "")
-	t.Setenv("ZCODE_NODE", "")
-	entry := filepath.Join(dir, "ZCode CLI", "zcode.cjs")
-	node := filepath.Join(dir, "bin", "node")
-	for _, path := range []string{entry, node} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	const wrapper = "#!/bin/sh\n" + `exec "$HOME/bin/node" "$HOME/ZCode CLI/zcode.cjs" "$@"` + "\n"
-	a := NewZCodeACP()
-	check := func(body, wantEntry, wantNode string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, "zcode"), []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		for _, env := range []map[string]string{a.Runtime().Env, RuntimeEnvFor(a)} {
-			if env["ZCODE_BIN"] != wantEntry || env["ZCODE_NODE"] != wantNode {
-				t.Fatalf("want entry %q and node %q, got %v", wantEntry, wantNode, env)
-			}
-		}
-	}
-	check(wrapper, entry, node)
-	check(wrapper+"echo extra\n", "", "")
-	check("#!/bin/sh\n"+`exec "$HOME/bin/node" "$(pwd)/zcode.cjs" "$@"`, "", "")
-	t.Setenv("ZCODE_NODE", "/custom/node")
-	check(wrapper, entry, "/custom/node")
-	t.Setenv("ZCODE_BIN", "/custom/zcode.cjs")
-	check(wrapper, "/custom/zcode.cjs", "/custom/node")
 }

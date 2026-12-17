@@ -56,7 +56,9 @@ and ZCode CLI 0.18.4.
 ## Model selection
 
 The bridge uses the JavaScript entry path to locate ZCode's adjacent
-provider catalog. Honor an explicit `ZCODE_BIN` first. Otherwise resolve
+provider catalog. Resolve paths in agentctl from the child environment for
+sessions, probes and inference. Keep machine paths out of shared defaults.
+Honor an explicit `ZCODE_BIN` first. Otherwise resolve
 a linked `zcode.cjs` or a simple POSIX launcher that only executes Node
 with that entry and forwards all arguments. Preserve the wrapper's Node
 path unless `ZCODE_NODE` is set. Inspect only small regular files, never

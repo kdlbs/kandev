@@ -21,7 +21,7 @@ Even with a visible catalog, missing account setup prevented model selection.
 ## Scope and technical approach
 
 Follow the [model selection design](../../specs/agents/system-design/zcode-acp-agent.md#model-selection).
-Resolve the launcher in the ZCode descriptor, then check advertised
+Resolve the launcher on the executor, then check advertised
 credentials before accepting a provisional catalog in the adapter and utility executor.
 Keep provider IDs opaque. No saved data, UI, native restore or login changes.
 
@@ -37,6 +37,9 @@ scenario for AC-AGENTS-ZCODE-001.2 and AC-AGENTS-ZCODE-002.4 moved from
 a universal pre-session check to checking the provisional catalog before
 binding. A keyless local provider reproduced the same credential rejection.
 Recheck local, mixed and fallback catalogs through probe and inference.
+
+The review exposed a risk of passing backend Node paths to remote tasks.
+Agentctl now resolves both paths from the executor environment.
 
 ## Tests
 

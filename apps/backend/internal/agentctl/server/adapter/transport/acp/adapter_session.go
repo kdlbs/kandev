@@ -247,6 +247,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer, 
 	if err == nil {
 		err = acpclient.CheckZCodeCredentials(ctx, conn, credentialCheck, resp.ConfigOptions)
 		if err != nil {
+			// The prior session stays bound. Only the provisional session is disposable.
 			a.closeSupersededSessionLocked(ctx, conn, string(resp.SessionId), priorSessionID)
 		}
 	}

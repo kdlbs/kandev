@@ -58,6 +58,9 @@ native resume and changes to fallback policy.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/zcode_test.go",
     "apps/backend/internal/agentctl/server/utility/acp_executor.go",
     "apps/backend/internal/agentctl/server/utility/zcode_test.go",
+    "apps/backend/internal/agentctl/acpcompat/zcode_env.go",
+    "apps/backend/internal/agentctl/acpcompat/zcode_env_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
     "docs/public/agents-and-profiles.md",
     "apps/backend/internal/agent/agents/ACP_BRIDGE_VERSIONS.md"
   ],
@@ -69,9 +72,9 @@ native resume and changes to fallback policy.
         "AC-AGENTS-ZCODE-001.2"
       ],
       "owner": "01-startup",
-      "setup": "A local ZCode Node wrapper and a real CLI entry",
+      "setup": "Separate backend and executor environments, a Node wrapper and a real CLI entry",
       "action": "Resolve the task and probe environments",
-      "expected": "Both use the same CLI and respect explicit overrides and opaque wrappers",
+      "expected": "Both use the executor CLI and respect explicit overrides and opaque wrappers",
       "check": "TestZCodeCatalogEntry and TestZCodeWrapper",
       "surfaces": []
     },
@@ -101,8 +104,8 @@ the latter can switch from the advertised default to full GLM-5.3 without
 a prompt. A successful session/new alone can hide a rejected model.
 
 ```bash
-(cd apps/backend && go test -trimpath -race -count=1 ./internal/agent/agents ./internal/agentctl/acpcompat ./internal/agentctl/server/acp ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/utility ./internal/agentctl/sessionmodel)
-bash scripts/lint-go-changed apps/backend/internal/agent/agents/zcode_acp.go apps/backend/internal/agent/agents/zcode_acp_test.go apps/backend/internal/agentctl/acpcompat/zcode.go apps/backend/internal/agentctl/server/acp/authmethod.go apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go apps/backend/internal/agentctl/server/adapter/transport/acp/zcode_test.go apps/backend/internal/agentctl/server/utility/acp_executor.go apps/backend/internal/agentctl/server/utility/zcode_test.go
+(cd apps/backend && go test -trimpath -race -count=1 ./internal/agent/agents ./internal/agentctl/acpcompat ./internal/agentctl/server/acp ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/utility ./internal/agentctl/sessionmodel ./internal/agentctl/server/process)
+bash scripts/lint-go-changed apps/backend/internal/agent/agents/zcode_acp.go apps/backend/internal/agent/agents/zcode_acp_test.go apps/backend/internal/agentctl/acpcompat/zcode.go apps/backend/internal/agentctl/server/acp/authmethod.go apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go apps/backend/internal/agentctl/server/adapter/transport/acp/zcode_test.go apps/backend/internal/agentctl/server/utility/acp_executor.go apps/backend/internal/agentctl/server/utility/zcode_test.go apps/backend/internal/agentctl/acpcompat/zcode_env.go apps/backend/internal/agentctl/acpcompat/zcode_env_test.go apps/backend/internal/agentctl/server/process/manager.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.test.py
 python3 scripts/lint-spec-files.py --all
@@ -136,10 +139,11 @@ Existing ZCode descriptor, ACP handshake fixtures and model selection design.
 
 The focused run used `go test -trimpath -count=1 -run TestZCode` on
 the descriptor, live ACP transport and utility packages. After the fixes,
-all six packages under Verification passed with the race detector. The Go
+the original six packages passed with the race detector. The Go
 lint check passed after correcting close handling and a boolean expression.
 All listed documentation and diff checks passed, including PR coverage.
 The disposable adapter run exercised model readback without inference.
+The executor revision also passed the process suite and repeated the isolated run.
 There are no rendered changes, persisted writes or lifecycle ownership changes.
 
 ```json
@@ -211,6 +215,59 @@ There are no rendered changes, persisted writes or lifecycle ownership changes.
       "~/.cache/kdev-control/runs/zcode-75be3219/docs.log": "8213a34d03717cf3cb6cef6c5f12b21933339654fad42f8494b47f2b850d33d7"
     },
     "resolution": "Check the negotiated method only for the provisional single-choice BigModel catalog."
+  },
+  {
+    "id": "catalog",
+    "attempt": 3,
+    "revision": "7ebd8af7be plus shared environment regression test",
+    "digest": "Historical red run, input snapshot unavailable",
+    "resolution": "Reopen the catalog check to cover propagation to a remote executor.",
+    "observed": "TestZCodeRuntimePathsStayLocal exposed backend CLI and Node paths in shared defaults.",
+    "verdict": "fail",
+    "evidence": [
+      "~/.cache/kdev-control/runs/zcode-75be3219/remote-red.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/zcode-75be3219/remote-red.log": "148e18366475cc8a1ff10c7d2bf09f798324579665f527a48102870f2d52ff9a"
+    }
+  },
+  {
+    "id": "catalog",
+    "attempt": 4,
+    "revision": "7ebd8af7be plus executor isolation changes",
+    "digest": "3b3e9500f5660a0a24f69e3ad3c3bb4e77f38413119f797a80421d33b4653c58",
+    "observed": "Shared defaults omit backend paths. The executor resolves its own launcher and honors a remote CLI override without injecting Node. The installed bridge selected GLM-5.3.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-race.log",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-live.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-race.log": "f4334468bf0d481be86aba28157b95114fda09859c8629fe215f5b9578e33ee4",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-live.log": "f0606bfa3580869eb9eca2954ea5a234b8a5b675cb3529e7e1134623f4fc39f4"
+    },
+    "resolution": "Move path discovery to the agentctl child environment for sessions, probes and inference."
+  },
+  {
+    "id": "readiness",
+    "attempt": 3,
+    "revision": "7ebd8af7be plus executor isolation changes",
+    "digest": "3b3e9500f5660a0a24f69e3ad3c3bb4e77f38413119f797a80421d33b4653c58",
+    "observed": "Missing setup failed before binding, while the synthetic plan and local provider remained usable. All seven package suites passed under the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-race.log",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-live.log",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-lint.log",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-docs.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-race.log": "f4334468bf0d481be86aba28157b95114fda09859c8629fe215f5b9578e33ee4",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-live.log": "f0606bfa3580869eb9eca2954ea5a234b8a5b675cb3529e7e1134623f4fc39f4",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/zcode-75be3219/executor-docs.log": "ec394112165df447e0a0d39ad6555576068386d32648f0d5ea0e2f7899fc900b"
+    },
+    "resolution": "Repeat readiness checks with executor-local discovery."
   }
 ]
 ```

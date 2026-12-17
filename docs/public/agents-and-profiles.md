@@ -188,8 +188,9 @@ no provider is ready.
 
 - Kandev follows a `zcode` symlink to `zcode.cjs` and recognizes simple
   two-line shell launchers that run Node directly. For other wrappers,
-  set `ZCODE_BIN` in the backend environment to the absolute path of
-  `zcode.cjs` and restart Kandev. Keep `zcode` on `PATH` for discovery.
+  set `ZCODE_BIN` to the absolute path of `zcode.cjs` in the environment
+  where ZCode runs. Use paths on the executor for remote tasks. Keep
+  `zcode` on `PATH` for discovery.
 - An explicit `ZCODE_PROVIDER` limits the catalog to one provider. Check the
   backend environment if you expect more providers.
 
