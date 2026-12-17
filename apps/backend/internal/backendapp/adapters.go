@@ -783,7 +783,7 @@ func normalizeRuntimeStopError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, lifecycle.ErrExecutionNotFound) {
+	if !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) && errors.Is(err, lifecycle.ErrExecutionNotFound) {
 		return errors.Join(runtimeapi.ErrNotFound, err)
 	}
 	return err

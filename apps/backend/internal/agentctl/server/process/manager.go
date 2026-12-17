@@ -130,6 +130,8 @@ const processDefaultExitGrace = 5 * time.Second
 
 const processGroupTerminateGrace = 2 * time.Second
 const processGroupPollInterval = 50 * time.Millisecond
+const shutdownObservationInitialBackoff = 50 * time.Millisecond
+const shutdownObservationMaxBackoff = 200 * time.Millisecond
 const processStderrDrainTimeout = time.Second
 
 // Manager manages the agent subprocess
@@ -4642,7 +4644,7 @@ func (m *Manager) waitForProcessExit(ctx context.Context) error {
 				zap.Error(err))
 			return m.forceKillProcessGroupAndWait(done, pid)
 		}
-		return m.verifyMainReaped(done, pid)
+		return m.waitForMissingGroupCleanup(ctx, done, pid)
 	}
 	if m.waitForManagerDone(ctx, done, processGroupTerminateGrace) {
 		m.logger.Info("agent process stopped after process group termination",
@@ -4779,18 +4781,86 @@ func (m *Manager) forceKillProcessGroupAndWait(done <-chan struct{}, pid int) er
 	return errors.Join(errs...)
 }
 
-func (m *Manager) verifyMainReaped(done <-chan struct{}, pid int) error {
+// waitForMissingGroupCleanup waits within the shared process-group termination
+// grace for already-pending local cleanup observations after termination
+// reported the group missing. It never signals the vanished group again.
+func (m *Manager) waitForMissingGroupCleanup(ctx context.Context, done <-chan struct{}, pid int) error {
+	if m.mainCleanupObservationsComplete(done, pid) {
+		return m.finishMissingGroupCleanup()
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, processGroupTerminateGrace)
+	defer cancel()
+	backoff := shutdownObservationInitialBackoff
+	for {
+		notified := waitForShutdownObservation(waitCtx, done, backoff)
+		if m.mainCleanupObservationsComplete(done, pid) {
+			return m.finishMissingGroupCleanup()
+		}
+		if waitCtx.Err() != nil {
+			return m.mainCleanupObservationError(done, pid)
+		}
+		if !notified {
+			backoff = min(backoff*2, shutdownObservationMaxBackoff)
+		}
+	}
+}
+
+func (m *Manager) finishMissingGroupCleanup() error {
+	if err, owned := m.reapMainProcessLifecycle(); owned {
+		return err
+	}
+	return nil
+}
+
+func (m *Manager) mainCleanupObservationsComplete(done <-chan struct{}, pid int) bool {
+	workersDone := true
 	if done != nil {
 		select {
 		case <-done:
 		default:
-			return fmt.Errorf("agent process goroutines were not reaped")
+			workersDone = false
+		}
+	}
+	groupGone := pid == 0 || !m.processGroupAlive(pid)
+	return workersDone && groupGone
+}
+
+func (m *Manager) mainCleanupObservationError(done <-chan struct{}, pid int) error {
+	var errs []error
+	if done != nil {
+		select {
+		case <-done:
+		default:
+			errs = append(errs, fmt.Errorf("agent process goroutines were not reaped"))
 		}
 	}
 	if pid != 0 && m.processGroupAlive(pid) {
-		return fmt.Errorf("agent process group %d remains alive", pid)
+		errs = append(errs, fmt.Errorf("agent process group %d remains alive", pid))
 	}
-	return nil
+	return errors.Join(errs...)
+}
+
+// waitForShutdownObservation waits for the next completion notification or
+// poll interval. The boolean reports whether the completion channel fired.
+func waitForShutdownObservation(ctx context.Context, done <-chan struct{}, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	var pendingDone <-chan struct{}
+	if done != nil {
+		select {
+		case <-done:
+		default:
+			pendingDone = done
+		}
+	}
+	select {
+	case <-pendingDone:
+		return true
+	case <-timer.C:
+		return false
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (m *Manager) processGroupAlive(pid int) bool {
