@@ -284,11 +284,47 @@ function resolveWorkspaceRepositories(
   remote: RemoteRepository,
   index: Map<string, Repository[]>,
 ): Repository[] {
+  const remoteScopedId = remoteScopedProviderIDKey(remote);
   const unique = new Map<string, Repository>();
   for (const key of remoteRepositoryIdentityKeys(remote)) {
-    for (const repository of index.get(key) ?? []) unique.set(repository.id, repository);
+    for (const repository of index.get(key) ?? []) {
+      const workspaceScopedId = workspaceScopedProviderIDKey(repository);
+      if (remoteScopedId && workspaceScopedId && workspaceScopedId !== remoteScopedId) {
+        continue;
+      }
+      unique.set(repository.id, repository);
+    }
   }
   return [...unique.values()];
+}
+
+function workspaceScopedProviderIDKey(repository: Repository): string {
+  const provider = repository.provider?.toLowerCase();
+  const host = canonicalHost(provider, repository.provider_host, repository.remote_url);
+  return scopedProviderIDKey(
+    provider,
+    host,
+    repository.provider_scope,
+    repository.provider_repo_id,
+  );
+}
+
+function remoteScopedProviderIDKey(repository: RemoteRepository): string {
+  const provider = repository.provider?.toLowerCase();
+  const host = canonicalHost(provider, repository.providerHost, repository.url);
+  return scopedProviderIDKey(provider, host, repository.providerScope, repository.id);
+}
+
+function scopedProviderIDKey(
+  provider: string | undefined,
+  host: string,
+  scope?: string,
+  id?: string,
+): string {
+  const normalizedScope = scope?.trim().toLowerCase() ?? "";
+  const normalizedId = id?.trim() ?? "";
+  if (!provider || !host || !normalizedScope || !normalizedId) return "";
+  return identityKey(provider, host, normalizedScope, "id", normalizedId);
 }
 
 function identityKey(

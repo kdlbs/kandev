@@ -182,7 +182,9 @@ reload. Always rebuild web and backend before running Playwright, and inspect
 both desktop and phone captures per the UI review guide.
 
 ```bash
-make build-web && make build-backend
+set -euo pipefail
+make build-web
+make build-backend
 (cd apps/web/e2e && pnpm exec playwright test --project=chromium tests/task/create-task-mixed-repositories.spec.ts tests/task/add-workspace-sources.spec.ts)
 (cd apps/web/e2e && pnpm exec playwright test --project=chromium tests/task/create-subtask-mixed-repositories.spec.ts)
 (cd apps/web/e2e && pnpm exec playwright test --project=mobile-chrome tests/task/mobile-create-task-mixed-repositories.spec.ts tests/task/mobile-create-subtask-mixed-repositories.spec.ts tests/task/mobile-add-workspace-sources.spec.ts)

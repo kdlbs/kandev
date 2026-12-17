@@ -1821,7 +1821,9 @@ func (s *Service) stampRepositoryPickerFlags(repository *models.Repository) {
 	if repository == nil {
 		return
 	}
-	repository.TaskWorktree = repository.LocalPath != "" && pathAtOrInsideAnyRoot(repository.LocalPath, s.discoveryConfig.TaskWorktreeRoots)
+	repository.TaskWorktree = repository.LocalPath != "" &&
+		(pathAtOrInsideAnyRoot(repository.LocalPath, s.discoveryConfig.TaskWorktreeRoots) ||
+			isLinkedWorktreeWithinRoots(repository.LocalPath, s.discoveryExcludedRoots()))
 	if s.repoCloneLocation == nil || repository.LocalPath == "" {
 		return
 	}

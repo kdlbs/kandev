@@ -5,6 +5,8 @@ import { rankRepositoryPickerChoices } from "./task-create-dialog-repository-pic
 
 const READY_PROVIDERS = ["github", "gitlab", "bitbucket"];
 const GITHUB_HOST = "github.com";
+const DEFAULT_TIMESTAMP = "2026-01-01T00:00:00Z";
+const INSTALLATION_SCOPE = "installation-1";
 
 function workspaceRepository(overrides: Record<string, unknown>): Repository {
   return {
@@ -27,8 +29,8 @@ function workspaceRepository(overrides: Record<string, unknown>): Repository {
     cleanup_script: "",
     dev_script: "",
     copy_files: "",
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
+    created_at: DEFAULT_TIMESTAMP,
+    updated_at: DEFAULT_TIMESTAMP,
     ...overrides,
   } as Repository;
 }
@@ -221,7 +223,7 @@ it("ranks user history, workspace task use, provider activity, registered update
         id: "registered-activity",
         name: "activity",
         fullName: "acme/activity",
-        activityAt: "2026-01-01T00:00:00Z",
+        activityAt: DEFAULT_TIMESTAMP,
       }),
       remoteRepository({
         id: "unregistered-activity",
@@ -332,9 +334,9 @@ it("matches legacy empty-host rows on the canonical default host and rejects hos
     discoveredRepositories: [],
     remoteRepositories: [
       remoteRepository({
-        id: "scope-match",
-        name: "scoped",
-        fullName: "acme/scoped",
+        id: "repo-42",
+        name: "scope-match",
+        fullName: "acme/scope-match",
         providerScope: "group-one",
       }),
       remoteRepository({
@@ -364,10 +366,65 @@ it("matches legacy empty-host rows on the canonical default host and rejects hos
 
   expect(choiceIds(choices)).toEqual([
     "remote:legacy",
-    "remote:scope-match",
+    "remote:repo-42",
     "remote:host-mismatch",
     "remote:scope-mismatch",
   ]);
+});
+
+// @covers AC-TASKS-REPO-PICKER-RANKING-001.2, AC-TASKS-REPO-PICKER-RANKING-004.4
+it("does not inherit recency across mismatched scoped provider IDs at the same name", () => {
+  const choices = rankRepositoryPickerChoices({
+    repositories: [
+      workspaceRepository({
+        id: "old-scoped",
+        provider: "github",
+        provider_host: GITHUB_HOST,
+        provider_scope: INSTALLATION_SCOPE,
+        provider_repo_id: "old-provider-id",
+        provider_owner: "acme",
+        provider_name: "replaced",
+        managed_clone: true,
+        last_used_at: "2026-12-17T00:00:00Z",
+      }),
+      workspaceRepository({
+        id: "new-scoped",
+        provider: "github",
+        provider_host: GITHUB_HOST,
+        provider_scope: INSTALLATION_SCOPE,
+        provider_repo_id: "new-provider-id",
+        provider_owner: "acme",
+        provider_name: "replaced",
+        managed_clone: true,
+        updated_at: DEFAULT_TIMESTAMP,
+      }),
+    ],
+    discoveredRepositories: [],
+    remoteRepositories: [
+      remoteRepository({
+        id: "new-provider-id",
+        providerScope: INSTALLATION_SCOPE,
+        owner: "acme",
+        name: "replaced",
+        fullName: "acme/replaced",
+        activityAt: "2026-02-01T00:00:00Z",
+      }),
+      remoteRepository({
+        id: "other-provider-id",
+        providerScope: INSTALLATION_SCOPE,
+        owner: "acme",
+        name: "other",
+        fullName: "acme/other",
+        activityAt: "2026-03-01T00:00:00Z",
+      }),
+    ],
+    activeSource: "",
+    readyProviderIds: READY_PROVIDERS,
+    query: "",
+    userRecentRepositoryIds: ["old-scoped"],
+  });
+
+  expect(choiceIds(choices)).toEqual(["remote:other-provider-id", "remote:new-provider-id"]);
 });
 
 // @covers AC-TASKS-REPO-PICKER-RANKING-004.4
@@ -377,7 +434,7 @@ it("resolves scoped provider IDs and canonical credential-free remote URLs", () 
       id: "scoped-id-row",
       provider: "github",
       provider_host: GITHUB_HOST,
-      provider_scope: "installation-1",
+      provider_scope: INSTALLATION_SCOPE,
       provider_repo_id: "provider-repo-42",
       provider_owner: "wrong-owner",
       provider_name: "wrong-name",
@@ -422,7 +479,7 @@ it("resolves scoped provider IDs and canonical credential-free remote URLs", () 
       }),
       remoteRepository({
         id: "provider-repo-42",
-        providerScope: "installation-1",
+        providerScope: INSTALLATION_SCOPE,
         owner: "acme",
         name: "scoped-remote",
         fullName: "acme/scoped-remote",

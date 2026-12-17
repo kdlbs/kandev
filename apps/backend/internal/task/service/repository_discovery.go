@@ -969,6 +969,10 @@ func (w *repoWalker) isExcludedLinkedWorktree(repoPath string, gitEntry fs.DirEn
 	if gitEntry.IsDir() {
 		return false
 	}
+	return linkedWorktreeGitDirWithinRoots(repoPath, w.excludedRoots)
+}
+
+func linkedWorktreeGitDirWithinRoots(repoPath string, roots []string) bool {
 	gitDir, err := resolveGitDir(repoPath)
 	if err != nil {
 		return false
@@ -976,7 +980,18 @@ func (w *repoWalker) isExcludedLinkedWorktree(repoPath string, gitEntry fs.DirEn
 	if resolvedGitDir, err := filepath.EvalSymlinks(gitDir); err == nil {
 		gitDir = resolvedGitDir
 	}
-	return pathAtOrInsideAnyRoot(gitDir, w.excludedRoots)
+	return pathAtOrInsideAnyRoot(gitDir, roots)
+}
+
+func isLinkedWorktreeWithinRoots(repoPath string, roots []string) bool {
+	if repoPath == "" || len(roots) == 0 {
+		return false
+	}
+	gitEntry, err := os.Lstat(filepath.Join(repoPath, ".git"))
+	if err != nil || gitEntry.IsDir() {
+		return false
+	}
+	return linkedWorktreeGitDirWithinRoots(repoPath, roots)
 }
 
 func pathAtOrInsideAnyRoot(path string, roots []string) bool {
