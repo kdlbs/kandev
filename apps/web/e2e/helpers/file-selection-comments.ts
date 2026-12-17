@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -182,8 +183,7 @@ export async function openCodeFileForSelectionComment({
   await session.waitForChatIdle({ timeout: 30_000 });
 
   const isMobile = (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) < 768;
-  const filesTab = page.getByRole("button", { name: "Files", exact: true });
-  if (isMobile) await filesTab.tap();
+  if (isMobile) await switchMobileTaskView(page, "Files");
   else await session.clickTab("Files");
   await expect(session.files).toBeVisible({ timeout: 10_000 });
   const file = await session.fileTree.waitForFileTreeNode(fileName, 30_000);

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"io"
 	"net/http"
 	"net/url"
@@ -103,6 +104,7 @@ func (c *Controller) httpStartAppInstallation(ctx *gin.Context) {
 	var request struct {
 		WorkspaceID       string `json:"workspace_id"`
 		AppRegistrationID string `json:"app_registration_id"`
+		TeamManaged       *bool  `json:"team_managed,omitempty"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil ||
 		strings.TrimSpace(request.WorkspaceID) == "" ||
@@ -114,7 +116,7 @@ func (c *Controller) httpStartAppInstallation(ctx *gin.Context) {
 	}
 	result, err := c.service.StartAppInstallation(
 		ctx.Request.Context(), strings.TrimSpace(request.WorkspaceID), currentGitHubUserID(ctx),
-		strings.TrimSpace(request.AppRegistrationID),
+		strings.TrimSpace(request.AppRegistrationID), request.TeamManaged,
 	)
 	if err != nil {
 		writeGitHubAuthError(ctx, err)
@@ -356,6 +358,8 @@ func githubAuthErrorResponse(err error) (int, string) {
 	}
 	status, code := http.StatusInternalServerError, "github_internal_error"
 	switch {
+	case errors.Is(err, workspacescope.ErrManagementForbidden):
+		status, code = http.StatusForbidden, "github_management_forbidden"
 	case errors.Is(err, ErrGitHubWorkspaceRequired):
 		status, code = http.StatusBadRequest, "github_workspace_required"
 	case errors.Is(err, ErrGitHubNotConfigured):

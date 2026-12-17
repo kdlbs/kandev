@@ -1,6 +1,6 @@
 "use client";
 
-import { IconAlertTriangle, IconArrowDown, IconArrowUp } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconChevronsUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { isTaskPriority, TASK_PRIORITY_LABEL_KEYS } from "@/lib/tasks/task-priority";
 import type { TaskPriority } from "@/lib/types/http";
@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 type IndicatedPriority = Exclude<TaskPriority, "medium">;
 
-const PRIORITY_ICONS: Record<IndicatedPriority, typeof IconAlertTriangle> = {
-  critical: IconAlertTriangle,
+const PRIORITY_ICONS: Record<IndicatedPriority, typeof IconChevronsUp> = {
+  critical: IconChevronsUp,
   high: IconArrowUp,
   low: IconArrowDown,
 };

@@ -1,3 +1,5 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 /**
  * Authentication methods supported by the Jira integration.
  * - `api_token` — Atlassian Cloud only (Basic auth with email + token from id.atlassian.com).
@@ -13,7 +15,7 @@ export type JiraAuthMethod = "api_token" | "pat" | "session_cookie" | "oauth";
  */
 export type JiraInstanceType = "cloud" | "server";
 
-export interface JiraConfig {
+export interface JiraConfig extends WorkspaceResourceAuthority {
   workspaceId?: string;
   siteUrl: string;
   email: string;

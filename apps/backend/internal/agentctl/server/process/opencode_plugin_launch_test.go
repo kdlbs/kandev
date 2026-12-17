@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 	"time"
@@ -185,6 +186,39 @@ func TestOpenCodePluginLaunchPreservesMalformedUserConfiguration(t *testing.T) {
 	require.Nil(t, manager.openCodePlugin(), "a conflict must not activate the integration")
 	require.Equal(t, "{not json", processEnvValue(manager.cfg.AgentEnv, openCodeConfigContentEnv),
 		"user configuration must not be erased or repaired")
+}
+
+func TestOpenCodePluginFallbackEnvironmentRestoresBaseConfiguration(t *testing.T) {
+	const base = `{"plugins":["user-plugin"]}`
+	manager := newOpenCodePluginManager(t, func(cfg *config.InstanceConfig) {
+		cfg.AgentEnv = append(cfg.AgentEnv, openCodeConfigContentEnv+"="+base)
+	})
+	manager.prepareOpenCodePlugin()
+	host := manager.openCodePlugin()
+	require.NotNil(t, host)
+	oldBootstrap := host.BootstrapPath()
+	injected := processEnvValue(manager.cfg.AgentEnv, openCodeConfigContentEnv)
+	var composed map[string]any
+	require.NoError(t, json.Unmarshal([]byte(injected), &composed))
+	plugins, ok := composed["plugins"].([]any)
+	require.True(t, ok)
+	require.Len(t, plugins, 2)
+	entry, ok := plugins[1].(map[string]any)
+	require.True(t, ok)
+	options, ok := entry["options"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, oldBootstrap, options["bootstrapFile"])
+	command := &exec.Cmd{Env: []string{openCodeConfigContentEnv + "=" + injected}}
+	manager.closeOpenCodePlugin(context.Background())
+	manager.restoreOpenCodePluginEnvironment()
+	manager.cfg.HomeDir = ""
+	manager.prepareOpenCodePlugin()
+	require.Nil(t, manager.openCodePlugin(), "forced preparation failure")
+	manager.updateFallbackCommandPluginEnv(command)
+	value, present := processEnvEntry(command.Env, openCodeConfigContentEnv)
+	require.True(t, present)
+	require.Equal(t, base, value)
+	require.NotContains(t, value, oldBootstrap)
 }
 
 func TestOpenCodePluginLaunchCleanupRemovesPrivateFiles(t *testing.T) {

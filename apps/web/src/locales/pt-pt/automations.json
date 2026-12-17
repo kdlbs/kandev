@@ -14,6 +14,7 @@
   "automationCreated": "Automatização criada",
   "automations": "Automatizações",
   "availablePlaceholders": "Marcadores disponíveis",
+  "new": "Nova",
   "showPlaceholders": "Mostrar marcadores",
   "baseBranchesLabel": "Branches de base (separados por vírgulas)",
   "boardMoveNoticeBody": "As automatizações aqui costumavam criar um cartão no kanban quando eram executadas. Continuam a ser executadas, mas os seus relatórios passaram a ficar junto da automatização; abra uma para ler o que encontrou. Os cartões que já estão no quadro não são afetados.",

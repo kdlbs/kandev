@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import type { Page } from "@playwright/test";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -92,8 +93,7 @@ export async function assertCommentSurvivesForeground(options: Options) {
   await session.waitForLoad();
   await session.waitForChatIdle();
   await session.togglePlanMode();
-  if (mobile)
-    await page.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+  if (mobile) await switchMobileTaskView(page, "Plan");
   await openComment(page, session, mobile);
   const input = page.locator('textarea[placeholder="Add your comment or instruction..."]:visible');
   if (editing) {

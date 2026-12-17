@@ -130,7 +130,7 @@ function jsonResponse(value: unknown, status = 200): Response {
   });
 }
 
-type PatchOutcome = "failure" | "network" | "stale" | "success";
+type PatchOutcome = "failure" | "network" | "stale" | "success" | Promise<Response>;
 type PatchPayload = { title?: string; description?: string; repositories?: unknown[] };
 const unexpectedRequests: string[] = [];
 const windowTimers = new Set<ReturnType<typeof window.setTimeout>>();
@@ -156,7 +156,8 @@ function requestURL(input: RequestInfo | URL): URL {
   return new URL(typeof input === "string" ? input : input.url, "http://localhost");
 }
 
-function patchResponse(outcome: PatchOutcome | undefined, payload: PatchPayload): Response {
+function patchResponse(outcome: PatchOutcome | undefined, payload: PatchPayload) {
+  if (outcome instanceof Promise) return outcome;
   switch (outcome) {
     case "network":
       throw new TypeError("Task edit network failure");
@@ -462,13 +463,31 @@ describe("current task edit save retry", () => {
     expect((screen.queryByTestId(SELECTORS.title) as HTMLInputElement | null)?.value).toBe(
       DRAFT.title,
     );
-    expect(screen.getByText("Task edit rejected")).toBeTruthy();
+    expect(screen.getByTestId("task-submit-error").textContent).toContain("Task edit rejected");
     expect(transport.patches).toEqual([WIRE_DRAFT]);
     assertConfirmed();
     expect(transport.errorReports).toBe(1);
     expect(
       (screen.getByRole("button", { name: ACTIONS.updateTask }) as HTMLButtonElement).disabled,
     ).toBe(false);
+  });
+
+  it("reports a rejected save on the page after the edit form closes", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const transport = mockTransport([pending.promise]);
+    await openEditor();
+    enterDraft();
+    await submit();
+
+    fireEvent.keyDown(screen.getByTestId(SELECTORS.dialog), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId(SELECTORS.dialog)).toBeNull());
+    await act(async () => pending.resolve(jsonResponse({ error: "Late save rejection" }, 500)));
+
+    expect(screen.getByTestId("toast-container").textContent).toContain("Late save rejection");
+    expect(transport.errorReports).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit confirmed task" }));
+    expect(await screen.findByTestId(SELECTORS.dialog)).toBeTruthy();
+    expect(screen.queryByTestId("task-submit-error")).toBeNull();
   });
 
   // @covers AC-TASKS-EDIT-SAVE-RETRY-001.1

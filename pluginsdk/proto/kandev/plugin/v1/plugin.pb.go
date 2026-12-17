@@ -269,6 +269,61 @@ func (ManagedAgentDispatchStatus) EnumDescriptor() ([]byte, []int) {
 	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{3}
 }
 
+type AuthV2GroupSetStatus int32
+
+const (
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED AuthV2GroupSetStatus = 0
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_COMPLETE    AuthV2GroupSetStatus = 1
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_PARTIAL     AuthV2GroupSetStatus = 2
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_OVERAGE     AuthV2GroupSetStatus = 3
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_PAGINATION  AuthV2GroupSetStatus = 4
+)
+
+// Enum value maps for AuthV2GroupSetStatus.
+var (
+	AuthV2GroupSetStatus_name = map[int32]string{
+		0: "AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED",
+		1: "AUTH_V2_GROUP_SET_STATUS_COMPLETE",
+		2: "AUTH_V2_GROUP_SET_STATUS_PARTIAL",
+		3: "AUTH_V2_GROUP_SET_STATUS_OVERAGE",
+		4: "AUTH_V2_GROUP_SET_STATUS_PAGINATION",
+	}
+	AuthV2GroupSetStatus_value = map[string]int32{
+		"AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED": 0,
+		"AUTH_V2_GROUP_SET_STATUS_COMPLETE":    1,
+		"AUTH_V2_GROUP_SET_STATUS_PARTIAL":     2,
+		"AUTH_V2_GROUP_SET_STATUS_OVERAGE":     3,
+		"AUTH_V2_GROUP_SET_STATUS_PAGINATION":  4,
+	}
+)
+
+func (x AuthV2GroupSetStatus) Enum() *AuthV2GroupSetStatus {
+	p := new(AuthV2GroupSetStatus)
+	*p = x
+	return p
+}
+
+func (x AuthV2GroupSetStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AuthV2GroupSetStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_kandev_plugin_v1_plugin_proto_enumTypes[4].Descriptor()
+}
+
+func (AuthV2GroupSetStatus) Type() protoreflect.EnumType {
+	return &file_kandev_plugin_v1_plugin_proto_enumTypes[4]
+}
+
+func (x AuthV2GroupSetStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AuthV2GroupSetStatus.Descriptor instead.
+func (AuthV2GroupSetStatus) EnumDescriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{4}
+}
+
 type NotificationTaskContext struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	TaskId string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
@@ -12854,8 +12909,10 @@ type VerifiedActionContext struct {
 	// Host-authorized provider identity; never taken from the action body.
 	NotificationProviderId   string `protobuf:"bytes,7,opt,name=notification_provider_id,json=notificationProviderId,proto3" json:"notification_provider_id,omitempty"`
 	NotificationFormatterKey string `protobuf:"bytes,8,opt,name=notification_formatter_key,json=notificationFormatterKey,proto3" json:"notification_formatter_key,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Present for a verified task/session action that opts into live cost with retained usage off.
+	LiveUsageSource *LiveUsageSource `protobuf:"bytes,9,opt,name=live_usage_source,json=liveUsageSource,proto3" json:"live_usage_source,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *VerifiedActionContext) Reset() {
@@ -12942,6 +12999,13 @@ func (x *VerifiedActionContext) GetNotificationFormatterKey() string {
 		return x.NotificationFormatterKey
 	}
 	return ""
+}
+
+func (x *VerifiedActionContext) GetLiveUsageSource() *LiveUsageSource {
+	if x != nil {
+		return x.LiveUsageSource
+	}
+	return nil
 }
 
 type PluginActionResponse struct {
@@ -29672,6 +29736,675 @@ func (x *ListSessionTurnsExactResponse) GetPageInfo() *ExactReadPageInfo {
 	return nil
 }
 
+type LiveUsageSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One of eligible, no_transcript, or ineligible.
+	Status string `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	// Supplied only for an eligible source.
+	TranscriptId  string `protobuf:"bytes,2,opt,name=transcript_id,json=transcriptId,proto3" json:"transcript_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LiveUsageSource) Reset() {
+	*x = LiveUsageSource{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[389]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LiveUsageSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LiveUsageSource) ProtoMessage() {}
+
+func (x *LiveUsageSource) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[389]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LiveUsageSource.ProtoReflect.Descriptor instead.
+func (*LiveUsageSource) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{389}
+}
+
+func (x *LiveUsageSource) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *LiveUsageSource) GetTranscriptId() string {
+	if x != nil {
+		return x.TranscriptId
+	}
+	return ""
+}
+
+// Private verified-claims exchange (auth_contract = 2). Requests carry only
+// typed host protocol fields; responses return either a typed success result
+// or a sanitized error code, never tokens, cookies, secrets or headers.
+type StartAuthV2Request struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Binding       string                 `protobuf:"bytes,2,opt,name=binding,proto3" json:"binding,omitempty"`
+	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	Attempt       string                 `protobuf:"bytes,4,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Issuer        string                 `protobuf:"bytes,5,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	ClientId      string                 `protobuf:"bytes,6,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	RedirectUri   string                 `protobuf:"bytes,7,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
+	State         string                 `protobuf:"bytes,8,opt,name=state,proto3" json:"state,omitempty"`
+	Nonce         string                 `protobuf:"bytes,9,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	GroupClaim    string                 `protobuf:"bytes,10,opt,name=group_claim,json=groupClaim,proto3" json:"group_claim,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAuthV2Request) Reset() {
+	*x = StartAuthV2Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[390]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAuthV2Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAuthV2Request) ProtoMessage() {}
+
+func (x *StartAuthV2Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[390]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAuthV2Request.ProtoReflect.Descriptor instead.
+func (*StartAuthV2Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{390}
+}
+
+func (x *StartAuthV2Request) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *StartAuthV2Request) GetBinding() string {
+	if x != nil {
+		return x.Binding
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *StartAuthV2Request) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetRedirectUri() string {
+	if x != nil {
+		return x.RedirectUri
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetNonce() string {
+	if x != nil {
+		return x.Nonce
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetGroupClaim() string {
+	if x != nil {
+		return x.GroupClaim
+	}
+	return ""
+}
+
+type StartAuthV2Success struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Attempt          string                 `protobuf:"bytes,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	AuthorizationUrl string                 `protobuf:"bytes,2,opt,name=authorization_url,json=authorizationUrl,proto3" json:"authorization_url,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *StartAuthV2Success) Reset() {
+	*x = StartAuthV2Success{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[391]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAuthV2Success) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAuthV2Success) ProtoMessage() {}
+
+func (x *StartAuthV2Success) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[391]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAuthV2Success.ProtoReflect.Descriptor instead.
+func (*StartAuthV2Success) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{391}
+}
+
+func (x *StartAuthV2Success) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *StartAuthV2Success) GetAuthorizationUrl() string {
+	if x != nil {
+		return x.AuthorizationUrl
+	}
+	return ""
+}
+
+type AuthV2Error struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Error         string                 `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthV2Error) Reset() {
+	*x = AuthV2Error{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[392]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthV2Error) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthV2Error) ProtoMessage() {}
+
+func (x *AuthV2Error) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[392]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthV2Error.ProtoReflect.Descriptor instead.
+func (*AuthV2Error) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{392}
+}
+
+func (x *AuthV2Error) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type StartAuthV2Response struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*StartAuthV2Response_Success
+	//	*StartAuthV2Response_Error
+	Result        isStartAuthV2Response_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAuthV2Response) Reset() {
+	*x = StartAuthV2Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[393]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAuthV2Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAuthV2Response) ProtoMessage() {}
+
+func (x *StartAuthV2Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[393]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAuthV2Response.ProtoReflect.Descriptor instead.
+func (*StartAuthV2Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{393}
+}
+
+func (x *StartAuthV2Response) GetResult() isStartAuthV2Response_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *StartAuthV2Response) GetSuccess() *StartAuthV2Success {
+	if x != nil {
+		if x, ok := x.Result.(*StartAuthV2Response_Success); ok {
+			return x.Success
+		}
+	}
+	return nil
+}
+
+func (x *StartAuthV2Response) GetError() *AuthV2Error {
+	if x != nil {
+		if x, ok := x.Result.(*StartAuthV2Response_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+type isStartAuthV2Response_Result interface {
+	isStartAuthV2Response_Result()
+}
+
+type StartAuthV2Response_Success struct {
+	Success *StartAuthV2Success `protobuf:"bytes,1,opt,name=success,proto3,oneof"`
+}
+
+type StartAuthV2Response_Error struct {
+	Error *AuthV2Error `protobuf:"bytes,2,opt,name=error,proto3,oneof"`
+}
+
+func (*StartAuthV2Response_Success) isStartAuthV2Response_Result() {}
+
+func (*StartAuthV2Response_Error) isStartAuthV2Response_Result() {}
+
+type FinishAuthV2Request struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Binding       string                 `protobuf:"bytes,2,opt,name=binding,proto3" json:"binding,omitempty"`
+	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	Attempt       string                 `protobuf:"bytes,4,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	Code          string                 `protobuf:"bytes,6,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishAuthV2Request) Reset() {
+	*x = FinishAuthV2Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[394]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishAuthV2Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishAuthV2Request) ProtoMessage() {}
+
+func (x *FinishAuthV2Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[394]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishAuthV2Request.ProtoReflect.Descriptor instead.
+func (*FinishAuthV2Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{394}
+}
+
+func (x *FinishAuthV2Request) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *FinishAuthV2Request) GetBinding() string {
+	if x != nil {
+		return x.Binding
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Request) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *FinishAuthV2Request) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Request) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Request) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+type AuthV2GroupSet struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        AuthV2GroupSetStatus   `protobuf:"varint,1,opt,name=status,proto3,enum=kandev.plugin.v1.AuthV2GroupSetStatus" json:"status,omitempty"`
+	Values        []string               `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthV2GroupSet) Reset() {
+	*x = AuthV2GroupSet{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[395]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthV2GroupSet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthV2GroupSet) ProtoMessage() {}
+
+func (x *AuthV2GroupSet) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[395]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthV2GroupSet.ProtoReflect.Descriptor instead.
+func (*AuthV2GroupSet) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{395}
+}
+
+func (x *AuthV2GroupSet) GetStatus() AuthV2GroupSetStatus {
+	if x != nil {
+		return x.Status
+	}
+	return AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED
+}
+
+func (x *AuthV2GroupSet) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type FinishAuthV2Success struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Attempt       string                 `protobuf:"bytes,2,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Issuer        string                 `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	Subject       string                 `protobuf:"bytes,4,opt,name=subject,proto3" json:"subject,omitempty"`
+	Email         string                 `protobuf:"bytes,5,opt,name=email,proto3" json:"email,omitempty"`
+	EmailVerified bool                   `protobuf:"varint,6,opt,name=email_verified,json=emailVerified,proto3" json:"email_verified,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Groups        *AuthV2GroupSet        `protobuf:"bytes,8,opt,name=groups,proto3" json:"groups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishAuthV2Success) Reset() {
+	*x = FinishAuthV2Success{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[396]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishAuthV2Success) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishAuthV2Success) ProtoMessage() {}
+
+func (x *FinishAuthV2Success) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[396]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishAuthV2Success.ProtoReflect.Descriptor instead.
+func (*FinishAuthV2Success) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{396}
+}
+
+func (x *FinishAuthV2Success) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *FinishAuthV2Success) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetEmailVerified() bool {
+	if x != nil {
+		return x.EmailVerified
+	}
+	return false
+}
+
+func (x *FinishAuthV2Success) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetGroups() *AuthV2GroupSet {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+type FinishAuthV2Response struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*FinishAuthV2Response_Success
+	//	*FinishAuthV2Response_Error
+	Result        isFinishAuthV2Response_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishAuthV2Response) Reset() {
+	*x = FinishAuthV2Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[397]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishAuthV2Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishAuthV2Response) ProtoMessage() {}
+
+func (x *FinishAuthV2Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[397]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishAuthV2Response.ProtoReflect.Descriptor instead.
+func (*FinishAuthV2Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{397}
+}
+
+func (x *FinishAuthV2Response) GetResult() isFinishAuthV2Response_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *FinishAuthV2Response) GetSuccess() *FinishAuthV2Success {
+	if x != nil {
+		if x, ok := x.Result.(*FinishAuthV2Response_Success); ok {
+			return x.Success
+		}
+	}
+	return nil
+}
+
+func (x *FinishAuthV2Response) GetError() *AuthV2Error {
+	if x != nil {
+		if x, ok := x.Result.(*FinishAuthV2Response_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+type isFinishAuthV2Response_Result interface {
+	isFinishAuthV2Response_Result()
+}
+
+type FinishAuthV2Response_Success struct {
+	Success *FinishAuthV2Success `protobuf:"bytes,1,opt,name=success,proto3,oneof"`
+}
+
+type FinishAuthV2Response_Error struct {
+	Error *AuthV2Error `protobuf:"bytes,2,opt,name=error,proto3,oneof"`
+}
+
+func (*FinishAuthV2Response_Success) isFinishAuthV2Response_Result() {}
+
+func (*FinishAuthV2Response_Error) isFinishAuthV2Response_Result() {}
+
 var File_kandev_plugin_v1_plugin_proto protoreflect.FileDescriptor
 
 const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
@@ -30918,7 +31651,7 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\n" +
 	"action_key\x18\x01 \x01(\tR\tactionKey\x12A\n" +
 	"\acontext\x18\x02 \x01(\v2'.kandev.plugin.v1.VerifiedActionContextR\acontext\x12\x12\n" +
-	"\x04body\x18\x03 \x01(\fR\x04body\"\xcb\x02\n" +
+	"\x04body\x18\x03 \x01(\fR\x04body\"\x9a\x03\n" +
 	"\x15VerifiedActionContext\x12\x19\n" +
 	"\bactor_id\x18\x01 \x01(\tR\aactorId\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -30929,7 +31662,8 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\vhead_branch\x18\x06 \x01(\tR\n" +
 	"headBranch\x128\n" +
 	"\x18notification_provider_id\x18\a \x01(\tR\x16notificationProviderId\x12<\n" +
-	"\x1anotification_formatter_key\x18\b \x01(\tR\x18notificationFormatterKey\"\xcd\x01\n" +
+	"\x1anotification_formatter_key\x18\b \x01(\tR\x18notificationFormatterKey\x12M\n" +
+	"\x11live_usage_source\x18\t \x01(\v2!.kandev.plugin.v1.LiveUsageSourceR\x0fliveUsageSource\"\xcd\x01\n" +
 	"\x14PluginActionResponse\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\fR\x04body\x12M\n" +
 	"\aheaders\x18\x02 \x03(\v23.kandev.plugin.v1.PluginActionResponse.HeadersEntryR\aheaders\x12\x16\n" +
@@ -32483,7 +33217,55 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x0f_started_before\"\xa1\x01\n" +
 	"\x1dListSessionTurnsExactResponse\x12>\n" +
 	"\x05items\x18\x01 \x03(\v2(.kandev.plugin.v1.SessionTurnObservationR\x05items\x12@\n" +
-	"\tpage_info\x18\x02 \x01(\v2#.kandev.plugin.v1.ExactReadPageInfoR\bpageInfo*\xdf\x03\n" +
+	"\tpage_info\x18\x02 \x01(\v2#.kandev.plugin.v1.ExactReadPageInfoR\bpageInfo\"N\n" +
+	"\x0fLiveUsageSource\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12#\n" +
+	"\rtranscript_id\x18\x02 \x01(\tR\ftranscriptId\"\xa3\x02\n" +
+	"\x12StartAuthV2Request\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\abinding\x18\x02 \x01(\tR\abinding\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x18\n" +
+	"\aattempt\x18\x04 \x01(\tR\aattempt\x12\x16\n" +
+	"\x06issuer\x18\x05 \x01(\tR\x06issuer\x12\x1b\n" +
+	"\tclient_id\x18\x06 \x01(\tR\bclientId\x12!\n" +
+	"\fredirect_uri\x18\a \x01(\tR\vredirectUri\x12\x14\n" +
+	"\x05state\x18\b \x01(\tR\x05state\x12\x14\n" +
+	"\x05nonce\x18\t \x01(\tR\x05nonce\x12\x1f\n" +
+	"\vgroup_claim\x18\n" +
+	" \x01(\tR\n" +
+	"groupClaim\"[\n" +
+	"\x12StartAuthV2Success\x12\x18\n" +
+	"\aattempt\x18\x01 \x01(\tR\aattempt\x12+\n" +
+	"\x11authorization_url\x18\x02 \x01(\tR\x10authorizationUrl\"#\n" +
+	"\vAuthV2Error\x12\x14\n" +
+	"\x05error\x18\x01 \x01(\tR\x05error\"\x98\x01\n" +
+	"\x13StartAuthV2Response\x12@\n" +
+	"\asuccess\x18\x01 \x01(\v2$.kandev.plugin.v1.StartAuthV2SuccessH\x00R\asuccess\x125\n" +
+	"\x05error\x18\x02 \x01(\v2\x1d.kandev.plugin.v1.AuthV2ErrorH\x00R\x05errorB\b\n" +
+	"\x06result\"\xa9\x01\n" +
+	"\x13FinishAuthV2Request\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\abinding\x18\x02 \x01(\tR\abinding\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x18\n" +
+	"\aattempt\x18\x04 \x01(\tR\aattempt\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x12\x12\n" +
+	"\x04code\x18\x06 \x01(\tR\x04code\"h\n" +
+	"\x0eAuthV2GroupSet\x12>\n" +
+	"\x06status\x18\x01 \x01(\x0e2&.kandev.plugin.v1.AuthV2GroupSetStatusR\x06status\x12\x16\n" +
+	"\x06values\x18\x02 \x03(\tR\x06values\"\x95\x02\n" +
+	"\x13FinishAuthV2Success\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\aattempt\x18\x02 \x01(\tR\aattempt\x12\x16\n" +
+	"\x06issuer\x18\x03 \x01(\tR\x06issuer\x12\x18\n" +
+	"\asubject\x18\x04 \x01(\tR\asubject\x12\x14\n" +
+	"\x05email\x18\x05 \x01(\tR\x05email\x12%\n" +
+	"\x0eemail_verified\x18\x06 \x01(\bR\remailVerified\x12!\n" +
+	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x128\n" +
+	"\x06groups\x18\b \x01(\v2 .kandev.plugin.v1.AuthV2GroupSetR\x06groups\"\x9a\x01\n" +
+	"\x14FinishAuthV2Response\x12A\n" +
+	"\asuccess\x18\x01 \x01(\v2%.kandev.plugin.v1.FinishAuthV2SuccessH\x00R\asuccess\x125\n" +
+	"\x05error\x18\x02 \x01(\v2\x1d.kandev.plugin.v1.AuthV2ErrorH\x00R\x05errorB\b\n" +
+	"\x06result*\xdf\x03\n" +
 	"\x11HostCommandStatus\x12#\n" +
 	"\x1fHOST_COMMAND_STATUS_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bHOST_COMMAND_STATUS_APPLIED\x10\x01\x12'\n" +
@@ -32517,7 +33299,13 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	")MANAGED_AGENT_DISPATCH_STATUS_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"MANAGED_AGENT_DISPATCH_STATUS_BUSY\x10\x01\x12)\n" +
 	"%MANAGED_AGENT_DISPATCH_STATUS_STARTED\x10\x02\x12&\n" +
-	"\"MANAGED_AGENT_DISPATCH_STATUS_SENT\x10\x032\xa6\x14\n" +
+	"\"MANAGED_AGENT_DISPATCH_STATUS_SENT\x10\x03*\xdc\x01\n" +
+	"\x14AuthV2GroupSetStatus\x12(\n" +
+	"$AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
+	"!AUTH_V2_GROUP_SET_STATUS_COMPLETE\x10\x01\x12$\n" +
+	" AUTH_V2_GROUP_SET_STATUS_PARTIAL\x10\x02\x12$\n" +
+	" AUTH_V2_GROUP_SET_STATUS_OVERAGE\x10\x03\x12'\n" +
+	"#AUTH_V2_GROUP_SET_STATUS_PAGINATION\x10\x042\xe1\x15\n" +
 	"\x06Plugin\x12o\n" +
 	"\x12FormatNotification\x12+.kandev.plugin.v1.NotificationFormatRequest\x1a,.kandev.plugin.v1.NotificationFormatResponse\x12\x8b\x01\n" +
 	" InspectNotificationConfiguration\x122.kandev.plugin.v1.NotificationConfigurationRequest\x1a3.kandev.plugin.v1.NotificationConfigurationResponse\x12C\n" +
@@ -32539,7 +33327,9 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x19ResolveExecutorConnection\x122.kandev.plugin.v1.ResolveExecutorConnectionRequest\x1a3.kandev.plugin.v1.ResolveExecutorConnectionResponse\x12\x87\x01\n" +
 	"\x1aDestroyExecutorEnvironment\x123.kandev.plugin.v1.DestroyExecutorEnvironmentRequest\x1a4.kandev.plugin.v1.DestroyExecutorEnvironmentResponse\x12\x99\x01\n" +
 	"\"GetSourceIssueProviderCapabilities\x128.kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest\x1a9.kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse\x12\x92\x01\n" +
-	"!ApplySourceIssueProviderWriteback\x125.kandev.plugin.v1.SourceIssueProviderWritebackRequest\x1a6.kandev.plugin.v1.SourceIssueProviderWritebackResponse2\xdeq\n" +
+	"!ApplySourceIssueProviderWriteback\x125.kandev.plugin.v1.SourceIssueProviderWritebackRequest\x1a6.kandev.plugin.v1.SourceIssueProviderWritebackResponse\x12Z\n" +
+	"\vStartAuthV2\x12$.kandev.plugin.v1.StartAuthV2Request\x1a%.kandev.plugin.v1.StartAuthV2Response\x12]\n" +
+	"\fFinishAuthV2\x12%.kandev.plugin.v1.FinishAuthV2Request\x1a&.kandev.plugin.v1.FinishAuthV2Response2\xdeq\n" +
 	"\x04Host\x12u\n" +
 	"\x14GetCapabilityContext\x12-.kandev.plugin.v1.GetCapabilityContextRequest\x1a..kandev.plugin.v1.GetCapabilityContextResponse\x12f\n" +
 	"\x0fUpdateTaskExact\x12(.kandev.plugin.v1.UpdateTaskExactRequest\x1a).kandev.plugin.v1.UpdateTaskExactResponse\x12f\n" +
@@ -32674,1029 +33464,1050 @@ func file_kandev_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_kandev_plugin_v1_plugin_proto_rawDescData
 }
 
-var file_kandev_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_kandev_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 399)
+var file_kandev_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_kandev_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 408)
 var file_kandev_plugin_v1_plugin_proto_goTypes = []any{
 	(HostCommandStatus)(0),                                    // 0: kandev.plugin.v1.HostCommandStatus
 	(ManagedAgentInputOrigin)(0),                              // 1: kandev.plugin.v1.ManagedAgentInputOrigin
 	(ManagedAgentInputState)(0),                               // 2: kandev.plugin.v1.ManagedAgentInputState
 	(ManagedAgentDispatchStatus)(0),                           // 3: kandev.plugin.v1.ManagedAgentDispatchStatus
-	(*NotificationTaskContext)(nil),                           // 4: kandev.plugin.v1.NotificationTaskContext
-	(*NotificationInboxContext)(nil),                          // 5: kandev.plugin.v1.NotificationInboxContext
-	(*NotificationUpdateContext)(nil),                         // 6: kandev.plugin.v1.NotificationUpdateContext
-	(*NotificationFormatRequest)(nil),                         // 7: kandev.plugin.v1.NotificationFormatRequest
-	(*NotificationFormatResponse)(nil),                        // 8: kandev.plugin.v1.NotificationFormatResponse
-	(*NotificationConfigurationRequest)(nil),                  // 9: kandev.plugin.v1.NotificationConfigurationRequest
-	(*NotificationConfigurationResponse)(nil),                 // 10: kandev.plugin.v1.NotificationConfigurationResponse
-	(*HostOperationSupport)(nil),                              // 11: kandev.plugin.v1.HostOperationSupport
-	(*HostCapabilityContext)(nil),                             // 12: kandev.plugin.v1.HostCapabilityContext
-	(*GetCapabilityContextRequest)(nil),                       // 13: kandev.plugin.v1.GetCapabilityContextRequest
-	(*GetCapabilityContextResponse)(nil),                      // 14: kandev.plugin.v1.GetCapabilityContextResponse
-	(*HostCommandReceipt)(nil),                                // 15: kandev.plugin.v1.HostCommandReceipt
-	(*HostCommandResult)(nil),                                 // 16: kandev.plugin.v1.HostCommandResult
-	(*UpdateTaskExactRequest)(nil),                            // 17: kandev.plugin.v1.UpdateTaskExactRequest
-	(*UpdateTaskExactResponse)(nil),                           // 18: kandev.plugin.v1.UpdateTaskExactResponse
-	(*CreateTaskExactRequest)(nil),                            // 19: kandev.plugin.v1.CreateTaskExactRequest
-	(*CreateTaskExactResponse)(nil),                           // 20: kandev.plugin.v1.CreateTaskExactResponse
-	(*SetTaskLabelsExactRequest)(nil),                         // 21: kandev.plugin.v1.SetTaskLabelsExactRequest
-	(*SetTaskLabelsExactResponse)(nil),                        // 22: kandev.plugin.v1.SetTaskLabelsExactResponse
-	(*AssignTaskExactRequest)(nil),                            // 23: kandev.plugin.v1.AssignTaskExactRequest
-	(*AssignTaskExactResponse)(nil),                           // 24: kandev.plugin.v1.AssignTaskExactResponse
-	(*MoveTaskExactRequest)(nil),                              // 25: kandev.plugin.v1.MoveTaskExactRequest
-	(*MoveTaskExactResponse)(nil),                             // 26: kandev.plugin.v1.MoveTaskExactResponse
-	(*ArchiveTaskExactRequest)(nil),                           // 27: kandev.plugin.v1.ArchiveTaskExactRequest
-	(*ArchiveTaskExactResponse)(nil),                          // 28: kandev.plugin.v1.ArchiveTaskExactResponse
-	(*AddTaskRelationExactRequest)(nil),                       // 29: kandev.plugin.v1.AddTaskRelationExactRequest
-	(*AddTaskRelationExactResponse)(nil),                      // 30: kandev.plugin.v1.AddTaskRelationExactResponse
-	(*RemoveTaskRelationExactRequest)(nil),                    // 31: kandev.plugin.v1.RemoveTaskRelationExactRequest
-	(*RemoveTaskRelationExactResponse)(nil),                   // 32: kandev.plugin.v1.RemoveTaskRelationExactResponse
-	(*SendTaskMessageExactRequest)(nil),                       // 33: kandev.plugin.v1.SendTaskMessageExactRequest
-	(*SendTaskMessageExactResponse)(nil),                      // 34: kandev.plugin.v1.SendTaskMessageExactResponse
-	(*TaskManagementClaim)(nil),                               // 35: kandev.plugin.v1.TaskManagementClaim
-	(*AcquireTaskManagementClaimExactRequest)(nil),            // 36: kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
-	(*ReleaseTaskManagementClaimExactRequest)(nil),            // 37: kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
-	(*TransferTaskManagementClaimExactRequest)(nil),           // 38: kandev.plugin.v1.TransferTaskManagementClaimExactRequest
-	(*TaskManagementClaimExactResponse)(nil),                  // 39: kandev.plugin.v1.TaskManagementClaimExactResponse
-	(*TaskCompletionEvidenceSubject)(nil),                     // 40: kandev.plugin.v1.TaskCompletionEvidenceSubject
-	(*TaskCompletionEvidence)(nil),                            // 41: kandev.plugin.v1.TaskCompletionEvidence
-	(*TaskCompletionCriterion)(nil),                           // 42: kandev.plugin.v1.TaskCompletionCriterion
-	(*TaskCompletionCriterionInput)(nil),                      // 43: kandev.plugin.v1.TaskCompletionCriterionInput
-	(*TaskCompletionBlocker)(nil),                             // 44: kandev.plugin.v1.TaskCompletionBlocker
-	(*TaskCompletionGateSnapshot)(nil),                        // 45: kandev.plugin.v1.TaskCompletionGateSnapshot
-	(*SetTaskCompletionCriteriaExactRequest)(nil),             // 46: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
-	(*VerifyTaskCompletionCriterionExactRequest)(nil),         // 47: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
-	(*TaskCompletionGateExactResponse)(nil),                   // 48: kandev.plugin.v1.TaskCompletionGateExactResponse
-	(*ApplyWorkspaceAdministrationExactRequest)(nil),          // 49: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
-	(*WorkspaceDefaultsUpdateExact)(nil),                      // 50: kandev.plugin.v1.WorkspaceDefaultsUpdateExact
-	(*WorkspaceWorkflowConfig)(nil),                           // 51: kandev.plugin.v1.WorkspaceWorkflowConfig
-	(*WorkspaceWorkflowCreateExact)(nil),                      // 52: kandev.plugin.v1.WorkspaceWorkflowCreateExact
-	(*WorkspaceWorkflowUpdateExact)(nil),                      // 53: kandev.plugin.v1.WorkspaceWorkflowUpdateExact
-	(*WorkspaceWorkflowReorderExact)(nil),                     // 54: kandev.plugin.v1.WorkspaceWorkflowReorderExact
-	(*WorkflowTransitionActionConfig)(nil),                    // 55: kandev.plugin.v1.WorkflowTransitionActionConfig
-	(*WorkflowStepConfiguration)(nil),                         // 56: kandev.plugin.v1.WorkflowStepConfiguration
-	(*WorkspaceWorkflowStepCreateExact)(nil),                  // 57: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
-	(*WorkspaceWorkflowStepUpdateExact)(nil),                  // 58: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
-	(*WorkspaceWorkflowStepReorderExact)(nil),                 // 59: kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
-	(*WorkspaceRepositoryRegisterExact)(nil),                  // 60: kandev.plugin.v1.WorkspaceRepositoryRegisterExact
-	(*WorkspaceRepositoryUpdateExact)(nil),                    // 61: kandev.plugin.v1.WorkspaceRepositoryUpdateExact
-	(*WorkspaceAdministrationExactResponse)(nil),              // 62: kandev.plugin.v1.WorkspaceAdministrationExactResponse
-	(*SourceIssueTransition)(nil),                             // 63: kandev.plugin.v1.SourceIssueTransition
-	(*ExactSourceIssueCapabilities)(nil),                      // 64: kandev.plugin.v1.ExactSourceIssueCapabilities
-	(*GetSourceIssueCapabilitiesExactRequest)(nil),            // 65: kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
-	(*GetSourceIssueCapabilitiesExactResponse)(nil),           // 66: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
-	(*SourceIssueWritebackReceipt)(nil),                       // 67: kandev.plugin.v1.SourceIssueWritebackReceipt
-	(*CommentSourceIssueExactRequest)(nil),                    // 68: kandev.plugin.v1.CommentSourceIssueExactRequest
-	(*TransitionSourceIssueExactRequest)(nil),                 // 69: kandev.plugin.v1.TransitionSourceIssueExactRequest
-	(*SourceIssueWritebackExactResponse)(nil),                 // 70: kandev.plugin.v1.SourceIssueWritebackExactResponse
-	(*LinkTaskSourceIssueExactRequest)(nil),                   // 71: kandev.plugin.v1.LinkTaskSourceIssueExactRequest
-	(*LogSourceIssueWorkExactRequest)(nil),                    // 72: kandev.plugin.v1.LogSourceIssueWorkExactRequest
-	(*SourceIssueProviderContext)(nil),                        // 73: kandev.plugin.v1.SourceIssueProviderContext
-	(*SourceIssueProviderCapabilitiesRequest)(nil),            // 74: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
-	(*SourceIssueProviderCapabilitiesResponse)(nil),           // 75: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
-	(*SourceIssueProviderWritebackRequest)(nil),               // 76: kandev.plugin.v1.SourceIssueProviderWritebackRequest
-	(*SourceIssueProviderWritebackResponse)(nil),              // 77: kandev.plugin.v1.SourceIssueProviderWritebackResponse
-	(*IssueTaskDirectiveExactRequest)(nil),                    // 78: kandev.plugin.v1.IssueTaskDirectiveExactRequest
-	(*IssueTaskDirectiveExactResponse)(nil),                   // 79: kandev.plugin.v1.IssueTaskDirectiveExactResponse
-	(*ResolveTaskDirectiveExactRequest)(nil),                  // 80: kandev.plugin.v1.ResolveTaskDirectiveExactRequest
-	(*ResolveTaskDirectiveExactResponse)(nil),                 // 81: kandev.plugin.v1.ResolveTaskDirectiveExactResponse
-	(*ManagedAgentConversationDescriptor)(nil),                // 82: kandev.plugin.v1.ManagedAgentConversationDescriptor
-	(*ManagedAgentConversationSpec)(nil),                      // 83: kandev.plugin.v1.ManagedAgentConversationSpec
-	(*EnsureManagedAgentConversationExactRequest)(nil),        // 84: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
-	(*EnsureManagedAgentConversationExactResponse)(nil),       // 85: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
-	(*GetManagedAgentConversationStatusExactRequest)(nil),     // 86: kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
-	(*GetManagedAgentConversationStatusExactResponse)(nil),    // 87: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
-	(*ListManagedAgentConversationsExactRequest)(nil),         // 88: kandev.plugin.v1.ListManagedAgentConversationsExactRequest
-	(*ListManagedAgentConversationsExactResponse)(nil),        // 89: kandev.plugin.v1.ListManagedAgentConversationsExactResponse
-	(*SetManagedAgentConversationPausedExactRequest)(nil),     // 90: kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
-	(*SetManagedAgentConversationPausedExactResponse)(nil),    // 91: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
-	(*DeleteManagedAgentConversationExactRequest)(nil),        // 92: kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
-	(*DeleteManagedAgentConversationExactResponse)(nil),       // 93: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
-	(*ManagedAgentInputReceipt)(nil),                          // 94: kandev.plugin.v1.ManagedAgentInputReceipt
-	(*EnqueueManagedAgentInputExactRequest)(nil),              // 95: kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
-	(*EnqueueManagedAgentInputExactResponse)(nil),             // 96: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
-	(*GetManagedAgentInputExactRequest)(nil),                  // 97: kandev.plugin.v1.GetManagedAgentInputExactRequest
-	(*GetManagedAgentInputExactResponse)(nil),                 // 98: kandev.plugin.v1.GetManagedAgentInputExactResponse
-	(*ListManagedAgentInputsExactRequest)(nil),                // 99: kandev.plugin.v1.ListManagedAgentInputsExactRequest
-	(*ListManagedAgentInputsExactResponse)(nil),               // 100: kandev.plugin.v1.ListManagedAgentInputsExactResponse
-	(*CancelManagedAgentInputExactRequest)(nil),               // 101: kandev.plugin.v1.CancelManagedAgentInputExactRequest
-	(*CancelManagedAgentInputExactResponse)(nil),              // 102: kandev.plugin.v1.CancelManagedAgentInputExactResponse
-	(*DispatchManagedAgentConversationExactRequest)(nil),      // 103: kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
-	(*DispatchManagedAgentConversationExactResponse)(nil),     // 104: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
-	(*ManagedConversationScheduleTrigger)(nil),                // 105: kandev.plugin.v1.ManagedConversationScheduleTrigger
-	(*ManagedConversationSchedule)(nil),                       // 106: kandev.plugin.v1.ManagedConversationSchedule
-	(*ListManagedConversationSchedulesExactRequest)(nil),      // 107: kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
-	(*ListManagedConversationSchedulesExactResponse)(nil),     // 108: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
-	(*CreateManagedConversationScheduleExactRequest)(nil),     // 109: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
-	(*UpdateManagedConversationScheduleExactRequest)(nil),     // 110: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
-	(*SetManagedConversationScheduleEnabledExactRequest)(nil), // 111: kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
-	(*DeleteManagedConversationScheduleExactRequest)(nil),     // 112: kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
-	(*ManagedConversationScheduleExactResponse)(nil),          // 113: kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	(*EnsureTaskRunExactRequest)(nil),                         // 114: kandev.plugin.v1.EnsureTaskRunExactRequest
-	(*EnsureTaskRunExactResponse)(nil),                        // 115: kandev.plugin.v1.EnsureTaskRunExactResponse
-	(*StopTaskRunExactRequest)(nil),                           // 116: kandev.plugin.v1.StopTaskRunExactRequest
-	(*StopTaskRunExactResponse)(nil),                          // 117: kandev.plugin.v1.StopTaskRunExactResponse
-	(*CancelTurnExactRequest)(nil),                            // 118: kandev.plugin.v1.CancelTurnExactRequest
-	(*CancelTurnExactResponse)(nil),                           // 119: kandev.plugin.v1.CancelTurnExactResponse
-	(*RecoverSessionExactRequest)(nil),                        // 120: kandev.plugin.v1.RecoverSessionExactRequest
-	(*RecoverSessionExactResponse)(nil),                       // 121: kandev.plugin.v1.RecoverSessionExactResponse
-	(*CancelPendingTaskTransitionExactRequest)(nil),           // 122: kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
-	(*CancelPendingTaskTransitionExactResponse)(nil),          // 123: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
-	(*SessionModeOption)(nil),                                 // 124: kandev.plugin.v1.SessionModeOption
-	(*GetSessionModeContextExactRequest)(nil),                 // 125: kandev.plugin.v1.GetSessionModeContextExactRequest
-	(*GetSessionModeContextExactResponse)(nil),                // 126: kandev.plugin.v1.GetSessionModeContextExactResponse
-	(*SetSessionModeExactRequest)(nil),                        // 127: kandev.plugin.v1.SetSessionModeExactRequest
-	(*SetSessionModeExactResponse)(nil),                       // 128: kandev.plugin.v1.SetSessionModeExactResponse
-	(*GetStepApprovalExactRequest)(nil),                       // 129: kandev.plugin.v1.GetStepApprovalExactRequest
-	(*GetStepApprovalExactResponse)(nil),                      // 130: kandev.plugin.v1.GetStepApprovalExactResponse
-	(*ApproveStepExactRequest)(nil),                           // 131: kandev.plugin.v1.ApproveStepExactRequest
-	(*ApproveStepExactResponse)(nil),                          // 132: kandev.plugin.v1.ApproveStepExactResponse
-	(*HumanInteractionResponseReceipt)(nil),                   // 133: kandev.plugin.v1.HumanInteractionResponseReceipt
-	(*RespondPermissionExactRequest)(nil),                     // 134: kandev.plugin.v1.RespondPermissionExactRequest
-	(*RespondPermissionExactResponse)(nil),                    // 135: kandev.plugin.v1.RespondPermissionExactResponse
-	(*AnswerClarificationExactRequest)(nil),                   // 136: kandev.plugin.v1.AnswerClarificationExactRequest
-	(*AnswerClarificationExactResponse)(nil),                  // 137: kandev.plugin.v1.AnswerClarificationExactResponse
-	(*LinkExternalIdentityRequest)(nil),                       // 138: kandev.plugin.v1.LinkExternalIdentityRequest
-	(*ExternalIdentityLink)(nil),                              // 139: kandev.plugin.v1.ExternalIdentityLink
-	(*LinkExternalIdentityResponse)(nil),                      // 140: kandev.plugin.v1.LinkExternalIdentityResponse
-	(*RequestHumanResponseReceiptRequest)(nil),                // 141: kandev.plugin.v1.RequestHumanResponseReceiptRequest
-	(*InteractionActor)(nil),                                  // 142: kandev.plugin.v1.InteractionActor
-	(*HumanResponseReceipt)(nil),                              // 143: kandev.plugin.v1.HumanResponseReceipt
-	(*RequestHumanResponseReceiptResponse)(nil),               // 144: kandev.plugin.v1.RequestHumanResponseReceiptResponse
-	(*Event)(nil),                                   // 145: kandev.plugin.v1.Event
-	(*EventAck)(nil),                                // 146: kandev.plugin.v1.EventAck
-	(*AgentToolRequest)(nil),                        // 147: kandev.plugin.v1.AgentToolRequest
-	(*AgentToolContext)(nil),                        // 148: kandev.plugin.v1.AgentToolContext
-	(*AgentToolResponse)(nil),                       // 149: kandev.plugin.v1.AgentToolResponse
-	(*WebhookRequest)(nil),                          // 150: kandev.plugin.v1.WebhookRequest
-	(*WebhookResponse)(nil),                         // 151: kandev.plugin.v1.WebhookResponse
-	(*PluginActionRequest)(nil),                     // 152: kandev.plugin.v1.PluginActionRequest
-	(*VerifiedActionContext)(nil),                   // 153: kandev.plugin.v1.VerifiedActionContext
-	(*PluginActionResponse)(nil),                    // 154: kandev.plugin.v1.PluginActionResponse
-	(*SearchEntityReferencesRequest)(nil),           // 155: kandev.plugin.v1.SearchEntityReferencesRequest
-	(*SearchEntityReferencesResponse)(nil),          // 156: kandev.plugin.v1.SearchEntityReferencesResponse
-	(*EntityReferenceCandidate)(nil),                // 157: kandev.plugin.v1.EntityReferenceCandidate
-	(*AuthorizeEntityReferenceRequest)(nil),         // 158: kandev.plugin.v1.AuthorizeEntityReferenceRequest
-	(*AuthorizeEntityReferenceResponse)(nil),        // 159: kandev.plugin.v1.AuthorizeEntityReferenceResponse
-	(*ResolveGitCredentialRequest)(nil),             // 160: kandev.plugin.v1.ResolveGitCredentialRequest
-	(*ResolveGitCredentialResponse)(nil),            // 161: kandev.plugin.v1.ResolveGitCredentialResponse
-	(*GitCredentialBindingRequest)(nil),             // 162: kandev.plugin.v1.GitCredentialBindingRequest
-	(*GitCredentialBindingResponse)(nil),            // 163: kandev.plugin.v1.GitCredentialBindingResponse
-	(*GetStateRequest)(nil),                         // 164: kandev.plugin.v1.GetStateRequest
-	(*GetStateResponse)(nil),                        // 165: kandev.plugin.v1.GetStateResponse
-	(*SetStateRequest)(nil),                         // 166: kandev.plugin.v1.SetStateRequest
-	(*SetStateResponse)(nil),                        // 167: kandev.plugin.v1.SetStateResponse
-	(*DeleteStateRequest)(nil),                      // 168: kandev.plugin.v1.DeleteStateRequest
-	(*DeleteStateResponse)(nil),                     // 169: kandev.plugin.v1.DeleteStateResponse
-	(*ListStateRequest)(nil),                        // 170: kandev.plugin.v1.ListStateRequest
-	(*ListStateResponse)(nil),                       // 171: kandev.plugin.v1.ListStateResponse
-	(*ListStateKeysRequest)(nil),                    // 172: kandev.plugin.v1.ListStateKeysRequest
-	(*ListStateKeysResponse)(nil),                   // 173: kandev.plugin.v1.ListStateKeysResponse
-	(*StateEntry)(nil),                              // 174: kandev.plugin.v1.StateEntry
-	(*GetConfigRequest)(nil),                        // 175: kandev.plugin.v1.GetConfigRequest
-	(*GetConfigResponse)(nil),                       // 176: kandev.plugin.v1.GetConfigResponse
-	(*GetSecretRequest)(nil),                        // 177: kandev.plugin.v1.GetSecretRequest
-	(*GetSecretResponse)(nil),                       // 178: kandev.plugin.v1.GetSecretResponse
-	(*SetSecretRequest)(nil),                        // 179: kandev.plugin.v1.SetSecretRequest
-	(*SetSecretResponse)(nil),                       // 180: kandev.plugin.v1.SetSecretResponse
-	(*DeleteSecretRequest)(nil),                     // 181: kandev.plugin.v1.DeleteSecretRequest
-	(*DeleteSecretResponse)(nil),                    // 182: kandev.plugin.v1.DeleteSecretResponse
-	(*RevealSecretRequest)(nil),                     // 183: kandev.plugin.v1.RevealSecretRequest
-	(*RevealSecretResponse)(nil),                    // 184: kandev.plugin.v1.RevealSecretResponse
-	(*EmitEventRequest)(nil),                        // 185: kandev.plugin.v1.EmitEventRequest
-	(*EmitEventResponse)(nil),                       // 186: kandev.plugin.v1.EmitEventResponse
-	(*Page)(nil),                                    // 187: kandev.plugin.v1.Page
-	(*PageInfo)(nil),                                // 188: kandev.plugin.v1.PageInfo
-	(*Task)(nil),                                    // 189: kandev.plugin.v1.Task
-	(*TaskRepository)(nil),                          // 190: kandev.plugin.v1.TaskRepository
-	(*TaskPullRequest)(nil),                         // 191: kandev.plugin.v1.TaskPullRequest
-	(*TaskDependencyRef)(nil),                       // 192: kandev.plugin.v1.TaskDependencyRef
-	(*TaskFilter)(nil),                              // 193: kandev.plugin.v1.TaskFilter
-	(*ListTasksRequest)(nil),                        // 194: kandev.plugin.v1.ListTasksRequest
-	(*ListTasksResponse)(nil),                       // 195: kandev.plugin.v1.ListTasksResponse
-	(*GetTaskRequest)(nil),                          // 196: kandev.plugin.v1.GetTaskRequest
-	(*GetTaskResponse)(nil),                         // 197: kandev.plugin.v1.GetTaskResponse
-	(*TaskStepTransition)(nil),                      // 198: kandev.plugin.v1.TaskStepTransition
-	(*ListTaskStepTransitionsRequest)(nil),          // 199: kandev.plugin.v1.ListTaskStepTransitionsRequest
-	(*ListTaskStepTransitionsResponse)(nil),         // 200: kandev.plugin.v1.ListTaskStepTransitionsResponse
-	(*Workspace)(nil),                               // 201: kandev.plugin.v1.Workspace
-	(*ListWorkspacesRequest)(nil),                   // 202: kandev.plugin.v1.ListWorkspacesRequest
-	(*ListWorkspacesResponse)(nil),                  // 203: kandev.plugin.v1.ListWorkspacesResponse
-	(*Workflow)(nil),                                // 204: kandev.plugin.v1.Workflow
-	(*ListWorkflowsRequest)(nil),                    // 205: kandev.plugin.v1.ListWorkflowsRequest
-	(*ListWorkflowsResponse)(nil),                   // 206: kandev.plugin.v1.ListWorkflowsResponse
-	(*WorkflowTransitionGroup)(nil),                 // 207: kandev.plugin.v1.WorkflowTransitionGroup
-	(*ListWorkflowTransitionGroupsRequest)(nil),     // 208: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
-	(*ListWorkflowTransitionGroupsResponse)(nil),    // 209: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
-	(*WorkflowStep)(nil),                            // 210: kandev.plugin.v1.WorkflowStep
-	(*ListWorkflowStepsRequest)(nil),                // 211: kandev.plugin.v1.ListWorkflowStepsRequest
-	(*ListWorkflowStepsResponse)(nil),               // 212: kandev.plugin.v1.ListWorkflowStepsResponse
-	(*AgentProfile)(nil),                            // 213: kandev.plugin.v1.AgentProfile
-	(*ListAgentProfilesRequest)(nil),                // 214: kandev.plugin.v1.ListAgentProfilesRequest
-	(*ListAgentProfilesResponse)(nil),               // 215: kandev.plugin.v1.ListAgentProfilesResponse
-	(*ExecutorProfile)(nil),                         // 216: kandev.plugin.v1.ExecutorProfile
-	(*ListExecutorProfilesRequest)(nil),             // 217: kandev.plugin.v1.ListExecutorProfilesRequest
-	(*ListExecutorProfilesResponse)(nil),            // 218: kandev.plugin.v1.ListExecutorProfilesResponse
-	(*ExecutorProviderRequestContext)(nil),          // 219: kandev.plugin.v1.ExecutorProviderRequestContext
-	(*ExecutorProfileSnapshot)(nil),                 // 220: kandev.plugin.v1.ExecutorProfileSnapshot
-	(*ExecutorProviderFieldError)(nil),              // 221: kandev.plugin.v1.ExecutorProviderFieldError
-	(*ExecutorProviderError)(nil),                   // 222: kandev.plugin.v1.ExecutorProviderError
-	(*ExecutorProviderCapabilities)(nil),            // 223: kandev.plugin.v1.ExecutorProviderCapabilities
-	(*ExecutorResourceDescriptor)(nil),              // 224: kandev.plugin.v1.ExecutorResourceDescriptor
-	(*ValidateExecutorProfileRequest)(nil),          // 225: kandev.plugin.v1.ValidateExecutorProfileRequest
-	(*ValidateExecutorProfileResponse)(nil),         // 226: kandev.plugin.v1.ValidateExecutorProfileResponse
-	(*ProvisionExecutorEnvironmentRequest)(nil),     // 227: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
-	(*ProvisionExecutorEnvironmentResponse)(nil),    // 228: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
-	(*RecoverExecutorOperationRequest)(nil),         // 229: kandev.plugin.v1.RecoverExecutorOperationRequest
-	(*RecoverExecutorOperationResponse)(nil),        // 230: kandev.plugin.v1.RecoverExecutorOperationResponse
-	(*AttachExecutorEnvironmentRequest)(nil),        // 231: kandev.plugin.v1.AttachExecutorEnvironmentRequest
-	(*AttachExecutorEnvironmentResponse)(nil),       // 232: kandev.plugin.v1.AttachExecutorEnvironmentResponse
-	(*InspectExecutorEnvironmentRequest)(nil),       // 233: kandev.plugin.v1.InspectExecutorEnvironmentRequest
-	(*InspectExecutorEnvironmentResponse)(nil),      // 234: kandev.plugin.v1.InspectExecutorEnvironmentResponse
-	(*ResolveExecutorConnectionRequest)(nil),        // 235: kandev.plugin.v1.ResolveExecutorConnectionRequest
-	(*ExecutorConnectionLease)(nil),                 // 236: kandev.plugin.v1.ExecutorConnectionLease
-	(*ResolveExecutorConnectionResponse)(nil),       // 237: kandev.plugin.v1.ResolveExecutorConnectionResponse
-	(*DestroyExecutorEnvironmentRequest)(nil),       // 238: kandev.plugin.v1.DestroyExecutorEnvironmentRequest
-	(*DestroyExecutorEnvironmentResponse)(nil),      // 239: kandev.plugin.v1.DestroyExecutorEnvironmentResponse
-	(*CheckpointExecutorResourceRequest)(nil),       // 240: kandev.plugin.v1.CheckpointExecutorResourceRequest
-	(*CheckpointExecutorResourceResponse)(nil),      // 241: kandev.plugin.v1.CheckpointExecutorResourceResponse
-	(*ReportExecutorProgressRequest)(nil),           // 242: kandev.plugin.v1.ReportExecutorProgressRequest
-	(*ReportExecutorProgressResponse)(nil),          // 243: kandev.plugin.v1.ReportExecutorProgressResponse
-	(*ReadExecutorRuntimeArtifactRequest)(nil),      // 244: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
-	(*ExecutorRuntimeArtifactChunk)(nil),            // 245: kandev.plugin.v1.ExecutorRuntimeArtifactChunk
-	(*Repository)(nil),                              // 246: kandev.plugin.v1.Repository
-	(*ListRepositoriesRequest)(nil),                 // 247: kandev.plugin.v1.ListRepositoriesRequest
-	(*ListRepositoriesResponse)(nil),                // 248: kandev.plugin.v1.ListRepositoriesResponse
-	(*Session)(nil),                                 // 249: kandev.plugin.v1.Session
-	(*SessionFilter)(nil),                           // 250: kandev.plugin.v1.SessionFilter
-	(*ListSessionsRequest)(nil),                     // 251: kandev.plugin.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),                    // 252: kandev.plugin.v1.ListSessionsResponse
-	(*SessionCodeStats)(nil),                        // 253: kandev.plugin.v1.SessionCodeStats
-	(*ListSessionCodeStatsRequest)(nil),             // 254: kandev.plugin.v1.ListSessionCodeStatsRequest
-	(*ListSessionCodeStatsResponse)(nil),            // 255: kandev.plugin.v1.ListSessionCodeStatsResponse
-	(*SessionUsageMeasurement)(nil),                 // 256: kandev.plugin.v1.SessionUsageMeasurement
-	(*SessionUsageFilter)(nil),                      // 257: kandev.plugin.v1.SessionUsageFilter
-	(*ListSessionUsageRequest)(nil),                 // 258: kandev.plugin.v1.ListSessionUsageRequest
-	(*ListSessionUsageResponse)(nil),                // 259: kandev.plugin.v1.ListSessionUsageResponse
-	(*UsageWorkIdentityV1)(nil),                     // 260: kandev.plugin.v1.UsageWorkIdentityV1
-	(*UsageTokenAmountsV1)(nil),                     // 261: kandev.plugin.v1.UsageTokenAmountsV1
-	(*UsageTokenSemanticsV1)(nil),                   // 262: kandev.plugin.v1.UsageTokenSemanticsV1
-	(*UsageCostV1)(nil),                             // 263: kandev.plugin.v1.UsageCostV1
-	(*UsageCoverageV1)(nil),                         // 264: kandev.plugin.v1.UsageCoverageV1
-	(*UsageObservationQualityV1)(nil),               // 265: kandev.plugin.v1.UsageObservationQualityV1
-	(*UsageObservationV1)(nil),                      // 266: kandev.plugin.v1.UsageObservationV1
-	(*UsageSegmentIdentityV1)(nil),                  // 267: kandev.plugin.v1.UsageSegmentIdentityV1
-	(*UsageObservationTombstoneV1)(nil),             // 268: kandev.plugin.v1.UsageObservationTombstoneV1
-	(*UsageCompleteSetRevisionV1)(nil),              // 269: kandev.plugin.v1.UsageCompleteSetRevisionV1
-	(*ReportUsageObservationsV1Request)(nil),        // 270: kandev.plugin.v1.ReportUsageObservationsV1Request
-	(*UsageObservationSourceV1)(nil),                // 271: kandev.plugin.v1.UsageObservationSourceV1
-	(*UsageSelectionProvenanceV1)(nil),              // 272: kandev.plugin.v1.UsageSelectionProvenanceV1
-	(*UsageObservationWriteResultV1)(nil),           // 273: kandev.plugin.v1.UsageObservationWriteResultV1
-	(*ReportUsageObservationsV1Response)(nil),       // 274: kandev.plugin.v1.ReportUsageObservationsV1Response
-	(*UsageCollectionTargetV1)(nil),                 // 275: kandev.plugin.v1.UsageCollectionTargetV1
-	(*ListUsageCollectionTargetsV1Request)(nil),     // 276: kandev.plugin.v1.ListUsageCollectionTargetsV1Request
-	(*UsageCollectionCurrentTargetQueryV1)(nil),     // 277: kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
-	(*ListUsageCollectionTargetsV1Response)(nil),    // 278: kandev.plugin.v1.ListUsageCollectionTargetsV1Response
-	(*Message)(nil),                                 // 279: kandev.plugin.v1.Message
-	(*MessageFilter)(nil),                           // 280: kandev.plugin.v1.MessageFilter
-	(*ListMessagesRequest)(nil),                     // 281: kandev.plugin.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),                    // 282: kandev.plugin.v1.ListMessagesResponse
-	(*InteractionOption)(nil),                       // 283: kandev.plugin.v1.InteractionOption
-	(*InteractionQuestion)(nil),                     // 284: kandev.plugin.v1.InteractionQuestion
-	(*Interaction)(nil),                             // 285: kandev.plugin.v1.Interaction
-	(*InteractionFilter)(nil),                       // 286: kandev.plugin.v1.InteractionFilter
-	(*ListPendingInteractionsRequest)(nil),          // 287: kandev.plugin.v1.ListPendingInteractionsRequest
-	(*ListPendingInteractionsResponse)(nil),         // 288: kandev.plugin.v1.ListPendingInteractionsResponse
-	(*GetInteractionRequest)(nil),                   // 289: kandev.plugin.v1.GetInteractionRequest
-	(*GetInteractionResponse)(nil),                  // 290: kandev.plugin.v1.GetInteractionResponse
-	(*RespondToPermissionRequest)(nil),              // 291: kandev.plugin.v1.RespondToPermissionRequest
-	(*RespondToPermissionResponse)(nil),             // 292: kandev.plugin.v1.RespondToPermissionResponse
-	(*ClarificationAnswer)(nil),                     // 293: kandev.plugin.v1.ClarificationAnswer
-	(*AnswerClarificationRequest)(nil),              // 294: kandev.plugin.v1.AnswerClarificationRequest
-	(*AnswerClarificationResponse)(nil),             // 295: kandev.plugin.v1.AnswerClarificationResponse
-	(*CancelClarificationRequest)(nil),              // 296: kandev.plugin.v1.CancelClarificationRequest
-	(*CancelClarificationResponse)(nil),             // 297: kandev.plugin.v1.CancelClarificationResponse
-	(*InvokeUtilityAgentRequest)(nil),               // 298: kandev.plugin.v1.InvokeUtilityAgentRequest
-	(*InvokeUtilityAgentWithOptionsRequest)(nil),    // 299: kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
-	(*InvokeUtilityAgentResponse)(nil),              // 300: kandev.plugin.v1.InvokeUtilityAgentResponse
-	(*CreateTaskRequest)(nil),                       // 301: kandev.plugin.v1.CreateTaskRequest
-	(*PluginTaskRepository)(nil),                    // 302: kandev.plugin.v1.PluginTaskRepository
-	(*RemoteRepositoryDescriptor)(nil),              // 303: kandev.plugin.v1.RemoteRepositoryDescriptor
-	(*PluginTaskLaunchOptions)(nil),                 // 304: kandev.plugin.v1.PluginTaskLaunchOptions
-	(*CreateTaskResponse)(nil),                      // 305: kandev.plugin.v1.CreateTaskResponse
-	(*UpdateTaskRequest)(nil),                       // 306: kandev.plugin.v1.UpdateTaskRequest
-	(*UpdateTaskResponse)(nil),                      // 307: kandev.plugin.v1.UpdateTaskResponse
-	(*MoveTaskRequest)(nil),                         // 308: kandev.plugin.v1.MoveTaskRequest
-	(*MoveTaskResponse)(nil),                        // 309: kandev.plugin.v1.MoveTaskResponse
-	(*SendMessageRequest)(nil),                      // 310: kandev.plugin.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),                     // 311: kandev.plugin.v1.SendMessageResponse
-	(*PreviewPluginOwnedTaskTreeRequest)(nil),       // 312: kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
-	(*PreviewPluginOwnedTaskTreeResponse)(nil),      // 313: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
-	(*DeletePluginOwnedTaskTreeRequest)(nil),        // 314: kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
-	(*DeletePluginOwnedTaskTreeResponse)(nil),       // 315: kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
-	(*DeletePluginOwnedTaskTreeProgress)(nil),       // 316: kandev.plugin.v1.DeletePluginOwnedTaskTreeProgress
-	(*AgentConversationDescriptor)(nil),             // 317: kandev.plugin.v1.AgentConversationDescriptor
-	(*AgentConversationSpec)(nil),                   // 318: kandev.plugin.v1.AgentConversationSpec
-	(*EnsureAgentConversationRequest)(nil),          // 319: kandev.plugin.v1.EnsureAgentConversationRequest
-	(*EnsureAgentConversationResponse)(nil),         // 320: kandev.plugin.v1.EnsureAgentConversationResponse
-	(*DispatchAgentConversationRequest)(nil),        // 321: kandev.plugin.v1.DispatchAgentConversationRequest
-	(*DispatchAgentConversationResponse)(nil),       // 322: kandev.plugin.v1.DispatchAgentConversationResponse
-	(*DeleteAgentConversationRequest)(nil),          // 323: kandev.plugin.v1.DeleteAgentConversationRequest
-	(*DeleteAgentConversationResponse)(nil),         // 324: kandev.plugin.v1.DeleteAgentConversationResponse
-	(*AutomationConditionRequest)(nil),              // 325: kandev.plugin.v1.AutomationConditionRequest
-	(*AutomationConditionResponse)(nil),             // 326: kandev.plugin.v1.AutomationConditionResponse
-	(*AutomationWebhookRequest)(nil),                // 327: kandev.plugin.v1.AutomationWebhookRequest
-	(*AutomationWebhookResponse)(nil),               // 328: kandev.plugin.v1.AutomationWebhookResponse
-	(*ExactReadPage)(nil),                           // 329: kandev.plugin.v1.ExactReadPage
-	(*HostReadReceipt)(nil),                         // 330: kandev.plugin.v1.HostReadReceipt
-	(*ExactReadPageInfo)(nil),                       // 331: kandev.plugin.v1.ExactReadPageInfo
-	(*ExactWorkspaceObservation)(nil),               // 332: kandev.plugin.v1.ExactWorkspaceObservation
-	(*ExactWorkflowObservation)(nil),                // 333: kandev.plugin.v1.ExactWorkflowObservation
-	(*ExactWorkflowStepObservation)(nil),            // 334: kandev.plugin.v1.ExactWorkflowStepObservation
-	(*ExactTaskObservation)(nil),                    // 335: kandev.plugin.v1.ExactTaskObservation
-	(*ExactSessionObservation)(nil),                 // 336: kandev.plugin.v1.ExactSessionObservation
-	(*ExactInteractionObservation)(nil),             // 337: kandev.plugin.v1.ExactInteractionObservation
-	(*ExactMessageObservation)(nil),                 // 338: kandev.plugin.v1.ExactMessageObservation
-	(*TaskRelation)(nil),                            // 339: kandev.plugin.v1.TaskRelation
-	(*TaskInboxItem)(nil),                           // 340: kandev.plugin.v1.TaskInboxItem
-	(*TaskDirective)(nil),                           // 341: kandev.plugin.v1.TaskDirective
-	(*PendingTaskTransition)(nil),                   // 342: kandev.plugin.v1.PendingTaskTransition
-	(*ChangeRequestEvidence)(nil),                   // 343: kandev.plugin.v1.ChangeRequestEvidence
-	(*TaskUsageObservation)(nil),                    // 344: kandev.plugin.v1.TaskUsageObservation
-	(*ListWorkspacesExactRequest)(nil),              // 345: kandev.plugin.v1.ListWorkspacesExactRequest
-	(*ListWorkspacesExactResponse)(nil),             // 346: kandev.plugin.v1.ListWorkspacesExactResponse
-	(*ListWorkflowsExactRequest)(nil),               // 347: kandev.plugin.v1.ListWorkflowsExactRequest
-	(*ListWorkflowsExactResponse)(nil),              // 348: kandev.plugin.v1.ListWorkflowsExactResponse
-	(*ListWorkflowStepsExactRequest)(nil),           // 349: kandev.plugin.v1.ListWorkflowStepsExactRequest
-	(*ListWorkflowStepsExactResponse)(nil),          // 350: kandev.plugin.v1.ListWorkflowStepsExactResponse
-	(*ListTasksExactRequest)(nil),                   // 351: kandev.plugin.v1.ListTasksExactRequest
-	(*ListTasksExactResponse)(nil),                  // 352: kandev.plugin.v1.ListTasksExactResponse
-	(*GetTaskExactRequest)(nil),                     // 353: kandev.plugin.v1.GetTaskExactRequest
-	(*GetTaskExactResponse)(nil),                    // 354: kandev.plugin.v1.GetTaskExactResponse
-	(*ListSessionsExactRequest)(nil),                // 355: kandev.plugin.v1.ListSessionsExactRequest
-	(*ListSessionsExactResponse)(nil),               // 356: kandev.plugin.v1.ListSessionsExactResponse
-	(*ListPendingInteractionsExactRequest)(nil),     // 357: kandev.plugin.v1.ListPendingInteractionsExactRequest
-	(*ListPendingInteractionsExactResponse)(nil),    // 358: kandev.plugin.v1.ListPendingInteractionsExactResponse
-	(*GetInteractionExactRequest)(nil),              // 359: kandev.plugin.v1.GetInteractionExactRequest
-	(*GetInteractionExactResponse)(nil),             // 360: kandev.plugin.v1.GetInteractionExactResponse
-	(*ListSanitizedMessagesExactRequest)(nil),       // 361: kandev.plugin.v1.ListSanitizedMessagesExactRequest
-	(*ListSanitizedMessagesExactResponse)(nil),      // 362: kandev.plugin.v1.ListSanitizedMessagesExactResponse
-	(*ListTaskInboxExactRequest)(nil),               // 363: kandev.plugin.v1.ListTaskInboxExactRequest
-	(*ListTaskInboxExactResponse)(nil),              // 364: kandev.plugin.v1.ListTaskInboxExactResponse
-	(*GetTaskDirectiveExactRequest)(nil),            // 365: kandev.plugin.v1.GetTaskDirectiveExactRequest
-	(*GetTaskDirectiveExactResponse)(nil),           // 366: kandev.plugin.v1.GetTaskDirectiveExactResponse
-	(*ListTaskDirectivesExactRequest)(nil),          // 367: kandev.plugin.v1.ListTaskDirectivesExactRequest
-	(*ListTaskDirectivesExactResponse)(nil),         // 368: kandev.plugin.v1.ListTaskDirectivesExactResponse
-	(*GetTaskRelationsExactRequest)(nil),            // 369: kandev.plugin.v1.GetTaskRelationsExactRequest
-	(*GetTaskRelationsExactResponse)(nil),           // 370: kandev.plugin.v1.GetTaskRelationsExactResponse
-	(*ListTaskRelationsExactRequest)(nil),           // 371: kandev.plugin.v1.ListTaskRelationsExactRequest
-	(*ListTaskRelationsExactResponse)(nil),          // 372: kandev.plugin.v1.ListTaskRelationsExactResponse
-	(*ListPendingTaskTransitionsExactRequest)(nil),  // 373: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
-	(*ListPendingTaskTransitionsExactResponse)(nil), // 374: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
-	(*ListChangeRequestEvidenceExactRequest)(nil),   // 375: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
-	(*ListChangeRequestEvidenceExactResponse)(nil),  // 376: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
-	(*ListTaskUsageExactRequest)(nil),               // 377: kandev.plugin.v1.ListTaskUsageExactRequest
-	(*ListTaskUsageExactResponse)(nil),              // 378: kandev.plugin.v1.ListTaskUsageExactResponse
-	(*AutomationDefinitionFilter)(nil),              // 379: kandev.plugin.v1.AutomationDefinitionFilter
-	(*AutomationTriggerObservation)(nil),            // 380: kandev.plugin.v1.AutomationTriggerObservation
-	(*AutomationDefinitionObservation)(nil),         // 381: kandev.plugin.v1.AutomationDefinitionObservation
-	(*ListAutomationDefinitionsExactRequest)(nil),   // 382: kandev.plugin.v1.ListAutomationDefinitionsExactRequest
-	(*ListAutomationDefinitionsExactResponse)(nil),  // 383: kandev.plugin.v1.ListAutomationDefinitionsExactResponse
-	(*AutomationRunFilter)(nil),                     // 384: kandev.plugin.v1.AutomationRunFilter
-	(*AutomationRunObservation)(nil),                // 385: kandev.plugin.v1.AutomationRunObservation
-	(*ListAutomationRunsExactRequest)(nil),          // 386: kandev.plugin.v1.ListAutomationRunsExactRequest
-	(*ListAutomationRunsExactResponse)(nil),         // 387: kandev.plugin.v1.ListAutomationRunsExactResponse
-	(*GetAutomationRunExactRequest)(nil),            // 388: kandev.plugin.v1.GetAutomationRunExactRequest
-	(*GetAutomationRunExactResponse)(nil),           // 389: kandev.plugin.v1.GetAutomationRunExactResponse
-	(*SessionTurnObservation)(nil),                  // 390: kandev.plugin.v1.SessionTurnObservation
-	(*ListSessionTurnsExactRequest)(nil),            // 391: kandev.plugin.v1.ListSessionTurnsExactRequest
-	(*ListSessionTurnsExactResponse)(nil),           // 392: kandev.plugin.v1.ListSessionTurnsExactResponse
-	nil,                                             // 393: kandev.plugin.v1.HostCapabilityContext.LimitsEntry
-	nil,                                             // 394: kandev.plugin.v1.WebhookRequest.HeadersEntry
-	nil,                                             // 395: kandev.plugin.v1.WebhookResponse.HeadersEntry
-	nil,                                             // 396: kandev.plugin.v1.PluginActionResponse.HeadersEntry
-	nil,                                             // 397: kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
-	nil,                                             // 398: kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
-	nil,                                             // 399: kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
-	nil,                                             // 400: kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
-	nil,                                             // 401: kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
-	nil,                                             // 402: kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
-	(*structpb.Struct)(nil),                         // 403: google.protobuf.Struct
+	(AuthV2GroupSetStatus)(0),                                 // 4: kandev.plugin.v1.AuthV2GroupSetStatus
+	(*NotificationTaskContext)(nil),                           // 5: kandev.plugin.v1.NotificationTaskContext
+	(*NotificationInboxContext)(nil),                          // 6: kandev.plugin.v1.NotificationInboxContext
+	(*NotificationUpdateContext)(nil),                         // 7: kandev.plugin.v1.NotificationUpdateContext
+	(*NotificationFormatRequest)(nil),                         // 8: kandev.plugin.v1.NotificationFormatRequest
+	(*NotificationFormatResponse)(nil),                        // 9: kandev.plugin.v1.NotificationFormatResponse
+	(*NotificationConfigurationRequest)(nil),                  // 10: kandev.plugin.v1.NotificationConfigurationRequest
+	(*NotificationConfigurationResponse)(nil),                 // 11: kandev.plugin.v1.NotificationConfigurationResponse
+	(*HostOperationSupport)(nil),                              // 12: kandev.plugin.v1.HostOperationSupport
+	(*HostCapabilityContext)(nil),                             // 13: kandev.plugin.v1.HostCapabilityContext
+	(*GetCapabilityContextRequest)(nil),                       // 14: kandev.plugin.v1.GetCapabilityContextRequest
+	(*GetCapabilityContextResponse)(nil),                      // 15: kandev.plugin.v1.GetCapabilityContextResponse
+	(*HostCommandReceipt)(nil),                                // 16: kandev.plugin.v1.HostCommandReceipt
+	(*HostCommandResult)(nil),                                 // 17: kandev.plugin.v1.HostCommandResult
+	(*UpdateTaskExactRequest)(nil),                            // 18: kandev.plugin.v1.UpdateTaskExactRequest
+	(*UpdateTaskExactResponse)(nil),                           // 19: kandev.plugin.v1.UpdateTaskExactResponse
+	(*CreateTaskExactRequest)(nil),                            // 20: kandev.plugin.v1.CreateTaskExactRequest
+	(*CreateTaskExactResponse)(nil),                           // 21: kandev.plugin.v1.CreateTaskExactResponse
+	(*SetTaskLabelsExactRequest)(nil),                         // 22: kandev.plugin.v1.SetTaskLabelsExactRequest
+	(*SetTaskLabelsExactResponse)(nil),                        // 23: kandev.plugin.v1.SetTaskLabelsExactResponse
+	(*AssignTaskExactRequest)(nil),                            // 24: kandev.plugin.v1.AssignTaskExactRequest
+	(*AssignTaskExactResponse)(nil),                           // 25: kandev.plugin.v1.AssignTaskExactResponse
+	(*MoveTaskExactRequest)(nil),                              // 26: kandev.plugin.v1.MoveTaskExactRequest
+	(*MoveTaskExactResponse)(nil),                             // 27: kandev.plugin.v1.MoveTaskExactResponse
+	(*ArchiveTaskExactRequest)(nil),                           // 28: kandev.plugin.v1.ArchiveTaskExactRequest
+	(*ArchiveTaskExactResponse)(nil),                          // 29: kandev.plugin.v1.ArchiveTaskExactResponse
+	(*AddTaskRelationExactRequest)(nil),                       // 30: kandev.plugin.v1.AddTaskRelationExactRequest
+	(*AddTaskRelationExactResponse)(nil),                      // 31: kandev.plugin.v1.AddTaskRelationExactResponse
+	(*RemoveTaskRelationExactRequest)(nil),                    // 32: kandev.plugin.v1.RemoveTaskRelationExactRequest
+	(*RemoveTaskRelationExactResponse)(nil),                   // 33: kandev.plugin.v1.RemoveTaskRelationExactResponse
+	(*SendTaskMessageExactRequest)(nil),                       // 34: kandev.plugin.v1.SendTaskMessageExactRequest
+	(*SendTaskMessageExactResponse)(nil),                      // 35: kandev.plugin.v1.SendTaskMessageExactResponse
+	(*TaskManagementClaim)(nil),                               // 36: kandev.plugin.v1.TaskManagementClaim
+	(*AcquireTaskManagementClaimExactRequest)(nil),            // 37: kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
+	(*ReleaseTaskManagementClaimExactRequest)(nil),            // 38: kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
+	(*TransferTaskManagementClaimExactRequest)(nil),           // 39: kandev.plugin.v1.TransferTaskManagementClaimExactRequest
+	(*TaskManagementClaimExactResponse)(nil),                  // 40: kandev.plugin.v1.TaskManagementClaimExactResponse
+	(*TaskCompletionEvidenceSubject)(nil),                     // 41: kandev.plugin.v1.TaskCompletionEvidenceSubject
+	(*TaskCompletionEvidence)(nil),                            // 42: kandev.plugin.v1.TaskCompletionEvidence
+	(*TaskCompletionCriterion)(nil),                           // 43: kandev.plugin.v1.TaskCompletionCriterion
+	(*TaskCompletionCriterionInput)(nil),                      // 44: kandev.plugin.v1.TaskCompletionCriterionInput
+	(*TaskCompletionBlocker)(nil),                             // 45: kandev.plugin.v1.TaskCompletionBlocker
+	(*TaskCompletionGateSnapshot)(nil),                        // 46: kandev.plugin.v1.TaskCompletionGateSnapshot
+	(*SetTaskCompletionCriteriaExactRequest)(nil),             // 47: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
+	(*VerifyTaskCompletionCriterionExactRequest)(nil),         // 48: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
+	(*TaskCompletionGateExactResponse)(nil),                   // 49: kandev.plugin.v1.TaskCompletionGateExactResponse
+	(*ApplyWorkspaceAdministrationExactRequest)(nil),          // 50: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
+	(*WorkspaceDefaultsUpdateExact)(nil),                      // 51: kandev.plugin.v1.WorkspaceDefaultsUpdateExact
+	(*WorkspaceWorkflowConfig)(nil),                           // 52: kandev.plugin.v1.WorkspaceWorkflowConfig
+	(*WorkspaceWorkflowCreateExact)(nil),                      // 53: kandev.plugin.v1.WorkspaceWorkflowCreateExact
+	(*WorkspaceWorkflowUpdateExact)(nil),                      // 54: kandev.plugin.v1.WorkspaceWorkflowUpdateExact
+	(*WorkspaceWorkflowReorderExact)(nil),                     // 55: kandev.plugin.v1.WorkspaceWorkflowReorderExact
+	(*WorkflowTransitionActionConfig)(nil),                    // 56: kandev.plugin.v1.WorkflowTransitionActionConfig
+	(*WorkflowStepConfiguration)(nil),                         // 57: kandev.plugin.v1.WorkflowStepConfiguration
+	(*WorkspaceWorkflowStepCreateExact)(nil),                  // 58: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
+	(*WorkspaceWorkflowStepUpdateExact)(nil),                  // 59: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
+	(*WorkspaceWorkflowStepReorderExact)(nil),                 // 60: kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
+	(*WorkspaceRepositoryRegisterExact)(nil),                  // 61: kandev.plugin.v1.WorkspaceRepositoryRegisterExact
+	(*WorkspaceRepositoryUpdateExact)(nil),                    // 62: kandev.plugin.v1.WorkspaceRepositoryUpdateExact
+	(*WorkspaceAdministrationExactResponse)(nil),              // 63: kandev.plugin.v1.WorkspaceAdministrationExactResponse
+	(*SourceIssueTransition)(nil),                             // 64: kandev.plugin.v1.SourceIssueTransition
+	(*ExactSourceIssueCapabilities)(nil),                      // 65: kandev.plugin.v1.ExactSourceIssueCapabilities
+	(*GetSourceIssueCapabilitiesExactRequest)(nil),            // 66: kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
+	(*GetSourceIssueCapabilitiesExactResponse)(nil),           // 67: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
+	(*SourceIssueWritebackReceipt)(nil),                       // 68: kandev.plugin.v1.SourceIssueWritebackReceipt
+	(*CommentSourceIssueExactRequest)(nil),                    // 69: kandev.plugin.v1.CommentSourceIssueExactRequest
+	(*TransitionSourceIssueExactRequest)(nil),                 // 70: kandev.plugin.v1.TransitionSourceIssueExactRequest
+	(*SourceIssueWritebackExactResponse)(nil),                 // 71: kandev.plugin.v1.SourceIssueWritebackExactResponse
+	(*LinkTaskSourceIssueExactRequest)(nil),                   // 72: kandev.plugin.v1.LinkTaskSourceIssueExactRequest
+	(*LogSourceIssueWorkExactRequest)(nil),                    // 73: kandev.plugin.v1.LogSourceIssueWorkExactRequest
+	(*SourceIssueProviderContext)(nil),                        // 74: kandev.plugin.v1.SourceIssueProviderContext
+	(*SourceIssueProviderCapabilitiesRequest)(nil),            // 75: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
+	(*SourceIssueProviderCapabilitiesResponse)(nil),           // 76: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
+	(*SourceIssueProviderWritebackRequest)(nil),               // 77: kandev.plugin.v1.SourceIssueProviderWritebackRequest
+	(*SourceIssueProviderWritebackResponse)(nil),              // 78: kandev.plugin.v1.SourceIssueProviderWritebackResponse
+	(*IssueTaskDirectiveExactRequest)(nil),                    // 79: kandev.plugin.v1.IssueTaskDirectiveExactRequest
+	(*IssueTaskDirectiveExactResponse)(nil),                   // 80: kandev.plugin.v1.IssueTaskDirectiveExactResponse
+	(*ResolveTaskDirectiveExactRequest)(nil),                  // 81: kandev.plugin.v1.ResolveTaskDirectiveExactRequest
+	(*ResolveTaskDirectiveExactResponse)(nil),                 // 82: kandev.plugin.v1.ResolveTaskDirectiveExactResponse
+	(*ManagedAgentConversationDescriptor)(nil),                // 83: kandev.plugin.v1.ManagedAgentConversationDescriptor
+	(*ManagedAgentConversationSpec)(nil),                      // 84: kandev.plugin.v1.ManagedAgentConversationSpec
+	(*EnsureManagedAgentConversationExactRequest)(nil),        // 85: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
+	(*EnsureManagedAgentConversationExactResponse)(nil),       // 86: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
+	(*GetManagedAgentConversationStatusExactRequest)(nil),     // 87: kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
+	(*GetManagedAgentConversationStatusExactResponse)(nil),    // 88: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
+	(*ListManagedAgentConversationsExactRequest)(nil),         // 89: kandev.plugin.v1.ListManagedAgentConversationsExactRequest
+	(*ListManagedAgentConversationsExactResponse)(nil),        // 90: kandev.plugin.v1.ListManagedAgentConversationsExactResponse
+	(*SetManagedAgentConversationPausedExactRequest)(nil),     // 91: kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
+	(*SetManagedAgentConversationPausedExactResponse)(nil),    // 92: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
+	(*DeleteManagedAgentConversationExactRequest)(nil),        // 93: kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
+	(*DeleteManagedAgentConversationExactResponse)(nil),       // 94: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
+	(*ManagedAgentInputReceipt)(nil),                          // 95: kandev.plugin.v1.ManagedAgentInputReceipt
+	(*EnqueueManagedAgentInputExactRequest)(nil),              // 96: kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
+	(*EnqueueManagedAgentInputExactResponse)(nil),             // 97: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
+	(*GetManagedAgentInputExactRequest)(nil),                  // 98: kandev.plugin.v1.GetManagedAgentInputExactRequest
+	(*GetManagedAgentInputExactResponse)(nil),                 // 99: kandev.plugin.v1.GetManagedAgentInputExactResponse
+	(*ListManagedAgentInputsExactRequest)(nil),                // 100: kandev.plugin.v1.ListManagedAgentInputsExactRequest
+	(*ListManagedAgentInputsExactResponse)(nil),               // 101: kandev.plugin.v1.ListManagedAgentInputsExactResponse
+	(*CancelManagedAgentInputExactRequest)(nil),               // 102: kandev.plugin.v1.CancelManagedAgentInputExactRequest
+	(*CancelManagedAgentInputExactResponse)(nil),              // 103: kandev.plugin.v1.CancelManagedAgentInputExactResponse
+	(*DispatchManagedAgentConversationExactRequest)(nil),      // 104: kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
+	(*DispatchManagedAgentConversationExactResponse)(nil),     // 105: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
+	(*ManagedConversationScheduleTrigger)(nil),                // 106: kandev.plugin.v1.ManagedConversationScheduleTrigger
+	(*ManagedConversationSchedule)(nil),                       // 107: kandev.plugin.v1.ManagedConversationSchedule
+	(*ListManagedConversationSchedulesExactRequest)(nil),      // 108: kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
+	(*ListManagedConversationSchedulesExactResponse)(nil),     // 109: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
+	(*CreateManagedConversationScheduleExactRequest)(nil),     // 110: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
+	(*UpdateManagedConversationScheduleExactRequest)(nil),     // 111: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
+	(*SetManagedConversationScheduleEnabledExactRequest)(nil), // 112: kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
+	(*DeleteManagedConversationScheduleExactRequest)(nil),     // 113: kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
+	(*ManagedConversationScheduleExactResponse)(nil),          // 114: kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	(*EnsureTaskRunExactRequest)(nil),                         // 115: kandev.plugin.v1.EnsureTaskRunExactRequest
+	(*EnsureTaskRunExactResponse)(nil),                        // 116: kandev.plugin.v1.EnsureTaskRunExactResponse
+	(*StopTaskRunExactRequest)(nil),                           // 117: kandev.plugin.v1.StopTaskRunExactRequest
+	(*StopTaskRunExactResponse)(nil),                          // 118: kandev.plugin.v1.StopTaskRunExactResponse
+	(*CancelTurnExactRequest)(nil),                            // 119: kandev.plugin.v1.CancelTurnExactRequest
+	(*CancelTurnExactResponse)(nil),                           // 120: kandev.plugin.v1.CancelTurnExactResponse
+	(*RecoverSessionExactRequest)(nil),                        // 121: kandev.plugin.v1.RecoverSessionExactRequest
+	(*RecoverSessionExactResponse)(nil),                       // 122: kandev.plugin.v1.RecoverSessionExactResponse
+	(*CancelPendingTaskTransitionExactRequest)(nil),           // 123: kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
+	(*CancelPendingTaskTransitionExactResponse)(nil),          // 124: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
+	(*SessionModeOption)(nil),                                 // 125: kandev.plugin.v1.SessionModeOption
+	(*GetSessionModeContextExactRequest)(nil),                 // 126: kandev.plugin.v1.GetSessionModeContextExactRequest
+	(*GetSessionModeContextExactResponse)(nil),                // 127: kandev.plugin.v1.GetSessionModeContextExactResponse
+	(*SetSessionModeExactRequest)(nil),                        // 128: kandev.plugin.v1.SetSessionModeExactRequest
+	(*SetSessionModeExactResponse)(nil),                       // 129: kandev.plugin.v1.SetSessionModeExactResponse
+	(*GetStepApprovalExactRequest)(nil),                       // 130: kandev.plugin.v1.GetStepApprovalExactRequest
+	(*GetStepApprovalExactResponse)(nil),                      // 131: kandev.plugin.v1.GetStepApprovalExactResponse
+	(*ApproveStepExactRequest)(nil),                           // 132: kandev.plugin.v1.ApproveStepExactRequest
+	(*ApproveStepExactResponse)(nil),                          // 133: kandev.plugin.v1.ApproveStepExactResponse
+	(*HumanInteractionResponseReceipt)(nil),                   // 134: kandev.plugin.v1.HumanInteractionResponseReceipt
+	(*RespondPermissionExactRequest)(nil),                     // 135: kandev.plugin.v1.RespondPermissionExactRequest
+	(*RespondPermissionExactResponse)(nil),                    // 136: kandev.plugin.v1.RespondPermissionExactResponse
+	(*AnswerClarificationExactRequest)(nil),                   // 137: kandev.plugin.v1.AnswerClarificationExactRequest
+	(*AnswerClarificationExactResponse)(nil),                  // 138: kandev.plugin.v1.AnswerClarificationExactResponse
+	(*LinkExternalIdentityRequest)(nil),                       // 139: kandev.plugin.v1.LinkExternalIdentityRequest
+	(*ExternalIdentityLink)(nil),                              // 140: kandev.plugin.v1.ExternalIdentityLink
+	(*LinkExternalIdentityResponse)(nil),                      // 141: kandev.plugin.v1.LinkExternalIdentityResponse
+	(*RequestHumanResponseReceiptRequest)(nil),                // 142: kandev.plugin.v1.RequestHumanResponseReceiptRequest
+	(*InteractionActor)(nil),                                  // 143: kandev.plugin.v1.InteractionActor
+	(*HumanResponseReceipt)(nil),                              // 144: kandev.plugin.v1.HumanResponseReceipt
+	(*RequestHumanResponseReceiptResponse)(nil),               // 145: kandev.plugin.v1.RequestHumanResponseReceiptResponse
+	(*Event)(nil),                                   // 146: kandev.plugin.v1.Event
+	(*EventAck)(nil),                                // 147: kandev.plugin.v1.EventAck
+	(*AgentToolRequest)(nil),                        // 148: kandev.plugin.v1.AgentToolRequest
+	(*AgentToolContext)(nil),                        // 149: kandev.plugin.v1.AgentToolContext
+	(*AgentToolResponse)(nil),                       // 150: kandev.plugin.v1.AgentToolResponse
+	(*WebhookRequest)(nil),                          // 151: kandev.plugin.v1.WebhookRequest
+	(*WebhookResponse)(nil),                         // 152: kandev.plugin.v1.WebhookResponse
+	(*PluginActionRequest)(nil),                     // 153: kandev.plugin.v1.PluginActionRequest
+	(*VerifiedActionContext)(nil),                   // 154: kandev.plugin.v1.VerifiedActionContext
+	(*PluginActionResponse)(nil),                    // 155: kandev.plugin.v1.PluginActionResponse
+	(*SearchEntityReferencesRequest)(nil),           // 156: kandev.plugin.v1.SearchEntityReferencesRequest
+	(*SearchEntityReferencesResponse)(nil),          // 157: kandev.plugin.v1.SearchEntityReferencesResponse
+	(*EntityReferenceCandidate)(nil),                // 158: kandev.plugin.v1.EntityReferenceCandidate
+	(*AuthorizeEntityReferenceRequest)(nil),         // 159: kandev.plugin.v1.AuthorizeEntityReferenceRequest
+	(*AuthorizeEntityReferenceResponse)(nil),        // 160: kandev.plugin.v1.AuthorizeEntityReferenceResponse
+	(*ResolveGitCredentialRequest)(nil),             // 161: kandev.plugin.v1.ResolveGitCredentialRequest
+	(*ResolveGitCredentialResponse)(nil),            // 162: kandev.plugin.v1.ResolveGitCredentialResponse
+	(*GitCredentialBindingRequest)(nil),             // 163: kandev.plugin.v1.GitCredentialBindingRequest
+	(*GitCredentialBindingResponse)(nil),            // 164: kandev.plugin.v1.GitCredentialBindingResponse
+	(*GetStateRequest)(nil),                         // 165: kandev.plugin.v1.GetStateRequest
+	(*GetStateResponse)(nil),                        // 166: kandev.plugin.v1.GetStateResponse
+	(*SetStateRequest)(nil),                         // 167: kandev.plugin.v1.SetStateRequest
+	(*SetStateResponse)(nil),                        // 168: kandev.plugin.v1.SetStateResponse
+	(*DeleteStateRequest)(nil),                      // 169: kandev.plugin.v1.DeleteStateRequest
+	(*DeleteStateResponse)(nil),                     // 170: kandev.plugin.v1.DeleteStateResponse
+	(*ListStateRequest)(nil),                        // 171: kandev.plugin.v1.ListStateRequest
+	(*ListStateResponse)(nil),                       // 172: kandev.plugin.v1.ListStateResponse
+	(*ListStateKeysRequest)(nil),                    // 173: kandev.plugin.v1.ListStateKeysRequest
+	(*ListStateKeysResponse)(nil),                   // 174: kandev.plugin.v1.ListStateKeysResponse
+	(*StateEntry)(nil),                              // 175: kandev.plugin.v1.StateEntry
+	(*GetConfigRequest)(nil),                        // 176: kandev.plugin.v1.GetConfigRequest
+	(*GetConfigResponse)(nil),                       // 177: kandev.plugin.v1.GetConfigResponse
+	(*GetSecretRequest)(nil),                        // 178: kandev.plugin.v1.GetSecretRequest
+	(*GetSecretResponse)(nil),                       // 179: kandev.plugin.v1.GetSecretResponse
+	(*SetSecretRequest)(nil),                        // 180: kandev.plugin.v1.SetSecretRequest
+	(*SetSecretResponse)(nil),                       // 181: kandev.plugin.v1.SetSecretResponse
+	(*DeleteSecretRequest)(nil),                     // 182: kandev.plugin.v1.DeleteSecretRequest
+	(*DeleteSecretResponse)(nil),                    // 183: kandev.plugin.v1.DeleteSecretResponse
+	(*RevealSecretRequest)(nil),                     // 184: kandev.plugin.v1.RevealSecretRequest
+	(*RevealSecretResponse)(nil),                    // 185: kandev.plugin.v1.RevealSecretResponse
+	(*EmitEventRequest)(nil),                        // 186: kandev.plugin.v1.EmitEventRequest
+	(*EmitEventResponse)(nil),                       // 187: kandev.plugin.v1.EmitEventResponse
+	(*Page)(nil),                                    // 188: kandev.plugin.v1.Page
+	(*PageInfo)(nil),                                // 189: kandev.plugin.v1.PageInfo
+	(*Task)(nil),                                    // 190: kandev.plugin.v1.Task
+	(*TaskRepository)(nil),                          // 191: kandev.plugin.v1.TaskRepository
+	(*TaskPullRequest)(nil),                         // 192: kandev.plugin.v1.TaskPullRequest
+	(*TaskDependencyRef)(nil),                       // 193: kandev.plugin.v1.TaskDependencyRef
+	(*TaskFilter)(nil),                              // 194: kandev.plugin.v1.TaskFilter
+	(*ListTasksRequest)(nil),                        // 195: kandev.plugin.v1.ListTasksRequest
+	(*ListTasksResponse)(nil),                       // 196: kandev.plugin.v1.ListTasksResponse
+	(*GetTaskRequest)(nil),                          // 197: kandev.plugin.v1.GetTaskRequest
+	(*GetTaskResponse)(nil),                         // 198: kandev.plugin.v1.GetTaskResponse
+	(*TaskStepTransition)(nil),                      // 199: kandev.plugin.v1.TaskStepTransition
+	(*ListTaskStepTransitionsRequest)(nil),          // 200: kandev.plugin.v1.ListTaskStepTransitionsRequest
+	(*ListTaskStepTransitionsResponse)(nil),         // 201: kandev.plugin.v1.ListTaskStepTransitionsResponse
+	(*Workspace)(nil),                               // 202: kandev.plugin.v1.Workspace
+	(*ListWorkspacesRequest)(nil),                   // 203: kandev.plugin.v1.ListWorkspacesRequest
+	(*ListWorkspacesResponse)(nil),                  // 204: kandev.plugin.v1.ListWorkspacesResponse
+	(*Workflow)(nil),                                // 205: kandev.plugin.v1.Workflow
+	(*ListWorkflowsRequest)(nil),                    // 206: kandev.plugin.v1.ListWorkflowsRequest
+	(*ListWorkflowsResponse)(nil),                   // 207: kandev.plugin.v1.ListWorkflowsResponse
+	(*WorkflowTransitionGroup)(nil),                 // 208: kandev.plugin.v1.WorkflowTransitionGroup
+	(*ListWorkflowTransitionGroupsRequest)(nil),     // 209: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
+	(*ListWorkflowTransitionGroupsResponse)(nil),    // 210: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
+	(*WorkflowStep)(nil),                            // 211: kandev.plugin.v1.WorkflowStep
+	(*ListWorkflowStepsRequest)(nil),                // 212: kandev.plugin.v1.ListWorkflowStepsRequest
+	(*ListWorkflowStepsResponse)(nil),               // 213: kandev.plugin.v1.ListWorkflowStepsResponse
+	(*AgentProfile)(nil),                            // 214: kandev.plugin.v1.AgentProfile
+	(*ListAgentProfilesRequest)(nil),                // 215: kandev.plugin.v1.ListAgentProfilesRequest
+	(*ListAgentProfilesResponse)(nil),               // 216: kandev.plugin.v1.ListAgentProfilesResponse
+	(*ExecutorProfile)(nil),                         // 217: kandev.plugin.v1.ExecutorProfile
+	(*ListExecutorProfilesRequest)(nil),             // 218: kandev.plugin.v1.ListExecutorProfilesRequest
+	(*ListExecutorProfilesResponse)(nil),            // 219: kandev.plugin.v1.ListExecutorProfilesResponse
+	(*ExecutorProviderRequestContext)(nil),          // 220: kandev.plugin.v1.ExecutorProviderRequestContext
+	(*ExecutorProfileSnapshot)(nil),                 // 221: kandev.plugin.v1.ExecutorProfileSnapshot
+	(*ExecutorProviderFieldError)(nil),              // 222: kandev.plugin.v1.ExecutorProviderFieldError
+	(*ExecutorProviderError)(nil),                   // 223: kandev.plugin.v1.ExecutorProviderError
+	(*ExecutorProviderCapabilities)(nil),            // 224: kandev.plugin.v1.ExecutorProviderCapabilities
+	(*ExecutorResourceDescriptor)(nil),              // 225: kandev.plugin.v1.ExecutorResourceDescriptor
+	(*ValidateExecutorProfileRequest)(nil),          // 226: kandev.plugin.v1.ValidateExecutorProfileRequest
+	(*ValidateExecutorProfileResponse)(nil),         // 227: kandev.plugin.v1.ValidateExecutorProfileResponse
+	(*ProvisionExecutorEnvironmentRequest)(nil),     // 228: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
+	(*ProvisionExecutorEnvironmentResponse)(nil),    // 229: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
+	(*RecoverExecutorOperationRequest)(nil),         // 230: kandev.plugin.v1.RecoverExecutorOperationRequest
+	(*RecoverExecutorOperationResponse)(nil),        // 231: kandev.plugin.v1.RecoverExecutorOperationResponse
+	(*AttachExecutorEnvironmentRequest)(nil),        // 232: kandev.plugin.v1.AttachExecutorEnvironmentRequest
+	(*AttachExecutorEnvironmentResponse)(nil),       // 233: kandev.plugin.v1.AttachExecutorEnvironmentResponse
+	(*InspectExecutorEnvironmentRequest)(nil),       // 234: kandev.plugin.v1.InspectExecutorEnvironmentRequest
+	(*InspectExecutorEnvironmentResponse)(nil),      // 235: kandev.plugin.v1.InspectExecutorEnvironmentResponse
+	(*ResolveExecutorConnectionRequest)(nil),        // 236: kandev.plugin.v1.ResolveExecutorConnectionRequest
+	(*ExecutorConnectionLease)(nil),                 // 237: kandev.plugin.v1.ExecutorConnectionLease
+	(*ResolveExecutorConnectionResponse)(nil),       // 238: kandev.plugin.v1.ResolveExecutorConnectionResponse
+	(*DestroyExecutorEnvironmentRequest)(nil),       // 239: kandev.plugin.v1.DestroyExecutorEnvironmentRequest
+	(*DestroyExecutorEnvironmentResponse)(nil),      // 240: kandev.plugin.v1.DestroyExecutorEnvironmentResponse
+	(*CheckpointExecutorResourceRequest)(nil),       // 241: kandev.plugin.v1.CheckpointExecutorResourceRequest
+	(*CheckpointExecutorResourceResponse)(nil),      // 242: kandev.plugin.v1.CheckpointExecutorResourceResponse
+	(*ReportExecutorProgressRequest)(nil),           // 243: kandev.plugin.v1.ReportExecutorProgressRequest
+	(*ReportExecutorProgressResponse)(nil),          // 244: kandev.plugin.v1.ReportExecutorProgressResponse
+	(*ReadExecutorRuntimeArtifactRequest)(nil),      // 245: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
+	(*ExecutorRuntimeArtifactChunk)(nil),            // 246: kandev.plugin.v1.ExecutorRuntimeArtifactChunk
+	(*Repository)(nil),                              // 247: kandev.plugin.v1.Repository
+	(*ListRepositoriesRequest)(nil),                 // 248: kandev.plugin.v1.ListRepositoriesRequest
+	(*ListRepositoriesResponse)(nil),                // 249: kandev.plugin.v1.ListRepositoriesResponse
+	(*Session)(nil),                                 // 250: kandev.plugin.v1.Session
+	(*SessionFilter)(nil),                           // 251: kandev.plugin.v1.SessionFilter
+	(*ListSessionsRequest)(nil),                     // 252: kandev.plugin.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),                    // 253: kandev.plugin.v1.ListSessionsResponse
+	(*SessionCodeStats)(nil),                        // 254: kandev.plugin.v1.SessionCodeStats
+	(*ListSessionCodeStatsRequest)(nil),             // 255: kandev.plugin.v1.ListSessionCodeStatsRequest
+	(*ListSessionCodeStatsResponse)(nil),            // 256: kandev.plugin.v1.ListSessionCodeStatsResponse
+	(*SessionUsageMeasurement)(nil),                 // 257: kandev.plugin.v1.SessionUsageMeasurement
+	(*SessionUsageFilter)(nil),                      // 258: kandev.plugin.v1.SessionUsageFilter
+	(*ListSessionUsageRequest)(nil),                 // 259: kandev.plugin.v1.ListSessionUsageRequest
+	(*ListSessionUsageResponse)(nil),                // 260: kandev.plugin.v1.ListSessionUsageResponse
+	(*UsageWorkIdentityV1)(nil),                     // 261: kandev.plugin.v1.UsageWorkIdentityV1
+	(*UsageTokenAmountsV1)(nil),                     // 262: kandev.plugin.v1.UsageTokenAmountsV1
+	(*UsageTokenSemanticsV1)(nil),                   // 263: kandev.plugin.v1.UsageTokenSemanticsV1
+	(*UsageCostV1)(nil),                             // 264: kandev.plugin.v1.UsageCostV1
+	(*UsageCoverageV1)(nil),                         // 265: kandev.plugin.v1.UsageCoverageV1
+	(*UsageObservationQualityV1)(nil),               // 266: kandev.plugin.v1.UsageObservationQualityV1
+	(*UsageObservationV1)(nil),                      // 267: kandev.plugin.v1.UsageObservationV1
+	(*UsageSegmentIdentityV1)(nil),                  // 268: kandev.plugin.v1.UsageSegmentIdentityV1
+	(*UsageObservationTombstoneV1)(nil),             // 269: kandev.plugin.v1.UsageObservationTombstoneV1
+	(*UsageCompleteSetRevisionV1)(nil),              // 270: kandev.plugin.v1.UsageCompleteSetRevisionV1
+	(*ReportUsageObservationsV1Request)(nil),        // 271: kandev.plugin.v1.ReportUsageObservationsV1Request
+	(*UsageObservationSourceV1)(nil),                // 272: kandev.plugin.v1.UsageObservationSourceV1
+	(*UsageSelectionProvenanceV1)(nil),              // 273: kandev.plugin.v1.UsageSelectionProvenanceV1
+	(*UsageObservationWriteResultV1)(nil),           // 274: kandev.plugin.v1.UsageObservationWriteResultV1
+	(*ReportUsageObservationsV1Response)(nil),       // 275: kandev.plugin.v1.ReportUsageObservationsV1Response
+	(*UsageCollectionTargetV1)(nil),                 // 276: kandev.plugin.v1.UsageCollectionTargetV1
+	(*ListUsageCollectionTargetsV1Request)(nil),     // 277: kandev.plugin.v1.ListUsageCollectionTargetsV1Request
+	(*UsageCollectionCurrentTargetQueryV1)(nil),     // 278: kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
+	(*ListUsageCollectionTargetsV1Response)(nil),    // 279: kandev.plugin.v1.ListUsageCollectionTargetsV1Response
+	(*Message)(nil),                                 // 280: kandev.plugin.v1.Message
+	(*MessageFilter)(nil),                           // 281: kandev.plugin.v1.MessageFilter
+	(*ListMessagesRequest)(nil),                     // 282: kandev.plugin.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),                    // 283: kandev.plugin.v1.ListMessagesResponse
+	(*InteractionOption)(nil),                       // 284: kandev.plugin.v1.InteractionOption
+	(*InteractionQuestion)(nil),                     // 285: kandev.plugin.v1.InteractionQuestion
+	(*Interaction)(nil),                             // 286: kandev.plugin.v1.Interaction
+	(*InteractionFilter)(nil),                       // 287: kandev.plugin.v1.InteractionFilter
+	(*ListPendingInteractionsRequest)(nil),          // 288: kandev.plugin.v1.ListPendingInteractionsRequest
+	(*ListPendingInteractionsResponse)(nil),         // 289: kandev.plugin.v1.ListPendingInteractionsResponse
+	(*GetInteractionRequest)(nil),                   // 290: kandev.plugin.v1.GetInteractionRequest
+	(*GetInteractionResponse)(nil),                  // 291: kandev.plugin.v1.GetInteractionResponse
+	(*RespondToPermissionRequest)(nil),              // 292: kandev.plugin.v1.RespondToPermissionRequest
+	(*RespondToPermissionResponse)(nil),             // 293: kandev.plugin.v1.RespondToPermissionResponse
+	(*ClarificationAnswer)(nil),                     // 294: kandev.plugin.v1.ClarificationAnswer
+	(*AnswerClarificationRequest)(nil),              // 295: kandev.plugin.v1.AnswerClarificationRequest
+	(*AnswerClarificationResponse)(nil),             // 296: kandev.plugin.v1.AnswerClarificationResponse
+	(*CancelClarificationRequest)(nil),              // 297: kandev.plugin.v1.CancelClarificationRequest
+	(*CancelClarificationResponse)(nil),             // 298: kandev.plugin.v1.CancelClarificationResponse
+	(*InvokeUtilityAgentRequest)(nil),               // 299: kandev.plugin.v1.InvokeUtilityAgentRequest
+	(*InvokeUtilityAgentWithOptionsRequest)(nil),    // 300: kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
+	(*InvokeUtilityAgentResponse)(nil),              // 301: kandev.plugin.v1.InvokeUtilityAgentResponse
+	(*CreateTaskRequest)(nil),                       // 302: kandev.plugin.v1.CreateTaskRequest
+	(*PluginTaskRepository)(nil),                    // 303: kandev.plugin.v1.PluginTaskRepository
+	(*RemoteRepositoryDescriptor)(nil),              // 304: kandev.plugin.v1.RemoteRepositoryDescriptor
+	(*PluginTaskLaunchOptions)(nil),                 // 305: kandev.plugin.v1.PluginTaskLaunchOptions
+	(*CreateTaskResponse)(nil),                      // 306: kandev.plugin.v1.CreateTaskResponse
+	(*UpdateTaskRequest)(nil),                       // 307: kandev.plugin.v1.UpdateTaskRequest
+	(*UpdateTaskResponse)(nil),                      // 308: kandev.plugin.v1.UpdateTaskResponse
+	(*MoveTaskRequest)(nil),                         // 309: kandev.plugin.v1.MoveTaskRequest
+	(*MoveTaskResponse)(nil),                        // 310: kandev.plugin.v1.MoveTaskResponse
+	(*SendMessageRequest)(nil),                      // 311: kandev.plugin.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),                     // 312: kandev.plugin.v1.SendMessageResponse
+	(*PreviewPluginOwnedTaskTreeRequest)(nil),       // 313: kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
+	(*PreviewPluginOwnedTaskTreeResponse)(nil),      // 314: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
+	(*DeletePluginOwnedTaskTreeRequest)(nil),        // 315: kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
+	(*DeletePluginOwnedTaskTreeResponse)(nil),       // 316: kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
+	(*DeletePluginOwnedTaskTreeProgress)(nil),       // 317: kandev.plugin.v1.DeletePluginOwnedTaskTreeProgress
+	(*AgentConversationDescriptor)(nil),             // 318: kandev.plugin.v1.AgentConversationDescriptor
+	(*AgentConversationSpec)(nil),                   // 319: kandev.plugin.v1.AgentConversationSpec
+	(*EnsureAgentConversationRequest)(nil),          // 320: kandev.plugin.v1.EnsureAgentConversationRequest
+	(*EnsureAgentConversationResponse)(nil),         // 321: kandev.plugin.v1.EnsureAgentConversationResponse
+	(*DispatchAgentConversationRequest)(nil),        // 322: kandev.plugin.v1.DispatchAgentConversationRequest
+	(*DispatchAgentConversationResponse)(nil),       // 323: kandev.plugin.v1.DispatchAgentConversationResponse
+	(*DeleteAgentConversationRequest)(nil),          // 324: kandev.plugin.v1.DeleteAgentConversationRequest
+	(*DeleteAgentConversationResponse)(nil),         // 325: kandev.plugin.v1.DeleteAgentConversationResponse
+	(*AutomationConditionRequest)(nil),              // 326: kandev.plugin.v1.AutomationConditionRequest
+	(*AutomationConditionResponse)(nil),             // 327: kandev.plugin.v1.AutomationConditionResponse
+	(*AutomationWebhookRequest)(nil),                // 328: kandev.plugin.v1.AutomationWebhookRequest
+	(*AutomationWebhookResponse)(nil),               // 329: kandev.plugin.v1.AutomationWebhookResponse
+	(*ExactReadPage)(nil),                           // 330: kandev.plugin.v1.ExactReadPage
+	(*HostReadReceipt)(nil),                         // 331: kandev.plugin.v1.HostReadReceipt
+	(*ExactReadPageInfo)(nil),                       // 332: kandev.plugin.v1.ExactReadPageInfo
+	(*ExactWorkspaceObservation)(nil),               // 333: kandev.plugin.v1.ExactWorkspaceObservation
+	(*ExactWorkflowObservation)(nil),                // 334: kandev.plugin.v1.ExactWorkflowObservation
+	(*ExactWorkflowStepObservation)(nil),            // 335: kandev.plugin.v1.ExactWorkflowStepObservation
+	(*ExactTaskObservation)(nil),                    // 336: kandev.plugin.v1.ExactTaskObservation
+	(*ExactSessionObservation)(nil),                 // 337: kandev.plugin.v1.ExactSessionObservation
+	(*ExactInteractionObservation)(nil),             // 338: kandev.plugin.v1.ExactInteractionObservation
+	(*ExactMessageObservation)(nil),                 // 339: kandev.plugin.v1.ExactMessageObservation
+	(*TaskRelation)(nil),                            // 340: kandev.plugin.v1.TaskRelation
+	(*TaskInboxItem)(nil),                           // 341: kandev.plugin.v1.TaskInboxItem
+	(*TaskDirective)(nil),                           // 342: kandev.plugin.v1.TaskDirective
+	(*PendingTaskTransition)(nil),                   // 343: kandev.plugin.v1.PendingTaskTransition
+	(*ChangeRequestEvidence)(nil),                   // 344: kandev.plugin.v1.ChangeRequestEvidence
+	(*TaskUsageObservation)(nil),                    // 345: kandev.plugin.v1.TaskUsageObservation
+	(*ListWorkspacesExactRequest)(nil),              // 346: kandev.plugin.v1.ListWorkspacesExactRequest
+	(*ListWorkspacesExactResponse)(nil),             // 347: kandev.plugin.v1.ListWorkspacesExactResponse
+	(*ListWorkflowsExactRequest)(nil),               // 348: kandev.plugin.v1.ListWorkflowsExactRequest
+	(*ListWorkflowsExactResponse)(nil),              // 349: kandev.plugin.v1.ListWorkflowsExactResponse
+	(*ListWorkflowStepsExactRequest)(nil),           // 350: kandev.plugin.v1.ListWorkflowStepsExactRequest
+	(*ListWorkflowStepsExactResponse)(nil),          // 351: kandev.plugin.v1.ListWorkflowStepsExactResponse
+	(*ListTasksExactRequest)(nil),                   // 352: kandev.plugin.v1.ListTasksExactRequest
+	(*ListTasksExactResponse)(nil),                  // 353: kandev.plugin.v1.ListTasksExactResponse
+	(*GetTaskExactRequest)(nil),                     // 354: kandev.plugin.v1.GetTaskExactRequest
+	(*GetTaskExactResponse)(nil),                    // 355: kandev.plugin.v1.GetTaskExactResponse
+	(*ListSessionsExactRequest)(nil),                // 356: kandev.plugin.v1.ListSessionsExactRequest
+	(*ListSessionsExactResponse)(nil),               // 357: kandev.plugin.v1.ListSessionsExactResponse
+	(*ListPendingInteractionsExactRequest)(nil),     // 358: kandev.plugin.v1.ListPendingInteractionsExactRequest
+	(*ListPendingInteractionsExactResponse)(nil),    // 359: kandev.plugin.v1.ListPendingInteractionsExactResponse
+	(*GetInteractionExactRequest)(nil),              // 360: kandev.plugin.v1.GetInteractionExactRequest
+	(*GetInteractionExactResponse)(nil),             // 361: kandev.plugin.v1.GetInteractionExactResponse
+	(*ListSanitizedMessagesExactRequest)(nil),       // 362: kandev.plugin.v1.ListSanitizedMessagesExactRequest
+	(*ListSanitizedMessagesExactResponse)(nil),      // 363: kandev.plugin.v1.ListSanitizedMessagesExactResponse
+	(*ListTaskInboxExactRequest)(nil),               // 364: kandev.plugin.v1.ListTaskInboxExactRequest
+	(*ListTaskInboxExactResponse)(nil),              // 365: kandev.plugin.v1.ListTaskInboxExactResponse
+	(*GetTaskDirectiveExactRequest)(nil),            // 366: kandev.plugin.v1.GetTaskDirectiveExactRequest
+	(*GetTaskDirectiveExactResponse)(nil),           // 367: kandev.plugin.v1.GetTaskDirectiveExactResponse
+	(*ListTaskDirectivesExactRequest)(nil),          // 368: kandev.plugin.v1.ListTaskDirectivesExactRequest
+	(*ListTaskDirectivesExactResponse)(nil),         // 369: kandev.plugin.v1.ListTaskDirectivesExactResponse
+	(*GetTaskRelationsExactRequest)(nil),            // 370: kandev.plugin.v1.GetTaskRelationsExactRequest
+	(*GetTaskRelationsExactResponse)(nil),           // 371: kandev.plugin.v1.GetTaskRelationsExactResponse
+	(*ListTaskRelationsExactRequest)(nil),           // 372: kandev.plugin.v1.ListTaskRelationsExactRequest
+	(*ListTaskRelationsExactResponse)(nil),          // 373: kandev.plugin.v1.ListTaskRelationsExactResponse
+	(*ListPendingTaskTransitionsExactRequest)(nil),  // 374: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
+	(*ListPendingTaskTransitionsExactResponse)(nil), // 375: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
+	(*ListChangeRequestEvidenceExactRequest)(nil),   // 376: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
+	(*ListChangeRequestEvidenceExactResponse)(nil),  // 377: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
+	(*ListTaskUsageExactRequest)(nil),               // 378: kandev.plugin.v1.ListTaskUsageExactRequest
+	(*ListTaskUsageExactResponse)(nil),              // 379: kandev.plugin.v1.ListTaskUsageExactResponse
+	(*AutomationDefinitionFilter)(nil),              // 380: kandev.plugin.v1.AutomationDefinitionFilter
+	(*AutomationTriggerObservation)(nil),            // 381: kandev.plugin.v1.AutomationTriggerObservation
+	(*AutomationDefinitionObservation)(nil),         // 382: kandev.plugin.v1.AutomationDefinitionObservation
+	(*ListAutomationDefinitionsExactRequest)(nil),   // 383: kandev.plugin.v1.ListAutomationDefinitionsExactRequest
+	(*ListAutomationDefinitionsExactResponse)(nil),  // 384: kandev.plugin.v1.ListAutomationDefinitionsExactResponse
+	(*AutomationRunFilter)(nil),                     // 385: kandev.plugin.v1.AutomationRunFilter
+	(*AutomationRunObservation)(nil),                // 386: kandev.plugin.v1.AutomationRunObservation
+	(*ListAutomationRunsExactRequest)(nil),          // 387: kandev.plugin.v1.ListAutomationRunsExactRequest
+	(*ListAutomationRunsExactResponse)(nil),         // 388: kandev.plugin.v1.ListAutomationRunsExactResponse
+	(*GetAutomationRunExactRequest)(nil),            // 389: kandev.plugin.v1.GetAutomationRunExactRequest
+	(*GetAutomationRunExactResponse)(nil),           // 390: kandev.plugin.v1.GetAutomationRunExactResponse
+	(*SessionTurnObservation)(nil),                  // 391: kandev.plugin.v1.SessionTurnObservation
+	(*ListSessionTurnsExactRequest)(nil),            // 392: kandev.plugin.v1.ListSessionTurnsExactRequest
+	(*ListSessionTurnsExactResponse)(nil),           // 393: kandev.plugin.v1.ListSessionTurnsExactResponse
+	(*LiveUsageSource)(nil),                         // 394: kandev.plugin.v1.LiveUsageSource
+	(*StartAuthV2Request)(nil),                      // 395: kandev.plugin.v1.StartAuthV2Request
+	(*StartAuthV2Success)(nil),                      // 396: kandev.plugin.v1.StartAuthV2Success
+	(*AuthV2Error)(nil),                             // 397: kandev.plugin.v1.AuthV2Error
+	(*StartAuthV2Response)(nil),                     // 398: kandev.plugin.v1.StartAuthV2Response
+	(*FinishAuthV2Request)(nil),                     // 399: kandev.plugin.v1.FinishAuthV2Request
+	(*AuthV2GroupSet)(nil),                          // 400: kandev.plugin.v1.AuthV2GroupSet
+	(*FinishAuthV2Success)(nil),                     // 401: kandev.plugin.v1.FinishAuthV2Success
+	(*FinishAuthV2Response)(nil),                    // 402: kandev.plugin.v1.FinishAuthV2Response
+	nil,                                             // 403: kandev.plugin.v1.HostCapabilityContext.LimitsEntry
+	nil,                                             // 404: kandev.plugin.v1.WebhookRequest.HeadersEntry
+	nil,                                             // 405: kandev.plugin.v1.WebhookResponse.HeadersEntry
+	nil,                                             // 406: kandev.plugin.v1.PluginActionResponse.HeadersEntry
+	nil,                                             // 407: kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
+	nil,                                             // 408: kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
+	nil,                                             // 409: kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
+	nil,                                             // 410: kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
+	nil,                                             // 411: kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
+	nil,                                             // 412: kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
+	(*structpb.Struct)(nil),                         // 413: google.protobuf.Struct
 }
 var file_kandev_plugin_v1_plugin_proto_depIdxs = []int32{
-	4,   // 0: kandev.plugin.v1.NotificationFormatRequest.task:type_name -> kandev.plugin.v1.NotificationTaskContext
-	5,   // 1: kandev.plugin.v1.NotificationFormatRequest.inbox:type_name -> kandev.plugin.v1.NotificationInboxContext
-	6,   // 2: kandev.plugin.v1.NotificationFormatRequest.update:type_name -> kandev.plugin.v1.NotificationUpdateContext
-	11,  // 3: kandev.plugin.v1.HostCapabilityContext.operations:type_name -> kandev.plugin.v1.HostOperationSupport
-	393, // 4: kandev.plugin.v1.HostCapabilityContext.limits:type_name -> kandev.plugin.v1.HostCapabilityContext.LimitsEntry
-	12,  // 5: kandev.plugin.v1.GetCapabilityContextResponse.context:type_name -> kandev.plugin.v1.HostCapabilityContext
+	5,   // 0: kandev.plugin.v1.NotificationFormatRequest.task:type_name -> kandev.plugin.v1.NotificationTaskContext
+	6,   // 1: kandev.plugin.v1.NotificationFormatRequest.inbox:type_name -> kandev.plugin.v1.NotificationInboxContext
+	7,   // 2: kandev.plugin.v1.NotificationFormatRequest.update:type_name -> kandev.plugin.v1.NotificationUpdateContext
+	12,  // 3: kandev.plugin.v1.HostCapabilityContext.operations:type_name -> kandev.plugin.v1.HostOperationSupport
+	403, // 4: kandev.plugin.v1.HostCapabilityContext.limits:type_name -> kandev.plugin.v1.HostCapabilityContext.LimitsEntry
+	13,  // 5: kandev.plugin.v1.GetCapabilityContextResponse.context:type_name -> kandev.plugin.v1.HostCapabilityContext
 	0,   // 6: kandev.plugin.v1.HostCommandReceipt.status:type_name -> kandev.plugin.v1.HostCommandStatus
 	0,   // 7: kandev.plugin.v1.HostCommandResult.status:type_name -> kandev.plugin.v1.HostCommandStatus
-	15,  // 8: kandev.plugin.v1.HostCommandResult.receipt:type_name -> kandev.plugin.v1.HostCommandReceipt
-	16,  // 9: kandev.plugin.v1.UpdateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 10: kandev.plugin.v1.UpdateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	301, // 11: kandev.plugin.v1.CreateTaskExactRequest.task:type_name -> kandev.plugin.v1.CreateTaskRequest
-	16,  // 12: kandev.plugin.v1.CreateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 13: kandev.plugin.v1.CreateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 14: kandev.plugin.v1.SetTaskLabelsExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 15: kandev.plugin.v1.SetTaskLabelsExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 16: kandev.plugin.v1.AssignTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 17: kandev.plugin.v1.AssignTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 18: kandev.plugin.v1.MoveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 19: kandev.plugin.v1.MoveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 20: kandev.plugin.v1.ArchiveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 21: kandev.plugin.v1.ArchiveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 22: kandev.plugin.v1.AddTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 23: kandev.plugin.v1.RemoveTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 24: kandev.plugin.v1.SendTaskMessageExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 25: kandev.plugin.v1.TaskManagementClaimExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	35,  // 26: kandev.plugin.v1.TaskManagementClaimExactResponse.claim:type_name -> kandev.plugin.v1.TaskManagementClaim
-	40,  // 27: kandev.plugin.v1.TaskCompletionEvidence.subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
-	40,  // 28: kandev.plugin.v1.TaskCompletionCriterion.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
-	41,  // 29: kandev.plugin.v1.TaskCompletionCriterion.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
-	40,  // 30: kandev.plugin.v1.TaskCompletionCriterionInput.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
-	42,  // 31: kandev.plugin.v1.TaskCompletionGateSnapshot.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterion
-	44,  // 32: kandev.plugin.v1.TaskCompletionGateSnapshot.blockers:type_name -> kandev.plugin.v1.TaskCompletionBlocker
-	43,  // 33: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterionInput
-	41,  // 34: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
-	16,  // 35: kandev.plugin.v1.TaskCompletionGateExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	45,  // 36: kandev.plugin.v1.TaskCompletionGateExactResponse.snapshot:type_name -> kandev.plugin.v1.TaskCompletionGateSnapshot
-	50,  // 37: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workspace_defaults:type_name -> kandev.plugin.v1.WorkspaceDefaultsUpdateExact
-	52,  // 38: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowCreateExact
-	53,  // 39: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowUpdateExact
-	54,  // 40: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowReorderExact
-	57,  // 41: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
-	58,  // 42: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
-	59,  // 43: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
-	60,  // 44: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_register:type_name -> kandev.plugin.v1.WorkspaceRepositoryRegisterExact
-	61,  // 45: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_update:type_name -> kandev.plugin.v1.WorkspaceRepositoryUpdateExact
-	51,  // 46: kandev.plugin.v1.WorkspaceWorkflowCreateExact.configuration:type_name -> kandev.plugin.v1.WorkspaceWorkflowConfig
-	55,  // 47: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_start_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
-	55,  // 48: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_complete_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
-	56,  // 49: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
-	56,  // 50: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
-	16,  // 51: kandev.plugin.v1.WorkspaceAdministrationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	63,  // 52: kandev.plugin.v1.ExactSourceIssueCapabilities.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
-	16,  // 53: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	64,  // 54: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.item:type_name -> kandev.plugin.v1.ExactSourceIssueCapabilities
-	330, // 55: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	16,  // 8: kandev.plugin.v1.HostCommandResult.receipt:type_name -> kandev.plugin.v1.HostCommandReceipt
+	17,  // 9: kandev.plugin.v1.UpdateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	190, // 10: kandev.plugin.v1.UpdateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	302, // 11: kandev.plugin.v1.CreateTaskExactRequest.task:type_name -> kandev.plugin.v1.CreateTaskRequest
+	17,  // 12: kandev.plugin.v1.CreateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	190, // 13: kandev.plugin.v1.CreateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	17,  // 14: kandev.plugin.v1.SetTaskLabelsExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	190, // 15: kandev.plugin.v1.SetTaskLabelsExactResponse.task:type_name -> kandev.plugin.v1.Task
+	17,  // 16: kandev.plugin.v1.AssignTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	190, // 17: kandev.plugin.v1.AssignTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	17,  // 18: kandev.plugin.v1.MoveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	190, // 19: kandev.plugin.v1.MoveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	17,  // 20: kandev.plugin.v1.ArchiveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	190, // 21: kandev.plugin.v1.ArchiveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	17,  // 22: kandev.plugin.v1.AddTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 23: kandev.plugin.v1.RemoveTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 24: kandev.plugin.v1.SendTaskMessageExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 25: kandev.plugin.v1.TaskManagementClaimExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	36,  // 26: kandev.plugin.v1.TaskManagementClaimExactResponse.claim:type_name -> kandev.plugin.v1.TaskManagementClaim
+	41,  // 27: kandev.plugin.v1.TaskCompletionEvidence.subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
+	41,  // 28: kandev.plugin.v1.TaskCompletionCriterion.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
+	42,  // 29: kandev.plugin.v1.TaskCompletionCriterion.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
+	41,  // 30: kandev.plugin.v1.TaskCompletionCriterionInput.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
+	43,  // 31: kandev.plugin.v1.TaskCompletionGateSnapshot.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterion
+	45,  // 32: kandev.plugin.v1.TaskCompletionGateSnapshot.blockers:type_name -> kandev.plugin.v1.TaskCompletionBlocker
+	44,  // 33: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterionInput
+	42,  // 34: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
+	17,  // 35: kandev.plugin.v1.TaskCompletionGateExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	46,  // 36: kandev.plugin.v1.TaskCompletionGateExactResponse.snapshot:type_name -> kandev.plugin.v1.TaskCompletionGateSnapshot
+	51,  // 37: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workspace_defaults:type_name -> kandev.plugin.v1.WorkspaceDefaultsUpdateExact
+	53,  // 38: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowCreateExact
+	54,  // 39: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowUpdateExact
+	55,  // 40: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowReorderExact
+	58,  // 41: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
+	59,  // 42: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
+	60,  // 43: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
+	61,  // 44: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_register:type_name -> kandev.plugin.v1.WorkspaceRepositoryRegisterExact
+	62,  // 45: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_update:type_name -> kandev.plugin.v1.WorkspaceRepositoryUpdateExact
+	52,  // 46: kandev.plugin.v1.WorkspaceWorkflowCreateExact.configuration:type_name -> kandev.plugin.v1.WorkspaceWorkflowConfig
+	56,  // 47: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_start_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
+	56,  // 48: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_complete_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
+	57,  // 49: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
+	57,  // 50: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
+	17,  // 51: kandev.plugin.v1.WorkspaceAdministrationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	64,  // 52: kandev.plugin.v1.ExactSourceIssueCapabilities.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
+	17,  // 53: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	65,  // 54: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.item:type_name -> kandev.plugin.v1.ExactSourceIssueCapabilities
+	331, // 55: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
 	0,   // 56: kandev.plugin.v1.SourceIssueWritebackReceipt.status:type_name -> kandev.plugin.v1.HostCommandStatus
-	16,  // 57: kandev.plugin.v1.SourceIssueWritebackExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	67,  // 58: kandev.plugin.v1.SourceIssueWritebackExactResponse.receipt:type_name -> kandev.plugin.v1.SourceIssueWritebackReceipt
-	73,  // 59: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
-	63,  // 60: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
-	73,  // 61: kandev.plugin.v1.SourceIssueProviderWritebackRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
-	16,  // 62: kandev.plugin.v1.IssueTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	341, // 63: kandev.plugin.v1.IssueTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
-	16,  // 64: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	341, // 65: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
-	83,  // 66: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest.spec:type_name -> kandev.plugin.v1.ManagedAgentConversationSpec
-	16,  // 67: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	82,  // 68: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	82,  // 69: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	82,  // 70: kandev.plugin.v1.ListManagedAgentConversationsExactResponse.conversations:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	16,  // 71: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	82,  // 72: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	16,  // 73: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 57: kandev.plugin.v1.SourceIssueWritebackExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	68,  // 58: kandev.plugin.v1.SourceIssueWritebackExactResponse.receipt:type_name -> kandev.plugin.v1.SourceIssueWritebackReceipt
+	74,  // 59: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
+	64,  // 60: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
+	74,  // 61: kandev.plugin.v1.SourceIssueProviderWritebackRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
+	17,  // 62: kandev.plugin.v1.IssueTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	342, // 63: kandev.plugin.v1.IssueTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
+	17,  // 64: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	342, // 65: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
+	84,  // 66: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest.spec:type_name -> kandev.plugin.v1.ManagedAgentConversationSpec
+	17,  // 67: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	83,  // 68: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	83,  // 69: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	83,  // 70: kandev.plugin.v1.ListManagedAgentConversationsExactResponse.conversations:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	17,  // 71: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	83,  // 72: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	17,  // 73: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
 	1,   // 74: kandev.plugin.v1.ManagedAgentInputReceipt.origin:type_name -> kandev.plugin.v1.ManagedAgentInputOrigin
 	2,   // 75: kandev.plugin.v1.ManagedAgentInputReceipt.state:type_name -> kandev.plugin.v1.ManagedAgentInputState
 	1,   // 76: kandev.plugin.v1.EnqueueManagedAgentInputExactRequest.origin:type_name -> kandev.plugin.v1.ManagedAgentInputOrigin
-	16,  // 77: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	94,  // 78: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
-	94,  // 79: kandev.plugin.v1.GetManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
-	94,  // 80: kandev.plugin.v1.ListManagedAgentInputsExactResponse.inputs:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
-	16,  // 81: kandev.plugin.v1.CancelManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	94,  // 82: kandev.plugin.v1.CancelManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	17,  // 77: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	95,  // 78: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	95,  // 79: kandev.plugin.v1.GetManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	95,  // 80: kandev.plugin.v1.ListManagedAgentInputsExactResponse.inputs:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	17,  // 81: kandev.plugin.v1.CancelManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	95,  // 82: kandev.plugin.v1.CancelManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
 	1,   // 83: kandev.plugin.v1.DispatchManagedAgentConversationExactRequest.origin:type_name -> kandev.plugin.v1.ManagedAgentInputOrigin
-	16,  // 84: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 84: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
 	3,   // 85: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.dispatch_status:type_name -> kandev.plugin.v1.ManagedAgentDispatchStatus
-	82,  // 86: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	105, // 87: kandev.plugin.v1.ManagedConversationSchedule.triggers:type_name -> kandev.plugin.v1.ManagedConversationScheduleTrigger
-	106, // 88: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse.schedules:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	106, // 89: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	106, // 90: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	16,  // 91: kandev.plugin.v1.ManagedConversationScheduleExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	106, // 92: kandev.plugin.v1.ManagedConversationScheduleExactResponse.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	16,  // 93: kandev.plugin.v1.EnsureTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 94: kandev.plugin.v1.StopTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 95: kandev.plugin.v1.CancelTurnExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 96: kandev.plugin.v1.RecoverSessionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 97: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	124, // 98: kandev.plugin.v1.GetSessionModeContextExactResponse.available_modes:type_name -> kandev.plugin.v1.SessionModeOption
-	16,  // 99: kandev.plugin.v1.SetSessionModeExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 100: kandev.plugin.v1.ApproveStepExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 101: kandev.plugin.v1.RespondPermissionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	285, // 102: kandev.plugin.v1.RespondPermissionExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	293, // 103: kandev.plugin.v1.AnswerClarificationExactRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
-	16,  // 104: kandev.plugin.v1.AnswerClarificationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	285, // 105: kandev.plugin.v1.AnswerClarificationExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	16,  // 106: kandev.plugin.v1.LinkExternalIdentityResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	139, // 107: kandev.plugin.v1.LinkExternalIdentityResponse.link:type_name -> kandev.plugin.v1.ExternalIdentityLink
-	293, // 108: kandev.plugin.v1.RequestHumanResponseReceiptRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
-	142, // 109: kandev.plugin.v1.HumanResponseReceipt.actor:type_name -> kandev.plugin.v1.InteractionActor
-	16,  // 110: kandev.plugin.v1.RequestHumanResponseReceiptResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	143, // 111: kandev.plugin.v1.RequestHumanResponseReceiptResponse.receipt:type_name -> kandev.plugin.v1.HumanResponseReceipt
-	403, // 112: kandev.plugin.v1.Event.payload:type_name -> google.protobuf.Struct
-	403, // 113: kandev.plugin.v1.AgentToolRequest.arguments:type_name -> google.protobuf.Struct
-	148, // 114: kandev.plugin.v1.AgentToolRequest.context:type_name -> kandev.plugin.v1.AgentToolContext
-	403, // 115: kandev.plugin.v1.AgentToolResponse.structured_content:type_name -> google.protobuf.Struct
-	394, // 116: kandev.plugin.v1.WebhookRequest.headers:type_name -> kandev.plugin.v1.WebhookRequest.HeadersEntry
-	395, // 117: kandev.plugin.v1.WebhookResponse.headers:type_name -> kandev.plugin.v1.WebhookResponse.HeadersEntry
-	153, // 118: kandev.plugin.v1.PluginActionRequest.context:type_name -> kandev.plugin.v1.VerifiedActionContext
-	396, // 119: kandev.plugin.v1.PluginActionResponse.headers:type_name -> kandev.plugin.v1.PluginActionResponse.HeadersEntry
-	157, // 120: kandev.plugin.v1.SearchEntityReferencesResponse.candidates:type_name -> kandev.plugin.v1.EntityReferenceCandidate
-	403, // 121: kandev.plugin.v1.EntityReferenceCandidate.attributes:type_name -> google.protobuf.Struct
-	403, // 122: kandev.plugin.v1.AuthorizeEntityReferenceRequest.reference:type_name -> google.protobuf.Struct
-	403, // 123: kandev.plugin.v1.GetStateResponse.value:type_name -> google.protobuf.Struct
-	403, // 124: kandev.plugin.v1.SetStateRequest.value:type_name -> google.protobuf.Struct
-	174, // 125: kandev.plugin.v1.ListStateResponse.entries:type_name -> kandev.plugin.v1.StateEntry
-	403, // 126: kandev.plugin.v1.StateEntry.value:type_name -> google.protobuf.Struct
-	403, // 127: kandev.plugin.v1.GetConfigResponse.config:type_name -> google.protobuf.Struct
-	403, // 128: kandev.plugin.v1.EmitEventRequest.payload:type_name -> google.protobuf.Struct
-	190, // 129: kandev.plugin.v1.Task.repositories:type_name -> kandev.plugin.v1.TaskRepository
-	403, // 130: kandev.plugin.v1.Task.metadata:type_name -> google.protobuf.Struct
-	191, // 131: kandev.plugin.v1.Task.pull_requests:type_name -> kandev.plugin.v1.TaskPullRequest
-	192, // 132: kandev.plugin.v1.Task.depends_on:type_name -> kandev.plugin.v1.TaskDependencyRef
-	192, // 133: kandev.plugin.v1.Task.blocks:type_name -> kandev.plugin.v1.TaskDependencyRef
-	193, // 134: kandev.plugin.v1.ListTasksRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
-	187, // 135: kandev.plugin.v1.ListTasksRequest.page:type_name -> kandev.plugin.v1.Page
-	189, // 136: kandev.plugin.v1.ListTasksResponse.tasks:type_name -> kandev.plugin.v1.Task
-	188, // 137: kandev.plugin.v1.ListTasksResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	189, // 138: kandev.plugin.v1.GetTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	187, // 139: kandev.plugin.v1.ListTaskStepTransitionsRequest.page:type_name -> kandev.plugin.v1.Page
-	198, // 140: kandev.plugin.v1.ListTaskStepTransitionsResponse.items:type_name -> kandev.plugin.v1.TaskStepTransition
-	188, // 141: kandev.plugin.v1.ListTaskStepTransitionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 142: kandev.plugin.v1.ListWorkspacesRequest.page:type_name -> kandev.plugin.v1.Page
-	201, // 143: kandev.plugin.v1.ListWorkspacesResponse.workspaces:type_name -> kandev.plugin.v1.Workspace
-	188, // 144: kandev.plugin.v1.ListWorkspacesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 145: kandev.plugin.v1.ListWorkflowsRequest.page:type_name -> kandev.plugin.v1.Page
-	204, // 146: kandev.plugin.v1.ListWorkflowsResponse.workflows:type_name -> kandev.plugin.v1.Workflow
-	188, // 147: kandev.plugin.v1.ListWorkflowsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 148: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest.page:type_name -> kandev.plugin.v1.Page
-	207, // 149: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.items:type_name -> kandev.plugin.v1.WorkflowTransitionGroup
-	188, // 150: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	210, // 151: kandev.plugin.v1.ListWorkflowStepsResponse.steps:type_name -> kandev.plugin.v1.WorkflowStep
-	187, // 152: kandev.plugin.v1.ListAgentProfilesRequest.page:type_name -> kandev.plugin.v1.Page
-	213, // 153: kandev.plugin.v1.ListAgentProfilesResponse.profiles:type_name -> kandev.plugin.v1.AgentProfile
-	188, // 154: kandev.plugin.v1.ListAgentProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 155: kandev.plugin.v1.ListExecutorProfilesRequest.page:type_name -> kandev.plugin.v1.Page
-	216, // 156: kandev.plugin.v1.ListExecutorProfilesResponse.profiles:type_name -> kandev.plugin.v1.ExecutorProfile
-	188, // 157: kandev.plugin.v1.ListExecutorProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	397, // 158: kandev.plugin.v1.ExecutorProfileSnapshot.config:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
-	398, // 159: kandev.plugin.v1.ExecutorProfileSnapshot.secret_values:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
-	221, // 160: kandev.plugin.v1.ExecutorProviderError.fields:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
-	223, // 161: kandev.plugin.v1.ExecutorResourceDescriptor.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
-	219, // 162: kandev.plugin.v1.ValidateExecutorProfileRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	220, // 163: kandev.plugin.v1.ValidateExecutorProfileRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
-	221, // 164: kandev.plugin.v1.ValidateExecutorProfileResponse.field_errors:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
-	223, // 165: kandev.plugin.v1.ValidateExecutorProfileResponse.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
-	222, // 166: kandev.plugin.v1.ValidateExecutorProfileResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 167: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	220, // 168: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
-	224, // 169: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 170: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 171: kandev.plugin.v1.RecoverExecutorOperationRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	220, // 172: kandev.plugin.v1.RecoverExecutorOperationRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
-	224, // 173: kandev.plugin.v1.RecoverExecutorOperationResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 174: kandev.plugin.v1.RecoverExecutorOperationResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 175: kandev.plugin.v1.AttachExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 176: kandev.plugin.v1.AttachExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	224, // 177: kandev.plugin.v1.AttachExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 178: kandev.plugin.v1.AttachExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 179: kandev.plugin.v1.InspectExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 180: kandev.plugin.v1.InspectExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 181: kandev.plugin.v1.InspectExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 182: kandev.plugin.v1.ResolveExecutorConnectionRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 183: kandev.plugin.v1.ResolveExecutorConnectionRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	399, // 184: kandev.plugin.v1.ExecutorConnectionLease.http_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
-	400, // 185: kandev.plugin.v1.ExecutorConnectionLease.websocket_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
-	236, // 186: kandev.plugin.v1.ResolveExecutorConnectionResponse.lease:type_name -> kandev.plugin.v1.ExecutorConnectionLease
-	222, // 187: kandev.plugin.v1.ResolveExecutorConnectionResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 188: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 189: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 190: kandev.plugin.v1.DestroyExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 191: kandev.plugin.v1.CheckpointExecutorResourceRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 192: kandev.plugin.v1.CheckpointExecutorResourceRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	219, // 193: kandev.plugin.v1.ReportExecutorProgressRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	219, // 194: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	187, // 195: kandev.plugin.v1.ListRepositoriesRequest.page:type_name -> kandev.plugin.v1.Page
-	246, // 196: kandev.plugin.v1.ListRepositoriesResponse.repositories:type_name -> kandev.plugin.v1.Repository
-	188, // 197: kandev.plugin.v1.ListRepositoriesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	250, // 198: kandev.plugin.v1.ListSessionsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
-	187, // 199: kandev.plugin.v1.ListSessionsRequest.page:type_name -> kandev.plugin.v1.Page
-	249, // 200: kandev.plugin.v1.ListSessionsResponse.sessions:type_name -> kandev.plugin.v1.Session
-	188, // 201: kandev.plugin.v1.ListSessionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	250, // 202: kandev.plugin.v1.ListSessionCodeStatsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
-	187, // 203: kandev.plugin.v1.ListSessionCodeStatsRequest.page:type_name -> kandev.plugin.v1.Page
-	253, // 204: kandev.plugin.v1.ListSessionCodeStatsResponse.stats:type_name -> kandev.plugin.v1.SessionCodeStats
-	188, // 205: kandev.plugin.v1.ListSessionCodeStatsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	257, // 206: kandev.plugin.v1.ListSessionUsageRequest.filter:type_name -> kandev.plugin.v1.SessionUsageFilter
-	187, // 207: kandev.plugin.v1.ListSessionUsageRequest.page:type_name -> kandev.plugin.v1.Page
-	256, // 208: kandev.plugin.v1.ListSessionUsageResponse.measurements:type_name -> kandev.plugin.v1.SessionUsageMeasurement
-	188, // 209: kandev.plugin.v1.ListSessionUsageResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	260, // 210: kandev.plugin.v1.UsageObservationV1.work_identity:type_name -> kandev.plugin.v1.UsageWorkIdentityV1
-	401, // 211: kandev.plugin.v1.UsageObservationV1.raw_source_labels:type_name -> kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
-	261, // 212: kandev.plugin.v1.UsageObservationV1.tokens:type_name -> kandev.plugin.v1.UsageTokenAmountsV1
-	262, // 213: kandev.plugin.v1.UsageObservationV1.token_semantics:type_name -> kandev.plugin.v1.UsageTokenSemanticsV1
-	263, // 214: kandev.plugin.v1.UsageObservationV1.cost:type_name -> kandev.plugin.v1.UsageCostV1
-	264, // 215: kandev.plugin.v1.UsageObservationV1.coverage:type_name -> kandev.plugin.v1.UsageCoverageV1
-	265, // 216: kandev.plugin.v1.UsageObservationV1.quality:type_name -> kandev.plugin.v1.UsageObservationQualityV1
-	267, // 217: kandev.plugin.v1.UsageObservationV1.segment:type_name -> kandev.plugin.v1.UsageSegmentIdentityV1
-	266, // 218: kandev.plugin.v1.ReportUsageObservationsV1Request.observations:type_name -> kandev.plugin.v1.UsageObservationV1
-	268, // 219: kandev.plugin.v1.ReportUsageObservationsV1Request.tombstones:type_name -> kandev.plugin.v1.UsageObservationTombstoneV1
-	269, // 220: kandev.plugin.v1.ReportUsageObservationsV1Request.complete_set_revision:type_name -> kandev.plugin.v1.UsageCompleteSetRevisionV1
-	271, // 221: kandev.plugin.v1.UsageSelectionProvenanceV1.token_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
-	271, // 222: kandev.plugin.v1.UsageSelectionProvenanceV1.cost_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
-	266, // 223: kandev.plugin.v1.UsageObservationWriteResultV1.current_observation:type_name -> kandev.plugin.v1.UsageObservationV1
-	272, // 224: kandev.plugin.v1.UsageObservationWriteResultV1.selection:type_name -> kandev.plugin.v1.UsageSelectionProvenanceV1
-	273, // 225: kandev.plugin.v1.ReportUsageObservationsV1Response.results:type_name -> kandev.plugin.v1.UsageObservationWriteResultV1
-	277, // 226: kandev.plugin.v1.ListUsageCollectionTargetsV1Request.current_target:type_name -> kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
-	275, // 227: kandev.plugin.v1.ListUsageCollectionTargetsV1Response.items:type_name -> kandev.plugin.v1.UsageCollectionTargetV1
-	280, // 228: kandev.plugin.v1.ListMessagesRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
-	187, // 229: kandev.plugin.v1.ListMessagesRequest.page:type_name -> kandev.plugin.v1.Page
-	279, // 230: kandev.plugin.v1.ListMessagesResponse.messages:type_name -> kandev.plugin.v1.Message
-	188, // 231: kandev.plugin.v1.ListMessagesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	283, // 232: kandev.plugin.v1.InteractionQuestion.options:type_name -> kandev.plugin.v1.InteractionOption
-	283, // 233: kandev.plugin.v1.Interaction.options:type_name -> kandev.plugin.v1.InteractionOption
-	284, // 234: kandev.plugin.v1.Interaction.questions:type_name -> kandev.plugin.v1.InteractionQuestion
-	142, // 235: kandev.plugin.v1.Interaction.resolved_by:type_name -> kandev.plugin.v1.InteractionActor
-	286, // 236: kandev.plugin.v1.ListPendingInteractionsRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
-	187, // 237: kandev.plugin.v1.ListPendingInteractionsRequest.page:type_name -> kandev.plugin.v1.Page
-	285, // 238: kandev.plugin.v1.ListPendingInteractionsResponse.interactions:type_name -> kandev.plugin.v1.Interaction
-	188, // 239: kandev.plugin.v1.ListPendingInteractionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	285, // 240: kandev.plugin.v1.GetInteractionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	285, // 241: kandev.plugin.v1.RespondToPermissionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	293, // 242: kandev.plugin.v1.AnswerClarificationRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
-	285, // 243: kandev.plugin.v1.AnswerClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	285, // 244: kandev.plugin.v1.CancelClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	302, // 245: kandev.plugin.v1.CreateTaskRequest.repositories:type_name -> kandev.plugin.v1.PluginTaskRepository
-	304, // 246: kandev.plugin.v1.CreateTaskRequest.launch:type_name -> kandev.plugin.v1.PluginTaskLaunchOptions
-	403, // 247: kandev.plugin.v1.CreateTaskRequest.metadata:type_name -> google.protobuf.Struct
-	303, // 248: kandev.plugin.v1.PluginTaskRepository.remote:type_name -> kandev.plugin.v1.RemoteRepositoryDescriptor
-	189, // 249: kandev.plugin.v1.CreateTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	189, // 250: kandev.plugin.v1.UpdateTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	189, // 251: kandev.plugin.v1.MoveTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	189, // 252: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse.tasks:type_name -> kandev.plugin.v1.Task
-	318, // 253: kandev.plugin.v1.EnsureAgentConversationRequest.spec:type_name -> kandev.plugin.v1.AgentConversationSpec
-	317, // 254: kandev.plugin.v1.EnsureAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
-	317, // 255: kandev.plugin.v1.DispatchAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
-	402, // 256: kandev.plugin.v1.AutomationWebhookRequest.headers:type_name -> kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
-	330, // 257: kandev.plugin.v1.ExactReadPageInfo.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	201, // 258: kandev.plugin.v1.ExactWorkspaceObservation.workspace:type_name -> kandev.plugin.v1.Workspace
-	204, // 259: kandev.plugin.v1.ExactWorkflowObservation.workflow:type_name -> kandev.plugin.v1.Workflow
-	210, // 260: kandev.plugin.v1.ExactWorkflowStepObservation.step:type_name -> kandev.plugin.v1.WorkflowStep
-	189, // 261: kandev.plugin.v1.ExactTaskObservation.task:type_name -> kandev.plugin.v1.Task
-	249, // 262: kandev.plugin.v1.ExactSessionObservation.session:type_name -> kandev.plugin.v1.Session
-	285, // 263: kandev.plugin.v1.ExactInteractionObservation.interaction:type_name -> kandev.plugin.v1.Interaction
-	279, // 264: kandev.plugin.v1.ExactMessageObservation.message:type_name -> kandev.plugin.v1.Message
-	329, // 265: kandev.plugin.v1.ListWorkspacesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	332, // 266: kandev.plugin.v1.ListWorkspacesExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkspaceObservation
-	331, // 267: kandev.plugin.v1.ListWorkspacesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 268: kandev.plugin.v1.ListWorkflowsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	333, // 269: kandev.plugin.v1.ListWorkflowsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowObservation
-	331, // 270: kandev.plugin.v1.ListWorkflowsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 271: kandev.plugin.v1.ListWorkflowStepsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	334, // 272: kandev.plugin.v1.ListWorkflowStepsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowStepObservation
-	331, // 273: kandev.plugin.v1.ListWorkflowStepsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	193, // 274: kandev.plugin.v1.ListTasksExactRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
-	329, // 275: kandev.plugin.v1.ListTasksExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	335, // 276: kandev.plugin.v1.ListTasksExactResponse.items:type_name -> kandev.plugin.v1.ExactTaskObservation
-	331, // 277: kandev.plugin.v1.ListTasksExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	335, // 278: kandev.plugin.v1.GetTaskExactResponse.item:type_name -> kandev.plugin.v1.ExactTaskObservation
-	330, // 279: kandev.plugin.v1.GetTaskExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	250, // 280: kandev.plugin.v1.ListSessionsExactRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
-	329, // 281: kandev.plugin.v1.ListSessionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	336, // 282: kandev.plugin.v1.ListSessionsExactResponse.items:type_name -> kandev.plugin.v1.ExactSessionObservation
-	331, // 283: kandev.plugin.v1.ListSessionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	286, // 284: kandev.plugin.v1.ListPendingInteractionsExactRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
-	329, // 285: kandev.plugin.v1.ListPendingInteractionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	337, // 286: kandev.plugin.v1.ListPendingInteractionsExactResponse.items:type_name -> kandev.plugin.v1.ExactInteractionObservation
-	331, // 287: kandev.plugin.v1.ListPendingInteractionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	337, // 288: kandev.plugin.v1.GetInteractionExactResponse.item:type_name -> kandev.plugin.v1.ExactInteractionObservation
-	330, // 289: kandev.plugin.v1.GetInteractionExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	280, // 290: kandev.plugin.v1.ListSanitizedMessagesExactRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
-	329, // 291: kandev.plugin.v1.ListSanitizedMessagesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	338, // 292: kandev.plugin.v1.ListSanitizedMessagesExactResponse.items:type_name -> kandev.plugin.v1.ExactMessageObservation
-	331, // 293: kandev.plugin.v1.ListSanitizedMessagesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 294: kandev.plugin.v1.ListTaskInboxExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	340, // 295: kandev.plugin.v1.ListTaskInboxExactResponse.items:type_name -> kandev.plugin.v1.TaskInboxItem
-	331, // 296: kandev.plugin.v1.ListTaskInboxExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	341, // 297: kandev.plugin.v1.GetTaskDirectiveExactResponse.item:type_name -> kandev.plugin.v1.TaskDirective
-	330, // 298: kandev.plugin.v1.GetTaskDirectiveExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	329, // 299: kandev.plugin.v1.ListTaskDirectivesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	341, // 300: kandev.plugin.v1.ListTaskDirectivesExactResponse.items:type_name -> kandev.plugin.v1.TaskDirective
-	331, // 301: kandev.plugin.v1.ListTaskDirectivesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 302: kandev.plugin.v1.GetTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	339, // 303: kandev.plugin.v1.GetTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
-	331, // 304: kandev.plugin.v1.GetTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 305: kandev.plugin.v1.ListTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	339, // 306: kandev.plugin.v1.ListTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
-	331, // 307: kandev.plugin.v1.ListTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 308: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	342, // 309: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.items:type_name -> kandev.plugin.v1.PendingTaskTransition
-	331, // 310: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 311: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	343, // 312: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.items:type_name -> kandev.plugin.v1.ChangeRequestEvidence
-	331, // 313: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 314: kandev.plugin.v1.ListTaskUsageExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	344, // 315: kandev.plugin.v1.ListTaskUsageExactResponse.items:type_name -> kandev.plugin.v1.TaskUsageObservation
-	331, // 316: kandev.plugin.v1.ListTaskUsageExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	380, // 317: kandev.plugin.v1.AutomationDefinitionObservation.triggers:type_name -> kandev.plugin.v1.AutomationTriggerObservation
-	379, // 318: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationDefinitionFilter
-	329, // 319: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	381, // 320: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.items:type_name -> kandev.plugin.v1.AutomationDefinitionObservation
-	331, // 321: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	384, // 322: kandev.plugin.v1.ListAutomationRunsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationRunFilter
-	329, // 323: kandev.plugin.v1.ListAutomationRunsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	385, // 324: kandev.plugin.v1.ListAutomationRunsExactResponse.items:type_name -> kandev.plugin.v1.AutomationRunObservation
-	331, // 325: kandev.plugin.v1.ListAutomationRunsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	385, // 326: kandev.plugin.v1.GetAutomationRunExactResponse.item:type_name -> kandev.plugin.v1.AutomationRunObservation
-	330, // 327: kandev.plugin.v1.GetAutomationRunExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	329, // 328: kandev.plugin.v1.ListSessionTurnsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	390, // 329: kandev.plugin.v1.ListSessionTurnsExactResponse.items:type_name -> kandev.plugin.v1.SessionTurnObservation
-	331, // 330: kandev.plugin.v1.ListSessionTurnsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	7,   // 331: kandev.plugin.v1.Plugin.FormatNotification:input_type -> kandev.plugin.v1.NotificationFormatRequest
-	9,   // 332: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:input_type -> kandev.plugin.v1.NotificationConfigurationRequest
-	145, // 333: kandev.plugin.v1.Plugin.DeliverEvent:input_type -> kandev.plugin.v1.Event
-	150, // 334: kandev.plugin.v1.Plugin.HandleWebhook:input_type -> kandev.plugin.v1.WebhookRequest
-	325, // 335: kandev.plugin.v1.Plugin.DescribeAutomationCondition:input_type -> kandev.plugin.v1.AutomationConditionRequest
-	327, // 336: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:input_type -> kandev.plugin.v1.AutomationWebhookRequest
-	152, // 337: kandev.plugin.v1.Plugin.HandleAction:input_type -> kandev.plugin.v1.PluginActionRequest
-	155, // 338: kandev.plugin.v1.Plugin.SearchEntityReferences:input_type -> kandev.plugin.v1.SearchEntityReferencesRequest
-	158, // 339: kandev.plugin.v1.Plugin.AuthorizeEntityReference:input_type -> kandev.plugin.v1.AuthorizeEntityReferenceRequest
-	160, // 340: kandev.plugin.v1.Plugin.ResolveGitCredential:input_type -> kandev.plugin.v1.ResolveGitCredentialRequest
-	162, // 341: kandev.plugin.v1.Plugin.GetGitCredentialBinding:input_type -> kandev.plugin.v1.GitCredentialBindingRequest
-	147, // 342: kandev.plugin.v1.Plugin.InvokeAgentTool:input_type -> kandev.plugin.v1.AgentToolRequest
-	225, // 343: kandev.plugin.v1.Plugin.ValidateExecutorProfile:input_type -> kandev.plugin.v1.ValidateExecutorProfileRequest
-	227, // 344: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:input_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
-	229, // 345: kandev.plugin.v1.Plugin.RecoverExecutorOperation:input_type -> kandev.plugin.v1.RecoverExecutorOperationRequest
-	231, // 346: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:input_type -> kandev.plugin.v1.AttachExecutorEnvironmentRequest
-	233, // 347: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:input_type -> kandev.plugin.v1.InspectExecutorEnvironmentRequest
-	235, // 348: kandev.plugin.v1.Plugin.ResolveExecutorConnection:input_type -> kandev.plugin.v1.ResolveExecutorConnectionRequest
-	238, // 349: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:input_type -> kandev.plugin.v1.DestroyExecutorEnvironmentRequest
-	74,  // 350: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:input_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
-	76,  // 351: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:input_type -> kandev.plugin.v1.SourceIssueProviderWritebackRequest
-	13,  // 352: kandev.plugin.v1.Host.GetCapabilityContext:input_type -> kandev.plugin.v1.GetCapabilityContextRequest
-	17,  // 353: kandev.plugin.v1.Host.UpdateTaskExact:input_type -> kandev.plugin.v1.UpdateTaskExactRequest
-	19,  // 354: kandev.plugin.v1.Host.CreateTaskExact:input_type -> kandev.plugin.v1.CreateTaskExactRequest
-	21,  // 355: kandev.plugin.v1.Host.SetTaskLabelsExact:input_type -> kandev.plugin.v1.SetTaskLabelsExactRequest
-	23,  // 356: kandev.plugin.v1.Host.AssignTaskExact:input_type -> kandev.plugin.v1.AssignTaskExactRequest
-	25,  // 357: kandev.plugin.v1.Host.MoveTaskExact:input_type -> kandev.plugin.v1.MoveTaskExactRequest
-	27,  // 358: kandev.plugin.v1.Host.ArchiveTaskExact:input_type -> kandev.plugin.v1.ArchiveTaskExactRequest
-	29,  // 359: kandev.plugin.v1.Host.AddTaskRelationExact:input_type -> kandev.plugin.v1.AddTaskRelationExactRequest
-	31,  // 360: kandev.plugin.v1.Host.RemoveTaskRelationExact:input_type -> kandev.plugin.v1.RemoveTaskRelationExactRequest
-	33,  // 361: kandev.plugin.v1.Host.SendTaskMessageExact:input_type -> kandev.plugin.v1.SendTaskMessageExactRequest
-	78,  // 362: kandev.plugin.v1.Host.IssueTaskDirectiveExact:input_type -> kandev.plugin.v1.IssueTaskDirectiveExactRequest
-	80,  // 363: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:input_type -> kandev.plugin.v1.ResolveTaskDirectiveExactRequest
-	36,  // 364: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:input_type -> kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
-	37,  // 365: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:input_type -> kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
-	38,  // 366: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:input_type -> kandev.plugin.v1.TransferTaskManagementClaimExactRequest
-	46,  // 367: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:input_type -> kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
-	47,  // 368: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:input_type -> kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
-	49,  // 369: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:input_type -> kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
-	71,  // 370: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:input_type -> kandev.plugin.v1.LinkTaskSourceIssueExactRequest
-	65,  // 371: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:input_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
-	68,  // 372: kandev.plugin.v1.Host.CommentSourceIssueExact:input_type -> kandev.plugin.v1.CommentSourceIssueExactRequest
-	69,  // 373: kandev.plugin.v1.Host.TransitionSourceIssueExact:input_type -> kandev.plugin.v1.TransitionSourceIssueExactRequest
-	72,  // 374: kandev.plugin.v1.Host.LogSourceIssueWorkExact:input_type -> kandev.plugin.v1.LogSourceIssueWorkExactRequest
-	84,  // 375: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:input_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
-	86,  // 376: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:input_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
-	88,  // 377: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:input_type -> kandev.plugin.v1.ListManagedAgentConversationsExactRequest
-	90,  // 378: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:input_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
-	92,  // 379: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:input_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
-	95,  // 380: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:input_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
-	97,  // 381: kandev.plugin.v1.Host.GetManagedAgentInputExact:input_type -> kandev.plugin.v1.GetManagedAgentInputExactRequest
-	99,  // 382: kandev.plugin.v1.Host.ListManagedAgentInputsExact:input_type -> kandev.plugin.v1.ListManagedAgentInputsExactRequest
-	101, // 383: kandev.plugin.v1.Host.CancelManagedAgentInputExact:input_type -> kandev.plugin.v1.CancelManagedAgentInputExactRequest
-	103, // 384: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:input_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
-	107, // 385: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:input_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
-	109, // 386: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
-	110, // 387: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
-	111, // 388: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:input_type -> kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
-	112, // 389: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:input_type -> kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
-	114, // 390: kandev.plugin.v1.Host.EnsureTaskRunExact:input_type -> kandev.plugin.v1.EnsureTaskRunExactRequest
-	116, // 391: kandev.plugin.v1.Host.StopTaskRunExact:input_type -> kandev.plugin.v1.StopTaskRunExactRequest
-	118, // 392: kandev.plugin.v1.Host.CancelTurnExact:input_type -> kandev.plugin.v1.CancelTurnExactRequest
-	120, // 393: kandev.plugin.v1.Host.RecoverSessionExact:input_type -> kandev.plugin.v1.RecoverSessionExactRequest
-	122, // 394: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:input_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
-	125, // 395: kandev.plugin.v1.Host.GetSessionModeContextExact:input_type -> kandev.plugin.v1.GetSessionModeContextExactRequest
-	127, // 396: kandev.plugin.v1.Host.SetSessionModeExact:input_type -> kandev.plugin.v1.SetSessionModeExactRequest
-	129, // 397: kandev.plugin.v1.Host.GetStepApprovalExact:input_type -> kandev.plugin.v1.GetStepApprovalExactRequest
-	131, // 398: kandev.plugin.v1.Host.ApproveStepExact:input_type -> kandev.plugin.v1.ApproveStepExactRequest
-	134, // 399: kandev.plugin.v1.Host.RespondPermissionExact:input_type -> kandev.plugin.v1.RespondPermissionExactRequest
-	136, // 400: kandev.plugin.v1.Host.AnswerClarificationExact:input_type -> kandev.plugin.v1.AnswerClarificationExactRequest
-	138, // 401: kandev.plugin.v1.Host.LinkExternalIdentity:input_type -> kandev.plugin.v1.LinkExternalIdentityRequest
-	141, // 402: kandev.plugin.v1.Host.RequestHumanResponseReceipt:input_type -> kandev.plugin.v1.RequestHumanResponseReceiptRequest
-	345, // 403: kandev.plugin.v1.Host.ListWorkspacesExact:input_type -> kandev.plugin.v1.ListWorkspacesExactRequest
-	347, // 404: kandev.plugin.v1.Host.ListWorkflowsExact:input_type -> kandev.plugin.v1.ListWorkflowsExactRequest
-	349, // 405: kandev.plugin.v1.Host.ListWorkflowStepsExact:input_type -> kandev.plugin.v1.ListWorkflowStepsExactRequest
-	351, // 406: kandev.plugin.v1.Host.ListTasksExact:input_type -> kandev.plugin.v1.ListTasksExactRequest
-	353, // 407: kandev.plugin.v1.Host.GetTaskExact:input_type -> kandev.plugin.v1.GetTaskExactRequest
-	355, // 408: kandev.plugin.v1.Host.ListSessionsExact:input_type -> kandev.plugin.v1.ListSessionsExactRequest
-	357, // 409: kandev.plugin.v1.Host.ListPendingInteractionsExact:input_type -> kandev.plugin.v1.ListPendingInteractionsExactRequest
-	359, // 410: kandev.plugin.v1.Host.GetInteractionExact:input_type -> kandev.plugin.v1.GetInteractionExactRequest
-	361, // 411: kandev.plugin.v1.Host.ListSanitizedMessagesExact:input_type -> kandev.plugin.v1.ListSanitizedMessagesExactRequest
-	363, // 412: kandev.plugin.v1.Host.ListTaskInboxExact:input_type -> kandev.plugin.v1.ListTaskInboxExactRequest
-	365, // 413: kandev.plugin.v1.Host.GetTaskDirectiveExact:input_type -> kandev.plugin.v1.GetTaskDirectiveExactRequest
-	367, // 414: kandev.plugin.v1.Host.ListTaskDirectivesExact:input_type -> kandev.plugin.v1.ListTaskDirectivesExactRequest
-	369, // 415: kandev.plugin.v1.Host.GetTaskRelationsExact:input_type -> kandev.plugin.v1.GetTaskRelationsExactRequest
-	371, // 416: kandev.plugin.v1.Host.ListTaskRelationsExact:input_type -> kandev.plugin.v1.ListTaskRelationsExactRequest
-	373, // 417: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:input_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
-	375, // 418: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:input_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
-	377, // 419: kandev.plugin.v1.Host.ListTaskUsageExact:input_type -> kandev.plugin.v1.ListTaskUsageExactRequest
-	382, // 420: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:input_type -> kandev.plugin.v1.ListAutomationDefinitionsExactRequest
-	386, // 421: kandev.plugin.v1.Host.ListAutomationRunsExact:input_type -> kandev.plugin.v1.ListAutomationRunsExactRequest
-	388, // 422: kandev.plugin.v1.Host.GetAutomationRunExact:input_type -> kandev.plugin.v1.GetAutomationRunExactRequest
-	391, // 423: kandev.plugin.v1.Host.ListSessionTurnsExact:input_type -> kandev.plugin.v1.ListSessionTurnsExactRequest
-	164, // 424: kandev.plugin.v1.Host.GetState:input_type -> kandev.plugin.v1.GetStateRequest
-	166, // 425: kandev.plugin.v1.Host.SetState:input_type -> kandev.plugin.v1.SetStateRequest
-	168, // 426: kandev.plugin.v1.Host.DeleteState:input_type -> kandev.plugin.v1.DeleteStateRequest
-	170, // 427: kandev.plugin.v1.Host.ListState:input_type -> kandev.plugin.v1.ListStateRequest
-	172, // 428: kandev.plugin.v1.Host.ListStateKeys:input_type -> kandev.plugin.v1.ListStateKeysRequest
-	183, // 429: kandev.plugin.v1.Host.RevealSecret:input_type -> kandev.plugin.v1.RevealSecretRequest
-	185, // 430: kandev.plugin.v1.Host.EmitEvent:input_type -> kandev.plugin.v1.EmitEventRequest
-	177, // 431: kandev.plugin.v1.Host.GetSecret:input_type -> kandev.plugin.v1.GetSecretRequest
-	179, // 432: kandev.plugin.v1.Host.SetSecret:input_type -> kandev.plugin.v1.SetSecretRequest
-	181, // 433: kandev.plugin.v1.Host.DeleteSecret:input_type -> kandev.plugin.v1.DeleteSecretRequest
-	175, // 434: kandev.plugin.v1.Host.GetConfig:input_type -> kandev.plugin.v1.GetConfigRequest
-	194, // 435: kandev.plugin.v1.Host.ListTasks:input_type -> kandev.plugin.v1.ListTasksRequest
-	196, // 436: kandev.plugin.v1.Host.GetTask:input_type -> kandev.plugin.v1.GetTaskRequest
-	199, // 437: kandev.plugin.v1.Host.ListTaskStepTransitions:input_type -> kandev.plugin.v1.ListTaskStepTransitionsRequest
-	202, // 438: kandev.plugin.v1.Host.ListWorkspaces:input_type -> kandev.plugin.v1.ListWorkspacesRequest
-	205, // 439: kandev.plugin.v1.Host.ListWorkflows:input_type -> kandev.plugin.v1.ListWorkflowsRequest
-	211, // 440: kandev.plugin.v1.Host.ListWorkflowSteps:input_type -> kandev.plugin.v1.ListWorkflowStepsRequest
-	208, // 441: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:input_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
-	214, // 442: kandev.plugin.v1.Host.ListAgentProfiles:input_type -> kandev.plugin.v1.ListAgentProfilesRequest
-	217, // 443: kandev.plugin.v1.Host.ListExecutorProfiles:input_type -> kandev.plugin.v1.ListExecutorProfilesRequest
-	240, // 444: kandev.plugin.v1.Host.CheckpointExecutorResource:input_type -> kandev.plugin.v1.CheckpointExecutorResourceRequest
-	242, // 445: kandev.plugin.v1.Host.ReportExecutorProgress:input_type -> kandev.plugin.v1.ReportExecutorProgressRequest
-	244, // 446: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:input_type -> kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
-	247, // 447: kandev.plugin.v1.Host.ListRepositories:input_type -> kandev.plugin.v1.ListRepositoriesRequest
-	251, // 448: kandev.plugin.v1.Host.ListSessions:input_type -> kandev.plugin.v1.ListSessionsRequest
-	254, // 449: kandev.plugin.v1.Host.ListSessionCodeStats:input_type -> kandev.plugin.v1.ListSessionCodeStatsRequest
-	258, // 450: kandev.plugin.v1.Host.ListSessionUsage:input_type -> kandev.plugin.v1.ListSessionUsageRequest
-	276, // 451: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:input_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Request
-	270, // 452: kandev.plugin.v1.Host.ReportUsageObservationsV1:input_type -> kandev.plugin.v1.ReportUsageObservationsV1Request
-	281, // 453: kandev.plugin.v1.Host.ListMessages:input_type -> kandev.plugin.v1.ListMessagesRequest
-	287, // 454: kandev.plugin.v1.Host.ListPendingInteractions:input_type -> kandev.plugin.v1.ListPendingInteractionsRequest
-	289, // 455: kandev.plugin.v1.Host.GetInteraction:input_type -> kandev.plugin.v1.GetInteractionRequest
-	298, // 456: kandev.plugin.v1.Host.InvokeUtilityAgent:input_type -> kandev.plugin.v1.InvokeUtilityAgentRequest
-	299, // 457: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:input_type -> kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
-	301, // 458: kandev.plugin.v1.Host.CreateTask:input_type -> kandev.plugin.v1.CreateTaskRequest
-	306, // 459: kandev.plugin.v1.Host.UpdateTask:input_type -> kandev.plugin.v1.UpdateTaskRequest
-	308, // 460: kandev.plugin.v1.Host.MoveTask:input_type -> kandev.plugin.v1.MoveTaskRequest
-	310, // 461: kandev.plugin.v1.Host.SendMessage:input_type -> kandev.plugin.v1.SendMessageRequest
-	312, // 462: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:input_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
-	314, // 463: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:input_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
-	319, // 464: kandev.plugin.v1.Host.EnsureAgentConversation:input_type -> kandev.plugin.v1.EnsureAgentConversationRequest
-	321, // 465: kandev.plugin.v1.Host.DispatchAgentConversation:input_type -> kandev.plugin.v1.DispatchAgentConversationRequest
-	323, // 466: kandev.plugin.v1.Host.DeleteAgentConversation:input_type -> kandev.plugin.v1.DeleteAgentConversationRequest
-	291, // 467: kandev.plugin.v1.Host.RespondToPermission:input_type -> kandev.plugin.v1.RespondToPermissionRequest
-	294, // 468: kandev.plugin.v1.Host.AnswerClarification:input_type -> kandev.plugin.v1.AnswerClarificationRequest
-	296, // 469: kandev.plugin.v1.Host.CancelClarification:input_type -> kandev.plugin.v1.CancelClarificationRequest
-	8,   // 470: kandev.plugin.v1.Plugin.FormatNotification:output_type -> kandev.plugin.v1.NotificationFormatResponse
-	10,  // 471: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:output_type -> kandev.plugin.v1.NotificationConfigurationResponse
-	146, // 472: kandev.plugin.v1.Plugin.DeliverEvent:output_type -> kandev.plugin.v1.EventAck
-	151, // 473: kandev.plugin.v1.Plugin.HandleWebhook:output_type -> kandev.plugin.v1.WebhookResponse
-	326, // 474: kandev.plugin.v1.Plugin.DescribeAutomationCondition:output_type -> kandev.plugin.v1.AutomationConditionResponse
-	328, // 475: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:output_type -> kandev.plugin.v1.AutomationWebhookResponse
-	154, // 476: kandev.plugin.v1.Plugin.HandleAction:output_type -> kandev.plugin.v1.PluginActionResponse
-	156, // 477: kandev.plugin.v1.Plugin.SearchEntityReferences:output_type -> kandev.plugin.v1.SearchEntityReferencesResponse
-	159, // 478: kandev.plugin.v1.Plugin.AuthorizeEntityReference:output_type -> kandev.plugin.v1.AuthorizeEntityReferenceResponse
-	161, // 479: kandev.plugin.v1.Plugin.ResolveGitCredential:output_type -> kandev.plugin.v1.ResolveGitCredentialResponse
-	163, // 480: kandev.plugin.v1.Plugin.GetGitCredentialBinding:output_type -> kandev.plugin.v1.GitCredentialBindingResponse
-	149, // 481: kandev.plugin.v1.Plugin.InvokeAgentTool:output_type -> kandev.plugin.v1.AgentToolResponse
-	226, // 482: kandev.plugin.v1.Plugin.ValidateExecutorProfile:output_type -> kandev.plugin.v1.ValidateExecutorProfileResponse
-	228, // 483: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:output_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
-	230, // 484: kandev.plugin.v1.Plugin.RecoverExecutorOperation:output_type -> kandev.plugin.v1.RecoverExecutorOperationResponse
-	232, // 485: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:output_type -> kandev.plugin.v1.AttachExecutorEnvironmentResponse
-	234, // 486: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:output_type -> kandev.plugin.v1.InspectExecutorEnvironmentResponse
-	237, // 487: kandev.plugin.v1.Plugin.ResolveExecutorConnection:output_type -> kandev.plugin.v1.ResolveExecutorConnectionResponse
-	239, // 488: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:output_type -> kandev.plugin.v1.DestroyExecutorEnvironmentResponse
-	75,  // 489: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:output_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
-	77,  // 490: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:output_type -> kandev.plugin.v1.SourceIssueProviderWritebackResponse
-	14,  // 491: kandev.plugin.v1.Host.GetCapabilityContext:output_type -> kandev.plugin.v1.GetCapabilityContextResponse
-	18,  // 492: kandev.plugin.v1.Host.UpdateTaskExact:output_type -> kandev.plugin.v1.UpdateTaskExactResponse
-	20,  // 493: kandev.plugin.v1.Host.CreateTaskExact:output_type -> kandev.plugin.v1.CreateTaskExactResponse
-	22,  // 494: kandev.plugin.v1.Host.SetTaskLabelsExact:output_type -> kandev.plugin.v1.SetTaskLabelsExactResponse
-	24,  // 495: kandev.plugin.v1.Host.AssignTaskExact:output_type -> kandev.plugin.v1.AssignTaskExactResponse
-	26,  // 496: kandev.plugin.v1.Host.MoveTaskExact:output_type -> kandev.plugin.v1.MoveTaskExactResponse
-	28,  // 497: kandev.plugin.v1.Host.ArchiveTaskExact:output_type -> kandev.plugin.v1.ArchiveTaskExactResponse
-	30,  // 498: kandev.plugin.v1.Host.AddTaskRelationExact:output_type -> kandev.plugin.v1.AddTaskRelationExactResponse
-	32,  // 499: kandev.plugin.v1.Host.RemoveTaskRelationExact:output_type -> kandev.plugin.v1.RemoveTaskRelationExactResponse
-	34,  // 500: kandev.plugin.v1.Host.SendTaskMessageExact:output_type -> kandev.plugin.v1.SendTaskMessageExactResponse
-	79,  // 501: kandev.plugin.v1.Host.IssueTaskDirectiveExact:output_type -> kandev.plugin.v1.IssueTaskDirectiveExactResponse
-	81,  // 502: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:output_type -> kandev.plugin.v1.ResolveTaskDirectiveExactResponse
-	39,  // 503: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
-	39,  // 504: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
-	39,  // 505: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
-	48,  // 506: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
-	48,  // 507: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
-	62,  // 508: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:output_type -> kandev.plugin.v1.WorkspaceAdministrationExactResponse
-	70,  // 509: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	66,  // 510: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:output_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
-	70,  // 511: kandev.plugin.v1.Host.CommentSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	70,  // 512: kandev.plugin.v1.Host.TransitionSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	70,  // 513: kandev.plugin.v1.Host.LogSourceIssueWorkExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	85,  // 514: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:output_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
-	87,  // 515: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:output_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
-	89,  // 516: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:output_type -> kandev.plugin.v1.ListManagedAgentConversationsExactResponse
-	91,  // 517: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:output_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
-	93,  // 518: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:output_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
-	96,  // 519: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:output_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
-	98,  // 520: kandev.plugin.v1.Host.GetManagedAgentInputExact:output_type -> kandev.plugin.v1.GetManagedAgentInputExactResponse
-	100, // 521: kandev.plugin.v1.Host.ListManagedAgentInputsExact:output_type -> kandev.plugin.v1.ListManagedAgentInputsExactResponse
-	102, // 522: kandev.plugin.v1.Host.CancelManagedAgentInputExact:output_type -> kandev.plugin.v1.CancelManagedAgentInputExactResponse
-	104, // 523: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:output_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
-	108, // 524: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:output_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
-	113, // 525: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	113, // 526: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	113, // 527: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	16,  // 528: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:output_type -> kandev.plugin.v1.HostCommandResult
-	115, // 529: kandev.plugin.v1.Host.EnsureTaskRunExact:output_type -> kandev.plugin.v1.EnsureTaskRunExactResponse
-	117, // 530: kandev.plugin.v1.Host.StopTaskRunExact:output_type -> kandev.plugin.v1.StopTaskRunExactResponse
-	119, // 531: kandev.plugin.v1.Host.CancelTurnExact:output_type -> kandev.plugin.v1.CancelTurnExactResponse
-	121, // 532: kandev.plugin.v1.Host.RecoverSessionExact:output_type -> kandev.plugin.v1.RecoverSessionExactResponse
-	123, // 533: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:output_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
-	126, // 534: kandev.plugin.v1.Host.GetSessionModeContextExact:output_type -> kandev.plugin.v1.GetSessionModeContextExactResponse
-	128, // 535: kandev.plugin.v1.Host.SetSessionModeExact:output_type -> kandev.plugin.v1.SetSessionModeExactResponse
-	130, // 536: kandev.plugin.v1.Host.GetStepApprovalExact:output_type -> kandev.plugin.v1.GetStepApprovalExactResponse
-	132, // 537: kandev.plugin.v1.Host.ApproveStepExact:output_type -> kandev.plugin.v1.ApproveStepExactResponse
-	135, // 538: kandev.plugin.v1.Host.RespondPermissionExact:output_type -> kandev.plugin.v1.RespondPermissionExactResponse
-	137, // 539: kandev.plugin.v1.Host.AnswerClarificationExact:output_type -> kandev.plugin.v1.AnswerClarificationExactResponse
-	140, // 540: kandev.plugin.v1.Host.LinkExternalIdentity:output_type -> kandev.plugin.v1.LinkExternalIdentityResponse
-	144, // 541: kandev.plugin.v1.Host.RequestHumanResponseReceipt:output_type -> kandev.plugin.v1.RequestHumanResponseReceiptResponse
-	346, // 542: kandev.plugin.v1.Host.ListWorkspacesExact:output_type -> kandev.plugin.v1.ListWorkspacesExactResponse
-	348, // 543: kandev.plugin.v1.Host.ListWorkflowsExact:output_type -> kandev.plugin.v1.ListWorkflowsExactResponse
-	350, // 544: kandev.plugin.v1.Host.ListWorkflowStepsExact:output_type -> kandev.plugin.v1.ListWorkflowStepsExactResponse
-	352, // 545: kandev.plugin.v1.Host.ListTasksExact:output_type -> kandev.plugin.v1.ListTasksExactResponse
-	354, // 546: kandev.plugin.v1.Host.GetTaskExact:output_type -> kandev.plugin.v1.GetTaskExactResponse
-	356, // 547: kandev.plugin.v1.Host.ListSessionsExact:output_type -> kandev.plugin.v1.ListSessionsExactResponse
-	358, // 548: kandev.plugin.v1.Host.ListPendingInteractionsExact:output_type -> kandev.plugin.v1.ListPendingInteractionsExactResponse
-	360, // 549: kandev.plugin.v1.Host.GetInteractionExact:output_type -> kandev.plugin.v1.GetInteractionExactResponse
-	362, // 550: kandev.plugin.v1.Host.ListSanitizedMessagesExact:output_type -> kandev.plugin.v1.ListSanitizedMessagesExactResponse
-	364, // 551: kandev.plugin.v1.Host.ListTaskInboxExact:output_type -> kandev.plugin.v1.ListTaskInboxExactResponse
-	366, // 552: kandev.plugin.v1.Host.GetTaskDirectiveExact:output_type -> kandev.plugin.v1.GetTaskDirectiveExactResponse
-	368, // 553: kandev.plugin.v1.Host.ListTaskDirectivesExact:output_type -> kandev.plugin.v1.ListTaskDirectivesExactResponse
-	370, // 554: kandev.plugin.v1.Host.GetTaskRelationsExact:output_type -> kandev.plugin.v1.GetTaskRelationsExactResponse
-	372, // 555: kandev.plugin.v1.Host.ListTaskRelationsExact:output_type -> kandev.plugin.v1.ListTaskRelationsExactResponse
-	374, // 556: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:output_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
-	376, // 557: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:output_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
-	378, // 558: kandev.plugin.v1.Host.ListTaskUsageExact:output_type -> kandev.plugin.v1.ListTaskUsageExactResponse
-	383, // 559: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:output_type -> kandev.plugin.v1.ListAutomationDefinitionsExactResponse
-	387, // 560: kandev.plugin.v1.Host.ListAutomationRunsExact:output_type -> kandev.plugin.v1.ListAutomationRunsExactResponse
-	389, // 561: kandev.plugin.v1.Host.GetAutomationRunExact:output_type -> kandev.plugin.v1.GetAutomationRunExactResponse
-	392, // 562: kandev.plugin.v1.Host.ListSessionTurnsExact:output_type -> kandev.plugin.v1.ListSessionTurnsExactResponse
-	165, // 563: kandev.plugin.v1.Host.GetState:output_type -> kandev.plugin.v1.GetStateResponse
-	167, // 564: kandev.plugin.v1.Host.SetState:output_type -> kandev.plugin.v1.SetStateResponse
-	169, // 565: kandev.plugin.v1.Host.DeleteState:output_type -> kandev.plugin.v1.DeleteStateResponse
-	171, // 566: kandev.plugin.v1.Host.ListState:output_type -> kandev.plugin.v1.ListStateResponse
-	173, // 567: kandev.plugin.v1.Host.ListStateKeys:output_type -> kandev.plugin.v1.ListStateKeysResponse
-	184, // 568: kandev.plugin.v1.Host.RevealSecret:output_type -> kandev.plugin.v1.RevealSecretResponse
-	186, // 569: kandev.plugin.v1.Host.EmitEvent:output_type -> kandev.plugin.v1.EmitEventResponse
-	178, // 570: kandev.plugin.v1.Host.GetSecret:output_type -> kandev.plugin.v1.GetSecretResponse
-	180, // 571: kandev.plugin.v1.Host.SetSecret:output_type -> kandev.plugin.v1.SetSecretResponse
-	182, // 572: kandev.plugin.v1.Host.DeleteSecret:output_type -> kandev.plugin.v1.DeleteSecretResponse
-	176, // 573: kandev.plugin.v1.Host.GetConfig:output_type -> kandev.plugin.v1.GetConfigResponse
-	195, // 574: kandev.plugin.v1.Host.ListTasks:output_type -> kandev.plugin.v1.ListTasksResponse
-	197, // 575: kandev.plugin.v1.Host.GetTask:output_type -> kandev.plugin.v1.GetTaskResponse
-	200, // 576: kandev.plugin.v1.Host.ListTaskStepTransitions:output_type -> kandev.plugin.v1.ListTaskStepTransitionsResponse
-	203, // 577: kandev.plugin.v1.Host.ListWorkspaces:output_type -> kandev.plugin.v1.ListWorkspacesResponse
-	206, // 578: kandev.plugin.v1.Host.ListWorkflows:output_type -> kandev.plugin.v1.ListWorkflowsResponse
-	212, // 579: kandev.plugin.v1.Host.ListWorkflowSteps:output_type -> kandev.plugin.v1.ListWorkflowStepsResponse
-	209, // 580: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:output_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
-	215, // 581: kandev.plugin.v1.Host.ListAgentProfiles:output_type -> kandev.plugin.v1.ListAgentProfilesResponse
-	218, // 582: kandev.plugin.v1.Host.ListExecutorProfiles:output_type -> kandev.plugin.v1.ListExecutorProfilesResponse
-	241, // 583: kandev.plugin.v1.Host.CheckpointExecutorResource:output_type -> kandev.plugin.v1.CheckpointExecutorResourceResponse
-	243, // 584: kandev.plugin.v1.Host.ReportExecutorProgress:output_type -> kandev.plugin.v1.ReportExecutorProgressResponse
-	245, // 585: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:output_type -> kandev.plugin.v1.ExecutorRuntimeArtifactChunk
-	248, // 586: kandev.plugin.v1.Host.ListRepositories:output_type -> kandev.plugin.v1.ListRepositoriesResponse
-	252, // 587: kandev.plugin.v1.Host.ListSessions:output_type -> kandev.plugin.v1.ListSessionsResponse
-	255, // 588: kandev.plugin.v1.Host.ListSessionCodeStats:output_type -> kandev.plugin.v1.ListSessionCodeStatsResponse
-	259, // 589: kandev.plugin.v1.Host.ListSessionUsage:output_type -> kandev.plugin.v1.ListSessionUsageResponse
-	278, // 590: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:output_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Response
-	274, // 591: kandev.plugin.v1.Host.ReportUsageObservationsV1:output_type -> kandev.plugin.v1.ReportUsageObservationsV1Response
-	282, // 592: kandev.plugin.v1.Host.ListMessages:output_type -> kandev.plugin.v1.ListMessagesResponse
-	288, // 593: kandev.plugin.v1.Host.ListPendingInteractions:output_type -> kandev.plugin.v1.ListPendingInteractionsResponse
-	290, // 594: kandev.plugin.v1.Host.GetInteraction:output_type -> kandev.plugin.v1.GetInteractionResponse
-	300, // 595: kandev.plugin.v1.Host.InvokeUtilityAgent:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
-	300, // 596: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
-	305, // 597: kandev.plugin.v1.Host.CreateTask:output_type -> kandev.plugin.v1.CreateTaskResponse
-	307, // 598: kandev.plugin.v1.Host.UpdateTask:output_type -> kandev.plugin.v1.UpdateTaskResponse
-	309, // 599: kandev.plugin.v1.Host.MoveTask:output_type -> kandev.plugin.v1.MoveTaskResponse
-	311, // 600: kandev.plugin.v1.Host.SendMessage:output_type -> kandev.plugin.v1.SendMessageResponse
-	313, // 601: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:output_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
-	315, // 602: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:output_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
-	320, // 603: kandev.plugin.v1.Host.EnsureAgentConversation:output_type -> kandev.plugin.v1.EnsureAgentConversationResponse
-	322, // 604: kandev.plugin.v1.Host.DispatchAgentConversation:output_type -> kandev.plugin.v1.DispatchAgentConversationResponse
-	324, // 605: kandev.plugin.v1.Host.DeleteAgentConversation:output_type -> kandev.plugin.v1.DeleteAgentConversationResponse
-	292, // 606: kandev.plugin.v1.Host.RespondToPermission:output_type -> kandev.plugin.v1.RespondToPermissionResponse
-	295, // 607: kandev.plugin.v1.Host.AnswerClarification:output_type -> kandev.plugin.v1.AnswerClarificationResponse
-	297, // 608: kandev.plugin.v1.Host.CancelClarification:output_type -> kandev.plugin.v1.CancelClarificationResponse
-	470, // [470:609] is the sub-list for method output_type
-	331, // [331:470] is the sub-list for method input_type
-	331, // [331:331] is the sub-list for extension type_name
-	331, // [331:331] is the sub-list for extension extendee
-	0,   // [0:331] is the sub-list for field type_name
+	83,  // 86: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	106, // 87: kandev.plugin.v1.ManagedConversationSchedule.triggers:type_name -> kandev.plugin.v1.ManagedConversationScheduleTrigger
+	107, // 88: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse.schedules:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	107, // 89: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	107, // 90: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	17,  // 91: kandev.plugin.v1.ManagedConversationScheduleExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	107, // 92: kandev.plugin.v1.ManagedConversationScheduleExactResponse.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	17,  // 93: kandev.plugin.v1.EnsureTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 94: kandev.plugin.v1.StopTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 95: kandev.plugin.v1.CancelTurnExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 96: kandev.plugin.v1.RecoverSessionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 97: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	125, // 98: kandev.plugin.v1.GetSessionModeContextExactResponse.available_modes:type_name -> kandev.plugin.v1.SessionModeOption
+	17,  // 99: kandev.plugin.v1.SetSessionModeExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 100: kandev.plugin.v1.ApproveStepExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	17,  // 101: kandev.plugin.v1.RespondPermissionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	286, // 102: kandev.plugin.v1.RespondPermissionExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	294, // 103: kandev.plugin.v1.AnswerClarificationExactRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
+	17,  // 104: kandev.plugin.v1.AnswerClarificationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	286, // 105: kandev.plugin.v1.AnswerClarificationExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	17,  // 106: kandev.plugin.v1.LinkExternalIdentityResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	140, // 107: kandev.plugin.v1.LinkExternalIdentityResponse.link:type_name -> kandev.plugin.v1.ExternalIdentityLink
+	294, // 108: kandev.plugin.v1.RequestHumanResponseReceiptRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
+	143, // 109: kandev.plugin.v1.HumanResponseReceipt.actor:type_name -> kandev.plugin.v1.InteractionActor
+	17,  // 110: kandev.plugin.v1.RequestHumanResponseReceiptResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	144, // 111: kandev.plugin.v1.RequestHumanResponseReceiptResponse.receipt:type_name -> kandev.plugin.v1.HumanResponseReceipt
+	413, // 112: kandev.plugin.v1.Event.payload:type_name -> google.protobuf.Struct
+	413, // 113: kandev.plugin.v1.AgentToolRequest.arguments:type_name -> google.protobuf.Struct
+	149, // 114: kandev.plugin.v1.AgentToolRequest.context:type_name -> kandev.plugin.v1.AgentToolContext
+	413, // 115: kandev.plugin.v1.AgentToolResponse.structured_content:type_name -> google.protobuf.Struct
+	404, // 116: kandev.plugin.v1.WebhookRequest.headers:type_name -> kandev.plugin.v1.WebhookRequest.HeadersEntry
+	405, // 117: kandev.plugin.v1.WebhookResponse.headers:type_name -> kandev.plugin.v1.WebhookResponse.HeadersEntry
+	154, // 118: kandev.plugin.v1.PluginActionRequest.context:type_name -> kandev.plugin.v1.VerifiedActionContext
+	394, // 119: kandev.plugin.v1.VerifiedActionContext.live_usage_source:type_name -> kandev.plugin.v1.LiveUsageSource
+	406, // 120: kandev.plugin.v1.PluginActionResponse.headers:type_name -> kandev.plugin.v1.PluginActionResponse.HeadersEntry
+	158, // 121: kandev.plugin.v1.SearchEntityReferencesResponse.candidates:type_name -> kandev.plugin.v1.EntityReferenceCandidate
+	413, // 122: kandev.plugin.v1.EntityReferenceCandidate.attributes:type_name -> google.protobuf.Struct
+	413, // 123: kandev.plugin.v1.AuthorizeEntityReferenceRequest.reference:type_name -> google.protobuf.Struct
+	413, // 124: kandev.plugin.v1.GetStateResponse.value:type_name -> google.protobuf.Struct
+	413, // 125: kandev.plugin.v1.SetStateRequest.value:type_name -> google.protobuf.Struct
+	175, // 126: kandev.plugin.v1.ListStateResponse.entries:type_name -> kandev.plugin.v1.StateEntry
+	413, // 127: kandev.plugin.v1.StateEntry.value:type_name -> google.protobuf.Struct
+	413, // 128: kandev.plugin.v1.GetConfigResponse.config:type_name -> google.protobuf.Struct
+	413, // 129: kandev.plugin.v1.EmitEventRequest.payload:type_name -> google.protobuf.Struct
+	191, // 130: kandev.plugin.v1.Task.repositories:type_name -> kandev.plugin.v1.TaskRepository
+	413, // 131: kandev.plugin.v1.Task.metadata:type_name -> google.protobuf.Struct
+	192, // 132: kandev.plugin.v1.Task.pull_requests:type_name -> kandev.plugin.v1.TaskPullRequest
+	193, // 133: kandev.plugin.v1.Task.depends_on:type_name -> kandev.plugin.v1.TaskDependencyRef
+	193, // 134: kandev.plugin.v1.Task.blocks:type_name -> kandev.plugin.v1.TaskDependencyRef
+	194, // 135: kandev.plugin.v1.ListTasksRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
+	188, // 136: kandev.plugin.v1.ListTasksRequest.page:type_name -> kandev.plugin.v1.Page
+	190, // 137: kandev.plugin.v1.ListTasksResponse.tasks:type_name -> kandev.plugin.v1.Task
+	189, // 138: kandev.plugin.v1.ListTasksResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	190, // 139: kandev.plugin.v1.GetTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	188, // 140: kandev.plugin.v1.ListTaskStepTransitionsRequest.page:type_name -> kandev.plugin.v1.Page
+	199, // 141: kandev.plugin.v1.ListTaskStepTransitionsResponse.items:type_name -> kandev.plugin.v1.TaskStepTransition
+	189, // 142: kandev.plugin.v1.ListTaskStepTransitionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	188, // 143: kandev.plugin.v1.ListWorkspacesRequest.page:type_name -> kandev.plugin.v1.Page
+	202, // 144: kandev.plugin.v1.ListWorkspacesResponse.workspaces:type_name -> kandev.plugin.v1.Workspace
+	189, // 145: kandev.plugin.v1.ListWorkspacesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	188, // 146: kandev.plugin.v1.ListWorkflowsRequest.page:type_name -> kandev.plugin.v1.Page
+	205, // 147: kandev.plugin.v1.ListWorkflowsResponse.workflows:type_name -> kandev.plugin.v1.Workflow
+	189, // 148: kandev.plugin.v1.ListWorkflowsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	188, // 149: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest.page:type_name -> kandev.plugin.v1.Page
+	208, // 150: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.items:type_name -> kandev.plugin.v1.WorkflowTransitionGroup
+	189, // 151: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	211, // 152: kandev.plugin.v1.ListWorkflowStepsResponse.steps:type_name -> kandev.plugin.v1.WorkflowStep
+	188, // 153: kandev.plugin.v1.ListAgentProfilesRequest.page:type_name -> kandev.plugin.v1.Page
+	214, // 154: kandev.plugin.v1.ListAgentProfilesResponse.profiles:type_name -> kandev.plugin.v1.AgentProfile
+	189, // 155: kandev.plugin.v1.ListAgentProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	188, // 156: kandev.plugin.v1.ListExecutorProfilesRequest.page:type_name -> kandev.plugin.v1.Page
+	217, // 157: kandev.plugin.v1.ListExecutorProfilesResponse.profiles:type_name -> kandev.plugin.v1.ExecutorProfile
+	189, // 158: kandev.plugin.v1.ListExecutorProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	407, // 159: kandev.plugin.v1.ExecutorProfileSnapshot.config:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
+	408, // 160: kandev.plugin.v1.ExecutorProfileSnapshot.secret_values:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
+	222, // 161: kandev.plugin.v1.ExecutorProviderError.fields:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
+	224, // 162: kandev.plugin.v1.ExecutorResourceDescriptor.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
+	220, // 163: kandev.plugin.v1.ValidateExecutorProfileRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	221, // 164: kandev.plugin.v1.ValidateExecutorProfileRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
+	222, // 165: kandev.plugin.v1.ValidateExecutorProfileResponse.field_errors:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
+	224, // 166: kandev.plugin.v1.ValidateExecutorProfileResponse.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
+	223, // 167: kandev.plugin.v1.ValidateExecutorProfileResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 168: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	221, // 169: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
+	225, // 170: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	223, // 171: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 172: kandev.plugin.v1.RecoverExecutorOperationRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	221, // 173: kandev.plugin.v1.RecoverExecutorOperationRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
+	225, // 174: kandev.plugin.v1.RecoverExecutorOperationResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	223, // 175: kandev.plugin.v1.RecoverExecutorOperationResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 176: kandev.plugin.v1.AttachExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	225, // 177: kandev.plugin.v1.AttachExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	225, // 178: kandev.plugin.v1.AttachExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	223, // 179: kandev.plugin.v1.AttachExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 180: kandev.plugin.v1.InspectExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	225, // 181: kandev.plugin.v1.InspectExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	223, // 182: kandev.plugin.v1.InspectExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 183: kandev.plugin.v1.ResolveExecutorConnectionRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	225, // 184: kandev.plugin.v1.ResolveExecutorConnectionRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	409, // 185: kandev.plugin.v1.ExecutorConnectionLease.http_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
+	410, // 186: kandev.plugin.v1.ExecutorConnectionLease.websocket_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
+	237, // 187: kandev.plugin.v1.ResolveExecutorConnectionResponse.lease:type_name -> kandev.plugin.v1.ExecutorConnectionLease
+	223, // 188: kandev.plugin.v1.ResolveExecutorConnectionResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 189: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	225, // 190: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	223, // 191: kandev.plugin.v1.DestroyExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	220, // 192: kandev.plugin.v1.CheckpointExecutorResourceRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	225, // 193: kandev.plugin.v1.CheckpointExecutorResourceRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	220, // 194: kandev.plugin.v1.ReportExecutorProgressRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	220, // 195: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	188, // 196: kandev.plugin.v1.ListRepositoriesRequest.page:type_name -> kandev.plugin.v1.Page
+	247, // 197: kandev.plugin.v1.ListRepositoriesResponse.repositories:type_name -> kandev.plugin.v1.Repository
+	189, // 198: kandev.plugin.v1.ListRepositoriesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	251, // 199: kandev.plugin.v1.ListSessionsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
+	188, // 200: kandev.plugin.v1.ListSessionsRequest.page:type_name -> kandev.plugin.v1.Page
+	250, // 201: kandev.plugin.v1.ListSessionsResponse.sessions:type_name -> kandev.plugin.v1.Session
+	189, // 202: kandev.plugin.v1.ListSessionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	251, // 203: kandev.plugin.v1.ListSessionCodeStatsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
+	188, // 204: kandev.plugin.v1.ListSessionCodeStatsRequest.page:type_name -> kandev.plugin.v1.Page
+	254, // 205: kandev.plugin.v1.ListSessionCodeStatsResponse.stats:type_name -> kandev.plugin.v1.SessionCodeStats
+	189, // 206: kandev.plugin.v1.ListSessionCodeStatsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	258, // 207: kandev.plugin.v1.ListSessionUsageRequest.filter:type_name -> kandev.plugin.v1.SessionUsageFilter
+	188, // 208: kandev.plugin.v1.ListSessionUsageRequest.page:type_name -> kandev.plugin.v1.Page
+	257, // 209: kandev.plugin.v1.ListSessionUsageResponse.measurements:type_name -> kandev.plugin.v1.SessionUsageMeasurement
+	189, // 210: kandev.plugin.v1.ListSessionUsageResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	261, // 211: kandev.plugin.v1.UsageObservationV1.work_identity:type_name -> kandev.plugin.v1.UsageWorkIdentityV1
+	411, // 212: kandev.plugin.v1.UsageObservationV1.raw_source_labels:type_name -> kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
+	262, // 213: kandev.plugin.v1.UsageObservationV1.tokens:type_name -> kandev.plugin.v1.UsageTokenAmountsV1
+	263, // 214: kandev.plugin.v1.UsageObservationV1.token_semantics:type_name -> kandev.plugin.v1.UsageTokenSemanticsV1
+	264, // 215: kandev.plugin.v1.UsageObservationV1.cost:type_name -> kandev.plugin.v1.UsageCostV1
+	265, // 216: kandev.plugin.v1.UsageObservationV1.coverage:type_name -> kandev.plugin.v1.UsageCoverageV1
+	266, // 217: kandev.plugin.v1.UsageObservationV1.quality:type_name -> kandev.plugin.v1.UsageObservationQualityV1
+	268, // 218: kandev.plugin.v1.UsageObservationV1.segment:type_name -> kandev.plugin.v1.UsageSegmentIdentityV1
+	267, // 219: kandev.plugin.v1.ReportUsageObservationsV1Request.observations:type_name -> kandev.plugin.v1.UsageObservationV1
+	269, // 220: kandev.plugin.v1.ReportUsageObservationsV1Request.tombstones:type_name -> kandev.plugin.v1.UsageObservationTombstoneV1
+	270, // 221: kandev.plugin.v1.ReportUsageObservationsV1Request.complete_set_revision:type_name -> kandev.plugin.v1.UsageCompleteSetRevisionV1
+	272, // 222: kandev.plugin.v1.UsageSelectionProvenanceV1.token_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
+	272, // 223: kandev.plugin.v1.UsageSelectionProvenanceV1.cost_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
+	267, // 224: kandev.plugin.v1.UsageObservationWriteResultV1.current_observation:type_name -> kandev.plugin.v1.UsageObservationV1
+	273, // 225: kandev.plugin.v1.UsageObservationWriteResultV1.selection:type_name -> kandev.plugin.v1.UsageSelectionProvenanceV1
+	274, // 226: kandev.plugin.v1.ReportUsageObservationsV1Response.results:type_name -> kandev.plugin.v1.UsageObservationWriteResultV1
+	278, // 227: kandev.plugin.v1.ListUsageCollectionTargetsV1Request.current_target:type_name -> kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
+	276, // 228: kandev.plugin.v1.ListUsageCollectionTargetsV1Response.items:type_name -> kandev.plugin.v1.UsageCollectionTargetV1
+	281, // 229: kandev.plugin.v1.ListMessagesRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
+	188, // 230: kandev.plugin.v1.ListMessagesRequest.page:type_name -> kandev.plugin.v1.Page
+	280, // 231: kandev.plugin.v1.ListMessagesResponse.messages:type_name -> kandev.plugin.v1.Message
+	189, // 232: kandev.plugin.v1.ListMessagesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	284, // 233: kandev.plugin.v1.InteractionQuestion.options:type_name -> kandev.plugin.v1.InteractionOption
+	284, // 234: kandev.plugin.v1.Interaction.options:type_name -> kandev.plugin.v1.InteractionOption
+	285, // 235: kandev.plugin.v1.Interaction.questions:type_name -> kandev.plugin.v1.InteractionQuestion
+	143, // 236: kandev.plugin.v1.Interaction.resolved_by:type_name -> kandev.plugin.v1.InteractionActor
+	287, // 237: kandev.plugin.v1.ListPendingInteractionsRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
+	188, // 238: kandev.plugin.v1.ListPendingInteractionsRequest.page:type_name -> kandev.plugin.v1.Page
+	286, // 239: kandev.plugin.v1.ListPendingInteractionsResponse.interactions:type_name -> kandev.plugin.v1.Interaction
+	189, // 240: kandev.plugin.v1.ListPendingInteractionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	286, // 241: kandev.plugin.v1.GetInteractionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	286, // 242: kandev.plugin.v1.RespondToPermissionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	294, // 243: kandev.plugin.v1.AnswerClarificationRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
+	286, // 244: kandev.plugin.v1.AnswerClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	286, // 245: kandev.plugin.v1.CancelClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	303, // 246: kandev.plugin.v1.CreateTaskRequest.repositories:type_name -> kandev.plugin.v1.PluginTaskRepository
+	305, // 247: kandev.plugin.v1.CreateTaskRequest.launch:type_name -> kandev.plugin.v1.PluginTaskLaunchOptions
+	413, // 248: kandev.plugin.v1.CreateTaskRequest.metadata:type_name -> google.protobuf.Struct
+	304, // 249: kandev.plugin.v1.PluginTaskRepository.remote:type_name -> kandev.plugin.v1.RemoteRepositoryDescriptor
+	190, // 250: kandev.plugin.v1.CreateTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	190, // 251: kandev.plugin.v1.UpdateTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	190, // 252: kandev.plugin.v1.MoveTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	190, // 253: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse.tasks:type_name -> kandev.plugin.v1.Task
+	319, // 254: kandev.plugin.v1.EnsureAgentConversationRequest.spec:type_name -> kandev.plugin.v1.AgentConversationSpec
+	318, // 255: kandev.plugin.v1.EnsureAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
+	318, // 256: kandev.plugin.v1.DispatchAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
+	412, // 257: kandev.plugin.v1.AutomationWebhookRequest.headers:type_name -> kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
+	331, // 258: kandev.plugin.v1.ExactReadPageInfo.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	202, // 259: kandev.plugin.v1.ExactWorkspaceObservation.workspace:type_name -> kandev.plugin.v1.Workspace
+	205, // 260: kandev.plugin.v1.ExactWorkflowObservation.workflow:type_name -> kandev.plugin.v1.Workflow
+	211, // 261: kandev.plugin.v1.ExactWorkflowStepObservation.step:type_name -> kandev.plugin.v1.WorkflowStep
+	190, // 262: kandev.plugin.v1.ExactTaskObservation.task:type_name -> kandev.plugin.v1.Task
+	250, // 263: kandev.plugin.v1.ExactSessionObservation.session:type_name -> kandev.plugin.v1.Session
+	286, // 264: kandev.plugin.v1.ExactInteractionObservation.interaction:type_name -> kandev.plugin.v1.Interaction
+	280, // 265: kandev.plugin.v1.ExactMessageObservation.message:type_name -> kandev.plugin.v1.Message
+	330, // 266: kandev.plugin.v1.ListWorkspacesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	333, // 267: kandev.plugin.v1.ListWorkspacesExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkspaceObservation
+	332, // 268: kandev.plugin.v1.ListWorkspacesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 269: kandev.plugin.v1.ListWorkflowsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	334, // 270: kandev.plugin.v1.ListWorkflowsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowObservation
+	332, // 271: kandev.plugin.v1.ListWorkflowsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 272: kandev.plugin.v1.ListWorkflowStepsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	335, // 273: kandev.plugin.v1.ListWorkflowStepsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowStepObservation
+	332, // 274: kandev.plugin.v1.ListWorkflowStepsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	194, // 275: kandev.plugin.v1.ListTasksExactRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
+	330, // 276: kandev.plugin.v1.ListTasksExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	336, // 277: kandev.plugin.v1.ListTasksExactResponse.items:type_name -> kandev.plugin.v1.ExactTaskObservation
+	332, // 278: kandev.plugin.v1.ListTasksExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	336, // 279: kandev.plugin.v1.GetTaskExactResponse.item:type_name -> kandev.plugin.v1.ExactTaskObservation
+	331, // 280: kandev.plugin.v1.GetTaskExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	251, // 281: kandev.plugin.v1.ListSessionsExactRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
+	330, // 282: kandev.plugin.v1.ListSessionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	337, // 283: kandev.plugin.v1.ListSessionsExactResponse.items:type_name -> kandev.plugin.v1.ExactSessionObservation
+	332, // 284: kandev.plugin.v1.ListSessionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	287, // 285: kandev.plugin.v1.ListPendingInteractionsExactRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
+	330, // 286: kandev.plugin.v1.ListPendingInteractionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	338, // 287: kandev.plugin.v1.ListPendingInteractionsExactResponse.items:type_name -> kandev.plugin.v1.ExactInteractionObservation
+	332, // 288: kandev.plugin.v1.ListPendingInteractionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	338, // 289: kandev.plugin.v1.GetInteractionExactResponse.item:type_name -> kandev.plugin.v1.ExactInteractionObservation
+	331, // 290: kandev.plugin.v1.GetInteractionExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	281, // 291: kandev.plugin.v1.ListSanitizedMessagesExactRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
+	330, // 292: kandev.plugin.v1.ListSanitizedMessagesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	339, // 293: kandev.plugin.v1.ListSanitizedMessagesExactResponse.items:type_name -> kandev.plugin.v1.ExactMessageObservation
+	332, // 294: kandev.plugin.v1.ListSanitizedMessagesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 295: kandev.plugin.v1.ListTaskInboxExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	341, // 296: kandev.plugin.v1.ListTaskInboxExactResponse.items:type_name -> kandev.plugin.v1.TaskInboxItem
+	332, // 297: kandev.plugin.v1.ListTaskInboxExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	342, // 298: kandev.plugin.v1.GetTaskDirectiveExactResponse.item:type_name -> kandev.plugin.v1.TaskDirective
+	331, // 299: kandev.plugin.v1.GetTaskDirectiveExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	330, // 300: kandev.plugin.v1.ListTaskDirectivesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	342, // 301: kandev.plugin.v1.ListTaskDirectivesExactResponse.items:type_name -> kandev.plugin.v1.TaskDirective
+	332, // 302: kandev.plugin.v1.ListTaskDirectivesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 303: kandev.plugin.v1.GetTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	340, // 304: kandev.plugin.v1.GetTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
+	332, // 305: kandev.plugin.v1.GetTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 306: kandev.plugin.v1.ListTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	340, // 307: kandev.plugin.v1.ListTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
+	332, // 308: kandev.plugin.v1.ListTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 309: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	343, // 310: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.items:type_name -> kandev.plugin.v1.PendingTaskTransition
+	332, // 311: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 312: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	344, // 313: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.items:type_name -> kandev.plugin.v1.ChangeRequestEvidence
+	332, // 314: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	330, // 315: kandev.plugin.v1.ListTaskUsageExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	345, // 316: kandev.plugin.v1.ListTaskUsageExactResponse.items:type_name -> kandev.plugin.v1.TaskUsageObservation
+	332, // 317: kandev.plugin.v1.ListTaskUsageExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	381, // 318: kandev.plugin.v1.AutomationDefinitionObservation.triggers:type_name -> kandev.plugin.v1.AutomationTriggerObservation
+	380, // 319: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationDefinitionFilter
+	330, // 320: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	382, // 321: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.items:type_name -> kandev.plugin.v1.AutomationDefinitionObservation
+	332, // 322: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	385, // 323: kandev.plugin.v1.ListAutomationRunsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationRunFilter
+	330, // 324: kandev.plugin.v1.ListAutomationRunsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	386, // 325: kandev.plugin.v1.ListAutomationRunsExactResponse.items:type_name -> kandev.plugin.v1.AutomationRunObservation
+	332, // 326: kandev.plugin.v1.ListAutomationRunsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	386, // 327: kandev.plugin.v1.GetAutomationRunExactResponse.item:type_name -> kandev.plugin.v1.AutomationRunObservation
+	331, // 328: kandev.plugin.v1.GetAutomationRunExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	330, // 329: kandev.plugin.v1.ListSessionTurnsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	391, // 330: kandev.plugin.v1.ListSessionTurnsExactResponse.items:type_name -> kandev.plugin.v1.SessionTurnObservation
+	332, // 331: kandev.plugin.v1.ListSessionTurnsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	396, // 332: kandev.plugin.v1.StartAuthV2Response.success:type_name -> kandev.plugin.v1.StartAuthV2Success
+	397, // 333: kandev.plugin.v1.StartAuthV2Response.error:type_name -> kandev.plugin.v1.AuthV2Error
+	4,   // 334: kandev.plugin.v1.AuthV2GroupSet.status:type_name -> kandev.plugin.v1.AuthV2GroupSetStatus
+	400, // 335: kandev.plugin.v1.FinishAuthV2Success.groups:type_name -> kandev.plugin.v1.AuthV2GroupSet
+	401, // 336: kandev.plugin.v1.FinishAuthV2Response.success:type_name -> kandev.plugin.v1.FinishAuthV2Success
+	397, // 337: kandev.plugin.v1.FinishAuthV2Response.error:type_name -> kandev.plugin.v1.AuthV2Error
+	8,   // 338: kandev.plugin.v1.Plugin.FormatNotification:input_type -> kandev.plugin.v1.NotificationFormatRequest
+	10,  // 339: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:input_type -> kandev.plugin.v1.NotificationConfigurationRequest
+	146, // 340: kandev.plugin.v1.Plugin.DeliverEvent:input_type -> kandev.plugin.v1.Event
+	151, // 341: kandev.plugin.v1.Plugin.HandleWebhook:input_type -> kandev.plugin.v1.WebhookRequest
+	326, // 342: kandev.plugin.v1.Plugin.DescribeAutomationCondition:input_type -> kandev.plugin.v1.AutomationConditionRequest
+	328, // 343: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:input_type -> kandev.plugin.v1.AutomationWebhookRequest
+	153, // 344: kandev.plugin.v1.Plugin.HandleAction:input_type -> kandev.plugin.v1.PluginActionRequest
+	156, // 345: kandev.plugin.v1.Plugin.SearchEntityReferences:input_type -> kandev.plugin.v1.SearchEntityReferencesRequest
+	159, // 346: kandev.plugin.v1.Plugin.AuthorizeEntityReference:input_type -> kandev.plugin.v1.AuthorizeEntityReferenceRequest
+	161, // 347: kandev.plugin.v1.Plugin.ResolveGitCredential:input_type -> kandev.plugin.v1.ResolveGitCredentialRequest
+	163, // 348: kandev.plugin.v1.Plugin.GetGitCredentialBinding:input_type -> kandev.plugin.v1.GitCredentialBindingRequest
+	148, // 349: kandev.plugin.v1.Plugin.InvokeAgentTool:input_type -> kandev.plugin.v1.AgentToolRequest
+	226, // 350: kandev.plugin.v1.Plugin.ValidateExecutorProfile:input_type -> kandev.plugin.v1.ValidateExecutorProfileRequest
+	228, // 351: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:input_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
+	230, // 352: kandev.plugin.v1.Plugin.RecoverExecutorOperation:input_type -> kandev.plugin.v1.RecoverExecutorOperationRequest
+	232, // 353: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:input_type -> kandev.plugin.v1.AttachExecutorEnvironmentRequest
+	234, // 354: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:input_type -> kandev.plugin.v1.InspectExecutorEnvironmentRequest
+	236, // 355: kandev.plugin.v1.Plugin.ResolveExecutorConnection:input_type -> kandev.plugin.v1.ResolveExecutorConnectionRequest
+	239, // 356: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:input_type -> kandev.plugin.v1.DestroyExecutorEnvironmentRequest
+	75,  // 357: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:input_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
+	77,  // 358: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:input_type -> kandev.plugin.v1.SourceIssueProviderWritebackRequest
+	395, // 359: kandev.plugin.v1.Plugin.StartAuthV2:input_type -> kandev.plugin.v1.StartAuthV2Request
+	399, // 360: kandev.plugin.v1.Plugin.FinishAuthV2:input_type -> kandev.plugin.v1.FinishAuthV2Request
+	14,  // 361: kandev.plugin.v1.Host.GetCapabilityContext:input_type -> kandev.plugin.v1.GetCapabilityContextRequest
+	18,  // 362: kandev.plugin.v1.Host.UpdateTaskExact:input_type -> kandev.plugin.v1.UpdateTaskExactRequest
+	20,  // 363: kandev.plugin.v1.Host.CreateTaskExact:input_type -> kandev.plugin.v1.CreateTaskExactRequest
+	22,  // 364: kandev.plugin.v1.Host.SetTaskLabelsExact:input_type -> kandev.plugin.v1.SetTaskLabelsExactRequest
+	24,  // 365: kandev.plugin.v1.Host.AssignTaskExact:input_type -> kandev.plugin.v1.AssignTaskExactRequest
+	26,  // 366: kandev.plugin.v1.Host.MoveTaskExact:input_type -> kandev.plugin.v1.MoveTaskExactRequest
+	28,  // 367: kandev.plugin.v1.Host.ArchiveTaskExact:input_type -> kandev.plugin.v1.ArchiveTaskExactRequest
+	30,  // 368: kandev.plugin.v1.Host.AddTaskRelationExact:input_type -> kandev.plugin.v1.AddTaskRelationExactRequest
+	32,  // 369: kandev.plugin.v1.Host.RemoveTaskRelationExact:input_type -> kandev.plugin.v1.RemoveTaskRelationExactRequest
+	34,  // 370: kandev.plugin.v1.Host.SendTaskMessageExact:input_type -> kandev.plugin.v1.SendTaskMessageExactRequest
+	79,  // 371: kandev.plugin.v1.Host.IssueTaskDirectiveExact:input_type -> kandev.plugin.v1.IssueTaskDirectiveExactRequest
+	81,  // 372: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:input_type -> kandev.plugin.v1.ResolveTaskDirectiveExactRequest
+	37,  // 373: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:input_type -> kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
+	38,  // 374: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:input_type -> kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
+	39,  // 375: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:input_type -> kandev.plugin.v1.TransferTaskManagementClaimExactRequest
+	47,  // 376: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:input_type -> kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
+	48,  // 377: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:input_type -> kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
+	50,  // 378: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:input_type -> kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
+	72,  // 379: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:input_type -> kandev.plugin.v1.LinkTaskSourceIssueExactRequest
+	66,  // 380: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:input_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
+	69,  // 381: kandev.plugin.v1.Host.CommentSourceIssueExact:input_type -> kandev.plugin.v1.CommentSourceIssueExactRequest
+	70,  // 382: kandev.plugin.v1.Host.TransitionSourceIssueExact:input_type -> kandev.plugin.v1.TransitionSourceIssueExactRequest
+	73,  // 383: kandev.plugin.v1.Host.LogSourceIssueWorkExact:input_type -> kandev.plugin.v1.LogSourceIssueWorkExactRequest
+	85,  // 384: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:input_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
+	87,  // 385: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:input_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
+	89,  // 386: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:input_type -> kandev.plugin.v1.ListManagedAgentConversationsExactRequest
+	91,  // 387: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:input_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
+	93,  // 388: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:input_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
+	96,  // 389: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:input_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
+	98,  // 390: kandev.plugin.v1.Host.GetManagedAgentInputExact:input_type -> kandev.plugin.v1.GetManagedAgentInputExactRequest
+	100, // 391: kandev.plugin.v1.Host.ListManagedAgentInputsExact:input_type -> kandev.plugin.v1.ListManagedAgentInputsExactRequest
+	102, // 392: kandev.plugin.v1.Host.CancelManagedAgentInputExact:input_type -> kandev.plugin.v1.CancelManagedAgentInputExactRequest
+	104, // 393: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:input_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
+	108, // 394: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:input_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
+	110, // 395: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
+	111, // 396: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
+	112, // 397: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:input_type -> kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
+	113, // 398: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:input_type -> kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
+	115, // 399: kandev.plugin.v1.Host.EnsureTaskRunExact:input_type -> kandev.plugin.v1.EnsureTaskRunExactRequest
+	117, // 400: kandev.plugin.v1.Host.StopTaskRunExact:input_type -> kandev.plugin.v1.StopTaskRunExactRequest
+	119, // 401: kandev.plugin.v1.Host.CancelTurnExact:input_type -> kandev.plugin.v1.CancelTurnExactRequest
+	121, // 402: kandev.plugin.v1.Host.RecoverSessionExact:input_type -> kandev.plugin.v1.RecoverSessionExactRequest
+	123, // 403: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:input_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
+	126, // 404: kandev.plugin.v1.Host.GetSessionModeContextExact:input_type -> kandev.plugin.v1.GetSessionModeContextExactRequest
+	128, // 405: kandev.plugin.v1.Host.SetSessionModeExact:input_type -> kandev.plugin.v1.SetSessionModeExactRequest
+	130, // 406: kandev.plugin.v1.Host.GetStepApprovalExact:input_type -> kandev.plugin.v1.GetStepApprovalExactRequest
+	132, // 407: kandev.plugin.v1.Host.ApproveStepExact:input_type -> kandev.plugin.v1.ApproveStepExactRequest
+	135, // 408: kandev.plugin.v1.Host.RespondPermissionExact:input_type -> kandev.plugin.v1.RespondPermissionExactRequest
+	137, // 409: kandev.plugin.v1.Host.AnswerClarificationExact:input_type -> kandev.plugin.v1.AnswerClarificationExactRequest
+	139, // 410: kandev.plugin.v1.Host.LinkExternalIdentity:input_type -> kandev.plugin.v1.LinkExternalIdentityRequest
+	142, // 411: kandev.plugin.v1.Host.RequestHumanResponseReceipt:input_type -> kandev.plugin.v1.RequestHumanResponseReceiptRequest
+	346, // 412: kandev.plugin.v1.Host.ListWorkspacesExact:input_type -> kandev.plugin.v1.ListWorkspacesExactRequest
+	348, // 413: kandev.plugin.v1.Host.ListWorkflowsExact:input_type -> kandev.plugin.v1.ListWorkflowsExactRequest
+	350, // 414: kandev.plugin.v1.Host.ListWorkflowStepsExact:input_type -> kandev.plugin.v1.ListWorkflowStepsExactRequest
+	352, // 415: kandev.plugin.v1.Host.ListTasksExact:input_type -> kandev.plugin.v1.ListTasksExactRequest
+	354, // 416: kandev.plugin.v1.Host.GetTaskExact:input_type -> kandev.plugin.v1.GetTaskExactRequest
+	356, // 417: kandev.plugin.v1.Host.ListSessionsExact:input_type -> kandev.plugin.v1.ListSessionsExactRequest
+	358, // 418: kandev.plugin.v1.Host.ListPendingInteractionsExact:input_type -> kandev.plugin.v1.ListPendingInteractionsExactRequest
+	360, // 419: kandev.plugin.v1.Host.GetInteractionExact:input_type -> kandev.plugin.v1.GetInteractionExactRequest
+	362, // 420: kandev.plugin.v1.Host.ListSanitizedMessagesExact:input_type -> kandev.plugin.v1.ListSanitizedMessagesExactRequest
+	364, // 421: kandev.plugin.v1.Host.ListTaskInboxExact:input_type -> kandev.plugin.v1.ListTaskInboxExactRequest
+	366, // 422: kandev.plugin.v1.Host.GetTaskDirectiveExact:input_type -> kandev.plugin.v1.GetTaskDirectiveExactRequest
+	368, // 423: kandev.plugin.v1.Host.ListTaskDirectivesExact:input_type -> kandev.plugin.v1.ListTaskDirectivesExactRequest
+	370, // 424: kandev.plugin.v1.Host.GetTaskRelationsExact:input_type -> kandev.plugin.v1.GetTaskRelationsExactRequest
+	372, // 425: kandev.plugin.v1.Host.ListTaskRelationsExact:input_type -> kandev.plugin.v1.ListTaskRelationsExactRequest
+	374, // 426: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:input_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
+	376, // 427: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:input_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
+	378, // 428: kandev.plugin.v1.Host.ListTaskUsageExact:input_type -> kandev.plugin.v1.ListTaskUsageExactRequest
+	383, // 429: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:input_type -> kandev.plugin.v1.ListAutomationDefinitionsExactRequest
+	387, // 430: kandev.plugin.v1.Host.ListAutomationRunsExact:input_type -> kandev.plugin.v1.ListAutomationRunsExactRequest
+	389, // 431: kandev.plugin.v1.Host.GetAutomationRunExact:input_type -> kandev.plugin.v1.GetAutomationRunExactRequest
+	392, // 432: kandev.plugin.v1.Host.ListSessionTurnsExact:input_type -> kandev.plugin.v1.ListSessionTurnsExactRequest
+	165, // 433: kandev.plugin.v1.Host.GetState:input_type -> kandev.plugin.v1.GetStateRequest
+	167, // 434: kandev.plugin.v1.Host.SetState:input_type -> kandev.plugin.v1.SetStateRequest
+	169, // 435: kandev.plugin.v1.Host.DeleteState:input_type -> kandev.plugin.v1.DeleteStateRequest
+	171, // 436: kandev.plugin.v1.Host.ListState:input_type -> kandev.plugin.v1.ListStateRequest
+	173, // 437: kandev.plugin.v1.Host.ListStateKeys:input_type -> kandev.plugin.v1.ListStateKeysRequest
+	184, // 438: kandev.plugin.v1.Host.RevealSecret:input_type -> kandev.plugin.v1.RevealSecretRequest
+	186, // 439: kandev.plugin.v1.Host.EmitEvent:input_type -> kandev.plugin.v1.EmitEventRequest
+	178, // 440: kandev.plugin.v1.Host.GetSecret:input_type -> kandev.plugin.v1.GetSecretRequest
+	180, // 441: kandev.plugin.v1.Host.SetSecret:input_type -> kandev.plugin.v1.SetSecretRequest
+	182, // 442: kandev.plugin.v1.Host.DeleteSecret:input_type -> kandev.plugin.v1.DeleteSecretRequest
+	176, // 443: kandev.plugin.v1.Host.GetConfig:input_type -> kandev.plugin.v1.GetConfigRequest
+	195, // 444: kandev.plugin.v1.Host.ListTasks:input_type -> kandev.plugin.v1.ListTasksRequest
+	197, // 445: kandev.plugin.v1.Host.GetTask:input_type -> kandev.plugin.v1.GetTaskRequest
+	200, // 446: kandev.plugin.v1.Host.ListTaskStepTransitions:input_type -> kandev.plugin.v1.ListTaskStepTransitionsRequest
+	203, // 447: kandev.plugin.v1.Host.ListWorkspaces:input_type -> kandev.plugin.v1.ListWorkspacesRequest
+	206, // 448: kandev.plugin.v1.Host.ListWorkflows:input_type -> kandev.plugin.v1.ListWorkflowsRequest
+	212, // 449: kandev.plugin.v1.Host.ListWorkflowSteps:input_type -> kandev.plugin.v1.ListWorkflowStepsRequest
+	209, // 450: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:input_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
+	215, // 451: kandev.plugin.v1.Host.ListAgentProfiles:input_type -> kandev.plugin.v1.ListAgentProfilesRequest
+	218, // 452: kandev.plugin.v1.Host.ListExecutorProfiles:input_type -> kandev.plugin.v1.ListExecutorProfilesRequest
+	241, // 453: kandev.plugin.v1.Host.CheckpointExecutorResource:input_type -> kandev.plugin.v1.CheckpointExecutorResourceRequest
+	243, // 454: kandev.plugin.v1.Host.ReportExecutorProgress:input_type -> kandev.plugin.v1.ReportExecutorProgressRequest
+	245, // 455: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:input_type -> kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
+	248, // 456: kandev.plugin.v1.Host.ListRepositories:input_type -> kandev.plugin.v1.ListRepositoriesRequest
+	252, // 457: kandev.plugin.v1.Host.ListSessions:input_type -> kandev.plugin.v1.ListSessionsRequest
+	255, // 458: kandev.plugin.v1.Host.ListSessionCodeStats:input_type -> kandev.plugin.v1.ListSessionCodeStatsRequest
+	259, // 459: kandev.plugin.v1.Host.ListSessionUsage:input_type -> kandev.plugin.v1.ListSessionUsageRequest
+	277, // 460: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:input_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Request
+	271, // 461: kandev.plugin.v1.Host.ReportUsageObservationsV1:input_type -> kandev.plugin.v1.ReportUsageObservationsV1Request
+	282, // 462: kandev.plugin.v1.Host.ListMessages:input_type -> kandev.plugin.v1.ListMessagesRequest
+	288, // 463: kandev.plugin.v1.Host.ListPendingInteractions:input_type -> kandev.plugin.v1.ListPendingInteractionsRequest
+	290, // 464: kandev.plugin.v1.Host.GetInteraction:input_type -> kandev.plugin.v1.GetInteractionRequest
+	299, // 465: kandev.plugin.v1.Host.InvokeUtilityAgent:input_type -> kandev.plugin.v1.InvokeUtilityAgentRequest
+	300, // 466: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:input_type -> kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
+	302, // 467: kandev.plugin.v1.Host.CreateTask:input_type -> kandev.plugin.v1.CreateTaskRequest
+	307, // 468: kandev.plugin.v1.Host.UpdateTask:input_type -> kandev.plugin.v1.UpdateTaskRequest
+	309, // 469: kandev.plugin.v1.Host.MoveTask:input_type -> kandev.plugin.v1.MoveTaskRequest
+	311, // 470: kandev.plugin.v1.Host.SendMessage:input_type -> kandev.plugin.v1.SendMessageRequest
+	313, // 471: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:input_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
+	315, // 472: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:input_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
+	320, // 473: kandev.plugin.v1.Host.EnsureAgentConversation:input_type -> kandev.plugin.v1.EnsureAgentConversationRequest
+	322, // 474: kandev.plugin.v1.Host.DispatchAgentConversation:input_type -> kandev.plugin.v1.DispatchAgentConversationRequest
+	324, // 475: kandev.plugin.v1.Host.DeleteAgentConversation:input_type -> kandev.plugin.v1.DeleteAgentConversationRequest
+	292, // 476: kandev.plugin.v1.Host.RespondToPermission:input_type -> kandev.plugin.v1.RespondToPermissionRequest
+	295, // 477: kandev.plugin.v1.Host.AnswerClarification:input_type -> kandev.plugin.v1.AnswerClarificationRequest
+	297, // 478: kandev.plugin.v1.Host.CancelClarification:input_type -> kandev.plugin.v1.CancelClarificationRequest
+	9,   // 479: kandev.plugin.v1.Plugin.FormatNotification:output_type -> kandev.plugin.v1.NotificationFormatResponse
+	11,  // 480: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:output_type -> kandev.plugin.v1.NotificationConfigurationResponse
+	147, // 481: kandev.plugin.v1.Plugin.DeliverEvent:output_type -> kandev.plugin.v1.EventAck
+	152, // 482: kandev.plugin.v1.Plugin.HandleWebhook:output_type -> kandev.plugin.v1.WebhookResponse
+	327, // 483: kandev.plugin.v1.Plugin.DescribeAutomationCondition:output_type -> kandev.plugin.v1.AutomationConditionResponse
+	329, // 484: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:output_type -> kandev.plugin.v1.AutomationWebhookResponse
+	155, // 485: kandev.plugin.v1.Plugin.HandleAction:output_type -> kandev.plugin.v1.PluginActionResponse
+	157, // 486: kandev.plugin.v1.Plugin.SearchEntityReferences:output_type -> kandev.plugin.v1.SearchEntityReferencesResponse
+	160, // 487: kandev.plugin.v1.Plugin.AuthorizeEntityReference:output_type -> kandev.plugin.v1.AuthorizeEntityReferenceResponse
+	162, // 488: kandev.plugin.v1.Plugin.ResolveGitCredential:output_type -> kandev.plugin.v1.ResolveGitCredentialResponse
+	164, // 489: kandev.plugin.v1.Plugin.GetGitCredentialBinding:output_type -> kandev.plugin.v1.GitCredentialBindingResponse
+	150, // 490: kandev.plugin.v1.Plugin.InvokeAgentTool:output_type -> kandev.plugin.v1.AgentToolResponse
+	227, // 491: kandev.plugin.v1.Plugin.ValidateExecutorProfile:output_type -> kandev.plugin.v1.ValidateExecutorProfileResponse
+	229, // 492: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:output_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
+	231, // 493: kandev.plugin.v1.Plugin.RecoverExecutorOperation:output_type -> kandev.plugin.v1.RecoverExecutorOperationResponse
+	233, // 494: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:output_type -> kandev.plugin.v1.AttachExecutorEnvironmentResponse
+	235, // 495: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:output_type -> kandev.plugin.v1.InspectExecutorEnvironmentResponse
+	238, // 496: kandev.plugin.v1.Plugin.ResolveExecutorConnection:output_type -> kandev.plugin.v1.ResolveExecutorConnectionResponse
+	240, // 497: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:output_type -> kandev.plugin.v1.DestroyExecutorEnvironmentResponse
+	76,  // 498: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:output_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
+	78,  // 499: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:output_type -> kandev.plugin.v1.SourceIssueProviderWritebackResponse
+	398, // 500: kandev.plugin.v1.Plugin.StartAuthV2:output_type -> kandev.plugin.v1.StartAuthV2Response
+	402, // 501: kandev.plugin.v1.Plugin.FinishAuthV2:output_type -> kandev.plugin.v1.FinishAuthV2Response
+	15,  // 502: kandev.plugin.v1.Host.GetCapabilityContext:output_type -> kandev.plugin.v1.GetCapabilityContextResponse
+	19,  // 503: kandev.plugin.v1.Host.UpdateTaskExact:output_type -> kandev.plugin.v1.UpdateTaskExactResponse
+	21,  // 504: kandev.plugin.v1.Host.CreateTaskExact:output_type -> kandev.plugin.v1.CreateTaskExactResponse
+	23,  // 505: kandev.plugin.v1.Host.SetTaskLabelsExact:output_type -> kandev.plugin.v1.SetTaskLabelsExactResponse
+	25,  // 506: kandev.plugin.v1.Host.AssignTaskExact:output_type -> kandev.plugin.v1.AssignTaskExactResponse
+	27,  // 507: kandev.plugin.v1.Host.MoveTaskExact:output_type -> kandev.plugin.v1.MoveTaskExactResponse
+	29,  // 508: kandev.plugin.v1.Host.ArchiveTaskExact:output_type -> kandev.plugin.v1.ArchiveTaskExactResponse
+	31,  // 509: kandev.plugin.v1.Host.AddTaskRelationExact:output_type -> kandev.plugin.v1.AddTaskRelationExactResponse
+	33,  // 510: kandev.plugin.v1.Host.RemoveTaskRelationExact:output_type -> kandev.plugin.v1.RemoveTaskRelationExactResponse
+	35,  // 511: kandev.plugin.v1.Host.SendTaskMessageExact:output_type -> kandev.plugin.v1.SendTaskMessageExactResponse
+	80,  // 512: kandev.plugin.v1.Host.IssueTaskDirectiveExact:output_type -> kandev.plugin.v1.IssueTaskDirectiveExactResponse
+	82,  // 513: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:output_type -> kandev.plugin.v1.ResolveTaskDirectiveExactResponse
+	40,  // 514: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
+	40,  // 515: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
+	40,  // 516: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
+	49,  // 517: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
+	49,  // 518: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
+	63,  // 519: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:output_type -> kandev.plugin.v1.WorkspaceAdministrationExactResponse
+	71,  // 520: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	67,  // 521: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:output_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
+	71,  // 522: kandev.plugin.v1.Host.CommentSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	71,  // 523: kandev.plugin.v1.Host.TransitionSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	71,  // 524: kandev.plugin.v1.Host.LogSourceIssueWorkExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	86,  // 525: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:output_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
+	88,  // 526: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:output_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
+	90,  // 527: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:output_type -> kandev.plugin.v1.ListManagedAgentConversationsExactResponse
+	92,  // 528: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:output_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
+	94,  // 529: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:output_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
+	97,  // 530: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:output_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
+	99,  // 531: kandev.plugin.v1.Host.GetManagedAgentInputExact:output_type -> kandev.plugin.v1.GetManagedAgentInputExactResponse
+	101, // 532: kandev.plugin.v1.Host.ListManagedAgentInputsExact:output_type -> kandev.plugin.v1.ListManagedAgentInputsExactResponse
+	103, // 533: kandev.plugin.v1.Host.CancelManagedAgentInputExact:output_type -> kandev.plugin.v1.CancelManagedAgentInputExactResponse
+	105, // 534: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:output_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
+	109, // 535: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:output_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
+	114, // 536: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	114, // 537: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	114, // 538: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	17,  // 539: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:output_type -> kandev.plugin.v1.HostCommandResult
+	116, // 540: kandev.plugin.v1.Host.EnsureTaskRunExact:output_type -> kandev.plugin.v1.EnsureTaskRunExactResponse
+	118, // 541: kandev.plugin.v1.Host.StopTaskRunExact:output_type -> kandev.plugin.v1.StopTaskRunExactResponse
+	120, // 542: kandev.plugin.v1.Host.CancelTurnExact:output_type -> kandev.plugin.v1.CancelTurnExactResponse
+	122, // 543: kandev.plugin.v1.Host.RecoverSessionExact:output_type -> kandev.plugin.v1.RecoverSessionExactResponse
+	124, // 544: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:output_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
+	127, // 545: kandev.plugin.v1.Host.GetSessionModeContextExact:output_type -> kandev.plugin.v1.GetSessionModeContextExactResponse
+	129, // 546: kandev.plugin.v1.Host.SetSessionModeExact:output_type -> kandev.plugin.v1.SetSessionModeExactResponse
+	131, // 547: kandev.plugin.v1.Host.GetStepApprovalExact:output_type -> kandev.plugin.v1.GetStepApprovalExactResponse
+	133, // 548: kandev.plugin.v1.Host.ApproveStepExact:output_type -> kandev.plugin.v1.ApproveStepExactResponse
+	136, // 549: kandev.plugin.v1.Host.RespondPermissionExact:output_type -> kandev.plugin.v1.RespondPermissionExactResponse
+	138, // 550: kandev.plugin.v1.Host.AnswerClarificationExact:output_type -> kandev.plugin.v1.AnswerClarificationExactResponse
+	141, // 551: kandev.plugin.v1.Host.LinkExternalIdentity:output_type -> kandev.plugin.v1.LinkExternalIdentityResponse
+	145, // 552: kandev.plugin.v1.Host.RequestHumanResponseReceipt:output_type -> kandev.plugin.v1.RequestHumanResponseReceiptResponse
+	347, // 553: kandev.plugin.v1.Host.ListWorkspacesExact:output_type -> kandev.plugin.v1.ListWorkspacesExactResponse
+	349, // 554: kandev.plugin.v1.Host.ListWorkflowsExact:output_type -> kandev.plugin.v1.ListWorkflowsExactResponse
+	351, // 555: kandev.plugin.v1.Host.ListWorkflowStepsExact:output_type -> kandev.plugin.v1.ListWorkflowStepsExactResponse
+	353, // 556: kandev.plugin.v1.Host.ListTasksExact:output_type -> kandev.plugin.v1.ListTasksExactResponse
+	355, // 557: kandev.plugin.v1.Host.GetTaskExact:output_type -> kandev.plugin.v1.GetTaskExactResponse
+	357, // 558: kandev.plugin.v1.Host.ListSessionsExact:output_type -> kandev.plugin.v1.ListSessionsExactResponse
+	359, // 559: kandev.plugin.v1.Host.ListPendingInteractionsExact:output_type -> kandev.plugin.v1.ListPendingInteractionsExactResponse
+	361, // 560: kandev.plugin.v1.Host.GetInteractionExact:output_type -> kandev.plugin.v1.GetInteractionExactResponse
+	363, // 561: kandev.plugin.v1.Host.ListSanitizedMessagesExact:output_type -> kandev.plugin.v1.ListSanitizedMessagesExactResponse
+	365, // 562: kandev.plugin.v1.Host.ListTaskInboxExact:output_type -> kandev.plugin.v1.ListTaskInboxExactResponse
+	367, // 563: kandev.plugin.v1.Host.GetTaskDirectiveExact:output_type -> kandev.plugin.v1.GetTaskDirectiveExactResponse
+	369, // 564: kandev.plugin.v1.Host.ListTaskDirectivesExact:output_type -> kandev.plugin.v1.ListTaskDirectivesExactResponse
+	371, // 565: kandev.plugin.v1.Host.GetTaskRelationsExact:output_type -> kandev.plugin.v1.GetTaskRelationsExactResponse
+	373, // 566: kandev.plugin.v1.Host.ListTaskRelationsExact:output_type -> kandev.plugin.v1.ListTaskRelationsExactResponse
+	375, // 567: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:output_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
+	377, // 568: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:output_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
+	379, // 569: kandev.plugin.v1.Host.ListTaskUsageExact:output_type -> kandev.plugin.v1.ListTaskUsageExactResponse
+	384, // 570: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:output_type -> kandev.plugin.v1.ListAutomationDefinitionsExactResponse
+	388, // 571: kandev.plugin.v1.Host.ListAutomationRunsExact:output_type -> kandev.plugin.v1.ListAutomationRunsExactResponse
+	390, // 572: kandev.plugin.v1.Host.GetAutomationRunExact:output_type -> kandev.plugin.v1.GetAutomationRunExactResponse
+	393, // 573: kandev.plugin.v1.Host.ListSessionTurnsExact:output_type -> kandev.plugin.v1.ListSessionTurnsExactResponse
+	166, // 574: kandev.plugin.v1.Host.GetState:output_type -> kandev.plugin.v1.GetStateResponse
+	168, // 575: kandev.plugin.v1.Host.SetState:output_type -> kandev.plugin.v1.SetStateResponse
+	170, // 576: kandev.plugin.v1.Host.DeleteState:output_type -> kandev.plugin.v1.DeleteStateResponse
+	172, // 577: kandev.plugin.v1.Host.ListState:output_type -> kandev.plugin.v1.ListStateResponse
+	174, // 578: kandev.plugin.v1.Host.ListStateKeys:output_type -> kandev.plugin.v1.ListStateKeysResponse
+	185, // 579: kandev.plugin.v1.Host.RevealSecret:output_type -> kandev.plugin.v1.RevealSecretResponse
+	187, // 580: kandev.plugin.v1.Host.EmitEvent:output_type -> kandev.plugin.v1.EmitEventResponse
+	179, // 581: kandev.plugin.v1.Host.GetSecret:output_type -> kandev.plugin.v1.GetSecretResponse
+	181, // 582: kandev.plugin.v1.Host.SetSecret:output_type -> kandev.plugin.v1.SetSecretResponse
+	183, // 583: kandev.plugin.v1.Host.DeleteSecret:output_type -> kandev.plugin.v1.DeleteSecretResponse
+	177, // 584: kandev.plugin.v1.Host.GetConfig:output_type -> kandev.plugin.v1.GetConfigResponse
+	196, // 585: kandev.plugin.v1.Host.ListTasks:output_type -> kandev.plugin.v1.ListTasksResponse
+	198, // 586: kandev.plugin.v1.Host.GetTask:output_type -> kandev.plugin.v1.GetTaskResponse
+	201, // 587: kandev.plugin.v1.Host.ListTaskStepTransitions:output_type -> kandev.plugin.v1.ListTaskStepTransitionsResponse
+	204, // 588: kandev.plugin.v1.Host.ListWorkspaces:output_type -> kandev.plugin.v1.ListWorkspacesResponse
+	207, // 589: kandev.plugin.v1.Host.ListWorkflows:output_type -> kandev.plugin.v1.ListWorkflowsResponse
+	213, // 590: kandev.plugin.v1.Host.ListWorkflowSteps:output_type -> kandev.plugin.v1.ListWorkflowStepsResponse
+	210, // 591: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:output_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
+	216, // 592: kandev.plugin.v1.Host.ListAgentProfiles:output_type -> kandev.plugin.v1.ListAgentProfilesResponse
+	219, // 593: kandev.plugin.v1.Host.ListExecutorProfiles:output_type -> kandev.plugin.v1.ListExecutorProfilesResponse
+	242, // 594: kandev.plugin.v1.Host.CheckpointExecutorResource:output_type -> kandev.plugin.v1.CheckpointExecutorResourceResponse
+	244, // 595: kandev.plugin.v1.Host.ReportExecutorProgress:output_type -> kandev.plugin.v1.ReportExecutorProgressResponse
+	246, // 596: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:output_type -> kandev.plugin.v1.ExecutorRuntimeArtifactChunk
+	249, // 597: kandev.plugin.v1.Host.ListRepositories:output_type -> kandev.plugin.v1.ListRepositoriesResponse
+	253, // 598: kandev.plugin.v1.Host.ListSessions:output_type -> kandev.plugin.v1.ListSessionsResponse
+	256, // 599: kandev.plugin.v1.Host.ListSessionCodeStats:output_type -> kandev.plugin.v1.ListSessionCodeStatsResponse
+	260, // 600: kandev.plugin.v1.Host.ListSessionUsage:output_type -> kandev.plugin.v1.ListSessionUsageResponse
+	279, // 601: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:output_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Response
+	275, // 602: kandev.plugin.v1.Host.ReportUsageObservationsV1:output_type -> kandev.plugin.v1.ReportUsageObservationsV1Response
+	283, // 603: kandev.plugin.v1.Host.ListMessages:output_type -> kandev.plugin.v1.ListMessagesResponse
+	289, // 604: kandev.plugin.v1.Host.ListPendingInteractions:output_type -> kandev.plugin.v1.ListPendingInteractionsResponse
+	291, // 605: kandev.plugin.v1.Host.GetInteraction:output_type -> kandev.plugin.v1.GetInteractionResponse
+	301, // 606: kandev.plugin.v1.Host.InvokeUtilityAgent:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
+	301, // 607: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
+	306, // 608: kandev.plugin.v1.Host.CreateTask:output_type -> kandev.plugin.v1.CreateTaskResponse
+	308, // 609: kandev.plugin.v1.Host.UpdateTask:output_type -> kandev.plugin.v1.UpdateTaskResponse
+	310, // 610: kandev.plugin.v1.Host.MoveTask:output_type -> kandev.plugin.v1.MoveTaskResponse
+	312, // 611: kandev.plugin.v1.Host.SendMessage:output_type -> kandev.plugin.v1.SendMessageResponse
+	314, // 612: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:output_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
+	316, // 613: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:output_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
+	321, // 614: kandev.plugin.v1.Host.EnsureAgentConversation:output_type -> kandev.plugin.v1.EnsureAgentConversationResponse
+	323, // 615: kandev.plugin.v1.Host.DispatchAgentConversation:output_type -> kandev.plugin.v1.DispatchAgentConversationResponse
+	325, // 616: kandev.plugin.v1.Host.DeleteAgentConversation:output_type -> kandev.plugin.v1.DeleteAgentConversationResponse
+	293, // 617: kandev.plugin.v1.Host.RespondToPermission:output_type -> kandev.plugin.v1.RespondToPermissionResponse
+	296, // 618: kandev.plugin.v1.Host.AnswerClarification:output_type -> kandev.plugin.v1.AnswerClarificationResponse
+	298, // 619: kandev.plugin.v1.Host.CancelClarification:output_type -> kandev.plugin.v1.CancelClarificationResponse
+	479, // [479:620] is the sub-list for method output_type
+	338, // [338:479] is the sub-list for method input_type
+	338, // [338:338] is the sub-list for extension type_name
+	338, // [338:338] is the sub-list for extension extendee
+	0,   // [0:338] is the sub-list for field type_name
 }
 
 func init() { file_kandev_plugin_v1_plugin_proto_init() }
@@ -33757,13 +34568,21 @@ func file_kandev_plugin_v1_plugin_proto_init() {
 	file_kandev_plugin_v1_plugin_proto_msgTypes[381].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[386].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[387].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[393].OneofWrappers = []any{
+		(*StartAuthV2Response_Success)(nil),
+		(*StartAuthV2Response_Error)(nil),
+	}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[397].OneofWrappers = []any{
+		(*FinishAuthV2Response_Success)(nil),
+		(*FinishAuthV2Response_Error)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kandev_plugin_v1_plugin_proto_rawDesc), len(file_kandev_plugin_v1_plugin_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   399,
+			NumEnums:      5,
+			NumMessages:   408,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

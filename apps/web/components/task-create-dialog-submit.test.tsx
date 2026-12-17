@@ -134,7 +134,12 @@ vi.mock("@/components/task-create-dialog-fresh-branch-consent", () => ({
   }),
 }));
 
-import { taskSubmitErrorMessage, useTaskSubmitHandlers } from "./task-create-dialog-submit";
+import {
+  taskSubmitErrorMessage,
+  useRecoveryDiscard,
+  useTaskSubmitHandlers,
+} from "./task-create-dialog-submit";
+import { useTaskCreationRecovery } from "./task-create-dialog-recovery";
 import {
   readQueuedTaskCreateLastUsedState,
   resetTaskCreateLastUsedSync,
@@ -266,6 +271,99 @@ function submitEdit(handlers: ReturnType<typeof useTaskSubmitHandlers>, start: b
     ? handlers.handleSubmit({ preventDefault: vi.fn() } as never)
     : handlers.handleUpdateWithoutAgent();
 }
+
+const RECOVERY_ARGS = {
+  enabled: true,
+  open: true,
+  userId: "user-1",
+  workspaceId: "ws-1",
+  draftId: "task",
+};
+
+function discardPayload() {
+  return {
+    workspace_id: "ws-1",
+    workflow_id: "wf-1",
+    title: "Discard confirmation task",
+    description: "Task brief",
+    state: "IN_PROGRESS",
+    start_agent: true,
+  } as never;
+}
+
+describe("useRecoveryDiscard close and reopen", () => {
+  it("closes the confirmation for a receipt that survives a close and reopen", () => {
+    window.sessionStorage.clear();
+    const { result, rerender } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, () => undefined) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(result.current.discard.confirming).toBe(true);
+    const submissionId = result.current.recovery.receipt!.submissionId;
+
+    rerender({ ...RECOVERY_ARGS, open: false });
+    expect(result.current.discard.confirming).toBe(false);
+
+    rerender({ ...RECOVERY_ARGS, open: true });
+    expect(result.current.discard.confirming).toBe(false);
+    expect(result.current.recovery.receipt?.submissionId).toBe(submissionId);
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(result.current.discard.confirming).toBe(true);
+    window.sessionStorage.clear();
+  });
+
+  it("prepares fresh attachments only when discard confirms", () => {
+    window.sessionStorage.clear();
+    const prepare = vi.fn();
+    const { result } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, prepare) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    act(() => {
+      result.current.discard.cancel();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    act(() => {
+      result.current.discard.discard();
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(result.current.recovery.receipt).toBeNull();
+    window.sessionStorage.clear();
+  });
+});
 
 describe("task edit MCP save transaction", () => {
   it.each([false, true])(

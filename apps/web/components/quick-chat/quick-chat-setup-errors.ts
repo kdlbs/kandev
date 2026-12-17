@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "@/lib/api/client";
 
-const QUICK_CHAT_PROFILE_ERROR_KEYS: Record<string, string> = {
+const QUICK_CHAT_SETUP_ERROR_KEYS: Record<string, string> = {
   quick_chat_executor_profile_missing: "chat:quickChatExecutorProfileMissing",
   quick_chat_executor_profile_ambiguous: "chat:quickChatExecutorProfileAmbiguous",
+  quick_chat_executor_unavailable: "chat:quickChatExecutorUnavailable",
 };
 
 function quickChatErrorCode(error: unknown): string | undefined {
@@ -17,7 +18,7 @@ function quickChatErrorCode(error: unknown): string | undefined {
 /** Resolve a localized setup error for definite Quick Chat request failures. */
 export function quickChatSetupErrorMessage(error: unknown, t: TFunction): string | null {
   const code = quickChatErrorCode(error);
-  const key = code ? QUICK_CHAT_PROFILE_ERROR_KEYS[code] : undefined;
+  const key = code ? QUICK_CHAT_SETUP_ERROR_KEYS[code] : undefined;
   if (key) return t(key);
   return error instanceof ApiError && error.status >= 400 && error.status < 500
     ? error.message

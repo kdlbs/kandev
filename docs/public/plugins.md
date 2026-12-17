@@ -39,6 +39,10 @@ canvas instances use task or workspace scope and the human review described in
 3. Let the installer verify package integrity before it extracts or spawns the plugin; review the install result before enabling it.
 4. Disable or uninstall a plugin when it is no longer trusted or needed.
 
+For color themes, open **Settings > Plugins > Themes**. Select **Install**
+or **Remove** on a card, then choose your colors in
+[Appearance](appearance.md#browse-and-manage-themes).
+
 ## How it works
 
 ![Plugin runtime lifecycle: Kandev installs, verifies, extracts, and supervises a plugin subprocess; bus events and external webhooks reach it, it calls the Host API, and the SPA can optionally load its native UI bundle.](../screenshots/plugin-architecture.svg)
@@ -406,3 +410,9 @@ Use a host release that includes the contract before installing a published view
 
 File viewers also render rich-output `FilePreview` cards in chat through the
 same registration and permission checks. See the [authoring guide](plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.
+
+## Data-only themes
+
+Theme packages use `distribution.kind: theme` and declare palette variants,
+without a runtime or executable contributions. See [Theme package reference](themes-authoring.md)
+and [Appearance and themes](appearance.md) for the format and import flow.

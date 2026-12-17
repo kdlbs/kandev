@@ -40,7 +40,7 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
   const { people, nameFor } = useAssignablePeople(undefined, { enabled: Boolean(unit) });
   const [members, setMembers] = useState<UnitMember[]>([]);
   const [userId, setUserId] = useState("");
-  const [role, setRole] = useState<string>(ASSIGNABLE_WORKSPACE_ROLES[0]);
+  const [role, setRole] = useState<string>("collaborator");
 
   useEffect(() => {
     if (!unit) return;
@@ -58,6 +58,13 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
   }, [unit, busy]);
 
   if (!unit) return null;
+
+  const roleLabels = new Map<string, string>([
+    ["owner", t("workspaces:teamAccess.roleOwner")],
+    ["maintainer", t("workspaces:teamAccess.roleMaintainer")],
+    ["collaborator", t("workspaces:teamAccess.roleCollaborator")],
+    ["viewer", t("workspaces:teamAccess.roleViewer")],
+  ]);
 
   const add = async () => {
     if (!userId) return;
@@ -84,7 +91,9 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
             >
               <span className="truncate text-sm">{nameFor(member.user_id)}</span>
               <span className="flex items-center gap-2">
-                <span className="text-muted-foreground text-xs">{member.role}</span>
+                <span className="text-muted-foreground text-xs">
+                  {roleLabels.get(member.role) ?? member.role}
+                </span>
                 <Button
                   size="icon"
                   variant="ghost"
@@ -99,7 +108,7 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
           <Combobox
             options={people.map((p) => ({ value: p.id, label: p.name }))}
             value={userId}
@@ -107,15 +116,18 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
             placeholder={t("settings:unitPickPerson")}
             searchPlaceholder={t("task:searchPeople")}
             emptyMessage={t("task:noPeopleFound")}
-            triggerClassName={settingsControlClassName("min-w-48")}
+            triggerClassName={settingsControlClassName("col-span-2 min-w-0 sm:col-span-1")}
             testId="unit-member-picker"
           />
           <Combobox
-            options={ASSIGNABLE_WORKSPACE_ROLES.map((r) => ({ value: r, label: r }))}
+            options={ASSIGNABLE_WORKSPACE_ROLES.map((value) => ({
+              value,
+              label: roleLabels.get(value) ?? value,
+            }))}
             value={role}
             onValueChange={setRole}
             showSearch={false}
-            triggerClassName={settingsControlClassName("w-40")}
+            triggerClassName={settingsControlClassName("min-w-0")}
             testId="unit-role-picker"
           />
           <Button

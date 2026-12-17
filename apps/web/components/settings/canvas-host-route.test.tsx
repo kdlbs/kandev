@@ -122,7 +122,29 @@ vi.mock("@/lib/routing/client-router", () => ({
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ auth: { mode: "disabled", user: null } }),
+    selector({
+      auth: { mode: "disabled", user: null },
+      tasks: { lastSessionByTaskId: {} },
+      taskPlans: { byTaskId: {} },
+      taskOverview: { byId: {} },
+      features: {},
+    }),
+}));
+
+vi.mock("@/hooks/use-task-sessions", () => ({
+  useTaskSessions: () => ({ sessions: [] }),
+}));
+
+vi.mock("@/hooks/domains/session/use-session-changes-count", () => ({
+  useSessionChangesCount: () => 0,
+}));
+
+vi.mock("@/hooks/domains/session/use-task-plan", () => ({
+  useTaskPlan: () => ({ plan: null }),
+}));
+
+vi.mock("@/components/task/review-panel-provider", () => ({
+  useNormalizedTaskReviews: () => [],
 }));
 
 import { CanvasHostRoute } from "./canvas-host-route";
@@ -190,6 +212,20 @@ describe("CanvasHostRoute runtime recovery", () => {
       expect(screen.getByTestId(FRAME_TEST_ID).getAttribute(RUNTIME_URL_ATTRIBUTE)).toBe(
         "/runtime/renewed",
       );
+    });
+  });
+
+  it("keeps the task view switcher usable after the phone frame fails", async () => {
+    mockIsMobile.value = true;
+    render(<CanvasHostRoute canvasId="canvas-1" />);
+    fireEvent.click(await screen.findByTestId(FRAME_TEST_ID));
+    const views = screen.getByRole("button", { name: "Views" });
+
+    fireEvent.click(views);
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/t/task-1", {
+      taskViewActivation: { taskId: "task-1", workspaceId: "workspace-1", destination: "chat" },
     });
   });
 
@@ -281,9 +317,9 @@ describe("CanvasHostRoute mobile data scope", () => {
     render(<CanvasHostRoute canvasId="canvas-1" />);
 
     await waitFor(() => expect(screen.getByTestId(FRAME_TEST_ID)).toBeTruthy());
-    fireEvent.click(screen.getByTestId("canvas-mobile-actions"));
+    fireEvent.click(screen.getByTestId("mobile-task-views-trigger"));
 
-    const other = await screen.findByTestId("canvas-mobile-picker-item-canvas-2");
+    const other = await screen.findByTestId("mobile-canvas-option-canvas-2");
     expect(other.textContent).toContain("Another task canvas");
     fireEvent.click(other);
 

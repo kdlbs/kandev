@@ -212,12 +212,11 @@ part of the same list, so keyboard and touch flows are unchanged.
 
 ## Agents settings card
 
-The card's initially closed Diagnostics disclosure shows the detected local CLI path
-and `<DisplayName> <version>`, or an unknown-version line with its reason. The visible
-identity block describes the selected session runtime instead; see
-[runtime identity display](runtime-identity-display.md). Installing or upgrading a CLI
-remains the existing install flow, and updating the ACP bridge remains the existing
-runtime update control.
+The card's Diagnostics presentation follows
+[runtime identity display](runtime-identity-display.md). It shows the detected
+local CLI path and `<DisplayName> <version>`, or an unknown-version line with its
+reason. The install flow handles CLI upgrades. The runtime update control
+handles ACP bridge upgrades.
 
 ## Failure and recovery
 

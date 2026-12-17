@@ -210,7 +210,7 @@ func (s *Service) handlePRFeedback(ctx context.Context, event *bus.Event) error 
 			s.logger.Debug("failed to load task PR for CI automation", zap.String("task_id", feedbackEvt.TaskID), zap.Error(err))
 			return nil
 		}
-		if pr != nil {
+		if pr != nil && !github.IsObservationTaskPR(pr) {
 			if err := s.githubService.InvalidatePRFeedbackForAutomation(ctx, pr.WorkspaceID, pr.Owner, pr.Repo, pr.PRNumber); err != nil {
 				s.logger.Debug("failed to invalidate PR feedback for CI automation", zap.String("task_id", pr.TaskID), zap.Error(err))
 				return nil
@@ -224,6 +224,9 @@ func (s *Service) handlePRFeedback(ctx context.Context, event *bus.Event) error 
 func (s *Service) handleTaskPRUpdated(ctx context.Context, event *bus.Event) error {
 	pr, ok := event.Data.(*github.TaskPR)
 	if !ok || pr == nil {
+		return nil
+	}
+	if github.IsObservationTaskPR(pr) {
 		return nil
 	}
 	s.startTaskPRCIAutomation(ctx, pr)
@@ -245,6 +248,9 @@ func (s *Service) handleTaskCIOptionsUpdated(ctx context.Context, event *bus.Eve
 		s.recordTaskCIOptionsSyncError(detachedCtx, options.TaskID, prs, err)
 	}
 	for _, pr := range prs {
+		if github.IsObservationTaskPR(pr) {
+			continue
+		}
 		s.startTaskPRCIAutomationWithoutRefresh(ctx, pr)
 	}
 	return nil
@@ -292,6 +298,9 @@ func (s *Service) recordTaskCIOptionsSyncError(ctx context.Context, taskID strin
 		return
 	}
 	for _, pr := range prsByTask[taskID] {
+		if pr == nil || github.IsObservationTaskPR(pr) {
+			continue
+		}
 		if _, ok := syncedKeys[ciAutomationTaskPRSyncKeyFor(pr)]; ok {
 			continue
 		}
@@ -1593,10 +1602,15 @@ func (s *Service) CheckSessionPR(ctx context.Context, taskID, sessionID string) 
 	repositoryID := s.resolvePrimaryTaskRepositoryID(ctx, taskID)
 	effectiveTaskID := s.resolveEffectivePushTaskIDForSession(ctx, sessionID, taskID, repositoryID)
 
-	// Check if a PR is already associated with the effective task.
-	existing, err := s.githubService.GetTaskPR(ctx, effectiveTaskID)
-	if err == nil && existing != nil {
-		return true, nil
+	// Check if a watchable PR is already associated with the effective task.
+	// Observation-only rows do not suppress branch discovery or watch creation.
+	existingPRs, err := s.githubService.ListTaskPRs(ctx, []string{effectiveTaskID})
+	if err == nil {
+		for _, existing := range existingPRs[effectiveTaskID] {
+			if existing != nil && !github.IsObservationTaskPR(existing) {
+				return true, nil
+			}
+		}
 	}
 
 	// Resolve the GitHub owner/repo from the task's repository. This, and

@@ -801,7 +801,9 @@ type ExecutorCreateRequest struct {
 	// the provider, durable delivery, canonical projector, and authenticated
 	// peer capability. Executors only forward it; they never re-derive it.
 	CopilotNativeSessionEvents bool
+	SessionNotices             bool
 	WorkspaceSourceRoots       []string
+	ProjectWritableRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string
 	Protocol                   string
@@ -1014,6 +1016,15 @@ type ExecutorInstance struct {
 	// credential to each bound instance client, and Sprites (no agentctl auth).
 	AuthToken string
 
+	// ControlAuthToken is the current agentctl control credential for this
+	// attempt. It is process-local cleanup evidence; it is never persisted.
+	ControlAuthToken string
+
+	// CreatedAgentctlInstanceID records the exact helper this attempt created
+	// inside retained compute. Empty means an adopted or pre-existing helper or
+	// a fresh container allocation. It is never inferred from process reuse.
+	CreatedAgentctlInstanceID string
+
 	// BootstrapNonce is the one-time nonce injected into the remote agentctl environment.
 	// It is persisted so a restarted container can complete a fresh handshake
 	// against the newly started agentctl process.
@@ -1153,6 +1164,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		WorkspacePath:                    workspacePath,
 		OriginalWorkspacePath:            originalWorkspacePath,
 		WorkspaceSourceRoots:             append([]string(nil), workspaceSourceRoots...),
+		ProjectWritableRoots:             append([]string(nil), req.ProjectWritableRoots...),
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,
@@ -1166,6 +1178,8 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		CopilotAppGrantID:                req.CopilotAppGrantID,
 		RuntimeName:                      ri.RuntimeName,
 		attachedExistingCompute:          ri.ReusedWorkspace,
+		attemptCreatedAgentctlInstanceID: ri.CreatedAgentctlInstanceID,
+		agentctlControlToken:             ri.ControlAuthToken,
 		Status:                           v1.AgentStatusRunning,
 		StartedAt:                        time.Now(),
 		metadata:                         metadata,

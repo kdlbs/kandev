@@ -1,0 +1,23 @@
+{
+  "scenario": "recover",
+  "attempt": 5,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.1",
+  "command": "python3 docs/probe-attempt5 (sanitized local fixture; retained output review-attempt5-probes.txt)",
+  "new_signature_cross_check": {
+    "eligible": "exit 0 POST 1 newer []",
+    "closed": "exit 0 POST 0 newer []",
+    "linked-newer": "exit 0 POST 0 newer jobs checked",
+    "empty-newer": "exit 0 POST 0 newer jobs checked",
+    "empty-skipped": "exit 0 POST 1 newer jobs checked",
+    "refreshed-ambiguous": "exit 0 POST 0 newer []"
+  },
+  "old_signature_rejection": {
+    "eligible": "exit 0 POST 0 missing generation job step: Verify live eligibility on rerun",
+    "linked-newer": "exit 0 POST 0 missing generation job step: Verify live eligibility on rerun"
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt",
+    "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt"
+  ]
+}

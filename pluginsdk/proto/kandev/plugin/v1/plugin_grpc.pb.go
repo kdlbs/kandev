@@ -40,6 +40,8 @@ const (
 	Plugin_DestroyExecutorEnvironment_FullMethodName         = "/kandev.plugin.v1.Plugin/DestroyExecutorEnvironment"
 	Plugin_GetSourceIssueProviderCapabilities_FullMethodName = "/kandev.plugin.v1.Plugin/GetSourceIssueProviderCapabilities"
 	Plugin_ApplySourceIssueProviderWriteback_FullMethodName  = "/kandev.plugin.v1.Plugin/ApplySourceIssueProviderWriteback"
+	Plugin_StartAuthV2_FullMethodName                        = "/kandev.plugin.v1.Plugin/StartAuthV2"
+	Plugin_FinishAuthV2_FullMethodName                       = "/kandev.plugin.v1.Plugin/FinishAuthV2"
 )
 
 // PluginClient is the client API for Plugin service.
@@ -87,6 +89,10 @@ type PluginClient interface {
 	// methods before the Host dispatches either one.
 	GetSourceIssueProviderCapabilities(ctx context.Context, in *SourceIssueProviderCapabilitiesRequest, opts ...grpc.CallOption) (*SourceIssueProviderCapabilitiesResponse, error)
 	ApplySourceIssueProviderWriteback(ctx context.Context, in *SourceIssueProviderWritebackRequest, opts ...grpc.CallOption) (*SourceIssueProviderWritebackResponse, error)
+	// Optional private verified-claims exchange. A manifest must declare
+	// auth_contract = 2 and the host dispatches only an approved binding.
+	StartAuthV2(ctx context.Context, in *StartAuthV2Request, opts ...grpc.CallOption) (*StartAuthV2Response, error)
+	FinishAuthV2(ctx context.Context, in *FinishAuthV2Request, opts ...grpc.CallOption) (*FinishAuthV2Response, error)
 }
 
 type pluginClient struct {
@@ -307,6 +313,26 @@ func (c *pluginClient) ApplySourceIssueProviderWriteback(ctx context.Context, in
 	return out, nil
 }
 
+func (c *pluginClient) StartAuthV2(ctx context.Context, in *StartAuthV2Request, opts ...grpc.CallOption) (*StartAuthV2Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartAuthV2Response)
+	err := c.cc.Invoke(ctx, Plugin_StartAuthV2_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginClient) FinishAuthV2(ctx context.Context, in *FinishAuthV2Request, opts ...grpc.CallOption) (*FinishAuthV2Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FinishAuthV2Response)
+	err := c.cc.Invoke(ctx, Plugin_FinishAuthV2_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServer is the server API for Plugin service.
 // All implementations must embed UnimplementedPluginServer
 // for forward compatibility.
@@ -352,6 +378,10 @@ type PluginServer interface {
 	// methods before the Host dispatches either one.
 	GetSourceIssueProviderCapabilities(context.Context, *SourceIssueProviderCapabilitiesRequest) (*SourceIssueProviderCapabilitiesResponse, error)
 	ApplySourceIssueProviderWriteback(context.Context, *SourceIssueProviderWritebackRequest) (*SourceIssueProviderWritebackResponse, error)
+	// Optional private verified-claims exchange. A manifest must declare
+	// auth_contract = 2 and the host dispatches only an approved binding.
+	StartAuthV2(context.Context, *StartAuthV2Request) (*StartAuthV2Response, error)
+	FinishAuthV2(context.Context, *FinishAuthV2Request) (*FinishAuthV2Response, error)
 	mustEmbedUnimplementedPluginServer()
 }
 
@@ -424,6 +454,12 @@ func (UnimplementedPluginServer) GetSourceIssueProviderCapabilities(context.Cont
 }
 func (UnimplementedPluginServer) ApplySourceIssueProviderWriteback(context.Context, *SourceIssueProviderWritebackRequest) (*SourceIssueProviderWritebackResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ApplySourceIssueProviderWriteback not implemented")
+}
+func (UnimplementedPluginServer) StartAuthV2(context.Context, *StartAuthV2Request) (*StartAuthV2Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartAuthV2 not implemented")
+}
+func (UnimplementedPluginServer) FinishAuthV2(context.Context, *FinishAuthV2Request) (*FinishAuthV2Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FinishAuthV2 not implemented")
 }
 func (UnimplementedPluginServer) mustEmbedUnimplementedPluginServer() {}
 func (UnimplementedPluginServer) testEmbeddedByValue()                {}
@@ -824,6 +860,42 @@ func _Plugin_ApplySourceIssueProviderWriteback_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Plugin_StartAuthV2_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartAuthV2Request)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).StartAuthV2(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_StartAuthV2_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).StartAuthV2(ctx, req.(*StartAuthV2Request))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Plugin_FinishAuthV2_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishAuthV2Request)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).FinishAuthV2(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_FinishAuthV2_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).FinishAuthV2(ctx, req.(*FinishAuthV2Request))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Plugin_ServiceDesc is the grpc.ServiceDesc for Plugin service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -914,6 +986,14 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ApplySourceIssueProviderWriteback",
 			Handler:    _Plugin_ApplySourceIssueProviderWriteback_Handler,
+		},
+		{
+			MethodName: "StartAuthV2",
+			Handler:    _Plugin_StartAuthV2_Handler,
+		},
+		{
+			MethodName: "FinishAuthV2",
+			Handler:    _Plugin_FinishAuthV2_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

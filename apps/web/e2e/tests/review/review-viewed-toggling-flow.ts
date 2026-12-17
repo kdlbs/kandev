@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import { type Locator, type Page } from "@playwright/test";
 import { test, expect, resetSeedRepositoryCheckout } from "../../fixtures/test-base";
@@ -116,10 +117,7 @@ export function reviewViewedTogglingScenario(mobile: boolean) {
       TRAILING,
     ]);
     if (mobile) {
-      await testPage
-        .getByRole("navigation")
-        .getByRole("button", { name: /Changes$/ })
-        .tap();
+      await switchMobileTaskView(testPage, /Changes$/);
       const changes = testPage.getByTestId("mobile-changes-panel");
       await expect(changes.getByTestId(`file-row-${TARGET}`)).toBeVisible();
       await changes.getByRole("button", { name: "Review", exact: true }).tap();

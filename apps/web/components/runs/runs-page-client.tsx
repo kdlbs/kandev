@@ -13,10 +13,9 @@ import type { WorkspaceAutomationRun } from "@/lib/types/automation";
 import { RunFeedItem } from "./run-feed-item";
 import { ANY_AUTOMATION, RunFilters, isDefaultFilters } from "./run-filters";
 import { ALL_STATUSES, type RunStatusFilter } from "./run-status";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import { AUTOMATIONS_HREF } from "./runs-view";
 import { useWorkspaceRuns } from "./use-workspace-runs";
-
-const NEW_AUTOMATION_HREF = "/settings/automations";
 
 type RunsPageClientProps = {
   workspaceId?: string;
@@ -40,7 +39,7 @@ function matchesFilters(
   return automationId === ANY_AUTOMATION || run.automation_id === automationId;
 }
 
-function NoRunsYet() {
+function NoRunsYet({ createHref }: { createHref: string | null }) {
   const { t } = useTranslation();
   return (
     <div
@@ -50,9 +49,11 @@ function NoRunsYet() {
       <IconHistory className="h-8 w-8 text-muted-foreground/40" />
       <p className="text-sm font-medium">{t("automations:emptyRunsTitle")}</p>
       <p className="max-w-md text-sm text-muted-foreground">{t("automations:emptyListBody")}</p>
-      <Button asChild size="sm" className="cursor-pointer">
-        <Link href={NEW_AUTOMATION_HREF}>{t("automations:createAnAutomation")}</Link>
-      </Button>
+      {createHref && (
+        <Button asChild size="sm" className="cursor-pointer">
+          <Link href={createHref}>{t("automations:createAnAutomation")}</Link>
+        </Button>
+      )}
     </div>
   );
 }
@@ -77,11 +78,20 @@ type RunFeedProps = {
   allRuns: WorkspaceAutomationRun[];
   loading: boolean;
   error: string | null;
+  createHref: string | null;
   onClearFilters: () => void;
   onOpen: (taskId: string) => void;
 };
 
-function RunFeed({ runs, allRuns, loading, error, onClearFilters, onOpen }: RunFeedProps) {
+function RunFeed({
+  runs,
+  allRuns,
+  loading,
+  error,
+  createHref,
+  onClearFilters,
+  onOpen,
+}: RunFeedProps) {
   const { t } = useTranslation();
   if (error) {
     return (
@@ -97,7 +107,7 @@ function RunFeed({ runs, allRuns, loading, error, onClearFilters, onOpen }: RunF
       </p>
     );
   }
-  if (allRuns.length === 0) return <NoRunsYet />;
+  if (allRuns.length === 0) return <NoRunsYet createHref={createHref} />;
   if (runs.length === 0) return <NoFilterMatches onClear={onClearFilters} />;
   return (
     <div className="flex flex-col divide-y divide-border/50" data-testid="runs-feed">
@@ -118,6 +128,9 @@ export function RunsPageClient({ workspaceId }: RunsPageClientProps) {
   // boot.
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
   const effectiveWorkspaceId = activeWorkspaceId ?? workspaceId;
+  const createHref = effectiveWorkspaceId
+    ? `${workspaceSettingsHref(effectiveWorkspaceId, "automations")}/new`
+    : null;
   const { runs, loading, error, refresh } = useWorkspaceRuns(effectiveWorkspaceId);
   const [status, setStatus] = useState<RunStatusFilter>(ALL_STATUSES);
   const [automationId, setAutomationId] = useState<string>(ANY_AUTOMATION);
@@ -191,6 +204,7 @@ export function RunsPageClient({ workspaceId }: RunsPageClientProps) {
             allRuns={runs}
             loading={loading}
             error={error}
+            createHref={createHref}
             onClearFilters={clearFilters}
             onOpen={(taskId) => router.push(linkToTask(taskId))}
           />

@@ -30,6 +30,17 @@ export class NavigationResponseGate {
     send: (message: string) => void;
     request: NavigationRequest;
   }> = [];
+  private notificationSend: ((message: string) => void) | null = null;
+
+  attachNotificationSender(send: (message: string) => void) {
+    this.notificationSend = send;
+  }
+
+  /** Delivers an unsolicited server notification to the browser. */
+  syntheticNotification(action: string, payload: Record<string, unknown>) {
+    if (!this.notificationSend) throw new Error("navigation gate has no browser sender");
+    this.notificationSend(JSON.stringify({ type: "notification", action, payload }));
+  }
 
   hold(predicate: (request: NavigationRequest) => boolean) {
     this.predicate = predicate;
@@ -94,6 +105,7 @@ export async function routeNavigationResponses(page: Page): Promise<NavigationRe
   const gate = new NavigationResponseGate();
   await page.routeWebSocket(/\/ws$/, (ws) => {
     const server = ws.connectToServer();
+    gate.attachNotificationSender((message) => ws.send(message));
     ws.onMessage((message) => {
       if (typeof message === "string") gate.recordRequests(message);
       server.send(message);

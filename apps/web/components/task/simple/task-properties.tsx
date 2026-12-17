@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Separator } from "@kandev/ui/separator";
 import { formatRelativeTime } from "@/lib/utils";
 import { getTreeCostSummary, type TreeCostSummary } from "@/lib/api/domains/tree-api";
@@ -22,6 +22,9 @@ import { QuorumStatusBadge } from "./components/quorum-status-badge";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { canShowHumanAssignee } from "@/lib/auth/human-assignee";
+import { useTaskAssignees } from "@/hooks/domains/users/use-task-assignees";
+import { useRestoreFocusWhenPickerHides } from "@/hooks/use-restore-focus-when-picker-hides";
+import { shouldShowHumanAssignee } from "@/components/task/human-assignee-options";
 
 type TaskPropertiesProps = {
   task: Task;
@@ -62,10 +65,29 @@ function NoneLabel() {
 function HumanAssigneeRow({ task }: { task: Task }) {
   const { t } = useTranslation();
   const showHumanAssignee = useAppStore((s) => canShowHumanAssignee(s.auth));
-  if (!showHumanAssignee) return null;
+  const currentUser = useAppStore((s) => s.auth.user);
+  const { people, ready, nameFor, refresh } = useTaskAssignees(task.workspaceId, {
+    enabled: showHumanAssignee,
+    taskId: task.id,
+  });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const assignee = task.assigneeUserId ?? "";
+  const show =
+    showHumanAssignee &&
+    Boolean(currentUser) &&
+    shouldShowHumanAssignee({ assignee, ready, people, viewerId: currentUser?.id });
+  useRestoreFocusWhenPickerHides(show, triggerRef);
+  if (!show || !currentUser) return null;
   return (
     <PropertyRow label={t("task:assignedTo")} valueClassName="ml-auto">
-      <HumanAssigneePicker task={task} />
+      <HumanAssigneePicker
+        task={task}
+        people={people}
+        ready={ready}
+        nameFor={nameFor}
+        refresh={refresh}
+        triggerRef={triggerRef}
+      />
     </PropertyRow>
   );
 }
@@ -128,7 +150,22 @@ function ReviewSection({ task }: { task: Task }) {
       <PropertyRow label={t("task:approvers")} valueClassName="ml-auto" alignStart>
         <ApproversPicker task={task} />
       </PropertyRow>
+      {task.requiresHumanApproval && <HumanApprovalRow task={task} />}
     </>
+  );
+}
+
+function HumanApprovalRow({ task }: { task: Task }) {
+  const { t } = useTranslation();
+  const approved = task.decisions.some(
+    (d) => d.deciderType === "user" && d.role === "approver" && d.decision === "approved",
+  );
+  return (
+    <PropertyRow label={t("task:humanApproval")} valueClassName="ml-auto" alignStart>
+      <span data-testid="human-approval-status">
+        {t("task:you")} - {approved ? t("task:approvedLowercase") : t("task:pendingApproval")}
+      </span>
+    </PropertyRow>
   );
 }
 
@@ -193,7 +230,7 @@ function TreeCostSection({ task }: { task: Task }) {
 
 export function TaskProperties({ task }: TaskPropertiesProps) {
   return (
-    <div className="space-y-0">
+    <div className="space-y-0" data-testid="task-properties">
       <IdentitySection task={task} />
       <Separator className="my-2" />
       <DependenciesSection task={task} />

@@ -123,6 +123,7 @@ describe("workflow attention desktop popover", () => {
     fireEvent.mouseEnter(screen.getByTestId(CHIP_TESTID));
     const notice = await screen.findByTestId(ATTENTION_TESTID);
     expect(notice.textContent).toContain("Awaiting maintainer approval");
+    expect(notice.textContent).toContain("Approval lets this workflow run.");
     expect(notice.textContent).toContain("Run tests");
     expect(screen.getByTestId("pr-workflow-attention-link").getAttribute("href")).toBe(RUN_URL);
     expect(screen.getByTestId("pr-workflow-attention-link").className).toContain("min-h-11");

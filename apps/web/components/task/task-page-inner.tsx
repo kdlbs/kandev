@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { PortForwardingManager } from "./port-forward-dialog";
 import { TaskTopBar } from "@/components/task/task-top-bar";
@@ -51,6 +51,8 @@ import type {
   useMergedAgentState,
 } from "./task-page-content";
 import { useTranslation } from "react-i18next";
+import { AgentProjectTaskProvider } from "./agent-project-task-context";
+import { AgentProjectReportDialog } from "@/components/agent-projects/agent-project-report-dialog";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import type { TaskCanvasesLoadStatus } from "@/hooks/domains/task/use-task-canvases";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
@@ -164,6 +166,28 @@ function useWaitingChatLayout(
     [task, status, workflowSteps],
   );
   return sessionlessChatContent ? { ...layoutProps, sessionlessChatContent } : layoutProps;
+}
+
+function AgentProjectTaskScope({ task, children }: { task: Task; children: ReactNode }) {
+  return (
+    <AgentProjectTaskProvider
+      value={
+        task.agent_project_id && task.agent_project_tier
+          ? {
+              taskId: task.id,
+              projectId: task.agent_project_id,
+              workspaceId: task.workspace_id,
+              tier: task.agent_project_tier,
+            }
+          : null
+      }
+    >
+      {children}
+      {task.agent_project_id && (
+        <AgentProjectReportDialog task={task} projectId={task.agent_project_id} />
+      )}
+    </AgentProjectTaskProvider>
+  );
 }
 
 function TaskPageLayoutFeedback({
@@ -420,15 +444,20 @@ function useTaskPageDerivedProps(
   };
 }
 
-export function TaskPageInner(props: TaskPageInnerProps) {
-  const { effectiveSessionId, task, merged, sessionPanel, archivedValue, isMobile, ensureSession } =
-    props;
+function useTaskMoveError(taskId?: string) {
   const [taskMoveError, setTaskMoveError] = useState<unknown>(null);
   const clearTaskMoveError = useCallback(() => setTaskMoveError(null), []);
   const reportTaskMoveError = useCallback((error: unknown) => setTaskMoveError(error), []);
   useEffect(() => {
     setTaskMoveError(null);
-  }, [task?.id]);
+  }, [taskId]);
+  return { taskMoveError, clearTaskMoveError, reportTaskMoveError };
+}
+
+export function TaskPageInner(props: TaskPageInnerProps) {
+  const { effectiveSessionId, task, merged, sessionPanel, archivedValue, isMobile, ensureSession } =
+    props;
+  const { taskMoveError, clearTaskMoveError, reportTaskMoveError } = useTaskMoveError(task?.id);
   const {
     taskProps,
     debugEntries,
@@ -506,11 +535,13 @@ export function TaskPageInner(props: TaskPageInnerProps) {
                     workspaceId={task?.workspace_id ?? null}
                     isPassthrough={sessionPanel.isSessionPassthrough}
                   />
-                  <TaskPageLayoutFeedback
-                    layoutProps={layoutProps}
-                    isMobile={isMobile}
-                    hasPageLevelMobileFeedback={hasPageLevelMobileFeedback}
-                  />
+                  <AgentProjectTaskScope task={task}>
+                    <TaskPageLayoutFeedback
+                      layoutProps={layoutProps}
+                      isMobile={isMobile}
+                      hasPageLevelMobileFeedback={hasPageLevelMobileFeedback}
+                    />
+                  </AgentProjectTaskScope>
                 </TaskLaunchErrorProvider>
               </TaskArchivedProvider>
             </div>

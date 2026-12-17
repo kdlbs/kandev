@@ -85,7 +85,7 @@ func TestRegisterUserNotifications_PluginUserStatePayloadShape(t *testing.T) {
 	select {
 	case raw := <-writer.send:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("unmarshal envelope: %v", err)
 		}
 		if msg.Action != "plugin.user-state.updated" {
@@ -150,7 +150,7 @@ func TestRegisterUserNotifications_PluginUserStateRoutesUnderNATSTransport(t *te
 	select {
 	case raw := <-writer.send:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("unmarshal envelope: %v", err)
 		}
 		var got map[string]any
@@ -198,7 +198,7 @@ func TestRegisterUserNotifications_AgentProfileRecentUseReachesOnlyOwner(t *test
 	select {
 	case raw := <-owner.send:
 		var message ws.Message
-		if err := json.Unmarshal(raw, &message); err != nil {
+		if err := json.Unmarshal(raw.data, &message); err != nil {
 			t.Fatalf("unmarshal envelope: %v", err)
 		}
 		if message.Action != ws.ActionUserAgentProfileRecentUseUpdated {
@@ -244,7 +244,7 @@ func TestRegisterUserNotifications_SessionHostnameResolvedRoutesAndStripsUser(t 
 	select {
 	case raw := <-owner.send:
 		var message ws.Message
-		if err := json.Unmarshal(raw, &message); err != nil {
+		if err := json.Unmarshal(raw.data, &message); err != nil {
 			t.Fatalf("unmarshal envelope: %v", err)
 		}
 		if message.Action != ws.ActionSessionHostnameResolved {

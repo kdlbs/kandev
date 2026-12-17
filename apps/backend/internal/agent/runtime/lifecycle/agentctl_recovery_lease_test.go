@@ -39,9 +39,10 @@ func TestRecoverAgentPromptStreamReleasesLeaseBeforePersistence(t *testing.T) {
 	t.Cleanup(cancel)
 	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
 	manager := newTestManager(t)
-	execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native-session",
+	execution := &AgentExecution{ID: "execution", SessionID: "session",
 		Status: v1.AgentStatusFailed, agentctl: client, sessionInitialized: true,
 		promptDoneCh: make(chan PromptCompletionSignal, 1)}
+	execution.setACPSessionID("native-session")
 	require.NoError(t, manager.executionStore.Add(execution))
 	writer := &recoveryLeaseWriter{execution: execution}
 	manager.SetExecutorRunningWriter(writer)

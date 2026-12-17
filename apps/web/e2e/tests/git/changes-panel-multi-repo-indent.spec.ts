@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator } from "@playwright/test";
 import fs from "node:fs";
@@ -78,10 +79,7 @@ test("nests multi-repository changes below each repository on desktop and mobile
   await expectTreeNestedUnderRepository(session.changes);
 
   await testPage.setViewportSize({ width: 393, height: 851 });
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .click();
+  await switchMobileTaskView(testPage, /Changes$/);
   const mobilePanel = testPage.getByTestId("mobile-changes-panel");
   await expect(mobilePanel).toBeVisible();
   await expectTreeNestedUnderRepository(mobilePanel);

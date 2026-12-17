@@ -229,7 +229,7 @@ func (s *Service) UpdateWorkspace(ctx context.Context, id string, req *UpdateWor
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireWorkspaceManage(ctx, workspace); err != nil {
+	if err := s.authorizeWorkspaceUpdate(ctx, workspace, req); err != nil {
 		return nil, err
 	}
 	if req.ExpectedUpdatedAt != nil && !workspace.UpdatedAt.Equal(*req.ExpectedUpdatedAt) {
@@ -768,7 +768,7 @@ func (s *Service) listWorkspaces(ctx context.Context, reportAccessErrors bool) (
 
 // CreateWorkflow creates a new workflow
 func (s *Service) CreateWorkflow(ctx context.Context, req *CreateWorkflowRequest) (*models.Workflow, error) {
-	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeRepositoryManage); err != nil {
+	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeWorkspaceConfigure); err != nil {
 		return nil, err
 	}
 	workflow := &models.Workflow{
@@ -1034,6 +1034,7 @@ func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
 				postCommitErr = errors.Join(postCommitErr, err)
 				continue
 			}
+			archiveErr = err
 		} else {
 			archiveErr = s.ArchiveTask(ctx, task.ID)
 			if errors.Is(archiveErr, ErrTaskAlreadyArchived) {
@@ -1487,6 +1488,17 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 	if req.ExpectedUpdatedAt != nil && (repository == nil || !repository.UpdatedAt.Equal(*req.ExpectedUpdatedAt)) {
 		return nil, repoerrors.ErrTaskVersionConflict
 	}
+	if req.SecretBindings != nil {
+		if err := s.authorizeRepositorySecretAssignment(ctx, repository.WorkspaceID, *req.SecretBindings, [][]models.RepositorySecretBinding{repository.SecretBindings}); err != nil {
+			return nil, err
+		}
+	}
+	if req.SecretBindings != nil && sameRepositorySecretAssignment(*req.SecretBindings, repository.SecretBindings) &&
+		s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage) != nil {
+		request := *req
+		request.SecretBindings = nil
+		req = &request
+	}
 	updates := *req
 	if req.RemoteURL != nil {
 		if err := s.applyRepositoryRemoteURLUpdate(ctx, repository, &updates); err != nil {
@@ -1561,6 +1573,12 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 func (s *Service) validateRepositorySecretBindings(
 	ctx context.Context, workspaceID string, inputs []RepositorySecretBindingInput, previous ...[]models.RepositorySecretBinding,
 ) ([]models.RepositorySecretBinding, error) {
+	if err := s.authorizeRepositorySecretAssignment(ctx, workspaceID, inputs, previous); err != nil {
+		return nil, err
+	}
+	if len(previous) > 0 && sameRepositorySecretAssignment(inputs, previous[0]) {
+		return append([]models.RepositorySecretBinding(nil), previous[0]...), nil
+	}
 	if len(inputs) > maxRepositorySecretBindings {
 		return nil, fmt.Errorf("%w: at most %d secret bindings are allowed", ErrInvalidRepositorySettings, maxRepositorySecretBindings)
 	}
@@ -1716,6 +1734,11 @@ func (s *Service) DeleteRepository(ctx context.Context, id string) error {
 			return repoerrors.ErrRepositoryNotFound
 		}
 	}
+	if repository != nil && len(repository.SecretBindings) > 0 {
+		if err := s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage); err != nil {
+			return err
+		}
+	}
 	active, err := s.sessions.HasActiveTaskSessionsByRepository(ctx, id)
 	if err != nil {
 		s.logger.Error("failed to check active agent sessions for repository", zap.String("repository_id", id), zap.Error(err))
@@ -1727,7 +1750,7 @@ func (s *Service) DeleteRepository(ctx context.Context, id string) error {
 	// Captured before the delete, because deleting prunes the membership rows
 	// that identify the affected sets.
 	affectedSetIDs := s.repositorySetIDsHolding(ctx, id)
-	if err := s.repoEntities.DeleteRepository(ctx, id); err != nil {
+	if err := s.deleteRepositoryWithCredentialAuthority(ctx, repository); err != nil {
 		s.logger.Error("failed to delete repository", zap.String("repository_id", id), zap.Error(err))
 		return err
 	}
@@ -1763,7 +1786,11 @@ func (s *Service) ListRepositories(ctx context.Context, workspaceID string) ([]*
 			live = append(live, repository)
 			continue
 		}
-		deleted, err := pruner.DeleteRepositoryIfNoActiveTaskSessions(ctx, repository.ID)
+		if len(repository.SecretBindings) > 0 && s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage) != nil {
+			live = append(live, repository)
+			continue
+		}
+		deleted, err := s.pruneRepositoryWithCredentialAuthority(ctx, repository, pruner)
 		if err != nil {
 			s.logger.Warn("failed to prune missing task worktree repository",
 				zap.String("repository_id", repository.ID),

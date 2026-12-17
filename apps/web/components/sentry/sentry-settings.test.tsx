@@ -45,10 +45,12 @@ vi.mock("@kandev/ui/switch", () => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (
     selector: (state: {
+      auth: { mode: string };
       workspaces: { activeId: string; items: { id: string; name: string }[] };
     }) => unknown,
   ) =>
     selector({
+      auth: { mode: "disabled" },
       workspaces: {
         activeId: mocks.activeWorkspaceId,
         items: mocks.workspaces,

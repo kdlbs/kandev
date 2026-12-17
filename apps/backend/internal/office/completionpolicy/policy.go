@@ -36,6 +36,9 @@ func (p *Policy) AdmitCompletion(
 	if err := p.admitFinalStepDone(ctx, q, current, candidate, a); err != nil {
 		return err
 	}
+	if err := p.admitWorkspaceHumanApproval(ctx, q, current, candidate); err != nil {
+		return err
+	}
 	if !requiresHumanApproverAdmission(current, candidate, a) {
 		return nil
 	}
@@ -64,6 +67,57 @@ func (p *Policy) admitFinalStepDone(
 		return repoerrors.ErrWorkflowChangeConflict
 	}
 	return err
+}
+
+// admitWorkspaceHumanApproval enforces the create-time workspace policy that
+// requires the singleton human to approve completion. It runs for every
+// transition into done, including the human Done path and board moves that do
+// not pass through the dashboard status gate.
+func (p *Policy) admitWorkspaceHumanApproval(
+	ctx context.Context, q completion.Querier, current, candidate *models.Task,
+) error {
+	if candidate == nil || !candidate.IsFromOffice ||
+		candidate.State != v1.TaskStateCompleted || current.State == v1.TaskStateCompleted {
+		return nil
+	}
+	if !taskRequiresHumanApproval(candidate.Metadata) {
+		return nil
+	}
+	decisions, err := p.workflow.ListActiveTaskDecisionsWithQuery(ctx, q, candidate.ID)
+	if err != nil {
+		return err
+	}
+	for _, decision := range decisions {
+		if decision != nil &&
+			decision.StepID == candidate.WorkflowStepID &&
+			decision.DeciderType == officemodels.DeciderTypeUser &&
+			decision.Decision == string(officemodels.DecisionApproved) {
+			return nil
+		}
+	}
+	return &completion.RefusedError{Code: ApprovalsPendingCode, Subjects: []string{HumanApproverSentinel}}
+}
+
+// HumanApproverSentinel is the synthetic identity for the implicit human
+// approver created by the workspace task-completion policy.
+const HumanApproverSentinel = "office:human"
+
+func taskRequiresHumanApproval(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	raw, ok := metadata[models.MetaKeyOfficeRequireHumanApproval]
+	if !ok {
+		return false
+	}
+	switch value := raw.(type) {
+	case bool:
+		return value
+	case string:
+		return value == "true" || value == "True" || value == "TRUE"
+	default:
+		return false
+	}
 }
 
 func requiresHumanApproverAdmission(current, candidate *models.Task, a completion.Admission) bool {

@@ -62,6 +62,9 @@ type Profile struct {
 	HistoryProfileID string
 	Version          int64
 	Candidates       []Candidate
+	// LegacyFlat keeps the pre-tier traversal for profiles without active tier
+	// metadata. Ordered tiers are the default once dynamic routing is on.
+	LegacyFlat bool
 }
 
 func (p Profile) historyProfileID() string {

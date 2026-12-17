@@ -43,8 +43,7 @@ func (r *failingSessionMetadataRepo) UpdateTaskSessionRuntimeConfigIfCurrentRout
 	context.Context,
 	string,
 	models.SessionRuntimeConfigOwner,
-	time.Time,
-	map[string]interface{},
+	func(map[string]interface{}),
 ) (bool, error) {
 	return false, r.err
 }
@@ -109,7 +108,7 @@ func TestLiveSessionConfigurationPersistenceFailurePreservesAppliedValue(t *test
 	execution := (&lifecycle.ExecutorInstance{InstanceID: "exec-live-config", Client: client}).ToAgentExecution(
 		&lifecycle.ExecutorCreateRequest{SessionID: session.ID, TaskID: session.TaskID},
 	)
-	execution.ACPSessionID = "acp-session"
+	execution.SetACPSessionIDForTesting("acp-session")
 	setHandlerExecutionInitialized(t, execution)
 	addExecution(t, mgr, execution)
 	router := newProcessStopRouter(t, svc, mgr, log)
@@ -146,7 +145,7 @@ func TestSessionConfigurationTransportTimeoutIsUnconfirmed(t *testing.T) {
 	execution := (&lifecycle.ExecutorInstance{InstanceID: "exec-timeout-config", Client: client}).ToAgentExecution(
 		&lifecycle.ExecutorCreateRequest{SessionID: session.ID, TaskID: session.TaskID},
 	)
-	execution.ACPSessionID = "acp-session"
+	execution.SetACPSessionIDForTesting("acp-session")
 	setHandlerExecutionInitialized(t, execution)
 	addExecution(t, mgr, execution)
 	router := newProcessStopRouter(t, svc, mgr, log)
@@ -187,7 +186,7 @@ func TestSessionConfigurationStreamDisconnectIsUnconfirmed(t *testing.T) {
 	execution := (&lifecycle.ExecutorInstance{InstanceID: "exec-disconnect-config", Client: client}).ToAgentExecution(
 		&lifecycle.ExecutorCreateRequest{SessionID: session.ID, TaskID: session.TaskID},
 	)
-	execution.ACPSessionID = "acp-session"
+	execution.SetACPSessionIDForTesting("acp-session")
 	setHandlerExecutionInitialized(t, execution)
 	addExecution(t, mgr, execution)
 	router := newProcessStopRouter(t, svc, mgr, log)
@@ -229,7 +228,7 @@ func TestSessionConfigurationExplicitRejectionKeepsReadableReason(t *testing.T) 
 	execution := (&lifecycle.ExecutorInstance{InstanceID: "exec-rejected-config", Client: client}).ToAgentExecution(
 		&lifecycle.ExecutorCreateRequest{SessionID: session.ID, TaskID: session.TaskID},
 	)
-	execution.ACPSessionID = "acp-session"
+	execution.SetACPSessionIDForTesting("acp-session")
 	setHandlerExecutionInitialized(t, execution)
 	addExecution(t, mgr, execution)
 	router := newProcessStopRouter(t, svc, mgr, log)
@@ -287,7 +286,7 @@ func TestSessionConfigurationRetryRequiresExpectedBaseModel(t *testing.T) {
 	execution := (&lifecycle.ExecutorInstance{InstanceID: "exec-retry-model", Client: client}).ToAgentExecution(
 		&lifecycle.ExecutorCreateRequest{SessionID: session.ID, TaskID: session.TaskID},
 	)
-	execution.ACPSessionID = "acp-session"
+	execution.SetACPSessionIDForTesting("acp-session")
 	execution.SetModelState(&lifecycle.CachedModelState{CurrentModelID: "model-c"})
 	setHandlerExecutionInitialized(t, execution)
 	addExecution(t, mgr, execution)

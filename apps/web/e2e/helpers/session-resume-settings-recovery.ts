@@ -18,7 +18,7 @@ import { waitForSessionState } from "./session";
 import { SessionPage } from "../pages/session-page";
 import { readSessionRuntimeIdentity } from "./session-resume-prompt-queue";
 
-const EMPTY_TURN_NO_OUTPUT_NOTICE = "The agent finished without producing any output.";
+const UNEXPECTED_REPLY_NOTICE = /finished without a reply|content filter blocked the response/i;
 const EMPTY_TURN_COMMAND_HINT = /without the leading slash/i;
 
 type ACPTraceEvent = {
@@ -515,14 +515,14 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     await expect(
       startupRecoveryCard.getByTestId("session-recovery-fresh-start-warning"),
     ).toContainText("uses your saved selections");
-    await expect(session.activeChat()).not.toContainText(EMPTY_TURN_NO_OUTPUT_NOTICE);
+    await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     const reloadFrameOffset = wireFrames.length;
     await page.reload();
     await session.waitForLoad();
     await expect(
       session.activeChat().getByRole("heading", { name: "Saved model unavailable" }),
     ).toBeVisible();
-    await expect(session.activeChat()).not.toContainText(EMPTY_TURN_NO_OUTPUT_NOTICE);
+    await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     await expect(session.recoveryResumeButton()).toBeVisible({ timeout: 30_000 });
     await waitForPageOpenRecoveryToSettle(wireFrames, sessionId, reloadFrameOffset);
     const disclosure = startupRecoveryCard.getByTestId("provider-restored-resume-disclosure");
@@ -711,21 +711,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     await expect(modelSelector).toContainText("Mock Smart", { timeout: 15_000 });
     await closeModelConfigSheetIfOpen(page);
 
-    const modeSelector = page.getByTestId("session-mode-selector");
-    await expect(modeSelector).toBeVisible();
-    if (mobile) {
-      expect((await modeSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-    await activate(modeSelector, mobile);
-    const planMode = mobile
-      ? page.getByTestId("session-mode-option-plan-mock")
-      : page.getByRole("menuitem", { name: /Plan Mock/ });
-    await expect(planMode).toBeVisible();
-    if (mobile) {
-      expect((await planMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-    await activate(planMode, mobile);
-    await expect(modeSelector).toContainText("Plan Mock", { timeout: 15_000 });
+    await selectRecoveredPlanMode(page, modelSelector, mobile);
     await expect(firstSuccessNotice.locator("p")).toHaveText(firstSuccessNoticeText);
 
     await expect
@@ -780,18 +766,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     expect(trace[nextPromptIndex].session_id).toBe(originalIdentity.acpSessionId);
 
     if (options.prCapture?.capturing) {
-      const successNotice = session.activeChat().getByTestId("provider-restored-resume-success");
-      await successNotice.scrollIntoViewIfNeeded();
-      await expect(successNotice).toBeVisible();
-      await expect(successNotice).toBeInViewport();
-      await expect(modelSelector).toBeInViewport();
-      await expect(modeSelector).toBeInViewport();
-      await waitForFiniteAnimations(session.activeChat());
-      await options.prCapture.screenshot("provider-restored-success", {
-        caption:
-          "The session continues on the same ACP conversation with working model and mode selectors",
-        fullPage: true,
-      });
+      await captureRecoveredPicker(page, session, modelSelector, mobile, options.prCapture);
     }
 
     await page.reload();
@@ -874,7 +849,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
 
     await sendRecoveryPrompt(session, mobile, "/e2e:empty-turn");
     await expect(session.activeChat()).toContainText(EMPTY_TURN_COMMAND_HINT, { timeout: 30_000 });
-    await expect(session.activeChat()).not.toContainText(EMPTY_TURN_NO_OUTPUT_NOTICE);
+    await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     await assertNoDocumentHorizontalOverflow(page, "reloaded provider-restored recovery notice");
   } catch (error) {
     await attachRecoveryDiagnostics({
@@ -888,4 +863,50 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     }).catch(() => undefined);
     throw error;
   }
+}
+
+async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobile: boolean) {
+  if (mobile) await modelSelector.tap();
+  const modeSelector = page.getByTestId("session-mode-selector");
+  await expect(modeSelector).toBeVisible();
+  if (mobile) {
+    expect((await modeSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await activate(modeSelector, mobile);
+  const planMode = mobile
+    ? page.getByTestId("session-mode-option-plan-mock")
+    : page.getByRole("menuitem", { name: /Plan Mock/ });
+  await expect(planMode).toBeVisible();
+  if (mobile) {
+    expect((await planMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await activate(planMode, mobile);
+  if (mobile) {
+    await expect(modeSelector).toBeHidden();
+    await modelSelector.tap();
+  }
+  await expect(modeSelector).toContainText("Plan Mock", { timeout: 15_000 });
+  if (mobile) await closeModelConfigSheetIfOpen(page);
+}
+
+async function captureRecoveredPicker(
+  page: Page,
+  session: SessionPage,
+  modelSelector: Locator,
+  mobile: boolean,
+  capture: PrAssetCapture,
+) {
+  const successNotice = session.activeChat().getByTestId("provider-restored-resume-success");
+  await successNotice.scrollIntoViewIfNeeded();
+  await expect(successNotice).toBeVisible();
+  await expect(successNotice).toBeInViewport();
+  await expect(modelSelector).toBeInViewport();
+  if (mobile) await modelSelector.tap();
+  await expect(page.getByTestId("session-mode-selector")).toBeInViewport();
+  await waitForFiniteAnimations(mobile ? page.getByRole("dialog") : session.activeChat());
+  await capture.screenshot("provider-restored-success", {
+    caption:
+      "The session continues on the same ACP conversation with working model and mode selectors",
+    fullPage: true,
+  });
 }

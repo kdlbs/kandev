@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type workspaceOverviewTaskReader interface {
@@ -17,8 +18,12 @@ func (s *Service) GetWorkspaceOverviewTasks(ctx context.Context, workspaceID, fi
 	ctx, cancel := context.WithTimeout(ctx, workspaceOverviewReadTimeout)
 	defer cancel()
 
-	if _, err := s.GetWorkspace(ctx, workspaceID); err != nil {
+	workspace, err := s.GetWorkspace(ctx, workspaceID)
+	if err != nil {
 		return nil, err
+	}
+	if workspace.OfficeWorkflowID != "" {
+		return nil, repoerrors.ErrWorkspaceNotFound
 	}
 	reader, ok := s.tasks.(workspaceOverviewTaskReader)
 	if !ok {

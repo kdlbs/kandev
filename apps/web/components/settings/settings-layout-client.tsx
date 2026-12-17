@@ -121,27 +121,23 @@ function SettingsShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  // A settings form floats its Save action above the fold and needs room to
-  // scroll clear of it. #2466 moved that action from the viewport to this
-  // column (`placement="content"`), which brought it closer to the bottom and
-  // so shrank the reservation. The index floats only the search field, a third
-  // of the height, and the form's padding there is dead scroll below the last
-  // row.
+  // The phone save bar occupies its own row. Reserve overlap clearance
+  // for the floating search field and the larger layouts' save bar.
   const contentBottomPadding =
     pathname === "/settings"
       ? "pb-[calc(5.25rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]"
-      : "pb-[calc(8rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] md:pb-[calc(5.5rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]";
+      : "pb-[calc(1rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))] md:pb-[calc(5.5rem_+_env(safe-area-inset-bottom)_+_var(--app-status-bar-height))]";
 
   return (
     <TooltipProvider>
-      {/* The positioning ancestor `placement="content"` resolves against: it
+      {/* The positioning ancestor `placement="column"` resolves against: it
           wraps the topbar and the scroll container, so the floating Save bar
           centres on the settings column rather than on the viewport (which
           would sit it under the sidebar). Upstream used the `<main>` this
           shell used to own; `PageShell` renders no landmark of its own, since
           `AppShell` already owns the page's one `<main>`. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <SettingsSaveProvider key={pathname} placement="content">
+        <SettingsSaveProvider key={pathname} placement="column">
           <SettingsTargetProvider>
             <PageShell
               title={title}

@@ -23,6 +23,7 @@ This design extends [workspace status](workspace-git-status.md) and specifies [G
 | 001.24, 001.29; AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.1 | Mounted viewer and freshness |
 | AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.2, 001.3 | Scroll continuity |
 | AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.4 | Session Git read recovery |
+| AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.5 | Commit history HEAD reconciliation |
 | 001.10, 001.11, 001.33 | Scope and readiness |
 
 ## Source evidence
@@ -110,6 +111,29 @@ The Changes body uses the commits cache's presence separately from request loadi
 Show the existing localized loading text only before the first commits result when no other content exists.
 A cached empty list is a successful result and remains an empty list during a background refresh.
 Accept an authoritative empty response after reset/branch invalidation, so retention cannot preserve removed commits forever.
+
+## Commit history HEAD reconciliation
+
+`session.git.event` `commit_created` reaches only current session subscribers. A task that is not open in the browser misses it.
+The cached commits list and its initialized `SessionRead` survive that interval, so the next mount reuses an incomplete list.
+Git status is already re-delivered by session subscription, foreground Git refresh, and reconnect. It carries `head_commit`, so it is the reconciliation signal.
+
+In the `status_update` handler, read the previous accepted `head_commit` for the event's environment and repository before applying the event.
+After `setGitStatus` accepts a complete snapshot, bump the environment's commits refetch trigger only when all of these hold:
+- a previous accepted entry existed with a nonempty `head_commit`;
+- the new `head_commit` is nonempty and different;
+- the environment has a cached commits list;
+- no cached commit in that repository scope has the new `head_commit` as its `commit_sha`.
+
+The bump makes `SessionRead.ensure` invalidate on the next observation, whether the Changes consumer is mounted now or mounts later.
+The existing refetch path keeps the old list visible and accepts an authoritative empty result.
+Transient, incomplete, and timestamp-rejected statuses never bump.
+
+`commit_created` is also a reconciliation signal. When the incoming commit neither continues the cached repository head nor amends it (its parent equals the cached head's parent), a commit was missed; bump the same trigger. This covers a lost intermediate commit when a later live commit is already the accepted HEAD. A live commit that directly continues the cached head stays cached, so the later status causes no extra read.
+
+Commit reads are fenced by cached-list identity. Capture the environment's cached array before requesting, and if a live commit replaces it before the response, discard the snapshot and schedule the existing shared follow-up read. An authoritative empty result still applies when no mutation interleaved.
+
+This adds at most one read per unseen HEAD transition or live history gap, with no timer or polling. Reset and branch-switch events keep their existing triggers.
 
 ## Scroll continuity
 

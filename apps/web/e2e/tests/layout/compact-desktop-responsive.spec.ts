@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -64,7 +65,7 @@ test.describe("compact desktop responsive layout", () => {
     await expect(testPage.getByTestId("mobile-task-picker-trigger")).toBeVisible();
     await expect(session.activeChat()).toBeVisible();
 
-    await testPage.getByRole("button", { name: "Status", exact: true }).click();
+    await switchMobileTaskView(testPage, "Status");
     await expect(testPage.getByTestId("app-status-drawer")).toBeVisible();
   });
 

@@ -47,20 +47,25 @@ export type NonEmptyExternalAgentManagementGrants = [
   ...ExternalAgentManagementGrant[],
 ];
 
-export type MintExternalAgentTokenRequest =
-  | { name: string; workspace_id: string; access: LegacyExternalAgentAccess }
-  | {
-      name: string;
-      workspace_scope: ExternalAgentWorkspaceScope;
-      access: LegacyExternalAgentAccess;
-      management_grants?: never;
-    }
-  | {
-      name: string;
-      workspace_scope: ExternalAgentWorkspaceScope;
-      access: "manage";
-      management_grants: NonEmptyExternalAgentManagementGrants;
-    };
+type ExternalAgentTokenRequestLifetime = {
+  name: string;
+  ttl_hours?: number;
+};
+
+export type MintExternalAgentTokenRequest = ExternalAgentTokenRequestLifetime &
+  (
+    | { workspace_id: string; access: LegacyExternalAgentAccess }
+    | {
+        workspace_scope: ExternalAgentWorkspaceScope;
+        access: LegacyExternalAgentAccess;
+        management_grants?: never;
+      }
+    | {
+        workspace_scope: ExternalAgentWorkspaceScope;
+        access: "manage";
+        management_grants: NonEmptyExternalAgentManagementGrants;
+      }
+  );
 
 export type ApiToken = {
   id: string;

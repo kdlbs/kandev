@@ -156,9 +156,9 @@ test.describe("Runner switch before materialization", () => {
 
     await saveEditWithoutStartingAgent(testPage, dialog);
 
-    const toast = testPage.getByTestId("toast-message");
-    await expect(toast).toBeVisible();
-    await expect(toast).toContainText("archived");
+    const error = dialog.getByTestId("task-submit-error");
+    await expect(error).toBeVisible();
+    await expect(error).toContainText("archived");
     await expect(dialog).toBeVisible();
 
     const afterRejection = await apiClient.getTask(task.id);

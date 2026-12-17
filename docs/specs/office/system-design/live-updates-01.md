@@ -306,3 +306,21 @@ The kandev backend runs in a single-user model (`store.DefaultUserID = "default-
 - **Task / session / run subscriptions** — auth-enabled connections apply resource-specific access hooks before registration. Task and session use `AuthorizeTaskAccess` and `AuthorizeSessionAccess`. Runs resolve workspace and use `AuthorizeWorkspaceAccess`, denying an empty workspace. Auth-disabled connections retain single-user behavior. See `apps/backend/AGENTS.md`.
 - **Agent-originated subscriptions** — agentctl-initiated MCP tool calls reach the backend over a tunnelled WS connection but do **not** carry a separate identity over this surface; agents cannot subscribe to other agents' streams because subscription frames are scoped per-socket and agents never open the user-facing office WS.
 - **Subscription requests are not approvals** — there is no approval / review gate on subscribing. Once authorized to connect, a client may subscribe and unsubscribe freely.
+
+## Reconciliation after delegation and heartbeat
+
+REQ-OFFICE-LIVE-UPDATES-001 criteria .9 and .10 use the existing workspace
+event handlers in `lib/ws/handlers/office.ts`. After commit, publish identity
+changes to the workspace. Invalidate agent lists and dashboard on creation,
+and the parent detail and child list on child creation or reparenting, including
+the previous parent. Invalidate the originating agent chat after its handoff
+result commits. Re-read on reconnect. Fence late reads by workspace and resource
+identity. Retain existing authorization checks and deduplicate by durable ID.
+
+Separate run admission from session evidence. Use starting for a claimed run
+awaiting a session, Live for a running session and settled timestamps for finished
+work. Prefer a newer eligible taskless run over an empty session history. Link
+it to run detail without synthesizing a task. Project elapsed time from the
+matching turn start and terminal event, never from the latest dashboard fetch.
+Keep completion provisional when terminal evidence is missing. Cover reordered
+and duplicate events with two open pages. Reads never enqueue work.

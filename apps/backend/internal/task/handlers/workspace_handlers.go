@@ -34,6 +34,8 @@ func RegisterWorkspaceRoutes(router *gin.Engine, dispatcher *ws.Dispatcher, svc 
 	handlers.registerWS(dispatcher)
 }
 
+// RegisterWorkspaceOverviewRoutes registers the Kanban overview reads
+// independently of the Integrated Control dashboard flag.
 func RegisterWorkspaceOverviewRoutes(
 	router *gin.Engine,
 	svc *service.Service,
@@ -44,6 +46,19 @@ func RegisterWorkspaceOverviewRoutes(
 	api := router.Group("/api/v1")
 	api.GET("/workspaces/overview/counts", authorize, handlers.httpWorkspaceOverviewCounts)
 	api.GET("/workspaces/:id/overview/tasks", authorize, handlers.httpWorkspaceOverviewTasks)
+}
+
+// RegisterWorkspaceRunningTaskCountRoutes registers the navigation count read
+// outside the Integrated Control gate. It stays browser-session authorized.
+func RegisterWorkspaceRunningTaskCountRoutes(
+	router *gin.Engine,
+	svc *service.Service,
+	log *logger.Logger,
+	authorize gin.HandlerFunc,
+) {
+	handlers := NewWorkspaceHandlers(svc, log)
+	api := router.Group("/api/v1")
+	api.GET("/workspaces/running-task-counts", authorize, handlers.httpWorkspaceRunningTaskCounts)
 }
 
 func (h *WorkspaceHandlers) registerHTTP(router *gin.Engine) {

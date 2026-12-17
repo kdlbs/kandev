@@ -1,4 +1,5 @@
 "use client";
+import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 import { MCPAssignmentChooser } from "./mcp-assignment-chooser";
 import type { MCPRegistrationReceipt } from "@/hooks/domains/workspace/use-mcp-registration-completion";
 
@@ -25,6 +26,7 @@ import type { MCPServerDefinition, MCPSelectionImpact } from "@/lib/types/http-m
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { mcpCatalogUsageHref, readMCPContextHint } from "@/lib/mcp/management-links";
 import { MCPUsage } from "./mcp-usage";
+import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { useMCPDefinitionEditor } from "@/hooks/domains/workspace/use-mcp-definition-editor";
 import { MCPRegistrationCompletion, MCPRegistrationUncertain } from "./mcp-registration-completion";
 import type { MCPRegistrationResult } from "@/hooks/domains/workspace/use-mcp-registration-completion";
@@ -133,6 +135,8 @@ function ServerCard({
   onUse: () => void;
 }) {
   const { t } = useTranslation();
+  const access = useWorkspaceResourceManagement(server.workspace_id);
+  const canEdit = canManage && access.canManage(server);
   return (
     <Card data-testid={`mcp-server-card-${server.id}`} className="min-w-0">
       <CardHeader className="space-y-2">
@@ -149,7 +153,8 @@ function ServerCard({
           {server.description || t("settings:mcpNoDescription")}
         </p>
         <DefinitionBadges server={server} />
-        {!canManage && <p className="text-xs text-muted-foreground">{t("settings:mcpReadOnly")}</p>}
+        <ConfigurationManagementNotice teamManaged={server.team_managed} />
+        {!canEdit && <p className="text-xs text-muted-foreground">{t("settings:mcpReadOnly")}</p>}
         <SelectionImpact impact={server.selection_impact} />
         {!server.enabled && (
           <p className="text-xs text-muted-foreground">{t("settings:mcpAssignmentDisabled")}</p>
@@ -181,9 +186,9 @@ function ServerCard({
             className={STANDARD_ACTION_CLASS}
             onClick={onEdit}
           >
-            {canManage ? t("common:edit") : t("settings:mcpViewDefinition")}
+            {canEdit ? t("common:edit") : t("settings:mcpViewDefinition")}
           </Button>
-          {canManage && (
+          {canEdit && (
             <>
               <Button
                 type="button"
@@ -538,6 +543,7 @@ function MCPSettingsContent({ workspaceId }: MCPSettingsProps) {
   const [view, setView] = useState<"configured" | "marketplace">("configured");
   const {
     canManage,
+    canManageDefinition,
     addDisabled,
     editor,
     openEditor,
@@ -554,7 +560,7 @@ function MCPSettingsContent({ workspaceId }: MCPSettingsProps) {
     return (
       <MCPDefinitionForm
         workspaceId={workspaceId}
-        readOnly={!canManage}
+        readOnly={editor ? !canManageDefinition(editor) : !canManage}
         server={editor}
         onSave={saveDefinition}
         onClose={closeEditor}

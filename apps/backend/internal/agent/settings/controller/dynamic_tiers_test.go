@@ -38,7 +38,7 @@ func TestValidateTierSelectionRejectsUnsupportedModes(t *testing.T) {
 }
 
 func TestPrepareTierSelectionsTrimsExecutionProfileID(t *testing.T) {
-	c := &Controller{dynamicProfileTiersEnabled: false}
+	c := &Controller{}
 	routes := []models.DynamicAgentRoute{
 		{
 			Position:           0,
@@ -61,7 +61,7 @@ func TestPrepareTierSelectionsTrimsExecutionProfileID(t *testing.T) {
 			},
 		},
 	}
-	if err := c.prepareTierSelections(routes, req); err != nil {
+	if _, err := c.prepareTierSelections(routes, models.TiersActivationActive, req); err != nil {
 		t.Fatalf("prepareTierSelections: %v", err)
 	}
 	if len(req.Candidates[0].Policies.Selection) == 0 {
@@ -69,7 +69,7 @@ func TestPrepareTierSelectionsTrimsExecutionProfileID(t *testing.T) {
 	}
 }
 
-func TestPrepareTierSelectionsWhileDisabledPreservesSavedGroup(t *testing.T) {
+func TestPrepareTierSelectionsWhileDormantPreservesSavedGroup(t *testing.T) {
 	c := &Controller{}
 	const policy = `{"version":1,"transient":{"on_exhausted":"skip"},"hard":{"on_exhausted":"skip"}`
 	routes := []models.DynamicAgentRoute{
@@ -91,7 +91,7 @@ func TestPrepareTierSelectionsWhileDisabledPreservesSavedGroup(t *testing.T) {
 			for i, id := range tt.ids {
 				req.Candidates = append(req.Candidates, dto.DynamicAgentCandidateDTO{Position: i, ExecutionProfileID: id})
 			}
-			if err := c.prepareTierSelections(routes, req); !errors.Is(err, tt.want) {
+			if _, err := c.prepareTierSelections(routes, models.TiersActivationDormant, req); !errors.Is(err, tt.want) {
 				t.Fatalf("prepareTierSelections error = %v, want %v", err, tt.want)
 			}
 			if tt.want == nil {

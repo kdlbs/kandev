@@ -222,6 +222,14 @@ type SessionResettableAdapter interface {
 	ResetSession(ctx context.Context, mcpServers []types.McpServer) (string, error)
 }
 
+// ProjectWorkspaceAdapter is implemented by ACP adapters that accept the
+// server-granted project context and repository roots on session transitions.
+type ProjectWorkspaceAdapter interface {
+	NewSessionWithAdditionalDirectories(ctx context.Context, mcpServers []types.McpServer, directories []string) (string, error)
+	LoadSessionWithAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, directories []string) error
+	ResetSessionWithAdditionalDirectories(ctx context.Context, mcpServers []types.McpServer, directories []string) (string, error)
+}
+
 // ForkableSession is an optional capability for providers that can fork a
 // completed conversation without changing the active session.
 type ForkableSession interface {
@@ -451,6 +459,8 @@ type Config struct {
 	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
+
+	SessionNotices bool
 }
 
 // ToSharedConfig converts this Config to the shared.Config used by transport adapters.
@@ -492,6 +502,7 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		AuthPolicy:                 c.AuthPolicy,
 		PromptSuggestions:          c.PromptSuggestions,
 		CopilotNativeSessionEvents: c.CopilotNativeSessionEvents,
+		SessionNotices:             c.SessionNotices,
 	}
 }
 

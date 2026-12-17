@@ -1,11 +1,9 @@
 "use client";
 
-import { createContext, useContext, useId, useLayoutEffect, type ReactNode } from "react";
-import { cn } from "./lib/utils";
+import { createContext, useContext, useId, useLayoutEffect } from "react";
 
 export type ModalToastOutletContextValue = {
   activeOutletId: string | null;
-  content: ReactNode;
   announcement: string;
   registerOutlet: (id: string) => () => void;
 };
@@ -26,31 +24,13 @@ export function ToastAnnouncementRegion({ announcement }: { announcement: string
   );
 }
 
-export function ModalToastOutlet({ className }: { className?: string }) {
+export function ModalToastOutlet() {
   const context = useContext(ModalToastOutletContext);
   const id = useId();
   const registerOutlet = context?.registerOutlet;
 
   useLayoutEffect(() => registerOutlet?.(id), [id, registerOutlet]);
 
-  if (!context) return null;
-  const active = context.activeOutletId === id;
-  const content = active ? context.content : null;
-
-  return (
-    <>
-      {active && <ToastAnnouncementRegion announcement={context.announcement} />}
-      <div
-        data-slot="modal-toast-outlet"
-        data-testid="modal-toast-outlet"
-        className={cn(
-          "max-h-[min(11rem,22dvh)] min-h-0 w-full min-w-0 overscroll-contain empty:hidden",
-          className,
-        )}
-        style={{ overflowY: content ? "auto" : "hidden" }}
-      >
-        {content}
-      </div>
-    </>
-  );
+  if (!context || context.activeOutletId !== id) return null;
+  return <ToastAnnouncementRegion announcement={context.announcement} />;
 }

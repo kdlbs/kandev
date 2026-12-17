@@ -45,6 +45,8 @@ export type ConnectionState = {
   status: ConnectionStatus;
   error: string | null;
   issueSeverity: ConnectionIssueSeverity;
+  /** Increments on every transport status transition; resource flights fence on it. */
+  generation?: number;
 };
 
 export type MobileKanbanState = {

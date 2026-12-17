@@ -4622,5 +4622,398 @@
       }
     },
     "valid": true
+  },
+  {
+    "name": "FilePreview sandbox alias default path",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "FilePreview sandbox alias valid short",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/ux3656/repos-v2.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "FilePreview sandbox alias valid encoded",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/chart%20one.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "FilePreview sandbox alias valid unicode",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/%E5%9B%BE.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "FilePreview sandbox alias empty",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias dot segment",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/a/../repos-v2.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias encoded separator",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a%2Fb.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias lowercase escape",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a%2fb.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias double encoding",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a%2520b.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias malformed escape",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a%2.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias control",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a%00b.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias backslash",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a%5Cb.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias query",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a.png?download=1"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias fragment",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/reports/a.png#part"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias case-sensitive prefix",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "SANDBOX:/mnt/data/reports/a.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview sandbox alias overlong",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": ".kandev/ux3656/repos-v2.png",
+              "sandboxUri": "sandbox:/mnt/data/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview scheme-like path",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": "sandbox:/mnt/data/file.png"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "FilePreview javascript path",
+    "input": {
+      "version": 2,
+      "catalog_version": 1,
+      "title": "Artifacts",
+      "spec": {
+        "root": "file",
+        "elements": {
+          "file": {
+            "type": "FilePreview",
+            "props": {
+              "path": "javascript:alert(1)"
+            },
+            "children": []
+          }
+        }
+      }
+    },
+    "valid": false
   }
 ]

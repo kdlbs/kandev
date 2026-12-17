@@ -31,8 +31,27 @@ export interface WorkflowSyncConfig {
   last_ok: boolean;
   last_error?: string;
   last_warnings?: string[];
+  /**
+   * Structured identity for removal warnings. Each group is paired with the
+   * matching `last_warnings` index; `tasks` is resolved live and is empty once
+   * the retained workflow no longer has blockers. Legacy rows omit this field.
+   */
+  last_blocked_workflows?: WorkflowSyncBlockerGroup[];
   created_at: string;
   updated_at: string;
+}
+
+export interface WorkflowSyncBlockerTask {
+  id: string;
+  title: string;
+}
+
+export interface WorkflowSyncBlockerGroup {
+  workflow_id: string;
+  source_path: string;
+  name: string;
+  warning_index: number;
+  tasks: WorkflowSyncBlockerTask[];
 }
 
 /**

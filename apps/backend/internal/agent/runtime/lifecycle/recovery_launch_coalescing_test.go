@@ -547,7 +547,7 @@ func TestRecoveryLaunchDoesNotInheritConcurrentWorkspaceAdmissionFailure(t *test
 			require.NoError(t, err, "the recovery launch must use its own admission after the workspace peer fails")
 			require.Same(t, existing, got)
 			require.NotEmpty(t, got.AgentCommand)
-			require.Equal(t, "original-native-session", got.ACPSessionID)
+			require.Equal(t, "original-native-session", got.ACPSessionID())
 			require.ErrorIs(t, mgr.ensureWorkspaceRecoveryResolved(context.Background(), workspaceRecoverySessionID, ""), ErrSessionRecoveryRequired)
 		})
 	}

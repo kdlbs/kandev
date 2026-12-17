@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   fragmentPattern,
+  parseFragment,
+  rejectDuplicateKeys,
   pluginChangelogBytes,
   pluginChangelogEntryLimit,
   pluginChangelogReleaseLimit,
@@ -28,7 +30,7 @@ const cliff = (...args) =>
   });
 const escapeMarkdown = (text) => text.replace(/[!-/:-@\[-`{-~]/g, "\\$&");
 
-function collectFragments(commits) {
+function collectFragments(commits, includeReverts = false) {
   const changes = new Map();
   for (const sha of commits) {
     const parents = git("show", "-s", "--format=%P", sha)
@@ -39,7 +41,8 @@ function collectFragments(commits) {
       parents[0] ?? git("hash-object", "-t", "tree", "/dev/null").trim();
     const files = changedFiles(parent, sha);
     const fragments = fragmentChanges(files);
-    if (fragments.length) changes.set(sha, { fragments, parents });
+    if (fragments.length || includeReverts)
+      changes.set(sha, { fragments, parents });
   }
 
   const withdrawn = new Set();
@@ -55,7 +58,7 @@ function collectFragments(commits) {
   const notes = new Map();
   const usedPRs = new Set();
   for (const [sha, { fragments, parents }] of changes) {
-    if (withdrawn.has(sha)) continue;
+    if (!fragments.length || withdrawn.has(sha)) continue;
     const subject = git("show", "-s", "--format=%s", sha).trimEnd();
     const number = / \(#([1-9][0-9]*)\)$/.exec(subject)?.[1];
     const change = fragments[0];
@@ -79,7 +82,7 @@ function collectFragments(commits) {
       );
     }
   }
-  return { notes };
+  return { notes, withdrawn };
 }
 
 export function enrichEntries(entries, notes, releaseURL) {
@@ -156,6 +159,95 @@ function committedChangelog(sha) {
   }
 }
 
+const groups = {
+  feat: "Features",
+  fix: "Bug Fixes",
+  perf: "Performance",
+  refactor: "Refactoring",
+  docs: "Documentation",
+};
+// Leave room for signing notices and artifact links added by the workflow.
+const releaseBodyBudget = 120_000;
+const indexMarker = /^<!-- kandev-prs:v1:([A-Za-z0-9+/=]+) -->$/m;
+
+function mergedPRs(range) {
+  const prs = new Map();
+  const records = git("log", "--first-parent", "--format=%H %s", range);
+  const seen = new Set();
+  for (const line of records.split("\n")) {
+    const match = /^([a-f0-9]{40}) (.+) \(#([1-9]\d*)\)$/.exec(line);
+    if (!match) continue;
+    const [, sha, subject, number] = match;
+    if (seen.has(number)) throw new Error(`duplicate merged PR #${number}`);
+    seen.add(number);
+    const prefix = /^(\w+)(?:\([^)]+\))?!?:\s+/.exec(subject);
+    const title = subject.slice(prefix?.[0].length ?? 0);
+    const group =
+      prefix && Object.hasOwn(groups, prefix[1])
+        ? groups[prefix[1]]
+        : "Other changes";
+    prs.set(sha, { group, title, number });
+  }
+  return prs;
+}
+
+function catchUp(source, prs, notes, withdrawn) {
+  const file = "scripts/release/notes/v0.108.0.json";
+  const text = git("show", `${source}:${file}`);
+  const records = JSON.parse(text);
+  rejectDuplicateKeys(text);
+  if (!Array.isArray(records)) throw new Error("invalid catch-up notes");
+  const seen = new Set();
+  for (const { sha, number, entry } of records) {
+    if (
+      !number ||
+      prs.get(sha)?.number !== number ||
+      notes.has(sha) ||
+      seen.has(sha)
+    )
+      throw new Error(`invalid catch-up PR #${number} at ${sha}`);
+    seen.add(sha);
+    const note = parseFragment(Buffer.from(JSON.stringify(entry)));
+    if (!withdrawn.has(sha)) notes.set(sha, { number, ...note });
+  }
+}
+
+function encodeIndex(prs, entries) {
+  const credits = new Map(entries.map((e) => [e.id, e.github?.username]));
+  const sections = [];
+  for (const group of [...Object.values(groups), "Other changes"]) {
+    const rows = [];
+    for (const [sha, pr] of prs) {
+      if (pr.group !== group) continue;
+      const credit = credits.get(sha);
+      rows.push(
+        `- ${escapeMarkdown(pr.title)} ([#${pr.number}](https://github.com/kdlbs/kandev/pull/${pr.number}))${credit ? " by @" + credit : ""}`,
+      );
+    }
+    if (rows.length) sections.push(`### ${group}\n${rows.join("\n")}`);
+  }
+  return Buffer.from(sections.join("\n\n")).toString("base64");
+}
+
+function renderIndex(encoded) {
+  const markdown = Buffer.from(encoded, "base64").toString("utf8");
+  if (Buffer.from(markdown).toString("base64") !== encoded)
+    throw new Error("invalid PR index");
+  let total = 0;
+  const details = markdown.split("\n\n").map((section) => {
+    const [heading, ...rows] = section.split("\n");
+    if (
+      !heading.startsWith("### ") ||
+      !rows.length ||
+      rows.some((row) => !row.startsWith("- "))
+    )
+      throw new Error("invalid PR index section");
+    total += rows.length;
+    return `<details>\n<summary>${heading.slice(4)} (${rows.length})</summary>\n\n${rows.join("\n")}\n\n</details>`;
+  });
+  return `<!-- kandev-pr-index:v1 -->\n## All merged PRs (${total})\n\n${details.join("\n\n")}\n<!-- /kandev-pr-index -->`;
+}
+
 export function compose(tag, previousTag, sourceRef) {
   if (!stableTag.test(tag) || (previousTag && !stableTag.test(previousTag)))
     throw new Error("invalid Stable tag");
@@ -168,9 +260,12 @@ export function compose(tag, previousTag, sourceRef) {
       `Stable baseline ${previousTag} is outside the first-parent history of ${source}`,
     );
   const commits = history.slice(0, end);
-  const { notes } = collectFragments(commits.toReversed());
+  const recover = previousTag === "v0.108.0";
+  const { notes, withdrawn } = collectFragments(commits.toReversed(), recover);
   // An explicit range pins context generation to the inputs even after HEAD moves.
   const range = previous ? `${previous}..${source}` : source;
+  const prs = mergedPRs(range);
+  if (recover) catchUp(source, prs, notes, withdrawn);
   const context = commits.length
     ? JSON.parse(cliff("--context", "--tag", tag, range))
     : [];
@@ -185,9 +280,15 @@ export function compose(tag, previousTag, sourceRef) {
       .filter((entry) => commits.includes(entry.id))
       .map(retainGitHubCredit),
   };
+  const index = encodeIndex(prs, commitRelease.commits);
   release.commits = enrichEntries(
     release.commits,
-    notes,
+    new Map(
+      commits
+        .toReversed()
+        .filter((sha) => notes.has(sha))
+        .map((sha) => [sha, notes.get(sha)]),
+    ),
     `https://github.com/kdlbs/kandev/releases/tag/${tag}`,
   );
 
@@ -232,10 +333,13 @@ export function compose(tag, previousTag, sourceRef) {
   const marked = output.replace(
     /^## [^\n]+$/m,
     (heading) =>
-      `${heading}\n\n${sectionMarker}\n<!-- kandev-commits:${Buffer.from(commitNotes).toString("base64")} -->`,
+      `${heading}\n\n${sectionMarker}\n<!-- kandev-commits:${Buffer.from(commitNotes).toString("base64")} -->${index ? "\n<!-- kandev-prs:v1:" + index + " -->" : ""}`,
   );
   if (!marked.includes(sectionMarker))
     throw new Error(`git-cliff did not render ${tag} at ${source}`);
+  const body = publishedSection(versionSection(marked, tag).body);
+  if (body.length > releaseBodyBudget)
+    throw new Error("Stable release notes exceed the publication budget");
   return (
     header +
     marked.trimEnd() +
@@ -245,9 +349,27 @@ export function compose(tag, previousTag, sourceRef) {
 }
 
 export function publishedSection(body) {
-  return body
+  const notes = body
     .replace(/^<!-- kandev-commits:[A-Za-z0-9+/=]* -->\n?/m, "")
     .trim();
+  const index = indexMarker.exec(notes);
+  if (!index) {
+    if (notes.includes("<!-- kandev-prs:")) throw new Error("invalid PR index");
+    return notes;
+  }
+  const highlights = notes
+    .replace(indexMarker, "")
+    .replace(sectionMarker, "")
+    .trim();
+  if (highlights.includes("<!-- kandev-prs:"))
+    throw new Error("duplicate PR index");
+  return [
+    sectionMarker,
+    highlights && "## Highlights\n\n" + highlights,
+    renderIndex(index[1]),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function taggedSection(tag) {

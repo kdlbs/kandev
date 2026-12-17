@@ -185,8 +185,9 @@ func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
 	writer := &captureExecutorRunningWriter{prior: record}
 	mgr.SetExecutorRunningWriter(writer)
 	execution := &AgentExecution{ID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID, RuntimeName: record.Runtime,
-		WorkspacePath: "/remote/task", ACPSessionID: "native-conversation-ssh", agentctl: instance.Client,
+		WorkspacePath: "/remote/task", agentctl: instance.Client,
 		DeliveryMode: DurableDeliveryV1, DeliveryIncarnationID: "incarnation-ssh", DeliveryHarnessGeneration: 1, DeliveryStreamID: "stream-ssh", promptGeneration: 1}
+	execution.setACPSessionID("native-conversation-ssh")
 	execution.metadata = cloneSSHMetadata(instance.Metadata)
 	execution.setMetadataValue(MetadataKeyAuthTokenSecret, kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind))
 	execution.setDeliverySubmissionID("prompt-ssh")
@@ -204,7 +205,7 @@ func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
 	identity := AgentDeliveryRecoveryIdentity{TaskID: record.TaskID, SessionID: record.SessionID, ExecutionID: record.AgentExecutionID, SubmissionID: "prompt-ssh", StreamID: "stream-ssh", IncarnationID: "incarnation-ssh", HarnessGeneration: 1, PromptGeneration: 1}
 	result := mgr.RecoverAgentPromptStreamWithIdentity(context.Background(), identity)
 	require.Equal(t, DeliveryReconciliationTerminalSettled, result.Outcome, "%+v", result)
-	require.Equal(t, "native-conversation-ssh", execution.ACPSessionID)
+	require.Equal(t, "native-conversation-ssh", execution.ACPSessionID())
 	current, release := execution.AcquireAgentCtlClient()
 	release()
 	require.NotSame(t, instance.Client, current)

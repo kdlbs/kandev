@@ -28,6 +28,15 @@ type quickChatRetentionRepo struct {
 	lookupErr      error
 }
 
+func (r *quickChatRetentionRepo) GetExecutor(_ context.Context, id string) (*models.Executor, error) {
+	return &models.Executor{
+		ID:     id,
+		Name:   id,
+		Type:   models.ExecutorTypeLocal,
+		Status: models.ExecutorStatusActive,
+	}, nil
+}
+
 func (r *quickChatRetentionRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	defaultAgent := "profile-1"
 	defaultExecutor := models.ExecutorIDLocal

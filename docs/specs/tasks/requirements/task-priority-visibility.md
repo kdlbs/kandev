@@ -102,6 +102,9 @@ each card in turn.
 - **AC-TASKS-PRIORITY-VISIBILITY-001.10:** The indicator shall be rendered at
   every breakpoint at which the card is rendered. There shall be no breakpoint at
   which a `critical`, `high` or `low` task appears identical to a `medium` one.
+- **AC-TASKS-PRIORITY-VISIBILITY-001.11:** The Critical priority indicator shall
+  differ in shape from the failed-session status indicator at every breakpoint,
+  so a person can distinguish the two at a glance by shape alone.
 
 ### REQ-TASKS-PRIORITY-VISIBILITY-002: A person can set priority when creating a task
 

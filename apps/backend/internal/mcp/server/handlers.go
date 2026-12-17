@@ -387,22 +387,32 @@ func (s *Server) manageTaskChangeRequestHandler() server.ToolHandlerFunc {
 		if err != nil || (operation != "link" && operation != "unlink" && operation != "replace") {
 			return mcp.NewToolResultError("operation must be link, unlink, or replace"), nil
 		}
-		taskID, err := req.RequireString(mcpKeyTaskID)
-		if err != nil {
-			return mcp.NewToolResultError("task_id is required"), nil
-		}
-		if errMsg := validateChangeRequestOldIdentity(operation, req.GetArguments()); errMsg != "" {
+		arguments := req.GetArguments()
+		observation, errMsg := validateManageTaskChangeRequestArguments(operation, arguments, s.taskID)
+		if errMsg != "" {
 			return mcp.NewToolResultError(errMsg), nil
 		}
 		payload := map[string]interface{}{
 			"operation":      operation,
-			mcpKeyTaskID:     taskID,
 			"caller_task_id": s.taskID,
 		}
-		for _, key := range []string{
-			"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number",
-		} {
-			if value, ok := req.GetArguments()[key]; ok {
+		if rawTaskID, ok := arguments[mcpKeyTaskID]; ok {
+			taskID, valid := rawTaskID.(string)
+			if !valid || strings.TrimSpace(taskID) == "" {
+				return mcp.NewToolResultError("task_id must be a non-empty string"), nil
+			}
+			payload[mcpKeyTaskID] = taskID
+		} else if !observation {
+			return mcp.NewToolResultError("task_id is required"), nil
+		}
+		keys := []string{"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number"}
+		if observation {
+			keys = []string{"url", "association_mode"}
+		} else if errMsg := validateChangeRequestOldIdentity(operation, arguments); errMsg != "" {
+			return mcp.NewToolResultError(errMsg), nil
+		}
+		for _, key := range keys {
+			if value, ok := arguments[key]; ok {
 				payload[key] = value
 			}
 		}
@@ -413,6 +423,91 @@ func (s *Server) manageTaskChangeRequestHandler() server.ToolHandlerFunc {
 		data, _ := json.MarshalIndent(result, "", "  ")
 		return mcp.NewToolResultText(string(data)), nil
 	}
+}
+
+// validateManageTaskChangeRequestArguments enforces the explicit identity
+// contract and the distinct observation URL link-only input before backend
+// dispatch. It reports whether the request is an observation link.
+func validateManageTaskChangeRequestArguments(
+	operation string, arguments map[string]interface{}, callerTaskID string,
+) (bool, string) {
+	_, hasMode := arguments["association_mode"]
+	_, hasURL := arguments["url"]
+	if !hasMode && !hasURL {
+		return false, validateExplicitChangeRequestIdentity(arguments)
+	}
+	if operation != "link" {
+		return false, "association_mode observation and url are only valid for link"
+	}
+	if errMsg := validateObservationAssociationMode(arguments); errMsg != "" {
+		return false, errMsg
+	}
+	if errMsg := validateObservationURL(arguments); errMsg != "" {
+		return false, errMsg
+	}
+	if errMsg := validateObservationExcludedFields(arguments); errMsg != "" {
+		return false, errMsg
+	}
+	if errMsg := validateObservationTaskID(arguments, callerTaskID); errMsg != "" {
+		return false, errMsg
+	}
+	return true, ""
+}
+
+func validateObservationAssociationMode(arguments map[string]interface{}) string {
+	mode, ok := arguments["association_mode"].(string)
+	if !ok || mode != "observation" {
+		return "association_mode must be observation"
+	}
+	return ""
+}
+
+func validateObservationURL(arguments map[string]interface{}) string {
+	urlText, ok := arguments["url"].(string)
+	if !ok || strings.TrimSpace(urlText) == "" {
+		return "url must be a non-empty string"
+	}
+	return ""
+}
+
+func validateObservationExcludedFields(arguments map[string]interface{}) string {
+	for _, key := range []string{
+		"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number",
+	} {
+		if _, present := arguments[key]; present {
+			return "observation links must not include provider, repository_id, number, or old identity fields"
+		}
+	}
+	return ""
+}
+
+func validateObservationTaskID(arguments map[string]interface{}, callerTaskID string) string {
+	rawTaskID, present := arguments[mcpKeyTaskID]
+	if !present {
+		return ""
+	}
+	taskID, ok := rawTaskID.(string)
+	if !ok || strings.TrimSpace(taskID) == "" {
+		return "task_id must be a non-empty string"
+	}
+	if callerTaskID != "" && taskID != callerTaskID {
+		return "observation links must target the calling task"
+	}
+	return ""
+}
+
+func validateExplicitChangeRequestIdentity(arguments map[string]interface{}) string {
+	for _, key := range []string{mcpKeyTaskID, "provider", "repository_id"} {
+		value, ok := arguments[key]
+		text, valid := value.(string)
+		if !ok || !valid || strings.TrimSpace(text) == "" {
+			return key + " is required"
+		}
+	}
+	if _, ok := arguments["number"]; !ok {
+		return "number is required"
+	}
+	return ""
 }
 
 func (s *Server) getTaskChangeRequestsHandler() server.ToolHandlerFunc {

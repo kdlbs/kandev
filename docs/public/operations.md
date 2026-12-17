@@ -235,6 +235,7 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 | `data/master.key` | Owner-only AES-256 key used to decrypt database secrets and derive the default managed Git reissue signer; losing it makes existing secrets unreadable and outstanding default capabilities unverifiable |
 | `data/backups/` | SQLite snapshots when the database uses the default path |
 | `tasks/` and legacy `worktrees/` | Managed Git worktrees and per-task files; may contain uncommitted or untracked work |
+| `agent-projects/` | Shared Agent Project context files; not included in database snapshots |
 | `repos/` | Kandev-managed source clones |
 | `sessions/`, `quick-chat/`, `agent-sessions/` | Session history, ephemeral workspaces, and isolated agent homes when used |
 | `logs/` | Service and optional ACP debug logs |
@@ -242,7 +243,7 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 | `lsp-servers/`, `runtime/`, `workspaces/` | Installed tools and feature-specific materialized state |
 | `plugins/webapps/` | Immutable static web-app release artifacts, required with the database for canvas recovery |
 
-Database snapshots do not contain Git worktrees, clones, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
+Database snapshots do not contain Git worktrees, clones, Agent Project context, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
 
 The **Data & Logs > Database** tab and its Backups section use the configured SQLite file path. They use `backups/` under the parent directory of that file. The default remains `<home>/data/kandev.db` with snapshots in `<home>/data/backups/`. A custom path can place the database and snapshots outside the Kandev home. Kandev does not move snapshots from another directory automatically.
 
@@ -399,6 +400,14 @@ remove every active quarantine entry, discarding restore windows for entries tha
 deleted. Safety-validation or deletion failures may leave entries visible and retryable. This
 override bypasses only the retention timestamp; path, ownership, state, and filesystem safety
 checks still apply.
+
+Workspaces often contain owner read-only directories, such as Bazel outputs or a Go module cache.
+On macOS and Linux, permanent deletion and archive cleanup grant owner access (`rwx`) to
+service-user-owned directories inside the tree being removed when a permission error occurs, so
+they no longer stay in quarantine with a `permission denied` failure. Deletion can still fail for
+directories without owner read permission, entries owned by another user, or immutable flags, and
+those failures remain retryable. Symlink targets and paths outside the removed tree keep their
+permissions.
 
 ![Settings > System > Storage showing quarantined resources with restore, delete, and force-clear controls.](../screenshots/system-quarantine.png)
 

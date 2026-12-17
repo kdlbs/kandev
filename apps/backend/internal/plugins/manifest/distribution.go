@@ -9,6 +9,7 @@ import (
 const (
 	DistributionSchemaVersion = 1
 	DistributionKindCanvas    = "canvas"
+	DistributionKindTheme     = "theme"
 	SourceModeStatic          = "static"
 	SourceModeProject         = "project"
 )
@@ -31,6 +32,9 @@ func (m *Manifest) IsCanvasDistribution() bool {
 func (m *Manifest) validateDistribution() []error {
 	if m.Distribution == nil {
 		return nil
+	}
+	if m.IsThemeDistribution() {
+		return m.validateThemes()
 	}
 	errs := validateDistributionDeclaration(m)
 	errs = append(errs, validateDistributionApplication(m)...)
@@ -77,7 +81,7 @@ func validateDistributionApplication(m *Manifest) []error {
 
 func validateDistributionContributions(m *Manifest) []error {
 	if len(m.Webhooks) == 0 && len(m.Actions) == 0 && len(m.RepositoryProviders) == 0 && len(m.ExecutorProviders) == 0 &&
-		len(m.ReferenceSources) == 0 && len(m.AuthProviders) == 0 && len(m.AgentTools) == 0 &&
+		len(m.ReferenceSources) == 0 && len(m.AuthProviders) == 0 && m.AuthContract == 0 && len(m.AgentTools) == 0 &&
 		len(m.ConfigSchema) == 0 && m.Runtime.Type == "" && len(m.Runtime.Executables) == 0 {
 		return nil
 	}

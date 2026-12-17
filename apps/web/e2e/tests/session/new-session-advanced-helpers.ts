@@ -108,14 +108,20 @@ export async function checkTouchPicker(page: Page, session: SessionPage, selecte
   expect(closeBox.width).toBeGreaterThanOrEqual(44);
   expect(closeBox.height).toBeGreaterThanOrEqual(44);
   await close.tap();
+  await expect(picker).toBeHidden();
   await expect(dialog).toBeVisible();
   await expect(trigger).toBeFocused();
   await expect(trigger).toContainText("1 selected");
   await advanced.tap();
+  await expect(advanced).toHaveAttribute("aria-expanded", "false");
   await advanced.tap();
+  await expect(advanced).toHaveAttribute("aria-expanded", "true");
   await trigger.tap();
   await expect(picker.getByTestId(`mcp-choice-${selectedId}`).getByRole("checkbox")).toBeChecked();
   await close.tap();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger).toBeFocused();
   await expect(session.newSessionPromptInput()).toHaveValue(PROMPT);
 }
 

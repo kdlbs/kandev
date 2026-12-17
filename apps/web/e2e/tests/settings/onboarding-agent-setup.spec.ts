@@ -312,6 +312,8 @@ test.describe("Onboarding agent setup", () => {
       );
       await testPage.getByRole("option", { name: "Mock Smart", exact: true }).click();
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeVisible();
+      await expect(selector).toHaveAttribute("aria-busy", "true");
+      await expect(selector).toHaveAttribute("data-loading", "true");
       const next = testPage.getByRole("button", { name: "Next" });
       await expect(next).toBeDisabled();
       await expect(testPage.getByRole("button", { name: "Skip" })).toBeEnabled();
