@@ -26,6 +26,7 @@ Prove the failure on PostgreSQL and share the assertions with SQLite. Convert ea
 
 - Follow seat_steps_test.go with TestSkillSystemFlag using newTestRepo and TestPostgresSkillSystemFlag using newAuthorProviderRepo with testutil.OpenIsolatedPostgres and testutil.PostgresDSNFromEnv.
 - Wrap skill.IsSystem in CreateSkill, UpdateSkill and UpdateSkillIfRevision. Wrap expected.IsSystem in the latter's WHERE arguments. Preserve argument order.
+- Add a release highlight for the PostgreSQL Office skill fix and validate it against the PR branch.
 
 ## Out of scope
 
@@ -48,7 +49,8 @@ Schema, model, filtering, sync logic, UI and unrelated repository failures.
     "apps/backend/internal/office/repository/sqlite/agents.go",
     "apps/backend/internal/office/repository/sqlite/base_test.go",
     "apps/backend/internal/office/repository/sqlite/author_provider_test.go",
-    "apps/backend/internal/testutil/postgres.go"
+    "apps/backend/internal/testutil/postgres.go",
+    ".changelog/pr-5970.json"
   ],
   "scenarios": [
     {
@@ -56,9 +58,9 @@ Schema, model, filtering, sync logic, UI and unrelated repository failures.
       "owner": "01-bind-skill-flags",
       "ac": ["AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001.3","AC-PLATFORM-POSTGRES-DOMAIN-STORE-PARITY-001.7"],
       "setup": "Fresh SQLite and isolated PostgreSQL Office repositories",
-      "action": "Create both kinds, refresh the system skill, then attempt matching and mismatched guarded edits",
-      "expected": "Correct IDs and flags in each list, refreshed content persisted, only matching edit applied",
-      "check": "Run TestSkillSystemFlag and TestPostgresSkillSystemFlag with independent GetSkill, ListSystemSkills and ListNonSystemSkills reads",
+      "action": "Create both kinds, refresh the system skill, attempt matching and mismatched guarded edits, and validate the PR release note",
+      "expected": "Correct IDs and flags in each list, refreshed content persisted, only matching edit applied, and the release note passes validation",
+      "check": "Run TestSkillSystemFlag and TestPostgresSkillSystemFlag with independent GetSkill, ListSystemSkills and ListNonSystemSkills reads; run node scripts/release/pr-changelog.mjs validate 5970 ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66 HEAD",
       "surfaces": []
     }
   ]
@@ -76,10 +78,12 @@ From the repository root with a disposable PostgreSQL test DSN exported, run the
 (cd apps/backend && test -n "$KANDEV_TEST_POSTGRES_DSN" && go test -trimpath -race -count=1 ./internal/persistence/storeconformance)
 bash scripts/lint-go-changed apps/backend/internal/office/repository/sqlite/skills.go apps/backend/internal/office/repository/sqlite/skills_test.go
 git diff --check
+node scripts/release/pr-changelog.mjs validate 5970 ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66 HEAD
 ```
 
 ## Files likely touched
 
+- `.changelog/pr-5970.json`
 - `apps/backend/internal/office/repository/sqlite/skills_test.go`
 - `apps/backend/internal/office/repository/sqlite/skills.go`
 
@@ -187,6 +191,26 @@ sequential
       "~/.cache/kdev-control/runs/office-skill-postgres/go-1.26-install.log": "c7be8c3d1b1981f56a84636733b32020cf038338b45cbe0af19d67df3d850429",
       "~/.cache/kdev-control/runs/office-skill-postgres/go-1.26-install.status": "bde294368bfed77c2cddf8cec271d398aee9cdbab3b26e1059281bd33adb0120",
       "~/.cache/kdev-control/runs/office-skill-postgres/setup-retries.txt": "856ac3673c7b813473819d116e5166bf485e1a365c437c7d7b02664d9793889d"
+    }
+  },
+  {
+    "id": "skill-flags",
+    "attempt": 4,
+    "revision": "6a2e595444e7fe770f6ce1d6247747f13068804a (PR release note; package update pending)",
+    "digest": "ba9a550c809f3400f2b2b5a40da66eccb15538ef9b0ee32195c1219f8492610d",
+    "observed": "The implementation source and tests remain byte-identical to the approved run. The PR #5970 release note passed validation; the SQLite/PostgreSQL assertions and sync behavior remain covered by attempt 3.",
+    "verdict": "pass",
+    "resolution": "The PR release-highlight guidance calls for a user-facing note for this PostgreSQL fix. The package checker flagged the changelog file as undeclared, so it is now a declared input and its validation is recorded. No runtime behavior changed.",
+    "commands": [
+      "node scripts/release/pr-changelog.mjs validate 5970 ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66 HEAD"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt1.log",
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt1.status"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt1.log": "92618f8ac025ad9b0573608bea7d01528a8ff0914a0ef1557690cb62200209fc",
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt1.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     }
   }
 ]
