@@ -41,8 +41,10 @@ This document adds fields and precedence rules on top of it.
   override. This includes task-level workflow agent replacements and the
   workflow default profile.
 - **Human move surface:** The workflow stepper, the chat and passthrough
-  next-step controls, the task move HTTP endpoint, and the WebSocket task move
-  action.
+  next-step controls, the single-task **Move to** step menus and their **Move
+  with options** forms (sidebar and task switcher context menus, the command
+  palette, and the phone task sheets), the task move HTTP endpoint, and the
+  WebSocket task move action.
 
 ## Requirements
 
@@ -205,7 +207,9 @@ before they submit.
 #### Acceptance criteria
 
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1:** The shared move options form
-  in the stepper, chat, and passthrough next-step surfaces shall show a
+  in the stepper, chat, and passthrough next-step surfaces, and in the
+  single-task **Move to** step menus and **Move with options** forms, shall
+  show the move preview and a
   collapsed **Step settings** section below the existing options. It shall
   contain an agent profile selector, the shared model and agent-option
   selector, a session mode selector, and **Plan mode** and **Start agent**
@@ -226,7 +230,10 @@ before they submit.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3:** The existing move preview
   shall reflect the selected overrides. This includes the predicted recipient
   session, the effective model and options, plan mode, and whether a turn
-  starts. It shall also report the defaults that
+  starts. A turn does not start when the entry reuses a started session that
+  already received a prompt and composes no prompt text: the step has no
+  prompt, the move has no instructions, the workflow has no prompt, and plan
+  mode stays off. It shall also report the defaults that
   AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7 displays.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4:** The form shall submit only
   values that differ from the displayed default. Choosing the default value

@@ -266,6 +266,13 @@ The preview response gains `defaults` and `plan_mode`:
   (`create_new` or `reuse_other`) on a step with a prompt, unless the move
   sets `NoAutoStart`. This mirrors `launchAfterOnEnterDispatch`, which starts
   the switched-to agent on the step prompt.
+- The preview predicts `no_prompt` when the entry reuses a started session
+  (`reuse_current` or `reuse_other`, not `CREATED`) and composes an empty
+  prompt, mirroring `prepareAutoStartStepPrompt`. The composed prompt is empty
+  when the step has no prompt and the move no instructions, the workflow has no
+  prompt, the description fallback is spent (`HasUserPromptHistory`) or the
+  task has no description, and neither plan mode nor config mode adds a
+  preamble. `resolveWorkflowMovePreviewPromptSources` reads these inputs.
 - `defaults.auto_start.reason` is `session_switch` when the default is on but
   the destination has no `auto_start_agent` action, so only the session switch
   starts the agent. The frontend explains the default with that reason.
@@ -335,7 +342,11 @@ step, and on launches it even on a step that normally waits.
 - `components/task/workflow-move-step-settings.tsx` is a collapsible section
   rendered by `WorkflowMoveOptionsFields` whenever its caller passes a task
   context: the shared Dialog and Drawer form with a preview target, the
-  stepper popover, and the step disclosure. It has these controls:
+  stepper popover, and the step disclosure. The single-task **Move to** step
+  menus build that target with `taskMovePreviewTarget` from the opened step's
+  task and workflow, so the inline context menu form, the **Move with options**
+  Dialog and Drawer, and the phone task sheet form show the same section and
+  preview. Bulk moves have no options form. It has these controls:
   - Profile select: **Step default** plus eligible profiles from the existing
     `useHandoffProfiles(taskId)` list.
   - Model and agent options through `SessionConfigSetRuleSettings`, the body

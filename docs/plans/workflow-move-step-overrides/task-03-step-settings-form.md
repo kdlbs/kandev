@@ -224,6 +224,74 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
+  },
+  {
+    "id": "form",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "a7485c55be39f8f5770aaa77fa4605244c875b4477e7b7148c80b95c6760bb85",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-r4.txt"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-r4.txt": "a71dcbbcdfd21700a13dc9f9838a92a7f8887d5207750690a9046f4091474cb9",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "form",
+    "attempt": 4,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "55b1b60fb3068a1d58f105543ef5bea3709341b8ec349bd486003d6661bf5099",
+    "observed": "The form checks pass again, and the declared stepper test now passes: its move-options mock exports workflowMoveDraftReady, which the stepper's disclosure controls call since the settled-submit change.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-r5.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-r1.txt"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-r5.txt": "e60b99e4fbb5de6cf94e1336386b5fe0b69302cae1ff0b5159f992cf809da0b1",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-r1.txt": "5c0bbf2b14917c66c2c8c644acbb91faf6d6b7149c58d776f8d5b39d68f1b36c",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "resolution": "The declared workflow-stepper.test.tsx failed on a stale mock; the mock was fixed and the stepper test was added to this attempt's evidence."
   }
 ]
 ```

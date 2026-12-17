@@ -215,6 +215,36 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "session-config",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "27cc4253bb769173c580ddaa314dc1bdc0a4f0b27530bf5bf7bcb3e8141e4286",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-r4.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-r4.txt": "487ca1c4977e73ddf440433ed47824241367aabe6c4d9587da7eecb33e4a4d1b"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "recipient-preview",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "27cc4253bb769173c580ddaa314dc1bdc0a4f0b27530bf5bf7bcb3e8141e4286",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-r4.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-r4.txt": "53a4a927957379c56806ea295b0f54ebc8d9d56ae5f5ab7d7232c91cd272327a"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
   }
 ]
 ```

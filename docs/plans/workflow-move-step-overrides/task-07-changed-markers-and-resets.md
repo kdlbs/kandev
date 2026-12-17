@@ -225,6 +225,56 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
+  },
+  {
+    "id": "markers",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "256542d1148beed7e3c51699d43980a5dc0c90f4f2957b22eabeed7a58dc4d04",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers-r4.txt"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A count, Reset all, and one reset icon per changed control; nothing else changes.",
+        "visual": "Amber is limited to changed labels and borders; unchanged controls keep neutral styling."
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers-r4.txt": "d9a683fd52140e55a96582f0d586a2baad10bf55ad05502fcb9cf5d0bde23b8a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "switch-hint",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "256542d1148beed7e3c51699d43980a5dc0c90f4f2957b22eabeed7a58dc4d04",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint-r4.txt"
+    ],
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One sentence under Start agent explains the default.",
+        "visual": "The hint uses muted helper text below the toggle and does not shift other controls."
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint-r4.txt": "a9ad6bea7ba041d2744ee40d11043b896112d4b10ab6d07ce7226cd2b59772bd",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png": "94d0ad0652776e42a213cbf764620423f7564f004ef419179457536b06d64916"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
   }
 ]
 ```

@@ -224,6 +224,51 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "no-set-as-original",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "6455e5d033ba2b0de8d70400d3fc438baa1624d6fc9aa563cd940316fd8865cf",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-r4.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-r4.txt": "5f5939c2b323732c0ccc8928ae29f780fb45e98d88c4165af3c584fe55a39627"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "toggles",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "6455e5d033ba2b0de8d70400d3fc438baa1624d6fc9aa563cd940316fd8865cf",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-r4.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-r4.txt": "5a8ff754585688fba95fe62a88d5bbee29ab1cd23430b2982637735c10d8e1a8"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "original",
+    "attempt": 3,
+    "revision": "a326ba1b8d plus uncommitted work order 09 inputs",
+    "digest": "6455e5d033ba2b0de8d70400d3fc438baa1624d6fc9aa563cd940316fd8865cf",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun against the work order 09 changes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-r4.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-r4.txt": "49e190a149ec925d0c95b4ba1a6d3305fb74d8f2601e7450172bcf89bb1154ec"
+    },
+    "verdict": "pass",
+    "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
   }
 ]
 ```

@@ -44,6 +44,7 @@ No schema, migration, endpoint, or event change is needed.
 - [x] [Task 06: Drop set as original and keep On/Off defaults current](task-06-drop-set-as-original.md)
 - [x] [Task 07: Mark changed step settings and offer resets](task-07-changed-markers-and-resets.md)
 - [x] [Task 08: Fix the review findings in moves, deferred starts, and the form](task-08-review-remediation.md)
+- [x] [Task 09: Step settings in Move menus, and no predicted turn for an empty entry](task-09-move-menus-and-empty-entry.md)
 
 Each work order runs in its own wave and depends on the one before it. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so
@@ -154,6 +155,27 @@ controls and offers **Reset all**.
 - The Start agent hint appears only while its default is On because of a
   session switch (AC-006.10).
 - Illustrative: the icon glyph and the exact amber shade.
+
+## Decisions
+
+### 2026-12-17: Move menus and empty entry prompts
+
+- Source and authority: the user's test-phase findings on the branch, which
+  returned the task to Improve.
+- Affected criteria: AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1 and 006.3,
+  and the **Human move surface** term. Scenarios: `menu-desktop`,
+  `menu-phone`, and `empty-entry` in work order 09.
+- Previous expectation: Step settings and the preview appeared only in the
+  stepper, chat, and passthrough next-step forms. The preview predicted a turn
+  for every auto-start entry.
+- Current expectation: the single-task **Move to** step menus and their **Move
+  with options** forms show Step settings and the preview. The preview
+  predicts no turn when the entry reuses an already-prompted started session
+  and composes no prompt text, as the runtime does.
+- Reason: the user could not set step overrides from the sidebar menu, and a
+  move into a step without a prompt promised a turn that never came.
+- Checks to repeat: the scenarios of work orders 02, 04, 05, 07, and 08 whose
+  declared inputs changed, plus work order 09.
 
 ## Risks
 
