@@ -191,6 +191,39 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
         "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
       }
     }
+  },
+  {
+    "id": "form",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "77a138668785ab8eba1b5f05d9bf7bc343f188188c9e7cbda377526cc4601443",
+    "observed": "Controls render per recipient, another agent's profile clears model and mode, the preview shows overrides, only changes are sent, and touch layouts use the Drawer. Every command exited 0: 58 Vitest tests passed, 65 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-r3.txt": "8e22afb3e71b9edbe9cf8d69466a403da84cb1df9d9e9e716f2fcede7797c860",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
   }
 ]
 ```

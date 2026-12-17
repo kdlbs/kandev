@@ -311,6 +311,81 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry.txt": "f9e47391febd851ec36d2719249cbc4b7b8c6c913376a7be685df93f27b23569"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "contract",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "6503d5539ca70462ef7cb759e438cffe6500bf3da0705a02a3bd5684dfb62701",
+    "observed": "All six fields round-trip, false stays distinct from omission, and unknown fields fail closed. Every command exited 0: 32 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-contract-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-contract-r3.txt": "c2171dcc006900e526fd8e6fc62133da37344eee3ec8c7ed93d2266b6e3d626f"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "overlay",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "6503d5539ca70462ef7cb759e438cffe6500bf3da0705a02a3bd5684dfb62701",
+    "observed": "The overlay is a copy that leaves the durable step unchanged, session mode replaces the step action, skip without instructions starts nothing, and the marker is consumed once. Every command exited 0: 25 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-overlay-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-overlay-r3.txt": "dc9fb01271ce99e4e37e70da74d80f1aebdb942b9de4232e5e52452dde5ca403"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "profile",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "6503d5539ca70462ef7cb759e438cffe6500bf3da0705a02a3bd5684dfb62701",
+    "observed": "The override profile wins routing, the fixed-profile session path creates or reuses its session, and a failed preparation does not fall back. Every command exited 0: 27 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-profile-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-profile-r3.txt": "704d8782078c67c30e06aff845a7b1c9397d04c18658f55cec198698de6b3122"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "validation",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "6503d5539ca70462ef7cb759e438cffe6500bf3da0705a02a3bd5684dfb62701",
+    "observed": "Invalid moves are rejected before the task changes, preflight checks the overlaid profile, and MCP rejects human-only fields by name. Every command exited 0: 27 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-validation-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-validation-r3.txt": "f7c62e865316810d714992c7fcdfe4c888babc9ad62b7910673e4bd26fce6f18"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "entry",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "6503d5539ca70462ef7cb759e438cffe6500bf3da0705a02a3bd5684dfb62701",
+    "observed": "Plan mode turns on with planning instructions or off and clears inherited plan mode; auto_start starts or suppresses the step prompt; instructions queue for the session. Every command exited 0: 16 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry-r3.txt": "37c645efa6525da6cbe385552220333ece4b3ddcc96f337ec9e6480d520b6243"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
   }
 ]
 ```

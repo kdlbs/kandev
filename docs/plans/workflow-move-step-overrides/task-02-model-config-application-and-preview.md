@@ -185,6 +185,36 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview.txt": "fad587d2b7632630864426c9794229136ea76de1ab49e3d48824cb056aefddf0"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "session-config",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "2aee0f13cc75bf9726a5f41c1860d6ea9032a3cc5d944f8d02e38ceeb83f4416",
+    "observed": "The override replaces the step rule, applies before the entry prompt, stays as a runtime override, and a rejected value warns without rolling back. Every command exited 0: 5 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-r3.txt": "8d321851a6b060f64fcee644993bf49b201ce66597ff37b9a463090e4edbe659"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "recipient-preview",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "2aee0f13cc75bf9726a5f41c1860d6ea9032a3cc5d944f8d02e38ceeb83f4416",
+    "observed": "Passthrough recipients reject model, options, and mode; the preview projects the overridden profile, model source, plan mode, and dispatch. Every command exited 0: 43 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-r3.txt": "de056ac870e353528253a9cbfa86dd6701d6d5e46a2ab2337282ac7d0c05fcb9"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
   }
 ]
 ```

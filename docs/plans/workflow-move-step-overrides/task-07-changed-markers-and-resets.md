@@ -175,6 +175,56 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
         "visual": "The hint uses muted helper text below the toggle and does not shift other controls."
       }
     }
+  },
+  {
+    "id": "markers",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "75f6f27c2b7bd9f40651bc07f59183f31df7e4d6b60dd7821b679806e64998cb",
+    "observed": "Only changed controls are amber with a reset icon, the count drops per reset, and Reset all clears every change and hides. Every command exited 0: 30 Vitest tests passed, 34 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers-r3.txt": "52cee08fb38dd901fb1a873c55db9c8c52272581c32b8a291c0b94250312e89d",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A count, Reset all, and one reset icon per changed control; nothing else changes.",
+        "visual": "Amber is limited to changed labels and borders; unchanged controls keep neutral styling."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
+  },
+  {
+    "id": "switch-hint",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "75f6f27c2b7bd9f40651bc07f59183f31df7e4d6b60dd7821b679806e64998cb",
+    "observed": "Start agent defaults to On and says the session switch starts it. Every command exited 0: 11 Go tests and subtests passed, 2 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint-r3.txt": "e94063aeb8e9f1ee391c6b08e1da73cbc33f846d9532c76826df6020c912ee0c",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png": "94d0ad0652776e42a213cbf764620423f7564f004ef419179457536b06d64916"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One sentence under Start agent explains the default.",
+        "visual": "The hint uses muted helper text below the toggle and does not shift other controls."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
   }
 ]
 ```

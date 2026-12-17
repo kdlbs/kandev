@@ -188,6 +188,56 @@ python3 scripts/lint-spec-files.py --all
         "visual": "44-pixel targets, no horizontal overflow, readable copy, and a single changed marker."
       }
     }
+  },
+  {
+    "id": "desktop-move",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "4f9c0d16699be77cdd16b9e3cfb1f70b7a09ee5efb7eef425b76452236507f12",
+    "observed": "The session runs on Move QA with Mock Smart and the step definition is unchanged. Every command exited 0: 1 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-r3.txt": "b5361faa53c645004286e2bf6a58eecf743f3fd5722b4534dee7f10792b4cb41",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png": "f13d01cc476ec7cb63fd7eeb8ed9fab59d74dcb8a9369a05fcb424de52067aad"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Profile and model are the only changed controls and the count says 2 changed.",
+        "visual": "Amber markers on both changed fields; the model menu was still open over the lower rows when captured, which is the picker's normal popover."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
+  },
+  {
+    "id": "phone-move",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "4f9c0d16699be77cdd16b9e3cfb1f70b7a09ee5efb7eef425b76452236507f12",
+    "observed": "Controls are one column with 44-pixel targets and no horizontal overflow, and the agent stays idle. Every command exited 0: 3 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-r3.txt": "4905472778272231787ce6be3a50c278ac4eceecd774e0302ca9d0d8ca072ca4",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column in the Drawer with Cancel and Move at the bottom.",
+        "visual": "44-pixel targets, no horizontal overflow, readable copy, and a single changed marker."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
   }
 ]
 ```

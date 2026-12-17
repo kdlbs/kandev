@@ -9,10 +9,12 @@ depends_on:
 finishes_after: []
 plan: "plan.md"
 requirements:
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
 acceptance_criteria:
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3
   - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.5
@@ -29,7 +31,7 @@ system_design:
 
 ## Summary
 
-An independent review of the branch found nine defects. Fix each one with a
+Two independent reviews of the branch found defects. Fix each one with a
 regression test that fails first, and record the changed criteria in the
 requirements and system design.
 
@@ -49,6 +51,12 @@ requirements and system design.
   defaults already use.
 - Profile and mode menu rows are 44 pixels tall on touch devices.
 - HTTP and MCP round-trip tests for all six fields.
+- Second review: a deferred launch claims its launch keys and the move marker
+  in one transaction, and a failed launch restores the marker only when no
+  later step transition happened. Validation and preview route a completing
+  entry and a prepared primary that waits for its first start the same way the
+  runtime does. HTTP and WebSocket moves carry all six fields to the marker.
+  The form submits only after Step settings settle on the new defaults.
 
 ## Out of scope
 
@@ -88,14 +96,24 @@ Mode row is absent, and the preview lists plan mode. See
     "apps/backend/internal/mcp/handlers/move_task_session_overrides_test.go",
     "apps/backend/internal/orchestrator/deferred_start_move_options.go",
     "apps/backend/internal/orchestrator/deferred_start_move_suppression_test.go",
+    "apps/backend/internal/orchestrator/dependency_prepared_session_test.go",
     "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_ceiling_test.go",
     "apps/backend/internal/orchestrator/move_instructions_active_turn_test.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/workflow_move_prepared_primary_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_switch_dispatch_test.go",
     "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient_completing_test.go",
     "apps/backend/internal/orchestrator/workflow_move_recipient_passthrough_test.go",
     "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight_test.go",
     "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
+    "apps/backend/internal/task/handlers/task_move_entry_options_transport_test.go",
+    "apps/backend/internal/task/models/deferred_entry.go",
+    "apps/backend/internal/task/models/models.go",
+    "apps/backend/internal/task/repository/sqlite/deferred_launch_cas.go",
     "apps/backend/internal/task/repository/sqlite/step_transition_writers_pin_test.go",
     "apps/backend/internal/task/repository/sqlite/task.go",
     "apps/backend/internal/task/repository/sqlite/testdata/pinfixtures/where_only_read.go.txt",
@@ -105,6 +123,9 @@ Mode row is absent, and the preview lists plan mode. See
     "apps/backend/internal/task/service/service_workflow_entry_options.go",
     "apps/backend/internal/task/service/service_workflow_step_overrides_recipient_test.go",
     "apps/backend/internal/workflow/move/overlay.go",
+    "apps/web/components/task/handoff-profile-menu-items.tsx",
+    "apps/web/components/task/use-workflow-move-submit.test.ts",
+    "apps/web/components/task/use-workflow-move-submit.ts",
     "apps/web/components/task/workflow-move-options.tsx",
     "apps/web/components/task/workflow-move-preview.test.tsx",
     "apps/web/components/task/workflow-move-preview.tsx",
@@ -112,23 +133,40 @@ Mode row is absent, and the preview lists plan mode. See
     "apps/web/components/task/workflow-move-step-settings-model.ts",
     "apps/web/components/task/workflow-move-step-settings.test.tsx",
     "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/components/task/workflow-step-disclosure-move-controls.tsx",
     "apps/web/e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-step-settings-move-rebase.spec.ts"
   ],
   "scenarios": [
     {
+      "id": "transport",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1"
+      ],
+      "owner": "08-review-remediation",
+      "setup": "A task handler with enabled agent profiles over HTTP and WebSocket",
+      "action": "Move with all six fields, including false values, and with an unknown field",
+      "expected": "Every field reaches the move marker unchanged, and an unknown field leaves the step and marker untouched",
+      "check": "go test ./internal/task/handlers -run TestMoveTaskEntryOptionsTransport",
+      "surfaces": []
+    },
+    {
       "id": "deferred",
-      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6"
+      ],
       "owner": "08-review-remediation",
       "setup": "A blocked task with a start-when-unblocked record and a pending move marker",
-      "action": "Unblock the task, race a second move, fail the marker claim, and fail the launch",
-      "expected": "An idle move cancels the start, a forced start launches at the destination, only the snapshotted move is consumed, a claim error aborts, and a failed launch keeps newer state",
-      "check": "go test ./internal/orchestrator -run TestDeferredStart_",
+      "action": "Unblock the task, race a second move, fail the marker claim, fail the launch, and move again before the restore",
+      "expected": "An idle move cancels the start, a forced start launches at the destination, the launch keys and only the snapshotted move are claimed together, a claim error aborts, and a failed launch restores the marker only without a later transition",
+      "check": "go test ./internal/orchestrator -run 'TestDeferredStart_|TestDependencyResolutionReusesPreparedPrimary|TestLaunchDeferredTask' and go test ./internal/task/repository/sqlite -run TestWorkflowMoveMarkerCAS",
       "surfaces": []
     },
     {
       "id": "instructions",
-      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3"
+      ],
       "owner": "08-review-remediation",
       "setup": "A session with a running turn",
       "action": "Move with instructions and Start agent Off, with and without another on-enter action",
@@ -143,15 +181,17 @@ Mode row is absent, and the preview lists plan mode. See
         "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.5"
       ],
       "owner": "08-review-remediation",
-      "setup": "Steps with an explicit session target, a CLI profile, a skipped prompt, and a sessionless task",
+      "setup": "Steps with an explicit session target, a CLI profile, a skipped prompt, a completing entry, a sessionless task, and a prepared primary waiting for its first start",
       "action": "Validate moves with model, options, and session mode overrides",
-      "expected": "Passthrough follows the routed recipient, a skipped prompt needs a session, session mode needs a session, and preflight checks every override",
-      "check": "go test ./internal/orchestrator -run 'TestMoveRecipientPassthrough|TestPreflightWorkflowStepMove_SessionlessAutoStartChecksEachOverride' and go test ./internal/task/service -run TestService_MoveTaskStepOverrides_",
+      "expected": "Passthrough follows the routed recipient on the overlaid step, a completing entry keeps the current session, a skipped prompt needs a session, session mode needs a started session, and preflight checks every override",
+      "check": "go test ./internal/orchestrator -run 'TestMoveRecipientPassthrough|TestMoveEntryAwaitsFirstStart|TestPreflightWorkflowStepMove_SessionlessAutoStartChecksEachOverride' and go test ./internal/task/service -run TestService_MoveTaskStepOverrides_",
       "surfaces": []
     },
     {
       "id": "preview",
-      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3"
+      ],
       "owner": "08-review-remediation",
       "setup": "A destination with and without a prompt, with instructions and skip, and a sessionless task",
       "action": "Build the move preview and render its details",
@@ -161,13 +201,17 @@ Mode row is absent, and the preview lists plan mode. See
     },
     {
       "id": "rebase",
-      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4"
+      ],
       "owner": "08-review-remediation",
       "setup": "A second profile on the same agent whose model is Mock Smart",
-      "action": "Choose Mock Smart, switch to that profile, reset it, and choose it again before moving",
-      "expected": "One change is counted, the model reset disappears, and the move sends only agent_profile_id",
-      "check": "vitest workflow-move-step-settings-model.test.ts and e2e chromium workflow-step-settings-move-rebase.spec.ts",
-      "surfaces": ["desktop"]
+      "action": "Choose Mock Smart, switch to that profile, reset it, choose it again, and press Move before the new defaults load",
+      "expected": "One change is counted, the model reset disappears, Move waits for the defaults, and the move sends only agent_profile_id",
+      "check": "vitest workflow-move-step-settings-model.test.ts use-workflow-move-submit.test.ts and e2e chromium workflow-step-settings-move-rebase.spec.ts",
+      "surfaces": [
+        "desktop"
+      ]
     },
     {
       "id": "touch",
@@ -180,7 +224,9 @@ Mode row is absent, and the preview lists plan mode. See
       "action": "Open Step settings in the Drawer and the profile menu, then tap a profile",
       "expected": "Every menu row is at least 44 pixels tall, the tap selects the profile, and Mode is hidden without a session",
       "check": "vitest workflow-move-step-settings.test.tsx and e2e mobile-chrome mobile-workflow-step-settings-move.spec.ts",
-      "surfaces": ["phone"]
+      "surfaces": [
+        "phone"
+      ]
     }
   ]
 }
@@ -190,7 +236,7 @@ Mode row is absent, and the preview lists plan mode. See
 
 ```bash
 (cd apps/backend && go test -trimpath -count=1 ./internal/workflow/... ./internal/task/... ./internal/orchestrator/... ./internal/mcp/handlers)
-(cd apps/web && pnpm exec vitest run components/task/workflow-move-preview.test.tsx components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts)
+(cd apps/web && pnpm exec vitest run components/task/workflow-move-preview.test.tsx components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts components/task/use-workflow-move-submit.test.ts)
 (cd apps/web && KDEV_PILOT_MEDIA=1 pnpm run e2e:run --host -- --project=chromium tests/workflow/workflow-step-settings-move-rebase.spec.ts)
 (cd apps/web && KDEV_PILOT_MEDIA=1 pnpm run e2e:run --host -- --project=mobile-chrome tests/workflow/mobile-workflow-step-settings-move.spec.ts)
 python3 scripts/list-docs.py validate
@@ -560,6 +606,130 @@ source session, so a failed preview keeps it visible.
       }
     },
     "resolution": "Declared the pin test files that the handoff check found undeclared."
+  },
+  {
+    "id": "transport",
+    "attempt": 1,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "Every field reaches the move marker unchanged, and an unknown field leaves the step and marker untouched. Every command exited 0: 5 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-transport-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-transport-r3.txt": "0de4b8be0d3b60392a60b0c9b93d8cc150a5dc093539b0ef687e70e4676dce0f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "deferred",
+    "attempt": 4,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "An idle move cancels the start, a forced start launches at the destination, the launch keys and only the snapshotted move are claimed together, a claim error aborts, and a failed launch restores the marker only without a later transition. Every command exited 0: 35 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-deferred-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-deferred-r3.txt": "473c81788567d95844032b9c0d8133d44af9abb48b3946f64b7e1625f953f419"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "instructions",
+    "attempt": 4,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "The instructions are queued for the session in both cases. Every command exited 0: 3 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-instructions-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-instructions-r3.txt": "85d703f7f827cc644e9bc53319f76b4a2a7bd5b11e7673959d6be8594c7234cf"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "recipient",
+    "attempt": 4,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "Passthrough follows the routed recipient on the overlaid step, a completing entry keeps the current session, a skipped prompt needs a session, session mode needs a started session, and preflight checks every override. Every command exited 0: 24 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-recipient-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-recipient-r3.txt": "446f97b9b804f7cd896236e8acb576c5ff45dfefadef216dea75f7174eeb4cfb"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "preview",
+    "attempt": 4,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "Dispatch follows instructions, no mode is predicted for a first start, and plan mode is listed as On, Off, or unknown. Every command exited 0: 20 Go tests and subtests passed, 14 Vitest tests passed, 15 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-preview-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-preview-r3.txt": "8b614554d06cad7bedf79bc0ec7d70c5765d25a54e4593b61455d19364a735ef"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "rebase",
+    "attempt": 4,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "One change is counted, the model reset disappears, Move waits for the defaults, and the move sends only agent_profile_id. Every command exited 0: 15 Vitest tests passed, 18 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-rebase-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-rebase-r3.txt": "50e98357e0953071dce3917f5ed381f3dbad8cbb98652b6323cec56815276d50",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png": "4ed4e1723bab091be8c72f9fc0391df81fab61316f9c9c290449984d1f1e7fee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One changed control and no extra hint; the model shows the new profile's default without a change marker.",
+        "visual": "Amber marks only the profile; the model, mode, and toggles keep their normal styling and alignment."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
+  },
+  {
+    "id": "touch",
+    "attempt": 4,
+    "revision": "29ddcc40ec7c",
+    "digest": "c54cd2a54c5ed53fb9b2f000e93e31e71e996982d0e272b2d153c2b22515c32f",
+    "observed": "Every menu row is at least 44 pixels tall, the tap selects the profile, and Mode is hidden without a session. Every command exited 0: 17 Vitest tests passed, 21 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-touch-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-touch-r3.txt": "1aa55d0eab70c643f83075ec24f30fabef2431f7fffc72d4ca023fa7b83b0b43",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png": "4a5c645ecbc56418d3a2796360243d3d304b7289fcc921f7fcfbfb77f5545c11"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column, the same controls as desktop, and a single changed marker.",
+        "visual": "Rows are touch-sized with readable labels and no horizontal overflow."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
   }
 ]
 ```

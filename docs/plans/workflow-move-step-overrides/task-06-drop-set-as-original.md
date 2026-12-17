@@ -179,6 +179,51 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original.txt": "529698ade2508437857c0e995d815a0fc8a481ae4dc5951161f5bab74f0f4bb8"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "no-set-as-original",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "66d6e1071091385d3c58b7bce6f8f17797f6017be01e30f6e72205a9559fbd7a",
+    "observed": "The field is rejected as unknown and the web payload never sends it. Every command exited 0: 2 Go tests and subtests passed, 2 Vitest tests passed, 3 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-r3.txt": "45ee44f69af19ab487d45fe149c330fb6561d12614a924949b3d539a403209c8"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "toggles",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "66d6e1071091385d3c58b7bce6f8f17797f6017be01e30f6e72205a9559fbd7a",
+    "observed": "The toggle clears and no auto_start is sent. Every command exited 0: 13 Vitest tests passed, 14 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-r3.txt": "b70e8307ae503464133abb3e1e1abfd278da27c2f0a61cc20538e072d9a78fe2"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "original",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "66d6e1071091385d3c58b7bce6f8f17797f6017be01e30f6e72205a9559fbd7a",
+    "observed": "The original holds the profile's model and options. Every command exited 0: 6 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-r3.txt": "1240565b759b1fde42edba893a562b7bbd7d65c7fa8c7f409e458995cdf04920"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
   }
 ]
 ```

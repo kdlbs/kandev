@@ -317,6 +317,101 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
         "visual": "Profile, mode, and toggles show predicted values; the model picker was still loading its options when captured."
       }
     }
+  },
+  {
+    "id": "preflight",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "b79c8d1bafcd96e62d63bad1c2318bc76ea0c6d07c4e7d160efaa85ab33acc9e",
+    "observed": "Executor admission and managed credentials are checked before the task changes, and errors map to validation. Every command exited 0: 10 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-r3.txt": "4763e1824ab7447959b816f25a45005d3e88e02ded8c06f0275042282296c0de"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "option-keys",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "b79c8d1bafcd96e62d63bad1c2318bc76ea0c6d07c4e7d160efaa85ab33acc9e",
+    "observed": "Normalization rejects them. Every command exited 0: 1 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-r3.txt": "750e248c96d9b20e64f326b6e927b222b2b20213c408dca7fa8f3adb444ae5c8"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "plan-mode",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "b79c8d1bafcd96e62d63bad1c2318bc76ea0c6d07c4e7d160efaa85ab33acc9e",
+    "observed": "Plan mode on adds planning instructions and shows in the chat input; off clears inherited plan mode. Every command exited 0: 7 Go tests and subtests passed, 3 Vitest tests passed, 6 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-r3.txt": "dc75edc1f6506832a91280c6bb7a77377d5969ba1bd33681917ffe679f34b989",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png": "6dd9f0e83284d841701c01ce74f3131d61ef76a76db7df410fb82d76fa9662be"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The chat shows plan mode through the existing Plan badge, composer state, and Plan panel; no new control.",
+        "visual": "Plan mode badge and composer state match a step that enables plan mode; the Plan panel's loading text briefly overlaps its intro, an existing loading state."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
+  },
+  {
+    "id": "deferred",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "b79c8d1bafcd96e62d63bad1c2318bc76ea0c6d07c4e7d160efaa85ab33acc9e",
+    "observed": "The latest move's options apply once to the deferred start, and an idle move cancels it. Every command exited 0: 16 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-r3.txt": "aa5515b411dfbb50ac3b47a78a38fa5ae400d0eabfe0b284927271f831ba6b87"
+    },
+    "verdict": "pass",
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c."
+  },
+  {
+    "id": "defaults",
+    "attempt": 2,
+    "revision": "29ddcc40ec7c",
+    "digest": "b79c8d1bafcd96e62d63bad1c2318bc76ea0c6d07c4e7d160efaa85ab33acc9e",
+    "observed": "Controls open on predicted defaults, only the model is sent, the runtime model changes, and the original model stays. Every command exited 0: 7 Go tests and subtests passed, 30 Vitest tests passed, 34 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-r3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-r3.txt": "b9e0a18d4b8849dec5c9f1477d5a1a522a12b1818bf5c8c1cd09c4be332902e4",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png": "7d9edc7bcd50d6e7292b54d09f53bf54b99bd465047b1804524b92a2d357bc20"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Controls open on the predicted values with no change count.",
+        "visual": "Profile, mode, and toggles show predicted values; the model picker was still loading its options when captured."
+      }
+    },
+    "resolution": "The second review round changed shared move code: the atomic deferred-entry claim, routing for completing entries and prepared primaries, and the settled-submit gate. Every check of this scenario was rerun at 29ddcc40ec7c. The round changed no rendered layout, so the earlier reviewed capture still shows the current UI."
   }
 ]
 ```
