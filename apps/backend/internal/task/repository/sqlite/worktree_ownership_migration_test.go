@@ -286,8 +286,8 @@ func seedHybridCutoverState(t *testing.T, db *sqlx.DB, suffix string) legacySeed
 	seedLegacyTask(t, db, seed, now)
 	if _, err := db.Exec(db.Rebind(`
 		INSERT INTO task_environments (
-			id, task_id, executor_type, status, workspace_path, created_at, updated_at
-		) VALUES (?, ?, 'worktree', 'ready', '/tasks/hybrid', ?, ?)`),
+			id, task_id, executor_type, status, workspace_path, worktree_preparation_root, created_at, updated_at
+		) VALUES (?, ?, 'worktree', 'ready', '/tasks/hybrid', '/tasks/hybrid-preparation', ?, ?)`),
 		seed.envID, seed.taskID, now, now); err != nil {
 		t.Fatalf("seed normalized environment: %v", err)
 	}
@@ -334,6 +334,9 @@ func assertHybridCutoverResult(t *testing.T, repo *Repository, seed legacySeed) 
 	env, err := repo.GetTaskEnvironment(context.Background(), seed.envID)
 	if err != nil {
 		t.Fatalf("get normalized environment: %v", err)
+	}
+	if env.WorktreePreparationRoot != "/tasks/hybrid-preparation" {
+		t.Fatalf("preparation root = %q, want preserved root", env.WorktreePreparationRoot)
 	}
 	if len(env.Repos) != 2 {
 		t.Fatalf("normalized repositories = %+v", env.Repos)

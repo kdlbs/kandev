@@ -11,6 +11,8 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	agentusage "github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/office/configloader"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
@@ -37,16 +39,17 @@ type ProfileStore interface {
 
 // Sentinel errors for agent validation.
 var (
-	ErrAgentNameRequired      = errors.New("agent name is required")
-	ErrAgentNameAlreadyExists = errors.New("agent name already exists")
-	ErrAgentRoleInvalid       = errors.New("invalid agent role")
-	ErrAgentCEOAlreadyExists  = errors.New("workspace already has a CEO agent")
-	ErrAgentCEOReportsTo      = errors.New("CEO agent must be the workspace root")
-	ErrAgentReportsToInvalid  = errors.New("reports_to agent does not exist in this workspace")
-	ErrAgentReportsToSelf     = errors.New("agent cannot report to itself")
-	ErrAgentReportsToCycle    = errors.New("agent reporting structure cannot contain a cycle")
-	ErrAgentStatusTransition  = errors.New("invalid status transition")
-	ErrAgentStatusStale       = errors.New("agent status changed before recovery")
+	ErrAgentNameRequired       = errors.New("agent name is required")
+	ErrAgentNameAlreadyExists  = errors.New("agent name already exists")
+	ErrAgentRoleInvalid        = errors.New("invalid agent role")
+	ErrAgentCEOAlreadyExists   = errors.New("workspace already has a CEO agent")
+	ErrAgentCEOReportsTo       = errors.New("CEO agent must be the workspace root")
+	ErrAgentReportsToInvalid   = errors.New("reports_to agent does not exist in this workspace")
+	ErrAgentReportsToSelf      = errors.New("agent cannot report to itself")
+	ErrAgentReportsToCycle     = errors.New("agent reporting structure cannot contain a cycle")
+	ErrAgentStatusTransition   = errors.New("invalid status transition")
+	ErrAgentStatusStale        = errors.New("agent status changed before recovery")
+	ErrAgentPermissionsChanged = shared.ErrAgentPermissionsChanged
 )
 
 // GovernanceSettingsReader reads workspace governance settings.
@@ -114,6 +117,31 @@ type AgentService struct {
 	routineInstaller   CoordinatorRoutineInstaller
 	knownProvidersFn   func() []routing.ProviderID
 	profileStore       ProfileStore
+	eventBus           bus.EventBus
+}
+
+// SetEventBus wires workspace-scoped agent identity events.
+func (s *AgentService) SetEventBus(eventBus bus.EventBus) {
+	s.eventBus = eventBus
+}
+
+// publishAgentIdentityChange tells mounted Office views to re-read the agent
+// roster after a create or profile edit commits.
+func (s *AgentService) publishAgentIdentityChange(ctx context.Context, eventType string, agent *models.AgentInstance) {
+	if s.eventBus == nil || agent == nil {
+		return
+	}
+	event := bus.NewEvent(eventType, "office-agents", map[string]interface{}{
+		"agent_profile_id": agent.ID,
+		"workspace_id":     agent.WorkspaceID,
+		"name":             agent.Name,
+		"role":             string(agent.Role),
+		"status":           string(agent.Status),
+	})
+	if err := s.eventBus.Publish(ctx, eventType, event); err != nil {
+		s.logger.Warn("publish agent identity change failed",
+			zap.String("agent_id", agent.ID), zap.Error(err))
+	}
 }
 
 // SetProfileStore wires the canonical settings repository used when an Office
@@ -219,6 +247,14 @@ func (s *AgentService) ListAgentInstances(ctx context.Context, wsID string) ([]*
 	return s.ListAgentsFromConfig(ctx, wsID)
 }
 
+// CountAgentInstancesByWorkspaceIDs returns agent totals for the supplied
+// workspaces without loading complete agent profiles.
+func (s *AgentService) CountAgentInstancesByWorkspaceIDs(
+	ctx context.Context, workspaceIDs []string,
+) (map[string]models.AgentWorkspaceCounts, error) {
+	return s.repo.CountAgentInstancesByWorkspaceIDs(ctx, workspaceIDs)
+}
+
 // ListAgentInstancesByIDs returns agent instances whose ids are in `ids`.
 // Implements shared.AgentReader.
 func (s *AgentService) ListAgentInstancesByIDs(ctx context.Context, ids []string) ([]*models.AgentInstance, error) {
@@ -228,7 +264,13 @@ func (s *AgentService) ListAgentInstancesByIDs(ctx context.Context, ids []string
 // UpdateAgentStatusFields persists a new status and optional pause reason for an agent.
 // Implements shared.AgentWriter.
 func (s *AgentService) UpdateAgentStatusFields(ctx context.Context, agentID, status, pauseReason string) error {
-	return s.repo.UpdateAgentStatusFields(ctx, agentID, status, pauseReason)
+	if err := s.repo.UpdateAgentStatusFields(ctx, agentID, status, pauseReason); err != nil {
+		return err
+	}
+	if agent, err := s.GetAgentFromConfig(ctx, agentID); err == nil {
+		s.publishAgentIdentityChange(ctx, events.OfficeAgentUpdated, agent)
+	}
+	return nil
 }
 
 // GetAgentFromConfig looks up an agent by ID or name.
@@ -270,7 +312,11 @@ func (s *AgentService) CreateAgentInstance(ctx context.Context, agent *models.Ag
 	}
 	s.prepareAgentDefaults(agent)
 	s.seedDefaultSkills(ctx, agent)
-	return s.persistAgent(ctx, agent)
+	if err := s.persistAgent(ctx, agent); err != nil {
+		return err
+	}
+	s.publishAgentIdentityChange(ctx, events.OfficeAgentCreated, agent)
+	return nil
 }
 
 // CreateAgentInstanceWithCaller validates governance and creates a new agent instance.
@@ -294,9 +340,17 @@ func (s *AgentService) CreateAgentInstanceWithCaller(
 		if err := s.persistAgent(ctx, agent); err != nil {
 			return err
 		}
-		return s.createHireApproval(ctx, agent, callerAgent, reason)
+		if err := s.createHireApproval(ctx, agent, callerAgent, reason); err != nil {
+			return err
+		}
+		s.publishAgentIdentityChange(ctx, events.OfficeAgentCreated, agent)
+		return nil
 	}
-	return s.persistAgent(ctx, agent)
+	if err := s.persistAgent(ctx, agent); err != nil {
+		return err
+	}
+	s.publishAgentIdentityChange(ctx, events.OfficeAgentCreated, agent)
+	return nil
 }
 
 func inheritCallerExecutorPreference(
@@ -658,6 +712,23 @@ func (s *AgentService) UpdateAgentInstance(ctx context.Context, agent *models.Ag
 	if err := s.repo.UpdateAgentInstance(ctx, agent); err != nil {
 		return fmt.Errorf("update agent: %w", err)
 	}
+	s.publishAgentIdentityChange(ctx, events.OfficeAgentUpdated, agent)
+	return nil
+}
+
+// UpdateAgentInstancePatch persists a partial agent update without replacing
+// permissions unless the caller supplied that field. Explicit replacements
+// compare the stored value with the caller's original snapshot.
+func (s *AgentService) UpdateAgentInstancePatch(
+	ctx context.Context, agent *models.AgentInstance, expectedPermissions *string,
+) error {
+	if err := s.validateAgentUpdate(ctx, agent); err != nil {
+		return err
+	}
+	if err := s.repo.UpdateAgentInstancePatch(ctx, agent, expectedPermissions); err != nil {
+		return fmt.Errorf("update agent: %w", err)
+	}
+	s.publishAgentIdentityChange(ctx, events.OfficeAgentUpdated, agent)
 	return nil
 }
 
@@ -677,6 +748,7 @@ func (s *AgentService) UpdateAgentStatus(
 	}
 	agent.Status = newStatus
 	agent.PauseReason = pauseReason
+	s.publishAgentIdentityChange(ctx, events.OfficeAgentUpdated, agent)
 	return agent, nil
 }
 
@@ -723,6 +795,7 @@ func (s *AgentService) UpdateAgentStatusIfCurrent(
 		if changed {
 			agent.Status = newStatus
 			agent.PauseReason = pauseReason
+			s.publishAgentIdentityChange(ctx, events.OfficeAgentUpdated, agent)
 			return agent, nil
 		}
 	}
@@ -756,6 +829,8 @@ func (s *AgentService) DeleteAgentInstance(ctx context.Context, id string) error
 				zap.Error(err))
 		}
 	}
+	agent.Status = models.AgentStatusStopped
+	s.publishAgentIdentityChange(ctx, events.OfficeAgentUpdated, agent)
 	return nil
 }
 

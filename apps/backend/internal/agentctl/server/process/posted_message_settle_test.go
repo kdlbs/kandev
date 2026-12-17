@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
@@ -52,25 +53,34 @@ func TestSettlePostedMessagesWaitsForTheQuestionsToolCall(t *testing.T) {
 	h.close()
 }
 
-func TestSettlePostedMessagesIgnoresARejectedQuestionCall(t *testing.T) {
-	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
-	h.send(questionToolCall("rejected"),
-		adapter.AgentEvent{Type: streams.EventTypeToolUpdate, ToolCallID: "rejected", ToolStatus: "error", PromptGeneration: 3},
-		textEvent("sync"))
+func TestPostedMessageBarrierIgnoresARejectedQuestionCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var barrier postedMessageBarrier
+		barrier.observe(questionToolCall("rejected"))
+		barrier.observe(adapter.AgentEvent{
+			Type: streams.EventTypeToolUpdate, ToolCallID: "rejected", ToolStatus: "error", PromptGeneration: 3,
+		})
 
-	settled := make(chan struct{})
-	go func() {
-		h.manager.SettlePostedMessages(context.Background())
-		close(settled)
-	}()
-	requireNotSettled(t, settled, "settle paired with a question call that never reached the tool")
-	h.send(questionToolCall("retry"))
-	select {
-	case <-settled:
-	case <-time.After(time.Second):
-		t.Fatal("settle did not return after its own question call")
-	}
-	h.stop()
+		settled := make(chan struct{})
+		go func() {
+			barrier.settle(t.Context(), time.Now().Add(time.Second))
+			close(settled)
+		}()
+		synctest.Wait()
+		select {
+		case <-settled:
+			t.Fatal("settle paired with a question call that never reached the tool")
+		default:
+		}
+
+		barrier.observe(questionToolCall("retry"))
+		synctest.Wait()
+		select {
+		case <-settled:
+		default:
+			t.Fatal("settle did not return after its own question call")
+		}
+	})
 }
 
 func TestPostedMessageBarrierKeepsTheLatestCommittedPosition(t *testing.T) {

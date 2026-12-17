@@ -43,6 +43,8 @@ const (
 // The secret value (API token, PAT, or session cookie) is stored separately in
 // the encrypted secret store.
 type JiraConfig struct {
+	TeamManaged       bool   `json:"team_managed" db:"team_managed"`
+	CanManage         bool   `json:"can_manage" db:"-"`
 	WorkspaceID       string `json:"workspaceId,omitempty" db:"workspace_id"`
 	SiteURL           string `json:"siteUrl" db:"site_url"`
 	Email             string `json:"email" db:"email"`
@@ -79,6 +81,7 @@ type JiraConfig struct {
 // configuration. When Secret is empty on update, the existing secret is
 // retained; when non-empty it replaces the stored value.
 type SetConfigRequest struct {
+	TeamManaged       *bool  `json:"team_managed,omitempty"`
 	SiteURL           string `json:"siteUrl"`
 	Email             string `json:"email"`
 	AuthMethod        string `json:"authMethod"`

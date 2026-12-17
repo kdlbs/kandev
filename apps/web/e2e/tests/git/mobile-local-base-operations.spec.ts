@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { openTaskSession } from "../../helpers/session";
 import {
@@ -43,10 +44,7 @@ test.describe("Mobile local-only Git operations", () => {
     const session = await openTaskSession(testPage, task.id);
     await session.waitForChatIdle({ timeout: 45_000 });
 
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changes = testPage.getByTestId("mobile-changes-panel");
     const pullMenuTrigger = changes.getByRole("button", { name: /^Pull/ });
     await expect(pullMenuTrigger).toBeVisible();

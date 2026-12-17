@@ -183,6 +183,7 @@ export function SettingsTree({
   const multiTenancyEnabled = useFeature("multiTenancy");
   const authMode = useAppStore((s) => s.auth.mode);
   const isAdmin = useIsAdmin();
+  const sshEnabled = useFeature("sshConnectionManager");
   const canManageExecutorPolicy = useExecutorAvailability()?.can_manage;
   const showAccountItems = authEnabled && authMode === "enabled";
   const showUsersItem = authEnabled && isAdmin;
@@ -202,6 +203,7 @@ export function SettingsTree({
   const itemVisible = (item: SettingsMenuItem) => {
     if (item.requires === "account") return showAccountItems;
     if (item.requires === "users") return showUsersItem;
+    if (item.requires === "sshConnections") return sshEnabled && isAdmin;
     if (item.requires === "organizations") return showOrganizationsItem;
     return true;
   };

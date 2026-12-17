@@ -386,9 +386,11 @@ provider-neutral code-host dashboard set: `ChangeRequestList`,
 `ChangeRequestRow`, `ChangeRequestDetail`, `IntegrationListToolbar`, `IntegrationScopeBar`,
 `IntegrationSaveQueryDialog`, `IntegrationRepositoryFilter`, `IntegrationCursorPagination`,
 `IntegrationStartTaskMenu`, `IntegrationIcon`, `IntegrationChangeRequestStatus`, and
-`TaskRowIndicator`, `PromptMentionText`, plus native integration settings
+`TaskRowIndicator`, `PromptMentionText`, plus native settings composition
 `IntegrationAuthStatusBanner`, `IntegrationEnabledControl`, `SettingsSection`,
-`SettingsCard`, and `WorkspaceScopedSection`. The authoritative list is
+`SettingsRow`, `SettingsCard`, and `WorkspaceScopedSection`. `SettingsRow`
+provides the label, description, control, control ID, and switch touch-target
+geometry used by first-party settings. The authoritative list is
 `apps/web/lib/plugins/host-api.ts` (`PLUGIN_UI`).
 
 ### Notification content formatters
@@ -574,6 +576,19 @@ Radix/portal/context-based would split React context across instances and
 break refs/`asChild`. Pure-React libs (e.g. `@tabler/icons-react`) bundle
 fine.
 
+### Repository provider readiness
+
+The native repository picker calls `getAvailability` before it calls
+`listRepositories`. The callback is scoped to one workspace and must not
+return credentials. Set `configured: true` only when the workspace has the
+provider settings it needs, `enabled: true` only when the workspace toggle
+permits browsing, and `tested: true` only after a current provider-side
+connection check succeeds. The host evaluates readiness separately for each
+workspace and refresh. It does not infer readiness from registration,
+declared action keys, or a successful or empty repository list. A registration
+without this callback remains valid for existing URL and task consumers but
+has no native browse tab.
+
 ### First-use repository inspection action
 
 A manifest-owned repository provider that supports native task creation from a
@@ -758,6 +773,30 @@ function publishAll(
 
 const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
   // Load or refresh the durable value for the changed workspace ids.
+});
+```
+
+To make that publication control a navigation link, pass the same id as
+`integrationId` on `registerNavItem`. The link applies only to an item in the
+`"integrations"` section, and only when the integration registration belongs to
+the same plugin. When the user turns on **Hide disabled integrations from left
+panel navigation**, the host omits the linked item while the plugin publishes
+`false` for the active workspace. An unlinked item, an unknown publication, an
+id owned by another plugin, or an item in another section stays eligible.
+
+```ts
+registry.registerIntegrationSettings({
+  id: "acme",
+  label: "Acme",
+  description: "Configure Acme.",
+  Component: AcmeSettings,
+});
+registry.registerNavItem({
+  id: "acme",
+  label: "Acme",
+  path: "/plugins/acme",
+  section: "integrations",
+  integrationId: "acme",
 });
 ```
 
@@ -1078,6 +1117,12 @@ interface NavItem {
   path: string;
   icon?: PluginIcon;
   section?: PluginNavSection;
+  // Optional link to a registerIntegrationSettings id owned by this plugin.
+  // Only an "integrations" item follows that registration's per-workspace
+  // enabled state when the user turns on "Hide disabled integrations from left
+  // panel navigation". Other sections, unknown ids, and ids owned by another
+  // plugin stay unlinked.
+  integrationId?: string;
 }
 
 interface PluginTaskStatusSnapshot {
@@ -1403,10 +1448,19 @@ interface PluginRegistry {
   // Resolving a session id to an agent/ACP transcript id (e.g. to key
   // tokscale cost data on a session) is the plugin's job, done server-side in
   // the plugin backend via the Host data API; the host only propagates ids.
-  // "plugin-settings" renders inline on a plugin's own settings page
-  // (Settings > Plugins > <plugin>, at the top above the schema-driven settings
-  // form) and forwards `{ pluginId: string, status: PluginStatus }`
-  // as `slotProps`. It is owner-scoped: the host renders only the component
+  // "plugin-personal-settings" renders a member-visible personal contribution
+  // on the plugin's own settings page (Settings > Plugins > <plugin>), before
+  // shortcuts and installation settings. It forwards
+  // `PluginPersonalSettingsSlotProps` as `slotProps`: the owner plugin id,
+  // installation status, administrator visibility, and a `shortcutLink`
+  // function scoped to the bindings declared in `ui.keybindings`. It returns
+  // the href plus a reveal handler, or null for an undeclared id.
+  //
+  // "plugin-settings" renders the legacy administrator-only contribution above
+  // the schema-driven settings form and forwards `{ pluginId: string, status:
+  // PluginStatus }` as `slotProps`.
+  //
+  // Both slots are owner-scoped: the host renders only the component
   // registered by the plugin currently being viewed, so your card appears on
   // your own settings page and never on another plugin's — no per-id gating
   // needed in your component.
@@ -1503,10 +1557,22 @@ interface IntegrationSettingsActionProps {
 // /settings/workspaces/{workspaceId}/integrations/{id}. IDs are URL-safe, cannot
 // shadow first-party integrations, and have one active owner; unload revokes them.
 
+interface RepositoryProviderAvailability {
+  configured: boolean;
+  enabled: boolean;
+  tested: boolean;
+}
+
 interface RepositoryProviderRegistration {
   id: string;
   label: string;
   icon?: PluginIcon;
+  // Optional credential-free, workspace-scoped readiness check. All three
+  // values must be true before the host displays this provider for browsing.
+  getAvailability?(context: {
+    workspaceId: string;
+    signal: AbortSignal;
+  }): Promise<RepositoryProviderAvailability>;
   listRepositories(context: {
     workspaceId: string;
     /** Optional server-side search text. */

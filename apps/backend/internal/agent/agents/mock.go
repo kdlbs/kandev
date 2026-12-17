@@ -114,6 +114,10 @@ func (a *MockAgent) SetSupportsMCP(v bool) { a.supportsMCP = v }
 // SupportsMCPEnabled reports the current MCP support setting.
 func (a *MockAgent) SupportsMCPEnabled() bool { return a.supportsMCP }
 
+// SupportsProjectWorkspaceDirectories reports that the ACP mock accepts the
+// standard server-owned additionalDirectories session field in tests/dev.
+func (a *MockAgent) SupportsProjectWorkspaceDirectories() bool { return true }
+
 func (a *MockAgent) ID() string {
 	if a.id != "" {
 		return a.id
@@ -213,6 +217,9 @@ func (a *MockAgent) Runtime() *RuntimeConfig {
 		Protocol:        agent.ProtocolACP,
 		ProjectSkillDir: DefaultProjectSkillDir,
 		UserSkillDir:    ".mock-agent/skills",
+		// The deterministic E2E peer stands in for a provider that can enforce
+		// the managed tool policy. No production adapter advertises it yet.
+		SupportsManagedToolPolicy: true,
 		SessionConfig: SessionConfig{
 			NativeSessionResume: true,
 			CanRecover:          &canRecover,

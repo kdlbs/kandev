@@ -282,3 +282,16 @@ Local validation: all 21 cases in three full-spec repetitions passed with
 retries disabled. The foreground-before-tap control passed with the menu-owned
 latch. Scoped lint passed; independent read-only review found no actionable
 findings in the test correction.
+
+## Escape dismissal fix
+
+The embedded Tasks header passes the navigation drawer's close callback to
+the running-task tooltip. One Escape press dismisses the drawer when the
+tooltip has focus. The existing mobile navigation test verifies that the
+user can reopen the drawer and that the Tasks section retains its state.
+
+All seven tests passed with retries disabled. Run from `apps/web`.
+
+```bash
+pnpm e2e:run --project mobile-chrome e2e/tests/layout/mobile-navigation-tasks.spec.ts -- --retries=0
+```

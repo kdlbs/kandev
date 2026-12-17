@@ -161,6 +161,7 @@ func officeScopeCases() []officeScopeCase {
 		{"agent-channel", http.MethodDelete, "/api/v1/office/agents/:id/channels/:channelId",
 			"/api/v1/office/agents/agent-user-a/channels/channel-user-a", ""},
 		{"workspace", http.MethodGet, "/api/v1/office/workspaces/:wsId/agents", "", ""},
+		{"chat-status", http.MethodGet, "/api/v1/office/workspaces/:wsId/chat-status", "", ""},
 		{"workspace-pause", http.MethodPost, "/api/v1/office/workspaces/:wsId/pause", "", `{"reason":"incident"}`},
 		{"workspace-resume", http.MethodPost, "/api/v1/office/workspaces/:wsId/resume", "", `{}`},
 		{"workspace-author-exclusion", http.MethodPut, "/api/v1/office/workspaces/:wsId/routing/author-exclusion", "",
@@ -180,6 +181,10 @@ func officeScopeCases() []officeScopeCase {
 // with somebody else's resource.
 func officeMixedParamCases() []officeScopeCase {
 	return []officeScopeCase{
+		{"agent-chat-read", http.MethodGet, "/api/v1/office/workspaces/:wsId/agents/:id/chat",
+			"/api/v1/office/workspaces/{ws}/agents/agent-user-a/chat", ""},
+		{"agent-chat-send", http.MethodPost, "/api/v1/office/workspaces/:wsId/agents/:id/chat",
+			"/api/v1/office/workspaces/{ws}/agents/agent-user-a/chat", "{}"},
 		{"label-update", http.MethodPatch, "/api/v1/office/workspaces/:wsId/labels/:id",
 			"/api/v1/office/workspaces/{ws}/labels/label-user-a", `{"name":"x"}`},
 		{"label-delete", http.MethodDelete, "/api/v1/office/workspaces/:wsId/labels/:id",
@@ -312,7 +317,7 @@ func TestOfficeScopeAllowsOwner(t *testing.T) {
 // TestOfficeScopeRequiresWorkspaceManageForPauseMutations keeps the
 // workspace read and mutation boundaries distinct: a viewer may inspect the
 // pause state but cannot stop or resume autonomous work.
-func TestOfficeScopeRequiresWorkspaceManageForPauseMutations(t *testing.T) {
+func TestOfficeScopeRequiresWorkspaceManage(t *testing.T) {
 	h := newOfficeScopeHarness(t)
 	workspaceID := h.workspaces[officeScopeUserA]
 	if _, err := h.taskSvc.UpsertWorkspaceMember(
@@ -323,6 +328,9 @@ func TestOfficeScopeRequiresWorkspaceManageForPauseMutations(t *testing.T) {
 	}
 
 	for _, tc := range []officeScopeCase{
+		{name: "chat-status", method: http.MethodGet, pattern: "/api/v1/office/workspaces/:wsId/chat-status"},
+		{name: "chat-read", method: http.MethodGet, pattern: "/api/v1/office/workspaces/:wsId/agents/:id/chat"},
+		{name: "chat-send", method: http.MethodPost, pattern: "/api/v1/office/workspaces/:wsId/agents/:id/chat", body: "{}"},
 		{name: "pause", method: http.MethodPost, pattern: "/api/v1/office/workspaces/:wsId/pause", body: `{"reason":"incident"}`},
 		{name: "resume", method: http.MethodPost, pattern: "/api/v1/office/workspaces/:wsId/resume", body: `{}`},
 		{
@@ -334,7 +342,8 @@ func TestOfficeScopeRequiresWorkspaceManageForPauseMutations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var reached string
 			engine := officeScopeEngine(h, "viewer-user", &reached)
-			rec := officeScopeRequest(t, engine, tc, strings.Replace(tc.pattern, ":wsId", workspaceID, 1))
+			path := strings.NewReplacer(":wsId", workspaceID, ":id", "agent-user-a").Replace(tc.pattern)
+			rec := officeScopeRequest(t, engine, tc, path)
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d (%s), want 403", rec.Code, rec.Body.String())
 			}
@@ -923,5 +932,44 @@ func TestOfficeScopeDeniesIDsFromDifferentWorkspaces(t *testing.T) {
 				t.Errorf("handler %q ran; ids from two workspaces must not be mixed", reached)
 			}
 		})
+	}
+}
+
+func TestOfficeAgentChatScopeLookupFailure(t *testing.T) {
+	h := newOfficeScopeHarness(t)
+	if _, err := h.officeRepo.ExecRaw(t.Context(), `DROP TABLE office_agent_chats`); err != nil {
+		t.Fatal(err)
+	}
+	var reached string
+	engine := officeScopeEngine(h, officeScopeUserA, &reached)
+	response := officeScopeRequest(t, engine, officeScopeCase{method: http.MethodGet}, "/api/v1/office/runs/run-user-a/attempts")
+	if response.Code != http.StatusInternalServerError || reached != "" || strings.Contains(response.Body.String(), "no such table") {
+		t.Fatalf("scope lookup failure: status %d, reached %q, body %s", response.Code, reached, response.Body.String())
+	}
+}
+
+func TestOfficeAgentChatEventCache(t *testing.T) {
+	calls := 0
+	resolve := cachedChatWorkspace(func(_ context.Context, id string, run bool) (string, error) {
+		calls++
+		if calls == 1 {
+			return "", context.DeadlineExceeded
+		}
+		if run {
+			return "private", nil
+		}
+		return "", nil
+	})
+	if _, err := resolve(t.Context(), "same-id", false); err == nil {
+		t.Fatal("missing lookup error")
+	}
+	for _, run := range []bool{false, true, false, true} {
+		workspace, err := resolve(t.Context(), "same-id", run)
+		if err != nil || (workspace != "") != run {
+			t.Fatalf("run=%v, workspace=%q, err=%v", run, workspace, err)
+		}
+	}
+	if calls != 3 {
+		t.Fatalf("lookups=%d, want one retry and separate task/run keys", calls)
 	}
 }

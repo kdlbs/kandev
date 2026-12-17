@@ -2,7 +2,10 @@ package acp
 
 import (
 	"path"
+	"regexp"
 	"strings"
+
+	"github.com/coder/acp-go-sdk"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpcompat"
@@ -37,7 +40,36 @@ func newCodexACPDialect() acpDialect {
 		mcpToolCall:                 parseCodexMCPToolCall,
 		mcpToolResult:               normalizeCodexMCPToolResult,
 		responseAttemptReset:        codexResponseAttemptResetMeta,
+		noticeStartupModel:          codexStartupModelNoticeEvidence,
 	}
+}
+
+var codexStartupModelWarningPattern = regexp.MustCompile(
+	"^This session was recorded with model `([^`]+)` but is resuming with `([^`]+)`\\. " +
+		"Consider switching back to `([^`]+)` as it may affect Codex performance\\.$",
+)
+
+// codexStartupModelNoticeEvidence recognizes the exact Codex warning emitted
+// when a restored conversation resumes before the host reapplies its recorded
+// model. The complete text is required so unrelated advisories keep ordinary
+// delivery.
+func codexStartupModelNoticeEvidence(notice acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	if notice.Severity != acp.NoticeSeverityWarning ||
+		(notice.Description != nil && strings.TrimSpace(*notice.Description) != "") {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	match := codexStartupModelWarningPattern.FindStringSubmatch(strings.TrimSpace(notice.Title))
+	if len(match) != 4 || match[1] != match[3] {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	evidence := streams.SessionNoticeStartupModel{
+		RecordedModel: match[1],
+		StartingModel: match[2],
+	}
+	if !streams.ValidSessionNoticeStartupModel(evidence) {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return evidence, true
 }
 
 func codexSubagentControl(toolName string, _ map[string]any, rawInput any) streams.SubagentControl {

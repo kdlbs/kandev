@@ -76,7 +76,7 @@ closed Zod property schemas. It must not import React components or app state.
 | Text | `text` (1 to 500 code points) | None |
 | Chart | Catalog chart properties, with inline data or a CSV source | None |
 | Metrics | Current `items` property | None |
-| FilePreview | `path`, optional `repo`, `title`, `caption` | None |
+| FilePreview | `path`, optional `repo`, `title`, `caption`, `sandboxUri` | None |
 
 The catalog has no agent-callable actions, functions, styling properties,
 remote resources, forms, or dynamic bindings. Local preview and chart controls
@@ -278,10 +278,10 @@ presentation; malformed component failures show the localized unavailable state.
 
 ## Native components and local state
 
-The native Chart component retains direct Recharts axes, grid, and tooltip children, local
-legend filtering, formatting helpers, deferred plot mounting, and motion
-preferences. Library tree composition must not insert wrappers inside the
-Recharts plot's discovery boundary.
+Chart has Recharts axes, grid, tooltip children, legend filtering, formatting
+and motion. Observer batches check every entry; intersection grants persistent
+plot eligibility. First mount waits for a visible tab. Do not wrap Recharts
+children inside its discovery boundary.
 
 Key `FilePreview` by view, session, repository, and path within its registry
 element. Each element owns its preview state. A target change unmounts that
@@ -515,21 +515,21 @@ information. These components have no controls, external links, callbacks,
 animations, polling, or agent-selected styles. Local interactions in existing
 components retain their authorization and identity semantics.
 
-Guidance requires the [Rich Output binding](builtin-mcp-management.md).
+The [Rich Output binding](builtin-mcp-management.md) enables the launch
+instructions and tool discovery. Guide agents to Table for comparisons,
+StatusList for checks, and Callout for findings. Use prose or small Markdown
+tables for simple answers. `lib/rich-output/examples.ts` has a composed report.
+Keep the tool description within 650 runes and each launch entry within 750.
+Generate shape guidance from the catalog with `generate-rich-output-catalog.ts`.
+Keep routing text separate from the generated shapes.
+The generator checks drift and budget. The backend embeds the generated text.
 
-The [authoring guide](../../../public/automation-and-mcp.md#native-rich-output)
-shows inline and CSV tables, status lists and callouts. Test examples in
-`lib/rich-output/examples.ts` include a composed report. Descriptions direct
-agents to Table for structured comparisons, StatusList for reported checks,
-and Callout for a main finding, limitation or recommended investigation. Keep
-the tool description and both task/Office guidance without exceeding their
-650-/750-rune budgets. Generate compact element and property guidance from
-the catalog schema with `generate-rich-output-catalog.ts`. Embed its checked
-artifact alongside the schema in the backend. Keep routing policy separate
-from generated shape metadata. Generation must report drift or budget overflow.
-Prose and small Markdown tables remain available; do not
-require every answer to become a dashboard. Discovery teaches shape and limits;
-user prompts describe the question, not components or JSON.
+For screenshots, tell agents to save the image in the current workspace and
+pass its relative path to `FilePreview`. Give a complete image example in the
+[authoring guide](../../../public/automation-and-mcp.md#native-rich-output).
+Task instructions without the binding show `![Screenshot](previews/view.png)`.
+Both forms use session-authorized file reads. The Markdown URL policy treats
+unmatched `sandbox:` as an unsupported scheme.
 
 Add deterministic integration/E2E evidence for composition, empty states,
 source deletion plus reload, invalid snapshot binding, phone row labels,

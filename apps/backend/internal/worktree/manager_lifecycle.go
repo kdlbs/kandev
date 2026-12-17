@@ -322,21 +322,24 @@ func (m *Manager) ensureEmptyRemoteBaseline(ctx context.Context, req *CreateRequ
 // may be using this checkout with uncommitted changes.
 func (m *Manager) reuseRequiredWorktree(ctx context.Context, req CreateRequest) (*Worktree, error) {
 	if req.WorktreeID == "" || req.TaskEnvironmentID == "" {
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the required canonical worktree identity is incomplete", nil)
 	}
 	requestedBranchSlug := requestBranchIdentitySlug(req)
 	if (req.BranchSlug != "" || req.BranchIdentitySlug != "") && requestedBranchSlug == "" {
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the requested worktree branch identity is invalid", nil)
 	}
 	wt, err := m.GetByID(ctx, req.WorktreeID)
 	if err != nil {
+		if errors.Is(err, ErrWorktreeNotFound) {
+			return nil, permanentReuseRefusal("the required canonical worktree record no longer exists", err)
+		}
 		return nil, fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, err)
 	}
 	if wt == nil || wt.Status != StatusActive ||
 		wt.RepositoryID != req.RepositoryID ||
 		wt.TaskEnvironmentID != req.TaskEnvironmentID ||
 		(requestedBranchSlug != "" && SanitizeBranchSlug(wt.BranchSlug) != requestedBranchSlug) {
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the canonical worktree does not match the required repository or environment", nil)
 	}
 	handle, valid, err := m.openReusableWorktreePath(ctx, wt.Path, wt)
 	if err != nil {
@@ -349,7 +352,7 @@ func (m *Manager) reuseRequiredWorktree(ctx context.Context, req CreateRequest) 
 		if err := m.classifyUnavailableReusableWorktree(ctx, req, wt); err != nil {
 			return nil, err
 		}
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the required checkout is unavailable for reuse", nil)
 	}
 	return wt, nil
 }
@@ -364,8 +367,18 @@ func (m *Manager) classifyUnavailableReusableWorktree(
 	req CreateRequest,
 	wt *Worktree,
 ) error {
-	if wt == nil || wt.Branch == "" || !m.isGitRepo(req.RepositoryPath) {
+	if wt == nil || wt.Branch == "" {
 		return nil
+	}
+	if req.RepositoryPath == "" {
+		return permanentReuseRefusal("the required repository path is empty", nil)
+	}
+	gitDirInfo, err := os.Stat(filepath.Join(req.RepositoryPath, ".git"))
+	if err != nil {
+		return fmt.Errorf("%w: inspect repository Git directory: %w", ErrReuseWorktreeUnavailable, err)
+	}
+	if !gitDirInfo.IsDir() && !gitDirInfo.Mode().IsRegular() {
+		return permanentReuseRefusal("the repository Git directory has an invalid type", nil)
 	}
 	localExists, err := m.branchExists(ctx, req.RepositoryPath, wt.Branch)
 	if err != nil {
@@ -389,7 +402,10 @@ func (m *Manager) classifyUnavailableReusableWorktree(
 	if remoteExists {
 		return nil
 	}
-	return fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, &BranchUnrecoverableError{Branch: wt.Branch})
+	return permanentReuseRefusal(
+		"the required worktree branch is no longer available",
+		&BranchUnrecoverableError{Branch: wt.Branch},
+	)
 }
 
 // tryReuseExisting looks for an existing worktree to reuse, recreating it if
@@ -691,26 +707,30 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 			baseRef = baselineRef
 		case req.RemoteSyncHandled:
 			baseRef, warning, detail, resolvedFallback, err = m.resolveRefreshedBaseRefWithFallback(
-				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate,
+				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.PRNumber > 0,
 			)
 		case req.PullBeforeWorktree:
 			if req.PRNumber > 0 {
-				baseRef, resolvedFallback, err = m.pullBaseBranchWithFallback(
+				var out baseSyncOutcome
+				out, err = m.pullPRBaseBranchWithFallback(
 					ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.OnSyncProgress,
 				)
+				baseRef, warning, detail, resolvedFallback = out.ref, out.warning, out.detail, out.fallback
 			} else {
 				baseRef, err = m.pullBaseBranch(ctx, req.RepositoryPath, req.BaseBranch, req.OnSyncProgress)
 			}
 		}
 	case req.RemoteSyncHandled:
 		baseRef, warning, detail, resolvedFallback, err = m.resolveRefreshedBaseRefWithFallback(
-			ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate,
+			ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.PRNumber > 0,
 		)
 	case req.PullBeforeWorktree:
 		if req.PRNumber > 0 {
-			baseRef, resolvedFallback, err = m.pullBaseBranchWithFallback(
+			var out baseSyncOutcome
+			out, err = m.pullPRBaseBranchWithFallback(
 				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.OnSyncProgress,
 			)
+			baseRef, warning, detail, resolvedFallback = out.ref, out.warning, out.detail, out.fallback
 		} else {
 			baseRef, err = m.pullBaseBranch(ctx, req.RepositoryPath, req.BaseBranch, req.OnSyncProgress)
 		}
@@ -727,7 +747,7 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 		}
 	}
 	if resolvedFallback != "" {
-		return m.finishMissingRemoteBaseFallback(req, resolvedFallback, baseRef)
+		return m.finishMissingRemoteBaseFallback(req, resolvedFallback, baseRef, warning, detail)
 	}
 
 	baseExists, baseErr := m.branchExists(ctx, req.RepositoryPath, baseRef)
@@ -835,7 +855,7 @@ func (m *Manager) materializeQualifiedPRHead(ctx context.Context, req CreateRequ
 
 func (m *Manager) resolveFallbackRef(ctx context.Context, req *CreateRequest, fallback string, requiredRefresh bool) (string, error) {
 	if req.RemoteSyncHandled {
-		resolved, _, _, _, err := m.resolveRefreshedBaseRefWithFallback(ctx, req.RepositoryPath, fallback, "")
+		resolved, _, _, _, err := m.resolveRefreshedBaseRefWithFallback(ctx, req.RepositoryPath, fallback, "", req.PRNumber > 0)
 		return resolved, err
 	}
 	if req.PullBeforeWorktree {
@@ -867,7 +887,7 @@ func (m *Manager) finishBaseFallback(req *CreateRequest, baseRef, fallback, reso
 }
 
 func (m *Manager) finishMissingRemoteBaseFallback(
-	req *CreateRequest, fallback, resolvedFallback string,
+	req *CreateRequest, fallback, resolvedFallback, priorWarning, priorDetail string,
 ) (string, string, string, error) {
 	m.logger.Warn("requested base branch no longer exists on origin, falling back",
 		zap.String("repository_path", req.RepositoryPath),
@@ -875,6 +895,12 @@ func (m *Manager) finishMissingRemoteBaseFallback(
 		zap.String("fallback_branch", fallback))
 	warning := fmt.Sprintf("Base branch %q no longer exists on origin; using %q instead.", req.BaseBranch, fallback)
 	detail := fmt.Sprintf("Required refresh could not find remote ref %q; fallback branch %q refreshed successfully", req.BaseBranch, fallback)
+	if priorWarning != "" {
+		warning += " " + priorWarning
+	}
+	if priorDetail != "" {
+		detail += "; " + priorDetail
+	}
 	req.BaseBranch = fallback
 	return resolvedFallback, warning, detail, nil
 }
@@ -1005,6 +1031,8 @@ func (m *Manager) createInTaskDir(ctx context.Context, req CreateRequest, baseRe
 	}
 
 	if err := m.persistAndCacheWorktree(ctx, wt, req, worktreePath); err != nil {
+		_, statErr := os.Lstat(worktreePath)
+		nestedExclusionCommitted = !errors.Is(statErr, os.ErrNotExist)
 		return nil, err
 	}
 	nestedExclusionCommitted = true
@@ -1073,6 +1101,8 @@ func (m *Manager) createContributionInTaskDir(
 	wt := m.buildWorktreeRecord(worktreeID, req, worktreePath, branchName)
 	wt.BranchOwner = BranchOwnerExternal
 	if err := m.persistAndCacheWorktree(ctx, wt, req, worktreePath); err != nil {
+		_, statErr := os.Lstat(worktreePath)
+		nestedExclusionCommitted = !errors.Is(statErr, os.ErrNotExist)
 		return nil, err
 	}
 	nestedExclusionCommitted = true

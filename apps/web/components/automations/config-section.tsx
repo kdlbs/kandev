@@ -72,7 +72,7 @@ type CredentialProfileProps = {
   profileId: string;
   dirty: boolean;
   credentialError: AutomationCredentialError | null | undefined;
-  fields: { key: string; secretId: string }[];
+  fields: { key: string; secretId: string; workspaceProvided?: boolean }[];
   bindings: PersonalCredentialBindingInput[];
   choices: NonNullable<Automation["credential_choices"]>;
   secrets: ReturnType<typeof useSecrets>["items"];
@@ -205,13 +205,19 @@ function RepositoryAccess({
 
 function credentialFieldsForProfile(
   profileId: string,
-  profileFields: { key: string; secret_id?: string | null }[],
+  profileFields: {
+    key: string;
+    secret_id?: string | null;
+    workspace_secret_slot_id?: string;
+    workspace_provided?: boolean;
+  }[],
   bindings: PersonalCredentialBindingInput[],
   choices: Automation["credential_choices"],
 ) {
   const fields = new Map<string, string>();
   for (const field of profileFields) {
-    if (field.secret_id) fields.set(field.key, field.secret_id);
+    if (field.secret_id || field.workspace_secret_slot_id || field.workspace_provided)
+      fields.set(field.key, field.secret_id ?? "");
   }
   for (const binding of bindings) {
     if (binding.profile_id === profileId && !fields.has(binding.key)) fields.set(binding.key, "");
@@ -221,7 +227,14 @@ function credentialFieldsForProfile(
       fields.set(choice.key, "");
     }
   }
-  return [...fields].map(([key, secretId]) => ({ key, secretId }));
+  return [...fields].map(([key, secretId]) => ({
+    key,
+    secretId,
+    workspaceProvided: profileFields.some(
+      (field) =>
+        field.key === key && Boolean(field.workspace_provided || field.workspace_secret_slot_id),
+    ),
+  }));
 }
 
 type ConfigSectionDataInput = Pick<

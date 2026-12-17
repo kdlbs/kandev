@@ -66,7 +66,10 @@ test.describe("Task create relationships on mobile", () => {
       .getByTestId("sidebar-task-item")
       .filter({ hasText: "Mobile relationship parent" });
     await parentRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Create Subtask", exact: true })
+      .tap();
     const subtaskDialog = testPage.getByTestId("new-subtask-dialog");
     const subtaskRelated = subtaskDialog.getByTestId("task-create-related-trigger");
     await expect

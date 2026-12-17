@@ -56,27 +56,28 @@ Git credential extensions do. Old plugins remain source compatible and return `U
 A declared executor provider must implement every required lifecycle RPC before becoming available.
 Frontend registrations cannot create executor authority.
 
-Introduce **new** executor type and runtime `plugin_remote`, with one core backend adapter.
-An `Executor` row contains immutable host-written config keys `plugin_id`, `provider_key`, and
-`provider_contract_version`. Each provider owns one executor entry; operators create its profiles.
-Caller-supplied executor JSON cannot override these fields or change provider ownership.
-The stable executor ID survives disable and compatible upgrades.
+One core adapter serves executor type and runtime `plugin_remote` across vendors.
+Each provider owns one stable executor across disable and compatible upgrades.
+Operators create profiles. Only the host sets immutable `Executor` keys
+`plugin_id`, `provider_key`, and `provider_contract_version`. Caller JSON cannot change ownership.
 
-Keep `ExecutorProfile.Config` as `map[string]string`. The initial schema accepts scalar fields,
-enums, and secret references. Boolean and number values have canonical string encodings.
-Nested provider objects and custom form JavaScript are excluded from this first contract.
-Use existing plugin secret storage for secret fields. Persist references, never secret values.
-A profile may also carry Kandev-owned keys shared with the other remote executors:
+`ExecutorProfile.Config` stays `map[string]string` with scalars, enums and secret references,
+canonical boolean and number strings, no nested objects or custom form JavaScript.
+Plugin secret storage binds references to plugin and profile. Never persist values or
+allow arbitrary global lookups. Reads expose presence only. Updates preserve, replace or clear.
+Kandev validates these reserved keys, rejects provider declarations, removes empty values
+and excludes them from provider requests:
 `remote_credentials`, `remote_auth_secrets`, `agent_config_bundles`, `remote_auth_target_home`,
-`git_user_name`, and `git_user_email`. Kandev validates them, never sends them to the provider, and
-treats an empty value as removal. A provider schema that declares one of these names is invalid.
-Redacted reads return presence, not vault IDs or values; updates distinguish unchanged, replace, and clear.
-References are bound to the owning plugin and profile; arbitrary global secret lookup is not allowed.
+`git_user_name`, and `git_user_email`.
 
-Extend existing executor/profile HTTP and WebSocket projections with a sanitized provider descriptor,
-effective availability, configuration schema, and capabilities. Use one backend catalog for boot hydration,
-settings, task creation, workflow selection, and agent-profile compatibility.
-Do not add an executor union member for each vendor.
+Executor/profile HTTP and WebSocket projections expose sanitized provider descriptors,
+availability, schema and capabilities from one backend catalog for boot, settings,
+task creation, workflows and agent compatibility.
+
+For AC-EXECUTORS-PLUGIN-001.9, `agent-executor-compat.ts` keeps catalog and method checks.
+Before `no-creds`, allow `plugin_remote` as `plugin-owned` only with zero selected methods
+and no non-empty secret across all keys. Absent or cleared fields and null or empty
+bindings count as empty. Malformed data cannot qualify. Runtime admission is unchanged.
 
 Audit both `executor.ExecutorTypeToBackend` and `models.ExecutorType.Runtime`, remote/container
 predicates, resumability, and embedded-editor policy. Recognized `plugin_remote` routes only through
@@ -229,11 +230,10 @@ Provider lifecycle and task-session state remain separate concepts.
    session; never borrow another session's resource or overwrite a shared environment binding.
 3. Claim the session launch and persist `allocating` with operation identity before any provider call.
 4. Invoke provision. The provider checkpoints its handle immediately after allocation.
-5. Transfer/bootstrap agentctl. Lease the control port, perform the handshake, and create the session
-   instance. Record the instance port in inventory, lease it, and perform authenticated readiness.
-   Recovery and retained reattach lease the recorded instance port.
-6. Materialize credential-free repository locators through existing workspace APIs. Resolve credentials
-   through existing secret/Git broker paths and preserve origin scrubbing.
+5. Transfer and bootstrap agentctl. Lease the control port, perform the handshake, and create the instance.
+   Record and lease its port, then check authenticated readiness. Reattachment uses the recorded port.
+6. Materialize fresh checkouts with credential-free locators, scoped Git credentials, and origin scrubbing.
+   After an exact retained attach, required reuse skips repository materialization.
 7. Configure and start the agent through core. Commit ready inventory before publishing success.
 8. On failure, preserve the original operation and perform authorized rollback. Mark absent only
    after confirmed deletion; otherwise retain cleanup_pending and a sanitized diagnostic.
@@ -340,11 +340,11 @@ Plugin health failure marks availability only; it never confirms resource deleti
 
 ## Effective capabilities and expiry
 
-The first contract supports isolated session environments, clone-required repositories, and managed agentctl.
-Capabilities declare terminal, files, Git, embedded editor, preview, reattach, retention, and maximum lifetime.
-Profile validation can narrow manifest support; instance inspection can narrow it further.
-The host also applies platform and policy constraints. Missing optional capabilities are false.
-Unknown retention remains unknown. Built-in capability decisions remain unchanged.
+The first contract supports isolated sessions, clone-required repositories, and managed agentctl.
+Capabilities cover terminal, files, Git, embedded editor, preview, reattach, retention, and lifetime.
+The host intersects manifest capabilities with profile validation and resource inspection. It persists
+the result and recomputes it during recovery. Platform and policy constraints apply. Missing optional
+capabilities are false. Unknown retention and built-in decisions stay unchanged.
 
 Bounded instances must return a parseable absolute provider-derived expiry no later than their declared
 maximum lifetime. Reattachment cannot move that deadline unless the provider verifies an actual lifetime

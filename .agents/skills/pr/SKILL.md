@@ -1,15 +1,15 @@
 ---
 name: pr
-description: Create a PR from a committed and pushed branch after task-defined checks pass. Ready PRs continue to fixup in the primary conversation.
+description: Create a PR from a committed and pushed branch after task-defined checks pass. Ready PRs continue to fixup in the same conversation.
 ---
 
 # PR
 
 ## Planner Entry
 
-Create the PR directly in the primary conversation after commit, task-defined
-checks, and push. Ready PR monitoring and remediation continue through
-`/pr-fixup` in the same conversation.
+Use the assigned delivery session or the primary conversation by default.
+Create the PR after commit, task-defined checks and push. Continue ready
+PR monitoring and remediation through `/pr-fixup` in the same conversation.
 
 > **Host detection:** This skill works on GitHub, GitLab, and Azure Repos. Detect the host before publication by inspecting `git remote get-url origin`:
 > - URL contains `dev.azure.com`, `visualstudio.com`, or `ssh.dev.azure.com` → use the **Azure Repos flow** below.
@@ -132,6 +132,8 @@ explicitly requests task tracking.
    with `gh pr view <number> --json url,state,headRefName,baseRefName,headRefOid`.
    Verify it is open and its head/base match the intended branch and target
    before reporting the URL.
+
+   For every new or existing Kandev PR, [evaluate release highlights](references/release-highlights.md) and commit a note for standout changes before handoff.
 
 6. **If ready (not draft):** For GitHub, do not begin `/pr-fixup` until any
 required screenshot embedding in step 7 is complete.

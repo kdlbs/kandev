@@ -3,8 +3,9 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { IconGitMerge, IconGitPullRequestClosed, IconX } from "@tabler/icons-react";
 import { TaskArchiveConfirmation } from "@/components/task/task-archive-confirmation";
-import { useAppStore } from "@/components/state-provider";
-import { useScopedTaskPRResult } from "@/hooks/domains/github/scoped-task-pr-context";
+import { useTaskPREntryStatus, type PREntryStatus } from "@/components/github/pr-entry-status";
+import { useTaskPR } from "@/hooks/domains/github/use-task-pr";
+import type { TaskPR } from "@/lib/types/github";
 import { useTaskArchiveConfirm } from "@/hooks/use-task-archive-confirm";
 import {
   markPRClosedBannerDismissed,
@@ -29,6 +30,7 @@ function ArchiveDismissBanner({
   dismissClass,
   taskId,
   onDismiss,
+  readOnly = false,
 }: {
   testIdPrefix: string;
   icon: ReactNode;
@@ -38,6 +40,7 @@ function ArchiveDismissBanner({
   dismissClass: string;
   taskId: string;
   onDismiss: () => void;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const archive = useTaskArchiveConfirm(taskId);
@@ -47,6 +50,7 @@ function ArchiveDismissBanner({
     <>
       <div
         data-testid={`${testIdPrefix}-banner`}
+        data-terminal-notice-readonly={readOnly ? "true" : undefined}
         className={cn(
           containerClass,
           "min-w-[min(100%,20rem)] max-w-full basis-80 max-md:order-first max-md:basis-full",
@@ -55,7 +59,7 @@ function ArchiveDismissBanner({
       >
         {icon}
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
-        {(!archive.target || isFinePointer) && (
+        {!readOnly && (!archive.target || isFinePointer) && (
           <button
             ref={archiveAnchorRef}
             type="button"
@@ -69,42 +73,64 @@ function ArchiveDismissBanner({
             {t("task:archive")}
           </button>
         )}
-        <button
-          type="button"
-          aria-label={t("task:dismiss")}
-          data-testid={`${testIdPrefix}-dismiss-button`}
-          onClick={onDismiss}
-          className={cn(
-            "flex size-6 shrink-0 items-center justify-center max-md:size-11 [@media(pointer:coarse)]:size-11",
-            dismissClass,
-          )}
-        >
-          <IconX className="h-3 w-3" />
-        </button>
-        <TaskArchiveConfirmation
-          open={archive.target !== null}
-          anchorRef={archiveAnchorRef}
-          taskId={taskId}
-          taskTitle={archive.target?.title}
-          executorType={archive.target?.executorType}
-          isArchiving={archive.isPending}
-          onOpenChange={(open) => {
-            if (!open) archive.closeConfirm();
-          }}
-          onConfirm={archive.confirmArchive}
-          confirmTestId={`${testIdPrefix}-archive-confirm`}
-        />
+        {!readOnly && (
+          <button
+            type="button"
+            aria-label={t("task:dismiss")}
+            data-testid={`${testIdPrefix}-dismiss-button`}
+            onClick={onDismiss}
+            className={cn(
+              "flex size-6 shrink-0 items-center justify-center max-md:size-11 [@media(pointer:coarse)]:size-11",
+              dismissClass,
+            )}
+          >
+            <IconX className="h-3 w-3" />
+          </button>
+        )}
+        {!readOnly && (
+          <TaskArchiveConfirmation
+            open={archive.target !== null}
+            anchorRef={archiveAnchorRef}
+            taskId={taskId}
+            taskTitle={archive.target?.title}
+            executorType={archive.target?.executorType}
+            isArchiving={archive.isPending}
+            onOpenChange={(open) => {
+              if (!open) archive.closeConfirm();
+            }}
+            onConfirm={archive.confirmArchive}
+            confirmTestId={`${testIdPrefix}-archive-confirm`}
+          />
+        )}
       </div>
     </>
   );
 }
 
+/**
+ * The full list owns eligibility once it exists; while the detail request is
+ * pending, the bounded summary supplies the same single-PR notice in place.
+ */
+function terminalBannerIdentity(
+  taskPRs: TaskPR[],
+  entry: PREntryStatus | undefined,
+  state: "merged" | "closed",
+): { count: number; number: number } | null {
+  if (taskPRs.length > 0) {
+    if (!taskPRs.every((pr) => pr.state === state)) return null;
+    return { count: taskPRs.length, number: taskPRs[0].pr_number };
+  }
+  if (entry?.state === state && entry.count === 1) {
+    return { count: 1, number: entry.info.number };
+  }
+  return null;
+}
+
 export function PRMergedBanner({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const scoped = useScopedTaskPRResult(taskId);
-  const globalPRs = useAppStore((state) => state.taskPRs.byTaskId[taskId]);
-  const taskPRs = scoped?.prs ?? globalPRs;
+  const { prs: taskPRs, loaded } = useTaskPR(taskId);
+  const entry = useTaskPREntryStatus(taskId, taskPRs, loaded);
   const [dismissed, setDismissed] = useState(() => wasPRMergedBannerDismissed(taskId));
 
   const handleDismiss = useCallback(() => {
@@ -114,16 +140,16 @@ export function PRMergedBanner({ taskId }: { taskId: string }) {
 
   // Multi-repo: only show "ready to archive" once every PR is merged. A
   // single merged repo with others still open means the task isn't done yet.
-  const allMerged = !!taskPRs && taskPRs.length > 0 && taskPRs.every((pr) => pr.state === "merged");
-  if (!allMerged || dismissed) return null;
+  const identity = terminalBannerIdentity(taskPRs, entry, "merged");
+  if (!identity || dismissed) return null;
 
   const bannerText =
-    taskPRs.length === 1
+    identity.count === 1
       ? t(isMobile ? "task:prMergedNoticeMobile" : "task:prMergedNotice", {
-          number: taskPRs[0].pr_number,
+          number: identity.number,
         })
       : t(isMobile ? "task:allPRsMergedNoticeMobile" : "task:allPRsMergedNotice", {
-          count: taskPRs.length,
+          count: identity.count,
         });
 
   return (
@@ -136,6 +162,7 @@ export function PRMergedBanner({ taskId }: { taskId: string }) {
       dismissClass="p-0.5 hover:bg-purple-500/10 rounded cursor-pointer"
       taskId={taskId}
       onDismiss={handleDismiss}
+      readOnly={taskPRs.length === 0}
     />
   );
 }
@@ -143,9 +170,8 @@ export function PRMergedBanner({ taskId }: { taskId: string }) {
 export function PRClosedBanner({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const scoped = useScopedTaskPRResult(taskId);
-  const globalPRs = useAppStore((state) => state.taskPRs.byTaskId[taskId]);
-  const taskPRs = scoped?.prs ?? globalPRs;
+  const { prs: taskPRs, loaded } = useTaskPR(taskId);
+  const entry = useTaskPREntryStatus(taskId, taskPRs, loaded);
   const [dismissed, setDismissed] = useState(() => wasPRClosedBannerDismissed(taskId));
 
   const handleDismiss = useCallback(() => {
@@ -155,16 +181,16 @@ export function PRClosedBanner({ taskId }: { taskId: string }) {
 
   // Mirror the merged banner's all-or-nothing rule: show only once every PR is
   // closed-without-merging. A mix of merged + closed shows neither banner.
-  const allClosed = !!taskPRs && taskPRs.length > 0 && taskPRs.every((pr) => pr.state === "closed");
-  if (!allClosed || dismissed) return null;
+  const identity = terminalBannerIdentity(taskPRs, entry, "closed");
+  if (!identity || dismissed) return null;
 
   const bannerText =
-    taskPRs.length === 1
+    identity.count === 1
       ? t(isMobile ? "task:prClosedNoticeMobile" : "task:prClosedNotice", {
-          number: taskPRs[0].pr_number,
+          number: identity.number,
         })
       : t(isMobile ? "task:allPRsClosedNoticeMobile" : "task:allPRsClosedNotice", {
-          count: taskPRs.length,
+          count: identity.count,
         });
 
   return (
@@ -177,6 +203,7 @@ export function PRClosedBanner({ taskId }: { taskId: string }) {
       dismissClass="p-0.5 hover:bg-red-500/10 rounded cursor-pointer"
       taskId={taskId}
       onDismiss={handleDismiss}
+      readOnly={taskPRs.length === 0}
     />
   );
 }

@@ -17,6 +17,7 @@ type UserDTO struct {
 type UserSettingsDTO struct {
 	SidebarViewsByWorkspace           map[string]models.SidebarWorkspaceState `json:"sidebar_views_by_workspace"`
 	SidebarLayoutsByWorkspace         map[string]models.SidebarLayout         `json:"sidebar_layouts_by_workspace,omitempty"`
+	OfficeTaskFiltersByWorkspace      map[string]models.OfficeTaskFilters     `json:"office_task_filters_by_workspace"`
 	UserID                            string                                  `json:"user_id"`
 	WorkspaceID                       string                                  `json:"workspace_id"`
 	KanbanViewMode                    string                                  `json:"kanban_view_mode"`
@@ -144,6 +145,7 @@ type ShellOption struct {
 type UpdateUserSettingsRequest struct {
 	SidebarViewState                  *models.SidebarWorkspacePatch      `json:"sidebar_view_state,omitempty"`
 	SidebarLayoutState                *models.SidebarLayoutPatch         `json:"sidebar_layout_state,omitempty"`
+	OfficeTaskFilters                 *models.OfficeTaskFiltersPatch     `json:"office_task_filters,omitempty"`
 	WorkspaceID                       *string                            `json:"workspace_id,omitempty"`
 	KanbanViewMode                    *string                            `json:"kanban_view_mode,omitempty"`
 	StartupPage                       *string                            `json:"startup_page,omitempty"`
@@ -353,6 +355,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 	return UserSettingsDTO{
 		UserID:                            settings.UserID,
 		SidebarLayoutsByWorkspace:         settings.SidebarLayoutsByWorkspace,
+		OfficeTaskFiltersByWorkspace:      settings.OfficeTaskFiltersByWorkspace,
 		WorkspaceID:                       settings.WorkspaceID,
 		KanbanViewMode:                    settings.KanbanViewMode,
 		StartupPage:                       models.NormalizeStartupPage(settings.StartupPage),

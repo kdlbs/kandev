@@ -2,10 +2,12 @@ import { type Locator, type Page } from "@playwright/test";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
+import { waitForPromptInStore } from "../../helpers/settings-prompt-editor";
 import { CHAT_MENTION_RECENCY_STORAGE_KEY } from "../../../lib/chat-mention-recency";
 
 const RECENT_TITLE = "Project-Mention-Recency-Target";
 const STRONGER_TITLE = "Mention-Recency-Stronger-Match";
+const PROMPT_NAME = "Guide-Mention-Ranking";
 
 async function createReadyTask(
   apiClient: ApiClient,
@@ -49,7 +51,8 @@ async function typeMention(editor: Locator, query: string): Promise<Locator> {
 // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.2
 // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.4
 // @covers AC-UI-COMPOSER-MENTION-RECENCY-001.6
-test("ranks a selected task first and keeps the order after reload", async ({
+// @covers AC-UI-COMPOSER-MENTION-RECENCY-001.9
+test("ranks saved prompts first and preserves task recency after reload", async ({
   testPage,
   apiClient,
   seedData,
@@ -64,34 +67,58 @@ test("ranks a selected task first and keeps the order after reload", async ({
     workflow_step_id: seedData.startStepId,
   });
   const active = await createReadyTask(apiClient, seedData, "Mention Recency Active Task");
+  const prompt = await apiClient.createPrompt(PROMPT_NAME, "Guide for composing a message");
 
-  await testPage.goto("/");
-  await testPage.evaluate(
-    (key) => window.localStorage.removeItem(key),
-    CHAT_MENTION_RECENCY_STORAGE_KEY,
-  );
-  const session = await openTaskChat(testPage, active.id);
-  const editor = visibleEditor(session.activeChat());
+  try {
+    await testPage.goto("/");
+    await testPage.evaluate(
+      (key) => window.localStorage.removeItem(key),
+      CHAT_MENTION_RECENCY_STORAGE_KEY,
+    );
+    const session = await openTaskChat(testPage, active.id);
+    await waitForPromptInStore(testPage, PROMPT_NAME);
+    const editor = visibleEditor(session.activeChat());
 
-  const baselineMenu = await typeMention(editor, "mention");
-  await expect(baselineMenu.getByRole("option").first()).toContainText(STRONGER_TITLE);
-  await editor.press("Escape");
+    const baselineMenu = await typeMention(editor, "mention");
+    await expectMentionOrder(baselineMenu, STRONGER_TITLE, RECENT_TITLE);
+    await editor.press("Escape");
 
-  const uniqueMenu = await typeMention(editor, "Project-Mention");
-  await uniqueMenu.getByRole("option").filter({ hasText: RECENT_TITLE }).click();
-  await expect(uniqueMenu).toHaveCount(0);
+    const uniqueMenu = await typeMention(editor, "Project-Mention");
+    await uniqueMenu.getByRole("option").filter({ hasText: RECENT_TITLE }).click();
+    await expect(uniqueMenu).toHaveCount(0);
 
-  const rankedMenu = await typeMention(editor, "mention");
-  await expect(rankedMenu.getByRole("option").first()).toContainText(RECENT_TITLE);
-  await prCapture.screenshot("desktop-mention-recency-menu", {
-    caption: "A previously selected task leads the desktop mention menu",
-  });
+    if (prCapture.capturing) {
+      await testPage
+        .locator('.dv-groupview:has([data-testid^="session-tab-"])')
+        .getByTestId("dockview-maximize-btn")
+        .click();
+    }
+    const rankedMenu = await typeMention(editor, "mention");
+    await expectMentionOrder(rankedMenu, RECENT_TITLE, STRONGER_TITLE);
+    await prCapture.screenshot("desktop-mention-recency-menu", {
+      caption: "The saved prompt leads the desktop mention menu, followed by a recent task.",
+    });
 
-  await testPage.reload();
-  const reloadedSession = new SessionPage(testPage);
-  await reloadedSession.waitForLoad();
-  const reloadedEditor = visibleEditor(reloadedSession.activeChat());
-  await expect(reloadedEditor).toBeEditable({ timeout: 30_000 });
-  const persistedMenu = await typeMention(reloadedEditor, "mention");
-  await expect(persistedMenu.getByRole("option").first()).toContainText(RECENT_TITLE);
+    await testPage.reload();
+    const reloadedSession = new SessionPage(testPage);
+    await reloadedSession.waitForLoad();
+    await waitForPromptInStore(testPage, PROMPT_NAME);
+    const reloadedEditor = visibleEditor(reloadedSession.activeChat());
+    await expect(reloadedEditor).toBeEditable({ timeout: 30_000 });
+    const persistedMenu = await typeMention(reloadedEditor, "mention");
+    await expectMentionOrder(persistedMenu, RECENT_TITLE, STRONGER_TITLE);
+  } finally {
+    await apiClient.deletePrompt(prompt.id);
+  }
 });
+
+async function expectMentionOrder(menu: Locator, firstTask: string, secondTask: string) {
+  const options = menu.getByRole("option");
+  const tasks = options.filter({
+    hasText: /Project-Mention-Recency-Target|Mention-Recency-Stronger-Match/,
+  });
+  await expect(tasks).toHaveCount(2);
+  await expect(options.first()).toContainText(PROMPT_NAME);
+  await expect(tasks.first()).toContainText(firstTask);
+  await expect(tasks.last()).toContainText(secondTask);
+}

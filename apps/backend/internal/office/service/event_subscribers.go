@@ -132,6 +132,8 @@ type CommentPostedData struct {
 	CommentID                string `json:"comment_id"`
 	AuthorID                 string `json:"author_id"`
 	AuthorType               string `json:"author_type"`
+	TargetAgentProfileID     string `json:"target_agent_profile_id"`
+	TargetSessionID          string `json:"target_session_id"`
 	AssigneeAgentProfileID   string `json:"assignee_agent_profile_id"`
 	EngineDispatched         string `json:"engine_dispatched"`
 	EngineRetrySuppressed    string `json:"engine_retry_suppressed"`
@@ -390,19 +392,20 @@ type AgentTurnMessageData struct {
 
 // handleAgentTurnMessageSaved auto-bridges an agent session response to a
 // task comment so it appears in the office chat thread.
-// Only runs for office tasks (tasks that have an assignee agent instance).
-// Deduplicates: if a comment with source="session" already exists for this
-// task, no new comment is created.
+// Assigned tasks use the current workflow seat; direct chat replies use the
+// conversation's registered recipient and deduplicate by turn.
 func (s *Service) handleAgentTurnMessageSaved(ctx context.Context, event *bus.Event) error {
 	data, err := decodeEventData[AgentTurnMessageData](event)
 	if err != nil || data.TaskID == "" {
 		return nil
 	}
 
-	// Only bridge for office tasks (those with an assignee agent instance).
 	fields, err := s.repo.GetTaskExecutionFields(ctx, data.TaskID)
-	if err != nil || fields.AssigneeAgentProfileID == "" {
+	if err != nil {
 		return nil
+	}
+	if fields.AssigneeAgentProfileID == "" {
+		return s.bridgeAgentChatReply(ctx, data)
 	}
 
 	// For streaming agents, Data.Text is empty because chunks were already
@@ -1612,8 +1615,10 @@ func (s *Service) queueCommentRun(ctx context.Context, data CommentPostedData) e
 	}
 	key := commentkeys.TaskComment(data.CommentID)
 	payload := engine.OnCommentPayload{
-		CommentID: data.CommentID,
-		AuthorID:  data.AuthorID,
+		CommentID:            data.CommentID,
+		AuthorID:             data.AuthorID,
+		TargetAgentProfileID: data.TargetAgentProfileID,
+		TargetSessionID:      data.TargetSessionID,
 	}
 	if data.WorkflowStepID != "" || data.WorkflowStepTransitionID != "" {
 		if data.WorkflowStepID == "" || data.WorkflowStepTransitionID == "" {

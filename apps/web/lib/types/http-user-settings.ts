@@ -191,6 +191,28 @@ export type TaskCreateLastUsedApi = {
   agent_profile_id?: string;
   executor_profile_id?: string;
   workflow_ids_by_workspace?: Record<string, string>;
+  workspace_sources_by_workspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
+};
+
+export type TaskCreateLastUsedSourceApi = {
+  kind: "repository" | "folder" | string;
+  repository_id?: string;
+  local_path?: string;
+  github_url?: string;
+  remote_url?: string;
+  provider?: string;
+  provider_host?: string;
+  provider_scope?: string;
+  provider_repo_id?: string;
+  provider_owner?: string;
+  provider_name?: string;
+  checkout_source?: "remote_origin";
+  expected_origin?: string;
+  base_branch?: string;
+  checkout_branch?: string;
+  branch_policy_id?: string;
+  pr_number?: number;
+  display_name?: string;
 };
 
 export type AppStatusBarOrderApi = {
@@ -224,6 +246,18 @@ export type SidebarLayoutApi = {
   revision: number;
   nodes: SidebarLayoutNodeApi[];
   unsupported_version?: boolean;
+};
+
+export type OfficeTaskFiltersApi = {
+  statuses?: string[];
+  priorities?: string[];
+  assignee_ids?: string[];
+  project_ids?: string[];
+};
+
+export type OfficeTaskFiltersPatch = OfficeTaskFiltersApi & {
+  workspace_id: string;
+  import_if_absent?: boolean;
 };
 
 export type UserSettings = {
@@ -270,6 +304,7 @@ export type UserSettings = {
   saved_layouts?: SavedLayout[];
   sidebar_views_by_workspace?: Record<string, SidebarWorkspaceStateApi>;
   sidebar_layouts_by_workspace?: Record<string, SidebarLayoutApi>;
+  office_task_filters_by_workspace?: Record<string, OfficeTaskFiltersApi>;
   sidebar_views?: SidebarViewApi[];
   sidebar_active_view_id?: string;
   sidebar_draft?: SidebarViewDraftApi | null;
@@ -319,6 +354,7 @@ export type UserSettingsResponse = {
 };
 
 export type UserSettingsUpdatePayload = {
+  office_task_filters?: OfficeTaskFiltersPatch;
   workspace_id?: string;
   workflow_filter_id?: string;
   kanban_view_mode?: string;

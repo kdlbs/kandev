@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 /**
  * dnd-kit's TouchSensor arms on touchstart and activates after the 250ms
@@ -12,6 +12,7 @@ import { useRef } from "react";
  * quick tap), because then nothing listens for the event.
  */
 type CancelTouchDrag = (touchStartTarget: EventTarget | null) => void;
+type RowTouch = { target: EventTarget; identifier: number };
 
 const cancelTouchDrag: CancelTouchDrag = (touchStartTarget) => {
   if (touchStartTarget instanceof Element && typeof TouchEvent === "function") {
@@ -21,15 +22,39 @@ const cancelTouchDrag: CancelTouchDrag = (touchStartTarget) => {
   }
 };
 
+function includesTouch(event: Pick<TouchEvent, "changedTouches">, identifier: number) {
+  return Array.from(event.changedTouches).some((touch) => touch.identifier === identifier);
+}
+
+function consumeOpeningRelease({ target, identifier }: RowTouch) {
+  const controller = new AbortController();
+  const finish = (event: Event) => {
+    if (!includesTouch(event as TouchEvent, identifier)) return;
+    // The sheet may cover the original touch when its release would generate a click.
+    if (event.type === "touchend") event.preventDefault();
+    controller.abort();
+  };
+  const options = { capture: true, passive: false, signal: controller.signal };
+  target.addEventListener("touchend", finish, options);
+  target.addEventListener("touchcancel", finish, options);
+  return controller;
+}
+
 /**
  * Coordinates the context menu with the row's touch-drag sensor: remembers
  * the element the touch began on and cancels the in-flight drag when the menu
  * opens. Returns the menu `onOpenChange` handler and the trigger-wrapper
  * capture props.
  */
-export function useMenuTouchDragCancel(onOpenChange: (open: boolean) => void) {
-  const touchStartRef = useRef<{ target: EventTarget; identifier: number } | null>(null);
+export function useMenuTouchDragCancel(
+  preventOpeningClick: boolean,
+  onOpenChange: (open: boolean) => void,
+) {
+  const touchStartRef = useRef<RowTouch | null>(null);
   const menuOpenRef = useRef(false);
+  const openingRelease = useRef<AbortController | null>(null);
+  useEffect(() => () => openingRelease.current?.abort(), []);
+
   const handleOpenChange = (open: boolean) => {
     onOpenChange(open);
     menuOpenRef.current = open;
@@ -37,9 +62,13 @@ export function useMenuTouchDragCancel(onOpenChange: (open: boolean) => void) {
       // A touch long-press has already armed the row's TouchSensor (250ms)
       // when the menu opens (~700ms); cancel that drag at the touchstart
       // target so the menu gesture never moves the row.
-      const target = touchStartRef.current?.target ?? null;
+      const touch = touchStartRef.current;
       touchStartRef.current = null;
-      cancelTouchDrag(target);
+      cancelTouchDrag(touch?.target ?? null);
+      if (touch && preventOpeningClick) {
+        openingRelease.current?.abort();
+        openingRelease.current = consumeOpeningRelease(touch);
+      }
     } else {
       touchStartRef.current = null;
     }
@@ -66,19 +95,13 @@ export function useMenuTouchDragCancel(onOpenChange: (open: boolean) => void) {
       },
       onTouchEndCapture: (event: React.TouchEvent) => {
         const tracked = touchStartRef.current;
-        if (
-          tracked &&
-          Array.from(event.changedTouches).some((t) => t.identifier === tracked.identifier)
-        ) {
+        if (tracked && includesTouch(event.nativeEvent, tracked.identifier)) {
           touchStartRef.current = null;
         }
       },
       onTouchCancelCapture: (event: React.TouchEvent) => {
         const tracked = touchStartRef.current;
-        if (
-          tracked &&
-          Array.from(event.changedTouches).some((t) => t.identifier === tracked.identifier)
-        ) {
+        if (tracked && includesTouch(event.nativeEvent, tracked.identifier)) {
           touchStartRef.current = null;
         }
       },

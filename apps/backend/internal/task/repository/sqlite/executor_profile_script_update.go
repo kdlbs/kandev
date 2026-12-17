@@ -41,6 +41,9 @@ func (r *Repository) updateExecutorProfile(ctx context.Context, profile *models.
 	if err != nil {
 		return err
 	}
+	if err := checkExecutorProfileCredentialSources(ctx, tx, profile); err != nil {
+		return err
+	}
 	configJSON, err := r.profileConfigForUpdate(ctx, tx, profile)
 	if err != nil {
 		return err
@@ -64,6 +67,7 @@ func (r *Repository) updateExecutorProfile(ctx context.Context, profile *models.
 	profile.Config = committed.Config
 	profile.ConfigOmitted = false
 	profile.OwnershipIntent = nil
+	profile.ExpectedCredentialEnv = nil
 	return nil
 }
 

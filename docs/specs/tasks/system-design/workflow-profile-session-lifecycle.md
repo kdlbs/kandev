@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
@@ -95,19 +95,22 @@ consumed tombstone remains durable.
 ## Control flow
 
 1. Obtain the source step and destination step for the transition.
-2. Resolve the destination step's effective profile.
-3. For a profile-only step, if the normalized start policy is `reuse` and the
-   profile is empty or matches the active session, preserve the current
-   session. If the policy is `new`, create a fresh conversation even when the
-   profile matches the active session. For an explicit target, use the explicit
-   routing flow below, including same-profile fresh sessions.
+2. Resolve the destination step's effective profile. A completing step with
+   no target, own or replacement profile, or on-enter action resolves none,
+   shared by entry, preflight, and primary.
+3. For a profile-only step, an empty effective profile keeps the current
+   session. Otherwise preserve it when start policy is `reuse` and the profile
+   matches the active session; with `new`, create a fresh conversation even
+   when it matches. For an explicit target, use the routing flow below,
+   including same-profile fresh sessions.
 4. Normalize the destination start setting and the source end setting.
 5. If the start setting is `reuse`, select the newest eligible nonterminal
    matching session. Exclude the source session.
 6. If the start setting is `new`, do not perform a reusable-session lookup.
 7. Preflight executor admission, then managed Git credentials, for the
    selected or new destination (a new one inherits the source's bindings).
-8. Prepare and promote the destination session before source mutation.
+8. Prepare and promote the destination session before source mutation. Write
+   `SCHEDULING` only when nonterminal.
 9. If the end setting is `complete`, mark the source `COMPLETED`, then stop
    its runtime.
 10. If the end setting is `park`, persist the execution-stamped stop intent.
@@ -119,16 +122,12 @@ consumed tombstone remains durable.
 12. Consume only the old execution's stamped intent; treat its stream close as
     teardown acknowledgement and skip normal terminal processing.
 
-The existing handoff accepts separate policies. Reusable-session lookup accepts
-the destination start setting. Source cleanup accepts the source end setting.
-
 Legacy transitions and manual moves resolve both steps and pass them to session
 preparation. Every entry path, including direct engine entry, must retain the
 source step ID or normalized end setting for explicit recipient changes too.
 
-The workflow engine core remains unchanged. The engine integration and
-orchestrator handoff contract change because session routing now needs both sides
-of the transition.
+The workflow engine core is unchanged; its orchestrator handoff carries both
+sides of the transition.
 
 ## Failure and recovery
 
@@ -506,6 +505,7 @@ logs include session ID, execution ID, and intent stamp.
   follows normal recovery without changing its workflow recipient role.
 - [Explicit session targeting](../../../plans/workflow-session-targeting/plan.md)
 - [Same-profile fresh-session repair](../../../plans/workflow-same-profile-new-session/plan.md)
+- [Completing-step session continuity](../../../plans/completing-step-session-continuity/plan.md)
 
 ## Manual move recipient focus
 

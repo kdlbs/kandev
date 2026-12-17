@@ -21,14 +21,15 @@ import (
 )
 
 type builtinMCPInstanceRecoveryControl struct {
-	info             *agentctl.InstanceInfo
-	expectedToken    string
-	replacementToken string
-	createPort       int
-	getStatusCode    int
-	getRequests      int
-	handshakes       int
-	creates          int
+	info                        *agentctl.InstanceInfo
+	expectedToken               string
+	replacementToken            string
+	createPort                  int
+	getStatusCode               int
+	getStatusCodeAfterHandshake int
+	getRequests                 int
+	handshakes                  int
+	creates                     int
 }
 
 func (c *builtinMCPInstanceRecoveryControl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,12 +42,22 @@ func (c *builtinMCPInstanceRecoveryControl) ServeHTTP(w http.ResponseWriter, r *
 		if token == "" {
 			token = "recovery-token"
 		}
-		if r.Header.Get("Authorization") != "Bearer "+token {
+		replacementToken := c.replacementToken
+		if replacementToken == "" {
+			replacementToken = "replacement-token"
+		}
+		authorized := r.Header.Get("Authorization") == "Bearer "+token ||
+			(c.handshakes > 0 && r.Header.Get("Authorization") == "Bearer "+replacementToken)
+		if !authorized {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if c.getStatusCode != 0 {
-			http.Error(w, "instance info unavailable", c.getStatusCode)
+		statusCode := c.getStatusCode
+		if c.handshakes > 0 && c.getStatusCodeAfterHandshake != 0 {
+			statusCode = c.getStatusCodeAfterHandshake
+		}
+		if statusCode != 0 {
+			http.Error(w, "instance info unavailable", statusCode)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(c.info)
@@ -104,10 +115,12 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 			req := &ExecutorCreateRequest{
 				InstanceID: "execution-1", TaskID: "task-1", SessionID: "session-1",
 				AuthToken: "recovery-token", BootstrapNonce: "unused-nonce",
-				Metadata: map[string]interface{}{},
+				Metadata: map[string]interface{}{MetadataKeyKubernetesMainContainer: "kandev-agent"},
 			}
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
-			recorded := kubernetesRecordedState{remotePort: 41001, agentctlInstanceID: "helper-1"}
+			recorded := kubernetesRecordedState{
+				remotePort: 41001, agentctlInstanceID: "helper-1", mainContainer: "kandev-agent",
+			}
 
 			client, forward, token, port, err := executor.reconnectKubernetesAgentctl(context.Background(), runtime, req, pod, recorded)
 
@@ -132,7 +145,7 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 		})
 	}
 
-	t.Run("missing authenticated instance follows the restart handshake", func(t *testing.T) {
+	t.Run("missing authenticated instance is recreated without rotating the control token", func(t *testing.T) {
 		control := &builtinMCPInstanceRecoveryControl{getStatusCode: http.StatusNotFound}
 		controlServer := httptest.NewServer(control)
 		t.Cleanup(controlServer.Close)
@@ -154,10 +167,13 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 		runtime := &kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(&recordingKubernetesExec{}, forwards)}
 		req := &ExecutorCreateRequest{
 			InstanceID: "execution-1", TaskID: "task-1", SessionID: "session-1",
-			AuthToken: "recovery-token", BootstrapNonce: "restart-nonce", Metadata: map[string]interface{}{},
+			AuthToken: "recovery-token", BootstrapNonce: "restart-nonce",
+			Metadata: map[string]interface{}{MetadataKeyKubernetesMainContainer: "kandev-agent"},
 		}
 		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
-		recorded := kubernetesRecordedState{remotePort: 41001, agentctlInstanceID: "helper-1"}
+		recorded := kubernetesRecordedState{
+			remotePort: 41001, agentctlInstanceID: "helper-1", mainContainer: "kandev-agent",
+		}
 
 		client, forward, token, port, err := executor.reconnectKubernetesAgentctl(context.Background(), runtime, req, pod, recorded)
 
@@ -166,10 +182,10 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 			client.Close()
 			require.NoError(t, forward.Close())
 		})
-		require.Equal(t, 1, control.getRequests)
-		require.Equal(t, 1, control.handshakes)
+		require.Positive(t, control.getRequests)
+		require.Zero(t, control.handshakes, "an accepted control token does not consume the one-time nonce")
 		require.Equal(t, 1, control.creates)
-		require.Equal(t, "replacement-token", token)
+		require.Equal(t, "recovery-token", token)
 		require.Equal(t, 41001, port)
 	})
 
@@ -193,10 +209,13 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 			runtime := &kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(&recordingKubernetesExec{}, forwards)}
 			req := &ExecutorCreateRequest{
 				InstanceID: "execution-1", TaskID: "task-1", SessionID: "session-1",
-				AuthToken: "recovery-token", BootstrapNonce: "must-not-be-used", Metadata: map[string]interface{}{},
+				AuthToken: "recovery-token", BootstrapNonce: "must-not-be-used",
+				Metadata: map[string]interface{}{MetadataKeyKubernetesMainContainer: "kandev-agent"},
 			}
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
-			recorded := kubernetesRecordedState{remotePort: 41001, agentctlInstanceID: "helper-1"}
+			recorded := kubernetesRecordedState{
+				remotePort: 41001, agentctlInstanceID: "helper-1", mainContainer: "kandev-agent",
+			}
 
 			_, _, _, _, err := executor.reconnectKubernetesAgentctl(context.Background(), runtime, req, pod, recorded)
 

@@ -1,3 +1,4 @@
+import { StateProvider } from "@/components/state-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { SecretsUsageDialog } from "./secrets-usage-dialog";
@@ -41,7 +42,9 @@ describe("SecretsUsageDialog", () => {
       },
     ]);
     render(
-      <SecretsUsageDialog secret={secret} workspaceId="ws-1" open onClose={() => undefined} />,
+      <StateProvider>
+        <SecretsUsageDialog secret={secret} workspaceId="ws-1" open onClose={() => undefined} />
+      </StateProvider>,
     );
     expect(await screen.findByText("Bruno Lima")).toBeDefined();
     expect(screen.getByRole("link", { name: "Nightly triage" })).toBeDefined();
@@ -55,7 +58,9 @@ describe("SecretsUsageDialog", () => {
   it("shows the empty state", async () => {
     mocks.listSecretUses.mockResolvedValue([]);
     render(
-      <SecretsUsageDialog secret={secret} workspaceId="ws-1" open onClose={() => undefined} />,
+      <StateProvider>
+        <SecretsUsageDialog secret={secret} workspaceId="ws-1" open onClose={() => undefined} />
+      </StateProvider>,
     );
     expect(await screen.findByText("No uses yet")).toBeDefined();
   });

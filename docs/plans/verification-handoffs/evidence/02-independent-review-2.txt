@@ -1,0 +1,2 @@
+python3 scripts/review-handoff.test.py -v
+All three cases passed after the plan reader changes. The unknown probe test initially received a bare missing key. It now reports the exact unknown order and scenario.

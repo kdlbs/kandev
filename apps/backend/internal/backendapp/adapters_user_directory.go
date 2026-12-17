@@ -58,6 +58,41 @@ func (a *userDirectoryAdapter) ListDirectory(ctx context.Context, orgID string) 
 	return out, nil
 }
 
+// LookupStatuses resolves the requested accounts from one account-list read,
+// returning only existing IDs. Status, role and organization stay internal.
+func (a *userDirectoryAdapter) LookupStatuses(
+	ctx context.Context, userIDs []string,
+) (map[string]service.UserAccountStatus, error) {
+	if len(userIDs) == 0 {
+		return map[string]service.UserAccountStatus{}, nil
+	}
+	wanted := make(map[string]struct{}, len(userIDs))
+	for _, userID := range userIDs {
+		if userID != "" {
+			wanted[userID] = struct{}{}
+		}
+	}
+	users, err := a.accounts.ListUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]service.UserAccountStatus, len(wanted))
+	for _, user := range users {
+		if user == nil {
+			continue
+		}
+		if _, ok := wanted[user.ID]; !ok {
+			continue
+		}
+		out[user.ID] = service.UserAccountStatus{
+			Status: user.Status,
+			Role:   user.Role,
+			OrgID:  user.OrgID,
+		}
+	}
+	return out, nil
+}
+
 // LookupStatus reports whether a user exists and, if so, their status and role.
 func (a *userDirectoryAdapter) LookupStatus(ctx context.Context, userID string) (string, string, bool, error) {
 	user, err := a.accounts.GetUser(ctx, userID)

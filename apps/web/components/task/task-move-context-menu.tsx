@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { IconAdjustments, IconArrowRight } from "@tabler/icons-react";
-import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "@kandev/ui/context-menu";
+import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "./task-action-sheet-items";
 import { TaskContextMenuSubContent as ContextMenuSubContent } from "./task-context-menu-sub-content";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -295,6 +295,8 @@ function StepMenuSubItem({
         className="[@media(pointer:coarse)]:min-h-11"
         data-testid={`${testIdPrefix}-${step.id}`}
         disabled={isCurrent}
+        phonePrimaryAction={() => onSelect(step.id)}
+        phoneOptionsLabel={t("task:moveWithOptions")}
         onPointerDown={(event) => {
           pointerTypeRef.current = event.pointerType;
         }}

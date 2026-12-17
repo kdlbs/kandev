@@ -59,7 +59,9 @@ An assignment wake requires a workflow step that permits automatic agent start a
 
 ## Find and follow work
 
-Open **Tasks** and switch between list and board views. Use search, filters, grouping, sorting, and nesting controls to find the relevant work. **Show system tasks** includes internal work such as channel tasks when you need to inspect it.
+Open **Tasks** and switch between list and board views. Use **Filter** to choose a project, status, or priority. The filter applies to both views and to more tasks as you load them. Kandev saves your filters for each workspace.
+
+In list view, use **Group by** to show sections such as projects or assignees. The browser remembers the view mode, grouping, sort, and nesting for each workspace. **Show system tasks** includes internal work such as channel tasks.
 
 ![Office task board grouping customer portal tasks into Todo, In Progress, and In Review status columns](../screenshots/office-task-board.png)
 
@@ -103,6 +105,8 @@ In **Simple** view, your latest comment with an active run shows the state of th
 To give feedback on an exact passage in an agent comment, select the passage, enter a remark, and choose **Add**. The quote and remark stay in the composer until you send the task comment. On a phone, use **Add** in the selection drawer. Mentions in your remark can route the comment to agents. Mentions copied from the source passage stay quoted and do not start another agent run.
 
 Use **Advanced** mode when you need the task's execution workbench and session conversation. **Simple** mode returns to the Office task view. See [Sessions and review](sessions-and-review.md) and [Developer tools](developer-tools.md) for chat, terminal, editor, changes, and diff behavior.
+
+Sending a follow-up in **Advanced** delivers the same durable task comment as **Simple**, under the same pause, budget, and permission rules. The recipient line names the current assignee. If the task was reassigned or the selected session belongs to another participant, the draft is kept and the mismatch is reported instead of redirecting the message. Opening the workbench or switching panels does not wake the agent.
 
 ## Keep deliverables in documents
 

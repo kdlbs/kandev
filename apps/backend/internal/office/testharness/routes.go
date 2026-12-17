@@ -120,6 +120,10 @@ func RegisterRoutes(
 	if taskSvc != nil {
 		g.POST("/background-work", recordBackgroundWorkHandler(repo, taskSvc, eventBus, log))
 	}
+	if eventBus != nil {
+		g.POST("/opencode-scheduled-turn/start", openCodeScheduledTurnStartHandler(repo, eventBus, log))
+		g.POST("/opencode-scheduled-turn/finish", openCodeScheduledTurnFinishHandler(repo, eventBus, log))
+	}
 	if officeRepo != nil {
 		g.POST("/comments", seedCommentHandler(officeRepo, eventBus, log))
 		g.POST("/agent-failures", seedAgentFailureHandler(officeRepo, eventBus, log))
@@ -132,7 +136,7 @@ func RegisterRoutes(
 		g.POST("/routine-triggers", seedRoutineTriggerHandler(officeRepo, log))
 	}
 	if agentSvc != nil {
-		g.POST("/runtime-token", mintRuntimeTokenHandler(agentSvc, log))
+		g.POST("/runtime-token", mintRuntimeTokenHandler(agentSvc, officeRepo, log))
 	}
 	if agentSettings != nil {
 		g.POST("/agent-profiles/:id/desired-skills", setDesiredSkillsHandler(agentSettings, log))

@@ -85,6 +85,11 @@ on:
         required: false
         default: ""
         type: string
+      recover_release_pr:
+        description: "Stable only: merged release PR number for an unpublished version"
+        required: false
+        default: ""
+        type: string
       notify_contributors:
         description: "Notify external contributors after every Stable channel succeeds"
         type: boolean
@@ -278,8 +283,14 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           DESKTOP_VALIDATION_ONLY: ${{ inputs.desktop_validation_only }}
           CURRENT_REF: ${{ github.sha }}
+          RECOVER_RELEASE_PR: ${{ inputs.recover_release_pr }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -n "$RECOVER_RELEASE_PR" ] && { [ -n "$BACKFILL_TAG" ] || [ "$DESKTOP_VALIDATION_ONLY" = "true" ]; }; then
+            echo "recover_release_pr requires a Stable release or dry run." >&2
+            exit 1
+          fi
           if [ -n "$BACKFILL_TAG" ]; then
             echo "::notice::backfill_tag is set; the 'bump' input ($BUMP) is ignored."
             if [ "$DRY_RUN" = "true" ]; then
@@ -422,7 +433,19 @@ jobs:
             *) echo "Invalid bump '$BUMP'" >&2; exit 1 ;;
           esac
 
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          if [ -n "$RECOVER_RELEASE_PR" ]; then
+            NEXT="$(node scripts/release/pr-changelog-recovery.mjs "$RECOVER_RELEASE_PR" "$SOURCE_SHA" "$LATEST_TAG")"
+          fi
           TAG="v${NEXT}"
+          PREVIOUS_TAG=""
+          if git show-ref --verify --quiet "refs/tags/v$LATEST_TAG"; then
+            PREVIOUS_TAG="v$LATEST_TAG"
+          elif [[ "$LATEST_TAG" == *.0 ]] && git show-ref --verify --quiet "refs/tags/v${LATEST_TAG%.0}"; then
+            PREVIOUS_TAG="v${LATEST_TAG%.0}"
+          fi
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
           echo "Current package.json version: $PKG_VERSION"
           echo "Latest git tag (normalized):  $LATEST_TAG"
           echo "Baseline:                     $BASELINE"
@@ -444,7 +467,8 @@ jobs:
             echo "Tag $TAG already exists locally" >&2
             exit 1
           fi
-          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+          REMOTE_TAG="$(git ls-remote --tags origin "refs/tags/$TAG")"
+          if [ -n "$REMOTE_TAG" ]; then
             echo "Tag $TAG already exists on origin" >&2
             exit 1
           fi
@@ -528,14 +552,16 @@ jobs:
           NEXT: ${{ steps.compute.outputs.version }}
           TAG: ${{ steps.compute.outputs.tag }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ steps.compute.outputs.source_sha }}
+          PREVIOUS_TAG: ${{ steps.compute.outputs.previous_tag }}
         run: |
           set -euo pipefail
           # Bump only the main package version. optionalDependencies stay
           # pinned to 0.0.0-bootstrap in committed source — publish-npm.sh
           # rewrites them to the real version in-flight before publishing,
           # once the matching @kdlbs/runtime-* tarballs exist on npm.
-          (cd apps/cli && npm version --no-git-tag-version "$NEXT")
-          (cd apps/desktop && npm version --no-git-tag-version "$NEXT")
+          (cd apps/cli && npm version --allow-same-version --no-git-tag-version "$NEXT")
+          (cd apps/desktop && npm version --allow-same-version --no-git-tag-version "$NEXT")
           node <<'NODE'
           const fs = require("node:fs");
           const next = process.env.NEXT;
@@ -559,7 +585,8 @@ jobs:
           NODE
           node scripts/release/plugin-sdk.mjs --stamp --host-version "$NEXT"
           pnpm -C apps install --no-frozen-lockfile
-          git-cliff --tag "$TAG" -o CHANGELOG.md
+          node scripts/release/pr-changelog.mjs compose "$TAG" "$PREVIOUS_TAG" "$SOURCE_SHA" > "$RUNNER_TEMP/CHANGELOG.md"
+          mv "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
 
       - name: Create release PR
         id: release_pr
@@ -602,6 +629,7 @@ jobs:
           READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ steps.release_pr.outputs.url }}
           EXPECTED_HEAD: ${{ steps.release_pr.outputs.head }}
+          SOURCE_SHA: ${{ steps.compute.outputs.source_sha }}
           MSG: "release: publish ${{ steps.compute.outputs.version }}"
         run: |
           set -euo pipefail
@@ -640,6 +668,11 @@ jobs:
           MAX_ATTEMPTS=3
           attempt=1
           while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+            MAIN="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+            if [ "$MAIN" != "$SOURCE_SHA" ]; then
+              echo "Release source changed from $SOURCE_SHA to $MAIN. Dispatch a new Stable run to regenerate the release PR." >&2
+              exit 1
+            fi
             echo "Merging release pull request $PR_URL at $EXPECTED_HEAD (attempt $attempt of $MAX_ATTEMPTS)."
             set +e
             MERGE_OUTPUT="$(GH_TOKEN="$MERGE_TOKEN_VALUE" gh pr merge "$PR_URL" \
@@ -719,6 +752,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ steps.release_pr.outputs.url }}
           EXPECTED_HEAD: ${{ steps.release_pr.outputs.head }}
+          SOURCE_SHA: ${{ steps.compute.outputs.source_sha }}
         run: |
           set -euo pipefail
           PR_JSON="$(gh pr view "$PR_URL" --json state,mergedAt,mergeCommit,headRefOid)"
@@ -745,6 +779,10 @@ jobs:
           git fetch origin main
           if ! git merge-base --is-ancestor "$MERGE_COMMIT" origin/main; then
             echo "The reported release merge commit is not on origin/main." >&2
+            exit 1
+          fi
+          if [ "$(git rev-parse "$MERGE_COMMIT^1")" != "$SOURCE_SHA" ]; then
+            echo "Main changed during the release merge at $MERGE_COMMIT. Run Stable with recover_release_pr for $PR_URL." >&2
             exit 1
           fi
           git checkout --detach "$MERGE_COMMIT"
@@ -885,14 +923,26 @@ jobs:
           NEXT: ${{ steps.compute.outputs.version }}
           TAG: ${{ steps.compute.outputs.tag }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ steps.compute.outputs.source_sha }}
+          PREVIOUS_TAG: ${{ steps.compute.outputs.previous_tag }}
         run: |
-          # In dry-run we still bump + run git-cliff locally so the maintainer
-          # can verify the computed version + changelog look right, but nothing
-          # is committed or pushed.
-          (cd apps/cli && npm version --no-git-tag-version "$NEXT")
+          # Use the same composer for the checked-out source as prepare.
+          set -euo pipefail
+          (cd apps/cli && npm version --allow-same-version --no-git-tag-version "$NEXT")
           pnpm -C apps install --no-frozen-lockfile
-          git-cliff --tag "$TAG" -o CHANGELOG.md
+          node scripts/release/pr-changelog.mjs compose "$TAG" "$PREVIOUS_TAG" "$SOURCE_SHA" > "$RUNNER_TEMP/CHANGELOG.md"
+          mv "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
           echo
+          node --input-type=module <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          import { readFileSync } from "node:fs";
+          import { publishedSection, versionSection } from "./scripts/release/pr-changelog.mjs";
+
+          const tag = process.env.TAG;
+          const section = versionSection(readFileSync("CHANGELOG.md", "utf8"), tag);
+          if (!section) throw new Error(`Missing release preview for ${tag}`);
+          console.log(`## Stable changelog preview for ${tag}\n\n${publishedSection(section.body)}`);
+          NODE
+
           echo "DRY RUN: Would have created + merged release PR and tagged $TAG."
           echo "DRY RUN: apps/cli/package.json bumped to $NEXT (in-runner only)."
           echo "DRY RUN: CHANGELOG.md regenerated (in-runner only)."
@@ -931,6 +981,7 @@ jobs:
           CURRENT_REF: ${{ github.ref }}
           DESKTOP_VALIDATION_ONLY: ${{ inputs.desktop_validation_only }}
           BACKFILL_TAG: ${{ inputs.backfill_tag }}
+          RECOVER_RELEASE_PR: ${{ inputs.recover_release_pr }}
           BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
@@ -944,6 +995,10 @@ jobs:
           fi
           if [ -n "$BACKFILL_TAG" ]; then
             echo "backfill_tag cannot be combined with channel=nightly." >&2
+            exit 1
+          fi
+          if [ -n "$RECOVER_RELEASE_PR" ]; then
+            echo "recover_release_pr cannot be combined with channel=nightly." >&2
             exit 1
           fi
           echo "::notice::The Stable-only bump input ($BUMP) is ignored for Nightly."
@@ -2546,6 +2601,19 @@ jobs:
             > "$helper"
           echo "DESKTOP_ASSET_VERIFIER=$helper" >> "$GITHUB_ENV"
 
+      - name: Prepare external agent asset packager
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          packager="$RUNNER_TEMP/external-agent-assets.sh"
+          gh api \
+            --header "Accept: application/vnd.github.raw+json" \
+            "repos/${GITHUB_REPOSITORY}/contents/scripts/release/external-agent-assets.sh?ref=${GITHUB_WORKFLOW_SHA}" \
+            > "$packager"
+          chmod 0755 "$packager"
+          echo "EXTERNAL_AGENT_ASSET_PACKAGER=$packager" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: runtime-candidates-*
@@ -2634,6 +2702,9 @@ jobs:
           done
 
           mkdir -p dist/release-assets
+          bash "$EXTERNAL_AGENT_ASSET_PACKAGER" stage \
+            --source "$GITHUB_WORKSPACE" \
+            --output dist/release-assets
           cp dist/desktop-artifacts/* dist/release-assets/
           platforms=(linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64)
           for platform in "${platforms[@]}"; do
@@ -3108,8 +3179,28 @@ jobs:
       - name: Install updater signature verifier toolchain
         run: rustup toolchain install 1.90.0 --profile minimal
 
-      - name: Generate release notes
+      - name: Read notes from the selected Stable tag
+        id: tagged_notes
         if: steps.existing_release.outputs.reuse != 'true'
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          BACKFILL_TAG: ${{ inputs.backfill_tag }}
+        run: |
+          set -euo pipefail
+          if node scripts/release/pr-changelog.mjs tagged-section "$RELEASE_TAG" > RELEASE_NOTES.md; then
+            node scripts/release/existing-release.mjs verify-source \
+              --tag "$RELEASE_TAG" --commit "$(git rev-parse HEAD)"
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          else
+            STATUS=$?
+            if [ "$STATUS" -ne 3 ] || [ -z "$BACKFILL_TAG" ]; then
+              echo "Could not read the committed release section from $RELEASE_TAG." >&2
+              exit 1
+            fi
+          fi
+
+      - name: Generate legacy backfill release notes
+        if: steps.existing_release.outputs.reuse != 'true' && steps.tagged_notes.outputs.committed != 'true'
         uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4
         with:
           config: cliff.toml
@@ -3175,6 +3266,26 @@ jobs:
           name: verified-release-assets
           path: dist/release-assets
 
+      - name: Append external agent asset links to release notes
+        if: steps.existing_release.outputs.reuse != 'true'
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          zip_name="kandev-external-skill.zip"
+          yaml_name="kandev-external-openapi.yaml"
+          if [ ! -f "dist/release-assets/$zip_name" ] || [ ! -f "dist/release-assets/$yaml_name" ]; then
+            echo "Historical tag has no external agent assets; skipping release note links."
+            exit 0
+          fi
+          {
+            echo
+            echo "## External agents"
+            echo
+            echo "- [Portable skill ZIP](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${zip_name})"
+            echo "- [OpenAPI document](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${yaml_name})"
+          } >> RELEASE_NOTES.md
+
       - name: Download browser demo
         if: needs.build-web.outputs.browser_demo == 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -3233,6 +3344,13 @@ jobs:
             --compact "$COMPACT_RUNTIME_CONTRACT" \
             --windows-helper "$WINDOWS_HELPER"
 
+      - name: Verify published external agent assets
+        if: steps.existing_release.outputs.reuse == 'true'
+        run: |
+          bash scripts/release/external-agent-assets.sh verify \
+            --source "$GITHUB_WORKSPACE" \
+            --assets-dir dist/existing-release-assets
+
       - name: Generate and verify updater manifest
         if: steps.existing_release.outputs.reuse != 'true'
         env:
@@ -3284,6 +3402,10 @@ jobs:
             dist/release-assets/runtime-size-report.md
             dist/release-assets/kandev-browser-demo.tar.gz
             dist/release-assets/kandev-browser-demo.tar.gz.sha256
+            dist/release-assets/kandev-external-skill.zip
+            dist/release-assets/kandev-external-skill.zip.sha256
+            dist/release-assets/kandev-external-openapi.yaml
+            dist/release-assets/kandev-external-openapi.yaml.sha256
             dist/release-assets/latest.json
           preserve_order: true
 

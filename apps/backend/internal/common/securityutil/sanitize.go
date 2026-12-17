@@ -34,7 +34,8 @@ var credentialRedactions = []redaction{
 	literalRedaction(`ghp_[A-Za-z0-9]{30,}`, "ghp_"+redactionMask),
 	// Kandev personal access tokens, including the ?token=<PAT> form used by
 	// headerless WS clients.
-	literalRedaction(`kandev_pat_[A-Za-z0-9_]+`, "kandev_pat_"+redactionMask),
+	literalRedaction(`kandev_pat_[A-Za-z0-9_-]+`, "kandev_pat_"+redactionMask),
+	literalRedaction(`kandev_agent_[A-Za-z0-9_-]+`, "kandev_agent_"+redactionMask),
 	literalRedaction(`(?i)Bearer\s+[A-Za-z0-9._\-+/=]{20,}`, "Bearer "+redactionMask),
 	literalRedaction(`(?i)Authorization:\s*[^\r\n]+`, "Authorization: "+redactionMask),
 	literalRedaction(`--api-key[= ]\S+`, "--api-key "+redactionMask),

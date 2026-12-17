@@ -487,12 +487,12 @@ func receivedActions(client *Client) []string {
 		select {
 		case raw := <-client.controlSend:
 			var msg ws.Message
-			if err := json.Unmarshal(raw, &msg); err == nil {
+			if err := json.Unmarshal(raw.data, &msg); err == nil {
 				actions = append(actions, msg.Action)
 			}
 		case raw := <-client.send:
 			var msg ws.Message
-			if err := json.Unmarshal(raw, &msg); err == nil {
+			if err := json.Unmarshal(raw.data, &msg); err == nil {
 				actions = append(actions, msg.Action)
 			}
 		default:
@@ -757,7 +757,7 @@ type errorFrame struct {
 // be an error, decoding the (code, message) payload for comparison.
 func readErrorFrame(t *testing.T, client *Client, label string) errorFrame {
 	t.Helper()
-	var raw []byte
+	var raw outboundNotification
 	select {
 	case raw = <-client.controlSend:
 	case raw = <-client.send:
@@ -765,7 +765,7 @@ func readErrorFrame(t *testing.T, client *Client, label string) errorFrame {
 		t.Fatalf("%s: no response frame", label)
 	}
 	var msg ws.Message
-	if err := json.Unmarshal(raw, &msg); err != nil {
+	if err := json.Unmarshal(raw.data, &msg); err != nil {
 		t.Fatalf("%s: bad frame: %v", label, err)
 	}
 	if msg.Type != ws.MessageTypeError {
@@ -800,7 +800,7 @@ func assertErrorResponse(t *testing.T, client *Client, label string) {
 	select {
 	case raw := <-client.controlSend:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type != ws.MessageTypeError {
@@ -808,7 +808,7 @@ func assertErrorResponse(t *testing.T, client *Client, label string) {
 		}
 	case raw := <-client.send:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type != ws.MessageTypeError {
@@ -824,19 +824,19 @@ func assertSuccessResponse(t *testing.T, client *Client, label string) {
 	select {
 	case raw := <-client.controlSend:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type == ws.MessageTypeError {
-			t.Fatalf("%s: got error frame: %s", label, string(raw))
+			t.Fatalf("%s: got error frame: %s", label, string(raw.data))
 		}
 	case raw := <-client.send:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type == ws.MessageTypeError {
-			t.Fatalf("%s: got error frame: %s", label, string(raw))
+			t.Fatalf("%s: got error frame: %s", label, string(raw.data))
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatalf("%s: no response frame", label)
@@ -873,5 +873,29 @@ func TestExtractWorkspaceIDFieldShapes(t *testing.T) {
 		"profile": &dto.AgentProfileDTO{WorkspaceID: "ws-nested-struct"},
 	}); got != "ws-nested-struct" {
 		t.Fatalf("struct-nested profile workspace_id: %q", got)
+	}
+}
+
+func TestOfficeAgentChatEventVisibility(t *testing.T) {
+	hub := newAccessTestHub(t)
+	hub.setAuthPolicy(AuthPolicy{Enforced: func() bool { return true }, OfficeChatWorkspace: func(_ context.Context, id string, _ bool) (string, error) {
+		switch id {
+		case "private":
+			return "workspace", nil
+		case "unknown":
+			return "", errors.New("unavailable")
+		default:
+			return "", nil
+		}
+	}})
+	for _, tc := range []struct {
+		task, run string
+		hidden    bool
+	}{
+		{"ordinary", "", false}, {"private", "", true}, {"ordinary", "private", true}, {"unknown", "", true}, {"", "", false},
+	} {
+		if got := hub.officeChatEvent(context.Background(), map[string]any{"task_id": tc.task, "run_id": tc.run}); got != tc.hidden {
+			t.Errorf("task %q run %q: hidden = %v, want %v", tc.task, tc.run, got, tc.hidden)
+		}
 	}
 }

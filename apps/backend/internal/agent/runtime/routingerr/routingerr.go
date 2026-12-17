@@ -137,8 +137,7 @@ type Error struct {
 	ClassifierRule   string
 	ExitCode         *int
 	ResetHint        *time.Time
-	// ResetHintInferred marks a ResetHint derived from a clock-only notice
-	// rather than an explicit, dated provider reset time.
+	// ResetHintInferred marks a reset derived without an explicit provider date.
 	ResetHintInferred bool
 	RawExcerpt        string
 	RemediationPath   string // path to clean before retry; only set for codes that have a known remediation
@@ -222,6 +221,11 @@ func inferTextResetHint(in Input, e *Error, observedAt time.Time) {
 	// Providers such as codex state the retry time only in the human notice,
 	// not in a structured field. Deriving it here lets every consumer honor it.
 	text := in.Stderr + "\n" + in.Stdout
+	if e.ClassifierRule == RuleRelativeQuotaNotice {
+		e.ResetHint = parseRelativeQuotaResetAt(text, observedAt)
+		e.ResetHintInferred = e.ResetHint != nil
+		return
+	}
 	var ok bool
 	text, ok = resetHintSourceText(in, e, text)
 	if !ok {

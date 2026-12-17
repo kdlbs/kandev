@@ -1,0 +1,71 @@
+.phone-context .context-chip {
+  position: relative;
+  isolation: isolate;
+  min-height: max(44px, 2.75rem);
+  max-width: 100%;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.phone-context .context-chip::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  pointer-events: none;
+}
+
+.phone-context .context-chip > button {
+  min-width: 44px;
+  min-height: max(44px, 2.75rem);
+  margin: 0;
+  opacity: 1;
+}
+
+.phone-context .context-chip > :first-child {
+  padding-inline-start: 0.5rem;
+}
+
+.phone-context .context-chip > :last-child:not(button),
+.phone-context .context-chip > button:only-child {
+  padding-inline-end: 0.5rem;
+}
+
+.phone-plan-row > .context-chip {
+  flex-shrink: 0;
+}
+
+.phone-plan-actions {
+  position: relative;
+  isolation: isolate;
+  color: var(--primary);
+}
+
+.phone-plan-actions::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0.5rem 0;
+  border-radius: var(--radius);
+  background: color-mix(in oklab, currentColor 9%, transparent);
+}
+
+.phone-plan-actions button {
+  position: relative;
+  color: inherit;
+  border: none;
+}
+
+.phone-plan-actions button[aria-haspopup="menu"]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: -0.25rem;
+  height: 1rem;
+  border-inline-start: 1px solid color-mix(in oklab, currentColor 25%, transparent);
+}

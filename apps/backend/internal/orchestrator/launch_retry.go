@@ -138,7 +138,7 @@ func (s *Service) handleRecordedLaunchFailure(
 		return
 	}
 	lastError, ok := models.LoadLastAgentError(session.Metadata)
-	if !ok || lastError.Stamp() != failureStamp {
+	if !ok || lastError.Stamp() != failureStamp || !session.IsPrimary {
 		return
 	}
 	s.scheduleTransientLaunchRetryForFailure(ctx, taskID, sessionID, launchErr, transientLaunchIdentity(session))

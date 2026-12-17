@@ -86,15 +86,19 @@ export class ThreadActionsPage {
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x, "header touch targets do not overlap").toBeGreaterThanOrEqual(previousRight);
       previousRight = box.x + box.width;
-      expect(
-        await button.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          return element.contains(
-            document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
-          );
-        }),
-        "header control receives touches at its center",
-      ).toBe(true);
+      // A transient update toast can cover the header while the page loads.
+      await expect
+        .poll(
+          () =>
+            button.evaluate((element) => {
+              const rect = element.getBoundingClientRect();
+              return element.contains(
+                document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+              );
+            }),
+          { message: "header control receives touches at its center", timeout: 10_000 },
+        )
+        .toBe(true);
     }
   }
   async press(locator: Locator) {
@@ -107,9 +111,13 @@ export class ThreadActionsPage {
   async open(taskId: string) {
     await this.trigger(taskId).scrollIntoViewIfNeeded();
     await this.press(this.trigger(taskId));
-    await expect(
-      this.page.getByTestId(this.mobile ? "task-management-drawer" : "task-management-menu"),
-    ).toBeVisible();
+    const surface = this.page.getByTestId(
+      this.mobile ? "task-management-drawer" : "task-management-menu",
+    );
+    await expect(surface).toBeVisible();
+    if (this.mobile) {
+      await waitForFiniteAnimations(surface);
+    }
   }
   choice(name: string) {
     return this.page.getByRole(this.mobile ? "button" : "menuitem", { name, exact: true });

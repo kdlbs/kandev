@@ -250,8 +250,25 @@ test.describe("Mobile task topbar remote repository", () => {
     );
     const repositoryLink = testPage.getByTestId("mobile-task-repository-link");
     const taskPicker = testPage.getByTestId("mobile-task-picker-trigger");
-    await expect(testPage.getByTestId("mr-topbar-button")).toBeVisible();
     await expect(testPage.getByTestId("remote-executor-status-trigger")).toBeVisible();
+
+    const navigation = testPage.getByTestId("app-nav-sheet");
+    const mergeRequestButton = testPage.getByTestId("mr-topbar-button");
+    const header = testPage.getByTestId("mobile-task-identity").locator("xpath=ancestor::header");
+    const isCompact = async () => (await header.getAttribute("data-compact")) === "true";
+    await expect
+      .poll(async () => (await isCompact()) || (await mergeRequestButton.isVisible()))
+      .toBe(true);
+    if (await isCompact()) await testPage.getByTestId("app-nav-trigger").tap();
+    await expect(mergeRequestButton).toBeVisible();
+    await mergeRequestButton.tap({ trial: true });
+    await expectCenterIsReachable(mergeRequestButton, "Merge request");
+    await mergeRequestButton.tap();
+    const review = testPage.getByRole("menuitem", { name: /Review .*!191$/ });
+    await expect(review).toBeVisible();
+    await review.tap();
+    await expect(testPage.getByTestId("mr-detail-panel").last()).toBeVisible();
+    await expect(navigation).toBeHidden();
 
     await session.mobilePanels.tap();
     await expect(session.mobilePortForwardingOpen).toBeEnabled();

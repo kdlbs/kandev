@@ -510,7 +510,9 @@ func TestCompletedGenerationOwnsStreakResetAfterStreamEvidenceRetires(t *testing
 		wantWrites        int
 	}{
 		{name: "stream complete before lifecycle completion", streamFirst: true, managerOwnsPrompt: true, wantReads: 1, wantWrites: 1},
-		{name: "lifecycle completion before stream complete", managerOwnsPrompt: true, wantReads: 1, wantWrites: 1},
+		// With ordered tiers enabled by default, completion also evaluates the
+		// tier selection chain before clearing the unclassified streak.
+		{name: "lifecycle completion before stream complete", managerOwnsPrompt: true, wantReads: 2, wantWrites: 1},
 		{name: "stale generation", streamFirst: true, managerOwnsPrompt: false, wantReads: 0, wantWrites: 0},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

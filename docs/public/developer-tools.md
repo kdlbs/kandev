@@ -150,11 +150,13 @@ To start a shell in the same tab, select the tab and then select **Start new she
 
 Quick Chat keeps the prompt, files, profile, and repositories in the setup after a creation error. Correct the problem and select **Send** again. After a conversation exists, a delivery error keeps the opening prompt in that chat for an explicit retry.
 
+Without a repository, Quick Chat uses the workspace's default executor. When that executor comes from a plugin, Quick Chat uses the only executor profile you can access for it. If no profile or more than one profile applies, setup stops before creating the chat. Add a profile in **Settings → Executors** when none is available, or use **New Task** to choose a profile when several are available. With repositories, Quick Chat honors an explicit Kubernetes executor or, when none is supplied, the workspace Kubernetes default. Choose a Kubernetes profile under **Run on** when several are available. Kubernetes requires cloneable repository remotes and a visible profile. It can run with Local and Worktree disabled. Other new repository chats retain the built-in Worktree fallback on the Kandev host. Retry and resume preserve recorded executor/profile bindings rather than migrating to changed defaults. See [Quick Chat executor selection](executors.md#quick-chat-executor-selection) for profile errors and recovery.
+
 If Kandev recognizes a terminal rate-limit error that it can retry safely, Quick Chat retries the accepted message up to five times. A status card shows progress and lets you cancel.
 
 Configuration Chat does not use repository selections. Its existing workspace permissions and Settings entry point remain in effect.
 
-Each selected repository gets an isolated worktree from the chosen branch. Uncommitted changes in your original checkout are not copied. Without a repository, Kandev creates an ephemeral working directory under `<KANDEV_HOME_DIR>/quick-chat/` (by default `~/.kandev/quick-chat/`).
+Each selected repository gets an isolated host worktree or Kubernetes clone from the chosen branch. Uncommitted changes in your original checkout are not copied. Without a repository, Kandev creates an ephemeral working directory under `<KANDEV_HOME_DIR>/quick-chat/` (by default `~/.kandev/quick-chat/`).
 
 Quick Chat supports multiple tabs, tab renaming, and **+** to open another ordinary-chat setup. When you switch conversations or terminals, the selected tab is brought into view; you can scroll the tab row to browse others. Structured profiles show ACP chat; CLI-passthrough profiles show their PTY interface. The desktop window is resizable, while mobile uses a full-screen view.
 
@@ -262,7 +264,7 @@ Built-in prompts always reject agent writes, while remaining editable by an
 operator. Changes affect every future reference to that prompt. See the
 [MCP write contract](automation-and-mcp.md#create-or-update-a-saved-prompt).
 
-Type `@` in the task chat composer and select a prompt. The visible message keeps the `@name`; Kandev expands the prompt content into hidden system context for the agent. References are recognized only at the start of the text or after whitespace and must match the stored name. Prompt content can reference other saved prompts. Expansion stops at a depth of eight, skips cycles, and includes each prompt only once.
+Type `@` in the task chat composer and select a prompt. Matching saved prompts appear at the top of the results. The visible message keeps the `@name`; Kandev expands the prompt content into hidden system context for the agent. References are recognized only at the start of the text or after whitespace and must match the stored name. Prompt content can reference other saved prompts. Expansion stops at a depth of eight, skips cycles, and includes each prompt only once.
 
 In the new task form, the same completion inserts an editable `@name` chip.
 Select the chip to preview the saved prompt, or use its remove action to delete

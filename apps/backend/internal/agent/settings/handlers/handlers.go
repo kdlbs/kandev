@@ -100,6 +100,7 @@ func RegisterRoutesWithMCPCatalogAndMarketplaceAndSelections(
 	authorizer mcpconfig.WorkspaceAuthorizer,
 	marketplace *registry.MarketplaceService,
 	selections *mcpconfig.SelectionService,
+	configureCatalog ...func(*mcpconfig.CatalogService),
 ) {
 	// Wire the install job store with the same broadcaster used by other
 	// agent-settings notifications so streaming install events reach the UI.
@@ -110,6 +111,9 @@ func RegisterRoutesWithMCPCatalogAndMarketplaceAndSelections(
 	if repo != nil {
 		catalog := mcpconfig.NewCatalogService(repo)
 		catalog.SetWorkspaceAuthorizer(authorizer)
+		for _, configure := range configureCatalog {
+			configure(catalog)
+		}
 		if selections != nil {
 			selections.ConfigureCatalogUsage(catalog)
 		}

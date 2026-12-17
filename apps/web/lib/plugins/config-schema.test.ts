@@ -51,6 +51,42 @@ describe("parseConfigSchema", () => {
     expect(parseConfigSchema({ properties: "nope" })).toEqual([]);
   });
 
+  it("orders presentation hints and keeps required fields outside Advanced", () => {
+    const fields = parseConfigSchema({
+      ...githubSchema,
+      "x-kandev-settings": {
+        order: ["org", "github_token", "max_items", "org", "missing", 42],
+        advanced: ["github_token", "max_items", "webhook_key", "missing", "max_items"],
+      },
+    });
+
+    expect(fields.map(({ name }) => name)).toEqual([
+      "org",
+      "github_token",
+      "max_items",
+      "webhook_key",
+      "channel",
+      "verbose",
+    ]);
+    expect(fields.filter(({ advanced }) => advanced).map(({ name }) => name)).toEqual([
+      "max_items",
+      "webhook_key",
+    ]);
+    expect(fields.find(({ name }) => name === "github_token")).toMatchObject({
+      required: true,
+      secret: true,
+    });
+  });
+
+  it("retains the flat form when presentation hints are malformed", () => {
+    expect(
+      parseConfigSchema({
+        ...githubSchema,
+        "x-kandev-settings": { order: "org", advanced: { max_items: true } },
+      }),
+    ).toEqual(parseConfigSchema(githubSchema));
+  });
+
   it("maps the utility-agent format to a utility agent picker field", () => {
     const fields = parseConfigSchema({
       type: "object",

@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -64,7 +65,7 @@ type Repository interface {
 	ListActivityEntriesByAction(ctx context.Context, workspaceID, action string, limit int) ([]*models.ActivityEntry, error)
 	ListActivityEntriesByTarget(ctx context.Context, workspaceID, targetID string, limit int) ([]*models.ActivityEntry, error)
 	ListPendingApprovals(ctx context.Context, workspaceID string) ([]*models.Approval, error)
-	ListRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
+	ListSharedRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
 	SearchTasks(ctx context.Context, workspaceID, query string, limit int) ([]*sqlite.TaskSearchResult, error)
 	ListActivityEntriesByType(ctx context.Context, workspaceID, filterType string, limit int) ([]*models.ActivityEntry, error)
 	ListTasksByWorkspace(ctx context.Context, workspaceID string, includeSystem bool) ([]*sqlite.TaskRow, error)
@@ -74,7 +75,11 @@ type Repository interface {
 	ListChildTasks(ctx context.Context, parentID string) ([]*sqlite.TaskRow, error)
 	ListBlockersForTasks(ctx context.Context, taskIDs []string) (map[string][]string, error)
 	ListTaskComments(ctx context.Context, taskID string) ([]*models.TaskComment, error)
+	AgentChatRecipient(context.Context, string) (string, error)
 	CreateTaskComment(ctx context.Context, comment *models.TaskComment) error
+	CreateTaskCommentIfAbsent(ctx context.Context, comment *models.TaskComment) (bool, *models.TaskComment, error)
+	CreateTaskCommentIfAdmitted(ctx context.Context, comment *models.TaskComment) (bool, *models.TaskComment, error)
+	GetTaskSessionBinding(ctx context.Context, sessionID string) (taskID, agentProfileID string, err error)
 	GetRunsByCommentIDs(ctx context.Context, commentIDs []string) (map[string]sqlite.CommentRunStatus, error)
 	GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error)
 	// UpdateTaskAssignee returns the task's assignment_generation after the
@@ -87,12 +92,21 @@ type Repository interface {
 	UpdateTaskParentID(ctx context.Context, taskID, parentID string) error
 	GetProjectWorkspaceID(ctx context.Context, projectID string) (string, error)
 	GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error)
+	GetTaskMetadata(ctx context.Context, taskID string) (map[string]interface{}, error)
+	GetTaskComment(ctx context.Context, id string) (*models.TaskComment, error)
+	SetTaskCommentDispatchState(ctx context.Context, commentID, state string) error
 	CountTasksByWorkspace(ctx context.Context, workspaceID string) (int, error)
 	QueryRunActivity(ctx context.Context, workspaceID string, days int) ([]sqlite.RunActivityRow, error)
 	QueryTaskBreakdown(ctx context.Context, workspaceID string) ([]sqlite.TaskBreakdownRow, error)
+	// Cross-workspace aggregate read surface (GET /workspaces/aggregate).
+	QueryWorkspaceTaskBreakdowns(ctx context.Context, workspaceIDs []string) (map[string]models.TaskBreakdown, error)
+	CountPendingApprovalsByWorkspaces(ctx context.Context, workspaceIDs []string) (map[string]int, error)
+	ListActivityEntriesForWorkspaces(ctx context.Context, workspaceIDs []string, limit int) ([]*models.ActivityEntry, error)
 	QueryRecentTasks(ctx context.Context, workspaceID string, limit int) ([]sqlite.RecentTaskRow, error)
 	QueryRecentSessions(ctx context.Context, workspaceID string, limit int) ([]sqlite.LiveSessionRow, error)
 	ListRecentSessionsByAgentBatch(ctx context.Context, agentInstanceIDs []string, perAgentLimit int) (map[string][]sqlite.AgentSessionRow, error)
+	LatestRunForAgent(ctx context.Context, agentID string) (*sqlite.RunSummaryRow, error)
+	LatestRunsForAgents(ctx context.Context, agentIDs []string) (map[string]*sqlite.RunSummaryRow, error)
 	CountToolCallMessagesBySession(ctx context.Context, sessionIDs []string) (map[string]int, error)
 	GetTasksByIDs(ctx context.Context, ids []string) ([]sqlite.TaskTitleRow, error)
 	CreateTaskBlocker(ctx context.Context, blocker *models.TaskBlocker) error
@@ -315,10 +329,12 @@ type TaskReactivityChange struct {
 
 // TaskReactivityComment is the slim view of a comment for the reactivity pipeline.
 type TaskReactivityComment struct {
-	ID         string
-	Body       string
-	AuthorType string
-	AuthorID   string
+	ID                   string
+	Body                 string
+	AuthorType           string
+	AuthorID             string
+	TargetAgentProfileID string
+	TargetSessionID      string
 }
 
 // TaskReactivityResult summarises pipeline side-effects (kept thin so
@@ -465,6 +481,7 @@ type DashboardService struct {
 	runEvents             RunEventAppender                // optional; nil means a refused agent comment read is not recorded on its run
 	assigneeWriter        HumanAssigneeWriter             // optional; nil rejects human-assignee writes rather than skipping authorization
 	projectBudget         ProjectBudgetEvaluator          // optional; nil means reassignment doesn't re-evaluate the destination project's budget policies
+	workspaceLister       WorkspaceLister                 // optional; nil disables the multi-workspace aggregate endpoint
 	taskStateWriter       shared.TaskStateWriter          // task repository owns transactional state changes and completion guards
 	taskStateChangeEvents TaskStateChangePublisher
 	humanDoneCompleter    TaskHumanDoneCompleter
@@ -618,6 +635,13 @@ func (s *DashboardService) SetProjectBudgetEvaluator(e ProjectBudgetEvaluator) {
 	s.projectBudget = e
 }
 
+// SetWorkspaceLister wires the identity-scoped workspace lister used by the
+// multi-workspace aggregate. Optional; when nil, GET /workspaces/aggregate
+// responds 503 rather than listing anything.
+func (s *DashboardService) SetWorkspaceLister(l WorkspaceLister) {
+	s.workspaceLister = l
+}
+
 // LogActivityWithRun passes through to the wired activity logger. A no-op
 // when no logger is wired. Exposed so MCP handlers (which only hold a
 // *DashboardService reference, not the underlying office service) can log
@@ -745,6 +769,24 @@ func (s *DashboardService) GetRequireApprovalForNewAgents(ctx context.Context, w
 	return s.governanceStore.GetRequireApprovalForNewAgents(ctx, workspaceID)
 }
 
+// GetRequireApprovalForTaskCompletion returns the governance setting for
+// human approval of Office task completion.
+func (s *DashboardService) GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error) {
+	if s.governanceStore == nil {
+		return false, nil
+	}
+	return s.governanceStore.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+}
+
+// GetRequireApprovalForSkillChanges returns the governance setting for
+// approval of agent-authored skill changes.
+func (s *DashboardService) GetRequireApprovalForSkillChanges(ctx context.Context, workspaceID string) (bool, error) {
+	if s.governanceStore == nil {
+		return false, nil
+	}
+	return s.governanceStore.GetRequireApprovalForSkillChanges(ctx, workspaceID)
+}
+
 // GetWorkspaceSettings returns workspace settings including governance flags.
 // Returns defaults when no settings provider has been configured.
 func (s *DashboardService) GetWorkspaceSettings(ctx context.Context, workspaceName, workspaceID string) (*WorkspaceSettings, error) {
@@ -865,7 +907,7 @@ func (s *DashboardService) ListActivityForTarget(ctx context.Context, wsID, targ
 
 // ListRuns returns run requests for a workspace.
 func (s *DashboardService) ListRuns(ctx context.Context, wsID string) ([]*runsmodels.Run, error) {
-	return s.repo.ListRuns(ctx, wsID)
+	return s.repo.ListSharedRuns(ctx, wsID)
 }
 
 // SearchTasks searches for tasks matching the query string in a workspace.
@@ -921,16 +963,172 @@ func (s *DashboardService) GetRunsByCommentIDs(
 	return s.repo.GetRunsByCommentIDs(ctx, commentIDs)
 }
 
-// CreateComment creates a new comment on a task and runs the reactivity
-// pipeline so the assignee (and any @-mentioned agents) wake up.
-func (s *DashboardService) CreateComment(ctx context.Context, comment *models.TaskComment) error {
-	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
-		return err
+var errChatCommentForbidden = errors.New("use the agent chat endpoint for conversation messages")
+
+// ErrCommentSubmissionConflict means a client submission ID was reused for a
+// different task, body or author.
+var ErrCommentSubmissionConflict = errors.New("comment submission id was already used for different content")
+
+// ErrCommentRecipientChanged means the task assignee or session binding moved
+// after the sender rendered the composer. The message must not be redirected.
+var ErrCommentRecipientChanged = errors.New("comment recipient changed before submission")
+
+const (
+	commentDispatchPending   = "pending"
+	commentDispatchCompleted = "dispatched"
+)
+
+func sameCommentSubmission(existing, submitted *models.TaskComment) bool {
+	if existing == nil || submitted == nil {
+		return false
 	}
+	if existing.TaskID != submitted.TaskID ||
+		existing.AuthorType != submitted.AuthorType ||
+		existing.AuthorID != submitted.AuthorID ||
+		existing.Body != submitted.Body ||
+		existing.TargetSessionID != submitted.TargetSessionID {
+		return false
+	}
+	// A session-only submission derives its recipient from the session. The
+	// stored row therefore keeps the derived recipient while a replay carries
+	// only the session. An explicit recipient is still part of the identity.
+	return submitted.TargetAgentProfileID == "" ||
+		existing.TargetAgentProfileID == submitted.TargetAgentProfileID
+}
+
+// CreateCommentIdempotent admits one submission and returns whether it was
+// newly created. Replays of an identical submission return the committed row
+// without dispatching a second wake.
+func (s *DashboardService) CreateCommentIdempotent(
+	ctx context.Context, comment *models.TaskComment,
+) (*models.TaskComment, bool, error) {
+	existing, replayed, err := s.replayCommentSubmission(ctx, comment)
+	if err != nil {
+		return nil, false, err
+	}
+	if replayed {
+		s.recoverCommentDispatch(ctx, existing)
+		return existing, false, nil
+	}
+	agentChat, err := s.admitAgentChatComment(ctx, comment)
+	if err != nil {
+		return nil, false, err
+	}
+	if agentChat {
+		return comment, true, nil
+	}
+	if err := s.deriveSessionRecipient(ctx, comment); err != nil {
+		return nil, false, err
+	}
+	created, existing, err := s.repo.CreateTaskCommentIfAdmitted(ctx, comment)
+	if err != nil {
+		if errors.Is(err, sqlite.ErrCommentAdmissionConflict) {
+			return nil, false, fmt.Errorf("%w: assignee or session changed", ErrCommentRecipientChanged)
+		}
+		return nil, false, err
+	}
+	if !created {
+		if !sameCommentSubmission(existing, comment) {
+			return nil, false, ErrCommentSubmissionConflict
+		}
+		return existing, false, nil
+	}
+	comment.DispatchState = commentDispatchPending
+	s.afterCommentCreated(ctx, comment)
+	return comment, true, nil
+}
+
+// RecoverCommentDispatch completes wake dispatch for a replayed submission
+// whose insert committed but whose process stopped before dispatch finished.
+func (s *DashboardService) RecoverCommentDispatch(ctx context.Context, comment *models.TaskComment) {
+	s.recoverCommentDispatch(ctx, comment)
+}
+
+func (s *DashboardService) recoverCommentDispatch(
+	ctx context.Context, comment *models.TaskComment,
+) {
+	if comment == nil || comment.DispatchState != commentDispatchPending {
+		return
+	}
+	s.afterCommentCreated(ctx, comment)
+}
+
+func (s *DashboardService) replayCommentSubmission(
+	ctx context.Context, comment *models.TaskComment,
+) (*models.TaskComment, bool, error) {
+	existing, err := s.repo.GetTaskComment(ctx, comment.ID)
+	if err != nil || existing == nil {
+		return nil, false, nil
+	}
+	if !sameCommentSubmission(existing, comment) {
+		return nil, false, ErrCommentSubmissionConflict
+	}
+	return existing, true, nil
+}
+
+func (s *DashboardService) admitAgentChatComment(
+	ctx context.Context, comment *models.TaskComment,
+) (bool, error) {
+	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	if err != nil || recipient == "" {
+		return false, err
+	}
+	if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
+		return false, errChatCommentForbidden
+	}
+	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *DashboardService) deriveSessionRecipient(
+	ctx context.Context, comment *models.TaskComment,
+) error {
+	if comment.TargetSessionID == "" || comment.TargetAgentProfileID != "" {
+		return nil
+	}
+	sessionTaskID, sessionAgentID, err := s.repo.GetTaskSessionBinding(ctx, comment.TargetSessionID)
+	if err != nil || sessionTaskID != comment.TaskID {
+		return fmt.Errorf("%w: selected session is no longer on the task", ErrCommentRecipientChanged)
+	}
+	comment.TargetAgentProfileID = sessionAgentID
+	return nil
+}
+
+func (s *DashboardService) afterCommentCreated(ctx context.Context, comment *models.TaskComment) {
 	dispatch := s.dispatchCommentEngineTrigger(ctx, comment)
 	s.publishCommentCreated(ctx, comment, dispatch)
 	s.runReactivityForComment(ctx, comment, dispatch.handled || dispatch.suppressAssigneeWake)
-	return nil
+	if err := s.repo.SetTaskCommentDispatchState(ctx, comment.ID, commentDispatchCompleted); err != nil {
+		s.logger.Warn("failed to record comment dispatch completion",
+			zap.String("comment_id", comment.ID), zap.Error(err))
+		return
+	}
+	comment.DispatchState = commentDispatchCompleted
+}
+
+// GetTaskSessionBinding returns the task and recipient recorded on a session.
+func (s *DashboardService) GetTaskSessionBinding(ctx context.Context, sessionID string) (string, string, error) {
+	return s.repo.GetTaskSessionBinding(ctx, sessionID)
+}
+
+// GetTaskExecutionFields returns the current runner and workspace projection for
+// admission checks that must not use a stale browser snapshot.
+func (s *DashboardService) GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error) {
+	return s.repo.GetTaskExecutionFields(ctx, taskID)
+}
+
+// GetTaskComment returns one comment by ID for idempotent submission replay.
+func (s *DashboardService) GetTaskComment(ctx context.Context, id string) (*models.TaskComment, error) {
+	return s.repo.GetTaskComment(ctx, id)
+}
+
+// CreateComment creates a new comment on a task and runs the reactivity
+// pipeline so the assignee (and any @-mentioned agents) wake up.
+func (s *DashboardService) CreateComment(ctx context.Context, comment *models.TaskComment) error {
+	_, _, err := s.CreateCommentIdempotent(ctx, comment)
+	return err
 }
 
 // ListStatusChanges returns status-change timeline events for a task, sourced

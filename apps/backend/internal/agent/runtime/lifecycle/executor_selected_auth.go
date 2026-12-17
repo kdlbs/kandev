@@ -76,6 +76,12 @@ func (m *Manager) selectedProviderDefinition(
 		SecretID: secretID,
 		Origin:   runtimeenv.OriginManagedCredentials,
 	}
+	if secrets.IsOrgSecretID(secretID) {
+		if _, err := m.ValidateOrgSecretReference(ctx, secretID, req.WorkspaceID); err != nil {
+			return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
+		}
+		return definition, true, nil
+	}
 	if m.secretStore == nil {
 		return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret store is unavailable", ErrSelectedAuthUnavailable)
 	}
@@ -97,11 +103,19 @@ func (m *Manager) selectedProviderDefinition(
 // the authorized profile config, falling back to legacy metadata only when no
 // profile was resolved.
 func selectedCredentialFiles(req *ExecutorCreateRequest) ([]string, error) {
+	return selectedCredentialFilesFrom(req.ExecutorProfileResolved, req.ExecutorProfileConfig, req.Metadata)
+}
+
+func selectedCredentialFilesFrom(
+	profileResolved bool,
+	profileConfig map[string]string,
+	metadata map[string]interface{},
+) ([]string, error) {
 	raw := ""
-	if req.ExecutorProfileResolved {
-		raw = req.ExecutorProfileConfig["remote_credentials"]
+	if profileResolved {
+		raw = profileConfig["remote_credentials"]
 	} else {
-		raw = getMetadataString(req.Metadata, "remote_credentials")
+		raw = getMetadataString(metadata, "remote_credentials")
 	}
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil

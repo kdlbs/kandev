@@ -53,7 +53,7 @@ export class SessionPage {
     return this.page.getByTestId("mobile-task-picker-trigger");
   }
   get mobilePanels() {
-    return this.page.getByTestId("mobile-session-nav-panels");
+    return this.page.getByTestId("mobile-task-views-trigger");
   }
   get mobilePortForwardingOpen() {
     return this.page.getByTestId("mobile-port-forwarding-open");
@@ -686,9 +686,20 @@ export class SessionPage {
     return this.chat.getByTestId("kandev-tool-permission").getByTestId("permission-approve");
   }
 
-  /** Reset context button in the chat input toolbar. */
+  /** Reset Context button in the chat input toolbar. */
   resetContextButton(): Locator {
     return this.page.getByTestId("reset-context-button");
+  }
+
+  /** Reveal Reset Context in the active desktop chat toolbar. */
+  async showResetContextButton(): Promise<Locator> {
+    const toolbar = this.activeChat().getByTestId("chat-input-toolbar");
+    const reset = toolbar.getByTestId("reset-context-button");
+    const expand = toolbar.locator('[data-testid="toolbar-overflow-menu"][aria-expanded="false"]');
+    await expect(reset.or(expand).first()).toBeVisible();
+    if (!(await reset.isVisible())) await expand.click();
+    await expect(reset).toBeVisible();
+    return reset;
   }
 
   /** Confirm button in the reset context alert dialog. */
@@ -791,11 +802,20 @@ export class SessionPage {
       await expect(discardCheckbox).toHaveCount(0);
     }
     await expect(confirmButton).toBeEnabled();
+    const deletion =
+      options.waitForCompletion === false
+        ? null
+        : this.page.waitForResponse(
+            (response) =>
+              response.request().method() === "DELETE" &&
+              /\/api\/v1\/tasks\/[^/]+$/.test(new URL(response.url()).pathname),
+            { timeout: 15_000 },
+          );
     await confirmButton.click();
-    if (options.waitForCompletion !== false) {
-      await expect(
-        this.page.getByTestId("toast-message").filter({ hasText: "Deleted 1 task." }),
-      ).toBeVisible({ timeout: 15_000 });
+    if (deletion) {
+      const response = await deletion;
+      expect(response.ok()).toBe(true);
+      await expect(this.sidebarTaskItem(title)).toHaveCount(0, { timeout: 15_000 });
     }
   }
 
@@ -1424,7 +1444,15 @@ export class SessionPage {
    * than a real bug.
    */
   async togglePlanMode() {
-    const btn = this.activeChat().getByTestId("plan-mode-toggle-button");
+    const chat = this.activeChat();
+    const more = chat.getByTestId("phone-composer-more");
+    const inline = chat.getByTestId("plan-mode-toggle-button");
+    await expect(more.or(inline)).toBeVisible({ timeout: 10000 });
+    const phone = await more.isVisible();
+    if (phone) await more.click();
+    const btn = phone
+      ? this.page.getByRole("dialog").getByTestId("plan-mode-toggle-button")
+      : inline;
     await expect(btn).toBeVisible({ timeout: 10_000 });
     await expect(btn).toHaveAttribute("data-plan-available", "true", { timeout: 10_000 });
     await btn.click();
@@ -1694,7 +1722,12 @@ export class SessionPage {
   /** Open a blank built-in Browser panel from the dockview + menu. */
   async addBrowserPanel(): Promise<void> {
     await this.addPanelButton().click();
-    await this.page.getByRole("menuitem", { name: "Browser", exact: true }).click();
+    const item = this.page.getByRole("menuitem", { name: "Browser", exact: true });
+    await item.click();
+    // Wait for the menu's close autofocus before editing the new panel's URL.
+    // Otherwise that late focus return can send Enter back to the + trigger.
+    await expect(item).toHaveCount(0);
+    await expect(this.addPanelButton()).toBeFocused();
   }
 
   /** "New Session" menu item in the dockview + dropdown. */

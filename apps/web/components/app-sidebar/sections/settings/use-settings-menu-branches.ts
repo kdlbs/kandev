@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { useFeature } from "@/hooks/domains/features/use-feature";
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 
 import { useAppStore } from "@/components/state-provider";
 import { useHideDisabledIntegrationsInNav } from "@/hooks/domains/integrations/use-hide-disabled-integrations-in-nav";
@@ -56,6 +58,9 @@ export function useSettingsMenuBranches(
   canManageExecutorPolicy = false,
 ): SettingsMenuBranches {
   const pluginRegistry = usePluginRegistry();
+  const sshEnabled = useFeature("sshConnectionManager");
+  const admin = useIsAdmin();
+  const sshEligible = sshEnabled && admin;
   const isTree = isTreeSettingsMenuMode(mode);
   const workspaces = useAppStore((s) => s.workspaces.items);
   const agents = useAppStore((s) => s.settingsAgents.items);
@@ -113,12 +118,13 @@ export function useSettingsMenuBranches(
       ),
       ...branchEntry(
         EXECUTORS_SETTINGS_HREF,
-        buildExecutorsBranch(executors, canManageExecutorPolicy),
+        buildExecutorsBranch(executors, { sshEligible, canManagePolicy: canManageExecutorPolicy }),
       ),
     };
   }, [
     isTree,
     canManageExecutorPolicy,
+    sshEligible,
     workspaces,
     activeWorkspaceId,
     canvasesEnabled,

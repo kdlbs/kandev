@@ -43,3 +43,16 @@ export async function expectTouchControl(locator: Locator, label = "touch contro
     `${label} must be at least 44px tall`,
   ).toBeGreaterThanOrEqual(44);
 }
+
+/** Check the inset face separately from the interactive border box. */
+export async function expectPhoneAction(button: Locator) {
+  await expectTouchSquareControl(button);
+  const face = await button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    const top = parseFloat(style.borderTopWidth);
+    return { top: box.y + top, height: box.height - top - parseFloat(style.borderBottomWidth) };
+  });
+  expect(face.height).toBeCloseTo(36, 0);
+  return face;
+}

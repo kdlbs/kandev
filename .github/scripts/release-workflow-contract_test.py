@@ -102,6 +102,7 @@ def step_run_script(block: str) -> str:
 def run_release_merge_step(
     merge_responses: list[tuple[int, str, str]],
     view_responses: list[tuple[int, str, str]],
+    main_sha: str = "b" * 40,
 ) -> tuple[subprocess.CompletedProcess, list[dict], list[str]]:
     """Run the real merge step against recorded gh responses and sleep calls.
 
@@ -154,9 +155,14 @@ def run_release_merge_step(
         sleep.write_text('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$SLEEPS"\n')
         sleep.chmod(0o755)
 
+        git = tools / "git"
+        git.write_text('#!/bin/sh\nprintf "%s\trefs/heads/main\n" "$FIXTURE_MAIN_SHA"\n')
+        git.chmod(0o755)
         env = {
             **os.environ,
             "PATH": f"{tools}:{os.environ['PATH']}",
+            "FIXTURE_MAIN_SHA": main_sha,
+            "SOURCE_SHA": "b" * 40,
             "CALLS": str(calls),
             "STATE_DIR": str(root),
             "RESPONSES": str(responses),
@@ -784,6 +790,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         publish = step_block("Publish release")
         self.assertIn("runtime-size-report.md", publish)
         self.assertIn("kandev-windows-*-full.zip", publish)
+
+    def test_release_process_documents_external_agent_assets(self) -> None:
+        self.assertIn("kandev-external-skill.zip", RELEASE_PROCESS)
+        self.assertIn("kandev-external-openapi.yaml", RELEASE_PROCESS)
+        self.assertIn("references/openapi.yaml", RELEASE_PROCESS)
 
     def test_release_asset_integrity_gate_precedes_container_tag_promotion(self) -> None:
         gate = job_block("verify-release-assets")
@@ -1416,6 +1427,25 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
                     len([call for call in calls if call["args"][:2] == ["pr", "merge"]]),
                 )
                 self.assertEqual(expected_sleeps, sleeps)
+
+    def test_release_source_guard_stops_before_a_merge_attempt(self):
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[(0, "", "")], view_responses=[], main_sha="c" * 40
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Release source changed", result.stderr)
+        self.assertEqual(calls, [])
+        self.assertEqual(sleeps, [])
+
+    def test_composed_release_checks_source_before_tagging(self):
+        prepare = job_block("prepare")
+        select = step_block("Select merged release commit")
+        self.assertIn('git rev-parse "$MERGE_COMMIT^1"', select)
+        self.assertIn('"$SOURCE_SHA"', select)
+        self.assertIn("recover_release_pr", select)
+        self.assertLess(prepare.index("Select merged release commit"), prepare.index("Create and push signed release tag"))
+        for step in ("Bump version + generate CHANGELOG (in working tree)", "Dry-run summary"):
+            self.assertIn('pr-changelog.mjs compose "$TAG" "$PREVIOUS_TAG" "$SOURCE_SHA"', step_block(step))
 
     def test_normal_release_preflights_and_revalidates_signing_key_around_merge(
         self,
@@ -2070,6 +2100,47 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             self.assertIn('"$DESKTOP_ASSET_VERIFIER"', block)
             self.assertNotIn('scripts/release/verify-desktop-assets.sh "', block)
 
+    def test_external_agent_assets_stage_from_tagged_source(self) -> None:
+        gate = job_block("verify-release-assets")
+        self.assertIn(
+            "scripts/release/external-agent-assets.sh?ref=${GITHUB_WORKFLOW_SHA}",
+            gate,
+        )
+        self.assertIn("EXTERNAL_AGENT_ASSET_PACKAGER=$packager", gate)
+        verify = job_step_block("verify-release-assets", "Verify staged release assets")
+        self.assertIn('bash "$EXTERNAL_AGENT_ASSET_PACKAGER" stage', verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--output dist/release-assets", verify)
+
+        publisher = job_block("publish-release")
+        self.assertLess(
+            publisher.index("name: verified-release-assets"),
+            publisher.index("name: Append external agent asset links to release notes"),
+        )
+        notes = job_step_block("publish-release", "Append external agent asset links to release notes")
+        self.assertIn("kandev-external-skill.zip", notes)
+        self.assertIn("kandev-external-openapi.yaml", notes)
+        self.assertIn("releases/download/${TAG}", notes)
+        self.assertIn(
+            "if: steps.existing_release.outputs.reuse != 'true'", notes
+        )
+        publish = step_block("Publish release")
+        for name in (
+            "kandev-external-skill.zip",
+            "kandev-external-skill.zip.sha256",
+            "kandev-external-openapi.yaml",
+            "kandev-external-openapi.yaml.sha256",
+        ):
+            self.assertIn(f"dist/release-assets/{name}", publish)
+
+    def test_external_agent_assets_verify_immutable_reuse(self) -> None:
+        verify = job_step_block("publish-release", "Verify published external agent assets")
+        self.assertIn("if: steps.existing_release.outputs.reuse == 'true'", verify)
+        self.assertIn("bash scripts/release/external-agent-assets.sh verify", verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--assets-dir dist/existing-release-assets", verify)
+        self.assertNotIn("continue-on-error", verify)
+
     def test_linux_appimage_build_installs_xdg_open(self) -> None:
         install = step_block("Install Linux desktop dependencies")
         self.assertIn("startsWith(matrix.platform, 'linux-')", install)
@@ -2085,7 +2156,8 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("existing-release.mjs verify", verify)
         self.assertNotIn("continue-on-error", verify)
         for name in (
-            "Generate release notes",
+            "Read notes from the selected Stable tag",
+            "Generate legacy backfill release notes",
             "Add unsigned desktop warning to release notes",
             "Generate and verify updater manifest",
             "Publish release",

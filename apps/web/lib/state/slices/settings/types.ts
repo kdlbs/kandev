@@ -18,7 +18,7 @@ import type {
   MCPTaskAgentProfileDefault,
   StartupPage,
 } from "@/lib/types/http";
-import type { SidebarLayoutApi } from "@/lib/types/http-user-settings";
+import type { OfficeTaskFiltersApi, SidebarLayoutApi } from "@/lib/types/http-user-settings";
 import type { SidebarView, SidebarViewDraft } from "@/lib/state/slices/ui/sidebar-view-types";
 import type { ThreadView, ThreadViewDraft } from "@/lib/state/slices/ui/thread-view-types";
 import type { SidebarTaskPrefsState } from "@/lib/state/slices/ui/types";
@@ -41,6 +41,7 @@ import type { TaskColor } from "@/lib/task-colors";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
 import type { AgentUpdateJob } from "@/lib/api";
 import type { RuntimeUpdateBatchState } from "@/lib/agents/runtime-update-batch";
+import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings";
 
 export type {
   AgentProfileRecentUseRecord,
@@ -467,6 +468,7 @@ export type UserSettingsState = {
   sidebarViews: SidebarView[];
   sidebarViewsByWorkspace: Record<string, SidebarWorkspaceStateApi>;
   sidebarLayoutsByWorkspace: Record<string, SidebarLayoutApi>;
+  officeTaskFiltersByWorkspace: Record<string, OfficeTaskFiltersApi>;
   sidebarActiveViewId: string | null;
   sidebarDraft: SidebarViewDraft | null;
   threadViews: ThreadView[];
@@ -517,6 +519,7 @@ export type TaskCreateLastUsedState = {
   agentProfileId: string | null;
   executorProfileId: string | null;
   workflowIdsByWorkspace: Record<string, string>;
+  workspaceSourcesByWorkspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
   synced?: boolean;
 };
 

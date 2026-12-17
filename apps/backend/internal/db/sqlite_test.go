@@ -370,6 +370,56 @@ func TestSQLiteReaderProgressDuringWriterTransaction(t *testing.T) {
 	require.Zero(t, f.reader.Stats().InUse)
 }
 
+func sqlitePragmaInt(t *testing.T, ctx context.Context, database *sql.DB, pragma string) int64 {
+	t.Helper()
+	var value int64
+	require.NoError(t, database.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&value))
+	return value
+}
+
+// @covers AC-PLATFORM-SQLITE-READER-POOL-002.1
+func TestSQLiteWriterAndReaderPerformancePragmas(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "performance-pragmas.db")
+	writer, err := internaldb.OpenSQLite(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, writer.Close()) })
+	reader, err := internaldb.OpenSQLiteReader(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, reader.Close()) })
+
+	checkWriter := func() {
+		t.Helper()
+		require.Equal(t, int64(2), sqlitePragmaInt(t, ctx, writer, "temp_store"), "writer temp_store must be MEMORY")
+		require.Equal(t, int64(-32768), sqlitePragmaInt(t, ctx, writer, "cache_size"), "writer cache_size must stay bounded at 32 MiB")
+		require.Equal(t, int64(64<<20), sqliteJournalSizeLimit(t, ctx, writer))
+	}
+	checkReader := func() {
+		t.Helper()
+		require.Equal(t, int64(2), sqlitePragmaInt(t, ctx, reader, "temp_store"), "reader temp_store must be MEMORY")
+		require.Equal(t, int64(-16384), sqlitePragmaInt(t, ctx, reader, "cache_size"), "reader cache_size must stay bounded at 16 MiB")
+		require.Equal(t, int64(-1), sqliteJournalSizeLimit(t, ctx, reader), "reader keeps the SQLite default journal_size_limit")
+	}
+
+	checkWriter()
+	checkReader()
+
+	discard := func(database *sql.DB) {
+		t.Helper()
+		conn, err := database.Conn(ctx)
+		require.NoError(t, err)
+		require.ErrorIs(t, conn.Raw(func(any) error { return driver.ErrBadConn }), driver.ErrBadConn)
+		require.ErrorIs(t, conn.Close(), sql.ErrConnDone)
+		require.Zero(t, database.Stats().OpenConnections, "bad connection must be discarded")
+	}
+	discard(writer)
+	discard(reader)
+
+	checkWriter()
+	checkReader()
+}
+
 func sqliteJournalSizeLimit(t *testing.T, ctx context.Context, database *sql.DB) int64 {
 	t.Helper()
 	var limit int64
@@ -412,7 +462,7 @@ func TestSQLiteReaderPoolSize(t *testing.T) {
 		readerConns int
 		want        int
 	}{
-		{readerConns: 0, want: 4},
+		{readerConns: 0, want: 8},
 		{readerConns: 1, want: 1},
 		{readerConns: 7, want: 7},
 		{readerConns: 64, want: 64},

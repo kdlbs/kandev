@@ -54,7 +54,7 @@ func (s *Service) CancelTurn(ctx context.Context, sessionID, expectedTurnID stri
 		return ErrCancelInFlight
 	}
 	s.setCancellationExpectedTurn(sessionID, operation, expectedTurnID)
-	go s.runTurnCancellation(ctx, session.TaskID, sessionID, operation)
+	go s.runTurnCancellation(ctx, session.TaskID, sessionID, operation, nil)
 	err = operation.wait(ctx)
 	if errors.Is(err, ErrSendNowTurnChanged) || errors.Is(err, agentruntime.ErrPromptActivityNotOwned) {
 		return ErrTurnNotActive
@@ -62,17 +62,27 @@ func (s *Service) CancelTurn(ctx context.Context, sessionID, expectedTurnID stri
 	return err
 }
 
-func (s *Service) runTurnCancellation(requestCtx context.Context, taskID, sessionID string, operation *cancelOperation) {
+func (s *Service) runTurnCancellation(
+	requestCtx context.Context,
+	taskID, sessionID string,
+	operation *cancelOperation,
+	preflight func(context.Context) error,
+) {
 	endProjection := s.beginCancellationProjection(sessionID)
 	operation.projectionRelease = endProjection
 	defer endProjection()
 	operationCtx, cancel := context.WithTimeout(context.WithoutCancel(requestCtx), cancellationOperationTTL)
 	defer cancel()
-	err := s.runTurnCancellationOwned(operationCtx, taskID, sessionID, operation)
+	err := s.runTurnCancellationOwned(operationCtx, taskID, sessionID, operation, preflight)
 	s.finishCancellationWithActions(operationCtx, sessionID, operation, err)
 }
 
-func (s *Service) runTurnCancellationOwned(ctx context.Context, taskID, sessionID string, operation *cancelOperation) error {
+func (s *Service) runTurnCancellationOwned(
+	ctx context.Context,
+	taskID, sessionID string,
+	operation *cancelOperation,
+	preflight func(context.Context) error,
+) error {
 	guard, err := s.lockCancelInFlightGuardWithContext(ctx, sessionID)
 	if err != nil {
 		return err
@@ -88,6 +98,11 @@ func (s *Service) runTurnCancellationOwned(ctx context.Context, taskID, sessionI
 	}
 	if err := s.capturePromptActivity(ctx, sessionID, &identity); err != nil {
 		return err
+	}
+	if preflight != nil {
+		if err := preflight(ctx); err != nil {
+			return err
+		}
 	}
 	s.setCancellationIdentity(sessionID, operation, identity)
 	if err := s.cancelAgentWhileUnlockedForPrompt(ctx, sessionID, identity, operation, guard.unlock, guard.relockWithContext); err != nil {

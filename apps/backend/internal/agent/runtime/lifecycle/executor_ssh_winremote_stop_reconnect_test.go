@@ -54,12 +54,8 @@ func TestSSHWindowsBackendShutdownPreservesAgentctlAndResumeReconnects(t *testin
 		t.Fatal("backend shutdown must preserve the remote Windows agentctl.exe process")
 	}
 
-	// Simulate backend restart: a fresh SSHExecutor resumes using persisted metadata.
-	// Production resume requests also carry the executor-config connection keys
-	// that buildLaunchMetadata merges; the persisted instance metadata omits them.
+	// A fresh SSH executor resumes using the saved route in persisted metadata.
 	resumeMetadata := cloneSSHMetadata(instance1.Metadata)
-	resumeMetadata[MetadataKeySSHIdentitySource] = req.Metadata[MetadataKeySSHIdentitySource]
-	resumeMetadata[MetadataKeySSHIdentityFile] = req.Metadata[MetadataKeySSHIdentityFile]
 	exec2 := harness.newExecutor(t)
 	resumeReq := &ExecutorCreateRequest{
 		InstanceID: "instance-win-resumed",
@@ -173,7 +169,7 @@ func TestSSHWindowsRecoverInstancesDetailedReattachesAndDiscoversControlPort(t *
 	metadata[MetadataKeySSHRemoteTaskDir] = wantTaskDir
 	metadata[MetadataKeySSHAgentctlInstanceID] = "win-native-id"
 
-	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	exec := newRetainedWireSSHTestExecutor(newTestLogger())
 	t.Cleanup(func() { _ = exec.Close() })
 
 	records := []*models.ExecutorRunning{{
@@ -270,7 +266,7 @@ func TestSSHWindowsPersistedStopVerifiesIdentityAndGuardsSessionDir(t *testing.T
 			metadata[MetadataKeySSHRemoteSessionDir] = taskDir + `\.kandev\sessions\session-1`
 			metadata[MetadataKeySSHRemoteTaskDir] = taskDir
 
-			err := NewSSHExecutor(nil, nil, nil, newTestLogger()).StopInstance(context.Background(), &ExecutorInstance{
+			err := newRetainedWireSSHTestExecutor(newTestLogger()).StopInstance(context.Background(), &ExecutorInstance{
 				InstanceID: "persisted-win",
 				StopReason: "stopped via API",
 				Metadata:   metadata,

@@ -22,6 +22,7 @@ var (
 	ErrMCPDeleteConfirmation       = errors.New("mcp server deletion requires confirmation")
 	ErrMCPRevisionConflict         = errors.New("mcp server definition revision conflict")
 	ErrMCPWorkspaceAccess          = errors.New("mcp workspace access denied")
+	ErrMCPManagementAccess         = errors.New("mcp configuration management denied")
 	ErrMCPDefinitionSelected       = errors.New("mcp server definition is selected")
 )
 
@@ -52,10 +53,13 @@ func (e *MCPRevisionConflictError) Unwrap() error { return ErrMCPRevisionConflic
 
 // CatalogService validates and persists MCP definitions without materializing them.
 type CatalogService struct {
-	automationUsage func(context.Context, string) (map[string]int, error)
-	repo            CatalogRepository
-	authorizer      WorkspaceAuthorizer
-	selectionRepo   SelectionRepository
+	automationUsage          func(context.Context, string) (map[string]int, error)
+	repo                     CatalogRepository
+	authorizer               WorkspaceAuthorizer
+	managementAuthorizer     WorkspaceAuthorizer
+	teamManagementAuthorizer func(context.Context, string, bool) error
+	selectionRepo            SelectionRepository
+	secretBindingValidator   func(context.Context, string, string) error
 }
 
 func NewCatalogService(repo CatalogRepository) *CatalogService {
@@ -76,7 +80,19 @@ func (s *CatalogService) List(ctx context.Context, workspaceID string) ([]*MCPSe
 	if err := s.authorize(ctx, workspaceID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListMCPServerDefinitions(ctx, workspaceID)
+	definitions, err := s.repo.ListMCPServerDefinitions(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	protected := s.authorizeManagement(ctx, workspaceID) == nil
+	team := protected || s.authorizeManagement(ctx, workspaceID, true) == nil
+	for i, definition := range definitions {
+		definitions[i] = cloneDefinition(definition)
+		if definitions[i] != nil {
+			definitions[i].CanManage = protected || (definitions[i].TeamManaged && team)
+		}
+	}
+	return definitions, nil
 }
 
 func (s *CatalogService) Get(ctx context.Context, workspaceID, id string) (*MCPServerDefinition, error) {
@@ -96,13 +112,23 @@ func (s *CatalogService) Get(ctx context.Context, workspaceID, id string) (*MCPS
 	if definition == nil {
 		return nil, ErrMCPServerDefinitionNotFound
 	}
-	return cloneDefinition(definition), nil
+	return s.managementProjection(ctx, definition), nil
 }
 
 func (s *CatalogService) Create(ctx context.Context, input CreateDefinitionInput) (*MCPServerDefinition, error) {
+	// Caller-created definitions always receive a new identity; only the trusted importer supplies IDs.
+	input.ID = ""
+	if err := s.authorizeManagement(ctx, input.WorkspaceID); err != nil {
+		if err := s.authorizeManagement(ctx, input.WorkspaceID, true); err != nil {
+			return nil, err
+		}
+		input.TeamManaged = true
+	}
 	return s.createDefinition(ctx, input, false)
 }
 
+// createDefinition also serves the trusted startup importer, which preserves existing
+// access and imported references without granting caller-facing management authority.
 func (s *CatalogService) createDefinition(ctx context.Context, input CreateDefinitionInput, preserveLegacyCollision bool) (*MCPServerDefinition, error) {
 	if err := s.authorize(ctx, input.WorkspaceID); err != nil {
 		return nil, err
@@ -111,21 +137,26 @@ func (s *CatalogService) createDefinition(ctx context.Context, input CreateDefin
 	if err != nil {
 		return nil, err
 	}
+	if !preserveLegacyCollision {
+		if err := s.validateChangedSecretBindings(ctx, nil, definition); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.ensureRuntimeNameAvailable(ctx, definition.WorkspaceID, definition.NormalizedRuntimeName, ""); err != nil {
 		return nil, err
 	}
 	if err := s.repo.CreateMCPServerDefinition(ctx, definition); err != nil {
 		return nil, err
 	}
-	return cloneDefinition(definition), nil
+	return s.managementProjection(ctx, definition), nil
 }
 
 func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput) (*MCPServerDefinition, error) {
-	if err := s.authorize(ctx, input.WorkspaceID); err != nil {
-		return nil, err
-	}
 	current, err := s.Get(ctx, input.WorkspaceID, input.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.authorizeManagement(ctx, current.WorkspaceID, current.TeamManaged); err != nil {
 		return nil, err
 	}
 	if current.Revision != input.ExpectedRevision {
@@ -135,23 +166,26 @@ func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput
 	if err := validateDefinition(candidate, false); err != nil {
 		return nil, err
 	}
+	if err := s.validateChangedSecretBindings(ctx, current, candidate); err != nil {
+		return nil, err
+	}
 	if err := s.ensureRuntimeNameAvailable(ctx, candidate.WorkspaceID, candidate.NormalizedRuntimeName, candidate.ID); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateMCPServerDefinition(ctx, candidate, input.ExpectedRevision); err != nil {
-		return nil, err
+		return nil, s.projectConflict(ctx, err)
 	}
-	return cloneDefinition(candidate), nil
+	return s.managementProjection(ctx, candidate), nil
 }
 
 // Delete requires the current revision and explicit confirmation of all selection impacts.
 // Automation references remain stored so later resolutions can report missing definitions.
 func (s *CatalogService) Delete(ctx context.Context, workspaceID, id string, expectedRevision int64, confirm bool) error {
-	if err := s.authorize(ctx, workspaceID); err != nil {
-		return err
-	}
 	current, err := s.Get(ctx, workspaceID, id)
 	if err != nil {
+		return err
+	}
+	if err := s.authorizeManagement(ctx, current.WorkspaceID, current.TeamManaged); err != nil {
 		return err
 	}
 	if current.Revision != expectedRevision {
@@ -178,14 +212,14 @@ func (s *CatalogService) Delete(ctx context.Context, workspaceID, id string, exp
 		return ErrMCPDeleteConfirmation
 	}
 	if atomic, ok := s.repo.(AtomicMCPDefinitionDeletion); ok && s.selectionRepo != nil {
-		return atomic.DeleteMCPServerDefinitionWithSelections(ctx, workspaceID, id, expectedRevision)
+		return s.projectConflict(ctx, atomic.DeleteMCPServerDefinitionWithSelections(ctx, workspaceID, id, expectedRevision))
 	}
 	if s.selectionRepo != nil {
 		if err := s.selectionRepo.DeleteMCPSelectionsForDefinition(ctx, workspaceID, id); err != nil {
 			return err
 		}
 	}
-	return s.repo.DeleteMCPServerDefinition(ctx, workspaceID, id, expectedRevision)
+	return s.projectConflict(ctx, s.repo.DeleteMCPServerDefinition(ctx, workspaceID, id, expectedRevision))
 }
 
 func (s *CatalogService) authorize(ctx context.Context, workspaceID string) error {
@@ -228,6 +262,7 @@ func newDefinition(input CreateDefinitionInput, preserveLegacyCollision bool) (*
 	now := time.Now().UTC()
 	definition := &MCPServerDefinition{
 		ID:                    strings.TrimSpace(input.ID),
+		TeamManaged:           input.TeamManaged && !preserveLegacyCollision,
 		WorkspaceID:           strings.TrimSpace(input.WorkspaceID),
 		RuntimeName:           runtimeName,
 		NormalizedRuntimeName: normalized,
@@ -304,7 +339,7 @@ func validateDefinition(definition *MCPServerDefinition, preserveLegacyCollision
 	if err := validateConfiguration(definition); err != nil {
 		return err
 	}
-	return validateSecretBindings(definition.SecretBindings)
+	return validateDefinitionBindings(definition)
 }
 
 func validateNames(definition *MCPServerDefinition, preserveLegacyCollision bool) error {

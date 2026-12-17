@@ -17,6 +17,9 @@ var releaseAgeLocaleNotargetPattern = regexp.MustCompile(
 var canonicalReleaseAgeNotargetPattern = regexp.MustCompile(
 	`(?i)^\s*npm\s+(?:ERR!|error)\s+notarget\s+No matching version found for\s+(\S+)\s+with a date before\s+<release-date>\.?\s*$`,
 )
+var notargetPackagePattern = regexp.MustCompile(
+	`(?i)^\s*npm\s+(?:ERR!|error)\s+notarget\s+No matching version found for\s+(\S+)\s*$`,
+)
 
 const ReleaseDateMarker = "<release-date>"
 
@@ -121,6 +124,36 @@ func MatchesExactPackage(stderr, packageSpec string) bool {
 			regexp.QuoteMeta(packageSpec) + `(?:\.\s*)?$`,
 	)
 	return etargetCodePattern.MatchString(stderr) && notargetPattern.MatchString(stderr)
+}
+
+// NotargetPackageSpecs returns package specs from ordinary npm ETARGET lines.
+// It returns no candidates when the diagnostic contains a date-qualified
+// release policy or exceeds the managed-startup evidence bound.
+func NotargetPackageSpecs(stderr string) []string {
+	if len(stderr) > maxManagedStartupDiagnosticBytes || !etargetCodePattern.MatchString(stderr) {
+		return nil
+	}
+	specs := make([]string, 0)
+	seen := make(map[string]struct{})
+	for _, line := range strings.Split(stderr, "\n") {
+		if strings.Contains(strings.ToLower(line), " with a date before ") {
+			return nil
+		}
+		match := notargetPackagePattern.FindStringSubmatch(line)
+		if len(match) != 2 {
+			continue
+		}
+		packageSpec := strings.TrimSuffix(match[1], ".")
+		if packageSpec == "" || len(packageSpec) > 512 {
+			continue
+		}
+		if _, ok := seen[packageSpec]; ok {
+			continue
+		}
+		seen[packageSpec] = struct{}{}
+		specs = append(specs, packageSpec)
+	}
+	return specs
 }
 
 // ReleaseAgePolicyPackageSpec returns the exact package spec from a date-

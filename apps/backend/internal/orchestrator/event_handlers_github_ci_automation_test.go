@@ -178,6 +178,20 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 	}{
 		{name: "ready", want: true},
 		{name: "failing checks", mutate: func(pr *github.TaskPR) { pr.ChecksState = "failure" }, want: false},
+		{name: "display progress cannot enable merge", mutate: func(pr *github.TaskPR) {
+			pr.ChecksState = "pending"
+			pr.CheckSummary = &github.CheckSummary{
+				HeadSHA: "head-sha",
+				Display: &github.CheckDisplayObservation{State: "pending", ObservedAt: time.Now().UTC()},
+			}
+		}, want: false},
+		{name: "display success cannot override provider failure", mutate: func(pr *github.TaskPR) {
+			pr.ChecksState = "failure"
+			pr.CheckSummary = &github.CheckSummary{
+				HeadSHA: "head-sha",
+				Display: &github.CheckDisplayObservation{State: "success", ObservedAt: time.Now().UTC()},
+			}
+		}, want: false},
 		{name: "dirty", mutate: func(pr *github.TaskPR) { pr.MergeableState = "dirty" }, want: false},
 		{name: "pending review", mutate: func(pr *github.TaskPR) { pr.PendingReviewCount = 1 }, want: false},
 		{name: "not enough approvals", mutate: func(pr *github.TaskPR) { pr.ReviewCount = 0 }, want: false},

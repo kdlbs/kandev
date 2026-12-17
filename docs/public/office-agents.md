@@ -24,6 +24,16 @@ Open the new agent's **Configuration** page to review the saved identity, report
 
 CEO agents are top-level and cannot report to another agent. Other reporting relationships must stay in the workspace and cannot point to the agent itself or form a cycle. Select **Agent topology** beside **Agents** in the sidebar to open the **Org** view and inspect the resulting team structure.
 
+## Chat with an agent
+
+Select the chat bubble beside an agent in the **Agents** sidebar, or open the agent profile and select **Chat**. Workspace managers share one conversation per agent. Opening it shows the history. Sending a message asks Office to run that agent with its configured permissions, provider routing, and budget.
+
+Choose a project in the chat to work with its board. The chat uses the employee's configured permissions. Its task scope includes up to 500 of the employee's most recently updated unfinished assignments in the selected project. Cards in review and blocked cards stay in scope. An employee who can delegate in Office can also request another employee's help from chat. The recipient runs with their own permissions.
+
+A workspace manager can enable **Project access in chat** for an employee and project by selecting the project in the employee's Permissions tab and clicking **Save permissions**. An employee can read evidence on their own assignments in the selected project. With project access, they can also read other project cards' documents and comments, including completed work. If the employee can assign tasks, they can delegate existing work to the card's current runner. The recipient uses their own Office permissions and normal scheduler admission. When you delegate to another card’s current runner with a task message, the chat agent can end its turn. After the worker run finishes, Office wakes the agent once to review the report and reply in the same conversation. The delivery card can remain open.
+
+The chat bubble turns amber while the latest message is queued or awaiting a retry, cyan while the agent is working on it, and red if delivery fails. A blue dot marks a new reply until you view the chat in this browser. Hover over the bubble for its status. Open the chat to see the next retry time when Office has scheduled one. If Office saved a message but could not queue it, select **Retry** after the blocking condition clears. Existing task discussions stay on their original cards.
+
 ## Choose how the agent executes
 
 In **Configuration**, select the desired tier and provider ordering where available. The workspace route supplies execution profiles; agent overrides can narrow the provider choices. Follow [Provider routing](office-provider-routing.md) to configure the routes themselves.
@@ -53,6 +63,10 @@ Use a small skill for a concrete procedure, such as checking accessibility or wr
 ## Review permissions
 
 Open **Permissions** and review the values inherited from the agent's role. Controls marked **Role default** show the default for that role; save explicit changes with **Save Permissions**.
+
+**Update tasks** defaults to **Status only**. Choose **Status and properties** to let an agent rename or reparent a task in its run scope. The destination parent must also be in scope and in the same project. For example, `kandev task update --id <task> --title "Playtest" --parent <milestone>` saves both changes together. An empty parent detaches the task. **Off** disables both status and property updates. Changes apply on the next signed request.
+
+A task-bound run has only its assigned task in scope. It can rename or detach that task, but it cannot move it beneath a different task. A taskless run can include multiple eligible tasks assigned to the agent when the run starts. It can reparent between those tasks when they are in the same project. Later task assignments do not expand an existing run's scope.
 
 Office permissions govern coordination actions, such as creating subtasks, creating or modifying agents, changing task status, spawning runs, and working with skills or memory. Provider permission settings and executor access remain separate: Office permissions do not sandbox a local shell or remove filesystem access granted to the provider process.
 

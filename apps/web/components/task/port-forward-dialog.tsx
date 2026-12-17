@@ -92,7 +92,7 @@ function PortForwardSurface({
     else
       document
         .querySelector<HTMLElement>(
-          `[data-testid="mobile-session-nav-panels"], [data-testid="${PORT_FORWARD_BUTTON_ID}"]`,
+          `[data-testid="mobile-task-views-trigger"], [data-testid="${PORT_FORWARD_BUTTON_ID}"]`,
         )
         ?.focus();
   };
@@ -100,7 +100,7 @@ function PortForwardSurface({
     const element = document.activeElement;
     if (element instanceof HTMLElement && element.dataset.testid === PORT_FORWARD_BUTTON_ID)
       opener.current = element;
-    else opener.current = document.querySelector('[data-testid="mobile-session-nav-panels"]');
+    else opener.current = document.querySelector('[data-testid="mobile-task-views-trigger"]');
     void management.refresh();
   };
   const body = (

@@ -17,7 +17,10 @@ var claudeACPLogoLight []byte
 //go:embed logos/claude_code_dark.svg
 var claudeACPLogoDark []byte
 
-const claudeACPPackage = "@agentclientprotocol/claude-agent-acp"
+const (
+	claudeACPID      = "claude-acp"
+	claudeACPPackage = "@agentclientprotocol/claude-agent-acp"
+)
 
 // claudeACPPermSettings maps the profile DangerouslySkipPermissions toggle to
 // the Claude Code CLI's --dangerously-skip-permissions flag in passthrough mode.
@@ -41,7 +44,13 @@ var (
 	_ PassthroughAgent       = (*ClaudeACP)(nil)
 	_ InferenceAgent         = (*ClaudeACP)(nil)
 	_ ManagedNPMRuntimeAgent = (*ClaudeACP)(nil)
+	_ StateSpecAgent         = (*ClaudeACP)(nil)
 )
+
+// claudeACPMinRuntimeVersion is the first reviewed Claude Agent ACP release
+// whose bundled SDK was audited to keep API-key credentials out of
+// CLAUDE_CONFIG_DIR. Later versions qualify until a regression is recorded.
+const claudeACPMinRuntimeVersion = "0.109.0"
 
 // ClaudeACP implements Agent for the agentclientprotocol claude-agent-acp package.
 // It speaks the ACP protocol (JSON-RPC 2.0 over stdin/stdout) and wraps the
@@ -80,9 +89,10 @@ func NewClaudeACP() *ClaudeACP {
 	}
 }
 
-func (a *ClaudeACP) ID() string          { return "claude-acp" }
-func (a *ClaudeACP) Name() string        { return "Claude ACP Agent" }
-func (a *ClaudeACP) DisplayName() string { return "Claude" }
+func (a *ClaudeACP) ID() string                                { return claudeACPID }
+func (a *ClaudeACP) SupportsProjectWorkspaceDirectories() bool { return true }
+func (a *ClaudeACP) Name() string                              { return "Claude ACP Agent" }
+func (a *ClaudeACP) DisplayName() string                       { return "Claude" }
 func (a *ClaudeACP) Description() string {
 	return "Anthropic Claude coding agent using the ACP protocol via the agentclientprotocol bridge."
 }
@@ -194,6 +204,23 @@ chmod 600 "${HOME}/.claude.json"`,
 				EnvVar: "ANTHROPIC_API_KEY",
 			},
 		},
+	}
+}
+
+// StateSpec qualifies CLAUDE_CONFIG_DIR for durable storage only for the
+// observed loopback-proxy delivery. The OAuth setup script writes provider
+// credentials into the same directory, so subscription copy routes stay
+// ephemeral. Direct API-key delivery remains unqualified.
+func (a *ClaudeACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "claude",
+		StateEnvVar:           "CLAUDE_CONFIG_DIR",
+		CredentialEnvVars:     []string{"ANTHROPIC_API_KEY"},
+		ConflictingEnvVars:    []string{"CLAUDE_CODE_OAUTH_TOKEN"},
+		DurableSafeDeliveries: []string{StateDeliveryLLMProxy},
+		RuntimePackage:        claudeACPPackage,
+		MinRuntimeVersion:     claudeACPMinRuntimeVersion,
+		Qualified:             true,
 	}
 }
 

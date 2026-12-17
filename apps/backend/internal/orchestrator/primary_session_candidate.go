@@ -3,6 +3,8 @@ package orchestrator
 import (
 	"context"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -63,7 +65,8 @@ func workflowCompatibleSession(task *models.Task, session *models.TaskSession, e
 }
 
 // effectiveWorkflowProfileForTask resolves the profile the task's current step
-// expects, or "" when the task has no step or the step cannot be read.
+// expects, or "" when the task has no step, the step cannot be read, or a
+// completing entry has no agent work.
 func (s *Service) effectiveWorkflowProfileForTask(ctx context.Context, task *models.Task) string {
 	if task == nil || task.WorkflowStepID == "" || s.workflowStepGetter == nil {
 		return ""
@@ -72,7 +75,15 @@ func (s *Service) effectiveWorkflowProfileForTask(ctx context.Context, task *mod
 	if err != nil || step == nil {
 		return ""
 	}
-	return s.resolveStepAgentProfileForTask(ctx, task, step)
+	profile, err := s.resolveWorkflowStepProfileForTask(ctx, task, step)
+	if err != nil {
+		s.logger.Warn("failed to resolve workflow profile for primary selection",
+			zap.String("task_id", task.ID),
+			zap.String("step_id", step.ID),
+			zap.Error(err))
+		return ""
+	}
+	return profile
 }
 
 // bestPrimarySessionCandidate returns the highest-ranked eligible session.

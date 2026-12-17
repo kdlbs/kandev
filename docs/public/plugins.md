@@ -39,6 +39,10 @@ canvas instances use task or workspace scope and the human review described in
 3. Let the installer verify package integrity before it extracts or spawns the plugin; review the install result before enabling it.
 4. Disable or uninstall a plugin when it is no longer trusted or needed.
 
+For color themes, open **Settings > Plugins > Themes**. Select **Install**
+or **Remove** on a card, then choose your colors in
+[Appearance](appearance.md#browse-and-manage-themes).
+
 ## How it works
 
 ![Plugin runtime lifecycle: Kandev installs, verifies, extracts, and supervises a plugin subprocess; bus events and external webhooks reach it, it calls the Host API, and the SPA can optionally load its native UI bundle.](../screenshots/plugin-architecture.svg)
@@ -243,18 +247,22 @@ and `PATCH /api/plugins/{id}`). Fields marked `secret: true` or
 cleartext to the operator UI. Reads show a masked placeholder, and
 resubmitting the form unchanged leaves the stored secret alone. The plugin
 process itself receives the real values via the `GetConfig` Host RPC.
+Expand **Advanced** when the plugin groups optional installation fields there.
 Saving config **restarts the running plugin** so it re-reads its config.
 `<id>.config.yml` on disk is written with mode `0600` and may hold vault
 references rather than cleartext for secret fields.
 
 ![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, signing status, and capabilities.](../screenshots/plugin-settings-page.png)
 
-A plugin can also render its own UI inline on this page, at the top, above the
-settings form, via the `plugin-settings` slot, for example a live
-integration-health card ("CLI installed ✅ v0.45.2", "API token ✅
-authenticated"). This is owner-scoped, so a plugin's card only ever appears on
-its own settings page. See [supported named
+A plugin can also render its own UI inline on this page. Personal preferences
+use the member-visible `plugin-personal-settings` slot, which appears before
+shortcuts and installation settings; administrator controls and package health
+use the legacy `plugin-settings` slot above the form. Both are owner-scoped, so
+a plugin's card only ever appears on its own settings page. See [supported named
 slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
+
+For an active plugin that provides workspace integration settings, choose
+**Open workspace connection** to open its form in your current workspace.
 
 ### Repository transport
 
@@ -402,3 +410,9 @@ Use a host release that includes the contract before installing a published view
 
 File viewers also render rich-output `FilePreview` cards in chat through the
 same registration and permission checks. See the [authoring guide](plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.
+
+## Data-only themes
+
+Theme packages use `distribution.kind: theme` and declare palette variants,
+without a runtime or executable contributions. See [Theme package reference](themes-authoring.md)
+and [Appearance and themes](appearance.md) for the format and import flow.

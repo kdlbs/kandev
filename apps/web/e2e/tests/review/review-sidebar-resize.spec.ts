@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForLatestSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
@@ -168,7 +169,7 @@ test.describe("Review dialog sidebar resize", () => {
     await seedReviewTask(testPage, apiClient, seedData);
     await testPage.setViewportSize({ width: 700, height: 900 });
     await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
-    await testPage.getByRole("button", { name: /Changes$/ }).click();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changesPanel = testPage.getByTestId("mobile-changes-panel");
     await expect(changesPanel).toBeVisible();
     await changesPanel.getByRole("button", { name: "Review", exact: true }).click();

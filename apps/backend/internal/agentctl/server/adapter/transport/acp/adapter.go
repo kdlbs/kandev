@@ -144,6 +144,10 @@ type Adapter struct {
 	// Initialize while SDK notifications may already arrive, so it is atomic.
 	copilotNativeActive atomic.Bool
 
+	// pendingCopilotWarningEcho is the one paired assistant chunk expected
+	// after an eligible native Copilot warning. Guarded by mu.
+	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
+
 	// pendingCopilotNative buffers bounded vendor events that arrive while the
 	// native conversation is being created, loaded, or replaced. It is drained
 	// in FIFO order after the binding barrier and never re-pointed to another
@@ -159,6 +163,11 @@ type Adapter struct {
 	// bindingCopilotNative holds vendor events while a session/new response is
 	// establishing the native conversation identity.
 	bindingCopilotNative bool
+	// bindingStartupNoticeOrigin is the host attachment attempt that owns
+	// recognized startup model notices staged during the current native
+	// session start, load, or resume. It is never derived from provider
+	// fields and is cleared when the binding barrier settles.
+	bindingStartupNoticeOrigin string
 	// onNativeBindingInstalled is a test hook that runs on the update worker
 	// after the binding is published and before buffered events drain.
 	onNativeBindingInstalled func()
@@ -183,6 +192,11 @@ type Adapter struct {
 	acpClient *acpclient.Client
 	acpConn   *acp.ClientSideConnection
 	sessionID string
+	// A handed-off or abandoned RPC can still emit unowned assistant text.
+	quotaNoticeAmbiguousSessionID string
+	// An unacknowledged native cancellation fences only its ACP session and connection.
+	nativeRetryFencedConn      *acp.ClientSideConnection
+	nativeRetryFencedSessionID string
 
 	// Agent info (populated after Initialize)
 	agentInfo    *AgentInfo
@@ -217,6 +231,7 @@ type Adapter struct {
 	updateEmitMu       sync.Mutex
 	shellSnapshots     shellSnapshotState
 	shellSnapshotTimer *time.Timer
+	pendingQuotaNotice *quotaNotice
 
 	// notifQueue decouples the ACP SDK's notification goroutine from the
 	// per-notification processing we do in handleACPUpdate. The SDK's inbound
@@ -461,7 +476,13 @@ type Adapter struct {
 	// foreground handoff may transfer the existing token directly to one waiting
 	// human successor while the old RPC returns; synthetic wakeups never observe
 	// that handoff and continue waiting for the owning RPC to finish.
+	// An admitted scheduled turn also holds this token so foreground prompt
+	// admission cannot overlap or inherit the automatic turn's terminal.
 	promptGate chan struct{}
+	// scheduledTurn is guarded by promptTurnMu and owns promptGate while an
+	// admitted OpenCode scheduled root run is active.
+	scheduledTurn           *scheduledTurnOwner
+	pendingPromptAdmissions int
 
 	// asyncTurnFinalizers synthesize a turn completion for ACP updates that
 	// arrive while no session/prompt RPC is active. Claude's Monitor tool can
@@ -490,6 +511,9 @@ type Adapter struct {
 
 // promptTurnState holds synchronization for one in-flight session/prompt RPC.
 type promptTurnState struct {
+	nativeRetry                  nativeRetryState
+	nativeRetryChanged           chan struct{}
+	nativeRetryWait              time.Duration
 	endTurn                      context.CancelCauseFunc
 	rpcDone                      chan struct{}
 	abortCh                      chan struct{}
@@ -497,6 +521,8 @@ type promptTurnState struct {
 	providerErrorCh              chan openCodeStderrDiagnostic
 	promptGeneration             uint64
 	evidenceMu                   sync.Mutex
+	quotaNoticeClosed            bool // guarded by Adapter.updateEmitMu
+	quotaNoticeCancelled         atomic.Bool
 	configurationCommand         *configurationCommandTracker
 	codexSystemError             bool
 	codexCapacity                bool
@@ -617,9 +643,20 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 type asyncTurnFinalizer struct {
 	messageID   string
 	activeTools map[string]struct{}
+	launches    map[string]asyncLaunchRetirement
 	timer       *time.Timer
 	seq         uint64
 	promptEpoch uint64
+}
+
+// asyncLaunchRetirement captures the exact native ownership of an unverified
+// launch before the finalizer releases its epoch lock.
+type asyncLaunchRetirement struct {
+	SessionID        string
+	NativeSessionID  string
+	NativeGeneration uint64
+	ToolCallID       string
+	WorkID           string
 }
 
 // promptCancelJoinTimeout is the production default and preserves existing direct-test behavior.
@@ -760,7 +797,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 
 	resp, err := a.acpConn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
-		ClientCapabilities: clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil, a.copilotNativeSessionEvents),
+		ClientCapabilities: a.sessionClientCapabilities(),
 		ClientInfo:         clientInfoForAgent(a.agentID, a.cfg.AuthPolicy),
 	})
 	if err != nil {
@@ -1009,8 +1046,23 @@ func (a *Adapter) SetPermissionHandler(handler PermissionHandler) {
 // context makes the wait cancelable during shutdown. Do not hold a.mu while
 // waiting; Close needs the write lock to cancel the context and unblock us.
 func (a *Adapter) sendUpdate(event AgentEvent) {
+	a.sendUpdateWithQuotaNotice(event, nil)
+}
+
+func (a *Adapter) sendUpdateWithQuotaNotice(event AgentEvent, turn *promptTurnState) {
 	a.updateEmitMu.Lock()
 	defer a.updateEmitMu.Unlock()
+	if turn != nil && a.holdQuotaNoticeLocked(turn, event) {
+		return
+	}
+	if notice := a.pendingQuotaNotice; notice != nil && event.SessionID == notice.event.SessionID &&
+		quotaNoticeBoundary(event.Type) {
+		a.flushQuotaNoticeLocked(false)
+	}
+	a.emitUpdateLocked(event)
+}
+
+func (a *Adapter) emitUpdateLocked(event AgentEvent) {
 	a.flushShellSnapshotLocked()
 	a.shellSnapshots = shellSnapshotState{}
 	if a.sendUpdateNow(event) {
@@ -1094,11 +1146,13 @@ func (a *Adapter) Close() error {
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
 	a.clearCopilotInterruptionLocked()
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {
 		close(a.closedCh)
 	}
 	claudeReaders := a.cancelClaudeMonitorReadersLocked("")
 	a.mu.Unlock()
+	a.invalidateScheduledTurnOwnership()
 	for _, reader := range claudeReaders {
 		_ = reader.Close()
 	}

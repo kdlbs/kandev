@@ -250,6 +250,36 @@ func (c *PATClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, he
 	return nil, nil
 }
 
+// ListPRsByHeadAllStates returns every pull request in owner/repo whose head
+// is the requested fork branch, including closed and merged pull requests.
+// A partial listing returns complete=false so callers fail closed.
+func (c *PATClient) ListPRsByHeadAllStates(
+	ctx context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	head := url.QueryEscape(headOwner + ":" + branch)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=all&head=%s&per_page=100", owner, repo, head)
+	prs := make([]*PR, 0)
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if len(prs) > 0 {
+				return prs, false, nil
+			}
+			return nil, false, fmt.Errorf("list pull requests by fork head: %w", err)
+		}
+		for i := range page {
+			pr := convertPatPR(&page[i], owner, repo)
+			if sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) &&
+				strings.EqualFold(pr.HeadBranch, branch) {
+				prs = append(prs, pr)
+			}
+		}
+		endpoint = next
+	}
+	return prs, true, nil
+}
+
 func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]*PR, error) {
 	user, err := c.GetAuthenticatedUser(ctx)
 	if err != nil {
@@ -655,6 +685,18 @@ func (c *PATClient) ListWorkflowRuns(ctx context.Context, owner, repo, headSHA s
 	return runs, nil
 }
 
+// GetWorkflowRun reads one Actions run by ID. The head_sha listing can omit a
+// run that check-suite evidence reports, so approval verifies it separately.
+func (c *PATClient) GetWorkflowRun(ctx context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, repo, runID)
+	var raw ghWorkflowRun
+	if err := c.get(ctx, endpoint, &raw); err != nil {
+		return nil, fmt.Errorf("read workflow run %d: %w", runID, err)
+	}
+	run := convertRawWorkflowRun(raw)
+	return &run, nil
+}
+
 func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
 	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/jobs?per_page=100", owner, repo, runID)
 	if attempt > 0 {
@@ -675,6 +717,42 @@ func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string,
 	return jobs, nil
 }
 
+// ApproveForkWorkflowRun allows one held Actions run for a public fork pull
+// request to start. GitHub binds the mutation to the run ID and enforces the
+// caller's write access on the base repository.
+func (c *PATClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/approve", owner, repo, runID)
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	c.setGitHubHeaders(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
+	if err != nil {
+		if errors.Is(err, ErrGitHubOperationFence) {
+			return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+		}
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	c.recordRateHeaders(resp, endpoint)
+	if resp.StatusCode >= 400 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return c.apiError(resp, endpoint, respBody)
+	}
+	c.observeSuccess(endpoint)
+	return nil
+}
+
 func (c *PATClient) GetPRFeedback(ctx context.Context, owner, repo string, number int) (*PRFeedback, error) {
 	return getPRFeedback(ctx, c, owner, repo, number)
 }
@@ -686,8 +764,14 @@ func (c *PATClient) GetPRStatus(ctx context.Context, owner, repo string, number 
 func (c *PATClient) ListPRFiles(ctx context.Context, owner, repo string, number int) ([]PRFile, error) {
 	var raw []ghPRFile
 	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/files?per_page=100", owner, repo, number)
-	if err := c.get(ctx, endpoint, &raw); err != nil {
-		return nil, fmt.Errorf("list PR files: %w", err)
+	for endpoint != "" {
+		var page []ghPRFile
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			return nil, fmt.Errorf("list PR files: %w", err)
+		}
+		raw = append(raw, page...)
+		endpoint = next
 	}
 	return convertRawPRFiles(raw), nil
 }

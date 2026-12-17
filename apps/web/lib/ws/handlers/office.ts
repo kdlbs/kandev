@@ -74,6 +74,14 @@ function buildTaskHandlers(
       // generic kanban task.updated forward — which carries no `fields` —
       // doesn't refetch costs on every unrelated task touch.
       const fields = p.fields as string[] | undefined;
+      if (Array.isArray(fields) && fields.includes("parent_id")) {
+        const parentId = (p.parent_id ?? p.parentId) as string | undefined;
+        const previousParentId = (p.previous_parent_id ?? p.previousParentId) as string | undefined;
+        if (parentId) triggerRefetch(`task:${parentId}`);
+        if (previousParentId && previousParentId !== parentId) {
+          triggerRefetch(`task:${previousParentId}`);
+        }
+      }
       if (Array.isArray(fields) && fields.includes("project_id")) {
         triggerRefetch("costs");
         triggerRefetch("tasks");
@@ -83,9 +91,14 @@ function buildTaskHandlers(
     },
 
     "office.task.created": (message) => {
-      if (!isCurrentWorkspace(message.payload)) return;
+      const p = message.payload;
+      if (!isCurrentWorkspace(p)) return;
       triggerRefetch("tasks");
       triggerRefetch("dashboard");
+      // A delegated child must appear on an already-open parent without a
+      // reload.
+      const parentId = (p.parent_id ?? p.parentId) as string | undefined;
+      if (parentId) triggerRefetch(`task:${parentId}`);
     },
 
     "office.task.moved": (message) => {
@@ -164,6 +177,13 @@ function buildAgentHandlers(
     (payload.workspace_id as string | undefined) ?? store.getState().workspaces.activeId;
 
   return {
+    "office.agent.created": (message) => {
+      if (!isCurrentWorkspace(message.payload)) return;
+      triggerRefetch("agents");
+      triggerRefetch("dashboard");
+      triggerRefetch("activity");
+    },
+
     "office.agent.completed": (message) => {
       if (!isCurrentWorkspace(message.payload)) return;
       const agentId = message.payload.agent_profile_id as string | undefined;
@@ -190,6 +210,7 @@ function buildAgentHandlers(
     "office.agent.updated": (message) => {
       if (!isCurrentWorkspace(message.payload)) return;
       triggerRefetch("agents");
+      triggerRefetch("dashboard");
     },
   };
 }
@@ -313,6 +334,10 @@ function normalizeIssueFields(p: Record<string, unknown>): Record<string, unknow
   if (p.new_status != null) out.status = p.new_status;
   if (p.priority != null) out.priority = p.priority;
   if (p.project_id != null) out.projectId = p.project_id;
+  if (Object.hasOwn(p, "parent_id")) {
+    if (typeof p.parent_id === "string") out.parentId = p.parent_id || undefined;
+    else if (p.parent_id === null) out.parentId = undefined;
+  }
   if (p.updated_at != null) out.updatedAt = p.updated_at;
   if (p.assignee_agent_profile_id != null) out.assigneeAgentProfileId = p.assignee_agent_profile_id;
   return out;

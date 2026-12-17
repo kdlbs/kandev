@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"sync/atomic"
 
@@ -48,8 +47,11 @@ type ProfileExecutionResolver struct {
 	engine                 *dynamic.Engine
 	bindingResolver        *dynamic.CredentialBindingResolver
 	keywordBindingResolver func(context.Context, string, *agentsettingsmodels.AgentProfile, string) dynamic.CredentialBindingDescriptor
-	enabled                atomic.Bool
-	keywordContextEnabled  atomic.Bool
+	// modelProvider resolves the provider segment named by a harness model
+	// selector. A missing lookup leaves the credential binding unqualified.
+	modelProvider         func(agentName, model string) string
+	enabled               atomic.Bool
+	keywordContextEnabled atomic.Bool
 	// candidateUsage reads the last observed provider usage for one concrete
 	// profile. It never fetches; an absent observation leaves the candidate
 	// unknown, which the engine ranks below measured capacity but above a
@@ -98,6 +100,14 @@ func (r *ProfileExecutionResolver) NativeRouteOwnersEnabled() bool {
 // the concrete profile through the resolver's conservative fallback.
 func (r *ProfileExecutionResolver) SetCredentialBindingResolver(resolver *dynamic.CredentialBindingResolver) {
 	r.bindingResolver = resolver
+}
+
+// SetModelProviderResolver supplies the inference provider named by a harness
+// model selector such as "anthropic/claude-sonnet". Only harnesses that
+// declare ProviderQualifiedModelAgent return a non-empty provider; every other
+// harness keeps its existing credential binding.
+func (r *ProfileExecutionResolver) SetModelProviderResolver(resolve func(agentName, model string) string) {
+	r.modelProvider = resolve
 }
 
 // NewConductor creates the lifecycle-facing conductor with the same engine,
@@ -395,6 +405,23 @@ func (r *ProfileExecutionResolver) UnclassifiedPolicyEnabled(
 	return dynamic.CandidateUnclassifiedEnabled(profile, candidateID)
 }
 
+// MidTurnFailoverEnabled reports whether the dynamic profile that drives a
+// route opted into automatic Try next after a mid-turn provider-capacity
+// failure. The setting is read from the profile's source document, so a
+// materialized Office route follows the profile it executes. Disabled
+// routing, a concrete or missing profile, and any load failure report false.
+func (r *ProfileExecutionResolver) MidTurnFailoverEnabled(ctx context.Context, profileID string) bool {
+	if r == nil || profileID == "" || !r.enabled.Load() || r.dynamic == nil {
+		return false
+	}
+	sourceProfileID, err := r.dynamicSourceProfileID(ctx, profileID)
+	if err != nil {
+		return false
+	}
+	config, _, err := r.dynamic.GetDynamicAgentProfile(ctx, sourceProfileID)
+	return err == nil && config != nil && config.MidTurnFailoverEnabled
+}
+
 // ClearUnclassifiedStreak removes the session-owned count after a current
 // successful output/effect/turn event has been validated by the orchestrator.
 func (r *ProfileExecutionResolver) ClearUnclassifiedStreak(
@@ -492,6 +519,15 @@ func (r *ProfileExecutionResolver) ResolveWithPreference(
 	return r.resolve(ctx, sessionID, profileID, expectedGeneration, excludeProfileID, preferredProfileID)
 }
 
+const (
+	// RouteActionAutoTryNext is the unattended Try next the orchestrator
+	// submits after an opted-in mid-turn provider-capacity failure. It
+	// selects exactly like try_next and records its own route reason.
+	RouteActionAutoTryNext = "auto_try_next"
+	// RouteReasonAutoProviderFailover is the route reason of that selection.
+	RouteReasonAutoProviderFailover = "auto_provider_failover"
+)
+
 // ResolveRouteAction applies a manual route action to the durable route
 // state. Retry resumes the current generation, even when its policy deadline
 // has not elapsed; try-next claims a new generation and excludes the current
@@ -531,7 +567,11 @@ func (r *ProfileExecutionResolver) ResolveRouteAction(
 	case "retry":
 		return r.resolveRetryRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration)
 	case "try_next", "skip":
-		return r.resolveSkipRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration)
+		return r.resolveSkipRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, "manual_skip")
+	case RouteActionAutoTryNext:
+		return r.resolveSkipRouteAction(
+			ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, RouteReasonAutoProviderFailover,
+		)
 	case "cancel_wait", "stop":
 		return r.resolveCancelRouteAction(ctx, sessionID, profileID, expectedGeneration, action)
 	default:
@@ -620,6 +660,7 @@ func (r *ProfileExecutionResolver) resolveSkipRouteAction(
 	ctx context.Context,
 	sessionID, profileID, currentExecutionProfileID string,
 	expectedGeneration int64,
+	reason string,
 ) (ProfileExecution, error) {
 	if state, exists, err := r.engine.LoadState(ctx, sessionID); err != nil {
 		return ProfileExecution{}, err
@@ -649,7 +690,7 @@ func (r *ProfileExecutionResolver) resolveSkipRouteAction(
 		}
 	}
 	decision, err := r.engine.SelectContextWithReason(
-		ctx, sessionID, profileConfig, expectedGeneration, currentExecutionProfileID, "manual_skip",
+		ctx, sessionID, profileConfig, expectedGeneration, currentExecutionProfileID, reason,
 	)
 	if err != nil {
 		return ProfileExecution{}, err
@@ -944,7 +985,7 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		case concrete == nil || concrete.DeletedAt != nil || !concrete.Enabled:
 			candidate.Enabled = false
 		case r.bindingResolver != nil:
-			binding := profileCredentialBindingDescriptor(concrete)
+			binding := r.profileCredentialBindingDescriptor(ctx, concrete)
 			candidate.BindingKey = dynamic.ResourceKey(
 				dynamic.ScopeCredential,
 				r.bindingResolver.Resolve(binding, route.ExecutionProfileID),
@@ -956,9 +997,14 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 	if err := r.filterExecutionCandidates(ctx, &profile); err != nil {
 		return dynamic.Profile{}, err
 	}
+	// Tiers execute only for an explicitly active profile that carries tier
+	// metadata. Dormant, unreviewed, and legacy profiles keep the flat traversal.
+	orderedTiers := config.TiersActivation == agentsettingsmodels.TiersActivationActive &&
+		dynamic.HasTierMetadata(profile.Candidates)
+	profile.LegacyFlat = !orderedTiers
 	// Only enabled candidates in a pace-ranked tier read usage, so order and
 	// round-robin tiers never make the usage refresher poll their candidates.
-	if r.candidateUsage != nil && r.engine.OrderedTiersEnabled() {
+	if r.candidateUsage != nil && orderedTiers && r.engine.OrderedTiersEnabled() {
 		if paceIDs := dynamic.PaceCandidateIDs(profile.Candidates); len(paceIDs) > 0 {
 			for index := range profile.Candidates {
 				candidate := &profile.Candidates[index]
@@ -1028,37 +1074,4 @@ func legacyActionPolicy(action dynamic.Action) routingpolicy.Policy {
 		policy.OnExhausted = routingpolicy.OutcomeStop
 	}
 	return policy
-}
-
-func profileCredentialBindingDescriptor(profile *agentsettingsmodels.AgentProfile) dynamic.CredentialBindingDescriptor {
-	if profile == nil {
-		return dynamic.CredentialBindingDescriptor{}
-	}
-	descriptor := dynamic.CredentialBindingDescriptor{
-		Version:              1,
-		AgentFamilyID:        profile.AgentID,
-		AuthenticationMethod: strings.TrimSpace(profile.BillingType),
-		ExecutorNamespace:    "local",
-		AuthorizationScope:   "agent_runtime",
-	}
-	secretIDs := make([]string, 0, len(profile.EnvVars))
-	for _, envVar := range profile.EnvVars {
-		if strings.TrimSpace(envVar.SecretID) != "" {
-			secretIDs = append(secretIDs, strings.TrimSpace(envVar.SecretID))
-		}
-	}
-	if len(secretIDs) > 0 {
-		sort.Strings(secretIDs)
-		descriptor.CredentialSourceKind = "profile_secret"
-		descriptor.CredentialLocator = strings.Join(secretIDs, ",")
-		// BillingType is a controller-only projection, absent on store reads.
-		// An explicit secret binding already supplies its authentication scope.
-		if descriptor.AuthenticationMethod == "" {
-			descriptor.AuthenticationMethod = "profile_secret"
-		}
-	} else if descriptor.AuthenticationMethod != "" {
-		descriptor.CredentialSourceKind = "agent_credentials"
-		descriptor.CredentialLocator = profile.AgentID + ":" + descriptor.AuthenticationMethod
-	}
-	return descriptor
 }

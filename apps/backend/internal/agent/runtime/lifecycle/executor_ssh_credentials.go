@@ -37,9 +37,9 @@ func (r *SSHExecutor) uploadCredentials(
 	platform SSHRemotePlatform,
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
-	destinationOwnsAuth := executorOwnsAgentAuth(req)
+	suppressCredentials := suppressDirectProviderCredentials(req)
 	var fileMethods []remoteauth.Method
-	if !destinationOwnsAuth {
+	if !suppressCredentials {
 		if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func (r *SSHExecutor) uploadCredentials(
 	if err != nil {
 		return err
 	}
-	if !destinationOwnsAuth {
+	if !suppressCredentials {
 		r.runAuthSetupScripts(ctx, client, req, catalog, platform)
 	}
 	var uploadErr error
@@ -192,7 +192,7 @@ func (r *SSHExecutor) resolveAuthSecrets(
 		if req.Env[method.EnvVar] != "" {
 			continue
 		}
-		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID)
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
 		if err != nil {
 			if methodID == gitHubCLIEnvMethodID {
 				return fmt.Errorf("resolve selected GitHub CLI secret: %w", err)

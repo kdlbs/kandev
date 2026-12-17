@@ -102,6 +102,9 @@ func (a *Adapter) sendShellSnapshot(event AgentEvent, generation uint64) {
 	if event.PromptGeneration == 0 {
 		event.PromptGeneration = generation
 	}
+	if notice := a.pendingQuotaNotice; notice != nil && event.SessionID == notice.event.SessionID {
+		a.flushQuotaNoticeLocked(false)
+	}
 	shell := *event.NormalizedPayload.ShellExec()
 	shell.Output = nil
 	key := shellSnapshotKey{session: event.SessionID, tool: event.ToolCallID,

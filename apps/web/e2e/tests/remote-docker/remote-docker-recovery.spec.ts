@@ -11,7 +11,11 @@ import {
   seedInterruptedPrompt,
   withDatabase,
 } from "../../helpers/interrupted-prompt-recovery";
-import { waitForAgentMessage, waitForLatestSessionDone } from "../../helpers/session";
+import {
+  waitForAgentMessage,
+  waitForLatestSessionDone,
+  waitForSessionState,
+} from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { watchWs } from "../../helpers/causal-waits";
@@ -813,6 +817,12 @@ async function sendMarkerTurn(
   const marker = `resume-marker-${randomUUID()}`;
   await apiClient.addUserMessage(taskId, sessionId, `e2e:message("${marker}")`);
   await waitForAgentMessage(apiClient, sessionId, marker, 120_000);
+  await waitForSessionState(apiClient, {
+    taskId,
+    sessionId,
+    expectedState: "WAITING_FOR_INPUT",
+    message: "Wait for the marker turn to finish",
+  });
   return marker;
 }
 

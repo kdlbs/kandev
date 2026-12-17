@@ -200,6 +200,14 @@ type PullRequestSummary struct {
 	State          string `json:"state,omitempty"`
 	Number         int    `json:"number,omitempty"`
 	URL            string `json:"url,omitempty"`
+
+	CIHasActiveChecks bool `json:"ci_has_active_checks,omitempty"`
+	// CornerHasProgress reports queued or running selected checks on the PR
+	// that owns the upper-right corner. A conflict PR owns the corner when one
+	// exists; otherwise the chosen CI PR does.
+	CornerHasProgress bool `json:"corner_has_progress,omitempty"`
+	// CornerHasFailure tracks mixed CI on the conflict PR even when another PR wins CI selection.
+	CornerHasFailure bool `json:"corner_has_failure,omitempty"`
 }
 
 // StoredTaskStatusSummary is the persistence boundary for one task. The

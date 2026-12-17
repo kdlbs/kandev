@@ -138,13 +138,26 @@ const (
 
 	// EventTypeBackgroundWorkOutput carries a chunk of stdout/stderr from an active background workload.
 	EventTypeBackgroundWorkOutput = "background_work_output"
+
+	// EventTypeScheduledTurnUncertain reports that an owned automatic run lost
+	// ordered evidence and its remaining activity is uncertain.
+	EventTypeScheduledTurnUncertain = "scheduled_turn_uncertain"
 )
 
 const (
-	AgentEventDataCopilotInterruptionNotice = "copilot_interruption_notice"
-	CopilotInterruptionClarification        = "clarification"
-	CopilotInterruptionTool                 = "tool"
-	EventTypeCopilotInterruptionNotice      = "copilot_interruption_notice"
+	AgentEventDataSynthetic                    = "synthetic"
+	AgentEventDataSyntheticReason              = "synthetic_reason"
+	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
+	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
+	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	AgentEventDataScheduledTurn                = "scheduled_turn"
+	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
+	AgentEventDataScheduledTurnReason          = "scheduled_turn_reason"
+	AgentEventDataScheduledTurnUncertainReason = "uncertain_reason"
+	AgentEventDataCopilotInterruptionNotice    = "copilot_interruption_notice"
+	CopilotInterruptionClarification           = "clarification"
+	CopilotInterruptionTool                    = "tool"
+	EventTypeCopilotInterruptionNotice         = "copilot_interruption_notice"
 
 	// AgentEventDataCopilotManagedPluginsWarning carries the verified warning
 	// kind. AgentEventDataCopilotManagedPluginsWarningFirst marks the delivery
@@ -154,6 +167,33 @@ const (
 	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
 	CopilotManagedPluginsWarningType                  = "managed_plugins"
 )
+
+// IsSyntheticAsyncTurnIdle reports whether event data marks a native idle
+// terminal emitted when an asynchronous output turn ended.
+func IsSyntheticAsyncTurnIdle(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	synthetic, _ := values[AgentEventDataSynthetic].(bool)
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsOpencodeScheduledTurnData reports whether event data belongs to an
+// attributed OpenCode scheduled-run observation rather than a dispatched
+// foreground prompt or ordinary client run.
+func IsOpencodeScheduledTurnData(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	if scheduled, _ := values[AgentEventDataScheduledTurn].(bool); scheduled {
+		return true
+	}
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return reason == SyntheticReasonOpencodeScheduledTurn
+}
 
 // CopilotInterruptionNoticeType returns the supported classification carried by
 // an assistant event, or an empty string when the marker is absent or invalid.
@@ -193,6 +233,34 @@ func (d PromptFailureDisposition) Valid() bool {
 	}
 }
 
+// ReplyDisposition identifies a transport-normalized terminal reply outcome.
+// It is presentation evidence only: it tells task chat whether a successful
+// turn produced an ordinary reply, was explicitly blocked by a content filter,
+// or cannot supply either conclusion. Provider payloads never set it directly.
+type ReplyDisposition string
+
+const (
+	// ReplyDispositionCompleted marks an ordinary successful end of turn.
+	ReplyDispositionCompleted ReplyDisposition = "completed"
+	// ReplyDispositionContentFiltered marks explicit structured filter evidence
+	// from a verified provider extension.
+	ReplyDispositionContentFiltered ReplyDisposition = "content_filtered"
+	// ReplyDispositionExcluded marks a terminal that cannot establish an
+	// ordinary reply, such as cancellation, refusal, limits, failure, or an
+	// unknown status.
+	ReplyDispositionExcluded ReplyDisposition = "excluded"
+)
+
+// Valid reports whether the optional disposition is omitted or recognized.
+func (d ReplyDisposition) Valid() bool {
+	switch d {
+	case "", ReplyDispositionCompleted, ReplyDispositionContentFiltered, ReplyDispositionExcluded:
+		return true
+	default:
+		return false
+	}
+}
+
 // AgentEventDataPromptHandoff marks a generation-bearing foreground-idle event
 // whose provider and transport have attested that the next human prompt may
 // take ownership before the held session/prompt RPC returns.
@@ -218,6 +286,7 @@ const (
 type AgentEvent struct {
 	ContinuationSafety   *ContinuationSafetySnapshot   `json:"continuation_safety,omitempty"`
 	CapacityContinuation *CapacityContinuationSnapshot `json:"capacity_continuation,omitempty"`
+	SessionNotice        *SessionNotice                `json:"session_notice,omitempty"`
 
 	// Type identifies the event type. Use the EventType* constants for supported
 	// values.
@@ -289,6 +358,11 @@ type AgentEvent struct {
 	// It travels with the completion frame so consumers do not have to infer
 	// ownership from cross-subject event ordering.
 	TurnID string `json:"turn_id,omitempty"`
+
+	// ReplyDisposition is host-generated presentation evidence for a terminal
+	// prompt event. It is bound to the matching prompt generation by the
+	// transport that observed the provider's terminal status.
+	ReplyDisposition ReplyDisposition `json:"reply_disposition,omitempty"`
 
 	// ConfigurationCommandResult is set only for the live prompt completion
 	// that observed the result of this configuration command.

@@ -301,6 +301,8 @@ title: "Recover worktrees"
 status: pending
 wave: 1
 depends_on: []
+finishes_after: ["02-other"]
+pause_reason: review
 plan: "plan.md"
 requirements:
   - REQ-CI-PR-DOCS-001
@@ -666,6 +668,24 @@ test('missing, empty, deleted, escaping, and mismatched references fail precisel
       name: 'empty work order',
       overrides: { 'docs/plans/recovery/task-01-recovery.md': '' },
       expected: 'empty',
+    },
+    {
+      name: 'unsupported work order version',
+      overrides: {
+        'docs/plans/recovery/task-01-recovery.md': baseContents[
+          'docs/plans/recovery/task-01-recovery.md'
+        ].replace('depends_on: []', 'depends_on: []\nspecification_version: 99'),
+      },
+      expected: 'specification_version',
+    },
+    {
+      name: 'paused without a reason',
+      overrides: {
+        'docs/plans/recovery/task-01-recovery.md': baseContents[
+          'docs/plans/recovery/task-01-recovery.md'
+        ].replace(/status: [^\n]+/, 'status: paused'),
+      },
+      expected: 'pause_reason',
     },
     {
       name: 'missing dependency list',

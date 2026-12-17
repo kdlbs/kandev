@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -34,6 +35,10 @@ import (
 // persisted session id) while also not treating it as a failure worth
 // retrying through provider fallback or restoring a one-shot claim over.
 var ErrLaunchDeferredByCapacity = errors.New("office: launch deferred by capacity, not started")
+
+// ErrRunSessionSettlementUnconfirmed keeps a claimed taskless run from retrying
+// while its prior execution or attempt state is not confirmed settled.
+var ErrRunSessionSettlementUnconfirmed = errors.New("office: run-session settlement is unconfirmed")
 
 // DefaultTickInterval is the default run processing interval.
 const DefaultTickInterval = 5 * time.Second
@@ -482,17 +487,7 @@ func (si *SchedulerIntegration) processRun(ctx context.Context, run *runsmodels.
 		return
 	}
 
-	// Resolve executor config (needed before delivery to choose strategy).
-	execCfg, err := si.resolveExecutorForRun(ctx, agent, run.Payload)
-	if err != nil {
-		si.logger.Warn("executor resolution failed; retrying run",
-			zap.String("run_id", runID), zap.Error(err))
-		si.releaseCheckoutIfNeeded(ctx, run)
-		_ = si.svc.HandleRunFailure(ctx, run, err)
-		return
-	}
-
-	si.prepareAndLaunch(ctx, run, agent, taskID, execCfg)
+	si.prepareAndLaunch(ctx, run, agent, taskID)
 }
 
 // Agent admission resolves identity, honors workspace pause, then checks agent status.
@@ -544,17 +539,81 @@ func (si *SchedulerIntegration) admitRunAgent(ctx context.Context, run *runsmode
 	return agent
 }
 
+// admitTargetSession resolves the exact session a comment selected. A run
+// without target_session_id keeps the normal task/agent selection. A run with a
+// target must still point at the same task and recipient; otherwise the wake is
+// cancelled instead of being redirected to another conversation.
+func (si *SchedulerIntegration) admitTargetSession(
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance, taskID string,
+) (string, error) {
+	sessionID := strings.TrimSpace(ParseRunPayload(run.Payload)["target_session_id"])
+	if sessionID == "" {
+		return "", nil
+	}
+	if taskID == "" {
+		return "", fmt.Errorf("target session %s requires a task", sessionID)
+	}
+	sessionTaskID, sessionAgentID, err := si.svc.repo.GetTaskSessionBinding(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("target session %s is unavailable: %w", sessionID, err)
+	}
+	if sessionTaskID != taskID || sessionAgentID != agent.ID {
+		return "", fmt.Errorf("target session %s no longer belongs to task %s and agent %s",
+			sessionID, taskID, agent.ID)
+	}
+	return sessionID, nil
+}
+
+// cancelTargetSessionRun terminally cancels a run whose admitted session target
+// no longer matches. Falling back to the current primary session would deliver
+// the message to the wrong conversation.
+func (si *SchedulerIntegration) cancelTargetSessionRun(
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance, reason string,
+) {
+	si.logger.Warn("cancelling run with stale target session",
+		zap.String("run_id", run.ID),
+		zap.String("agent", agent.Name),
+		zap.String("reason", reason))
+	si.releaseCheckoutIfNeeded(ctx, run)
+	si.svc.clearAgentWorking(ctx, agent.ID, run.ID)
+	cancelled, err := si.svc.repo.CancelRun(ctx, run.ID, reason)
+	if err != nil {
+		si.logger.Error("failed to cancel stale target-session run",
+			zap.String("run_id", run.ID), zap.Error(err))
+		return
+	}
+	if !cancelled {
+		return
+	}
+	si.svc.recordTerminalShape(ctx, run, RunStatusCancelled, nil)
+	si.svc.publishRunProcessed(ctx, run.ID, RunStatusCancelled, run)
+	si.svc.LogActivityWithRun(ctx, agent.WorkspaceID,
+		"scheduler", "office-scheduler",
+		"run_cancelled_target_session", "run", run.ID,
+		mustJSON(map[string]string{
+			"agent":    agent.Name,
+			"agent_id": agent.ID,
+			"reason":   reason,
+		}), run.ID, "")
+}
+
 // prepareAndLaunch builds the skill manifest, env vars, prompt, and launches the
 // agent. Extracted from processRun to keep it within funlen limits.
 func (si *SchedulerIntegration) prepareAndLaunch(
 	ctx context.Context, run *runsmodels.Run,
-	agent *models.AgentInstance, taskID string, execCfg *ExecutorConfig,
+	agent *models.AgentInstance, taskID string,
 ) {
+	targetSessionID, targetErr := si.admitTargetSession(ctx, run, agent, taskID)
+	if targetErr != nil {
+		si.cancelTargetSessionRun(ctx, run, agent, targetErr.Error())
+		return
+	}
 	runCtx, err := (&officeruntime.ContextBuilder{
 		Agents:       si.svc,
 		Runs:         si.svc.repo,
 		Seats:        si.svc,
 		RunnerLister: si.svc.repo,
+		ChatProjects: si.svc.repo,
 		ScopeEvents:  si.svc,
 	}).BuildAndPersist(ctx, run)
 	if err != nil {
@@ -564,6 +623,16 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		_ = si.svc.HandleRunFailure(ctx, run, err)
 		return
 	}
+	// Resolve executor config (needed before delivery to choose strategy).
+	execCfg, err := si.resolveExecutorForRun(ctx, agent, run.Payload, runCtx.Capabilities.ChatProjectID)
+	if err != nil {
+		si.logger.Warn("executor resolution failed; retrying run",
+			zap.String("run_id", run.ID), zap.Error(err))
+		si.releaseCheckoutIfNeeded(ctx, run)
+		_ = si.svc.HandleRunFailure(ctx, run, err)
+		return
+	}
+
 	si.svc.AppendRunEvent(ctx, run.ID, "runtime.context", "info", map[string]interface{}{
 		"agent_id":     runCtx.AgentID,
 		"task_id":      runCtx.TaskID,
@@ -621,6 +690,7 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		Env:                  env,
 		ProfileID:            profileID,
 		AdditionalSkillSlugs: decisionSkillSlugs(runCtx.AvailableActions),
+		TargetSessionID:      targetSessionID,
 	}
 
 	// Final pause gate, immediately before the launch that actually
@@ -691,8 +761,9 @@ func (si *SchedulerIntegration) assembleAgentPrompt(
 	pc.RunID = runCtx.RunID
 	pc.AgentID = runCtx.AgentID
 	pc.SessionID = runCtx.SessionID
-	pc.TaskScope = append([]string(nil), runCtx.Capabilities.AllowedTaskIDs...)
+	pc.TaskScope = runCtx.Capabilities.AllowedTaskIDs
 	pc.AllowedActions = append(runCtx.Capabilities.AllowedKeys(), runCtx.AvailableActions...)
+	pc.ChatProject = runCtx.Capabilities.ChatProjectID
 	wakeContext := BuildPrompt(pc)
 
 	// Resume = the (task, agent_instance) session has run before. On resume
@@ -1439,10 +1510,41 @@ func (si *SchedulerIntegration) checkIdleSkip(
 // task-level execution_policy override was retired in Phase 4 of
 // task-model-unification.
 func (si *SchedulerIntegration) resolveExecutorForRun(
-	ctx context.Context, agent *models.AgentInstance, payload string,
+	ctx context.Context, agent *models.AgentInstance, payload, chatProjectID string,
 ) (*ExecutorConfig, error) {
-	projectID := si.extractProjectID(ctx, payload)
+	projectID := chatProjectID
+	if projectID == "" {
+		projectID = si.extractProjectID(ctx, payload)
+	}
+	// Chats are workspace-scoped. If the agent inherits its executor, a
+	// single project supplies an unambiguous default without changing task scope.
+	if projectID == "" && parseExecutorConfig(agent.ExecutorPreference).IsEmpty() && agent.WorkspaceID != "" {
+		var chat struct {
+			AgentChat bool `json:"agent_chat"`
+		}
+		if json.Unmarshal([]byte(payload), &chat) == nil && chat.AgentChat {
+			projects, err := si.svc.repo.ListProjects(ctx, agent.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			projectID = soleActiveProjectID(projects)
+		}
+	}
 	return si.svc.ResolveExecutor(ctx, "", agent.ID, projectID, "")
+}
+
+func soleActiveProjectID(projects []*models.Project) string {
+	var id string
+	for _, p := range projects {
+		if p.Status == models.ProjectStatusArchived {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		id = p.ID
+	}
+	return id
 }
 
 // buildPromptContext assembles a PromptContext from run data. contextSnapshot
@@ -1502,6 +1604,8 @@ func (si *SchedulerIntegration) buildPromptContext(
 		pc.HandoffDeliveryTaskID = parsed["delivery_task_id"]
 		pc.HandoffDeliveryTitle = parsed["delivery_title"]
 		pc.HandoffDeliveryState = parsed["delivery_state"]
+		pc.HandoffWorkerRunID = parsed["worker_run_id"]
+		pc.HandoffWorkerSummary = parsed["worker_summary"]
 		si.enrichCommentContext(ctx, pc, parsed["comment_id"])
 	}
 
@@ -1585,6 +1689,10 @@ func (si *SchedulerIntegration) enrichCommentContext(
 		return
 	}
 	pc.CommentBody = comment.Body
+	pc.AgentChat = comment.Source == "office_agent_chat" && comment.TaskID == pc.TaskID
+	if pc.AgentChat {
+		pc.ChatHistory = si.svc.agentChatContext(ctx, comment)
+	}
 	pc.CommentAuthorType = comment.AuthorType
 	pc.CommentAuthor = si.resolveCommentAuthor(ctx, comment)
 }

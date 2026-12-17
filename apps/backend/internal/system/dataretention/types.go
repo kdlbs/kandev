@@ -100,6 +100,10 @@ type Status struct {
 	// Active reports whether the saved policy is armed: some target is enabled
 	// and the backup-or-skip preparation for this revision succeeded.
 	Active bool `json:"active"`
+	// StoredPolicyReset reports that the stored record could not be read and
+	// the defaults (every target off) are shown in its place. The next save
+	// replaces the unreadable record. It is never written back.
+	StoredPolicyReset bool `json:"stored_policy_reset,omitempty"`
 }
 
 // Update is a draft policy. For a save, Revision must match the stored revision.
@@ -116,8 +120,19 @@ type progress struct {
 	Job           string `json:"job"`
 	JobAfter      string `json:"job_after"`
 	UpperJob      string `json:"upper_job"`
-	Revision      int64  `json:"revision"`
-	Started       bool   `json:"started"`
+	Task          string `json:"task"`
+	TaskAfter     string `json:"task_after"`
+	UpperTask     string `json:"upper_task"`
+	Session       string `json:"session"`
+	SessionAfter  string `json:"session_after"`
+	Message       int64  `json:"message"`
+	UpperMessage  int64  `json:"upper_message"`
+	// UpperMessageRow is the highest message rowid when the pass started; every
+	// session's UpperMessage is clamped to it. UpperMessageID identifies that row.
+	UpperMessageRow int64  `json:"upper_message_row"`
+	UpperMessageID  string `json:"upper_message_id,omitempty"`
+	Revision        int64  `json:"revision"`
+	Started         bool   `json:"started"`
 }
 
 type record struct {

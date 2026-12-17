@@ -59,6 +59,7 @@ jobs:
       - name: Test PR walkthrough workflow contract
         run: |
           python3 .github/scripts/pr-walkthrough-workflow-contract_test.py
+          python3 .github/scripts/pr-walkthrough-recovery_test.py
           python3 .github/scripts/pr-walkthrough-runner_test.py
           bash .github/scripts/pr-walkthrough-history_test.sh
           python3 scripts/pr-walkthrough-pr-body.test.py
@@ -145,6 +146,9 @@ jobs:
 
       - name: Test pull request documentation validator
         run: node --test .github/scripts/pr-docs-git.test.cjs .github/scripts/pr-docs.test.cjs
+
+      - name: Test PR changelog validators
+        run: node --test scripts/release/pr-changelog-validation.test.mjs plugin-registry/plugin-changelog.test.mjs
 
       - name: Test UI screenshot evidence workflow contract
         run: python3 .github/scripts/pr-ui-evidence-workflow-contract_test.py

@@ -9,11 +9,25 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
-// ListUsers returns all users for the admin UI.
+// ListUsers returns the admin UI's account list. While organizations are
+// active only the caller's organization is visible; the unscoped list remains
+// the single-team behavior when the feature is off.
 func (s *Service) ListUsers(ctx context.Context) ([]*usermodels.User, error) {
-	return s.users.ListUsers(ctx)
+	orgID, err := s.adminOrgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if orgID == "" {
+		return s.users.ListUsers(ctx)
+	}
+	repo, ok := s.tenantAccounts()
+	if !ok {
+		return nil, ErrOrganizationScopeRequired
+	}
+	return repo.ListUsersByOrg(ctx, orgID)
 }
 
 // AdminCreateUser creates a user with a password directly (no invite).
@@ -21,6 +35,14 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, password, displayN
 	email = normalizeEmail(email)
 	if err := validateEmailPassword(email, password); err != nil {
 		return nil, err
+	}
+	orgID := callerOrgID(ctx)
+	if s.tenancyEnabled() {
+		scopedOrgID, err := s.adminOrgScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		orgID = scopedOrgID
 	}
 	role = usermodels.NormalizeRole(role)
 	if _, err := s.users.GetUserByEmail(ctx, email); err == nil {
@@ -36,7 +58,7 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, password, displayN
 		// org parameter on this path on purpose: an admin can only ever create
 		// users in their own tenant, so the org comes from the caller's
 		// identity rather than from the request.
-		OrgID: callerOrgID(ctx),
+		OrgID: orgID,
 	}
 	if err := s.createLocalUser(ctx, user, password); err != nil {
 		return nil, err
@@ -47,20 +69,18 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, password, displayN
 // AdminSetRoleStatus updates a user's role and/or status with a last-admin
 // guard. Disabling a user revokes all of their sessions and API tokens.
 func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status string) (*usermodels.User, error) {
+	orgID, err := s.adminOrgScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if orgID != "" {
+		return s.adminSetRoleStatusInOrg(ctx, orgID, targetID, role, status)
+	}
 	target, err := s.users.GetUser(ctx, targetID)
 	if err != nil {
 		return nil, err
 	}
-	if role == "" {
-		role = target.Role
-	}
-	if status == "" {
-		status = target.Status
-	}
-	role = usermodels.NormalizeRole(role)
-	if status != usermodels.StatusDisabled {
-		status = usermodels.StatusActive
-	}
+	role, status = resolveRoleStatus(target, role, status)
 	losesAdmin := target.Role == usermodels.RoleAdmin && target.Status == usermodels.StatusActive &&
 		(role != usermodels.RoleAdmin || status != usermodels.StatusActive)
 	if losesAdmin {
@@ -72,20 +92,70 @@ func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status
 	if err != nil {
 		return nil, err
 	}
-	if status == usermodels.StatusDisabled {
-		if err := s.store.DeleteSessionsByUser(ctx, targetID, ""); err != nil {
-			return nil, err
-		}
-		if err := s.store.DeleteAPITokensByUser(ctx, targetID); err != nil {
+	if updated.Status == usermodels.StatusDisabled {
+		if err := s.revokeCredentials(ctx, targetID); err != nil {
 			return nil, err
 		}
 	}
 	return updated, nil
 }
 
+// adminSetRoleStatusInOrg applies partial role/status changes through the
+// scoped store transaction. Omitted fields are resolved from the locked row,
+// a foreign target is reported as missing, and the guard counts active
+// administrators inside this organization only.
+func (s *Service) adminSetRoleStatusInOrg(
+	ctx context.Context, orgID, targetID, role, status string,
+) (*usermodels.User, error) {
+	repo, ok := s.tenantAccounts()
+	if !ok {
+		return nil, ErrOrganizationScopeRequired
+	}
+	updated, err := repo.UpdateUserRoleStatusInOrg(ctx, targetID, orgID, role, status)
+	if errors.Is(err, userstore.ErrUserNotFound) {
+		return nil, ErrUserNotFound
+	}
+	if errors.Is(err, userstore.ErrLastActiveAdmin) {
+		return nil, ErrLastAdmin
+	}
+	if err != nil {
+		return nil, err
+	}
+	if updated.Status == usermodels.StatusDisabled {
+		if err := s.revokeCredentials(ctx, targetID); err != nil {
+			return nil, err
+		}
+	}
+	return updated, nil
+}
+
+func resolveRoleStatus(target *usermodels.User, role, status string) (string, string) {
+	if role == "" {
+		role = target.Role
+	}
+	if status == "" {
+		status = target.Status
+	}
+	role = usermodels.NormalizeRole(role)
+	if status != usermodels.StatusDisabled {
+		status = usermodels.StatusActive
+	}
+	return role, status
+}
+
+func (s *Service) revokeCredentials(ctx context.Context, targetID string) error {
+	if err := s.store.DeleteSessionsByUser(ctx, targetID, ""); err != nil {
+		return err
+	}
+	return s.store.DeleteAPITokensByUser(ctx, targetID)
+}
+
+// MaxTokenNameBytes bounds both personal and external token names.
+const MaxTokenNameBytes = 255
+
 // MintToken creates a personal access token. Returns the raw token once.
 func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours int) (*store.APIToken, string, error) {
-	if name == "" {
+	if name == "" || len(name) > MaxTokenNameBytes {
 		return nil, "", ErrValidation
 	}
 	token, prefix, hash, err := GeneratePAT()
@@ -97,6 +167,7 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 		Name:      name,
 		Prefix:    prefix,
 		TokenHash: hash,
+		Kind:      store.APITokenKindPersonalAccess,
 	}
 	if ttlHours > 0 {
 		expires := time.Now().UTC().Add(time.Duration(ttlHours) * time.Hour)
@@ -106,11 +177,6 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 		return nil, "", err
 	}
 	return record, token, nil
-}
-
-// ListTokens returns the user's PATs.
-func (s *Service) ListTokens(ctx context.Context, userID string) ([]*store.APIToken, error) {
-	return s.store.ListAPITokensByUser(ctx, userID)
 }
 
 // RevokeToken deletes one of the user's PATs.

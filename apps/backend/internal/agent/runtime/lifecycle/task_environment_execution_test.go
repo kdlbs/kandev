@@ -6,8 +6,11 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/stretchr/testify/require"
 )
 
 type primarySessionWorkspaceProvider struct {
@@ -30,6 +33,30 @@ func TestGetOrEnsureExecutionForTaskEnvironmentWithoutPrimarySession(t *testing.
 	if got == nil || got.SessionID != child.ID || got.TaskID != child.TaskID || got.TaskEnvironmentID != child.TaskEnvironmentID {
 		t.Fatalf("execution = %v, want the terminal owner's matching session", got)
 	}
+}
+
+func TestExistingTerminalClientFindsOnlyLiveTaskOwner(t *testing.T) {
+	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
+	mgr, backend := newSharedEnvironmentOwnerManager(t, child)
+	ctx := context.Background()
+	scope := types.ShellTerminalScope{TaskID: child.TaskID, EnvironmentID: child.TaskEnvironmentID}
+	id, acquire := mgr.ExistingTerminalClient(ctx, scope)
+	require.Empty(t, id)
+	require.Nil(t, acquire)
+	require.Zero(t, backend.createCount.Load())
+
+	client := newReadyAgentctlClient(t, newTestLogger())
+	require.NoError(t, mgr.executionStore.Add(&AgentExecution{
+		ID: "exec-child", SessionID: child.ID, TaskID: child.TaskID, TaskEnvironmentID: child.TaskEnvironmentID,
+		RuntimeName: executor.NamePluginRemote, Status: v1.AgentStatusRunning, agentctl: client,
+	}))
+	id, acquire = mgr.ExistingTerminalClient(ctx, scope)
+	require.Equal(t, "exec-child", id)
+	require.NotNil(t, acquire)
+	got, release := acquire()
+	defer release()
+	require.Same(t, client, got)
+	require.Zero(t, backend.createCount.Load())
 }
 
 func (p *primarySessionWorkspaceProvider) ListTaskSessions(_ context.Context, taskID string) ([]*models.TaskSession, error) {

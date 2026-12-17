@@ -364,5 +364,19 @@
   "authorExclusionCheckFailedFixHere": "페이지를 새로 고친 후 다시 시도하세요.",
   "authorExclusionCheckFailedFixElsewhere": "오피스 > 라우팅을 열어 확인하세요.",
   "importReviewTitle": "가져온 워크플로 검토",
-  "importReviewDescription": "워크플로를 만들기 전에 이 알림을 확인하세요."
+  "importReviewDescription": "워크플로를 만들기 전에 이 알림을 확인하세요.",
+  "advancedSettings": "고급 설정",
+  "autoApproveForkCI": "포크 CI 자동 승인",
+  "autoApproveForkCIHelp": "GitHub가 유지 관리자 승인을 요구할 때 연결된 포크 PR의 GitHub Actions를 시작합니다.",
+  "blockerActionFailed": "이 작업을 확인할 수 없습니다. 다시 시도하십시오.",
+  "blockerArchive": "보관",
+  "blockerArchived": "작업을 보관했습니다.",
+  "blockerArchiveFailed": "이 작업을 보관할 수 없습니다. 다시 시도하십시오.",
+  "blockerArchiving": "보관 중...",
+  "blockerMove": "이동",
+  "blockerRefreshFailed": "작업을 새로 고칠 수 없습니다.",
+  "blockerInstructions": "동기화 원본에서 이 워크플로가 삭제되었습니다. 아래 작업을 이동하거나 보관한 후 다시 동기화하세요.",
+  "blockerResolved": "차단하는 작업이 없습니다.",
+  "blockerRetry": "다시 시도",
+  "blockerChanged": "이 작업이 변경되었습니다. 목록을 새로 고쳤습니다."
 }

@@ -51,6 +51,20 @@ var providerEnvAliases = map[string][]string{
 		"OPENROUTER_API_KEY",
 		"XAI_API_KEY",
 		"GROQ_API_KEY",
+		"META_API_KEY",
+		"ANTHROPIC_BASE_URL",
+		"OPENAI_BASE_URL",
+		"OPENROUTER_BASE_URL",
+		"XAI_BASE_URL",
+		"GROQ_BASE_URL",
+		"GEMINI_BASE_URL",
+		"GOOGLE_BASE_URL",
+	},
+	"opencode-acp": {
+		"ANTHROPIC_API_KEY",
+		"OPENAI_API_KEY",
+		"ANTHROPIC_BASE_URL",
+		"OPENAI_BASE_URL",
 	},
 }
 
@@ -104,7 +118,7 @@ func DeclaresProviderEnv(agent agents.Agent, entries []models.ProfileEnvVar) boo
 	}
 	for _, entry := range entries {
 		key := strings.TrimSpace(entry.Key)
-		if key == "" || (strings.TrimSpace(entry.Value) == "" && strings.TrimSpace(entry.SecretID) == "") {
+		if key == "" || (strings.TrimSpace(entry.Value) == "" && strings.TrimSpace(entry.SecretID) == "" && strings.TrimSpace(entry.WorkspaceSecretSlotID) == "") {
 			continue
 		}
 		if _, ok := declared[key]; ok {
@@ -134,6 +148,8 @@ func DefaultProviderEnvKeys() []string {
 		"GOOGLE_APPLICATION_CREDENTIALS", "OPENROUTER_API_KEY", "XAI_API_KEY",
 		"GROQ_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN",
 		"AUGMENT_SESSION_AUTH", "CURSOR_API_KEY", "WINDSURF_API_KEY", "META_API_KEY",
+		"OPENROUTER_BASE_URL", "XAI_BASE_URL", "GROQ_BASE_URL", "GEMINI_BASE_URL",
+		"GOOGLE_BASE_URL",
 	} {
 		keys[key] = struct{}{}
 	}

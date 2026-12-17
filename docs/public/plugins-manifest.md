@@ -346,6 +346,7 @@ unaffected.
 | `actions[].scope`                  | yes\*                                | `workspace` \| `task` \| `repository` \| `notification_provider` | Resource selector the host authorizes. Notification provider actions require an owning formatter declaration and the exact management context above. A task-scoped invocation may additionally name one repository attached to that verified task. Use the canonical field name `scope`; `resource_scope` is only a legacy read-compatibility spelling and must not be authored. |
 | `actions[].access`                 | no                                   | `authenticated` \| `admin`            | Defaults to `authenticated`. `admin` is enforced before the action envelope is read and requires `min_kandev_version: "0.91.1"` or later so older hosts cannot silently treat it as authenticated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `actions[].max_body_bytes`         | yes\*                                | int                                   | Maximum size of the decoded untrusted `body`, from 1 through 1,048,576 bytes. The whole HTTP envelope has a slightly larger hard cap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `actions[].live_usage_source` | no | bool | Opts a task action with `api_read: session_usage` into verified live transcript context when Usage History is off and a session is selected. Defaults to false. |
 | `sidebar_groupings[]` | no | object[] | Complete saved-sidebar providers, independent of `ui.bundle`. At most 16; requires `min_kandev_version` at least `0.103.0` (unreleased). |
 | `sidebar_groupings[].id` | yes\* | string | Unique plugin-local ID matching the manifest ID grammar, at most 128 bytes. The plugin ID must also be at most 128 bytes when declaring a grouping. Saved identity is `plugin:<plugin-id>:<id>`. |
 | `sidebar_groupings[].label` | yes\* | string | Nonblank UTF-8 selector label, at most 256 bytes. |
@@ -694,6 +695,20 @@ persisting:
   override for the property (falling back to the property name); it has no
   backend validation effect.
 
+Use `x-kandev-settings` at the root of `config_schema` to arrange the installation form.
+
+```yaml
+x-kandev-settings:
+  order: [warn_threshold, high_threshold, command]
+  advanced: [command]
+```
+
+`order` lists properties to show first, in order. Other properties follow
+in the normal form order. `advanced` lists optional properties to place
+under a collapsed **Advanced** disclosure. Required fields stay visible.
+Older hosts show all properties in their flat form. The hint affects
+presentation only.
+
 The plugin process itself always sees real, unmasked values (secrets
 included) via the `GetConfig` Host RPC; masking only applies to the
 operator-facing API/UI.
@@ -915,3 +930,9 @@ guesses, and duplicate values are rejected. A UI bundle is required.
 Runtime `registerFileViewer({ id, Component })` must match a declaration. The host
 owns selection, byte delivery, external-file consent, and lifecycle cleanup.
 See [File viewer plugins](plugins-authoring.md#file-viewer-plugins).
+
+## Data-only themes
+
+Theme packages use `distribution.kind: theme` and declare palette variants,
+without a runtime or executable contributions. See [Theme package reference](themes-authoring.md)
+and [Appearance and themes](appearance.md) for the format and import flow.

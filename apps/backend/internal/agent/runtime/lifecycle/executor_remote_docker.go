@@ -452,11 +452,29 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 		if errors.Is(err, errContainerEndpointResolution) || errors.Is(err, errReconnectOwnerBlocked) {
 			return nil, err
 		}
+		if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+			if durableStateVolumeAvailable(ctx, session.dockerClient, req) {
+				if containerRef, refErr := resolveReconnectContainerRef(req); refErr == nil && containerRef != "" {
+					if stopErr := session.dockerClient.StopContainer(ctx, containerRef, dockerStopContainerTimeout); stopErr != nil {
+						return nil, fmt.Errorf("remote docker: stop retained container before pinned-state replacement: %w", stopErr)
+					}
+				}
+				r.logger.Info("remote docker: retained container is unavailable; launching a fresh container on the pinned state volume",
+					zap.String("instance_id", req.InstanceID), zap.Error(err))
+				return nil, nil
+			}
+			return nil, fmt.Errorf("remote docker: pinned durable session state is unavailable: %w", err)
+		}
 		r.logger.Info("remote docker: could not reconnect, launching fresh",
 			zap.String("instance_id", req.InstanceID), zap.Error(err))
 		return nil, nil
 	}
 	instance.RuntimeName = r.Name()
+	if instance.Metadata == nil {
+		instance.Metadata = map[string]interface{}{}
+	}
+	instance.Metadata[MetadataKeyDockerStateVolume] = getMetadataString(req.Metadata, MetadataKeyDockerStateVolume)
+	instance.Metadata[MetadataKeyAgentStateLayout] = getMetadataString(req.Metadata, MetadataKeyAgentStateLayout)
 	return instance, nil
 }
 
@@ -567,7 +585,7 @@ const remoteSessionDirRemovalTimeout = 30 * time.Second
 // by stored metadata. A failure is reported and does not fail the stop, because
 // stop runs inside archive and delete.
 func (r *RemoteDockerExecutor) removeLegacySessionDir(ctx context.Context, instance *ExecutorInstance) {
-	if !shouldRunExecutorCleanup(instance.StopReason) || instance.InstanceID == "" {
+	if !shouldRunSessionScopedCleanup(instance.StopReason) || instance.InstanceID == "" {
 		return
 	}
 	agentctlInstanceID := getMetadataString(instance.Metadata, MetadataKeyRemoteDockerAgentctlInstanceID)
@@ -616,6 +634,9 @@ func (r *RemoteDockerExecutor) StopInstance(ctx context.Context, instance *Execu
 	// through a fresh connection from the persisted target.
 	defer r.releaseSession(instance.InstanceID)
 	defer r.forgetTarget(instance.InstanceID)
+	if instance.StopReason == stopReasonWorkspacePromotion {
+		return r.stopWorkspaceHelper(ctx, instance)
+	}
 	teardown := instance.StopReason == stopReasonExecutorPolicy || force || shouldTeardownDockerContainer(instance.StopReason) ||
 		(instance.AgentStopFailed && !shouldPreserveRemoteDockerStopReason(instance.StopReason))
 

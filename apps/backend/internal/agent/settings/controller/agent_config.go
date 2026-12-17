@@ -532,6 +532,9 @@ func (c *Controller) ResolveAgentModelConfig(
 		resolved, err := c.resolveProfileProbeContext(
 			ctx, agentName, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, modeOverride,
 		)
+		if errors.Is(err, errWorkspaceProfileDiscovery) {
+			return resp, nil
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -6,16 +6,16 @@ status: experimental
 
 # Organizations
 
-An organization is an experimental **tenant identifier** above users. Normal authorized request paths use it to scope workspaces, tasks, sessions, and secrets. The current implementation is not yet a hard boundary between mutually untrusting tenants: user administration and install-wide system operations have cross-organization gaps, and ordinary WebSocket notification fan-out can fail open on resolution errors. See [Current limits](#current-limits).
+An organization is an experimental **tenant identifier** above users. Normal authorized request paths use it to scope workspaces, tasks, sessions, secrets, and user administration. The current implementation is not yet a hard boundary between mutually untrusting tenants: install-wide system operations have cross-organization gaps, and ordinary WebSocket notification fan-out can fail open on resolution errors. See [Current limits](#current-limits).
 
 Use organizations to evaluate tenant-aware behavior or organize trusted groups on one server. If groups must be isolated from one another, run separate Kandev instances until the current gaps are closed. If everyone on your server is one team, use [Team Access](team-access.md) instead, which is about sharing *within* one organization.
 
-Organizations are an **experimental runtime feature** and are disabled in every shipped profile. They require experimental [authentication](authentication.md); enabling organizations with authentication off is refused at startup, because a tenant boundary with nobody to belong to it is not a boundary.
+Organizations are an **experimental runtime feature** and are disabled in every shipped profile. They require experimental [authentication](authentication.md); enabling organizations with authentication off is refused, because a tenant boundary with nobody to belong to it is not a boundary. Feature Toggles prevents saving that pair and explains that **Authentication & users** must be enabled first.
 
 ## Quick checklist
 
 1. Enable **Authentication & users** and complete the setup wizard.
-2. Enable **Organizations** in `Settings > System > Feature Toggles` and restart.
+2. Enable **Organizations** in `Settings > System > Feature Toggles` and restart. When changing both features together, enable authentication first; when disabling them together, disable organizations first.
 3. Everything you already had lands in one default organization; the first admin becomes the instance operator.
 4. Create further organizations in `Settings > Access Control > Organizations` and give each one its first administrator.
 5. Review the current isolation gaps before adding organizations that do not trust one another.
@@ -32,20 +32,34 @@ KANDEV_FEATURES_MULTI_TENANCY=true
 On the first boot with the flag on, Kandev migrates itself:
 
 - A single **default organization** is created.
-- Every existing user, workspace and secret is put into it.
+- Existing users and workspaces are put into it. Centrally owned Org secrets receive the default organization idempotently; personal and Shared secret ownership keeps its existing rules.
 - The first admin is granted the **instance operator** tier, so the instance is never left with organizations and nobody able to manage them.
+- Invitations created before organizations existed (an empty organization ID) are assigned to the default organization, so admins can still list and revoke them.
 - Any workspace membership that would straddle two organizations is dropped.
 
 Nothing becomes visible to anyone new. The migration is idempotent, so a second boot changes nothing.
+
+### Recovering an invalid startup
+
+Startup refuses to run when the resolved configuration has **Organizations** on and **Authentication & users** off, whatever source set the values (environment, persisted override, or profile). The error names both features. To repair it without editing the database:
+
+1. Use a protected maintenance environment: bind Kandev to loopback or block remote traffic. While authentication is off, requests receive a synthetic admin identity, including install-wide routes such as backup download.
+2. Temporarily force organizations off, for example `KANDEV_FEATURES_MULTI_TENANCY=false`, and stop forcing authentication off with an environment value.
+3. Start Kandev in that maintenance environment and enable **Authentication & users** in `Settings > System > Feature Toggles`.
+4. Restart Kandev with authentication enabled. Complete first-admin setup if prompted and verify that you can sign in.
+5. Restore the previous value of `KANDEV_FEATURES_MULTI_TENANCY` or remove the temporary override if it was previously unset. Leave `KANDEV_FEATURES_AUTH=false` unset. Restart again.
+6. Confirm that anonymous visitors must sign in and that the operator can open Organizations before restoring remote access.
+
+Kandev never silently disables authentication or rewrites stored preferences. If the operator account itself was previously suspended, recover it separately before assuming this path will restore access.
 
 ## Two tiers, deliberately separate
 
 | Tier | Manages | Can read your workspaces? |
 |---|---|---|
 | **Instance operator** | Organization lifecycle and first administrators | **No** |
-| **Organization admin** | Users, invites, settings and shared configuration; current user and system routes have install-wide gaps | Only what team access already grants them |
+| **Organization admin** | Users, invites, settings and shared configuration; system routes have install-wide gaps | Only what team access already grants them |
 
-The operator tier is an *administration* tier, not a visibility one. An operator creates, suspends and deletes organizations. The operator bit by itself grants no permission inside an organization; access to the operator's own workspaces comes from that account's organization and team membership, exactly like everyone else. Install-wide backup, database, storage, and feature-toggle operations are not yet restricted to this tier; org admins currently retain them.
+The operator tier is an *administration* tier, not a visibility one. An operator creates and manages organizations, except that the organization their own account belongs to cannot be suspended or deleted. The operator bit by itself grants no permission inside an organization; access to the operator's own workspaces comes from that account's organization and team membership, exactly like everyone else. Install-wide backup, database, storage, and feature-toggle operations are not yet restricted to this tier; org admins currently retain them.
 
 ## Managing organizations
 
@@ -62,6 +76,8 @@ Create the organization, then give it a first administrator. That second step is
 ### Suspending
 
 Suspension is the reversible lever, for a billing lapse or an investigation. Every session and token for that organization fails closed immediately, running work is refused, and **nothing is deleted**. Resuming restores access exactly as it was.
+
+An operator cannot suspend or delete the organization their own account belongs to. Those controls stay disabled with an explanation, and a direct request returns `409` without changing the organization, its accounts, or sessions. Renaming your own organization remains available, and other organizations keep the full suspend, resume, and delete journeys.
 
 A suspended user is told what actually happened rather than that their password is wrong, so they contact an administrator instead of resetting a credential that works.
 
@@ -102,21 +118,18 @@ Gary is an administrator of Globex on the **same server**. In workspace and task
 - **It fails closed.** An account somehow carrying no organization reaches nothing while the feature is on, rather than matching everything.
 - **New accounts inherit their creator's organization.** Admin-created users and invite links both carry the minting admin's organization, so accepting an invite can never place someone in a tenant the inviter cannot see.
 - **Email is unique across the whole server**, not per organization. One address is one person, which is why signing in needs no organization picker.
+- **User administration is organization-scoped.** An organization admin lists, creates, invites, revokes invites, promotes, demotes, enables, and disables accounts only inside their own organization. A target in another organization is treated as missing (`404`) and its sessions and tokens are left untouched; a foreign invite is treated as missing without revocation. The last active admin guard is evaluated inside one organization, so an administrator in another organization does not satisfy it. With Organizations off, account administration keeps the previous single-team behavior even though stored organization IDs are retained.
 
 ## Current limits
 
 These are real and worth knowing before you put two untrusting groups on one server.
 
-- **Do not use one instance as a hard boundary between untrusted tenants yet.** The org-admin Users API currently lists accounts across organizations and accepts cross-org role or status changes. Install-wide backup, database, storage, and runtime-feature mutations also use the org-admin settings scope rather than the instance-operator tier, so an org admin can affect other tenants or download a backup containing their data.
+- **Do not use one instance as a hard boundary between untrusted tenants yet.** Install-wide backup, database, storage, and runtime-feature mutations still use the org-admin settings scope rather than the instance-operator tier, so an org admin can affect other tenants or download a backup containing their data. User administration is organization-scoped, but it is not a substitute for these install-wide controls.
 - **Ordinary WebSocket notification fan-out is not fail-closed.** Workspace-aware delivery normally narrows recipients by reach, but its regular path falls back to global delivery if reach and owner resolution both fail. Selected sensitive notifications use a fail-closed path; the general notification stream does not yet provide a hard tenant boundary. See [WebSocket API](websocket-api.md#emitted-notifications-and-recipients).
-- **Secrets are scoped per organization, but not encrypted per organization.**
-  Reads are org-scoped, so one organization cannot fetch another's secret
-  through the API. At rest, every secret on the instance is sealed under a
-  single master key in the data directory next to the database, so anyone who
-  can read that directory can decrypt every organization's secrets.
-  Per-organization encryption keys are designed but not yet implemented.
+- **Org-owned secrets use exact tenant identity; personal and Shared secrets keep their existing scopes.** Enabling Organizations assigns existing centrally owned Org rows to the default organization. Disabling it does not reclassify tenant-owned rows as unscoped. No per-organization encryption keys are implemented: the instance master key still protects all stored values. See [Org secrets](team-access.md#org-secrets).
+- **Org-secret upgrades are additive, not downgrade compatible.** Back up the database and matching `master.key` before upgrading. An older binary may not understand the new ownership or task-exposure restrictions; restore a matching pre-upgrade backup to downgrade. Portable references carry no values or workspace eligibility policy. Review and repair them against target-side access before enabling imported automation.
 - **Filesystem and agent credentials are shared.** Worktrees and clones live under one `~/.kandev` tree owned by the OS user running Kandev, and agent CLI logins (`gh auth`, `claude login`, provider API keys) authenticate as that OS user. Organizations are an **application-layer** boundary over Kandev's data: they are not a sandbox. Two organizations that must not share agent credentials need separate Kandev instances or separate OS users today.
-- **Executors and agent profiles are still instance-wide.** They are shared configuration, and a shared agent profile means a shared provider credential.
+- **Executors and agent profiles are still instance-wide.** They are shared configuration, and sharing a profile does not grant access to its personal or Org credentials. Credentials are checked separately at use.
 - **No per-organization billing, quotas or usage metering.** Suspension is the only lever.
 - **No per-organization export or backup.** Backups are instance-wide and contain every organization.
 - **No supported cross-organization collaboration**, by design: no shared workspaces, no moving a user or workspace between organizations, and no cross-organization search.
@@ -124,4 +137,4 @@ These are real and worth knowing before you put two untrusting groups on one ser
 
 ## Turning it off
 
-Flip the toggle off and restart. Organization assignments are retained, so re-enabling restores the previous boundary without another migration. With it off, the instance behaves as a single organization again and the Organizations page disappears.
+Flip the toggle off and restart. Organization assignments are retained, so re-enabling restores the previous boundary without another migration. With it off, the instance behaves as a single organization again: the Organizations page disappears and account administration returns to the unscoped single-team behavior. Retained organization IDs are not treated as active tenancy while the feature is off.

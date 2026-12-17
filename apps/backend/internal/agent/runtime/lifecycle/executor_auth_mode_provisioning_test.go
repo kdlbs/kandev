@@ -6,7 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -48,6 +50,49 @@ func TestExecutorModeRemoteProvisioning(t *testing.T) {
 		env := kubernetesSessionEnvironment(request)
 
 		require.Equal(t, kubernetesSessionHome(request), env["HOME"])
+	})
+
+	t.Run("llm proxy managed mode keeps managed home without proxy-only durable state", func(t *testing.T) {
+		request := validKubernetesCreateRequest()
+		request.AgentAuthMode = authmode.Managed
+		request.AgentConfig = agents.NewCodexACP()
+		request.StateLayout = string(models.TaskSessionStateLayoutDurableStateV1)
+		request.LLMProxy = &llmproxy.Intent{
+			Mode:  llmproxy.ModeA2,
+			Owner: llmproxy.Owner{SessionID: "session-1", ExecutionID: "exec-1", HarnessGeneration: 1},
+		}
+
+		require.False(t, executorOwnsAgentAuth(request))
+		require.True(t, suppressDirectProviderCredentials(request))
+		require.True(t, durableStateLayoutActive(request))
+		_, eligible := kubernetesSessionAgentStatePlan(request)
+		require.False(t, eligible, "proxy-only evidence must not qualify durable state")
+		env := kubernetesSessionEnvironment(request)
+		require.Equal(t, kubernetesSessionHome(request), env["HOME"])
+	})
+
+	t.Run("llm proxy managed mode suppresses direct credentials", func(t *testing.T) {
+		agent := newCredentialAgent(".credential-agent/creds.json")
+		server := newFakeSSHServer(t, nil)
+		exec := &SSHExecutor{logger: newTestLogger(), agentList: agent.lister()}
+		request := &ExecutorCreateRequest{
+			AgentAuthMode: authmode.Managed,
+			AgentConfig:   agent,
+			LLMProxy: &llmproxy.Intent{
+				Mode:  llmproxy.ModeA2,
+				Owner: llmproxy.Owner{SessionID: "session-1", ExecutionID: "exec-1", HarnessGeneration: 1},
+			},
+			Metadata: map[string]interface{}{
+				"remote_credentials":  `["` + agent.fileMethodID("0") + `"]`,
+				"remote_auth_secrets": `{"agent:credential-agent:env:CREDENTIAL_AGENT_TOKEN":"secret-1"}`,
+			},
+		}
+
+		require.False(t, executorOwnsAgentAuth(request))
+		require.True(t, suppressDirectProviderCredentials(request))
+		err := exec.uploadCredentials(context.Background(), server.dial(t), request, SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"})
+		require.NoError(t, err)
+		require.Empty(t, server.commands(), "llm proxy managed mode must not upload or script direct credentials")
 	})
 
 	t.Run("kubernetes refuses a mode switch on an ephemeral native layout", func(t *testing.T) {

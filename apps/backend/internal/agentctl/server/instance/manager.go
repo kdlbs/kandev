@@ -381,6 +381,16 @@ func (m *Manager) startInstance(ctx context.Context, admission *createAdmission,
 	inst.MarkActivity()
 
 	handler := activityMiddleware(inst)(m.buildHTTPHandler(instanceCfg, procMgr))
+	if proxy := procMgr.LLMProxy(); proxy != nil {
+		proxy.SetActivityHook(inst.MarkActivity)
+		if err := procMgr.RegisterInstanceCleanupHook(func() error {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return proxy.Close(closeCtx)
+		}); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	return inst, handler, instanceCfg, nil
 }
 
@@ -438,6 +448,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		DisableAskQuestion:           req.DisableAskQuestion,
 		PromptSuggestions:            req.PromptSuggestions,
 		CopilotNativeSessionEvents:   req.CopilotNativeSessionEvents,
+		SessionNotices:               req.SessionNotices,
 		AssumeMcpSse:                 req.AssumeMcpSse,
 		AssumeMcpHttp:                req.AssumeMcpHttp,
 		McpMode:                      req.McpMode,
@@ -461,6 +472,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		DeliveryHarnessGeneration:    req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:        req.OpenCodePluginRuntime,
 		ManagedRuntimeInstallContext: req.ManagedRuntimeInstallContext,
+		LLMProxy:                     req.LLMProxy,
 	}
 }
 

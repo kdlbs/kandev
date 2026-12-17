@@ -49,6 +49,8 @@ Task rows currently obtain compact status indicators by observing large, session
 
 - **AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.16:** A lost launch-queue mutation publication shall recover through the existing periodic ceiling sweep, including enqueue and clear. Durable deferrals and persisted positive queue summaries remain eligible on each pass until an authoritative refresh succeeds. Recovery shall not depend on message/turn traffic, change task state or deferral ownership, or change the sweep cadence. Transient reload, delivery, or projection failures retain eligibility for subsequent passes.
 
+- **AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.17:** Notification pressure shall not silently drop a semantic notification on an open connection. When the gateway cannot queue a semantic notification, such as a task, session-state, message creation or deletion, turn, or Git event, it shall close that client's connection. The browser shall then reconnect and reconcile through its existing reconnect recovery. Replaceable `session.message.updated` eviction under `.7` shall not close the connection. Other clients and the backend shall be unaffected.
+
 ## System design
 
 The migrated technical source is split into [part 1](../system-design/bounded-task-status-delivery.md).

@@ -111,6 +111,17 @@ func TestPostComment_TasklessRunFailedLookupReturnsErrorNotRefusal(t *testing.T)
 	}
 }
 
+func TestPostComment_ProjectChatSurfacesWorkspaceLookupFailure(t *testing.T) {
+	failure := errors.New("db unavailable")
+	run, actions := tasklessAnnotationRunCtx("ws", &annotationTaskCreator{lookupErr: failure})
+	run.TaskID = "chat"
+	run.Capabilities = run.Capabilities.WithTaskScope("assigned")
+	run.Capabilities.ChatProjectID = "project"
+	if err := actions.PostComment(t.Context(), run, "assigned", "update"); !errors.Is(err, failure) {
+		t.Fatalf("got %v, want workspace lookup failure", err)
+	}
+}
+
 func TestPostComment_TasklessRunEmptyWorkspaceClaimRefusesBeforeResolvingTarget(t *testing.T) {
 	tasks := &annotationTaskCreator{workspaces: map[string]string{"task-x": ""}}
 	runCtx, actions, writer := tasklessAnnotationRunCtxWithWriter("", tasks)

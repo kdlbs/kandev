@@ -191,6 +191,7 @@ func auditedStartupEnvironmentInventory() []auditedStartupEnvironment {
 		{envVar: "KANDEV_DESKTOP_RUNTIME", class: "exclusion"},
 		{envVar: "KANDEV_BUNDLE_DIR", class: "exclusion"},
 		{envVar: "KANDEV_WEB_DIST_DIR", class: "exclusion"},
+		{envVar: "KANDEV_PREVIEW_PUBLIC_ORIGIN", class: "exclusion"},
 		{envVar: "KANDEV_TASK_ID", class: "exclusion"},
 		{envVar: "KANDEV_SESSION_ID", class: "exclusion"},
 		{envVar: "KANDEV_WORKSPACE_ID", class: "exclusion"},
@@ -354,28 +355,17 @@ func TestManagedAgentctlStartupConfigReflectsAgentSurvivalFlag(t *testing.T) {
 
 	cfg.Features.AgentSurvival = true
 	if got := cfg.ManagedAgentctlStartupConfig(); !got.AgentSurvivalEnabled {
-		t.Fatal("AgentSurvivalEnabled = false, want true when the runtime flag is on")
+		t.Fatal("AgentSurvivalEnabled = false, want true for managed launches")
 	}
 }
 
-// TestManagedAgentctlStartupConfigReflectsAgentBackgroundWorkFlag pins that
-// the resolved child contract carries the effective
-// features.agentBackgroundWork value for this launch, so the adapter gate and
-// the backend read/action endpoints agree. An older backend omits the field,
-// which decodes as false and keeps provider-neutral behavior.
-func TestManagedAgentctlStartupConfigReflectsAgentBackgroundWorkFlag(t *testing.T) {
+func TestManagedAgentctlStartupConfigEnablesBackgroundWork(t *testing.T) {
 	cfg := &Config{}
 	cfg.Agentctl.NotificationQueueCapacity = 4096
 	cfg.Agentctl.IdleReaperInterval = time.Minute
 
-	cfg.Features.AgentBackgroundWork = false
-	if got := cfg.ManagedAgentctlStartupConfig(); got.AgentBackgroundWorkEnabled {
-		t.Fatal("AgentBackgroundWorkEnabled = true, want false when the runtime flag is off")
-	}
-
-	cfg.Features.AgentBackgroundWork = true
 	if got := cfg.ManagedAgentctlStartupConfig(); !got.AgentBackgroundWorkEnabled {
-		t.Fatal("AgentBackgroundWorkEnabled = false, want true when the runtime flag is on")
+		t.Fatal("AgentBackgroundWorkEnabled = false, want true for managed launches")
 	}
 
 	encoded, err := EncodeAgentctlStartupConfig(cfg.ManagedAgentctlStartupConfig())

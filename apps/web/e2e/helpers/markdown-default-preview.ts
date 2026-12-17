@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -58,7 +59,7 @@ export async function checkMarkdownOpening({
         await session.waitForLoad();
         await session.waitForChatIdle();
       }
-      if (mobile) await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+      if (mobile) await switchMobileTaskView(testPage, "Files");
       else await session.clickTab("Files");
       const file = await session.fileTree.waitForFileTreeNode(
         enabled ? "preview-on.md" : "preview-off.md",

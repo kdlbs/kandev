@@ -41,6 +41,10 @@ type PullRequestInput struct {
 	URL                      string
 	ReviewState              string
 	ChecksState              string
+	CheckDisplayState        string
+	CheckDisplayHeadSHA      string
+	CheckDisplayObserved     bool
+	CheckDisplayActive       bool
 	MergeableState           string
 	HasMergeConflicts        *bool
 	MergeQueueState          string

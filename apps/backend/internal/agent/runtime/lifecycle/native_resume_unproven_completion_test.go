@@ -40,11 +40,12 @@ func newUnprovenCompletionFixture(t *testing.T) *unprovenCompletionFixture {
 	require.NoError(t, store.Acknowledge(ctx, "stream", 2))
 	manager := newTestManager(t)
 	execution := &AgentExecution{
-		ID: "execution", SessionID: "session", ACPSessionID: "native-conversation",
+		ID: "execution", SessionID: "session",
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2,
 		DeliveryStreamID: "stream", Status: v1.AgentStatusReady,
 		agentctl: nativeResumeJournalPeer(t, store, false),
 	}
+	execution.setACPSessionID("native-conversation")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 	databasePath := filepath.Join(t.TempDir(), "delivery.db")
@@ -191,11 +192,12 @@ func TestNativeResumeUnprovenSQLCompletionHistoricalStream(t *testing.T) {
 	require.NoError(t, store.Acknowledge(ctx, "stream", 2))
 	manager := newTestManager(t)
 	execution := &AgentExecution{
-		ID: "execution", SessionID: "session", ACPSessionID: "native-conversation",
+		ID: "execution", SessionID: "session",
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2,
 		DeliveryStreamID: "stream", Status: v1.AgentStatusReady,
 		agentctl: nativeResumeJournalPeer(t, store, false),
 	}
+	execution.setACPSessionID("native-conversation")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 	repo, _ := openRetentionLifecycleRepository(t, filepath.Join(t.TempDir(), "delivery.db"))

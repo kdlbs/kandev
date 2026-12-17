@@ -22,7 +22,7 @@ const ROUTE_COPY: Array<{ route: string; titleKey: string; title: string; descri
     route: "tokens",
     titleKey: "account:tokensPageTitle",
     title: "API tokens",
-    description: "Personal access tokens for scripts and CLIs acting as you.",
+    description: "API tokens for scripts, CLIs, and external agents.",
   },
 ];
 

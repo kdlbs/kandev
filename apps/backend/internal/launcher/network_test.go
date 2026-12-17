@@ -298,12 +298,17 @@ func captureLauncherStdout(t *testing.T, fn func()) string {
 	os.Stdout = write
 	defer func() { os.Stdout = oldStdout }()
 
+	var output bytes.Buffer
+	drained := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(&output, read)
+		drained <- err
+	}()
 	fn()
 	if err := write.Close(); err != nil {
 		t.Fatalf("close stdout writer: %v", err)
 	}
-	var output bytes.Buffer
-	if _, err := io.Copy(&output, read); err != nil {
+	if err := <-drained; err != nil {
 		t.Fatalf("read captured stdout: %v", err)
 	}
 	if err := read.Close(); err != nil {

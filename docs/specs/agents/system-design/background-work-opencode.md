@@ -3,6 +3,7 @@ status: draft
 system: agents
 created: 2026-10-27
 requirements:
+  - REQ-AGENTS-OPENCODE-PLUGIN-005
   - REQ-AGENTS-BACKGROUND-WORK-007
   - REQ-AGENTS-BACKGROUND-WORK-008
   - REQ-AGENTS-BACKGROUND-WORK-009
@@ -84,10 +85,10 @@ Do not parse the human-readable background banner. Reject conflicting IDs,
 malformed booleans, missing shell identity, and metadata from another provider.
 An ordinary completed shell with metadata.exit retains its existing behavior.
 
-Retain ShellExecPayload.Background for presentation. Stamp detached-work
-attestation only after the identified running result confirms launch. Register
-the OpenCode recognizer through backgroundlaunch, preserving the existing
-cross-package registration boundary. Other providers retain their recognizers.
+Retain `ShellExecPayload.Background` for presentation. Stamp the correlated
+launch as `Unverified` when the runtime supplies launch evidence alone.
+Register the OpenCode recognizer through `backgroundlaunch`. The plugin's ability
+to report exit outcomes leaves the launch's liveness unverified.
 
 Use the OpenCode shellID as opaque work_id and run_id within its owning session.
 Use the original tool ID as source_call_id. Preserve the original turn link.
@@ -99,6 +100,13 @@ has left activeToolCalls. Do not reuse the launch call as a foreground call or
 attach its result to the most recent user turn.
 
 ## Producer prerequisite
+
+The upstream gate below covers full background continuity. For scheduled
+root executions only, the [plugin behavior](opencode-kandev-plugin.md#scheduled-turn-observations)
+can supply equivalent scoped evidence over either ACP version. Shell outcomes
+remain independent. Prefer a proven complete upstream source at session bind.
+Never enable both producers for the same cycle or infer support from ACP v2.
+
 
 The upstream work must preserve the ACP identity and use the existing stdio
 connection. It must subscribe for the lifetime of an attached session. A prompt
@@ -121,7 +129,7 @@ acceptance and the recorded wire tests in Task 02. A changed proposal requires
 this design and its consumer fixtures to change together.
 
 - Client initialize metadata requests opencode/background-continuity version 1
-  only when Kandev's shared background-work feature is enabled.
+  when the launch contract enables inspection.
 - Agent capability metadata acknowledges that version and identifies the
   supported lifecycle, output, and attach-snapshot surfaces.
 - Job changes use ordinary session/update tool notifications with the existing
@@ -169,16 +177,136 @@ Journal replay retains the same normalized event identities. Apply terminal
 state monotonically. A fresh running observation cannot reopen a completed job.
 Malformed or contradictory terminal evidence leaves the prior state uncertain.
 
-For 2.2.0, identified launch is historical evidence. After its foreground
-prompt ends, mark unverified retained work unknown. Do not claim automatic
-completion, current output streaming, or a permanent running status.
-The legacy launch's banner remains available in the original tool message.
+### Running evidence
+
+The [running evidence decision](../../../decisions/2026-12-07-background-work-running-evidence.md)
+applies when Kandev first projects an observation. A legacy launch confirms the
+shell's identity and establishes a History entry.
+`buildObservationFromNormalized` sets `State: unknown` and `LaunchOnly: true`
+for a detached launch with `Unverified` and no job-end evidence. It sets
+`LaunchOnly` after transport decoding. Replay reconstructs it from the
+persisted `BackgroundWorkPayload.Unverified` marker. Use the normalized
+shell description or command when the launch result has no title.
+
+### Workload observation precedence
+
+The task-service writer owns the transition. Verify workload, run, and owner
+scope through the existing delivery fences before applying an observation.
+
+| Accepted observation | Writer behavior |
+| --- | --- |
+| `LaunchOnly: true` | Create the Unknown pair if it is absent. Fill missing launch metadata on a matching record while preserving its state and outcome. |
+| Explicit `BackgroundWorkUpdated` Unknown | Move the matching open run to Unknown when the owning adapter withdraws liveness or performs legacy launch cleanup. Preserve a final outcome. |
+| Current verified live or waiting observation | Establish the reported active state for its own run. Preserve a final outcome for the same run. |
+| Matched terminal outcome | Settle the original run and preserve its origin. Refine an outcome-unavailable record when the provider supplies an outcome. |
+| Complete live-only snapshot removes an earlier live run | Record Ended with the outcome unavailable. |
+
+This state decision applies equally to prompted and automatic launches and
+to journal replay. `RecordBackgroundWorkloadObservationWithResult` returns the
+committed observation and a change flag. An observation with the same state
+and data preserves the workload revision. The publisher emits an update only
+when the committed result changed. A same-state update with new accepted
+metadata can still advance the revision.
+
+### Legacy running rows
+
+After executor recovery and end-of-process settlement, examine open shell rows
+for retained runtimes in bounded batches.
+Use the retained Kandev launch record by source message or source call.
+Require a matching session, call, workload, and run and the typed detached
+`Unverified` marker. The transcript command and the launch's displayed status
+serve presentation. Check the owning runtime or generation when the stored
+association supplies it. Missing normalized metadata, a missing marker, or
+an ambiguous match leaves the row to normal provider reconciliation. Record
+the skip reason. Without later evidence, such a legacy row can keep its
+previous Running status. A runtime that was not retained follows the existing
+end-of-process reconciliation.
+
+Within the existing background-work transaction, compare the selected row
+revision and run association again. Move the matched running pair to
+`unknown` and advance the workload revision. Preserve timestamps, command,
+origin, output, and identity. Fill an empty title from the matched launch.
+Publish the committed change through the existing workload update path.
+An exit or stronger live observation that wins the race
+keeps precedence. A retry or restart leaves an already repaired row stable.
+End-of-process settlement retains its separate execution and liveness fences.
+
+The repair uses committed Kandev data and the existing projection. Automatic
+turns, browser reloads, and quiet shells require no new polling path. The
+[fix plan](../../../plans/background-work-running-evidence/plan.md) owns
+the work orders and incident replay.
 
 ## Automatic foreground turns
+
+For scheduled runs correlate native automation ID and run with the actual
+root execution. Registration, timer expiry and inbox enqueue alone cannot
+start a turn. Require an execution start and positive automation attribution.
+Ignore child sessions and ordinary client runs. An inbox item consumed by an
+existing execution cannot open a competing turn. Bind the source before
+content delivery and suppress mirrored events by native message, part and
+tool identity. Key durable replay by conversation, run and native event
+identity across connection changes. Validate the live generation separately.
+
+Use the same ordered turn and transcript projection on desktop and phone.
+Serialize admission with the existing user queue. Preserve an already accepted
+prompt and its terminal owner. Never send a synthetic prompt to OpenCode.
+Settle after the last ordered part on explicit success, failure or interruption.
+Do not infer success from idle or use completion as a workflow signal.
+On disconnect retain committed history, expose uncertainty and reconcile
+from authenticated replay or current provider state before releasing queued
+work. After restart, replaying a committed open run restores its scoped owner
+only with a verified live binding and durable open-run evidence; finished runs
+stay terminal and a successor prompt keeps admission. When binding after loss,
+reconcile committed open runs into a bounded ordering snapshot so matching
+suffixes and terminals remain admissible without accepting terminals for unknown
+runs. Retain bounded per-operation lifecycle and ordering evidence independently
+of acknowledged event history, scoped to the owning stream and moved with idle
+rollover; discarded successor streams remove their operation state. Record
+deterministic uncertainty immediately from durable open-run evidence even when
+no native event arrives, while leaving queued input parked. The plugin emits the
+same scoped uncertainty for recovered config without assigning unverified native
+executions to a run. If the open run's start cannot
+be replayed, record explicit uncertainty before settling any suffix instead of
+silently dropping or reopening it. If continuity cannot be proven, use existing
+recovery controls and preserve unsent input. Never replay a model request to
+reconstruct history.
+
 
 The existing adapter_async_complete.go detects unowned content and uses an idle
 timer for legacy asynchronous providers. Keep that behavior for existing peers.
 Negotiated OpenCode cycles use explicit provider boundaries instead of silence.
+
+### Retire unverified launch tracking
+
+Keep the prompt-end and cancel calls to `settleUnverifiedOpenCodeBackgroundWork`
+for adapter cleanup and compatibility. That helper retires the completed launch
+call and its handoff tracking. It preserves a separate plugin outcome claim.
+Its explicit Unknown notice becomes a no-op in the writer after the launch
+already entered History. Older peers can still use the notice to reconcile
+their launch projection.
+
+Record each completed, unverified generation-zero launch in its automatic
+finalizer with the exact native session, generation, call ID, and workload ID.
+After the notification barrier, `emitCurrentAsyncTurnComplete` retires only
+those launches under its current sequence and prompt epoch. Retire a superseded
+finalizer's completed launches at prompt takeover. The successor owns the next
+turn completion in that case. If a queued generation-zero launch completes
+after takeover, retire that call after publishing its launch. These paths
+preserve calls owned by a successor prompt and verified jobs. Publish notices
+after releasing the adapter state lock. Keep the original launch identity and
+send automatic cleanup before its accepted synthetic completion.
+
+Preserve the current prompt's unresolved tool evidence for capacity retry.
+Retirement also removes the old unverified work from cross-prompt tracking,
+so it cannot fence a later prompt. Launch retirement grants no authority to
+settle the shell or advance a workflow.
+
+Orchestrator tool-call and tool-update paths require
+`IsVerifiedBackgroundWork` before registering live work in `ta.background`.
+A detached unverified launch keeps its transcript and call ownership. It adds
+no parked attestation, background hold, or known-work guard for idle suspension.
+An ordinary tool invocation and verified sibling workloads keep their own
+activity tracking.
 
 Add a provider-cycle owner beside the prompt owner. Resolve its identity on
 notification admission, before queued conversion can observe a successor prompt.
@@ -309,22 +437,11 @@ background poller in React or a timer that sends diagnostic user prompts.
 
 ## Rollout and compatibility
 
-Reuse features.agentBackgroundWork and KANDEV_FEATURES_AGENT_BACKGROUND_WORK.
-The package's final rollout work order changes prod/dev/e2e defaults to true.
-Retain the existing restart requirement and operator off switch during rollout.
-Existing explicit false overrides remain effective. Keep the browser fallback
-false until the backend supplies feature state.
-
-Carry the effective typed value through the existing launch/configure DTO chain
-into an additive adapter option. Older agentctl peers omit the option and remain
-off. Do not read ambient public environment values as another configuration tier.
-
-When disabled, do not request producer continuity, instantiate its readers,
-publish new OpenCode background capabilities, or write inspection projections.
-Preserve ordinary ACP prompts, messages, output, and existing provider behavior.
-Do not enable the Claude background-handoff or native Codex feature flags.
-Default-on background inspection does not advertise unproven producer support
-or steering. Remove this shared flag only through a later retirement change.
+Managed launches enable inspection through the typed startup payload.
+Older peers sending false or omitting the field retain ordinary ACP behavior.
+Never read an ambient variable to override that contract. Producer continuity
+still requires negotiated support. Steering, Claude background handoff and
+native Codex settings remain independent.
 
 | Provider | Scope in this package | Negative case |
 | --- | --- | --- |

@@ -337,6 +337,14 @@ func TestConfigureAgent_FailureModes(t *testing.T) {
 	}
 }
 
+func TestConfigureAgentRunningResponseReturnsTypedError(t *testing.T) {
+	err := validateConfigureResponse(http.StatusConflict,
+		[]byte(`{"success":false,"error":"cannot configure while agent is running","error_code":"agent_running"}`))
+	if !errors.Is(err, ErrConfigureWhileRunning) {
+		t.Fatalf("configure response error = %v, want ErrConfigureWhileRunning", err)
+	}
+}
+
 func TestSetMcpMode_PutsModePayload(t *testing.T) {
 	srv, got := captureServer(t, jsonResponder(http.StatusOK, `{}`))
 
@@ -488,6 +496,17 @@ func TestStop_PostsToStopEndpoint(t *testing.T) {
 	}
 	if got.Method != http.MethodPost || got.Path != "/api/v1/stop" {
 		t.Errorf("request = %s %s, want POST /api/v1/stop", got.Method, got.Path)
+	}
+}
+
+func TestStopAgentProcess_PostsToAgentScopedEndpoint(t *testing.T) {
+	srv, got := captureServer(t, jsonResponder(http.StatusOK, `{"success":true}`))
+
+	if err := newHTTPOnlyClient(srv.URL).StopAgentProcess(context.Background()); err != nil {
+		t.Fatalf("StopAgentProcess: %v", err)
+	}
+	if got.Method != http.MethodPost || got.Path != "/api/v1/agent/stop" {
+		t.Errorf("request = %s %s, want POST /api/v1/agent/stop", got.Method, got.Path)
 	}
 }
 

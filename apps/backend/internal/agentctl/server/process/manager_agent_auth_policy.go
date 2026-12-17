@@ -25,6 +25,14 @@ func configuredAgentAuthBase(cfg *config.InstanceConfig, previousMode string) []
 	}
 	base := environmentMapFromSlice(cfg.AgentEnv)
 	destination := environmentMapFromSlice(cfg.DestinationEnv)
+	if cfg.LLMProxy != nil {
+		for key := range base {
+			if configuredAgentAuthMatchesProvider(cfg, key) {
+				delete(base, key)
+			}
+		}
+		return sortedEnvironmentSlice(base)
+	}
 	controllerKeys := make(map[string]struct{}, len(cfg.ControllerEnvKeys))
 	for _, key := range cfg.ControllerEnvKeys {
 		controllerKeys[key] = struct{}{}
@@ -118,7 +126,10 @@ func sortedEnvironmentSlice(values map[string]string) []string {
 // environment was already composed under the same policy at instance creation;
 // this pass covers the configure overlay.
 func filterConfiguredAgentAuthOverlay(env map[string]string, cfg *config.InstanceConfig) map[string]string {
-	if env == nil || cfg == nil || cfg.AgentAuthMode != agentAuthModeExecutor {
+	if env == nil || cfg == nil {
+		return env
+	}
+	if cfg.AgentAuthMode != agentAuthModeExecutor && cfg.LLMProxy == nil {
 		return env
 	}
 	for key := range env {

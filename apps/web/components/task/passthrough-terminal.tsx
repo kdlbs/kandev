@@ -37,7 +37,7 @@ import {
   type WorkspaceRestorationResult,
 } from "@/hooks/domains/session/use-workspace-restoration";
 import { WorkspaceUnavailable } from "./workspace-unavailable";
-import { isMissingTerminalEnvironment } from "./ws-reconnect";
+import { isUnavailableTerminalTarget } from "./ws-reconnect";
 import { TerminalJumpToLatest } from "./terminal-jump-to-latest";
 
 type BaseProps = {
@@ -335,7 +335,7 @@ function usePassthroughConnection({
     (event: CloseEvent) => {
       const disconnectedTargetId = connectionID ?? null;
       setConnectedTargetId((current) => (current === disconnectedTargetId ? null : current));
-      if (isMissingTerminalEnvironment(event)) setUnavailableTargetId(disconnectedTargetId);
+      if (isUnavailableTerminalTarget(event)) setUnavailableTargetId(disconnectedTargetId);
     },
     [connectionID],
   );

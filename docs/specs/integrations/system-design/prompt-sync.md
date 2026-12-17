@@ -497,10 +497,10 @@ list, the `unchanged` flag, and the stored status match the current output
 - For a detached override, the badge tooltip describes the remaining local
   version. The inline "Removed from repository" status and Edit control give
   the outcome on desktop and phone without opening the tooltip.
-- The prompt editor uses the dark Monaco theme in every app theme. Read-only
-  editors (`SettingsPromptEditor` with `readOnly`) set `data-read-only` and
-  a dashed frame; `app/globals.css` lifts their surface to a lighter dark
-  tone (text contrast above 4.5:1) and hides the cursor.
+- The prompt editor follows the active Monaco theme. Read-only editors
+  (`SettingsPromptEditor` with `readOnly`) set `data-read-only` and a dashed
+  frame. `app/globals.css` distinguishes the surface in both light and dark
+  palettes, preserves readable text contrast and hides the cursor.
 - `PromptSyncSection` renders its group with `frame="none"`: only the
   heading and **Set up** while unconfigured, then the status card as the
   single outline.

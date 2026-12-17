@@ -40,14 +40,13 @@ test.describe("Mobile sidebar task PR unlink menu", () => {
     expect(taskActionsBounds!.width).toBeGreaterThanOrEqual(44);
     expect(taskActionsBounds!.height).toBeGreaterThanOrEqual(44);
     await taskActions.tap();
-    await testPage.getByRole("menuitem", { name: "Edit", exact: true }).tap();
-    const edit = testPage.getByTestId("task-row-edit-submenu");
-    await edit.tap();
-    await waitForFiniteAnimations(testPage.getByRole("menu").last());
+    const actions = testPage.getByTestId("sidebar-task-action-sheet");
+    await actions.getByTestId("task-row-edit-submenu").tap();
+    await expect(actions.getByRole("heading", { name: "Edit", exact: true })).toBeVisible();
 
-    const unlinkChoice = testPage.getByRole("menuitem", { name: SIDEBAR_PR_UNLINK_LABEL });
+    const unlinkChoice = actions.getByRole("button", { name: SIDEBAR_PR_UNLINK_LABEL });
     await expect(unlinkChoice).toBeVisible();
-    await waitForFiniteAnimations(testPage.getByRole("menu").last());
+    await waitForFiniteAnimations(testPage.getByTestId("sidebar-task-action-sheet"));
     await prCapture.screenshot("mobile-sidebar-task-pr-unlink-menu", {
       caption: "Mobile sidebar task PR unlink menu",
     });

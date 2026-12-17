@@ -116,6 +116,13 @@ func isOwnedDirectoryLinkPath(root, name string) bool {
 	return root != "" && filepath.IsAbs(root) && name != "" && filepath.Base(name) == name && name != "." && name != ".."
 }
 
+// IsDirectoryLink reports whether path is a symbolic link or platform
+// directory junction without following it.
+func IsDirectoryLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && isPlatformDirectoryLink(info, path)
+}
+
 func canonicalDirectoryLinkTarget(target string) (string, error) {
 	canonicalTarget, err := filepath.EvalSymlinks(target)
 	if err != nil {
@@ -443,6 +450,33 @@ func requireRealDir(path string) error {
 // creation, preventing a persisted environment row from selecting another
 // directory beneath (or outside) the configured tasks base.
 func (m *Manager) TaskRoot(taskDirName string) (string, error) {
+	root, err := m.taskRootPath(taskDirName)
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Dir(root)
+	if err := requireRealDir(base); err != nil {
+		return "", err
+	}
+	if err := requireNoSymlinkAncestors(base); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
+// PreparationRoot applies the same path validation as worktree creation.
+func (m *Manager) PreparationRoot(taskDirName string) (string, error) {
+	root, err := m.taskRootPath(taskDirName)
+	if err != nil {
+		return "", err
+	}
+	if err := m.validateTaskDir(root); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
+func (m *Manager) taskRootPath(taskDirName string) (string, error) {
 	if taskDirName == "" || filepath.Base(taskDirName) != taskDirName || taskDirName == "." || taskDirName == ".." {
 		return "", fmt.Errorf("invalid task directory name")
 	}
@@ -452,12 +486,6 @@ func (m *Manager) TaskRoot(taskDirName string) (string, error) {
 	}
 	base, err = filepath.Abs(base)
 	if err != nil {
-		return "", err
-	}
-	if err := requireRealDir(base); err != nil {
-		return "", err
-	}
-	if err := requireNoSymlinkAncestors(base); err != nil {
 		return "", err
 	}
 	return filepath.Join(base, taskDirName), nil

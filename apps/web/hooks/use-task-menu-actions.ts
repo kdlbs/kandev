@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/toast-provider";
-import { isTaskDeleteDirtyWorktreeError } from "@/lib/api/task-delete-errors";
+import { taskRemovalFailureTitleKey } from "@/lib/tasks/task-removal-error";
 import {
   useArchiveAndSwitchTask,
   useDeleteAndSwitchTask,
@@ -32,12 +32,8 @@ export function useTaskMenuActions(options?: {
         }
         return true;
       } catch (error) {
-        if (kind !== "delete" || !isTaskDeleteDirtyWorktreeError(error)) {
-          toast({
-            title: t(kind === "archive" ? "tasks:failedToArchiveTask" : "tasks:failedToDeleteTask"),
-            variant: "error",
-          });
-        }
+        const titleKey = taskRemovalFailureTitleKey(kind, error);
+        if (titleKey) toast({ title: t(titleKey), variant: "error" });
         return false;
       } finally {
         pending.current.delete(taskId);

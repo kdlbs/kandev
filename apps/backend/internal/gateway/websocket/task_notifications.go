@@ -52,6 +52,8 @@ func RegisterTaskNotifications(ctx context.Context, eventBus bus.EventBus, hub *
 	b.subscribe(eventBus, events.WorkflowStepUpdated, ws.ActionWorkflowStepUpdated)
 	b.subscribe(eventBus, events.WorkflowStepDeleted, ws.ActionWorkflowStepDeleted)
 	b.subscribe(eventBus, events.PromptsChanged, ws.ActionPromptsChanged)
+	b.subscribe(eventBus, "plugin.themes_changed", "plugin.themes_changed")
+
 	b.subscribe(eventBus, events.AgentProfileCreated, ws.ActionAgentProfileCreated)
 	b.subscribe(eventBus, events.AgentProfileUpdated, ws.ActionAgentProfileUpdated)
 	b.subscribe(eventBus, events.AgentProfileDeleted, ws.ActionAgentProfileDeleted)
@@ -223,6 +225,16 @@ func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Ev
 		(b.hub.authPolicy.Enforced != nil && b.hub.authPolicy.Enforced())) {
 		return b.hub.broadcastExecutorConfiguration(ctx, event.Data, msg)
 	}
+	// Readiness can arrive through independently scheduled subscriptions, or
+	// race a session-subscription snapshot. Preserve observation time so clients
+	// can reject an older status even when it is delivered later.
+	switch action {
+	case ws.ActionSessionAgentctlStarting, ws.ActionSessionAgentctlReady, ws.ActionSessionAgentctlError:
+		if !event.Timestamp.IsZero() {
+			msg.Timestamp = event.Timestamp
+		}
+	}
+
 	sessionID := extractSessionID(event.Data)
 	b.logSessionStateMetadata(action, sessionID, event.Data)
 	if data, ok := event.Data.(map[string]interface{}); ok {
@@ -344,6 +356,10 @@ func (b *TaskEventBroadcaster) routeBroadcastContext(
 	workspaceID string,
 	msg *ws.Message,
 ) error {
+	if b.hub.officeChatEvent(ctx, data) {
+		return nil
+	}
+
 	switch action {
 	case ws.ActionTaskPlanCommentsChanged, ws.ActionTaskPreviewFeedbackChanged:
 		return b.broadcastTaskSnapshot(ctx, data, msg)

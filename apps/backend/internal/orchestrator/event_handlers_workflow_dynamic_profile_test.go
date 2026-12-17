@@ -13,6 +13,8 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	agentsettingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -101,6 +103,22 @@ func TestCreateNewSessionForStep_MarksRouteActionRequiredWhenWorkspaceAttachFail
 	stepGetter.steps["step-work"] = &wfmodels.WorkflowStep{ID: "step-work", WorkflowID: "wf1", Name: "Work"}
 	svc := createTestServiceWithScheduler(taskRepo, stepGetter, schedulerRepo, agentManager)
 	svc.SetProfileExecutionResolver(resolver)
+	svc.messageCreator = newServiceBackedMessageCreator(taskRepo)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	t.Cleanup(eventBus.Close)
+	svc.eventBus = eventBus
+	stateEvents := make(chan map[string]interface{}, 4)
+	if _, err := eventBus.Subscribe(events.TaskSessionStateChanged, func(_ context.Context, event *bus.Event) error {
+		if data, ok := event.Data.(map[string]interface{}); ok {
+			stateEvents <- data
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc.executor.SetOnSessionStateTransition(svc.transitionTaskSessionState)
+	svc.executor.SetOnLaunchFailed(svc.handleLaunchFailed)
+	svc.executor.SetOnEarlyLaunchTaskStateReconcile(svc.reconcileTaskStateForEarlyLaunchFailure)
 
 	if _, err := svc.createNewSessionForStep(ctx, current.TaskID, current, dynamicProfileID); err == nil {
 		t.Fatal("createNewSessionForStep succeeded despite a failed workspace attach")
@@ -124,6 +142,38 @@ func TestCreateNewSessionForStep_MarksRouteActionRequiredWhenWorkspaceAttachFail
 	}
 	if replacement.RouteState != "action_required" {
 		t.Fatalf("replacement session route_state = %q, want action_required", replacement.RouteState)
+	}
+	if replacement.State != models.TaskSessionStateFailed {
+		t.Fatalf("replacement session state = %q, want FAILED", replacement.State)
+	}
+	if replacement.IsPrimary {
+		t.Fatal("the failed replacement must not become primary")
+	}
+	if replacement.ErrorMessage != workflowReplacementAttachFailureMessage {
+		t.Fatalf("replacement error = %q, want the workspace-attach summary", replacement.ErrorMessage)
+	}
+	lastError, ok := models.LoadLastAgentError(replacement.Metadata)
+	if !ok || lastError.Code != models.LaunchErrorCategoryGenericLaunchFailure ||
+		lastError.Phase != models.LaunchErrorPhaseBootstrap || lastError.Stamp() == "" {
+		t.Fatalf("replacement last_agent_error = %+v, found=%t", lastError, ok)
+	}
+	history := sessionStatusMessages(t, taskRepo, replacement.ID)
+	if len(history) != 1 || history[0].Metadata["error_stamp"] != lastError.Stamp() {
+		t.Fatalf("replacement failure history = %+v", history)
+	}
+	sourceNotices := sessionStatusMessages(t, taskRepo, current.ID)
+	if len(sourceNotices) != 1 || sourceNotices[0].Metadata["kind"] != workflowReplacementAttachFailureKind {
+		t.Fatalf("source notices = %+v", sourceNotices)
+	}
+	states := drainWorkflowStateEvents(stateEvents, replacement.ID)
+	failedEvents := 0
+	for _, event := range states {
+		if event["new_state"] == string(models.TaskSessionStateFailed) {
+			failedEvents++
+		}
+	}
+	if failedEvents != 1 {
+		t.Fatalf("failed state events = %d, events = %+v", failedEvents, states)
 	}
 }
 
@@ -324,6 +374,10 @@ func seedDynamicWorkflowSwitch(t *testing.T) (*sqliterepo.Repository, *models.Ta
 	if err := repo.UpdateTaskSession(ctx, current); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.SetSessionPrimary(ctx, current.ID); err != nil {
+		t.Fatal(err)
+	}
+	current.IsPrimary = true
 	if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
 		ID: current.TaskEnvironmentID, TaskID: current.TaskID,
 		ExecutorType: string(models.ExecutorTypeLocal), Status: models.TaskEnvironmentStatusReady,

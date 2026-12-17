@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agent/executor"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/retention"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -70,17 +69,16 @@ func (r *KubernetesExecutor) destroyTaskEnvironment(ctx context.Context, env *mo
 			returnedErr = errors.Join(returnedErr, r.environmentStore.SaveKubernetesEnvironment(persistCtx, record, true))
 		}
 	}()
+	control, controlErr := kubernetesEnvironmentSecret(record, MetadataKeyAuthTokenSecret)
+	bootstrap, bootstrapErr := kubernetesEnvironmentSecret(record, MetadataKeyBootstrapNonceSecret)
+	if err := errors.Join(controlErr, bootstrapErr); err != nil {
+		return err
+	}
 	if err := r.deleteTaskKubernetesResources(ctx, record); err != nil {
 		return err
 	}
-	for _, id := range []string{record.ControlSecretID, record.BootstrapSecretID, kubernetesControlRecoverySecretID(record.ControlSecretID)} {
-		if id == "" {
-			continue
-		}
-		if r.secretStore == nil {
-			return errors.New("kubernetes environment secret store is unavailable")
-		}
-		if err := r.secretStore.Delete(ctx, id); err != nil && !errors.Is(err, secrets.ErrNotFound) {
+	for _, ref := range []runtimeSecretRef{control, bootstrap, control.recovery()} {
+		if err := ref.erase(ctx, r.secretStore); err != nil {
 			return err
 		}
 	}

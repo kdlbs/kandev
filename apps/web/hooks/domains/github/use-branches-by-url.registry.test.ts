@@ -209,5 +209,5 @@ it("keeps registered-provider caches isolated between hook instances and workspa
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ githubStatus: { byWorkspaceId: {} } }),
+    selector({ githubStatus: { byWorkspaceId: {} }, gitlabStatus: { byWorkspaceId: {} } }),
 }));

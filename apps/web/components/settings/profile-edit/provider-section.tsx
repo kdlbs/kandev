@@ -46,7 +46,13 @@ export function ProviderSection({ draft, savedProfile, secrets, onChange }: Prov
       onChange({ providerKind: PROVIDER_KIND_OPENAI_COMPATIBLE });
       return;
     }
-    onChange({ providerKind: "", providerBaseUrl: "", providerApiKeySecretId: "" });
+    onChange({
+      providerKind: "",
+      providerBaseUrl: "",
+      providerApiKeySecretId: "",
+      providerApiKeyWorkspaceSlotId: "",
+      providerApiKeyWorkspaceProvided: false,
+    });
   };
 
   return (
@@ -97,6 +103,10 @@ export function ProviderSection({ draft, savedProfile, secrets, onChange }: Prov
   );
 }
 
+function providerUsesWorkspace(profile: AgentProfile): boolean {
+  return Boolean(profile.providerApiKeyWorkspaceProvided ?? profile.providerApiKeyWorkspaceSlotId);
+}
+
 function OpenAICompatibleProviderFields({
   draft,
   savedProfile,
@@ -105,7 +115,8 @@ function OpenAICompatibleProviderFields({
 }: ProviderSectionProps) {
   const { t } = useTranslation();
   const baseUrl = draft.providerBaseUrl ?? "";
-  const hasApiKey = (draft.providerApiKeySecretId ?? "").trim() !== "";
+  const workspaceProvided = providerUsesWorkspace(draft);
+  const hasApiKey = workspaceProvided || Boolean(draft.providerApiKeySecretId?.trim());
   const baseUrlInvalid =
     baseUrl.trim() !== "" &&
     (!isValidProviderBaseUrl(baseUrl) || (hasApiKey && !isCredentialTransportSafe(baseUrl)));
@@ -133,14 +144,48 @@ function OpenAICompatibleProviderFields({
         <p className="text-xs text-muted-foreground">{t("agents:providerBaseUrlHelp")}</p>
       </div>
 
-      <InlineSecretSelect
-        secretId={draft.providerApiKeySecretId ?? null}
-        onSecretIdChange={(id) => onChange({ providerApiKeySecretId: id ?? "" })}
-        secrets={secrets}
-        label={t("agents:providerApiKeyLabel")}
-        isDirty={keyDirty}
-      />
-      <p className="text-xs text-muted-foreground">{t("agents:providerApiKeyHelp")}</p>
+      <div className="space-y-2">
+        <Label htmlFor="provider-key-source">{t("agents:providerApiKeyLabel")}</Label>
+        <Select
+          value={workspaceProvided ? "workspace" : "secret"}
+          onValueChange={(source) =>
+            onChange({
+              providerApiKeyWorkspaceProvided: source === "workspace",
+              providerApiKeySecretId: "",
+              providerApiKeyWorkspaceSlotId:
+                source === "workspace" ? (savedProfile.providerApiKeyWorkspaceSlotId ?? "") : "",
+            })
+          }
+        >
+          <SelectTrigger id="provider-key-source" data-testid="provider-key-source">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="secret">{t("executors:secret")}</SelectItem>
+            <SelectItem value="workspace">{t("workspaces:profileSlotSource")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {workspaceProvided ? (
+          <p className="text-xs text-muted-foreground">{t("workspaces:profileSlotHelp")}</p>
+        ) : (
+          <>
+            <InlineSecretSelect
+              secretId={draft.providerApiKeySecretId ?? null}
+              onSecretIdChange={(id) =>
+                onChange({
+                  providerApiKeySecretId: id ?? "",
+                  providerApiKeyWorkspaceProvided: false,
+                  providerApiKeyWorkspaceSlotId: "",
+                })
+              }
+              secrets={secrets}
+              label={t("agents:providerApiKeyLabel")}
+              isDirty={keyDirty}
+            />
+            <p className="text-xs text-muted-foreground">{t("agents:providerApiKeyHelp")}</p>
+          </>
+        )}
+      </div>
 
       {modelHasSlash && (
         <p className="text-xs text-destructive" data-testid="provider-model-error">

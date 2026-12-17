@@ -1,9 +1,18 @@
+/* eslint-disable max-lines -- the setup hook owns one dialog lifecycle boundary. */
 "use client";
 
-/* eslint-disable max-lines -- the setup module owns the task dialog's complete hook and submit wiring. */
+/* eslint-disable max-lines, max-lines-per-function -- the setup module owns the task dialog's complete hook and submit wiring. */
 
 import { executorProfileAvailable } from "@/lib/auth/executor-ownership";
-import { FormEvent, useCallback } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { JiraTicket } from "@/lib/types/jira";
 import type { LinearIssue } from "@/lib/types/linear";
 import type { InitialWorkspaceLayout, Repository } from "@/lib/types/http";
@@ -14,12 +23,14 @@ import { useIsUtilityConfigured } from "@/hooks/use-is-utility-configured";
 import { useKeyboardShortcutHandler } from "@/hooks/use-keyboard-shortcut";
 import { useUtilityAgentGenerator } from "@/hooks/use-utility-agent-generator";
 import { usePromptResultDelivery } from "@/hooks/use-prompt-result-delivery";
+import type { TaskSubmitError } from "@/components/task-create-dialog-types";
 import { useTaskSubmitHandlers } from "@/components/task-create-dialog-submit";
 import {
   isRecoverySubmitBlocked,
   useTaskCreationRecovery,
 } from "@/components/task-create-dialog-recovery";
 import { resolveTaskCreationDraftId } from "@/lib/task-creation-receipt";
+import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
@@ -40,10 +51,13 @@ import { listRepositoryBranchPolicies } from "@/lib/api";
 import { useTaskCreateDialogMCPSetup } from "@/components/task-create-dialog-mcp";
 import { useMCPSelectionEditor } from "@/hooks/domains/workspace/use-mcp-selection-editor";
 import { useTaskEditDialogDependencies } from "@/hooks/domains/task/use-task-edit-dialog-dependencies";
+import { useEditTaskFullHydration } from "@/hooks/domains/task/use-edit-task-full-hydration";
 import {
   buildWorkflowAgentOverrideValidation,
   type WorkflowAgentOverrideValidation,
 } from "@/components/task-create-dialog-workflow-agent-override-validation";
+import { resolveRepositorySelections } from "@/components/task-create-dialog-repositories-state";
+import { hasLastUsedWorkspaceSnapshot } from "@/components/task-create-dialog-workspace-defaults";
 import { useRepositorySetsForTaskCreateDialog } from "@/components/task-create-dialog-repository-sets-setup";
 import { computeSelectedRepoCount } from "@/components/task-create-dialog-computed";
 import {
@@ -152,6 +166,8 @@ type SubmitWiringArgs = {
   isCreateMode: boolean;
   autoTitle: boolean;
   editDependencies: ReturnType<typeof useTaskEditDialogDependencies>;
+  editCanonicalReady: boolean;
+  canonicalInitialDescription: string;
   refreshBranchPolicies: () => Promise<void>;
   preserveQueuedLastUsedOnClose: () => void;
   workflowAgentOverridesBlockedReason?: string;
@@ -170,6 +186,47 @@ function useRecoveryForSubmit(props: TaskCreateDialogProps, isCreateMode: boolea
   });
 }
 
+function repositorySubmitWiring(fs: DialogFormState, workspaceRepositories: Repository[]) {
+  return {
+    repositories: fs.repositories,
+    repositorySelections: fs.repositorySelections,
+    repositoriesDirty: fs.repositoriesDirty,
+    remoteProviderReadiness: fs.remoteProviderReadiness,
+    discoveredRepositories: fs.discoveredRepositories,
+    workspaceRepositories,
+    useRemote: fs.useRemote,
+    remoteRepos: fs.remoteRepos,
+    prInfoByUrl: fs.prInfoByUrl,
+  };
+}
+
+function useSubmitFeedback(open: boolean, workspaceId: string | null, taskId: string | null) {
+  const owner = useMemo(() => ({ open, workspaceId, taskId }), [open, workspaceId, taskId]);
+  const { toast } = useToast();
+  const activeOwner = useRef<typeof owner | null>(null);
+  useLayoutEffect(() => {
+    activeOwner.current = owner;
+    return () => {
+      activeOwner.current = null;
+    };
+  }, [owner]);
+  const [feedback, setFeedback] = useState<{ owner: typeof owner; error: TaskSubmitError } | null>(
+    null,
+  );
+  const onSubmitError = useCallback(
+    (error: TaskSubmitError | null) => {
+      if (activeOwner.current !== owner || !owner.open) {
+        if (error) toast({ ...error, variant: "error" });
+        return;
+      }
+      if (error) scheduleFrontendErrorReport({ source: "toast-provider", ...error });
+      setFeedback(error ? { owner, error } : null);
+    },
+    [owner, toast],
+  );
+  return { submitError: feedback?.owner === owner ? feedback.error : null, onSubmitError };
+}
+
 function useSubmitHandlersWiring({
   props,
   fs,
@@ -181,6 +238,8 @@ function useSubmitHandlersWiring({
   isCreateMode,
   autoTitle,
   editDependencies,
+  editCanonicalReady,
+  canonicalInitialDescription,
   refreshBranchPolicies,
   preserveQueuedLastUsedOnClose,
   workflowAgentOverridesBlockedReason,
@@ -199,7 +258,9 @@ function useSubmitHandlersWiring({
   const { parentTaskId } = props;
   const taskId = props.taskId ?? editingTask?.id ?? null;
   const recovery = useRecoveryForSubmit(props, isCreateMode);
+  const { submitError, onSubmitError } = useSubmitFeedback(props.open, workspaceId, taskId);
   const submitHandlers = useTaskSubmitHandlers({
+    onSubmitError,
     isSessionMode,
     isEditMode,
     autoTitle,
@@ -209,13 +270,7 @@ function useSubmitHandlersWiring({
     workspaceId,
     workflowId,
     effectiveWorkflowId: computed.effectiveWorkflowId,
-    repositories: fs.repositories,
-    repositoriesDirty: fs.repositoriesDirty,
-    discoveredRepositories: fs.discoveredRepositories,
-    workspaceRepositories,
-    useRemote: fs.useRemote,
-    remoteRepos: fs.remoteRepos,
-    prInfoByUrl: fs.prInfoByUrl,
+    ...repositorySubmitWiring(fs, workspaceRepositories),
     agentProfileId: computed.effectiveAgentProfileId,
     executorId: fs.executorId,
     executorProfileId: fs.executorProfileId,
@@ -237,6 +292,7 @@ function useSubmitHandlersWiring({
     setTaskName: fs.setTaskName,
     setRepositories: fs.setRepositories,
     setRemoteRepos: fs.setRemoteRepos,
+    resetRepositorySelections: fs.resetRepositorySelections,
     setAgentProfileId: fs.setAgentProfileId,
     setExecutorId: fs.setExecutorId,
     setMcpServerIds: fs.setMcpServerIds,
@@ -247,6 +303,8 @@ function useSubmitHandlersWiring({
     clearDraft: fs.clearDraft,
     freshBranchEnabled: fs.freshBranchEnabled,
     isLocalExecutor: computed.isLocalExecutor,
+    remoteOriginMode: computed.executorSourcePolicy.capabilities.requiresCloneableLocalRepository,
+    sourcePolicyInvalid: computed.executorSourcePolicy?.incompatible ?? false,
     repositoryLocalPath,
     noRepository: fs.noRepository,
     workspacePath: fs.workspacePath,
@@ -257,6 +315,8 @@ function useSubmitHandlersWiring({
     blockedBy: fs.blockedBy,
     relatedTaskIds: fs.relatedTaskIds,
     editDependencies,
+    editCanonicalReady,
+    canonicalInitialDescription,
     mcpServerIds: fs.mcpServerIds,
     builtinMCPPreferences: fs.builtinMCPPreferences,
     mcpServerIdsDirty: fs.mcpServerIdsDirty,
@@ -266,12 +326,13 @@ function useSubmitHandlersWiring({
         : undefined,
     recovery,
   });
-  return { submitHandlers, recovery };
+  return { submitHandlers, submitError, recovery };
 }
 
 function resolveSingleRowLocalPath(fs: DialogFormState, repositories: Repository[]): string {
-  if (fs.repositories.length !== 1) return "";
-  const row = fs.repositories[0];
+  const selections = resolveRepositorySelections(fs);
+  if (selections.length !== 1 || selections[0]?.kind !== "local") return "";
+  const row = selections[0];
   if (row.localPath) return row.localPath;
   if (row.repositoryId)
     return repositories.find((r) => r.id === row.repositoryId)?.local_path ?? "";
@@ -292,7 +353,8 @@ function resolveDialogMode(
 }
 
 function canUseFreshBranch(fs: DialogFormState, isLocalExecutor: boolean): boolean {
-  return !fs.useRemote && isLocalExecutor && fs.repositories.length === 1;
+  const selections = resolveRepositorySelections(fs);
+  return isLocalExecutor && selections.length === 1 && selections[0]?.kind === "local";
 }
 
 export function hasUnavailableSavedBase(
@@ -398,6 +460,7 @@ function useDialogSetupData(
     executors,
     repositories,
     repositoriesLoading,
+    repositoriesLoaded,
     taskCreateLastUsed,
     userSettingsLoaded,
     computed,
@@ -408,6 +471,7 @@ function useDialogSetupData(
     effectiveWorkflowId: computed.effectiveWorkflowId,
     repositories,
     repositoriesLoading,
+    repositoriesLoaded,
     agentProfiles,
     compatibleAgentProfiles: computed.compatibleAgentProfiles,
     authLoaded: computed.authLoaded,
@@ -417,6 +481,15 @@ function useDialogSetupData(
     workflows,
     isLocalExecutor: computed.isLocalExecutor,
     lastUsedRepositoryId: taskCreateLastUsed.repositoryId,
+    workspaceSourcesByWorkspace: taskCreateLastUsed.workspaceSourcesByWorkspace,
+    hasWorkspaceSourcesSnapshot:
+      userSettingsLoaded &&
+      hasLastUsedWorkspaceSnapshot(
+        taskCreateLastUsed.workspaceSourcesByWorkspace ?? {},
+        workspaceId,
+      ),
+    restoreWorkspaceContents: props.mode !== "edit" && props.mode !== "session",
+    initialValues,
     userSettingsLoaded,
     lastUsedAgentProfileId: taskCreateLastUsed.agentProfileId,
     lastUsedExecutorProfileId: taskCreateLastUsed.executorProfileId,
@@ -506,7 +579,7 @@ function resolveInitialWorkspaceLayoutForDialog(
   };
 }
 
-// eslint-disable-next-line max-lines-per-function -- the setup hook preserves one ordered wiring boundary for the dialog.
+// eslint-disable-next-line complexity, max-lines-per-function -- the setup hook preserves one ordered wiring boundary for the dialog.
 export function useTaskCreateDialogSetup(
   props: TaskCreateDialogProps,
   options: { preserveQueuedLastUsedOnClose?: () => void } = {},
@@ -534,6 +607,53 @@ export function useTaskCreateDialogSetup(
     resolvedProps.lockedFields?.workflow === true,
   );
   const editDependencies = useEditDialogDependencies(resolvedProps, isEditMode);
+  const hydratedTitleRef = useRef<string | null>(null);
+  const hydratedDescriptionRef = useRef<string | null>(null);
+  useEffect(() => {
+    hydratedTitleRef.current = null;
+    hydratedDescriptionRef.current = null;
+  }, [editingTask?.id, open, workspaceId]);
+  const editHydration = useEditTaskFullHydration({
+    open,
+    mode,
+    taskId: editingTask?.id ?? null,
+    projection: editingTask?.projection,
+    workspaceId,
+    // eslint-disable-next-line complexity -- baseline tracking separates accepted reads from user edits.
+    onHydrated: (task) => {
+      const titleBaseline = hydratedTitleRef.current ?? editingTask?.title ?? "";
+      if (fs.taskName === titleBaseline) {
+        fs.setTaskName(task.title);
+        fs.setHasTitle(task.title.trim().length > 0);
+        hydratedTitleRef.current = task.title;
+      }
+      const currentDescription = fs.descriptionInputRef.current?.getValue() ?? "";
+      const descriptionBaseline = hydratedDescriptionRef.current ?? editingTask?.description ?? "";
+      if (currentDescription === descriptionBaseline) {
+        const description = task.description ?? "";
+        fs.descriptionInputRef.current?.setValue(description);
+        fs.setHasDescription(description.trim().length > 0);
+        hydratedDescriptionRef.current = description;
+      }
+      if (!fs.repositoriesDirty && task.repositories && task.repositories.length > 0) {
+        fs.setRepositories(
+          task.repositories.map((repository, index) => ({
+            key: fs.repositories[index]?.key ?? `row-${index}`,
+            repositoryId: repository.repository_id,
+            branch:
+              repository.branch_policy_base_branch ??
+              repository.base_branch ??
+              repository.checkout_branch ??
+              "",
+            baseBranch: repository.base_branch,
+            branchPolicyId: repository.branch_policy_id,
+          })),
+        );
+      }
+    },
+  });
+  const canonicalInitialDescription =
+    editHydration.task?.description ?? editingTask?.description ?? "";
   const sessionRepoName = useSessionRepoName(isSessionMode);
   const data = useDialogSetupData(resolvedProps, fs);
   const {
@@ -555,7 +675,7 @@ export function useTaskCreateDialogSetup(
   );
   const { mode: initialWorkspaceLayoutMode, layout: initialWorkspaceLayout } =
     resolveInitialWorkspaceLayoutForDialog(fs, data, isCreateMode, isTaskStarted);
-  const { submitHandlers } = useSubmitHandlersWiring({
+  const { submitHandlers, submitError } = useSubmitHandlersWiring({
     props: resolvedProps,
     fs,
     computed,
@@ -566,6 +686,8 @@ export function useTaskCreateDialogSetup(
     isCreateMode,
     autoTitle,
     editDependencies,
+    editCanonicalReady: editHydration.editCanonicalReady,
+    canonicalInitialDescription,
     refreshBranchPolicies,
     preserveQueuedLastUsedOnClose: options.preserveQueuedLastUsedOnClose ?? (() => undefined),
     workflowAgentOverridesBlockedReason,
@@ -575,10 +697,14 @@ export function useTaskCreateDialogSetup(
   const recoveryBlocksSubmit = isRecoverySubmitBlocked(submitHandlers.recovery?.receipt);
   const { guardedHandleSubmit, handleKeyDown } = useDialogSubmitShortcut(
     submitHandlers.handleSubmit,
-    resolvedProps.submitBlockedReason ??
+    (!editHydration.editCanonicalReady && isEditMode
+      ? t("task:loadingFullTaskDetails")
+      : undefined) ??
+      resolvedProps.submitBlockedReason ??
       savedBaseSubmitBlockedReason ??
       workflowAgentOverridesBlockedReason ??
-      data.executorOwnershipBlockedReason,
+      data.executorOwnershipBlockedReason ??
+      (computed.executorSourcePolicy.incompatible ? computed.sourcePolicyReason : null),
     recoveryBlocksSubmit || (!isTaskStarted && computed.noCompatibleAgent),
   );
   const enhance = useEnhanceForDialog(fs, resolvedProps.taskId, resolvedProps.open);
@@ -603,6 +729,7 @@ export function useTaskCreateDialogSetup(
     sessionRepoName,
     computed,
     submitHandlers,
+    submitError,
     recovery: submitHandlers.recovery,
     handleKeyDown,
     freshBranchAvailable,
@@ -612,6 +739,9 @@ export function useTaskCreateDialogSetup(
     handleJiraImport,
     handleLinearImport,
     editDependencies,
+    editHydration,
+    editCanonicalReady: editHydration.editCanonicalReady,
+    canonicalInitialDescription,
     savedBaseSubmitBlockedReason,
     workflowAgentOverrideValidation,
     mcpDefinitions: mcp.definitions,

@@ -56,7 +56,7 @@ const SECONDARY_GROUP_ID = "group-secondary";
 const mockNormalizedReviews = vi.hoisted(() => ({
   reviews: [] as ReviewItemSummary[],
 }));
-const mockFeatures = vi.hoisted(() => ({ canvases: true, agentBackgroundWork: true }));
+const mockFeatures = vi.hoisted(() => ({ canvases: true }));
 
 const mockAppState = vi.hoisted(() => ({
   auth: { mode: "disabled", authenticated: false, user: null },
@@ -103,8 +103,7 @@ vi.mock("@/hooks/domains/workspace/use-repository-scripts", () => ({
 }));
 
 vi.mock("@/hooks/domains/features/use-feature", () => ({
-  useFeature: (name: string) =>
-    name === "agentBackgroundWork" ? mockFeatures.agentBackgroundWork : mockFeatures.canvases,
+  useFeature: () => mockFeatures.canvases,
 }));
 
 vi.mock("@/lib/api/domains/canvas-api", () => ({
@@ -246,7 +245,6 @@ async function openPRSubmenu() {
 
 beforeEach(() => {
   mockFeatures.canvases = true;
-  mockFeatures.agentBackgroundWork = true;
   mockAppState.taskOverview.byId = { "task-1": { workspaceId: TEST_WORKSPACE_ID } };
   mockDockviewStore.api = {
     getPanel: () => undefined,
@@ -734,13 +732,7 @@ describe("AddPanelMenuItems — Background Work", () => {
     expect(screen.getByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeTruthy();
   });
 
-  it("hides the entry when the feature is disabled or the session is passthrough", () => {
-    mockFeatures.agentBackgroundWork = false;
-    renderMenu();
-    expect(screen.queryByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeNull();
-    cleanup();
-
-    mockFeatures.agentBackgroundWork = true;
+  it("hides the entry for passthrough sessions", () => {
     renderMenu({ isPassthrough: true });
     expect(screen.queryByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeNull();
   });

@@ -44,6 +44,33 @@ func filterExecutorModeProviderDefinitions(definitions []runtimeenv.Definition, 
 	return filtered
 }
 
+// proxyProfileInfo removes the complete proxy provider surface, including
+// adapter-only aliases, before a legacy merge can reveal it.
+func proxyProfileInfo(profileInfo *AgentProfileInfo, agentConfig agents.Agent) *AgentProfileInfo {
+	if profileInfo == nil {
+		return nil
+	}
+	return executorModeProfileInfoByKeys(profileInfo,
+		providerKeySet(llmProxyStripKeys(agentConfig, nil)), nil)
+}
+
+// filterProxyProviderDefinitions removes every provider definition, including
+// repository-origin definitions, because the loopback proxy owns delivery.
+func filterProxyProviderDefinitions(
+	definitions []runtimeenv.Definition,
+	keys []string,
+) []runtimeenv.Definition {
+	providerKeys := providerKeySet(keys)
+	filtered := make([]runtimeenv.Definition, 0, len(definitions))
+	for _, definition := range definitions {
+		if _, drop := providerKeys[definition.Key]; drop {
+			continue
+		}
+		filtered = append(filtered, definition)
+	}
+	return filtered
+}
+
 // executorModeProfileInfo returns a copy whose provider declarations are
 // removed before a legacy merge can reveal them.
 func executorModeProfileInfo(profileInfo *AgentProfileInfo, agentConfig agents.Agent) *AgentProfileInfo {

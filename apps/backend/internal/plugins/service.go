@@ -50,6 +50,8 @@ type userStateCleanupStore interface {
 //     (e.g. proxies checking a plugin's manifest/capabilities without
 //     going through Service's error-wrapping Get).
 type Service struct {
+	themes                                themeState
+	themeReviews                          themeReviewStore
 	filePreviewWorkspaceAuthorizer        func(context.Context, string) error
 	filePreviewPolicies                   *filePreviewPolicies
 	filePreviewBackend                    func(context.Context, string, string, string) (*FilePreviewSource, error)
@@ -188,6 +190,8 @@ type Service struct {
 	workflowSteps          workflowStepLister
 	agentProfiles          agentProfileDataSource
 	sessionCodeStats       sessionCodeStatsSource
+	usage                  sessionUsageSource
+	liveUsageSource        liveUsageSourceReader
 	messageData            messageDataSource
 	interactionData        interactionDataSource
 	pendingTaskTransitions pendingTaskTransitionSource
@@ -229,6 +233,10 @@ type Service struct {
 	// login directive is rejected.
 	authLogin AuthLoginBridge
 
+	// Only the private exchange tests supply a current approval. An attempt
+	// cannot establish its own authority, and production leaves this nil.
+	currentSSOV2Binding func() (SSOV2Binding, bool)
+
 	// kandevVersion is the currently running kandev build version, used to
 	// enforce a package's manifest.min_kandev_version at Install (see
 	// SetKandevVersion / checkMinKandevVersion). Empty (the default, e.g. in
@@ -264,6 +272,7 @@ type ReferenceIdentity struct {
 // directly for tests that want a fake store.Store/PluginRuntime.
 func NewService(pluginStore store.Store, registry *Registry, eventBus bus.EventBus, log *logger.Logger) *Service {
 	service := &Service{
+		themes:                          themeState{bootID: uuid.NewString(), entries: map[string][]themeEntry{}},
 		store:                           pluginStore,
 		registry:                        registry,
 		eventBus:                        eventBus,
@@ -613,6 +622,21 @@ func (s *Service) SetWorkspaceAdminWriter(writer WorkspaceAdminWriter) {
 // native Jira and Linear links and plugin-owned provider links.
 func (s *Service) SetSourceIssueController(controller SourceIssueController) {
 	s.sourceIssueController = controller
+}
+
+// SetUsageSource wires the source-aware token usage service separately from
+// the original Host data API dependencies, so existing callers and test
+// fixtures remain source compatible.
+func (s *Service) SetUsageSource(source sessionUsageSource) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.usage = source
+}
+
+func (s *Service) usageSourceDep() sessionUsageSource {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usage
 }
 
 // SetInteractionResponder wires the interaction write path (ADR 0052): the
@@ -977,6 +1001,7 @@ func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
 		workflowSteps:              s.workflowSteps,
 		agentProfiles:              s.agentProfiles,
 		sessionCodeStats:           s.sessionCodeStats,
+		usageDep:                   s.usageSourceDep,
 		messageData:                s.messageData,
 		interactionData:            s.interactionData,
 		taskPRsDep:                 s.taskPRSourceDep,

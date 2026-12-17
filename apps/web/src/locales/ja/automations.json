@@ -14,6 +14,7 @@
   "automationCreated": "自動化を作成した",
   "automations": "自動化",
   "availablePlaceholders": "使用可能なプレースホルダー",
+  "new": "新規",
   "showPlaceholders": "プレースホルダーを表示",
   "baseBranchesLabel": "ベースブランチ（カンマ区切り）",
   "boardMoveNoticeBody": "ここにある自動化は、実行時にカンバン上にカードを作成していた。今も実行されるが、レポートは自動化側にある。開いて何が見つかったか読む。すでにボード上のカードは影響なし。",
@@ -459,5 +460,7 @@
   "credentialGrantRuntimeEffect": "エージェントは自動化の実行中にこのシークレットを読み取れます。取り消すと、新しい実行、再試行、プロンプト、実行時の接続がブロックされます。実行中のプロセスは停止するまで現在の値を保持します。",
   "credentialGrantConfirm": "使用を許可",
   "credentialGrantFailed": "Workspace シークレットの許可を更新できませんでした。再読み込みしてお試しください。",
-  "credentialWorkspaceSharedAvailable": "共有シークレットの利用ポリシーにより使用可能"
+  "credentialWorkspaceSharedAvailable": "共有シークレットの利用ポリシーにより使用可能",
+  "credentialMCPSource": "MCP サーバー {{name}}",
+  "credentialChooseMCP": "選択した MCP サーバーを確認するか、ワークスペースの所有者にアクセスの復元を依頼してください。"
 }

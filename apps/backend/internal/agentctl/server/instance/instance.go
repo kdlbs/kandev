@@ -12,6 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
@@ -213,6 +214,7 @@ type CreateRequest struct {
 	// CopilotNativeSessionEvents asks Copilot for its opt-in native compaction
 	// and attributed usage notifications. Older agentctl builds ignore it.
 	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
+	SessionNotices             bool `json:"session_notices,omitempty"`
 
 	// AssumeMcpSse overrides MCP capability filtering to assume SSE support.
 	AssumeMcpSse bool `json:"assume_mcp_sse,omitempty"`
@@ -260,6 +262,8 @@ type CreateRequest struct {
 	// AgentProviderEnvKeyPrefixes are provider key prefixes that cannot be
 	// enumerated as exact names.
 	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+	// LLMProxy is the non-secret Mechanism A launch intent.
+	LLMProxy *llmproxytypes.Intent `json:"llm_proxy,omitempty"`
 
 	// ProviderGatewayAuth, when set, authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.

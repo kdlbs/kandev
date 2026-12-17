@@ -169,7 +169,10 @@ test.describe("Routine catch-up policy UI", () => {
           new URL(response.url()).pathname === `/api/v1/office/routines/${routine.id}`,
       ),
       testPage.waitForEvent("load"),
-      testPage.getByRole("button", { name: "Save" }).click(),
+      testPage
+        .getByTestId("office-topbar")
+        .getByRole("button", { name: "Save", exact: true })
+        .click(),
     ]);
     expect(saved.ok()).toBe(true);
     await expect(testPage.getByText("E2E Catch-up Wire Round Trip")).toBeVisible({

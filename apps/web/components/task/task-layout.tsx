@@ -5,7 +5,7 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { ClarificationDraftProvider } from "./chat/clarification-draft-context";
 import dynamic from "@/lib/routing/client-dynamic";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { useRouter } from "@/lib/routing/client-router";
+import { useRouter, useTaskViewActivation } from "@/lib/routing/client-router";
 import { canvasHref, type Canvas } from "@/lib/api/domains/canvas-api";
 import { TaskSheetSelectionProvider } from "./mobile/task-sheet-selection-context";
 import { ResponsiveTaskPicker } from "./mobile/responsive-task-picker";
@@ -126,11 +126,13 @@ const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
   const { isMobile, usesDesktopWorkbench, isFullDesktop } = useResponsiveBreakpoint();
   const launchErrorContext = useTaskLaunchErrorContext();
   const hasSharedTaskError = Boolean(statusSummaryTaskError(launchErrorContext?.statusSummary));
+  const viewActivation = useTaskViewActivation(taskId, workspaceId);
   useTaskCanvasLifecycleActivation({
     taskId,
     workspaceId,
     sessionId,
     isMobile,
+    skipAutomaticPresentation: isMobile && viewActivation !== null,
     taskCanvases,
     taskCanvasesStatus,
   });
@@ -143,6 +145,7 @@ const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
   if (isMobile) {
     return (
       <SessionMobileLayout
+        viewActivation={viewActivation}
         workspaceId={workspaceId}
         workflowId={workflowId}
         sessionId={sessionId}

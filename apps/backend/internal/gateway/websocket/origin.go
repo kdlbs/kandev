@@ -13,11 +13,11 @@ import (
 //
 // Requests without an Origin header are allowed (non-browser clients such as
 // the CLI or curl); everything else defers to the shared origin trust policy
-// in httpmw.AllowedOrigin, the same policy the CORS middleware enforces.
+// bound to the request, the same policy the CORS middleware enforces.
 func checkWebSocketOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return true
 	}
-	return httpmw.AllowedOrigin(origin, r.Host)
+	return httpmw.AllowedRequestOrigin(origin, r)
 }

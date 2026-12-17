@@ -734,10 +734,33 @@ func (s *Service) associatePRWithTaskForSession(
 					s.logger.Debug("failed to publish restored task PR event", zap.Error(err))
 				}
 			}
-			s.reconcileComparisonTarget(ctx, taskID, pr)
+			s.reconcileComparisonTargetForTaskPR(ctx, taskID, restored, pr)
 			return restored, nil
 		}
-		s.reconcileComparisonTarget(ctx, taskID, pr)
+		if source == TaskPRSourceWatch && existing.DetachedAt == nil && IsObservationTaskPR(existing) {
+			adopted, _, adoptErr := s.store.AdoptTaskPRObservationForWatch(
+				ctx, taskID, repositoryID, pr.Number,
+			)
+			if adoptErr != nil {
+				return nil, adoptErr
+			}
+			if adopted != nil {
+				existing = adopted
+			}
+			if IsObservationTaskPR(existing) {
+				s.reconcileComparisonTargetForTaskPR(ctx, taskID, existing, pr)
+				return existing, nil
+			}
+			if s.eventBus != nil && existing.DetachedAt == nil {
+				event := bus.NewEvent(events.GitHubTaskPRUpdated, "github", existing)
+				if err := s.eventBus.Publish(ctx, events.GitHubTaskPRUpdated, event); err != nil {
+					s.logger.Debug("failed to publish adopted task PR event", zap.Error(err))
+				}
+			}
+			s.reconcileComparisonTargetForTaskPR(ctx, taskID, existing, pr)
+			return existing, nil
+		}
+		s.reconcileComparisonTargetForTaskPR(ctx, taskID, existing, pr)
 		return existing, nil
 	}
 	tp := &TaskPR{
@@ -786,7 +809,7 @@ func (s *Service) associatePRWithTaskForSession(
 			s.logger.Debug("failed to publish task PR updated event", zap.Error(err))
 		}
 	}
-	s.reconcileComparisonTarget(ctx, taskID, pr)
+	s.reconcileComparisonTargetForTaskPR(ctx, taskID, tp, pr)
 
 	s.logger.Info("associated PR with task",
 		zap.String("task_id", taskID),
@@ -1005,9 +1028,19 @@ func parsePRURL(prURL string) (owner, repo string, number int, err error) {
 	return owner, repo, number, nil
 }
 
-// GetTaskPR returns the PR association for a task.
+// GetTaskPR returns the PR association for a task after filtering revoked
+// workspace access.
 func (s *Service) GetTaskPR(ctx context.Context, taskID string) (*TaskPR, error) {
-	return s.store.GetTaskPR(ctx, taskID)
+	tp, err := s.store.GetTaskPR(ctx, taskID)
+	if err != nil || tp == nil {
+		return tp, err
+	}
+	if tp.WorkspaceID != "" {
+		if err := s.authorizeWorkspaceAccess(ctx, tp.WorkspaceID); err != nil {
+			return nil, nil
+		}
+	}
+	return tp, nil
 }
 
 // GetTaskPRByOwnerRepoNumber returns the task PR row matching a PR feedback event.
@@ -1027,7 +1060,42 @@ func (s *Service) GetTaskPRByOwnerRepoNumber(ctx context.Context, taskID, owner,
 // ListTaskPRs returns PR associations for multiple tasks, grouped by task_id.
 // Multi-repo tasks may have more than one PR per task.
 func (s *Service) ListTaskPRs(ctx context.Context, taskIDs []string) (map[string][]*TaskPR, error) {
-	return s.store.ListTaskPRsByTaskIDs(ctx, taskIDs)
+	return s.ListTaskPRsByTaskIDs(ctx, taskIDs)
+}
+
+// filterAuthorizedTaskPRs drops rows whose workspace access was revoked.
+func (s *Service) filterAuthorizedTaskPRs(
+	ctx context.Context, byTask map[string][]*TaskPR,
+) map[string][]*TaskPR {
+	if s.workspaceAuthorizer == nil {
+		return byTask
+	}
+	filtered := make(map[string][]*TaskPR, len(byTask))
+	authorized := make(map[string]bool)
+	for taskID, prs := range byTask {
+		kept := make([]*TaskPR, 0, len(prs))
+		for _, pr := range prs {
+			if pr == nil {
+				continue
+			}
+			workspaceID := pr.WorkspaceID
+			if workspaceID != "" {
+				allowed, checked := authorized[workspaceID]
+				if !checked {
+					allowed = s.authorizeWorkspaceAccess(ctx, workspaceID) == nil
+					authorized[workspaceID] = allowed
+				}
+				if !allowed {
+					continue
+				}
+			}
+			kept = append(kept, pr)
+		}
+		if len(kept) > 0 {
+			filtered[taskID] = kept
+		}
+	}
+	return filtered
 }
 
 // FindTaskIDsByPRNumber returns the IDs of tasks in a workspace associated with
@@ -1040,6 +1108,9 @@ func (s *Service) FindTaskIDsByPRNumber(ctx context.Context, workspaceID string,
 // task_id. Multi-repo tasks may have more than one PR per task. It returns
 // cached data immediately and triggers background refresh for stale entries.
 func (s *Service) ListWorkspaceTaskPRs(ctx context.Context, workspaceID string) (map[string][]*TaskPR, error) {
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return nil, err
+	}
 	result, err := s.store.ListTaskPRsByWorkspaceID(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -1309,6 +1380,7 @@ func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
 		InboxEvidence:                         snapshot.InboxEvidence,
 		WorkflowAttention:                     snapshot.WorkflowAttention,
 		CheckSummary:                          cloneCheckSummary(snapshot.CheckSummary),
+		CheckDisplay:                          storedCheckDisplay(snapshot.CheckSummary, snapshot.HeadSHA),
 		ReviewState:                           snapshot.ReviewState,
 		ChecksState:                           snapshot.ChecksState,
 		MergeableState:                        snapshot.MergeableState,
@@ -1938,7 +2010,7 @@ func (s *Service) persistTaskPRSyncTx(
 }
 
 func (s *Service) propagateTaskRepositoryBaseBranch(ctx context.Context, tp *TaskPR, changed bool) {
-	if !changed || s.taskRepositoryUpdater == nil || tp == nil {
+	if !changed || s.taskRepositoryUpdater == nil || tp == nil || IsObservationTaskPR(tp) {
 		return
 	}
 	if err := s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(
@@ -1981,7 +2053,10 @@ func (s *Service) persistAndPublishTaskPRSync(
 	// Provider payloads carry the authoritative head/base repository identity
 	// and branch. Reconcile after the TaskPR write so a malformed or
 	// unmatchable payload never prevents the review association from persisting.
-	s.reconcileComparisonTargetFromSync(ctx, taskID, pr)
+	// Observation-only associations never participate in comparison selection.
+	if !IsObservationTaskPR(tp) {
+		s.reconcileComparisonTargetFromSync(ctx, taskID, pr)
+	}
 
 	if changed && s.eventBus != nil {
 		published, err := s.store.GetTaskPRByID(ctx, tp.ID)

@@ -58,7 +58,7 @@ test.describe("Mobile subtask activation", () => {
     const parentRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
     await expect(parentRow).toBeVisible();
     await parentRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).tap();
+    await testPage.getByRole("button", { name: "Create Subtask", exact: true }).tap();
 
     const dialog = testPage.getByTestId("new-subtask-dialog");
     const promptInput = dialog.getByTestId("subtask-prompt-input");
@@ -89,7 +89,7 @@ test.describe("Mobile subtask activation", () => {
     await expect(
       childChat.locator('.tiptap.ProseMirror[contenteditable="true"]').first(),
     ).toBeEditable();
-    await expect(testPage.getByTestId("session-mobile-bottom-nav")).toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "phone child conversation");
     await expect(testPage.getByTestId("session-recovery-error")).toHaveCount(0);
     await expect(testPage.getByText(/does not belong to task/i)).toHaveCount(0);

@@ -206,5 +206,6 @@ describe("profile composed configuration", () => {
       AGENT,
       expect.objectContaining({ model: PAIR_B }),
     );
+    expect(vi.mocked(resolveAgentModelConfig).mock.calls.at(-1)?.[1]).not.toHaveProperty("refresh");
   });
 });

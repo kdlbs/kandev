@@ -101,6 +101,7 @@ type oauthFlowStore interface {
 }
 
 type OAuthFlowRequest struct {
+	TeamManaged                        bool
 	RedirectURI                        string
 	ExpectedAppCredentialGeneration    int64
 	GitHubHost                         string
@@ -170,7 +171,8 @@ func (m *OAuthFlowManager) Start(ctx context.Context, request OAuthFlowRequest) 
 	now := m.now().UTC()
 	stateDigest := sha256.Sum256([]byte(state))
 	flow := &AuthFlow{
-		GitHubHost: host.String(), OAuthPolicy: policy,
+		TeamManaged: request.TeamManaged,
+		GitHubHost:  host.String(), OAuthPolicy: policy,
 		RedirectURI: request.RedirectURI, ExpectedAppCredentialGeneration: request.ExpectedAppCredentialGeneration,
 		StateHash:                          stateDigestString(stateDigest),
 		WorkspaceID:                        request.WorkspaceID,

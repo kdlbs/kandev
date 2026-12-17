@@ -2,35 +2,41 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
 )
 
-func writeCodexAuth(t *testing.T, dir string, withTokens bool) string {
-	t.Helper()
-	root := map[string]any{"OPENAI_API_KEY": nil, "last_refresh": "2026-07-01T00:00:00Z"}
-	if withTokens {
-		root["tokens"] = map[string]any{
-			"id_token":      "id-token",
-			"access_token":  "access-token",
-			"refresh_token": "refresh-token",
-			"account_id":    "acct-123",
-		}
-	}
-	path := filepath.Join(dir, "auth.json")
-	data, err := json.Marshal(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
+type fakeCodexResolver struct {
+	credential   hostusage.CodexCredential
+	refreshed    hostusage.CodexCredential
+	resolveErr   error
+	refreshErr   error
+	resolveCalls int
+	refreshCalls int
+	rejected     string
+}
+
+func (f *fakeCodexResolver) ResolveCodex(context.Context) (hostusage.CodexCredential, error) {
+	f.resolveCalls++
+	return f.credential, f.resolveErr
+}
+
+func (f *fakeCodexResolver) RefreshCodex(
+	_ context.Context,
+	rejectedAccessToken string,
+) (hostusage.CodexCredential, error) {
+	f.refreshCalls++
+	f.rejected = rejectedAccessToken
+	return f.refreshed, f.refreshErr
+}
+
+func newTestCodexClient(resolver hostusage.CodexResolver, endpoint string) *CodexUsageClient {
+	return NewCodexUsageClient(CodexUsageClientOptions{Credentials: resolver, Endpoint: endpoint})
 }
 
 const codexUsageBody = `{
@@ -56,10 +62,8 @@ func TestCodexFetchUsage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewCodexUsageClientWithPath(writeCodexAuth(t, t.TempDir(), true))
-	client.usageURL = srv.URL
-
-	got, err := client.FetchUsage(context.Background())
+	resolver := &fakeCodexResolver{credential: hostusage.CodexCredential{AccessToken: "access-token", AccountID: "acct-123"}}
+	got, err := newTestCodexClient(resolver, srv.URL).FetchUsage(context.Background())
 	if err != nil {
 		t.Fatalf("FetchUsage: %v", err)
 	}
@@ -95,10 +99,8 @@ func TestCodexFetchUsage_NullSecondaryWindow(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewCodexUsageClientWithPath(writeCodexAuth(t, t.TempDir(), true))
-	client.usageURL = srv.URL
-
-	got, err := client.FetchUsage(context.Background())
+	resolver := &fakeCodexResolver{credential: hostusage.CodexCredential{AccessToken: "access-token"}}
+	got, err := newTestCodexClient(resolver, srv.URL).FetchUsage(context.Background())
 	if err != nil {
 		t.Fatalf("FetchUsage: %v", err)
 	}
@@ -110,7 +112,9 @@ func TestCodexFetchUsage_NullSecondaryWindow(t *testing.T) {
 	}
 }
 
-func TestCodexFetchUsage_RefreshOn401PreservesUnknownFields(t *testing.T) {
+// A rejected Codex access token triggers exactly one resolver rotation and one
+// retried request.
+func TestCodexFetchUsage_RetriesOnceWithRotatedCredential(t *testing.T) {
 	var usageCalls int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		usageCalls++
@@ -121,102 +125,52 @@ func TestCodexFetchUsage_RefreshOn401PreservesUnknownFields(t *testing.T) {
 		if got := r.Header.Get("Authorization"); got != "Bearer new-access" {
 			t.Errorf("Authorization after refresh = %q", got)
 		}
+		if got := r.Header.Get("chatgpt-account-id"); got != "acct-123" {
+			t.Errorf("chatgpt-account-id after refresh = %q", got)
+		}
 		_, _ = w.Write([]byte(codexUsageBody))
 	}))
 	defer srv.Close()
-	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req codexRefreshRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Errorf("decode refresh request: %v", err)
-		}
-		if req.ClientID != codexOAuthClientID || req.GrantType != "refresh_token" || req.RefreshToken != "refresh-token" {
-			t.Errorf("refresh request = %+v", req)
-		}
-		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "new-access", "refresh_token": "new-refresh"}`))
-	}))
-	defer refreshSrv.Close()
 
-	path := writeCodexAuth(t, t.TempDir(), true)
-	client := NewCodexUsageClientWithPath(path)
-	client.usageURL = srv.URL
-	client.refreshURL = refreshSrv.URL
-
-	got, err := client.FetchUsage(context.Background())
+	resolver := &fakeCodexResolver{
+		credential: hostusage.CodexCredential{AccessToken: "rejected-access", AccountID: "acct-123"},
+		refreshed:  hostusage.CodexCredential{AccessToken: "new-access", AccountID: "acct-123"},
+	}
+	got, err := newTestCodexClient(resolver, srv.URL).FetchUsage(context.Background())
 	if err != nil {
 		t.Fatalf("FetchUsage: %v", err)
 	}
 	if got.Plan != "plus" {
 		t.Errorf("Plan = %q", got.Plan)
 	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var root map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := root["OPENAI_API_KEY"]; !ok {
-		t.Errorf("OPENAI_API_KEY dropped on refresh: %+v", root)
-	}
-	toks, _ := root["tokens"].(map[string]any)
-	if toks["access_token"] != "new-access" || toks["refresh_token"] != "new-refresh" {
-		t.Errorf("tokens not persisted: %+v", toks)
-	}
-	if toks["account_id"] != "acct-123" {
-		t.Errorf("account_id dropped on refresh: %+v", toks)
+	if usageCalls != 2 || resolver.refreshCalls != 1 || resolver.rejected != "rejected-access" {
+		t.Fatalf("calls = %d refresh = %d rejected = %q", usageCalls, resolver.refreshCalls, resolver.rejected)
 	}
 }
 
-func TestCodexRefreshRejectsEmptyAccessToken(t *testing.T) {
+// Without a refresh grant the original typed 401 status survives the failed
+// rotation attempt, so cache status and pacing behavior is unchanged.
+func TestCodexFetchUsage_NoRefreshGrantPreservesStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "", "refresh_token": "new-refresh"}`))
-	}))
-	defer refreshSrv.Close()
 
-	path := writeCodexAuth(t, t.TempDir(), true)
-	client := NewCodexUsageClientWithPath(path)
-	client.usageURL = srv.URL
-	client.refreshURL = refreshSrv.URL
-
-	if _, err := client.FetchUsage(context.Background()); err == nil {
-		t.Fatal("expected error for empty access_token in refresh response")
+	resolver := &fakeCodexResolver{
+		credential: hostusage.CodexCredential{AccessToken: "rejected-access"},
+		refreshErr: hostusage.ErrNoRefreshGrant,
 	}
-
-	// The stored credentials must be untouched.
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var root map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
-		t.Fatal(err)
-	}
-	toks, _ := root["tokens"].(map[string]any)
-	if toks["access_token"] != "access-token" || toks["refresh_token"] != "refresh-token" {
-		t.Errorf("credentials were modified: %+v", toks)
+	_, err := newTestCodexClient(resolver, srv.URL).FetchUsage(context.Background())
+	var status statusCodeHint
+	if !errors.As(err, &status) || status.StatusCode() != http.StatusUnauthorized {
+		t.Fatalf("FetchUsage error = %v, want typed 401", err)
 	}
 }
 
-func TestCodexHasSubscriptionCredentials(t *testing.T) {
-	missing := NewCodexUsageClientWithPath(filepath.Join(t.TempDir(), "nope.json"))
-	if missing.HasSubscriptionCredentials() {
-		t.Error("expected false for missing file")
-	}
-
-	apiKeyOnly := writeCodexAuth(t, t.TempDir(), false)
-	if NewCodexUsageClientWithPath(apiKeyOnly).HasSubscriptionCredentials() {
-		t.Error("expected false for API-key-only auth.json")
-	}
-
-	withTokens := writeCodexAuth(t, t.TempDir(), true)
-	if !NewCodexUsageClientWithPath(withTokens).HasSubscriptionCredentials() {
-		t.Error("expected true with OAuth tokens")
+func TestCodexFetchUsageRequiresCredentialResolver(t *testing.T) {
+	client := NewCodexUsageClient(CodexUsageClientOptions{})
+	if _, err := client.FetchUsage(context.Background()); err == nil {
+		t.Fatal("FetchUsage succeeded without a credential resolver")
 	}
 }
 

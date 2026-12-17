@@ -27,7 +27,9 @@ const state = {
     inboxItemsByWorkspaceId: {} as Record<string, Array<unknown>>,
     inboxCountByWorkspaceId: {} as Record<string, number>,
   },
+  auth: { user: null },
   workspaces: {
+    items: [{ id: defaultWorkspaceId, scopes: [] }],
     activeId: defaultWorkspaceId as string | null,
   },
   setOfficeAgentProfiles: vi.fn(),

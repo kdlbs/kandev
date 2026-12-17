@@ -84,6 +84,11 @@ func (r *Repository) writeRepositoryCheckout(ctx context.Context, row *models.Re
 		}
 		return fmt.Errorf("repository not found: %s", row.ID)
 	}
+	if bindings != nil {
+		if err := r.requireRepositorySecretBindings(ctx, tx, row.ID, row.SecretBindings); err != nil {
+			return err
+		}
+	}
 	proposed := *row
 	proposed.UpdatedAt = nextRepositoryUpdatedAt(stored)
 	query, args := repositoryUpdateQuery(&proposed, intent)
@@ -105,8 +110,17 @@ func (r *Repository) writeRepositoryCheckout(ctx context.Context, row *models.Re
 			return err
 		}
 	}
+	var retained []repositorySecretBindingRow
+	if bindings == nil {
+		if err := tx.SelectContext(ctx, &retained, r.db.Rebind(`SELECT repository_id, key, secret_id, created_at, updated_at FROM repository_secret_bindings WHERE repository_id=? ORDER BY key`), row.ID); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return err
+	}
+	if bindings == nil {
+		row.SecretBindings = bindingsToValues(repositorySecretBindingsFromRows(retained))
 	}
 	row.RemoteURL = remoteURL
 	row.DefaultBranch = branch

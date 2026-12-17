@@ -88,14 +88,15 @@ func (f *pluginExecutorInventoryStoreFake) CheckpointPluginExecutorInventory(_ c
 		return err
 	}
 	inventory.Revision = record.ExpectedPluginExecutorRevision + 1
-	data, err = json.Marshal(map[string]interface{}{MetadataKeyPluginExecutor: inventory})
+	data, err = json.Marshal(inventory)
 	if err != nil {
 		return err
 	}
-	copy.Metadata = make(map[string]interface{})
-	if err := json.Unmarshal(data, &copy.Metadata); err != nil {
+	var envelope map[string]interface{}
+	if err := json.Unmarshal(data, &envelope); err != nil {
 		return err
 	}
+	copy.Metadata[MetadataKeyPluginExecutor] = envelope
 	f.record = &copy
 	record.UpdatedAt = copy.UpdatedAt
 	record.Metadata = copy.Metadata
@@ -218,6 +219,12 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 		t.Fatalf("recovered instances = %#v", instances)
 	}
 	defer instances[0].Client.Close()
+	if remote, _ := instances[0].Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("recovered instance metadata %q = %v, want true", MetadataKeyIsRemote, instances[0].Metadata[MetadataKeyIsRemote])
+	}
+	if remote, _ := store.record.Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("stored record metadata %q = %v, want true", MetadataKeyIsRemote, store.record.Metadata[MetadataKeyIsRemote])
+	}
 	if !instances[0].CopilotNativeSessionEvents {
 		t.Fatal("recovered plugin instance lost the adopted native subscription state")
 	}
@@ -309,6 +316,36 @@ func TestPluginExecutorUnknownOperation(t *testing.T) {
 	if operations.provisionRequest != nil || operations.attachRequest != nil || store.deleted || store.checkpoints != 0 {
 		t.Fatalf("unknown allocation outcome mutated inventory or retried allocation: %#v", operations)
 	}
+}
+
+func TestAcceptRecoveredPluginExecutorResourceIntersectsCapabilities(t *testing.T) {
+	provider := testPluginExecutorLaunchProvider()
+	provider.Capabilities.EmbeddedEditor = true
+	profile := models.ExecutorProviderLaunchProfile{Provider: provider, ProfileID: "profile-plugin-recovery"}
+	resource := &pluginsdk.ExecutorResourceDescriptor{
+		ResourceHandle: "resource-recovery", StateJson: `{}`, StateVersion: 1,
+		Capabilities: &pluginsdk.ExecutorProviderCapabilities{Terminal: true, Files: true, Git: true},
+	}
+	record := pluginExecutorRecoveryRecord(t, pluginExecutorPhaseAllocating, nil)
+	inventory, err := decodePluginExecutorInventory(record.Metadata)
+	require.NoError(t, err)
+	inventory.Capabilities = provider.Capabilities
+	record.Metadata[MetadataKeyPluginExecutor] = inventory
+	store := &pluginExecutorInventoryStoreFake{record: record}
+	runtime := NewPluginRemoteExecutor(&pluginExecutorOperationsFake{}, newTestLogger())
+	runtime.SetRecoveryDependencies(nil, store)
+	state := &pluginExecutorRecoveryState{inventory: inventory, profile: &profile}
+
+	got, continued, err := runtime.acceptRecoveredPluginExecutorResource(context.Background(), record, state, resource)
+	require.NoError(t, err)
+	require.True(t, continued)
+	require.Same(t, resource, got)
+	require.False(t, state.inventory.Capabilities.EmbeddedEditor, "recovery must apply the provider's effective capability set")
+
+	recovered, err := decodePluginExecutorInventory(store.record.Metadata)
+	require.NoError(t, err)
+	require.Equal(t, pluginExecutorPhaseProvisioned, recovered.Phase)
+	require.False(t, recovered.Capabilities.EmbeddedEditor, "checkpoint must not restore manifest-only capability")
 }
 
 func TestPluginExecutorPreHandshakeRecoveryCleansKnownResources(t *testing.T) {

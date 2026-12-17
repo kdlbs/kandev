@@ -1,3 +1,5 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
+import { routeCommitSpacingSource } from "./commit-spacing-source";
 import { test, expect } from "../../fixtures/test-base";
 import {
   createStandardProfile,
@@ -53,14 +55,14 @@ test.describe("Mobile large Changes virtualization", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
+    const history = await routeCommitSpacingSource(testPage);
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.waitForChatIdle();
-    const changes = testPage.getByRole("navigation").getByRole("button", { name: /Changes$/ });
-    await changes.tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
-    await seedCommitSpacingHistory(testPage);
+    await seedCommitSpacingHistory(testPage, history);
     await refreshSpacingAndExpectAnchor(testPage);
     await expectTouchControl(
       testPage.getByTestId("commit-row-0000000").getByTestId("commit-toggle"),
@@ -77,8 +79,8 @@ test.describe("Mobile large Changes virtualization", () => {
       await expectNoPageHorizontalOverflow(testPage);
       await expect(testPage.getByTestId("changes-panel-scroll-owner")).toHaveCount(1);
     }
-    await testPage.getByRole("navigation").getByRole("button", { name: /Chat$/ }).tap();
-    await changes.tap();
+    await switchMobileTaskView(testPage, /Chat$/);
+    await switchMobileTaskView(testPage, /Changes$/);
     await refreshSpacingAndExpectAnchor(testPage);
   });
 
@@ -100,10 +102,7 @@ test.describe("Mobile large Changes virtualization", () => {
 
     const session = await openTaskSession(testPage, title);
     await session.waitForChatIdle({ timeout: 30_000 });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
     await seedLargeWorkingTree(testPage, "flat");
 
@@ -158,10 +157,7 @@ test.describe("Mobile large Changes virtualization", () => {
 
     const session = await openTaskSession(testPage, title);
     await session.waitForChatIdle({ timeout: 30_000 });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
     await seedLargeWorkingTree(testPage, "tree", 12);
 

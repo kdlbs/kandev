@@ -142,6 +142,9 @@ func provideGateway(
 			ptyBackend = terminalservice.NewInteractiveRunnerBackend(lifecycleMgr.GetInteractiveRunner())
 		}
 		terminalSvc = terminalservice.New(terminalRepo, ptyBackend, log)
+		if lifecycleMgr != nil {
+			terminalSvc.SetRemoteShellResolver(lifecycleMgr.ExistingTerminalClient)
+		}
 		if taskRepo != nil {
 			terminalSvc.SetTaskEnvironmentReader(taskRepo)
 		}

@@ -38,10 +38,12 @@ async function openLink(page: Page, taskId: string, mobile: boolean) {
   await expect(row).toHaveCount(1);
   if (!mobile) await row.hover();
   await activate(row.getByRole("button", { name: "Task actions", exact: true }), mobile);
-  const link = page.getByRole("menuitem", { name: "Link", exact: true });
+  const actions = mobile ? page.getByTestId("sidebar-task-action-sheet") : page;
+  const role = mobile ? "button" : "menuitem";
+  const link = actions.getByRole(role, { name: "Link", exact: true });
   if (mobile) await link.tap();
   else await link.hover();
-  await activate(page.getByRole("menuitem", { name: "GitLab Merge Request", exact: true }), mobile);
+  await activate(actions.getByRole(role, { name: "GitLab Merge Request", exact: true }), mobile);
   const dialog = page.getByRole("dialog", { name: "Link GitLab merge request", exact: true });
   await expect(dialog).toBeVisible();
   await waitForFiniteAnimations(dialog);

@@ -77,7 +77,7 @@ rows remain compact and ordinary controls are 28px. On phones, put each URL on
 its own line and actions beneath it, with at least 44px targets. Use the canonical
 phone/coarse-pointer conditions rather than `sm:` alone for touch sizing.
 
-The [discovery design](port-forwarding-discovery.md) supplies phone Panels
+The [discovery design](port-forwarding-discovery.md) supplies phone **Views**
 access and a tall native bottom Drawer. Wider layouts retain Dialog. Both reuse
 one session controller, fixed header, `min-h-0` scroll body, dynamic viewport,
 and safe-area geometry. One content scroller contains both groups and manual

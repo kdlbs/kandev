@@ -138,6 +138,10 @@ func settingsAuthorityScope(authority string) (authz.Scope, bool) {
 		return authz.ScopeOrgSettingsManage, true
 	case "workspace.manage":
 		return authz.ScopeWorkspaceManage, true
+	case "workspace.configure":
+		return authz.ScopeWorkspaceConfigure, true
+	case "team.config.manage":
+		return authz.ScopeTeamConfigManage, true
 	case "repository.manage":
 		return authz.ScopeRepositoryManage, true
 	case "task.manage", "task.write":

@@ -12,6 +12,7 @@ test.describe("Picker feedback", () => {
     apiClient,
     seedData,
   }) => {
+    const ws = watchWs(testPage);
     const task = await apiClient.createTask(seedData.workspaceId, "First launch feedback", {
       description: "/e2e:simple-message",
       workflow_id: seedData.workflowId,
@@ -45,7 +46,12 @@ test.describe("Picker feedback", () => {
     await expect(feedback.locator("code")).toHaveText(["Plan Mock", "Mock Smart"]);
     await testPage.keyboard.press("Escape");
 
+    const firstTurnCompleted = ws.waitForEvent("session.turn.completed", {
+      where: (payload) => payload.session_id === task.session_id,
+      timeout: 30_000,
+    });
     await testPage.getByTestId("task-description-start-button").click();
+    await firstTurnCompleted;
     await expect(
       session.activeChat().getByText("This is a simple mock response for e2e testing."),
     ).toBeVisible({ timeout: 30_000 });
@@ -197,7 +203,9 @@ test.describe("Picker feedback", () => {
     await expect(receipt).toHaveCount(1);
     await expect(receipt).toHaveClass(/text-muted-foreground/);
     await expect(receipt).toContainText("The agent applied Mock Smart.");
-    await expect(session.chat).not.toContainText(/finished without producing any output/i);
+    const unexpectedNotice =
+      /finished without a reply|content filter blocked the response|without the leading slash/i;
+    await expect(session.chat).not.toContainText(unexpectedNotice);
     const followsCommand = await receipt.evaluate((status, commandText) => {
       const commandMessage = Array.from(
         document.querySelectorAll('[data-testid="user-message-bubble"]'),
@@ -211,5 +219,6 @@ test.describe("Picker feedback", () => {
 
     await testPage.clock.runFor(5_000);
     await expect(receipt).toHaveCount(0);
+    await expect(session.chat).not.toContainText(unexpectedNotice);
   });
 });

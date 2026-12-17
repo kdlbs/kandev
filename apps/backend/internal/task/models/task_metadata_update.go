@@ -42,6 +42,7 @@ func ProtectedTaskMetadataUpdate(existing, requested map[string]interface{}) map
 	for _, key := range []string{
 		MetaKeyDeferredLaunch, MetaKeyStepHandoffCarry, MetaKeyHandoffSource, MetaKeyHandoffs,
 		MetaKeyAutomationStartOwned, MetaKeyRequiredSubtaskCount, MetaKeyLastTurnError,
+		MetaKeyOfficeRequireHumanApproval,
 		MetaKeyInterruptedAt, MetaKeyInterruptedSessions, MetaKeyLegacyInterruptedAt,
 		MetaKeyReviewSource,
 	} {

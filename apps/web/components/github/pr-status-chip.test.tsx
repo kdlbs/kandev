@@ -531,6 +531,7 @@ describe("PRStatusChip CI automation mobile parity", () => {
     });
 
     const drawer = document.querySelector(DRAWER_SELECTOR);
+    fireEvent.click(screen.getByTestId("pr-ci-automation-trigger"));
     expect(drawer?.textContent).toContain("Auto-fix CI and address comments");
     expect(drawer?.textContent).toContain("Auto-merge or requeue when ready");
 

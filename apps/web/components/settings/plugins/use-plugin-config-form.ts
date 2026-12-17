@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/lib/toast/sonner";
 // Module-level `t`: these resolve when the save/load callback runs.
 import { t } from "@/lib/i18n";
@@ -56,6 +56,108 @@ function hasUnsavedRequiredDefaults(
   });
 }
 
+type SaveResult =
+  | { status: "refreshed"; initial: FormValues; requiredDefaultsPending: boolean }
+  | { status: "reload-failed"; masked: FormValues };
+
+async function persistAndReload(
+  pluginId: string,
+  fields: PluginConfigField[],
+  values: FormValues,
+): Promise<SaveResult> {
+  await updatePluginConfig(pluginId, serializeConfigValues(fields, values));
+  try {
+    const refreshed = await getPluginConfig(pluginId, { cache: "no-store" });
+    const initial = buildInitialValues(fields, refreshed);
+    return {
+      status: "refreshed",
+      initial,
+      requiredDefaultsPending: hasUnsavedRequiredDefaults(fields, refreshed, initial),
+    };
+  } catch {
+    return { status: "reload-failed", masked: maskSecretsIn(values, fields) };
+  }
+}
+
+function requiredMessage(missing: string[]): string {
+  return t("plugins:requiredFields", { fields: missing.join(", ") });
+}
+
+function useConfigSave({
+  pluginId,
+  fields,
+  values,
+  missing,
+  setValues,
+  setInitialValues,
+  setRequiredKeysUnsaved,
+}: {
+  pluginId: string | null;
+  fields: PluginConfigField[];
+  values: FormValues;
+  missing: string[];
+  setValues: (values: FormValues) => void;
+  setInitialValues: (values: FormValues) => void;
+  setRequiredKeysUnsaved: (pending: boolean) => void;
+}) {
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const saveInFlight = useRef<Promise<void> | null>(null);
+
+  const performSave = async () => {
+    if (!pluginId) return;
+    if (missing.length > 0) {
+      // The field names come from the plugin's config_schema, so only the
+      // "Required:" frame is copy.
+      const message = requiredMessage(missing);
+      toast.error(message);
+      throw new Error(message);
+    }
+    setSaveStatus("loading");
+    let result: SaveResult;
+    try {
+      result = await persistAndReload(pluginId, fields, values);
+    } catch (err) {
+      setSaveStatus("error");
+      toast.error(err instanceof Error ? err.message : t("plugins:failedToSaveSettings"));
+      throw err;
+    }
+    // The config IS persisted from here on — a refetch failure (e.g. a
+    // transient hiccup while the plugin restarts) must not be reported as a
+    // save failure, and the typed cleartext secret must not stay on screen.
+    if (result.status === "refreshed") {
+      setValues(result.initial);
+      setInitialValues(result.initial);
+      setRequiredKeysUnsaved(result.requiredDefaultsPending);
+      toast.success(t("plugins:settingsSaved"));
+    } else {
+      setValues(result.masked);
+      setInitialValues(result.masked);
+      // The PATCH went through, so the required keys are stored even though
+      // the re-read did not come back.
+      setRequiredKeysUnsaved(false);
+      toast.warning(t("plugins:settingsSavedReloadFailed"));
+    }
+    setSaveStatus("success");
+  };
+
+  const handleSave = (): Promise<void> => {
+    if (saveInFlight.current) return saveInFlight.current;
+    const request = performSave();
+    saveInFlight.current = request;
+    const settle = () => {
+      if (saveInFlight.current === request) saveInFlight.current = null;
+    };
+    request.then(settle, settle);
+    return request;
+  };
+
+  return {
+    saveStatus,
+    handleSave,
+    resetSaveStatus: () => setSaveStatus("idle"),
+  };
+}
+
 /**
  * Load/edit/save state for one plugin's schema-driven settings form.
  * Mirrors use-plugin-actions' local-hook pattern: fetch + toast wiring lives
@@ -75,7 +177,6 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
   const [requiredKeysUnsaved, setRequiredKeysUnsaved] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
 
   const pluginId = plugin?.id ?? null;
   const hasFields = fields.length > 0;
@@ -110,55 +211,26 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
   }, [pluginId, hasFields]);
 
   const isDirty = useMemo(
-    () =>
-      requiredKeysUnsaved ||
-      fields.some((field) => values[field.name] !== initialValues[field.name]),
-    [fields, values, initialValues, requiredKeysUnsaved],
+    () => fields.some((field) => values[field.name] !== initialValues[field.name]),
+    [fields, values, initialValues],
   );
   const missing = useMemo(() => missingRequiredFields(fields, values), [fields, values]);
+  const showSaveDefaults =
+    requiredKeysUnsaved && !isDirty && !configLoading && !configError && missing.length === 0;
+
+  const { saveStatus, handleSave, resetSaveStatus } = useConfigSave({
+    pluginId,
+    fields,
+    values,
+    missing,
+    setValues,
+    setInitialValues,
+    setRequiredKeysUnsaved,
+  });
 
   const handleChange = (name: string, value: string | boolean) => {
     setValues((prev) => ({ ...prev, [name]: value }));
-    setSaveStatus("idle");
-  };
-
-  const handleSave = async () => {
-    if (!pluginId) return;
-    if (missing.length > 0) {
-      // The field names come from the plugin's config_schema, so only the
-      // "Required:" frame is copy.
-      const message = t("plugins:requiredFields", { fields: missing.join(", ") });
-      toast.error(message);
-      throw new Error(message);
-    }
-    setSaveStatus("loading");
-    try {
-      await updatePluginConfig(pluginId, serializeConfigValues(fields, values));
-    } catch (err) {
-      setSaveStatus("error");
-      toast.error(err instanceof Error ? err.message : t("plugins:failedToSaveSettings"));
-      throw err;
-    }
-    // The config IS persisted from here on — a refetch failure (e.g. a
-    // transient hiccup while the plugin restarts) must not be reported as a
-    // save failure, and the typed cleartext secret must not stay on screen.
-    try {
-      const refreshed = await getPluginConfig(pluginId, { cache: "no-store" });
-      const initial = buildInitialValues(fields, refreshed);
-      setValues(initial);
-      setInitialValues(initial);
-      setRequiredKeysUnsaved(hasUnsavedRequiredDefaults(fields, refreshed, initial));
-      toast.success(t("plugins:settingsSaved"));
-    } catch {
-      const masked = maskSecretsIn(values, fields);
-      setValues(masked);
-      setInitialValues(masked);
-      // The PATCH went through, so the required keys are stored even though
-      // the re-read did not come back.
-      setRequiredKeysUnsaved(false);
-      toast.warning(t("plugins:settingsSavedReloadFailed"));
-    }
-    setSaveStatus("success");
+    resetSaveStatus();
   };
 
   return {
@@ -169,6 +241,7 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
     configError,
     saveStatus,
     isDirty,
+    showSaveDefaults,
     canSave: missing.length === 0,
     invalidReason:
       missing.length > 0 ? t("plugins:requiredFields", { fields: missing.join(", ") }) : undefined,
@@ -177,7 +250,7 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
     handleSave,
     discard: () => {
       setValues(initialValues);
-      setSaveStatus("idle");
+      resetSaveStatus();
     },
   };
 }

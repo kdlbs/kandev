@@ -266,6 +266,9 @@ func launchRequestFromSpec(spec LaunchSpec) *lifecycle.LaunchRequest {
 		copy := *base
 		req = &copy
 	}
+	if spec.LLMProxy != nil {
+		req.LLMProxy = spec.LLMProxy
+	}
 	if spec.AgentProfileID != "" {
 		req.AgentProfileID = spec.AgentProfileID
 	}
@@ -336,7 +339,7 @@ func executionFromAgentExecution(exec *lifecycle.AgentExecution) *Execution {
 		FinishedAt:     exec.FinishedAt,
 		ExitCode:       exec.ExitCode,
 		ErrorMessage:   exec.ErrorMessage,
-		ACPSessionID:   exec.ACPSessionID,
+		ACPSessionID:   exec.ACPSessionID(),
 		Owner:          exec.OwnerSnapshot(),
 		Metadata:       exec.MetadataSnapshot(),
 	}

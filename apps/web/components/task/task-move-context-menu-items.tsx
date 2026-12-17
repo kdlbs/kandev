@@ -7,7 +7,7 @@ import {
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubTrigger,
-} from "@kandev/ui/context-menu";
+} from "./task-action-sheet-items";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import type { WorkflowStepProgress } from "@/hooks/domains/kanban/use-workflow-step-progress";
 import { TaskContextMenuSubContent as ContextMenuSubContent } from "./task-context-menu-sub-content";

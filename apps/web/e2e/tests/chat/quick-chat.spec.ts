@@ -1,3 +1,4 @@
+import { destinationScenarios } from "./quick-chat-destination-flow";
 import { type Locator, type Page } from "@playwright/test";
 import { assertDirtyQuickChatDeletion } from "./quick-chat-dirty-delete-helpers";
 import { execFileSync } from "node:child_process";
@@ -684,6 +685,7 @@ test.describe("Quick Chat", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const sourceRepo = path.join(backend.tmpDir, "repos", "e2e-repo");
     const contextBranch = "quick-chat-context-branch";
@@ -701,6 +703,12 @@ test.describe("Quick Chat", () => {
       await selectAgentIfNeeded(dialog, testPage);
 
       await dialog.getByTestId("add-repository").click();
+      await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
+        "Uses the selected branch. Uncommitted changes are excluded.",
+      );
+      await prCapture.screenshot("repository-help-desktop", {
+        caption: "Quick Chat repository isolation guidance",
+      });
       await testPage.locator(`[role="option"][data-value="${seedData.repositoryId}"]`).click();
       await dialog.getByTestId("branch-chip-trigger").click();
       await testPage.locator(`[role="option"][data-value="${contextBranch}"]`).click();
@@ -1014,7 +1022,9 @@ test.describe("Quick Chat", () => {
     ).toBe(true);
 
     const dialog = await openQuickChatWithAgent(tabletTestPage);
-    const actionTrigger = dialog.getByRole("button", { name: /^Actions for / });
+    const actionTrigger = dialog
+      .getByTestId("quick-chat-tab")
+      .getByRole("button", { name: /^Actions for / });
     await expect(actionTrigger).toBeVisible();
     await expect(actionTrigger).toHaveClass(/h-11/);
     await expect(actionTrigger).toHaveClass(/w-11/);
@@ -1227,3 +1237,4 @@ test.describe("Quick Chat", () => {
     await expect(restoredDialog.getByTestId("quick-terminal-tab")).toHaveCount(1);
   });
 });
+destinationScenarios();

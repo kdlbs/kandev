@@ -32,10 +32,11 @@ export function useSecretsState(
   workspaceId?: string,
   initialItems?: SecretListItem[],
 ) {
-  const { loaded, items, addSecret, updateSecret, removeSecret } = useSecrets(
+  const { loaded, failed, items, addSecret, updateSecret, removeSecret } = useSecrets(
     scope,
     workspaceId,
     initialItems,
+    scope === "global",
   );
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function useSecretsState(
 
   return {
     loaded,
+    failed,
     items,
     addSecret,
     updateSecretInStore: updateSecret,
@@ -135,23 +137,51 @@ function useSecretRequests(
                 ? { owner_kind: "workspace" as const, use_policy: s.usePolicy }
                 : { owner_kind: "user" as const }),
             }
-          : { scope: "global" as const }),
+          : {
+              scope: "global" as const,
+              ...(s.ownerKind === "org"
+                ? {
+                    owner_kind: "org" as const,
+                    access_policy: s.accessPolicy ?? "admins_only",
+                    allowed_workspace_ids: s.allowedWorkspaceIds ?? [],
+                  }
+                : {}),
+            }),
       },
       requestOptions,
     );
     addToStore(item);
     resetForm();
   });
-  const updateRequest = useRequest(async (id: string, s: SecretFormState) => {
-    const payload: UpdateSecretRequest = {
-      name: s.name.trim(),
-    };
-    if (s.value.trim()) payload.value = s.value;
-    if (s.ownerKind === "workspace") payload.use_policy = s.usePolicy;
-    const item = await updateSecret(id, payload, requestOptions);
-    updateSecretInStore(item);
-    resetForm();
-  });
+  const updateRequest = useRequest(
+    async (id: string, s: SecretFormState, orgPolicyBaseline?: OrgSecretPolicyBaseline) => {
+      const payload: UpdateSecretRequest = {
+        name: s.name.trim(),
+      };
+      if (s.value.trim()) payload.value = s.value;
+      if (s.ownerKind === "workspace") payload.use_policy = s.usePolicy;
+      if (s.ownerKind === "org") {
+        const accessPolicy = s.accessPolicy ?? "admins_only";
+        const policyChanged = !orgPolicyBaseline || accessPolicy !== orgPolicyBaseline.accessPolicy;
+        if (policyChanged) {
+          payload.access_policy = accessPolicy;
+        }
+        if (
+          accessPolicy === "selected_workspaces" &&
+          (policyChanged ||
+            !sameWorkspaceIds(
+              s.allowedWorkspaceIds ?? [],
+              orgPolicyBaseline?.allowedWorkspaceIds ?? [],
+            ))
+        ) {
+          payload.allowed_workspace_ids = s.allowedWorkspaceIds ?? [];
+        }
+      }
+      const item = await updateSecret(id, payload, requestOptions);
+      updateSecretInStore(item);
+      resetForm();
+    },
+  );
   const deleteRequest = useRequest(async (id: string) => {
     await deleteSecret(id, requestOptions);
     removeFromStore(id);
@@ -276,12 +306,14 @@ export function useSecretsActions(state: ReturnType<typeof useSecretsState>) {
     scope,
     workspaceId,
   } = state;
+  const orgPolicyBaseline = useRef<OrgSecretPolicyBaseline | null>(null);
   const sharing = useSharingActions(state, setFormState);
   const requestOptions = {
     cache: "no-store" as const,
     ...(scope === "workspace" && workspaceId ? { workspaceId } : {}),
   };
   const resetForm = useCallback(() => {
+    orgPolicyBaseline.current = null;
     setEditingId(null);
     setShowCreate(false);
     setFormState(defaultFormState);
@@ -321,19 +353,33 @@ export function useSecretsActions(state: ReturnType<typeof useSecretsState>) {
     },
     handleUpdate: async () => {
       if (!isValid || isBusy || !editingId) return;
-      await updateRequest.run(editingId, formState);
+      await updateRequest.run(editingId, formState, orgPolicyBaseline.current ?? undefined);
     },
     startEditing: (secret: SecretListItem) => {
+      orgPolicyBaseline.current =
+        secret.owner_kind === "org"
+          ? {
+              accessPolicy: secret.access_policy ?? "admins_only",
+              allowedWorkspaceIds: [...(secret.allowed_workspace_ids ?? [])],
+            }
+          : null;
       setEditingId(secret.id);
       setShowCreate(false);
       setFormState({
         name: secret.name,
         value: "",
-        ownerKind: secret.owner_kind === "workspace" ? "workspace" : "user",
+        ownerKind: secret.owner_kind ?? "user",
+        ...(secret.owner_kind === "org"
+          ? {
+              accessPolicy: secret.access_policy ?? "admins_only",
+              allowedWorkspaceIds: secret.allowed_workspace_ids ?? [],
+            }
+          : {}),
         usePolicy: secret.use_policy ?? "owner",
       });
     },
     startCreate: () => {
+      orgPolicyBaseline.current = null;
       setEditingId(null);
       setShowCreate(true);
       setFormState(defaultFormState);
@@ -346,9 +392,36 @@ export function useSecretsActions(state: ReturnType<typeof useSecretsState>) {
   };
 }
 
+type OrgSecretPolicyBaseline = {
+  accessPolicy: NonNullable<SecretFormState["accessPolicy"]>;
+  allowedWorkspaceIds: string[];
+};
+
+function sameWorkspaceIds(left: string[], right: string[]) {
+  if (left.length !== right.length) return false;
+  const sortedLeft = [...left].sort();
+  const sortedRight = [...right].sort();
+  return sortedLeft.every((id, index) => id === sortedRight[index]);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Draft metadata                                                     */
 /* ------------------------------------------------------------------ */
+
+function secretFormRevision(state: SecretFormState) {
+  return JSON.stringify({
+    name: state.name.trim(),
+    value: state.value,
+    ownerKind: state.ownerKind,
+    usePolicy: state.usePolicy,
+    ...(state.ownerKind === "org"
+      ? {
+          accessPolicy: state.accessPolicy ?? "admins_only",
+          allowedWorkspaceIds: [...(state.allowedWorkspaceIds ?? [])].sort(),
+        }
+      : {}),
+  });
+}
 
 /** Computes the edit draft's revision, dirty flag, and baseline from the current form state. */
 export function getSecretEditState(
@@ -357,14 +430,20 @@ export function getSecretEditState(
   formState: SecretFormState,
 ) {
   const editingSecret = items.find((secret) => secret.id === editingId);
-  const revision = JSON.stringify({ ...formState, name: formState.name.trim() });
+  const revision = secretFormRevision(formState);
   const baseline: SecretFormState = {
     name: editingSecret?.name ?? "",
     value: "",
-    ownerKind: editingSecret?.owner_kind === "workspace" ? "workspace" : "user",
+    ownerKind: editingSecret?.owner_kind ?? "user",
+    ...(editingSecret?.owner_kind === "org"
+      ? {
+          accessPolicy: editingSecret.access_policy ?? "admins_only",
+          allowedWorkspaceIds: editingSecret.allowed_workspace_ids ?? [],
+        }
+      : {}),
     usePolicy: editingSecret?.use_policy ?? "owner",
   };
-  const savedRevision = JSON.stringify({ ...baseline, name: baseline.name.trim() });
+  const savedRevision = secretFormRevision(baseline);
   return {
     revision,
     isDirty: Boolean(editingId) && revision !== savedRevision,
@@ -389,6 +468,7 @@ export function getSecretDraftMeta(
 
 export type SecretsSettingsState = {
   loaded: boolean;
+  failed?: boolean;
   items: SecretListItem[];
   addSecret: (item: SecretListItem) => void;
   updateSecretInStore: (item: SecretListItem) => void;

@@ -168,6 +168,9 @@ type LaunchContext struct {
 	Env                  map[string]string
 	ProfileID            string
 	AdditionalSkillSlugs []string
+	// TargetSessionID pins this wake to the exact session the sender admitted.
+	// Empty keeps the normal task/agent session selection.
+	TargetSessionID string
 }
 
 // RouteOverride carries the provider-specific execution selection into either
@@ -841,6 +844,10 @@ func (s *Service) CreateOfficeSubtaskAsAgent(
 
 // GetTaskWorkspaceID returns the workspace that owns a task for runtime scope validation.
 func (s *Service) GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error) {
+	recipient, err := s.repo.AgentChatRecipient(ctx, taskID)
+	if err != nil || recipient != "" {
+		return "", err
+	}
 	return s.repo.GetTaskWorkspaceID(ctx, taskID)
 }
 

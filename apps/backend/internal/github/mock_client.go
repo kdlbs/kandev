@@ -129,33 +129,37 @@ type MockClient struct {
 	// `github_not_configured`. Used by e2e tests that need to verify the
 	// "Connect GitHub" banner in the Remote-tab chip popover without ripping
 	// the whole mock client out of the wiring.
-	reposUnavailable  bool
-	prs               map[prKey]*PR
-	issues            map[issueKey]*Issue
-	prsByBranch       map[branchKey]*PR
-	orgs              []GitHubOrg
-	repos             map[string][]GitHubRepo
-	branches          map[repoKey][]RepoBranch
-	reviews           map[prKey][]PRReview
-	comments          map[prKey][]PRComment
-	checks            map[checkKey][]CheckRun
-	workflowRuns      map[workflowRunKey][]WorkflowRun
-	workflowJobs      map[workflowJobKey][]WorkflowJob
-	files             map[prKey][]PRFile
-	commits           map[prKey][]PRCommitInfo
-	prCommitsFailures map[prKey]int
-	commitDetails     map[commitDetailKey]PRCommitDetail
-	submittedReviews  []submittedReview
-	requestedReviews  []requestedReviewers
-	mergedPRs         []mergedPR
-	mergeOutcomes     map[prKey]MergeOutcome
-	mergeFailures     map[prKey]string
-	mergeMethods      map[repoKey]RepoMergeMethods
-	repositoryDetails map[repoKey]*GitHubRepository
-	gists             map[string]mockGist
-	deletedGists      []string
-	nextGistID        int
-	repoFiles         map[repoKey][]repoFileEntry
+	reposUnavailable     bool
+	prs                  map[prKey]*PR
+	issues               map[issueKey]*Issue
+	prsByBranch          map[branchKey]*PR
+	orgs                 []GitHubOrg
+	repos                map[string][]GitHubRepo
+	branches             map[repoKey][]RepoBranch
+	reviews              map[prKey][]PRReview
+	comments             map[prKey][]PRComment
+	checks               map[checkKey][]CheckRun
+	workflowRuns         map[workflowRunKey][]WorkflowRun
+	workflowJobs         map[workflowJobKey][]WorkflowJob
+	hiddenWorkflowRuns   map[int64]struct{}
+	files                map[prKey][]PRFile
+	commits              map[prKey][]PRCommitInfo
+	prCommitsFailures    map[prKey]int
+	commitDetails        map[commitDetailKey]PRCommitDetail
+	submittedReviews     []submittedReview
+	requestedReviews     []requestedReviewers
+	mergedPRs            []mergedPR
+	mergeOutcomes        map[prKey]MergeOutcome
+	mergeFailures        map[prKey]string
+	forkApprovalCalls    []ForkWorkflowApprovalCall
+	forkApprovalErrs     map[int64]string
+	forkApprovalFailures map[int64]error
+	mergeMethods         map[repoKey]RepoMergeMethods
+	repositoryDetails    map[repoKey]*GitHubRepository
+	gists                map[string]mockGist
+	deletedGists         []string
+	nextGistID           int
+	repoFiles            map[repoKey][]repoFileEntry
 
 	// findPRByBranchCalls counts FindPRByBranch invocations so tests can
 	// assert that branch-detection probes are throttled. Atomic because
@@ -188,29 +192,32 @@ type mockGist struct {
 // NewMockClient creates a new MockClient with default values.
 func NewMockClient() *MockClient {
 	return &MockClient{
-		user:              mockDefaultUser,
-		authenticated:     true,
-		prs:               make(map[prKey]*PR),
-		reviewWatch:       mockReviewWatchResponses{details: make(map[prKey]mockPRDetailResult)},
-		issues:            make(map[issueKey]*Issue),
-		prsByBranch:       make(map[branchKey]*PR),
-		repos:             make(map[string][]GitHubRepo),
-		branches:          make(map[repoKey][]RepoBranch),
-		reviews:           make(map[prKey][]PRReview),
-		comments:          make(map[prKey][]PRComment),
-		checks:            make(map[checkKey][]CheckRun),
-		workflowRuns:      make(map[workflowRunKey][]WorkflowRun),
-		workflowJobs:      make(map[workflowJobKey][]WorkflowJob),
-		files:             make(map[prKey][]PRFile),
-		commits:           make(map[prKey][]PRCommitInfo),
-		prCommitsFailures: make(map[prKey]int),
-		commitDetails:     make(map[commitDetailKey]PRCommitDetail),
-		mergeMethods:      make(map[repoKey]RepoMergeMethods),
-		mergeOutcomes:     make(map[prKey]MergeOutcome),
-		mergeFailures:     make(map[prKey]string),
-		repositoryDetails: make(map[repoKey]*GitHubRepository),
-		gists:             make(map[string]mockGist),
-		repoFiles:         make(map[repoKey][]repoFileEntry),
+		user:                 mockDefaultUser,
+		authenticated:        true,
+		prs:                  make(map[prKey]*PR),
+		reviewWatch:          mockReviewWatchResponses{details: make(map[prKey]mockPRDetailResult)},
+		issues:               make(map[issueKey]*Issue),
+		prsByBranch:          make(map[branchKey]*PR),
+		repos:                make(map[string][]GitHubRepo),
+		branches:             make(map[repoKey][]RepoBranch),
+		reviews:              make(map[prKey][]PRReview),
+		comments:             make(map[prKey][]PRComment),
+		checks:               make(map[checkKey][]CheckRun),
+		workflowRuns:         make(map[workflowRunKey][]WorkflowRun),
+		workflowJobs:         make(map[workflowJobKey][]WorkflowJob),
+		hiddenWorkflowRuns:   make(map[int64]struct{}),
+		files:                make(map[prKey][]PRFile),
+		commits:              make(map[prKey][]PRCommitInfo),
+		prCommitsFailures:    make(map[prKey]int),
+		commitDetails:        make(map[commitDetailKey]PRCommitDetail),
+		mergeMethods:         make(map[repoKey]RepoMergeMethods),
+		mergeOutcomes:        make(map[prKey]MergeOutcome),
+		mergeFailures:        make(map[prKey]string),
+		forkApprovalErrs:     make(map[int64]string),
+		forkApprovalFailures: make(map[int64]error),
+		repositoryDetails:    make(map[repoKey]*GitHubRepository),
+		gists:                make(map[string]mockGist),
+		repoFiles:            make(map[repoKey][]repoFileEntry),
 	}
 }
 
@@ -267,6 +274,30 @@ func (m *MockClient) FindPRByBranch(_ context.Context, owner, repo, branch strin
 		<-release
 	}
 	return pr, nil
+}
+
+// ListPRsByHeadAllStates returns mock pull requests for one fork branch across
+// all states.
+func (m *MockClient) ListPRsByHeadAllStates(
+	_ context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var result []*PR
+	for key, pr := range m.prs {
+		if !strings.EqualFold(key.Owner, owner) || !strings.EqualFold(key.Repo, repo) {
+			continue
+		}
+		if !strings.EqualFold(pr.HeadBranch, branch) {
+			continue
+		}
+		if !sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) {
+			continue
+		}
+		result = append(result, pr)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Number < result[j].Number })
+	return result, true, nil
 }
 
 func (m *MockClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, headRepo, branch string) (*PR, error) {
@@ -465,7 +496,7 @@ func (m *MockClient) ListUserRepos(_ context.Context, query string, _ int) ([]Gi
 // case-insensitive full_name substring filter the real clients use. Honours the
 // reposUnavailable toggle by returning ErrNoClient so the 503/banner e2e path
 // still works. Mirrors the single GET /user/repos call the real clients make.
-func (m *MockClient) ListAccessibleRepos(_ context.Context, query string, _ int) ([]GitHubRepo, error) {
+func (m *MockClient) ListAccessibleRepos(_ context.Context, query string, limit int) ([]GitHubRepo, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.reposUnavailable {
@@ -482,7 +513,11 @@ func (m *MockClient) ListAccessibleRepos(_ context.Context, query string, _ int)
 			all = append(all, r)
 		}
 	}
-	return filterReposByQuery(all, query), nil
+	filtered := filterReposByQuery(all, query)
+	if limit > 0 && len(filtered) > limit {
+		filtered = filtered[:limit]
+	}
+	return filtered, nil
 }
 
 func (m *MockClient) HasRepositoryAccess(_ context.Context, owner, repo string) (bool, error) {
@@ -603,7 +638,58 @@ func (m *MockClient) ListWorkflowRuns(_ context.Context, owner, repo, headSHA st
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	runs := m.workflowRuns[workflowRunKey{Owner: owner, Repo: repo, HeadSHA: headSHA}]
-	return append([]WorkflowRun(nil), runs...), nil
+	if len(m.hiddenWorkflowRuns) == 0 {
+		return append([]WorkflowRun(nil), runs...), nil
+	}
+	visible := make([]WorkflowRun, 0, len(runs))
+	for _, run := range runs {
+		if _, hidden := m.hiddenWorkflowRuns[run.ID]; hidden {
+			continue
+		}
+		visible = append(visible, run)
+	}
+	return visible, nil
+}
+
+// GetWorkflowRun returns the latest attempt for one run ID across stored
+// heads, including runs hidden from ListWorkflowRuns.
+func (m *MockClient) GetWorkflowRun(_ context.Context, owner, repo string, runID int64) (*WorkflowRun, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var current *WorkflowRun
+	for key, runs := range m.workflowRuns {
+		if !strings.EqualFold(key.Owner, owner) || !strings.EqualFold(key.Repo, repo) {
+			continue
+		}
+		for index := range runs {
+			run := runs[index]
+			if run.ID != runID {
+				continue
+			}
+			if current == nil || run.RunAttempt > current.RunAttempt ||
+				(run.RunAttempt == current.RunAttempt && run.UpdatedAt.After(current.UpdatedAt)) {
+				candidate := run
+				current = &candidate
+			}
+		}
+	}
+	if current == nil {
+		return nil, &GitHubAPIError{
+			StatusCode: 404,
+			Endpoint:   fmt.Sprintf("/repos/%s/%s/actions/runs/%d", owner, repo, runID),
+		}
+	}
+	run := *current
+	run.PullRequests = append([]WorkflowRunPullRequest(nil), current.PullRequests...)
+	return &run, nil
+}
+
+// HideWorkflowRunFromListing hides runID from ListWorkflowRuns while keeping
+// it readable by ID. It reproduces GitHub's head_sha listing omission.
+func (m *MockClient) HideWorkflowRunFromListing(runID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.hiddenWorkflowRuns[runID] = struct{}{}
 }
 
 func (m *MockClient) ListWorkflowRunJobs(_ context.Context, owner, repo string, runID int64, attempt int) ([]WorkflowJob, error) {
@@ -611,6 +697,72 @@ func (m *MockClient) ListWorkflowRunJobs(_ context.Context, owner, repo string, 
 	defer m.mu.RUnlock()
 	jobs := m.workflowJobs[workflowJobKey{Owner: owner, Repo: repo, RunID: runID, Attempt: attempt}]
 	return append([]WorkflowJob(nil), jobs...), nil
+}
+
+// ForkWorkflowApprovalCall records one fork CI approval request.
+type ForkWorkflowApprovalCall struct {
+	Owner string
+	Repo  string
+	RunID int64
+}
+
+// ApproveForkWorkflowRun records the request and moves the held run to queued
+// so a later status read observes CI progress. Tests can inject a failure.
+func (m *MockClient) ApproveForkWorkflowRun(_ context.Context, owner, repo string, runID int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.forkApprovalCalls = append(m.forkApprovalCalls, ForkWorkflowApprovalCall{Owner: owner, Repo: repo, RunID: runID})
+	if failure := m.forkApprovalFailures[runID]; failure != nil {
+		return failure
+	}
+	if message := m.forkApprovalErrs[runID]; message != "" {
+		return fmt.Errorf("%s", message)
+	}
+	for key, runs := range m.workflowRuns {
+		if !strings.EqualFold(key.Owner, owner) || !strings.EqualFold(key.Repo, repo) {
+			continue
+		}
+		for index := range runs {
+			if runs[index].ID != runID {
+				continue
+			}
+			runs[index].Status = "queued"
+			runs[index].Conclusion = ""
+			runs[index].UpdatedAt = time.Now().UTC()
+		}
+		m.workflowRuns[key] = runs
+	}
+	return nil
+}
+
+// ForkApprovalCalls returns the recorded fork CI approval requests.
+func (m *MockClient) ForkApprovalCalls() []ForkWorkflowApprovalCall {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]ForkWorkflowApprovalCall(nil), m.forkApprovalCalls...)
+}
+
+// SetForkWorkflowApprovalError makes the next approval for runID fail.
+func (m *MockClient) SetForkWorkflowApprovalError(runID int64, message string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.forkApprovalErrs[runID] = message
+}
+
+// SetForkWorkflowApprovalFailure makes the next approval for runID fail with
+// the exact error value.
+func (m *MockClient) SetForkWorkflowApprovalFailure(runID int64, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.forkApprovalFailures[runID] = err
+}
+
+// ClearForkWorkflowApprovalFailure removes an injected approval failure.
+func (m *MockClient) ClearForkWorkflowApprovalFailure(runID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.forkApprovalFailures, runID)
+	delete(m.forkApprovalErrs, runID)
 }
 
 func (m *MockClient) GetPRFeedback(ctx context.Context, owner, repo string, number int) (*PRFeedback, error) {
@@ -1269,6 +1421,7 @@ func (m *MockClient) Reset() {
 	m.checks = make(map[checkKey][]CheckRun)
 	m.workflowRuns = make(map[workflowRunKey][]WorkflowRun)
 	m.workflowJobs = make(map[workflowJobKey][]WorkflowJob)
+	m.hiddenWorkflowRuns = make(map[int64]struct{})
 	m.files = make(map[prKey][]PRFile)
 	m.commits = make(map[prKey][]PRCommitInfo)
 	m.prCommitsFailures = make(map[prKey]int)
@@ -1278,6 +1431,9 @@ func (m *MockClient) Reset() {
 	m.mergedPRs = nil
 	m.mergeOutcomes = make(map[prKey]MergeOutcome)
 	m.mergeFailures = make(map[prKey]string)
+	m.forkApprovalCalls = nil
+	m.forkApprovalErrs = make(map[int64]string)
+	m.forkApprovalFailures = make(map[int64]error)
 	m.mergeMethods = make(map[repoKey]RepoMergeMethods)
 	m.gists = make(map[string]mockGist)
 	m.deletedGists = nil

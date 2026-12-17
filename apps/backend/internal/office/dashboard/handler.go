@@ -90,6 +90,7 @@ func RegisterRoutes(api *gin.RouterGroup, svc *DashboardService, labelRepo label
 	h := NewHandler(svc, labelRepo, gitMgr, handoff, guard, log)
 
 	api.GET("/meta", h.getMeta)
+	api.GET("/workspaces/aggregate", h.getWorkspacesAggregate)
 	api.GET("/workspaces/:wsId/dashboard", h.getDashboard)
 	api.GET("/workspaces/:wsId/live-runs", h.getLiveRuns)
 	api.GET("/workspaces/:wsId/agent-summaries", h.getAgentSummaries)
@@ -551,6 +552,9 @@ func (h *Handler) getTask(c *gin.Context) {
 	if parts, perr := h.svc.ListAllTaskParticipants(ctx, task.ID); perr == nil {
 		dto.Reviewers, dto.Approvers = splitParticipantsByRole(parts)
 	}
+	if required, rerr := h.svc.TaskRequiresHumanApproval(ctx, task.ID); rerr == nil {
+		dto.RequiresHumanApproval = required
+	}
 	// Populate the main task's BlockedBy so the picker UI and tests can
 	// observe blocker mutations. Children's BlockedBy is set further down.
 	if blockerMap, berr := h.svc.ListBlockersForChildren(ctx, []string{task.ID}); berr == nil {
@@ -703,6 +707,10 @@ func (h *Handler) updateTask(c *gin.Context) {
 
 	taskID := c.Param("id")
 	actorAgentID := agentIDFromCtx(c)
+	if actorAgentID != "" && (req.Status != "" || req.ParentID != nil) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "use kandev task update for agent status and parent changes"})
+		return
+	}
 
 	moved, ok := h.applyTaskMutations(c, taskID, actorAgentID, &req)
 	if !ok {

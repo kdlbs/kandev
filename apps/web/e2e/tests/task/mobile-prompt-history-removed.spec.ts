@@ -36,7 +36,7 @@ test.describe("Prompt history removed from the phone Panels sheet", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    const panelsButton = testPage.getByRole("button", { name: "Panels", exact: true });
+    const panelsButton = testPage.getByRole("button", { name: "Views", exact: true });
     await expect(panelsButton).toBeVisible({ timeout: 15_000 });
     await panelsButton.tap();
 
@@ -50,11 +50,12 @@ test.describe("Prompt history removed from the phone Panels sheet", () => {
       0,
     );
 
-    await testPage.keyboard.press("Escape");
-    await expect(testPage.getByRole("dialog", { name: "Panels" })).toHaveCount(0);
-
     for (const label of TASK_NAV_ENTRIES) {
-      await expect(testPage.getByRole("button", { name: label })).toBeVisible();
+      await expect(
+        testPage.getByTestId("mobile-task-views-sheet").getByRole("button", { name: label }),
+      ).toBeVisible();
     }
+    await testPage.keyboard.press("Escape");
+    await expect(testPage.getByRole("dialog", { name: "Task views" })).toHaveCount(0);
   });
 });

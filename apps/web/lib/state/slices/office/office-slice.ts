@@ -4,19 +4,12 @@ import type { OfficeSlice, OfficeSliceState } from "./types";
 import type { WorkspacePauseOutcome } from "./pause-types";
 import { normalizeOfficeTask, normalizeTaskStatus } from "@/lib/api/domains/office-task-normalize";
 
-export const defaultTaskFilters = {
-  statuses: [] as string[],
-  priorities: [] as string[],
-  assigneeIds: [] as string[],
-  projectIds: [] as string[],
-  search: "",
-};
-
 export const defaultOfficeState: OfficeSliceState = {
   office: {
     agentProfilesByWorkspaceId: {},
     skills: [],
     projectsByWorkspaceId: {},
+    projectSavesInProgressByWorkspaceId: {},
     approvals: [],
     activity: [],
     costSummary: null,
@@ -28,13 +21,6 @@ export const defaultOfficeState: OfficeSliceState = {
     dashboardByWorkspaceId: {},
     tasks: {
       items: [],
-      filters: {
-        statuses: [],
-        priorities: [],
-        assigneeIds: [],
-        projectIds: [],
-        search: "",
-      },
       viewMode: "list",
       sortField: "updated",
       sortDir: "desc",
@@ -145,6 +131,26 @@ function createProjectActions(set: SetFn) {
         const idx = list.findIndex((p) => p.id === id);
         if (idx >= 0) Object.assign(list[idx], patch);
       }),
+    beginProjectSave: (workspaceId: string, id: string) => {
+      let started = false;
+      set((draft) => {
+        const saves = draft.office.projectSavesInProgressByWorkspaceId[workspaceId];
+        if (saves?.[id]) return;
+        if (!saves) draft.office.projectSavesInProgressByWorkspaceId[workspaceId] = {};
+        draft.office.projectSavesInProgressByWorkspaceId[workspaceId][id] = true;
+        started = true;
+      });
+      return started;
+    },
+    finishProjectSave: (workspaceId: string, id: string) =>
+      set((draft) => {
+        const saves = draft.office.projectSavesInProgressByWorkspaceId[workspaceId];
+        if (!saves) return;
+        delete saves[id];
+        if (Object.keys(saves).length === 0) {
+          delete draft.office.projectSavesInProgressByWorkspaceId[workspaceId];
+        }
+      }),
     removeProject: (workspaceId: string, id: string) =>
       set((draft) => {
         const list = draft.office.projectsByWorkspaceId[workspaceId];
@@ -197,10 +203,6 @@ function createTaskActions(set: SetFn) {
           rawStatus: patch.rawStatus ?? patch.status,
           status: normalizeTaskStatus(patch.status),
         });
-      }),
-    setTaskFilters: (filters: Partial<OfficeSlice["office"]["tasks"]["filters"]>) =>
-      set((draft) => {
-        Object.assign(draft.office.tasks.filters, filters);
       }),
     setTaskViewMode: (mode: OfficeSlice["office"]["tasks"]["viewMode"]) =>
       set((draft) => {

@@ -23,10 +23,10 @@ func (r *SpritesExecutor) uploadCredentials(
 	onOutput func(string),
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
-	destinationOwnsAuth := executorOwnsAgentAuth(req)
+	suppressCredentials := suppressDirectProviderCredentials(req)
 
 	var selectedMethodIDs []string
-	if !destinationOwnsAuth {
+	if !suppressCredentials {
 		// Handle secret-based auth (e.g., GITHUB_TOKEN from a stored secret)
 		if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
 			return err
@@ -164,7 +164,7 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 		if req.Env[method.EnvVar] != "" {
 			continue
 		}
-		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID)
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
 		if err != nil {
 			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
 		}

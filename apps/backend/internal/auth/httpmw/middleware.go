@@ -7,9 +7,9 @@
 // the login page.
 //
 // CSRF note: cross-origin browser requests are already rejected by
-// backendapp.corsMiddleware (httpmw.AllowedOrigin) before this middleware
-// runs, and the session cookie is SameSite=Lax — no separate origin check is
-// required here.
+// backendapp.corsMiddleware (the shared httpmw origin policy) before this
+// middleware runs, and the session cookie is SameSite=Lax — no separate origin
+// check is required here.
 package httpmw
 
 import (
@@ -33,6 +33,14 @@ import (
 // Middleware returns the global auth gin middleware.
 func Middleware(svc *auth.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// External agent routes authenticate with their own bearer-only gate.
+		// Dispatch them before cookie/PAT resolution so an incidental browser
+		// cookie is never read or touched, and a legacy credential-store
+		// failure cannot mask a valid external token or the setup response.
+		if isExternalAgentPath(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
 		mode := svc.Mode()
 		if mode == auth.ModeDisabled {
 			// Opt-out path: inject the synthetic single-user admin identity so
@@ -309,6 +317,13 @@ func BearerToken(r *http.Request) string {
 		return strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 	}
 	return ""
+}
+
+// isExternalAgentPath reports whether the request belongs to the bearer-only
+// external agent route group. That group mounts its own authentication gate in
+// backendapp; the global middleware must not resolve legacy credentials first.
+func isExternalAgentPath(path string) bool {
+	return path == "/api/v1/external" || strings.HasPrefix(path, "/api/v1/external/")
 }
 
 // isPublicPath is the unauthenticated allowlist. Everything here is either

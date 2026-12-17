@@ -90,11 +90,12 @@ type DefaultWorkspaceResolver func(ctx context.Context) (string, error)
 
 // Handler exposes the improve-kandev HTTP endpoints.
 type Handler struct {
-	workflowMu sync.Mutex
-	taskSvc    *taskservice.Service
-	cloner     Cloner
-	log        *logger.Logger
-	logBundles diagnosticBundleService
+	workspaceMu sync.Mutex
+	workflowMu  sync.Mutex
+	taskSvc     *taskservice.Service
+	cloner      Cloner
+	log         *logger.Logger
+	logBundles  diagnosticBundleService
 	// ghCopier copies the default workspace's GitHub connection onto the
 	// dedicated workspace when bootstrap creates it. Nil disables the copy.
 	ghCopier GitHubWorkspaceCopier
@@ -375,14 +376,21 @@ func (h *Handler) createBundleDir(ctx context.Context, owner string) (string, er
 //
 //   - Exists (matched by exact name): returned as-is; create_workspace and
 //     workspace_id are ignored.
-//   - Missing + createWorkspace: created (kanban-bootstrapped), and the GitHub
+//   - Missing + createWorkspace: created without a Kanban workflow. The GitHub
 //     connection from the user's default workspace is copied onto it
-//     (best-effort). A creation failure re-reads the list to converge on a
-//     workspace a concurrent bootstrap may have created.
+//     (best-effort).
 //   - Missing + !createWorkspace: legacy fallback — returns the requested
 //     fallbackWorkspaceID (the user's active workspace) so improve tasks land
 //     there without a dedicated workspace.
 func (h *Handler) ensureImproveWorkspace(ctx context.Context, createWorkspace bool, fallbackWorkspaceID string) (*taskmodels.Workspace, error) {
+	// Workspace names are not unique. Serialize lookup and creation across
+	// bootstrap calls before they probe GitHub or clone the repository.
+	h.workspaceMu.Lock()
+	defer h.workspaceMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	findByName := func(workspaces []*taskmodels.Workspace) *taskmodels.Workspace {
 		for _, workspace := range workspaces {
 			if workspace != nil && workspace.Name == improveWorkspaceName {
@@ -419,17 +427,6 @@ func (h *Handler) ensureImproveWorkspace(ctx context.Context, createWorkspace bo
 		// workflow configuration must not show a default "Kanban" workflow.
 	})
 	if err == nil {
-		// A concurrent bootstrap may have created another row with the same
-		// name in the same instant (workspace names are not unique). Re-read
-		// and converge on the deterministic first match so every caller agrees
-		// on one workspace id; the duplicate row is left to the next bootstrap
-		// to ignore.
-		if latest, listErr := h.taskSvc.ListWorkspaces(ctx); listErr == nil {
-			if winner := findByName(latest); winner != nil {
-				h.copyGitHubConnectionFromDefaultWorkspace(ctx, winner.ID)
-				return winner, nil
-			}
-		}
 		h.copyGitHubConnectionFromDefaultWorkspace(ctx, created.ID)
 		return created, nil
 	}

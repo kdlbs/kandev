@@ -25,9 +25,11 @@ var ErrInvalidDevinPermissionIntent = errors.New("invalid Devin permission confi
 // EnvEntry is the neutral view of one profile environment entry. Callers adapt
 // their own DTO so this helper stays independent of the settings layers.
 type EnvEntry struct {
-	Key      string
-	Value    string
-	SecretID string
+	WorkspaceProvided     *bool
+	WorkspaceSecretSlotID string
+	Key                   string
+	Value                 string
+	SecretID              string
 }
 
 // DevinSandboxEntry returns the profile's sandbox override when it is present.

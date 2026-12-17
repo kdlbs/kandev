@@ -541,6 +541,7 @@ func (s *Service) runBatchedLeaderPhases(
 	}
 	numbered, searching := splitBatchGroups(leaderGroups)
 	now := time.Now().UTC()
+	s.pruneBatchedFailureEscalations(now)
 	numberedStatuses, err := s.fetchBatchedNumberedPhase(
 		req.ctx, req.client, req.exec, req.cacheScope,
 		batchGroupWatches(numbered), req.explicitRefresh,
@@ -554,6 +555,7 @@ func (s *Service) runBatchedLeaderPhases(
 	}
 	s.applyNumberedBatchGroups(
 		req, numbered, &batchedWatchStatuses{byKey: numberedStatuses}, now, resultsByWatch,
+		newBatchedFailureEscalationBudget(),
 	)
 	if len(searching) == 0 {
 		return prWatchSyncOutcome{}
@@ -667,11 +669,13 @@ func (s *Service) applyNumberedBatchGroups(
 	req batchedPRWatchSync, groups []*prWatchBatchGroup,
 	statuses *batchedWatchStatuses, now time.Time,
 	resultsByWatch map[*PRWatch]PRWatchSyncResult,
+	escalationBudget *batchedFailureEscalationBudget,
 ) {
-	for _, group := range groups {
+	for _, group := range s.orderNumberedBatchGroups(req.cacheScope, groups) {
 		if group.attempt.result.invalidated() {
 			continue
 		}
+		s.escalateBatchedFailure(req, group, statuses, now, escalationBudget)
 		representative := s.applyNumberedBatchGroup(req, group, statuses, now, resultsByWatch)
 		s.completePRDiscoveryWatchAttempt(
 			group.attempt, representative.Status, true, representative.SyncFailed, nil, false,
@@ -690,6 +694,24 @@ func (s *Service) applyNumberedBatchGroups(
 			req.workspaceID, req.cacheScope, req.credentialGeneration, group.attempt,
 		)
 	}
+}
+
+func (s *Service) orderNumberedBatchGroups(scope string, groups []*prWatchBatchGroup) []*prWatchBatchGroup {
+	if len(groups) < 2 {
+		return groups
+	}
+	ordered := append([]*prWatchBatchGroup(nil), groups...)
+	keys := make([]string, len(ordered))
+	for i, group := range ordered {
+		keys[i] = batchedWatchFailureKey(scope, group.representative)
+	}
+	attempts := s.batchedFailureAttemptTimes(keys)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		left := attempts[batchedWatchFailureKey(scope, ordered[i].representative)]
+		right := attempts[batchedWatchFailureKey(scope, ordered[j].representative)]
+		return left.Before(right)
+	})
+	return ordered
 }
 
 func (s *Service) applyNumberedBatchGroup(

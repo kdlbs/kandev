@@ -197,6 +197,12 @@ export const SETTINGS_CRUMB_ROUTES: readonly SettingsCrumbRoute[] = [
     title: { value: "automationName", fallback: { key: "common:automation" } },
   },
   {
+    pattern: /^\/settings\/workspaces\/([^/]+)\/profile-credentials$/,
+    params: ["workspaceId"],
+    crumbs: [WORKSPACE_CRUMB],
+    title: { key: "workspaces:profileCredentials" },
+  },
+  {
     // Tabs of the workspace page. Their own segment names them; they need the
     // row only so the workspace-name crumb appears.
     pattern: /^\/settings\/workspaces\/([^/]+)\/(?:repositories|workflows|secrets|mcp-servers)$/,
@@ -227,6 +233,12 @@ export const SETTINGS_CRUMB_ROUTES: readonly SettingsCrumbRoute[] = [
     title: { value: "agentDisplayName", fallback: { key: "settings:agent" } },
   },
   // ── Executors ─────────────────────────────────────────────────────────────
+  {
+    pattern: /^\/settings\/executors\/ssh-connections$/,
+    params: [],
+    crumbs: [],
+    title: { key: "settings:sshManager.title" },
+  },
   {
     pattern: /^\/settings\/executors\/executor-policy$/,
     params: [],

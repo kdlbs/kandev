@@ -132,6 +132,10 @@ type SessionCeilingObservation struct {
 // the reservation set happens under its one mutex, together with the population
 // read it is compared against.
 type sessionCeilingController struct {
+	// external adds live executions that have no task session row, such as
+	// taskless Office run sessions.
+	external AdmittedExecutionSource
+
 	policy       string
 	gradeLimits  map[string]int
 	resolveGrade func(context.Context, admissionRequest) (string, error)
@@ -279,16 +283,24 @@ func (s *Service) SessionCapacity() int {
 // decision time rather than kept as a running tally, so a restart, a panic or a
 // missed release cannot leak capacity permanently.
 func (c *sessionCeilingController) countedRowsLocked(ctx context.Context) (map[string]struct{}, error) {
-	if c.lister == nil {
-		return map[string]struct{}{}, nil
-	}
-	ids, err := c.lister.ListAdmittedSessionIDs(ctx)
-	if err != nil {
-		return nil, err
+	var ids []string
+	if c.lister != nil {
+		var err error
+		ids, err = c.lister.ListAdmittedSessionIDs(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 	counted := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
 		counted[id] = struct{}{}
+	}
+	external, err := c.externalExecutionsLocked(ctx)
+	if err != nil {
+		return counted, err
+	}
+	for _, row := range external {
+		counted[row.ID] = struct{}{}
 	}
 	return counted, nil
 }
@@ -377,6 +389,10 @@ func (c *sessionCeilingController) admitLocked(ctx context.Context, req admissio
 
 	counted, err := c.countedRowsLocked(ctx)
 	if err != nil {
+		if existing, owned := c.alreadyAdmittedLocked(req, counted, c.populationLocked(counted)); owned {
+			existing.populationKnown = false
+			return c.persistAdmissionGradeLocked(ctx, req, existing)
+		}
 		return c.decideUnknownPopulationLocked(req, origin, err)
 	}
 	return c.persistAdmissionGradeLocked(ctx, req, c.decideLocked(req, origin, counted))
@@ -618,24 +634,31 @@ func (c *sessionCeilingController) handOffOrAdmit(ctx context.Context, req admis
 	}
 
 	counted, err := c.countedRowsLocked(ctx)
+	if req.sessionID != "" {
+		if _, isCounted := counted[req.sessionID]; isCounted {
+			decision := admissionDecision{
+				admitted:        true,
+				handedOff:       true,
+				reservationKey:  req.sessionID,
+				population:      c.populationLocked(counted),
+				populationKnown: err == nil,
+				ceiling:         c.ceiling,
+			}
+			c.reservations[req.sessionID] = &ceilingReservation{
+				sessionID: req.sessionID, takenAt: c.now(), grade: req.grade, gradeKnown: req.gradeKnown,
+			}
+			c.logDecision(req, origin, decision)
+			return c.persistAdmissionGradeLocked(ctx, req, decision)
+		}
+	}
 	if err != nil {
+		if existing, owned := c.alreadyAdmittedLocked(req, counted, c.populationLocked(counted)); owned {
+			existing.populationKnown = false
+			return c.persistAdmissionGradeLocked(ctx, req, existing)
+		}
 		return c.decideUnknownPopulationLocked(req, origin, err)
 	}
-	if _, isCounted := counted[req.sessionID]; req.sessionID == "" || !isCounted {
-		return c.persistAdmissionGradeLocked(ctx, req, c.decideLocked(req, origin, counted))
-	}
-
-	decision := admissionDecision{
-		admitted:        true,
-		handedOff:       true,
-		reservationKey:  req.sessionID,
-		population:      c.populationLocked(counted),
-		populationKnown: true,
-		ceiling:         c.ceiling,
-	}
-	c.reservations[req.sessionID] = &ceilingReservation{sessionID: req.sessionID, takenAt: c.now(), grade: req.grade, gradeKnown: req.gradeKnown}
-	c.logDecision(req, origin, decision)
-	return c.persistAdmissionGradeLocked(ctx, req, decision)
+	return c.persistAdmissionGradeLocked(ctx, req, c.decideLocked(req, origin, counted))
 }
 
 // isSessionCeilingBacked implements AC-41: whether a session_id is currently
@@ -659,6 +682,9 @@ func (c *sessionCeilingController) isSessionCeilingBacked(ctx context.Context, s
 	}
 	counted, err := c.countedRowsLocked(ctx)
 	if err != nil {
+		if _, known := counted[sessionID]; known {
+			return true, nil
+		}
 		return false, err
 	}
 	_, ok := counted[sessionID]

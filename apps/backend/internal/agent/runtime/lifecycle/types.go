@@ -16,6 +16,7 @@ import (
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/ctxmutex"
@@ -36,7 +37,8 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
-	builtinMCPMu sync.Mutex
+	builtinMCPMu   sync.Mutex
+	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
@@ -135,15 +137,30 @@ type AgentExecution struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
-	AuthPolicy                *acpcompat.AuthPolicy
-	ContainerID               string
-	ContainerIP               string   // IP address of the container for agentctl communication
-	WorkspacePath             string   // Path to the workspace (worktree or repository path)
-	WorkspaceSourceRoots      []string // Canonical durable source roots permitted by agentctl file operations
-	ACPSessionID              string   // ACP session ID to resume, if available
-	DeliveryStreamID          string   // Generation-scoped durable agentctl stream
-	DeliveryIncarnationID     string   // Kandev session incarnation owning the stream
-	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
+	// LaunchActorUserID is the authenticated actor captured at launch admission.
+	// It is empty for background launches that have no delegated actor.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile opt-in reference. It is runtime-only
+	// and never part of child or installer environment.
+	CopilotAppGrantID       string
+	copilotAppGrantRevision int64
+	AuthPolicy              *acpcompat.AuthPolicy
+	ContainerID             string
+	ContainerIP             string   // IP address of the container for agentctl communication
+	WorkspacePath           string   // Path to the workspace (worktree or repository path)
+	WorkspaceSourceRoots    []string // Canonical durable source roots permitted by agentctl file operations
+	ProjectWritableRoots    []string // Server-granted ACP roots for project context and selected repositories
+	// acpSessionID is the provider conversation this live execution owns. Launch,
+	// restart, and recovery publish it while concurrent callers look up the
+	// value, so every access goes through the accessors below.
+	acpSessionID              string
+	acpSessionIDMu            sync.RWMutex
+	DeliveryStreamID          string // Generation-scoped durable agentctl stream
+	DeliveryIncarnationID     string // Kandev session incarnation owning the stream
+	DeliveryHarnessGeneration uint64 // Native harness generation owning the stream
+	// LLMProxy is the trusted Mechanism A intent bound to this execution.
+	LLMProxy *llmproxy.Intent
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
 	deliveryBootstrap          atomic.Bool
 	deliveryStartup            atomic.Pointer[deliveryStartupAttempt]
@@ -204,9 +221,11 @@ type AgentExecution struct {
 	// runtime instance. It is kept in memory only so authorized task-scoped
 	// terminals and passthrough processes can inherit the same credentials and
 	// PATH as the agent subprocess without persisting secrets in metadata.
-	runtimeEnv       map[string]string
-	runtimeEnvMu     sync.RWMutex
-	promptGeneration uint64
+	runtimeEnv               map[string]string
+	runtimeEnvMu             sync.RWMutex
+	promptGeneration         uint64
+	initialPromptReservation uint64
+	initialPromptPending     bool
 	// promptCompletionGeneration prevents duplicate terminal events for the
 	// same prompt from replacing the first terminal outcome or provider error.
 	promptCompletionGeneration uint64
@@ -232,6 +251,14 @@ type AgentExecution struct {
 	promptTurnID      string
 	promptTurnIDs     map[uint64]string
 	promptLifecycleMu ctxmutex.Mutex
+	// scheduledTurnID names the active OpenCode scheduled root run that owns
+	// automatic-turn settlement. It is independent of prompt generations so a
+	// pending foreground admission cannot be mistaken for the automatic owner.
+	scheduledTurnID         string
+	scheduledTurnUncertain  bool
+	scheduledTurnReason     string
+	scheduledTurnRelease    *scheduledTurnRelease
+	scheduledTurnPublishing bool
 	// cancelEscalatedPromptGeneration identifies a prompt whose cancellation
 	// released the execution locally before the agentctl stream closed. The
 	// resulting disconnect is expected teardown and must not replace the
@@ -353,12 +380,23 @@ type AgentExecution struct {
 	// (e.g., after backend restart). Used by StartAgentProcess to route passthrough sessions
 	// to ResumePassthroughSession instead of startPassthroughSession.
 	isResumedSession bool
+	// A scheduled Office wake can restore a conversation and bring a new prompt.
+	// Only the current launch can supply it. Passive recovery must never replay it.
+	officeWakePrompt atomic.Pointer[string]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.
 	// Conversation-resume intent is a separate fact and never authorizes or
 	// prevents destructive cleanup.
 	attachedExistingCompute bool
+	// attemptCreatedAgentctlInstanceID records the exact agentctl helper this
+	// attempt created inside retained compute. It authorizes attempt-local
+	// cleanup only; an empty value means the helper was adopted or pre-existing.
+	// It is never inferred from process reuse and never persisted.
+	attemptCreatedAgentctlInstanceID string
+	// agentctlControlToken is the process-local control credential paired with
+	// an attempt-created helper. It is never persisted.
+	agentctlControlToken string
 	// suppressBootStatusMessage is set only for silent restart restore, where a
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
@@ -420,6 +458,13 @@ type AgentExecution struct {
 	pendingConfigSettlement      *configSettlement
 	sessionConfigurationMu       sync.Mutex
 	modelStateMu                 sync.RWMutex
+
+	// Startup model notice window is owned by the execution and scoped to one
+	// startup attempt. Admission and settlement serialize through its mutex.
+	startupNoticeMu             sync.Mutex
+	startupNotice               *startupModelNoticeWindow
+	startupNoticeTokenSeq       uint64
+	startupNoticeRetiredOrigins map[string]struct{}
 
 	// Cached auth methods from agent_capabilities (for error recovery metadata)
 	authMethods   []streams.AuthMethodInfo
@@ -601,6 +646,41 @@ type ExecutionOwner struct {
 // must fail closed when the owner is missing, stale, paused or unreadable.
 type OwnerAdmission interface {
 	AdmitExecution(ctx context.Context, owner ExecutionOwner) error
+}
+
+// ACPSessionID returns the live execution's native provider conversation ID,
+// or "" while the execution is unbound.
+func (e *AgentExecution) ACPSessionID() string {
+	if e == nil {
+		return ""
+	}
+	e.acpSessionIDMu.RLock()
+	defer e.acpSessionIDMu.RUnlock()
+	return e.acpSessionID
+}
+
+// setACPSessionID publishes a native provider conversation ID. Callers must not
+// hold the ID lock across I/O, callbacks, or event publication.
+func (e *AgentExecution) setACPSessionID(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	e.acpSessionID = id
+	e.acpSessionIDMu.Unlock()
+}
+
+// setACPSessionIDIfEmpty fills the ID only while the execution is still
+// unbound, keeping the check and assignment under one write lock.
+func (e *AgentExecution) setACPSessionIDIfEmpty(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	if e.acpSessionID == "" {
+		e.acpSessionID = id
+	}
+	e.acpSessionIDMu.Unlock()
 }
 
 func (e *AgentExecution) setDeliverySubmissionID(id string) {
@@ -1717,6 +1797,15 @@ type WorkspaceFolderSpec struct {
 	WorkspaceRelativePath string
 }
 
+// ProjectWorkspaceAccess carries the durable context root and the project
+// task's isolated repository worktrees into runtime workspace admission.
+type ProjectWorkspaceAccess struct {
+	ContextPath             string
+	Tier                    string
+	PrimaryRepositoryID     string
+	RepositoryWorktreePaths []string
+}
+
 // WorkspaceRepositorySpec is the durable host-side source needed to recreate
 // a task's owned repository entry after a restart.
 type WorkspaceRepositorySpec struct {
@@ -1819,6 +1908,14 @@ type LaunchRequest struct {
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
 	Env                       map[string]string   // Additional env vars
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows whose column predates layout pinning. Persist
+	// records a newly resolved layout before native state may be created.
+	StateLayout              string
+	StateLayoutKnown         bool
+	PersistStateLayout       func(context.Context, string) error `json:"-"`
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error) `json:"-"`
 	// AuthPolicy is the internal child-process authentication contract for
 	// eligible host-local providers. Nil preserves existing behavior.
 	AuthPolicy *acpcompat.AuthPolicy
@@ -1841,6 +1938,7 @@ type LaunchRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
+	resolvedWorkspaceSlots        bool
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.
@@ -1848,11 +1946,21 @@ type LaunchRequest struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor that initiated this launch.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile grant selection. It is never child
+	// environment and is resolved only at the final start boundary.
+	CopilotAppGrantID string
 	// EnvironmentFinalized marks the immutable effective snapshot passed to the
 	// runtime. Later lifecycle steps must not merge profile or credential values
 	// over this snapshot.
 	EnvironmentFinalized bool
 	ACPSessionID         string // ACP session ID to resume, if available
+	// LLMProxy is a trusted, opt-in Mechanism A launch intent. Nil preserves
+	// the existing credential-delivery policy.
+	LLMProxy *llmproxy.Intent
+
 	// Durable delivery identity is resolved by the orchestrator from the
 	// persisted session incarnation and harness generation.
 	DeliveryStreamID            string
@@ -1954,6 +2062,7 @@ type LaunchRequest struct {
 	Repositories           []RepoLaunchSpec
 	WorkspaceFolders       []WorkspaceFolderSpec
 	DetachedWorkspaceRoots []string
+	ProjectWorkspace       *ProjectWorkspaceAccess
 
 	// managedGoCachePath is resolved once before local preparation so setup
 	// scripts and the runtime instance cannot observe different settings.
@@ -2068,9 +2177,10 @@ type AgentProfileInfo struct {
 
 	// ProviderKind / ProviderBaseURL / ProviderAPIKeySecretID configure an
 	// injected OpenAI-compatible provider (empty ProviderKind = native).
-	ProviderKind           string
-	ProviderBaseURL        string
-	ProviderAPIKeySecretID string
+	ProviderKind                  string
+	ProviderBaseURL               string
+	ProviderAPIKeySecretID        string
+	ProviderAPIKeyWorkspaceSlotID string
 
 	// Deprecated: legacy permission fields, no longer consulted by the launch
 	// path. Kept so existing call sites compile during the transition.
@@ -2117,6 +2227,7 @@ type WorkspaceInfo struct {
 	DeliveryHarnessGeneration uint64
 	DeliveryStreamID          string
 	TaskID                    string
+	AgentProjectID            string
 	// OwnerUserID is the authenticated application owner used for reusable
 	// repair identity. Empty disables reuse rather than sharing implicitly.
 	OwnerUserID       string
@@ -2153,6 +2264,7 @@ type WorkspaceInfo struct {
 	WorkspaceFolders       []WorkspaceFolderSpec
 	WorkspaceRepositories  []WorkspaceRepositorySpec
 	DetachedWorkspaceRoots []string
+	ProjectWorkspace       *ProjectWorkspaceAccess
 	TaskDirName            string
 	WorkspaceID            string
 	AgentProfileID         string // Stable Office agent identity (or the execution profile for legacy sessions)

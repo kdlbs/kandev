@@ -42,12 +42,13 @@ func TestManagerExportACPDebugUsesExecutionACPConversationID(t *testing.T) {
 	}
 
 	mgr := newTestManager(t)
-	if err := mgr.executionStore.Add(&AgentExecution{
-		ID:           "execution-1",
-		SessionID:    "task-session-1",
-		ACPSessionID: "acp-session-1",
-		agentctl:     agentctlclient.NewClient(parsed.Hostname(), port, log),
-	}); err != nil {
+	execution := &AgentExecution{
+		ID:        "execution-1",
+		SessionID: "task-session-1",
+		agentctl:  agentctlclient.NewClient(parsed.Hostname(), port, log),
+	}
+	execution.setACPSessionID("acp-session-1")
+	if err := mgr.executionStore.Add(execution); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,9 +88,10 @@ func TestManagerExportACPDebugHoldsClientLeaseDuringRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	execution := &AgentExecution{
-		ID: "execution-1", SessionID: "task-session-1", ACPSessionID: "acp-session-1",
+		ID: "execution-1", SessionID: "task-session-1",
 		agentctl: agentctlclient.NewClient(parsed.Hostname(), port, log),
 	}
+	execution.setACPSessionID("acp-session-1")
 	mgr := newTestManager(t)
 	if err := mgr.executionStore.Add(execution); err != nil {
 		t.Fatal(err)
@@ -141,9 +143,10 @@ func TestManagerExportACPDebugHoldsClientLeaseUntilBodyClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	execution := &AgentExecution{
-		ID: "execution-1", SessionID: "task-session-1", ACPSessionID: "acp-session-1",
+		ID: "execution-1", SessionID: "task-session-1",
 		agentctl: agentctlclient.NewClient(parsed.Hostname(), port, log),
 	}
+	execution.setACPSessionID("acp-session-1")
 	mgr := newTestManager(t)
 	if err := mgr.executionStore.Add(execution); err != nil {
 		t.Fatal(err)

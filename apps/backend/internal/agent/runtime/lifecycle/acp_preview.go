@@ -9,7 +9,6 @@ import (
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/mcpmode"
-	"github.com/kandev/kandev/internal/profiles"
 	"github.com/kandev/kandev/pkg/agent"
 )
 
@@ -24,11 +23,10 @@ func (m *Manager) prefersACPV2(req *LaunchRequest, launch *ExecutorCreateRequest
 	if launch.ProviderGatewayAuth != nil || launch.AuthPolicy != nil || launch.AgentConfig == nil {
 		return false
 	}
-	preferNative := m.preferNativeBinary(launch.AgentConfig, runtime, launch.Metadata)
-	return m.canLaunchACPV2(req, launch.AgentConfig, runtime, launch.ManagedRuntimeVersion, preferNative)
+	return m.canLaunchACPV2(req, launch.AgentConfig, runtime)
 }
 
-func (m *Manager) canLaunchACPV2(req *LaunchRequest, agentConfig agents.Agent, runtime agentruntime.Runtime, version string, preferNative bool) bool {
+func (m *Manager) canLaunchACPV2(req *LaunchRequest, agentConfig agents.Agent, runtime agentruntime.Runtime) bool {
 	if m.sessionManager == nil || !m.sessionManager.acpV2Enabled || runtime != agentruntime.RuntimeStandalone ||
 		!req.StartAgent || req.IsPassthrough || req.TaskID == "" || req.SessionID == "" ||
 		req.DeliveryStreamID == "" || protocolForAgent(agentConfig) != string(agent.ProtocolACP) {
@@ -39,11 +37,7 @@ func (m *Manager) canLaunchACPV2(req *LaunchRequest, agentConfig agents.Agent, r
 	default:
 		return false
 	}
-	id := agentConfig.ID()
-	if id == "mock-agent" && profiles.DetectEnvironment() == profiles.EnvE2E {
-		return true
-	}
-	return qualifiedACPV2Version(id, version) && !preferNative
+	return true
 }
 
 func (m *Manager) buildPromotedAgentCommand(
@@ -55,25 +49,24 @@ func (m *Manager) buildPromotedAgentCommand(
 	if err != nil {
 		return agentCommands{}, false, err
 	}
+	if err := validateLLMProxyAdapterRuntime(req.LLMProxy, agentConfig, proxyRuntimeEvidence(agentConfig, options, runtime)); err != nil {
+		return agentCommands{}, false, err
+	}
+	if req.LLMProxy != nil {
+		if err := validateLLMProxyBinaryOverride(
+			agentConfig, nil, m.profileLaunchWrapper(profile, agentConfig.ID()), execution.MetadataSnapshot(),
+		); err != nil {
+			return agentCommands{}, false, err
+		}
+	}
 	cmds, err := m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, preferNative, options)
 	if err != nil {
 		return agentCommands{}, false, err
 	}
 	ordinaryAuth := req.AuthPolicy == nil && execution.AuthPolicy == nil &&
 		(profile == nil || profile.ProviderKind != settingsmodels.ProviderKindOpenAICompatible)
-	preferV2 := ordinaryAuth && m.canLaunchACPV2(req, agentConfig, runtime, options.ManagedRuntimeVersion, preferNative)
+	preferV2 := ordinaryAuth && m.canLaunchACPV2(req, agentConfig, runtime)
 	return cmds, preferV2, nil
-}
-
-func qualifiedACPV2Version(id, version string) bool {
-	switch id {
-	case claudeACPAgentID:
-		return version == "0.109.0" || version == "0.109.1"
-	case codexACPAgentID:
-		return version == "2.8.0" || version == "2.9.0"
-	default:
-		return false
-	}
 }
 
 func (sm *SessionManager) acpPromptAdmission(execution *AgentExecution) error {

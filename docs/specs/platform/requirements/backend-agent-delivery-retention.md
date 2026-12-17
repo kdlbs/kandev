@@ -88,6 +88,12 @@ Implementation is in progress. The paired [design](../system-design/backend-agen
   and dependency proofs; a gap or an unknown, unprojected or unresolved event
   shall stop advancement. Cleanup shall preserve current session state and
   shall not repeat control actions or manufacture missing consumer evidence.
+- **AC-PLATFORM-DELIVERY-RETENTION-005.8:** When no compaction, prompt, or
+  replay-expired receipt work is eligible and persisted scan cursors are already
+  at reset, an idle or protected-only retention pass shall complete without
+  opening a database writer transaction or mutating retention progress state on
+  both SQLite and PostgreSQL. Existing aggregate progress logs, backlog
+  reporting, and later eligibility rechecks shall remain accurate.
 
 ### REQ-PLATFORM-DELIVERY-RETENTION-006: Upgrade, operations and surface parity
 

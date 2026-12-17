@@ -177,8 +177,10 @@ func (l *officeRunSessionLauncher) StartRunSession(
 	}
 	execution, err := l.runtime.GetExecution(ctx, ref.ID)
 	if err != nil {
-		_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateFailed, err.Error())
-		return officeservice.RunSessionLaunch{}, fmt.Errorf("read started run session: %w", err)
+		cause := fmt.Errorf("read started run session: %w", err)
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_state_read_failed", models.RunSessionStateFailed, cause,
+		)
 	}
 	adapter := agent.AgentID
 	model := agent.Model
@@ -201,37 +203,45 @@ func (l *officeRunSessionLauncher) StartRunSession(
 		ctx, session.ID, ref.ID, executionProfileID, adapter, model, execution.ACPSessionID,
 	)
 	if err != nil {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_identity_persist_failed")
-		return officeservice.RunSessionLaunch{}, err
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_identity_persist_failed", models.RunSessionStateFailed, err,
+		)
 	}
 	if !bound {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_not_admitted")
-		return officeservice.RunSessionLaunch{}, fmt.Errorf("run session %q was no longer preparing", session.ID)
+		cause := fmt.Errorf("run session %q was no longer preparing", session.ID)
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_not_admitted", models.RunSessionStateInterrupted, cause,
+		)
 	}
 	if err := l.AdmitExecution(ctx, owner); err != nil {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_start_admission_failed")
-		_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateInterrupted, err.Error())
-		return officeservice.RunSessionLaunch{}, err
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_start_admission_failed", models.RunSessionStateInterrupted, err,
+		)
 	}
 	if err := l.runtime.StartExecution(ctx, ref.ID); err != nil {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_start_failed")
-		_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateFailed, err.Error())
-		return officeservice.RunSessionLaunch{}, fmt.Errorf("start run session: %w", err)
+		cause := fmt.Errorf("start run session: %w", err)
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_start_failed", models.RunSessionStateFailed, cause,
+		)
 	}
 	execution, err = l.runtime.GetExecution(ctx, ref.ID)
 	if err != nil {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_state_read_failed")
-		_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateFailed, err.Error())
-		return officeservice.RunSessionLaunch{}, fmt.Errorf("read started run session: %w", err)
+		cause := fmt.Errorf("read started run session: %w", err)
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_state_read_failed", models.RunSessionStateFailed, cause,
+		)
 	}
 	started, err := l.repo.MarkRunSessionStarted(ctx, session.ID, ref.ID, executionProfileID, adapter, model, execution.ACPSessionID)
 	if err != nil {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_persist_failed")
-		return officeservice.RunSessionLaunch{}, err
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_persist_failed", models.RunSessionStateFailed, err,
+		)
 	}
 	if !started {
-		_ = l.runtime.Stop(context.WithoutCancel(ctx), ref.ID, "run_session_not_admitted")
-		return officeservice.RunSessionLaunch{}, fmt.Errorf("run session %q was no longer preparing", session.ID)
+		cause := fmt.Errorf("run session %q was no longer preparing", session.ID)
+		return officeservice.RunSessionLaunch{}, l.stopAndSettleRunSession(
+			ctx, ref.ID, session.ID, "run_session_not_admitted", models.RunSessionStateInterrupted, cause,
+		)
 	}
 	l.logger.Info("started taskless Office run",
 		zap.String("run_id", run.ID), zap.String("run_session_id", session.ID),
@@ -244,6 +254,26 @@ func (l *officeRunSessionLauncher) StartRunSession(
 		Model:              model,
 		ACPSessionID:       execution.ACPSessionID,
 	}, nil
+}
+
+// stopAndSettleRunSession releases the capacity row only after runtime cleanup
+// succeeds or the execution is already absent.
+func (l *officeRunSessionLauncher) stopAndSettleRunSession(
+	ctx context.Context,
+	executionID, sessionID, reason string,
+	state models.RunSessionState,
+	cause error,
+) error {
+	cleanupCtx := context.WithoutCancel(ctx)
+	if err := l.runtime.Stop(cleanupCtx, executionID, reason); err != nil && !runtimeapi.IsNotFound(err) {
+		return errors.Join(cause, fmt.Errorf("%w: stop run-session execution: %w",
+			officeservice.ErrRunSessionSettlementUnconfirmed, err))
+	}
+	if _, err := l.repo.FinishRunSession(cleanupCtx, sessionID, state, cause.Error()); err != nil {
+		return errors.Join(cause, fmt.Errorf("%w: settle run session after stop: %w",
+			officeservice.ErrRunSessionSettlementUnconfirmed, err))
+	}
+	return cause
 }
 
 // ReconcileRunSessions runs after lifecycle recovery and before the Office

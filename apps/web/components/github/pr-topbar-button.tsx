@@ -3,7 +3,7 @@
 import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronDown } from "@tabler/icons-react";
-import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
+import { Popover, PopoverAnchor } from "@kandev/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import {
   ContextMenu,
@@ -36,9 +36,15 @@ import {
   isPRReadyToMerge,
 } from "@/components/github/pr-task-icon";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { aggregatePRCIState, getPRCIState } from "@/components/github/pr-ci-state";
+import { PRTopbarEntryStatus, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
+import {
+  aggregatePRCIState,
+  getPRCIState,
+  conflictHasFailure,
+  getTaskPRCornerProgress,
+} from "@/components/github/pr-ci-state";
 import { prIdentitySlug, prTaskKey } from "@/components/github/pr-utils";
-import { PR_CI_DESKTOP_POPOVER_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
+import { PRCIDesktopPopoverContent, PRCIPopover } from "@/components/github/pr-ci-popover";
 import { MultiPRCIPopover } from "@/components/github/multi-pr-ci-popover";
 import { useAppStore } from "@/components/state-provider";
 import {
@@ -94,6 +100,8 @@ function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorCla
           colorClassName={colorClassName}
           hasMergeConflicts={hasAnyPRMergeConflict(prs)}
           ciState={aggregatePRCIState(prs).state}
+          cornerHasProgress={getTaskPRCornerProgress(prs)}
+          cornerHasFailure={conflictHasFailure(prs)}
         />
       }
       dropdown={<IconChevronDown className="h-3 w-3 text-muted-foreground" />}
@@ -101,16 +109,22 @@ function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorCla
   );
 }
 
-export const PRTopbarButton = memo(function PRTopbarButton() {
+export const PRTopbarButton = memo(function PRTopbarButton({ taskId }: { taskId?: string | null }) {
   const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
+  // The rendered task wins; only an omitted prop falls back to the active
+  // task so test harnesses and legacy hosts keep working.
+  const renderedTaskId = taskId === undefined ? activeTaskId : taskId;
   // useTaskPR fetches if not in store and returns the full per-task list so
   // multi-repo tasks can surface every PR (one button for single-repo, a
   // dropdown summary for 2+ so the topbar doesn't blow up horizontally).
-  const { prs, refresh, unlink } = useTaskPR(activeTaskId);
-  const unlinkMenu = useTaskPRUnlink(activeTaskId);
+  const { prs, refresh, unlink, loaded } = useTaskPR(renderedTaskId);
+  const entryStatus = useTaskPREntryStatus(renderedTaskId, prs, loaded);
+  const unlinkMenu = useTaskPRUnlink(renderedTaskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  if (prs.length === 0) return null;
+  if (prs.length === 0) {
+    return entryStatus ? <PRTopbarEntryStatus status={entryStatus} /> : null;
+  }
   if (prs.length === 1)
     return (
       <PRSingleButton
@@ -204,6 +218,8 @@ function buildPRSingleButtonTrigger({
             colorClassName={getPRStatusColor(pr)}
             hasMergeConflicts={hasPRMergeConflict(pr)}
             ciState={getPRCIState(pr)}
+            cornerHasProgress={getTaskPRCornerProgress([pr])}
+            cornerHasFailure={conflictHasFailure([pr])}
           />
         }
       />
@@ -277,11 +293,12 @@ function PRSingleButton({
         <PopoverAnchor asChild>
           <ContextMenuTrigger asChild>{button}</ContextMenuTrigger>
         </PopoverAnchor>
-        <PopoverContent
+        <PRCIDesktopPopoverContent
+          open={open}
           data-testid="pr-topbar-popover"
           align="end"
           sideOffset={4}
-          className={`w-80 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+          className="w-80"
           onMouseEnter={onContentEnter}
           onMouseMove={onContentEnter}
           onMouseLeave={onContentLeave}
@@ -290,7 +307,7 @@ function PRSingleButton({
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <PRCIPopover pr={pr} enabled={open} refreshTaskPR={refreshTaskPR} />
-        </PopoverContent>
+        </PRCIDesktopPopoverContent>
       </Popover>
       <PRTopbarUnlinkContextContent
         prs={[pr]}
@@ -388,11 +405,12 @@ function PRMultiDesktopSurface({
     <ContextMenu onOpenChange={onContextMenuOpenChange}>
       <Popover open={interactions.open} onOpenChange={interactions.onOpenChange}>
         {dropdown}
-        <PopoverContent
+        <PRCIDesktopPopoverContent
+          open={interactions.open}
           data-testid="pr-topbar-popover"
           align="end"
           sideOffset={4}
-          className={`w-96 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+          className="w-96"
           onMouseEnter={interactions.onContentEnter}
           onMouseMove={interactions.onContentEnter}
           onMouseLeave={interactions.onContentLeave}
@@ -408,7 +426,7 @@ function PRMultiDesktopSurface({
             onCollapseFocus={() => focusAfterCollapse(triggerRef)}
             onOpenDetailPanel={onOpenDetailPanel}
           />
-        </PopoverContent>
+        </PRCIDesktopPopoverContent>
       </Popover>
       <PRTopbarUnlinkContextContent
         prs={prs}
@@ -542,7 +560,7 @@ function MultiPRMenuContent({ prs }: { prs: TaskPR[] }) {
         <DropdownMenuItem
           key={pr.id}
           onClick={() => addPRPanel(prTaskKey(pr))}
-          className="cursor-pointer gap-2"
+          className="cursor-pointer gap-1.5"
           data-testid={`pr-topbar-menu-item-${prIdentitySlug(pr)}`}
           aria-label={`${pr.repo}, ${prTopbarAccessibleStatus(pr, t)}`}
         >
@@ -551,6 +569,8 @@ function MultiPRMenuContent({ prs }: { prs: TaskPR[] }) {
             colorClassName={getPRStatusColor(pr)}
             hasMergeConflicts={hasPRMergeConflict(pr)}
             ciState={getPRCIState(pr)}
+            cornerHasProgress={getTaskPRCornerProgress([pr])}
+            cornerHasFailure={conflictHasFailure([pr])}
           />
           <div className="flex flex-col min-w-0 flex-1">
             <span className="text-xs font-medium">

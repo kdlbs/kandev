@@ -193,19 +193,21 @@ func (f *acFakeSessionRepo) setState(id string, state models.TaskSessionState) {
 	}
 }
 
-// acFakeProfileRepo defaults every profile ID to "found and enabled" so
-// tests that don't care about profile validation (most Ensure tests
-// predating it) need no setup. Tests exercising the configuration_required
-// gate mark specific IDs missing/disabled explicitly.
+// acFakeProfileRepo defaults every profile ID to "found, enabled, and managed
+// tool policy capable" so tests that don't care about profile validation (most
+// Ensure tests predating it) need no setup. Tests exercising the
+// configuration_required or unsupported-agent gates mark specific IDs
+// missing/disabled/unsupported explicitly.
 type acFakeProfileRepo struct {
-	mu       sync.Mutex
-	missing  map[string]bool
-	disabled map[string]bool
-	calls    []string
+	mu          sync.Mutex
+	missing     map[string]bool
+	disabled    map[string]bool
+	unsupported map[string]bool
+	calls       []string
 }
 
 func newACFakeProfileRepo() *acFakeProfileRepo {
-	return &acFakeProfileRepo{missing: map[string]bool{}, disabled: map[string]bool{}}
+	return &acFakeProfileRepo{missing: map[string]bool{}, disabled: map[string]bool{}, unsupported: map[string]bool{}}
 }
 
 func (f *acFakeProfileRepo) GetProfile(_ context.Context, profileID string) (AgentConversationProfileInfo, bool, error) {
@@ -218,7 +220,7 @@ func (f *acFakeProfileRepo) GetProfile(_ context.Context, profileID string) (Age
 	if f.disabled[profileID] {
 		return AgentConversationProfileInfo{Enabled: false}, true, nil
 	}
-	return AgentConversationProfileInfo{Enabled: true}, true, nil
+	return AgentConversationProfileInfo{Enabled: true, SupportsManagedToolPolicy: !f.unsupported[profileID]}, true, nil
 }
 
 func (f *acFakeProfileRepo) markMissing(id string) {
@@ -231,6 +233,12 @@ func (f *acFakeProfileRepo) markDisabled(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.disabled[id] = true
+}
+
+func (f *acFakeProfileRepo) markUnsupported(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unsupported[id] = true
 }
 
 // acDeliverCall records one call reaching the fake dispatcher — i.e. one

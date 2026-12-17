@@ -300,6 +300,27 @@ forms, canvas, WebGL, and available Browser-panel APIs. An application that requ
 step, custom fallback routing, server-side endpoints, or HMR must continue to
 use the configured development-server workflow.
 
+### Capability continuity for document assets
+
+The session port proxy rewrites document asset URLs and the injected runtime
+shim URL with the same document capability. The shim request gets a fresh
+capability. The gateway also supplies the document capability to the shim if
+the query carries a single value that validates for the same session, port,
+user, and role.
+
+The shim's DOM observer preserves an eligible asset URL when any decoded
+capability parameter matches the fresh capability, or matches the document
+capability while its signed expiry is still in the future. This keeps a
+parser-loaded stylesheet on its original request. If neither valid value
+matches, the shim appends its fresh capability. Programmatic Fetch, XHR, and
+WebSocket requests always use the fresh capability and treat the document
+capability as unmatched.
+
+The gateway validates credentials and checks session access on each request.
+Cookie scope, credential expiry, and response cache and referrer policies
+follow the existing port-proxy rules. This contract also applies to configured
+development servers behind the same proxy.
+
 ## Trust and security
 
 HTML preview uses the existing Browser-panel iframe policy, including scripts
@@ -429,6 +450,7 @@ continue to cover browser routing.
 
 - [Native HTML preview](../../../plans/native-html-preview/plan.md).
 - [HTML preview from diffs](../../../plans/html-diff-preview/plan.md).
+- [Port-proxy stylesheet stability](../../../plans/port-proxy-stylesheet-stability/plan.md).
 
 ## Open implementation risks
 

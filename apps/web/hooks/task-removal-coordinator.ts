@@ -15,7 +15,6 @@ import type {
   TaskRemovalBatchResult,
   TaskRemovalRequest,
   TaskRemovalRunOptions,
-  TaskRemovalSuccessNotifier,
 } from "./use-task-removal";
 
 type TaskRemovalStore = StoreApi<AppState>;
@@ -34,7 +33,6 @@ type TaskRemovalCoordinatorDeps = {
     options?: RemoveFromBoardOptions,
   ) => Promise<RemoveFromBoardResult>;
   getRemovalIds: (requestIds: string[], cascade: boolean) => RemovalIdsByRequest;
-  notifySuccess?: TaskRemovalSuccessNotifier;
   stayOnListing?: boolean;
 };
 
@@ -447,15 +445,6 @@ function skippedResult(): TaskRemovalBatchResult {
   };
 }
 
-function notifySuccessfulRemoval(
-  deps: TaskRemovalCoordinatorDeps,
-  action: TaskRemovalAction,
-  settled: SettledRequests,
-): void {
-  if (settled.failedRequests.length > 0 || settled.succeededRequests.length === 0) return;
-  deps.notifySuccess?.(action, settled.succeededRequests.length);
-}
-
 type DestinationOutcome =
   | { ok: true; value: RemoveFromBoardResult }
   | { ok: false; error: unknown };
@@ -533,7 +522,6 @@ async function settleAndReconcileRemoval(params: {
       workspaceId: operation.workspaceId,
     });
   }
-  notifySuccessfulRemoval(deps, action, settled);
   return {
     skipped: false,
     operationToken: operation.token,

@@ -44,36 +44,82 @@ func (s *Service) TaskDeletePreflight(
 }
 
 func (s *Service) TaskDeletePreflightWithOptions(ctx context.Context, taskIDs []string, cascade bool, options DeleteTaskOptions) (TaskDeletePreflightResult, error) {
-	if err := options.validate(); err != nil {
+	return s.taskDeletePreflightWithCredential(ctx, taskIDs, cascade, options, "", nil)
+}
+
+func (s *Service) taskDeletePreflightWithCredential(
+	ctx context.Context,
+	taskIDs []string,
+	cascade bool,
+	options DeleteTaskOptions,
+	credentialID string,
+	authorizeTarget TaskDeleteTargetAuthorizer,
+) (TaskDeletePreflightResult, error) {
+	roots, err := s.validateTaskDeletePreflightInput(ctx, taskIDs, options)
+	if err != nil {
 		return TaskDeletePreflightResult{}, err
-	}
-	roots := normalizeTaskDeletePreflightIDs(taskIDs)
-	if len(roots) == 0 {
-		return TaskDeletePreflightResult{}, fmt.Errorf("%w: task_ids is required", ErrTaskDeletePreflightInvalid)
-	}
-	if _, ok := taskDeletePreviewUserID(ctx); !ok {
-		return TaskDeletePreflightResult{}, ErrTaskDeleteConfirmationIdentity
-	}
-	if s.tasks == nil {
-		return TaskDeletePreflightResult{}, fmt.Errorf("%w: task repository is not configured", ErrTaskDeletePreflightUnavailable)
 	}
 	targets, err := s.resolveTaskDeletePreflightTargets(ctx, roots, cascade)
 	if err != nil {
 		return TaskDeletePreflightResult{}, err
 	}
+	if authorizeTarget != nil {
+		if err := s.authorizeTaskDeletePreviewTargets(ctx, roots, cascade, authorizeTarget); err != nil {
+			return TaskDeletePreflightResult{}, err
+		}
+	}
 	if options.retainsWorkspace() {
-		ticket, ticketErr := s.issueTaskDeletePreview(ctx, roots, cascade, false, options.WorkspaceCleanup)
+		ticket, ticketErr := s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, credentialID, authorizeTarget)
 		return TaskDeletePreflightResult{ConfirmationID: ticket, WorkspaceCleanup: options.WorkspaceCleanup, WorkspaceInspection: "not_requested"}, ticketErr
 	}
-	provider, inspector, err := s.taskDeletePreflightInspector()
+	inspection, requiresDiscardConsent, err := s.inspectTaskDeletePreflight(ctx, roots, targets)
 	if err != nil {
 		return TaskDeletePreflightResult{}, err
+	}
+	confirmationID, err := s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, credentialID, authorizeTarget)
+	if err != nil {
+		return TaskDeletePreflightResult{}, err
+	}
+	return TaskDeletePreflightResult{
+		WorkspaceInspection: inspection, RequiresDiscardConsent: requiresDiscardConsent,
+		ConfirmationID: confirmationID, WorkspaceCleanup: models.WorkspaceCleanupDelete,
+	}, nil
+}
+
+func (s *Service) validateTaskDeletePreflightInput(
+	ctx context.Context,
+	taskIDs []string,
+	options DeleteTaskOptions,
+) ([]string, error) {
+	if err := options.validate(); err != nil {
+		return nil, err
+	}
+	roots := normalizeTaskDeletePreflightIDs(taskIDs)
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("%w: task_ids is required", ErrTaskDeletePreflightInvalid)
+	}
+	if _, ok := taskDeletePreviewUserID(ctx); !ok {
+		return nil, ErrTaskDeleteConfirmationIdentity
+	}
+	if s.tasks == nil {
+		return nil, fmt.Errorf("%w: task repository is not configured", ErrTaskDeletePreflightUnavailable)
+	}
+	return roots, nil
+}
+
+func (s *Service) inspectTaskDeletePreflight(
+	ctx context.Context,
+	roots, targets []string,
+) (string, bool, error) {
+	provider, inspector, err := s.taskDeletePreflightInspector()
+	if err != nil {
+		return "", false, err
 	}
 	var worktrees []*worktree.Worktree
 	for _, taskID := range targets {
 		inventory, inventoryErr := provider.GetAllByTaskID(ctx, taskID)
 		if inventoryErr != nil {
-			return TaskDeletePreflightResult{}, fmt.Errorf(
+			return "", false, fmt.Errorf(
 				"%w: list worktrees for %s: %v", ErrTaskDeletePreflightUnavailable, taskID, inventoryErr,
 			)
 		}
@@ -83,16 +129,33 @@ func (s *Service) TaskDeletePreflightWithOptions(ctx context.Context, taskIDs []
 	inspection := taskDeleteInspectionComplete
 	if err != nil {
 		if !recoverableDeleteInspection(ctx, err) {
-			return TaskDeletePreflightResult{}, fmt.Errorf("%w: inspect worktrees before delete: %w", ErrTaskDeletePreflightUnavailable, err)
+			return "", false, fmt.Errorf("%w: inspect worktrees before delete: %w", ErrTaskDeletePreflightUnavailable, err)
 		}
 		inspection = taskDeleteInspectionUnknown
 		s.logUnknownDeleteInspection(err, len(roots))
 	}
-	confirmationID, err := s.issueTaskDeletePreviewWithOptions(ctx, roots, cascade, options)
-	if err != nil {
-		return TaskDeletePreflightResult{}, err
+	return inspection, len(dirty) > 0 || inspection == taskDeleteInspectionUnknown, nil
+}
+
+func (s *Service) authorizeTaskDeletePreviewTargets(
+	ctx context.Context,
+	roots []string,
+	cascade bool,
+	authorizeTarget TaskDeleteTargetAuthorizer,
+) error {
+	if authorizeTarget == nil {
+		return nil
 	}
-	return TaskDeletePreflightResult{WorkspaceInspection: inspection, RequiresDiscardConsent: len(dirty) > 0 || inspection == taskDeleteInspectionUnknown, ConfirmationID: confirmationID, WorkspaceCleanup: models.WorkspaceCleanupDelete}, nil
+	ids, err := s.taskDeletePreviewTargetIDs(ctx, roots, cascade)
+	if err != nil {
+		return err
+	}
+	for _, taskID := range ids {
+		if err := authorizeTarget(ctx, taskID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func normalizeTaskDeletePreflightIDs(taskIDs []string) []string {

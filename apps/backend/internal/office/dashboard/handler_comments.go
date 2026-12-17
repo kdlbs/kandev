@@ -68,9 +68,22 @@ func (h *Handler) listCommentsForAgent(c *gin.Context, taskID string, claims *ag
 
 	var window *taskservice.CommentWindow
 	var err error
-	if strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "" {
+	var chatProject string
+	if resolver, ok := h.svc.repo.(interface {
+		AgentChatReadProject(ctx context.Context, runID, agentID, workspaceID, chatID, targetID string) (string, error)
+	}); ok {
+		chatProject, err = resolver.AgentChatReadProject(ctx, claims.RunID, claims.AgentProfileID, claims.WorkspaceID, claims.TaskID, taskID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not check chat project access"})
+			return
+		}
+	}
+	switch {
+	case chatProject != "":
+		window, err = h.handoff.ListCommentsForProject(ctx, claims.WorkspaceID, chatProject, taskID, limit)
+	case strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "":
 		window, err = h.handoff.ListCommentsForTasklessRun(ctx, claims.WorkspaceID, taskID, limit)
-	} else {
+	default:
 		window, err = h.handoff.ListCommentsForCaller(ctx, claims.TaskID, taskID, limit)
 	}
 	if err != nil {
@@ -127,19 +140,100 @@ func (h *Handler) createComment(c *gin.Context) {
 		})
 		return
 	}
-	comment := &models.TaskComment{
-		ID:         uuid.New().String(),
-		TaskID:     taskID,
-		AuthorType: userSentinel,
-		AuthorID:   userSentinel,
-		Body:       req.Body,
-		Source:     userSentinel,
+	ctx := c.Request.Context()
+	commentID := strings.TrimSpace(req.ClientSubmissionID)
+	if commentID == "" {
+		commentID = uuid.New().String()
 	}
-	if err := h.svc.CreateComment(c.Request.Context(), comment); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	comment := &models.TaskComment{
+		ID:                   commentID,
+		TaskID:               taskID,
+		AuthorType:           userSentinel,
+		AuthorID:             userSentinel,
+		Body:                 req.Body,
+		Source:               userSentinel,
+		TargetAgentProfileID: req.ExpectedAssigneeAgentProfileID,
+		TargetSessionID:      strings.TrimSpace(req.SessionID),
+	}
+	// Replay an identical committed submission before checking mutable
+	// recipient state: a lost response must not fail because the task moved.
+	if existing, getErr := h.svc.GetTaskComment(ctx, commentID); getErr == nil && existing != nil {
+		if !sameCommentSubmission(existing, comment) {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      "submission id was already used for different content",
+				"error_code": "submission_conflict",
+			})
+			return
+		}
+		h.svc.RecoverCommentDispatch(ctx, existing)
+		c.JSON(http.StatusOK, CommentResponse{Comment: commentToDTO(existing)})
 		return
 	}
-	c.JSON(http.StatusCreated, CommentResponse{Comment: commentToDTO(comment)})
+	if expected := req.ExpectedAssigneeAgentProfileID; expected != "" {
+		fields, err := h.svc.GetTaskExecutionFields(ctx, taskID)
+		if err != nil || fields == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": errTaskNotFound})
+			return
+		}
+		if fields.AssigneeAgentProfileID != expected {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":                     "task assignee changed before the message was sent",
+				"error_code":                "assignee_changed",
+				"assignee_agent_profile_id": fields.AssigneeAgentProfileID,
+			})
+			return
+		}
+		comment.TargetAgentProfileID = expected
+	}
+	if sessionID := strings.TrimSpace(req.SessionID); sessionID != "" {
+		sessionTaskID, sessionAgentID, err := h.svc.GetTaskSessionBinding(ctx, sessionID)
+		if err != nil || sessionTaskID != taskID {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      "the selected session is no longer valid for this task",
+				"error_code": "session_stale",
+			})
+			return
+		}
+		if comment.TargetAgentProfileID != "" && sessionAgentID != comment.TargetAgentProfileID {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      "the selected session belongs to a different recipient",
+				"error_code": "recipient_changed",
+			})
+			return
+		}
+		if comment.TargetAgentProfileID == "" {
+			comment.TargetAgentProfileID = sessionAgentID
+		}
+		comment.TargetSessionID = sessionID
+	}
+	committed, created, err := h.svc.CreateCommentIdempotent(ctx, comment)
+	if err != nil {
+		switch {
+		case errors.Is(err, errChatCommentForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		case errors.Is(err, ErrCommentSubmissionConflict):
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      err.Error(),
+				"error_code": "submission_conflict",
+			})
+		case errors.Is(err, ErrCommentRecipientChanged):
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      err.Error(),
+				"error_code": "recipient_changed",
+			})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+		if committed != nil {
+			comment = committed
+		}
+	}
+	c.JSON(status, CommentResponse{Comment: commentToDTO(comment)})
 }
 
 func commentToDTO(cm *models.TaskComment) *CommentDTO {

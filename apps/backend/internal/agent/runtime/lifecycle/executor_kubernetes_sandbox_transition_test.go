@@ -8,6 +8,7 @@ import (
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -131,6 +132,69 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	record, err := f.repo.GetKubernetesEnvironment(t.Context(), getMetadataString(second.Metadata, MetadataKeyKubernetesResourceEnvironmentID))
 	require.NoError(t, err)
 	require.Empty(t, record.OperationID, "the task destroyer can claim inventory after session stop")
+}
+
+func TestKubernetesSandboxResumeRotatesControlTokenForReplacementPod(t *testing.T) {
+	ctx := t.Context()
+	f, cluster := newSandboxTaskPodFixture(t)
+	first := startSandboxTaskPod(t, f, 1)
+	sibling := startSandboxTaskPod(t, f, 2)
+	root, err := cluster.Resource(kubeexecutor.SandboxResource).Namespace(f.resources.pod.Namespace).
+		Get(ctx, getMetadataString(first.Metadata, MetadataKeyKubernetesSandboxRootName), metav1.GetOptions{})
+	require.NoError(t, err)
+	installSandboxTestReconciliation(t, cluster, f.resources, root, f.resources.pod.DeepCopy())
+	require.NoError(t, f.runtime.StopInstance(ctx, first, true))
+	require.NoError(t, f.runtime.StopInstance(ctx, sibling, true))
+	require.Nil(t, f.resources.pod)
+	f.control.reboot()
+
+	req := sandboxTaskPodRequest(1)
+	req.InstanceID = "resumed-execution"
+	req.PreviousExecutionID = first.InstanceID
+	for key, value := range first.Metadata {
+		req.Metadata[key] = value
+	}
+	resumed, err := f.runtime.CreateInstance(ctx, req)
+	require.NoError(t, err)
+	require.NotEqual(t, first.Metadata[MetadataKeyKubernetesPodUID], resumed.Metadata[MetadataKeyKubernetesPodUID])
+	require.NotEqual(t, first.AuthToken, resumed.AuthToken)
+
+	record, err := f.repo.GetKubernetesEnvironment(ctx, req.TaskEnvironmentID)
+	require.NoError(t, err)
+	require.Equal(t, resumed.Metadata[MetadataKeyKubernetesPodUID], record.Metadata[MetadataKeyKubernetesPodUID])
+	require.Equal(t, first.Metadata[MetadataKeyAuthTokenSecret], record.ControlSecretID)
+	token, err := f.secretStore.Reveal(ctx, record.ControlSecretID)
+	require.NoError(t, err)
+	require.Equal(t, resumed.AuthToken, token)
+
+	t.Run("sibling resumes on the replacement Pod", func(t *testing.T) {
+		ctx := t.Context()
+		old := &models.ExecutorRunning{
+			TaskID: sibling.TaskID, SessionID: sibling.SessionID, AgentExecutionID: sibling.InstanceID,
+			Runtime: sibling.RuntimeName, Metadata: sibling.Metadata,
+		}
+		require.NoError(t, f.repo.UpsertExecutorRunning(ctx, old))
+		_, err := f.manager.runtimeInventorySecret(ctx, old, MetadataKeyAuthTokenSecret)
+		require.ErrorIs(t, err, errRuntimeSecretOwner)
+
+		request := sandboxTaskPodRequest(2)
+		request.InstanceID = "resumed-sibling"
+		request.PreviousExecutionID = sibling.InstanceID
+		for key, value := range sibling.Metadata {
+			request.Metadata[key] = value
+		}
+		credentials, err := f.manager.resolveLaunchRuntimeSecrets(ctx, runtimeLaunchBinding{
+			taskID: old.TaskID, sessionID: old.SessionID, environmentID: request.TaskEnvironmentID,
+			previousID: old.AgentExecutionID, executorType: string(models.ExecutorTypeKubernetes),
+		}, request.Metadata)
+		require.NoError(t, err)
+		require.Empty(t, credentials)
+		require.NotContains(t, request.Metadata, MetadataKeyAuthTokenSecret)
+		attached, err := f.runtime.CreateInstance(ctx, request)
+		require.NoError(t, err)
+		require.Equal(t, token, attached.AuthToken)
+		require.Equal(t, resumed.Metadata[MetadataKeyKubernetesPodUID], attached.Metadata[MetadataKeyKubernetesPodUID])
+	})
 }
 
 func TestKubernetesSandboxUnavailableWorkerDoesNotBlockFinalStop(t *testing.T) {

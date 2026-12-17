@@ -14,11 +14,25 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
+const (
+	AgentProjectTierCoordinator = "coordinator"
+	AgentProjectTierEconomy     = "economy"
+	AgentProjectTierFrontier    = "frontier"
+)
+
 // ErrExecutorRunningNotFound is returned when no executor running record exists for a session.
 var ErrExecutorRunningNotFound = errors.New("executor running not found")
 
 // ErrTaskSessionNotFound is returned when no task session record exists.
 var ErrTaskSessionNotFound = errors.New("task session not found")
+
+// ErrTaskSessionStateLayoutConflict is returned when a session already pinned
+// a different native state layout than the launch attempted to record.
+var ErrTaskSessionStateLayoutConflict = errors.New("task session state layout conflict")
+
+// ErrTaskSessionStateLayoutStale is returned when a layout pin no longer owns
+// the session's start attempt, incarnation, or environment binding.
+var ErrTaskSessionStateLayoutStale = errors.New("task session state layout pin is stale")
 
 // ErrTaskWalkthroughNotFound is returned when no walkthrough record exists.
 var ErrTaskWalkthroughNotFound = errors.New("task walkthrough not found")
@@ -108,6 +122,15 @@ type MessageTurnWindow struct {
 	Coverage *MessageTurnCoverage
 }
 
+// ActiveTurnID returns the turn observed by the same snapshot as the message
+// page, or "" when the read had no turn coverage.
+func (w MessageTurnWindow) ActiveTurnID() string {
+	if w.Coverage == nil {
+		return ""
+	}
+	return w.Coverage.ActiveTurnID
+}
+
 // SearchMessagesOptions defines options for searching a session's messages.
 type SearchMessagesOptions struct {
 	Query string
@@ -151,10 +174,13 @@ const (
 	MetaKeyManagedConversationPaused   = "kandev.desired_paused"
 	MetaKeyManagedConversationDetached = "kandev.detached"
 	MetaKeyManagedApprovalRevision     = "kandev.approval_revision"
-	MetaKeyManagedManifestDigest       = "kandev.manifest_digest"
-	MetaKeyManagedAgentToolNames       = "kandev.agent_tool_names"
-	MetaKeyManagedPolicyInvalidated    = "kandev.managed_policy_invalidated"
-	MetaKeyManagedRetentionMode        = "kandev.retention_mode"
+	// MetaKeyOfficeRequireHumanApproval snapshots the workspace task-completion
+	// approval policy at create time. Later policy changes do not retrofit it.
+	MetaKeyOfficeRequireHumanApproval = "office.require_human_approval"
+	MetaKeyManagedManifestDigest      = "kandev.manifest_digest"
+	MetaKeyManagedAgentToolNames      = "kandev.agent_tool_names"
+	MetaKeyManagedPolicyInvalidated   = "kandev.managed_policy_invalidated"
+	MetaKeyManagedRetentionMode       = "kandev.retention_mode"
 	// Automation target metadata is written to continuation tasks so a
 	// change from hidden to visible ownership or from repository-backed to
 	// repository-free execution cannot silently reuse the old task.
@@ -930,6 +956,14 @@ const TurnMetaKeyWorkflowStepIDAtStart = "workflow_step_id_at_start"
 // observed under the same task lock as the turn's workflow-step stamp.
 const TurnMetaKeyWorkflowStepTransitionIDAtStart = "workflow_step_transition_id_at_start"
 
+// TurnMetaKeyDeliveryStreamIDAtStart and TurnMetaKeyDeliverySequenceAtStart
+// record the durable stream position that started a lazily created ordinary
+// turn. They let later native idle terminals prove they belong to that turn.
+const (
+	TurnMetaKeyDeliveryStreamIDAtStart = "delivery_stream_id_at_start"
+	TurnMetaKeyDeliverySequenceAtStart = "delivery_sequence_at_start"
+)
+
 // TurnMetaKeyLifecycleOnly marks a turn created only to parent a lifecycle
 // message (for example the agent_boot script_execution message on resume).
 // A lifecycle turn never reflects real agent work and must never be current-
@@ -952,6 +986,11 @@ const TurnMetaKeyTurnChangeSyntheticActor = "turn_change_synthetic_actor"
 // turn.
 const TurnMetaKeyErrorTerminated = "error_terminated"
 
+// TurnMetaKeyReplyOutcome records a completed turn's durable reply
+// classification: empty, content_filtered, or none. Historical turns without
+// it must not gain an inferred notice.
+const TurnMetaKeyReplyOutcome = "reply_outcome"
+
 // TurnMetaKeyPromptDispatchPending marks a successor created before agentctl
 // acknowledges its prompt. Empty marked turns are not current-turn authority
 // unless dispatch ambiguity was recorded; publication clears the marker, while
@@ -970,6 +1009,9 @@ const (
 	// TurnMetaKeyCodexNativeTurnID binds a Kandev turn to the native provider
 	// turn required for safe conversation forks. It is backend-only metadata.
 	TurnMetaKeyCodexNativeTurnID = "codex_native_turn_id"
+	// TurnMetaKeyScheduledTurnID binds a lazily created turn to the attributed
+	// OpenCode scheduled run that owns its terminal settlement.
+	TurnMetaKeyScheduledTurnID = "scheduled_turn_id"
 
 	// SessionMetaKeyCodexForkRequestPrefix names per-request, at-most-once fork
 	// records on the source session. Ambiguous provider responses remain
@@ -1003,6 +1045,7 @@ var publicTurnMetadataKeys = [...]string{
 	TurnMetaKeyRuntimeConfigSnapshot,
 	TurnMetaKeyWorkflowStepIDAtStart,
 	TurnMetaKeyLifecycleOnly,
+	TurnMetaKeyReplyOutcome,
 	"prompt_usage",
 	"model",
 	"agent_id",
@@ -1653,7 +1696,9 @@ const (
 	TaskOriginAutomationTask = "automation_task"
 	// TaskOriginCoordinator marks a coordinator's conversation task, created
 	// on popover open and archived/deleted alongside the coordinator.
-	TaskOriginCoordinator = "coordinator"
+	TaskOriginCoordinator     = "coordinator"
+	TaskOriginOfficeAgentChat = "office_agent_chat"
+	TaskOriginAgentProject    = "agent_project"
 )
 
 // IsAutomationTaskOrigin reports whether origin identifies work whose turn
@@ -1731,11 +1776,14 @@ type Task struct {
 	// assignee above: a task can carry both, and setting one never clears the
 	// other. It is advisory and gates nothing; taking a task over is a
 	// reassignment plus a prompt, not a lock.
-	AssigneeUserID string `json:"assignee_user_id,omitempty"`
-	Origin         string `json:"origin,omitempty"`     // manual, agent_created, routine
-	ProjectID      string `json:"project_id,omitempty"` // FK to office project
-	Labels         string `json:"labels,omitempty"`     // JSON array string, default "[]"
-	Identifier     string `json:"identifier,omitempty"` // e.g. "KAN-42"
+	AssigneeUserID        string `json:"assignee_user_id,omitempty"`
+	Origin                string `json:"origin,omitempty"`     // manual, agent_created, routine
+	ProjectID             string `json:"project_id,omitempty"` // FK to office project
+	AgentProjectID        string `json:"agent_project_id,omitempty"`
+	AgentProjectTier      string `json:"agent_project_tier,omitempty"`
+	AgentProjectProfileID string `json:"agent_project_profile_id,omitempty"`
+	Labels                string `json:"labels,omitempty"`     // JSON array string, default "[]"
+	Identifier            string `json:"identifier,omitempty"` // e.g. "KAN-42"
 
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md). Empty when the task
@@ -2022,9 +2070,13 @@ type Workflow struct {
 	// values fall back to "kanban" via the schema default. Backend code
 	// MUST NOT branch on this field — it is a presentation hint, not a
 	// behavioural invariant.
-	Style     string    `json:"style,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Style string `json:"style,omitempty"`
+	// AutoApproveForkCI lets this workflow authorize GitHub Actions runs for
+	// linked public fork pull requests when GitHub requires maintainer
+	// approval. Off by default; only the workflow editor grants it.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // WorkspaceNameImproveKandev is the exact name of the dedicated Improve Kandev
@@ -2445,6 +2497,10 @@ type Message struct {
 // automatic workflow review skip notices.
 const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
 
+// WorkflowReplacementAttachFailedMessageIDPrefix reserves server-generated IDs
+// for source-chat notices about a refused workflow replacement attach.
+const WorkflowReplacementAttachFailedMessageIDPrefix = "workflow-replacement-attach-failed:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2496,9 +2552,10 @@ func copyMetadata(m map[string]any) map[string]any {
 // A turn starts when a user sends a prompt and ends when the agent completes,
 // cancels, or errors.
 type Turn struct {
-	ID            string `json:"id"`
-	TaskSessionID string `json:"session_id"`
-	TaskID        string `json:"task_id"`
+	ID             string `json:"id"`
+	TaskSessionID  string `json:"session_id"`
+	TaskID         string `json:"task_id"`
+	UsageBindingID string `json:"-"`
 	// ExecutionProfileID and RouteGeneration are immutable attribution for the
 	// concrete route that started this turn. They are kept alongside the
 	// existing metadata during the compatibility migration so old rows remain
@@ -2599,9 +2656,60 @@ type SessionBranchInfo struct {
 	Branch      string
 }
 
+// TaskSessionStateLayout records where a session's native agent state lives.
+// The value is pinned at the first native creation and survives Stop, idle
+// parking, and backend restart so a resumed conversation never moves to a
+// different CLI home. An empty value means the session is known but has not
+// needed native state yet; TaskSession.StateLayoutKnown distinguishes that
+// explicit state from a historical row that predates the column.
+type TaskSessionStateLayout string
+
+const (
+	// TaskSessionStateLayoutLegacyHome is a historical remote home
+	// (SSH/Sprites) or the Kubernetes tmpfs home from before the state plane.
+	TaskSessionStateLayoutLegacyHome TaskSessionStateLayout = "legacy_home"
+	// TaskSessionStateLayoutLegacyDockerHostDir is the historical
+	// <kandev-home>/agent-sessions/<instance_id> bind mount used by Docker.
+	TaskSessionStateLayoutLegacyDockerHostDir TaskSessionStateLayout = "legacy_docker_host_dir"
+	// TaskSessionStateLayoutEphemeralHomeOnly keeps native state on compute
+	// that does not survive replacement.
+	TaskSessionStateLayoutEphemeralHomeOnly TaskSessionStateLayout = "ephemeral_home_only"
+	// TaskSessionStateLayoutDurableStateV1 uses the executor's private
+	// per-session state plane.
+	TaskSessionStateLayoutDurableStateV1 TaskSessionStateLayout = "durable_state_v1"
+)
+
+// Valid reports whether the layout is one of the persisted, non-empty values.
+// The empty string is not a layout; callers treat it as unpinned only when
+// TaskSession.StateLayoutKnown is true.
+func (l TaskSessionStateLayout) Valid() bool {
+	switch l {
+	case TaskSessionStateLayoutLegacyHome,
+		TaskSessionStateLayoutLegacyDockerHostDir,
+		TaskSessionStateLayoutEphemeralHomeOnly,
+		TaskSessionStateLayoutDurableStateV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// TaskSessionStateLayoutPin is one conditional write of a session's native
+// state layout. Empty ownership fields are not checked.
+type TaskSessionStateLayoutPin struct {
+	SessionID      string
+	Layout         TaskSessionStateLayout
+	ExpectedState  TaskSessionState
+	StartAttemptID string
+	EnvironmentID  string
+	IncarnationID  string
+}
+
 // TaskSession represents a persistent agent execution session for a task.
 // This replaces the in-memory TaskExecution tracking and survives backend restarts.
 type TaskSession struct {
+	// DefaultSessionID is populated only by the task navigation projection.
+	DefaultSessionID    string `json:"-" db:"-"`
 	ExecutorActorUserID string `json:"-"`
 	ID                  string `json:"id"`
 	TaskID              string `json:"task_id"`
@@ -2636,7 +2744,12 @@ type TaskSession struct {
 	// It can differ from WorkspacePath after a live attachment promotes the
 	// Files root without moving the running agent. Read-only projection of the
 	// current harness generation; empty means unknown.
-	AgentWorkspacePath          string                 `json:"agent_workspace_path,omitempty"`
+	AgentWorkspacePath string `json:"agent_workspace_path,omitempty"`
+	// StateLayout is the pinned native state location for this session. It is
+	// empty until the first native creation records it. StateLayoutKnown is
+	// false for historical rows whose column is SQL NULL.
+	StateLayout                 TaskSessionStateLayout `json:"state_layout,omitempty"`
+	StateLayoutKnown            bool                   `json:"-"`
 	Worktrees                   []*TaskEnvironmentRepo `json:"-"` // Environment repository rows for this session's workspace
 	AgentProfileSnapshot        map[string]interface{} `json:"agent_profile_snapshot,omitempty"`
 	ExecutorSnapshot            map[string]interface{} `json:"executor_snapshot,omitempty"`
@@ -2742,6 +2855,24 @@ type ActiveSessionRecoveryCandidate struct {
 	ExpectedExecutorID               string
 	ExpectedExecutorAgentExecutionID string
 	ExpectedExecutorUpdatedAt        time.Time
+}
+
+// PluginSessionFilter describes the bounded, cross-task session read used by
+// the plugin Host data API. Implementations should apply the workspace/task,
+// state, identity, and updated-since predicates before pagination so a plugin
+// reconciliation pass does not enumerate every task and session in memory.
+type PluginSessionFilter struct {
+	WorkspaceIDs []string
+	TaskIDs      []string
+	SessionIDs   []string
+	States       []TaskSessionState
+	UpdatedSince *time.Time
+	// ExcludeInternal applies the same config-task and automation-origin
+	// visibility rules as workspace task lists. Explicit task-id reads keep
+	// the legacy Host contract and leave this false.
+	ExcludeInternal bool
+	Limit           int
+	Offset          int
 }
 
 // observedExecutionRuntime projects an empty observed runtime as nil so a
@@ -3219,22 +3350,28 @@ type ExecutorRunning struct {
 }
 
 // ProfileEnvVar represents an environment variable for an executor profile.
-// Either Value (plain text) or SecretID (reference to a secret) should be set, not both.
+// Exactly one of Value, SecretID, or WorkspaceSecretSlotID supplies the input.
+// WorkspaceProvided is request-only source intent cleared before persistence.
 type ProfileEnvVar struct {
-	Key      string `json:"key"`
-	Value    string `json:"value,omitempty"`
-	SecretID string `json:"secret_id,omitempty"`
+	Key                   string `json:"key"`
+	Value                 string `json:"value,omitempty"`
+	SecretID              string `json:"secret_id,omitempty"`
+	WorkspaceProvided     *bool  `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotID string `json:"workspace_secret_slot_id,omitempty"`
 }
 
 // ExecutorProfile represents a named configuration preset for an executor.
 type ExecutorProfile struct {
-	OwnershipIntent *ExecutorOwnershipIntent `json:"-"`
-	OwnerUserID     string                   `json:"owner_user_id,omitempty"`
-	ID              string                   `json:"id"`
-	ExecutorID      string                   `json:"executor_id"`
-	Name            string                   `json:"name"`
-	McpPolicy       string                   `json:"mcp_policy,omitempty"`
-	Config          map[string]string        `json:"config,omitempty"`
+	// ExpectedCredentialEnv fences ordinary updates against concurrent slot source changes.
+	// Nil retains the legacy full-snapshot contract for internal callers.
+	ExpectedCredentialEnv *[]ProfileEnvVar         `json:"-"`
+	OwnershipIntent       *ExecutorOwnershipIntent `json:"-"`
+	OwnerUserID           string                   `json:"owner_user_id,omitempty"`
+	ID                    string                   `json:"id"`
+	ExecutorID            string                   `json:"executor_id"`
+	Name                  string                   `json:"name"`
+	McpPolicy             string                   `json:"mcp_policy,omitempty"`
+	Config                map[string]string        `json:"config,omitempty"`
 	// ConfigOmitted reports that the caller did not replace the config. The
 	// repository uses it to preserve a concurrently saved agent auth mode.
 	ConfigOmitted bool            `json:"-"`
@@ -3307,7 +3444,10 @@ type TaskEnvironment struct {
 	// Physical worktree identity lives on Repos, never on the environment row.
 	WorkspacePath   string `json:"workspace_path,omitempty"`
 	WorkspaceLayout string `json:"workspace_layout,omitempty"`
-	ContainerID     string `json:"container_id,omitempty"`
+	// WorktreePreparationRoot protects checkout files before inventory publication.
+	WorktreePreparationRoot string `json:"-"`
+
+	ContainerID string `json:"container_id,omitempty"`
 	// ContainerBootstrapNonceSecretID is an environment-scoped encrypted secret
 	// reference used only to establish a new agentctl control connection to an
 	// already-owned Docker container. It is deliberately not exposed in API
@@ -3997,6 +4137,8 @@ func (t *Task) ToAPI() *v1.Task {
 		IsEphemeral:            t.IsEphemeral,
 		ParentID:               t.ParentID,
 		Autopilot:              t.Autopilot,
+		AgentProjectID:         t.AgentProjectID,
+		AgentProjectTier:       t.AgentProjectTier,
 	}
 	if t.Identifier != "" {
 		result.Identifier = t.Identifier

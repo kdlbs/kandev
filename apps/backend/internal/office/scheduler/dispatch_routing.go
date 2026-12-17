@@ -681,6 +681,13 @@ func (ss *SchedulerService) handleLaunchFailure(
 // the process-start phase. Adapter-classified errors (when threaded
 // through) are honoured via errors.As lookup.
 func classifyLaunchError(providerID string, launchErr error) *routingerr.Error {
+	if errors.Is(launchErr, service.ErrRunSessionSettlementUnconfirmed) {
+		return &routingerr.Error{
+			Code: routingerr.CodeAgentRuntime, Class: routingerr.ClassUnclassified,
+			Confidence: routingerr.ConfHigh, Phase: routingerr.PhaseShutdown,
+			FallbackAllowed: false, ClassifierRule: "run_session_settlement_unconfirmed",
+		}
+	}
 	var pre *routingerr.Error
 	if errors.As(launchErr, &pre) {
 		return pre
