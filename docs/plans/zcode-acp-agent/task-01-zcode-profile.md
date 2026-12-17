@@ -276,7 +276,7 @@ sequential
   {
     "id": "discovery",
     "attempt": 1,
-    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f plus uncommitted ZCode descriptor, registry, managed runtime and discovery tests before CLI entry resolution and shared version checks. No exact working tree snapshot was retained.",
     "digest": "e8fb2231a697216b3da208c7b538bd4aae3b6d191e15eefdc0f4317b6ebd34cd",
     "observed": "The isolated registration, managed command, CLI discovery and cancellation checks passed. In a separate empty home, the pinned 0.118.1 bridge reported HTTP MCP, GLM-5.3 and build mode without a prompt.",
     "evidence": [
@@ -292,7 +292,7 @@ sequential
   {
     "id": "discovery",
     "attempt": 2,
-    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f plus uncommitted ZCode registration, linked CLI entry resolution, singleflight discovery and catalog fixtures. The API check used the earlier preview binaries with an explicit ZCODE_BIN. No exact working tree snapshot was retained.",
     "digest": "8b5fee2371be29a69c7027c946f2446fce280907fc11eff486a3b4acc7b477eb",
     "observed": "Six concurrent lookups ran one native version check. Probes and launches received the linked entry or explicit override. With an explicit entry, an isolated Kandev API using the earlier preview binaries and synthetic providers exposed and persisted all five choices. The separate test peer accepted each qualified ID.",
     "resolution": "Resolved the linked CLI entry for the bridge and shared overlapping version checks. Kept the complete provider model catalog dynamic.",

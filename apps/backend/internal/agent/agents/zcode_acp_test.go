@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/kandev/kandev/pkg/agent"
 )
@@ -64,24 +64,32 @@ func TestZCodeConcurrentDiscovery(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	for _, name := range []string{"npx", "zcode"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\necho check >> \"$0.calls\"\n/bin/sleep 0.2\n"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	a := NewZCodeACP()
-	var wg sync.WaitGroup
-	for range 6 {
-		wg.Go(func() {
-			result, err := a.IsInstalled(t.Context())
-			if err != nil || !result.Available {
-				t.Errorf("discovery = %+v, %v", result, err)
-			}
+	synctest.Test(t, func(t *testing.T) {
+		a := NewZCodeACP()
+		release := make(chan struct{})
+		// Only the in-flight check succeeds. A separate CLI invocation fails.
+		check := a.versionChecks.DoChan(filepath.Join(dir, zcodeBin), func() (any, error) {
+			<-release
+			return true, nil
 		})
-	}
-	wg.Wait()
-	if calls, err := os.ReadFile(filepath.Join(dir, "zcode.calls")); err != nil || string(calls) != "check\n" {
-		t.Fatalf("expected one shared version check, got %q, %v", calls, err)
-	}
+		for range 6 {
+			go func() {
+				result, err := a.IsInstalled(context.Background())
+				if err != nil || !result.Available {
+					t.Errorf("discovery = %+v, %v", result, err)
+				}
+			}()
+		}
+		synctest.Wait()
+		close(release)
+		if !(<-check).Shared {
+			t.Error("discovery did not join the in-flight version check")
+		}
+	})
 }
 
 // @covers AC-AGENTS-ZCODE-001.1 AC-AGENTS-ZCODE-001.2

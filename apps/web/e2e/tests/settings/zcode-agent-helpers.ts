@@ -182,7 +182,7 @@ async function editProfile(ctx: Context, profileId: string) {
   await refreshModels(ctx);
   await expect(selector).toContainText(target, { timeout: 15000 });
   await activate(selector);
-  await expect(page.getByRole("option").filter({ hasText: target })).toHaveAttribute(
+  await expect(page.getByRole("option", { name: target, exact: true })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
