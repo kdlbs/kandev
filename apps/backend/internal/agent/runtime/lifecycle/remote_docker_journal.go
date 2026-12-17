@@ -39,7 +39,9 @@ func dockerJournalVolumeName(req *ExecutorCreateRequest) string {
 	if owner == "" {
 		owner = labels[dockerJournalVolumeLabelSession]
 	}
-	sum := sha256.Sum256([]byte(owner))
+	// A new container gets a separate volume. Siblings joining a verified
+	// existing container inherit its volume, while retaining individual paths.
+	sum := sha256.Sum256([]byte(owner + "\x00" + req.DurableJournalOwnerID))
 	return dockerJournalVolumeNamePrefix + hex.EncodeToString(sum[:8])
 }
 
@@ -197,6 +199,46 @@ func verifyRemoteDockerJournalStorage(
 		return fmt.Errorf("retained Docker journal volume %s is missing", volumeName)
 	}
 	return verifyDockerJournalVolumeOwner(volume, req)
+}
+
+func prepareRemoteDockerReconnectJournal(
+	ctx context.Context,
+	client *docker.Client,
+	req *ExecutorCreateRequest,
+	info *docker.ContainerInfo,
+) error {
+	if info == nil || info.ID == "" {
+		return fmt.Errorf("retained Docker container identity is missing")
+	}
+	if getMetadataString(req.Metadata, MetadataKeyDockerJournalVolume) != "" {
+		return verifyRemoteDockerJournalStorage(ctx, client, req, info.ID)
+	}
+	if req.PreviousExecutionID != "" || getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) != "" ||
+		!journal.ValidOwnerID(req.DurableJournalOwnerID) {
+		return nil
+	}
+	for _, mount := range info.MountDetails {
+		if mount.Destination != durableJournalContainerRoot {
+			continue
+		}
+		if mount.Name == "" {
+			return fmt.Errorf("retained Docker journal mount has no named volume")
+		}
+		binding := ContainerConfig{
+			JournalVolume:               mount.Name,
+			DurableJournalContainerPath: path.Join(durableJournalContainerRoot, req.DurableJournalOwnerID, "delivery.bbolt"),
+		}
+		candidate := *req
+		candidate.Metadata = copyExecutionCreateMetadata(req.Metadata)
+		recordDockerJournalMetadata(&candidate, binding)
+		if err := verifyRemoteDockerJournalStorage(ctx, client, &candidate, info.ID); err != nil {
+			return err
+		}
+		recordDockerJournalMetadata(req, binding)
+		req.DurableJournalInitialize = boolPtr(true)
+		return nil
+	}
+	return nil
 }
 
 func verifyDockerJournalVolumeMount(info *docker.ContainerInfo, volumeName string) error {

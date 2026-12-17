@@ -81,6 +81,8 @@ type RecoverySummaryDTO struct {
 	SendBlocked          bool       `json:"send_blocked,omitempty"`
 }
 
+func (s RecoverySummaryDTO) GetSessionID() string { return s.SessionID }
+
 // RecoverySummaryProvider surfaces the current persisted recovery projection.
 type RecoverySummaryProvider interface {
 	RecoverySummary(ctx context.Context, sessionID string) *RecoverySummaryDTO

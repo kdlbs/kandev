@@ -623,6 +623,9 @@ func TestRemoteContinuityStorageKubernetesSharedJournalAfterSuspension(t *testin
 		require.NoError(t, db.Close())
 		return local
 	}
+	pendingPath := filepath.Join(root, "/workspace/.kandev/agentctl-journals/pending/delivery.bbolt")
+	require.NoError(t, journal.PrepareFreshOwner(pendingPath))
+	require.Equal(t, pendingPath, attach("pending"), "resume fresh initialization after controller loss")
 	first := attach("first")
 	sibling := attach("sibling")
 	require.NotEqual(t, first, sibling)

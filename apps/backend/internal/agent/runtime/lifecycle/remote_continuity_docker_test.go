@@ -306,6 +306,17 @@ func testRemoteContinuityDockerRecovery(t *testing.T) {
 	}
 	engine.mu.Unlock()
 	require.NoError(t, verifyRemoteDockerJournalStorage(ctx, client, replacement, "container-replacement"))
+	sibling := continuityDockerRequest(t, "sibling", false)
+	sibling.SessionID = "sibling"
+	require.NotEqual(t, volumeName, dockerJournalVolumeName(sibling), "independent containers require separate volumes")
+	info := continuityDockerContainerInfo("container-replacement", volumeName)
+	require.NoError(t, prepareRemoteDockerReconnectJournal(ctx, client, sibling, info))
+	require.Equal(t, volumeName, getMetadataString(sibling.Metadata, MetadataKeyDockerJournalVolume))
+	require.Equal(t, "sibling", getMetadataString(sibling.Metadata, MetadataKeyDurableJournalOwnerID))
+	create := buildReconnectCreateInstanceRequest(sibling, sibling.InstanceID)
+	require.NotNil(t, create.DurableJournalInitialize)
+	require.True(t, *create.DurableJournalInitialize)
+	require.NotEqual(t, getMetadataString(req.Metadata, MetadataKeyDurableJournalPath), create.DurableJournalPath)
 
 	// Stop preserves the retained volume; authorized archive retirement removes only its own volume once.
 	exec := NewRemoteDockerExecutor(newTestDockerLogger())

@@ -450,6 +450,7 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 	}
 
 	delegate := r.reconnectDelegate(session)
+	req.ExecutorType = string(models.ExecutorTypeRemoteDocker)
 	instance, err := delegate.reconnectToContainer(ctx, session.dockerClient, req)
 	if err != nil {
 		if errors.Is(err, errContainerEndpointResolution) || errors.Is(err, errReconnectOwnerBlocked) {
@@ -475,9 +476,6 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 			zap.String("instance_id", req.InstanceID), zap.Error(err))
 		return nil, nil
 	}
-	if err := verifyRemoteDockerJournalStorage(ctx, session.dockerClient, req, instance.ContainerID); err != nil {
-		return nil, fmt.Errorf("remote docker: retained journal storage is unavailable: %w", err)
-	}
 	instance.RuntimeName = r.Name()
 	if instance.Metadata == nil {
 		instance.Metadata = map[string]interface{}{}
@@ -497,9 +495,10 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 // resume on the agentctl it was created with.
 func (r *RemoteDockerExecutor) reconnectDelegate(session *remoteDockerSession) *DockerExecutor {
 	delegate := &DockerExecutor{
-		logger:          r.logger,
-		endpoints:       session.endpoints,
-		brokerPreflight: runBrokerReachabilityViaAgentctl,
+		logger:                   r.logger,
+		endpoints:                session.endpoints,
+		brokerPreflight:          runBrokerReachabilityViaAgentctl,
+		validateReconnectStorage: prepareRemoteDockerReconnectJournal,
 	}
 	if session.inputs != nil {
 		delegate.beforeContainerStart = session.inputs.DeliverHelpers

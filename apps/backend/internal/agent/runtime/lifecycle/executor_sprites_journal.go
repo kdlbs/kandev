@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"path"
 	"strings"
+	"time"
 
 	sprites "github.com/superfly/sprites-go"
 
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 )
 
@@ -39,12 +42,13 @@ func (r *SpritesExecutor) prepareSpritesDeliveryJournal(
 		}
 		return nil
 	}
+	fresh := spriteJournalIsFresh(req, reconnect)
 	journalPath, err := resolveSpriteDeliveryJournal(ctx, req, spritesSpriteCommandRunner{sprite: sprite}, reconnect)
 	if err != nil {
 		return err
 	}
 	if journalPath != "" {
-		req.DurableJournalInitialize = boolPtr(!reconnect)
+		req.DurableJournalInitialize = boolPtr(fresh)
 	}
 	return nil
 }
@@ -73,10 +77,75 @@ func resolveSpriteDeliveryJournal(
 		return "", fmt.Errorf("%w: journal owner id is invalid", errSpritesJournalUnavailable)
 	}
 	recorded := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath))
-	if reconnect {
+	if !spriteJournalIsFresh(req, reconnect) {
 		return resolveSpriteReconnectJournal(ctx, req, runner, owner, recorded)
 	}
 	return prepareSpriteNewJournal(ctx, req, runner, owner)
+}
+
+// Reuse of the Sprite is independent of reuse of a session's journal.
+func spriteJournalIsFresh(req *ExecutorCreateRequest, reconnect bool) bool {
+	return !reconnect || (req.PreviousExecutionID == "" &&
+		getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) == "" &&
+		getMetadataString(req.Metadata, MetadataKeyDurableJournalOwnerID) == "" &&
+		getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "")
+}
+
+func (r *SpritesExecutor) reclaimPreviousSpriteJournalOwner(ctx context.Context, sprite *sprites.Sprite, req *ExecutorCreateRequest) error {
+	if req.PreviousExecutionID == "" || req.PreviousExecutionID == req.InstanceID ||
+		req.DurableJournalInitialize == nil || *req.DurableJournalInitialize {
+		return nil
+	}
+	if !journal.ValidOwnerID(req.PreviousExecutionID) || req.SessionID == "" || req.TaskID == "" {
+		return fmt.Errorf("%w: invalid previous Sprite instance identity", errReconnectOwnerBlocked)
+	}
+	stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	proxy, err := sprite.ProxyPort(stepCtx, 0, r.agentctlPort)
+	if err != nil {
+		return fmt.Errorf("%w: open Sprite control proxy: %w", errReconnectOwnerBlocked, err)
+	}
+	defer func() { _ = proxy.Close() }()
+	address, ok := proxy.LocalAddr().(*net.TCPAddr)
+	if !ok || address == nil {
+		return fmt.Errorf("%w: Sprite control proxy has no local TCP address", errReconnectOwnerBlocked)
+	}
+	control := agentctl.NewControlClient(address.IP.String(), address.Port, r.logger)
+	defer control.Close()
+	return reclaimStoppedSpriteJournalOwner(stepCtx, control, req, func(ctx context.Context, port int) (string, error) {
+		return spriteAgentSubprocessStatus(ctx, sprite, port)
+	})
+}
+
+// Stop leaves the helper serving the retained journal until idle reclaim closes it.
+func reclaimStoppedSpriteJournalOwner(
+	ctx context.Context,
+	control *agentctl.ControlClient,
+	req *ExecutorCreateRequest,
+	readStatus func(context.Context, int) (string, error),
+) error {
+	previousID := req.PreviousExecutionID
+	info, err := control.GetInstanceExact(ctx, previousID)
+	if errors.Is(err, agentctl.ErrInstanceNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: inspect previous Sprite instance: %w", errReconnectOwnerBlocked, err)
+	}
+	if info.ID != previousID || info.TaskID != req.TaskID || info.SessionID != req.SessionID || info.Port <= 0 {
+		return fmt.Errorf("%w: previous Sprite instance ownership changed", errReconnectOwnerBlocked)
+	}
+	status, err := readStatus(ctx, info.Port)
+	if err != nil {
+		return fmt.Errorf("%w: read previous Sprite agent status: %w", errReconnectOwnerBlocked, err)
+	}
+	if status != spriteAgentStatusStopped {
+		return fmt.Errorf("%w: previous Sprite agent has no confirmed stop", errReconnectOwnerBlocked)
+	}
+	if err := control.ReclaimIdleInstanceForOwner(ctx, previousID, req.SessionID, req.TaskID); err != nil {
+		return fmt.Errorf("%w: reclaim stopped Sprite instance: %w", errReconnectOwnerBlocked, err)
+	}
+	return nil
 }
 
 func resolveSpriteReconnectJournal(

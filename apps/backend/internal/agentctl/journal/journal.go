@@ -67,8 +67,11 @@ var (
 )
 
 type Config struct {
-	ReadOnly               bool
-	ExistingOnly           bool
+	ReadOnly     bool
+	ExistingOnly bool
+	// LegacySessionID allows adoption of an existing pre-marker journal at the
+	// canonical path for this authenticated session. It never allows creation.
+	LegacySessionID        string
 	Path                   string
 	MaxEventBytes          int64
 	MaxSubmissionBytes     int64
@@ -204,12 +207,16 @@ func Open(config Config) (journal *Journal, err error) {
 	if inspectErr != nil {
 		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), inspectErr)
 	}
-	if config.ReadOnly || existing {
+	if config.ReadOnly || existing || config.LegacySessionID != "" {
 		config.ExistingOnly = true
 	}
+	legacyOwner := false
 	if existing {
 		if ownerErr := validateExistingOwnerMarkers(config.Path); ownerErr != nil {
-			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ownerErr)
+			legacyOwner = errors.Is(ownerErr, ErrJournalCorrupt) && legacyOwnerCandidate(config.Path, config.LegacySessionID)
+			if !legacyOwner {
+				return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ownerErr)
+			}
 		}
 	}
 	if !existing {
@@ -221,7 +228,7 @@ func Open(config Config) (journal *Journal, err error) {
 			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ErrJournalCorrupt)
 		}
 	}
-	if !config.ReadOnly {
+	if !config.ReadOnly && !legacyOwner {
 		if err := os.MkdirAll(filepath.Dir(config.Path), 0o700); err != nil {
 			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), fmt.Errorf("create journal directory: %w", err))
 		}
@@ -241,11 +248,7 @@ func Open(config Config) (journal *Journal, err error) {
 	}
 	// Page size is immutable; Info also reads the mapping, so capture it before concurrent writes.
 	journal = &Journal{db: db, pageSize: int64(db.Info().PageSize), config: config}
-	if config.ReadOnly {
-		err = journal.validateReadOnly()
-	} else {
-		err = journal.initialize()
-	}
+	err = journal.openValidated(legacyOwner)
 	if err != nil {
 		_ = db.Close()
 		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), err)
@@ -262,6 +265,27 @@ func Open(config Config) (journal *Journal, err error) {
 	}
 	journal.refreshMetrics()
 	return journal, nil
+}
+
+func (j *Journal) openValidated(legacyOwner bool) error {
+	if legacyOwner {
+		if err := j.verifyLegacyOwner(j.config.LegacySessionID); err != nil {
+			return err
+		}
+		if j.config.ReadOnly {
+			return nil
+		}
+		if !legacyOwnerCandidate(j.config.Path, j.config.LegacySessionID) {
+			return ErrJournalCorrupt
+		}
+		if err := ensureFreshOwnerMarker(filepath.Join(filepath.Dir(j.config.Path), ownerMarkerName), j.config.LegacySessionID); err != nil {
+			return err
+		}
+	}
+	if j.config.ReadOnly {
+		return j.validateReadOnly()
+	}
+	return j.initialize()
 }
 
 func retainedDirectoryMissingJournal(path string) (bool, error) {

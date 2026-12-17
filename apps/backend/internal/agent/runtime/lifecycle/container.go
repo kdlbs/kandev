@@ -672,6 +672,11 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	cpuQuota := int64(rt.ResourceLimits.CPUCores * 100000) // Docker CPU quota
 
 	containerName := fmt.Sprintf("kandev-agent-%s", config.InstanceID[:8])
+	if config.JournalVolume != "" {
+		// Serialize replacements of a retained volume at the daemon. Two
+		// separate containers must not concurrently mount it for writing.
+		containerName = "kandev-agent-" + config.JournalVolume
+	}
 
 	// If a prepare script is provided, pass it as env var for the bootstrap to run
 	if config.PrepareScript != "" {

@@ -645,8 +645,14 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 		if m.deliveryJournalErr == nil {
 			openConfig := journal.Config{Path: cfg.DurableJournalPath}
-			if cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize {
+			switch {
+			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
+				openConfig.LegacySessionID = cfg.SessionID
 				openConfig.ExistingOnly = true
+			case cfg.DurableJournalInitialize == nil:
+				if _, err := os.Lstat(cfg.DurableJournalPath); err == nil {
+					openConfig.LegacySessionID = cfg.SessionID
+				}
 			}
 			m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
 		}

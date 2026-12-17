@@ -674,6 +674,12 @@ func (r *SpritesExecutor) getExistingInstanceInfo(
 	return &info, nil
 }
 
+const (
+	spriteAgentStatusReady   = "ready"
+	spriteAgentStatusRunning = "running"
+	spriteAgentStatusStopped = "stopped"
+)
+
 // isAgentSubprocessRunning checks whether the agent subprocess (e.g., Claude Code)
 // is still alive inside an existing agentctl instance by querying the status endpoint.
 func (r *SpritesExecutor) isAgentSubprocessRunning(
@@ -681,28 +687,35 @@ func (r *SpritesExecutor) isAgentSubprocessRunning(
 	sprite *sprites.Sprite,
 	instancePort int,
 ) bool {
+	status, err := spriteAgentSubprocessStatus(ctx, sprite, instancePort)
+	if err != nil {
+		return false
+	}
+	alive := status == spriteAgentStatusRunning || status == spriteAgentStatusReady
+	r.logger.Debug("checked agent subprocess status",
+		zap.Int("instance_port", instancePort),
+		zap.String("agent_status", status),
+		zap.Bool("alive", alive))
+	return alive
+}
+
+func spriteAgentSubprocessStatus(ctx context.Context, sprite *sprites.Sprite, instancePort int) (string, error) {
 	statusCmd := fmt.Sprintf("curl -sf http://localhost:%d/api/v1/status", instancePort)
 	stepCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	out, err := sprite.CommandContext(stepCtx, "sh", "-c", statusCmd).Output()
 	if err != nil {
-		return false
+		return "", err
 	}
 
 	var status struct {
 		AgentStatus string `json:"agent_status"`
 	}
-	if json.Unmarshal(out, &status) != nil {
-		return false
+	if err := json.Unmarshal(out, &status); err != nil {
+		return "", err
 	}
-
-	alive := status.AgentStatus == "running" || status.AgentStatus == "ready"
-	r.logger.Debug("checked agent subprocess status",
-		zap.Int("instance_port", instancePort),
-		zap.String("agent_status", status.AgentStatus),
-		zap.Bool("alive", alive))
-	return alive
+	return status.AgentStatus, nil
 }
 
 func agentTypeFromReq(req *ExecutorCreateRequest) string {

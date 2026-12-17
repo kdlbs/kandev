@@ -182,10 +182,24 @@ func prepareSharedKubernetesJournal(ctx context.Context, streams kubeexecutor.Po
 	if err != nil || file == "" {
 		return err
 	}
+	const inspectOwner = `
+owner="$1"
+dir="$2"
+if [ -L "$dir" ] || [ -L "$dir/.owner" ] || [ -L "$dir/.initialize" ] ||
+   [ -L "$dir/.lost" ] || [ -L "$dir/delivery.bbolt" ]; then exit 1; fi
+if [ ! -e "$dir" ]; then
+  printf owner-absent
+elif [ ! -e "$dir/delivery.bbolt" ] && [ ! -e "$dir/.lost" ] &&
+     [ -f "$dir/.initialize" ] && [ "$(cat "$dir/.initialize")" = "$owner" ] &&
+     { [ ! -e "$dir/.owner" ] || { [ -f "$dir/.owner" ] && [ "$(cat "$dir/.owner")" = "$owner" ]; }; }; then
+  printf owner-prepared
+else
+  printf owner-present
+fi`
 	var output strings.Builder
 	err = streams.Exec(ctx, kubeexecutor.ExecRequest{
 		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
-		Command: []string{"sh", "-c", `if [ -e "$1" ] || [ -L "$1" ]; then printf owner-present; else printf owner-absent; fi`, "sh", path.Dir(file)},
+		Command: []string{"sh", "-c", inspectOwner, "sh", req.DurableJournalOwnerID, path.Dir(file)},
 		Stdout:  &output, Stderr: io.Discard,
 	})
 	if err != nil {
@@ -194,7 +208,7 @@ func prepareSharedKubernetesJournal(ctx context.Context, streams kubeexecutor.Po
 	switch output.String() {
 	case "owner-present":
 		req.DurableJournalInitialize = boolPtr(false)
-	case "owner-absent":
+	case "owner-absent", "owner-prepared":
 		req.DurableJournalInitialize = boolPtr(true)
 	default:
 		return errors.New("kubernetes journal owner state is unknown")

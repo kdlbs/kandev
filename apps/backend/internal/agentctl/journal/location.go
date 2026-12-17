@@ -87,14 +87,8 @@ func CheckStorage(root, ownerID string) StorageCapability {
 	if _, err := os.Stat(filepath.Join(dir, lostMarkerName)); err == nil {
 		return StorageCapability{Version: CurrentProtocolVersion, Path: location.Path, Reason: "journal_lost"}
 	}
-	if _, err := os.Stat(filepath.Join(dir, ownerMarkerName)); err != nil {
-		if !os.IsNotExist(err) {
-			return StorageCapability{Version: CurrentProtocolVersion, Path: location.Path, Reason: "storage_unavailable"}
-		}
-		if err := os.WriteFile(filepath.Join(dir, ownerMarkerName), []byte(ownerID+"\n"), 0o600); err != nil {
-			return StorageCapability{Version: CurrentProtocolVersion, Path: location.Path, Reason: "storage_unavailable"}
-		}
-		if err := os.WriteFile(filepath.Join(dir, InitializeMarkerName), []byte(ownerID+"\n"), 0o600); err != nil {
+	if _, err := os.Lstat(filepath.Join(dir, ownerMarkerName)); err != nil {
+		if !os.IsNotExist(err) || PrepareFreshOwner(location.Path) != nil {
 			return StorageCapability{Version: CurrentProtocolVersion, Path: location.Path, Reason: "storage_unavailable"}
 		}
 	}
@@ -125,10 +119,12 @@ func PrepareFreshOwner(path string) error {
 	if err := ensureFreshOwnerDirectory(dir); err != nil {
 		return err
 	}
-	if err := ensureFreshOwnerMarker(filepath.Join(dir, ownerMarkerName), owner); err != nil {
+	// The owner marker commits preparation. A failed initialization write
+	// leaves a retryable directory without an owner commitment.
+	if err := ensureFreshInitializationMarker(filepath.Join(dir, InitializeMarkerName), owner); err != nil {
 		return err
 	}
-	return ensureFreshInitializationMarker(filepath.Join(dir, InitializeMarkerName), owner)
+	return ensureFreshOwnerMarker(filepath.Join(dir, ownerMarkerName), owner)
 }
 
 func validateFreshOwnerMarkers(dir string) error {
@@ -199,7 +195,12 @@ func rejectFreshLostMarker(dir string) error {
 func ensureFreshOwnerMarker(path, owner string) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		if err := os.WriteFile(path, []byte(owner+"\n"), 0o600); err != nil {
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return fmt.Errorf("create journal owner marker: %w", err)
+		}
+		_, writeErr := file.WriteString(owner + "\n")
+		if err := errors.Join(writeErr, file.Close()); err != nil {
 			return fmt.Errorf("write journal owner marker: %w", err)
 		}
 		return nil

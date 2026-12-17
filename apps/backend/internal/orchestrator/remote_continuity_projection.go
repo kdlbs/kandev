@@ -22,10 +22,10 @@ import (
 )
 
 type remoteContinuitySessionState struct {
-	summary              taskdto.RecoverySummaryDTO
-	fingerprint          string
-	publishedFingerprint string
-	publishedRevision    uint64
+	summary            taskdto.RecoverySummaryDTO
+	fingerprint        string
+	publishingRevision uint64
+	publishedRevision  uint64
 }
 
 type remoteContinuityProjectionState struct {
@@ -53,17 +53,29 @@ func nextRemoteContinuityGeneration() uint64 {
 	}
 }
 
-func (s *Service) remoteContinuityState() *remoteContinuityProjectionState {
+func (s *Service) initializeRecoverySummaryState(ctx context.Context) bool {
 	state := &s.remoteContinuity
 	state.mu.Lock()
-	if state.generation == 0 {
-		state.generation = nextRemoteContinuityGeneration()
+	defer state.mu.Unlock()
+	if state.generation != 0 {
+		return true
 	}
-	if state.sessions == nil {
-		state.sessions = make(map[string]*remoteContinuitySessionState)
+	generation := nextRemoteContinuityGeneration()
+	if allocator, ok := s.repo.(interface {
+		ReserveRemoteRecoveryGeneration(context.Context, uint64) (uint64, error)
+	}); ok {
+		var err error
+		generation, err = allocator.ReserveRemoteRecoveryGeneration(ctx, generation)
+		if err != nil {
+			if s.logger != nil {
+				s.logger.Warn("failed to reserve remote recovery generation", zap.Error(err))
+			}
+			return false
+		}
 	}
-	state.mu.Unlock()
-	return state
+	state.generation = generation
+	state.sessions = make(map[string]*remoteContinuitySessionState)
+	return true
 }
 
 // RecoverySummary projects the persisted execution, receipt and storage facts
@@ -81,7 +93,7 @@ func (s *Service) RecoverySummary(ctx context.Context, sessionID string) *taskdt
 	if runningErr != nil {
 		running = nil
 	}
-	if !s.sessionHasRemoteRecoveryContext(ctx, session, running) {
+	if !s.sessionHasRemoteRecoveryContext(ctx, session, running) || !s.initializeRecoverySummaryState(ctx) {
 		return nil
 	}
 	summary, baseRevision := s.buildRecoverySummary(ctx, session, running)
@@ -571,7 +583,7 @@ func recoveryStorageBlocked(
 		return false
 	}
 	lastError, ok := models.LoadLastAgentError(session.Metadata)
-	if !ok {
+	if !ok || lastError.IsDismissed() {
 		return false
 	}
 	for _, cause := range lastError.Causes {
@@ -657,7 +669,7 @@ func (s *Service) applyRecoverySummaryRevision(
 	summary taskdto.RecoverySummaryDTO,
 	baseRevision uint64,
 ) *taskdto.RecoverySummaryDTO {
-	state := s.remoteContinuityState()
+	state := &s.remoteContinuity
 	fingerprint := recoverySummaryFingerprint(summary)
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -691,42 +703,34 @@ func (s *Service) publishRecoverySummary(ctx context.Context, sessionID string) 
 	if s == nil || s.eventBus == nil || s.repo == nil || sessionID == "" {
 		return
 	}
-	if !s.sessionHasRecoverySummarySubject(ctx, sessionID) {
+	if s.RecoverySummary(ctx, sessionID) == nil {
 		return
 	}
-	summary := s.RecoverySummary(ctx, sessionID)
-	if summary == nil {
-		return
-	}
-	state := s.remoteContinuityState()
+	state := &s.remoteContinuity
 	state.mu.Lock()
 	entry := state.sessions[sessionID]
-	if entry == nil || (entry.publishedFingerprint == entry.fingerprint &&
-		entry.publishedRevision == entry.summary.Revision) {
+	if entry == nil || entry.summary.Revision <= max(entry.publishingRevision, entry.publishedRevision) {
 		state.mu.Unlock()
 		return
 	}
-	entry.publishedFingerprint = entry.fingerprint
-	entry.publishedRevision = entry.summary.Revision
-	payload := *cloneRecoverySummary(*summary)
+	payload := *cloneRecoverySummary(entry.summary)
+	entry.publishingRevision = payload.Revision
 	state.mu.Unlock()
+
 	subject := events.BuildSessionRecoverySummarySubject(sessionID)
-	if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(
+	err := s.eventBus.Publish(ctx, subject, bus.NewEvent(
 		events.TaskSessionRecoverySummaryChanged, "orchestrator", payload,
-	)); err != nil && s.logger != nil {
+	))
+	state.mu.Lock()
+	if entry.publishingRevision == payload.Revision {
+		entry.publishingRevision = 0
+	}
+	if err == nil {
+		entry.publishedRevision = max(entry.publishedRevision, payload.Revision)
+	}
+	state.mu.Unlock()
+	if err != nil && s.logger != nil {
 		s.logger.Warn("failed to publish session recovery summary",
 			zap.String("session_id", sessionID), zap.Error(err))
 	}
-}
-
-func (s *Service) sessionHasRecoverySummarySubject(ctx context.Context, sessionID string) bool {
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil {
-		return false
-	}
-	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
-	if err != nil {
-		running = nil
-	}
-	return s.sessionHasRemoteRecoveryContext(ctx, session, running)
 }

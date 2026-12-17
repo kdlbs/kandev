@@ -78,6 +78,10 @@ func prepareSSHJournalStorage(
 		return fmt.Errorf("%w: journaled execution has no recorded journal path", errSSHJournalUnavailable)
 	}
 	if req.PreviousExecutionID != "" {
+		if owner == req.SessionID && getMetadataString(req.Metadata, MetadataKeyDeliveryStreamID) != "" &&
+			getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "" {
+			return reconcileSSHJournalReconnect(ctx, client, taskDir, req, platform, owner, expected, expected)
+		}
 		if req.Metadata != nil {
 			req.Metadata[MetadataKeyDeliveryRetention] = DeliveryRetentionLimited
 		}
@@ -106,7 +110,9 @@ func reconcileSSHJournalReconnect(
 		req.DurableJournalInitialize = boolPtr(false)
 		return nil
 	}
-	script, err := sshJournalReconnectScript(taskDir, owner, true)
+	// The authenticated helper verifies pre-marker databases against the
+	// session's retained journal records before writing an owner marker.
+	script, err := sshJournalReconnectScript(taskDir, owner, false)
 	if err != nil {
 		return err
 	}

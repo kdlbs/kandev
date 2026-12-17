@@ -695,7 +695,8 @@ function prepareHydratedSessionItems(
     state.previousCursors.set(sessionId, existing?.last_read_message_id);
     state.previousStorage.set(sessionId, existing?.runtime_storage_health);
     state.incomingStorage.set(sessionId, session.runtime_storage_health);
-    state.previousSummary.set(sessionId, existing?.recovery_summary);
+    const summary = existing?.recovery_summary;
+    state.previousSummary.set(sessionId, summary ? { ...summary } : summary);
     state.incomingSummary.set(sessionId, session.recovery_summary);
     if (existing && hasNewerReadCursor(currentEpoch, requestEpoch)) {
       items[sessionId] = {

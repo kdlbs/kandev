@@ -1042,6 +1042,10 @@ func (s *Service) publishCanonicalMessageEvent(
 	if !payload.Data.IsAppend {
 		eventType = events.MessageAdded
 	}
+	// The canonical commit already advanced the saved-output cursor.
+	if receipt != nil {
+		s.publishRecoverySummary(ctx, payload.SessionID)
+	}
 	if err := publisher.PublishMessageEvent(ctx, eventType, message, receipt); err != nil {
 		s.logger.Warn("failed to publish canonical message notification",
 			zap.String("session_id", payload.SessionID),

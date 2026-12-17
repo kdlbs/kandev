@@ -54,11 +54,13 @@ Run from the repository root. Use a disposable Sprite with credentials supplied 
 
 ```bash
 make -C apps/backend build build-agentctl-linux
-(cd apps/backend && KANDEV_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" go test -trimpath -tags 'fts5 sprites_e2e' ./internal/agent/runtime/lifecycle -count=1 -v -run '^TestSpritesE2ERemoteContinuity$/(HostRestartRecovery|HostRestartFailure|RestartNoDispatch)$' -timeout 30m)
+(cd apps/backend && KANDEV_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" go test -trimpath -tags 'fts5 sprites_e2e' ./internal/agent/runtime/lifecycle -count=1 -v -run '^TestSpritesE2ERemoteContinuity$/(HostRestartRecovery|HostRestartFailure|ExplicitResume|RestartNoDispatch)$' -timeout 30m)
 (cd apps/backend && KANDEV_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" go test -trimpath -tags 'fts5 remote_continuity_e2e' ./internal/agent/runtime/lifecycle -count=1 -v -run '^TestRemoteContinuityHostRestart$' -timeout 26h)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run --host tests/system/restore-reconnect.spec.ts -- --grep 'remote continuity restart')
 (cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/system/mobile-restore-reconnect.spec.ts -- --grep 'remote continuity restart')
+# Optional overnight trial. Run separately from the short Sprites suite.
+(cd apps/backend && KANDEV_REMOTE_CONTINUITY_RUN_OVERNIGHT=1 go test -trimpath -tags 'fts5 sprites_e2e' ./internal/agent/runtime/lifecycle -count=1 -v -run '^TestSpritesRemoteContinuityOvernight$' -timeout 26h)
 git diff --check
 ```
 
@@ -94,6 +96,10 @@ A mocked restart can conceal transport failure. Record real shutdown timestamps,
 [Requirements](../../specs/platform/requirements/remote-executor-continuity.md) · [Design](../../specs/platform/system-design/remote-executor-continuity.md) · [Provider matrix](plan.md#technical-approach). Include new source and test paths in scenario inputs before recording results.
 
 ## Results
+
+- Fresh review trials passed `TestSpritesE2ERemoteContinuity/HostRestartRecovery` in separate graceful and forced controller shutdowns. Each trial stopped two controller processes while the same Sprite was working. The third controller projected the same 1,000 messages in order, exactly once. The tracked edit, untracked file, and Git status matched. The test removed and verified absence of each disposable Sprite.
+- The live `ExplicitResume` case passed after reclaiming the stopped prior helper that still held the journal. It invoked the Resume button's request, kept the original native session, and recorded one original prompt and delivery submission.
+- Live Sprites tests passed the missing-worker and explicit Stop cases. The no-dispatch case passed after binding the queued prompt to its committed workflow route. Restart and passive task opens left session, execution, prompt, submission, and queue counts unchanged. Auto-run remained disabled for the queued prompt.
 
 - On 2026-12-16 the user narrowed the live check to a short shutdown of a separate controller, with no overnight or physical phone requirement. An independent probe used two new disposable Sprites, the built controller and agentctl, and the repository mock ACP agent. It submitted one bulk prompt, stopped the entire controller process, verified process exit and closed port, and sampled output directly on the Sprite before restarting Kandev on a different port with the same data directory.
 - Graceful shutdown at 17:08:10 UTC. Output grew from 110 to 1,000 while offline. Forced kill at 17:09:00 UTC. Output grew from 117 to 1,000 while offline. In both runs the REST history across 21 pages contained exactly the same ordered 1–1,000 sequence as SQL, with one original prompt, submission, completed turn and completion message. The session reported connected, verified and completed. SHA-256 of a modified tracked file and an untracked file matched before shutdown, offline, after replay and through Kandev file reads. A subsequent message got one reply on the original execution with only one remote agent launch. All disposable Sprites were removed.

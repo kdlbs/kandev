@@ -446,16 +446,17 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
   const mobile = testInfo.project.name === "mobile-chrome";
   const suffix = `${Date.now()}-${mobile ? "mobile" : "desktop"}`;
   const executor = await apiClient.createExecutor(`Continuity task ${suffix}`, "sprites");
-  const profile = await apiClient.createExecutorProfile(executor.id, {
-    name: `Continuity task profile ${suffix}`,
-    config: { offline_budget_minutes: "15" },
-    env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
-    prepare_script: "",
-    cleanup_script: "",
-  });
-  let taskAId = "";
-  let taskBId = "";
+  const taskIds: string[] = [];
+  let profileId = "";
   try {
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: `Continuity task profile ${suffix}`,
+      config: { offline_budget_minutes: "15" },
+      env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
+      prepare_script: "",
+      cleanup_script: "",
+    });
+    profileId = profile.id;
     const makeTask = async (
       title: string,
       label: string,
@@ -469,6 +470,7 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
         agent_profile_id: seedData.agentProfileId,
         repository_ids: [seedData.repositoryId],
       });
+      taskIds.push(task.id);
       const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
         state: "WAITING_FOR_INPUT",
         agentProfileId: seedData.agentProfileId,
@@ -501,8 +503,6 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
       false,
       "2026-12-15T11:45:00.000Z",
     );
-    taskAId = taskA.task.id;
-    taskBId = taskB.task.id;
     const sessionA = (await apiClient.getTaskSession(taskA.sessionId)).session;
     const sessionB = (await apiClient.getTaskSession(taskB.sessionId)).session;
     const initialA = sessionA.recovery_summary;
@@ -586,9 +586,8 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
       summaryRow,
     });
   } finally {
-    if (taskAId) await apiClient.deleteTask(taskAId).catch(() => undefined);
-    if (taskBId) await apiClient.deleteTask(taskBId).catch(() => undefined);
-    await apiClient.deleteExecutorProfile(profile.id).catch(() => undefined);
+    for (const taskId of taskIds) await apiClient.deleteTask(taskId).catch(() => undefined);
+    if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
     await apiClient.deleteExecutor(executor.id).catch(() => undefined);
   }
 }

@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -407,10 +408,14 @@ func (c *remoteContinuityController) start(t *testing.T) {
 	cmd.Env = c.buildEnvironment()
 	cmd.Stdout, cmd.Stderr = logfile, logfile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	require.NoError(t, cmd.Start())
+	if err := cmd.Start(); err != nil {
+		_ = logfile.Close()
+		require.NoError(t, err)
+	}
 	c.cmd, c.logfile, c.stopping = cmd, logfile, false
 	c.exited = make(chan error, 1)
 	go func() { c.exited <- cmd.Wait() }()
+	t.Cleanup(func() { c.stop(t, syscall.SIGKILL) })
 	c.waitReady(t)
 	t.Logf("continuity controller started provider=%s pid=%d port=%d started_at=%s home=%s", c.Harness.Spec.Name, cmd.Process.Pid, port, time.Now().UTC().Format(time.RFC3339Nano), c.Home)
 }
@@ -420,6 +425,7 @@ func (c *remoteContinuityController) buildEnvironment() []string {
 		"HOME":                                c.Root,
 		"KANDEV_HOME_DIR":                     c.Home,
 		"KANDEV_DATABASE_PATH":                c.DBPath,
+		"KANDEV_DATABASE_DRIVER":              "sqlite",
 		"KANDEV_SERVER_HOST":                  "127.0.0.1",
 		"KANDEV_SERVER_PORT":                  strconv.Itoa(c.Port),
 		"KANDEV_E2E_MOCK":                     "true",
@@ -437,7 +443,7 @@ func (c *remoteContinuityController) buildEnvironment() []string {
 		overrides["SPRITES_API_TOKEN"] = c.Harness.SpritesToken
 	}
 	blockedPrefixes := []string{
-		"KANDEV_HOME_DIR=", "KANDEV_DATABASE_PATH=", "KANDEV_SERVER_", "KANDEV_PORT=",
+		"KANDEV_HOME_DIR=", "KANDEV_DATABASE_", "KANDEV_SERVER_", "KANDEV_PORT=",
 		"KANDEV_BACKEND_PORT=", "KANDEV_E2E_MOCK=", "KANDEV_DOCKER_ENABLED=",
 		"KANDEV_WORKTREE_", "KANDEV_REPOCLONE_", "KANDEV_AGENTCTL_LINUX_BINARY=",
 		"KANDEV_PLUGIN_DATA_DIR=", "KANDEV_PLUGIN_FIXTURE_TEST_LOOPBACK=", "KANDEV_LOG_LEVEL=",
@@ -494,18 +500,22 @@ func (c *remoteContinuityController) stop(t *testing.T, sig syscall.Signal) time
 	c.stopping = true
 	started := time.Now().UTC()
 	t.Logf("continuity controller shutdown provider=%s pid=%d signal=%s started_at=%s", c.Harness.Spec.Name, c.cmd.Process.Pid, sig, started.Format(time.RFC3339Nano))
-	if err := c.cmd.Process.Signal(sig); err != nil {
-		<-c.exited
+	signalErr := c.cmd.Process.Signal(sig)
+	var waitErr error
+	var escalated bool
+	if signalErr != nil {
+		waitErr = <-c.exited
 	} else {
 		timeout := time.After(remoteContinuityShutdownGraceTimeout)
 		if sig == syscall.SIGKILL {
 			timeout = time.After(remoteContinuityRequestTimeout)
 		}
 		select {
-		case <-c.exited:
+		case waitErr = <-c.exited:
 		case <-timeout:
+			escalated = true
 			_ = c.cmd.Process.Kill()
-			<-c.exited
+			waitErr = <-c.exited
 		}
 	}
 	if c.logfile != nil {
@@ -513,6 +523,11 @@ func (c *remoteContinuityController) stop(t *testing.T, sig syscall.Signal) time
 	}
 	exitedAt := time.Now().UTC()
 	t.Logf("continuity controller exited provider=%s exit_at=%s process_state=%v", c.Harness.Spec.Name, exitedAt.Format(time.RFC3339Nano), c.cmd.ProcessState)
+	if sig == syscall.SIGTERM {
+		require.NoError(t, signalErr, "controller must still be running when shutdown begins")
+		require.False(t, escalated, "graceful shutdown exceeded its deadline")
+		require.NoError(t, waitErr, "graceful shutdown must exit successfully")
+	}
 	return exitedAt
 }
 
@@ -795,8 +810,15 @@ func (c *remoteContinuityController) runShellCommand(t *testing.T, label, comman
 	command = strings.ReplaceAll(command, "{{prefix}}", c.Harness.Prefix)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "sh", "-c", command).CombinedOutput()
-	if err != nil {
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 2 * time.Second
+	output, err := cmd.CombinedOutput()
+	if cmd.Process != nil && (ctx.Err() != nil || errors.Is(err, exec.ErrWaitDelay)) {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if err = errors.Join(err, ctx.Err()); err != nil {
 		t.Fatalf("continuity %s command failed: %v: %s", label, err, output)
 	}
 	t.Logf("continuity %s command completed: %s", label, strings.TrimSpace(string(output)))

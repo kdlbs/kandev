@@ -46,11 +46,18 @@ func TestSpritesE2ERemoteContinuity(t *testing.T) {
 		runRemoteContinuityAbsentWorkerScenario(t, spec)
 		runRemoteContinuityExplicitStopScenario(t, spec)
 	})
+	t.Run("ExplicitResume", func(t *testing.T) {
+		runRemoteContinuityExplicitResumeScenario(t, spec)
+	})
 	t.Run("RestartNoDispatch", func(t *testing.T) {
 		runRemoteContinuityRestartNoDispatchScenario(t, spec)
 	})
-	t.Run("Overnight", func(t *testing.T) {
-		runRemoteContinuityOvernightScenario(t, spec)
+}
+
+func TestSpritesRemoteContinuityOvernight(t *testing.T) {
+	runRemoteContinuityOvernightScenario(t, remoteContinuityProviderSpec{
+		Name: "Sprites", EnvKey: "SPRITES", ExecutorType: "sprites",
+		Journaled: true, PersistentFiles: true, Sprites: true,
 	})
 }
 

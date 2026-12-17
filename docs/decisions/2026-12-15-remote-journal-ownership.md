@@ -10,7 +10,7 @@ A surviving workspace does not establish that the agent's output survived. A rem
 
 ## Decision
 
-For new remote Docker executions bind a daemon-local named journal volume to the retained environment, with separate owner directories. Persist its identity before dispatch. Reopen only verified existing state following replacement. Existing container-local owners keep their original binding.
+Give each newly provisioned remote Docker container a separate daemon-local journal volume. Sessions that reuse the same verified container share that volume and keep separate owner directories. Persist each binding before dispatch. Replacements use a container name derived from the verified volume so that concurrent replacements cannot mount it into separate containers. Verify the retained mount and volume before starting a stopped container. Existing container-local owners keep their original binding.
 
 Plugins opt in through an additive, versioned resource descriptor that identifies the retained resource, private journal root and lifetime. Verify resource ownership and negotiated agentctl capability before promising replay. Missing support allows limited recovery on new sessions. A missing previously required binding blocks unsafe admission.
 

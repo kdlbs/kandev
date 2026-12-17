@@ -222,7 +222,6 @@ type remoteContinuityProtectedQueue struct {
 	TaskID          string
 	SessionID       string
 	QueuedMessageID string
-	DeferredLaunch  map[string]interface{}
 }
 
 func (c *remoteContinuityController) execSQL(t *testing.T, query string, args ...any) {
@@ -432,6 +431,7 @@ func (c *remoteContinuityController) createProtectedQueuedTask(
 	incarnationID := c.queryString(t, `SELECT queue_incarnation_id FROM task_sessions WHERE id = ?`, session.SessionID)
 	messageID := "protected-queued-" + c.Harness.Prefix + "-" + session.SessionID
 	queuedAt := time.Now().UTC().Format(time.RFC3339Nano)
+	route := c.protectedQueueRoute(t, task.ID, session.SessionID, resources.StepID)
 	deferral := models.CeilingDeferral{
 		Kind: models.CeilingLaunchStartCreated,
 		Payload: map[string]interface{}{
@@ -441,6 +441,11 @@ func (c *remoteContinuityController) createProtectedQueuedTask(
 			"prompt":                 remoteContinuityQueuePromptContent,
 			"auto_start":             true,
 			"required_session_state": string(models.TaskSessionStateCreated),
+			models.CeilingLaunchEntryBindingKey: models.CeilingWorkflowEntryBinding{
+				WorkflowID: resources.WorkflowID, DestinationStepID: route.DestinationStepID,
+				RouteOperationID: route.OperationID, EntryIdentity: route.EntryIdentity,
+				DestinationSessionID: route.DestinationID,
+			},
 		},
 		Origin:          "automatic",
 		ReasonCode:      "ceiling",
@@ -452,13 +457,15 @@ func (c *remoteContinuityController) createProtectedQueuedTask(
 	record := models.CeilingRecordKeys(deferral)
 	encodedRecord, err := json.Marshal(record)
 	require.NoError(t, err)
+	encodedRoute, err := json.Marshal(route)
+	require.NoError(t, err)
 	c.execSQL(t,
-		`UPDATE task_sessions SET executor_id = ?, executor_profile_id = ?, execution_profile_id = ? WHERE id = ?`,
-		resources.ExecutorID, resources.ProfileID, resources.ProfileID, session.SessionID)
+		`UPDATE task_sessions SET state = ?, executor_id = ?, executor_profile_id = ?, execution_profile_id = ? WHERE id = ?`,
+		models.TaskSessionStateCreated, resources.ExecutorID, resources.ProfileID, resources.AgentID, session.SessionID)
 	c.execSQL(t, `UPDATE tasks SET metadata = json_set(CASE
 		WHEN metadata IS NULL OR metadata = '' OR metadata = 'null' THEN '{}' ELSE metadata END,
-		'$.deferred_launch', json(?)), updated_at = ? WHERE id = ?`,
-		string(encodedRecord), time.Now().UTC().Format(time.RFC3339Nano), task.ID)
+		'$.deferred_launch', json(?), '$.workflow_session_route', json(?)), updated_at = ? WHERE id = ?`,
+		string(encodedRecord), string(encodedRoute), time.Now().UTC().Format(time.RFC3339Nano), task.ID)
 	c.execSQL(t, `INSERT INTO queued_messages
 		(id, session_id, task_id, position, content, model, plan_mode, attachments_json,
 		 metadata_json, queued_at, queued_by)
@@ -476,7 +483,24 @@ func (c *remoteContinuityController) createProtectedQueuedTask(
 		TaskID:          task.ID,
 		SessionID:       session.SessionID,
 		QueuedMessageID: messageID,
-		DeferredLaunch:  record,
+	}
+}
+
+func (c *remoteContinuityController) protectedQueueRoute(t *testing.T, taskID, sessionID, stepID string) models.WorkflowSessionRoute {
+	t.Helper()
+	entryID := c.queryInt(t, `SELECT COALESCE(MAX(id), 0) FROM task_step_transitions WHERE task_id = ?`, taskID)
+	var entryIdentity string
+	if entryID > 0 {
+		entryIdentity = fmt.Sprintf("entry:%020d", entryID)
+	} else {
+		createdAt := c.queryString(t, `SELECT created_at FROM tasks WHERE id = ?`, taskID)
+		stamp, err := time.Parse(time.RFC3339Nano, createdAt)
+		require.NoError(t, err)
+		entryIdentity = "created:" + stamp.UTC().Format(time.RFC3339Nano)
+	}
+	return models.WorkflowSessionRoute{
+		OperationID: "continuity-queue-" + taskID, DestinationStepID: stepID, EntryIdentity: entryIdentity,
+		TargetKind: "new_session", DestinationID: sessionID, Phase: "committed",
 	}
 }
 
@@ -495,6 +519,16 @@ func (c *remoteContinuityController) requireProtectedQueueRetained(
 	metadata := c.queryString(t, `SELECT metadata FROM tasks WHERE id = ?`, queued.TaskID)
 	var decoded map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(metadata), &decoded))
-	require.True(t, models.HasCeilingDeferredIntent(&models.Task{ID: queued.TaskID, Metadata: decoded}),
-		"protected deferred launch ownership must remain durable")
+	stored, _ := decoded[models.MetaKeyDeferredLaunch].(map[string]interface{})
+	deferral, err := models.ReadCeilingDeferral(stored)
+	require.NoError(t, err, "protected deferred launch ownership must remain durable")
+	require.True(t, models.CeilingDeferralTargetsSession(&models.Task{ID: queued.TaskID, Metadata: decoded}, deferral, queued.SessionID),
+		"deferred launch must retain the original workflow route and session")
+	var response struct {
+		Session struct {
+			ID string `json:"id"`
+		} `json:"session"`
+	}
+	c.requestJSON(t, http.MethodGet, "/api/v1/task-sessions/"+queued.SessionID, nil, &response)
+	require.Equal(t, queued.SessionID, response.Session.ID, "the queued session must resolve from the backend repository")
 }

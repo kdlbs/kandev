@@ -69,7 +69,11 @@ func launchDockerContainer(
 	result, err := target.containerMgr.LaunchContainer(ctx, containerCfg)
 	if err != nil {
 		if journalVolumeCreated {
-			_ = target.dockerClient.RemoveVolume(ctx, containerCfg.JournalVolume)
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerStopContainerTimeout)
+			defer cancel()
+			if cleanupErr := target.dockerClient.RemoveVolume(cleanupCtx, containerCfg.JournalVolume); cleanupErr != nil {
+				target.logger.Warn("failed to remove journal volume after container launch error", zap.Error(cleanupErr))
+			}
 		}
 		return nil, fmt.Errorf("failed to launch container: %w", err)
 	}

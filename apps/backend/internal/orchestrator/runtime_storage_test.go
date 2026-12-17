@@ -215,3 +215,20 @@ func TestRecoveryStorageBlockedDistinguishesCapacityFromDelivery(t *testing.T) {
 	health.FailureStorage = &models.AgentErrorStorage{Reason: models.AgentStorageReasonWriteFailed}
 	require.True(t, recoveryStorageBlocked(nil, health))
 }
+
+func TestRecoveryStorageBlockedIgnoresDismissedErrors(t *testing.T) {
+	ctx := context.Background()
+	fixture := newRecoveryProjectionFixture(t, "dismissed-storage")
+	now := time.Now().UTC()
+	storageError := models.LastAgentError{
+		Message: "storage unavailable", OccurredAt: now, DismissedAt: &now,
+		Causes: []models.AgentErrorCause{{
+			Operation: models.AgentErrorCauseOperationDelivery,
+			Code:      models.AgentErrorCauseCodeDeliveryStorage,
+		}},
+	}
+	require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID,
+		models.SessionMetaKeyLastAgentError, storageError))
+	service := &Service{repo: fixture.repo, logger: testLogger()}
+	require.False(t, service.RecoverySummary(ctx, fixture.sessionID).SendBlocked)
+}

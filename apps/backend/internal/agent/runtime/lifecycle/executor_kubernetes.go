@@ -292,9 +292,7 @@ func newKubernetesFreshLaunch(
 		return nil, err
 	}
 	podName, pvcName := kubernetesResourceNames(identity.InstanceID)
-	initializeJournal := boolPtr(strings.TrimSpace(
-		getMetadataString(req.Metadata, MetadataKeyDurableJournalPath),
-	) == "")
+	initializeJournal := boolPtr(kubernetesJournalIsFresh(req))
 	return &kubernetesFreshLaunch{
 		executor: executor, runtime: runtime, req: req, executorConfig: executorConfig,
 		profile: profile, identity: identity, podName: podName, pvcName: pvcName,
@@ -534,9 +532,14 @@ func applyKubernetesDurableJournalPathWithInitialize(
 	}
 	createRequest.DurableJournalPath = journalPath
 	if durableJournalInitialize == nil {
-		durableJournalInitialize = boolPtr(strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath)) == "")
+		durableJournalInitialize = boolPtr(kubernetesJournalIsFresh(req))
 	}
 	createRequest.DurableJournalInitialize = cloneBoolPointer(durableJournalInitialize)
+}
+
+func kubernetesJournalIsFresh(req *ExecutorCreateRequest) bool {
+	return strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath)) == "" &&
+		(req.PreviousExecutionID == "" || getMetadataString(req.Metadata, MetadataKeyDeliveryStreamID) == "")
 }
 
 type kubernetesAgentctlInstanceControl interface {

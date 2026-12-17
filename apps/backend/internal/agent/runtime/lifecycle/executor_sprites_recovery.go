@@ -13,6 +13,8 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+const spriteStateRunning = "running"
+
 func (r *SpritesExecutor) setSpritesClientFactory(factory func(string) *spritesapi.Client) {
 	r.mu.Lock()
 	r.recoveryClientFactory = factory
@@ -115,7 +117,7 @@ func (r *SpritesExecutor) inspectSavedSprite(
 	// A warm Sprite can still hold the original process and journal. Verify
 	// the saved instance through its proxy before accepting either state.
 	switch spritesutil.NormalizeSpriteStatus(sprite.Status) {
-	case "running", "warm":
+	case spriteStateRunning, "warm":
 	default:
 		return nil, nil, RecoveryOutcomeUnknown
 	}

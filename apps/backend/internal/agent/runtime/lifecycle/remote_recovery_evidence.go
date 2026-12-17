@@ -62,6 +62,13 @@ func recordedAgentctlInstanceID(runtime agentruntime.Runtime, backendExecutionID
 // to prove the exact live native session and delivery owner. It never
 // initializes an ACP session or loads a prompt.
 func (m *Manager) captureAuthenticatedAgentSessionEvidence(ctx context.Context, instance *ExecutorInstance) error {
+	if err := captureAuthenticatedRemoteAssociation(ctx, instance); err != nil {
+		return err
+	}
+	return m.captureRemoteDeliveryEvidence(ctx, instance, instance.agentSessionAssociation)
+}
+
+func captureAuthenticatedRemoteAssociation(ctx context.Context, instance *ExecutorInstance) error {
 	if instance == nil || instance.Client == nil || instance.SessionID == "" || instance.InstanceID == "" {
 		return errors.New("remote recovery client identity is incomplete")
 	}
@@ -80,7 +87,7 @@ func (m *Manager) captureAuthenticatedAgentSessionEvidence(ctx context.Context, 
 		instance.ProviderSessionID = association.NativeSessionID
 	}
 	instance.agentSessionAssociation = association
-	return m.captureRemoteDeliveryEvidence(ctx, instance, association)
+	return nil
 }
 
 func validateRemoteSessionAssociation(

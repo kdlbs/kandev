@@ -550,6 +550,11 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 	}
 	if instanceResponse == nil {
+		if err := r.reclaimPreviousSpriteJournalOwner(ctx, sprite, req); err != nil {
+			completeStepError(&step, err.Error())
+			report(spriteStepAgentInstance, step)
+			return nil, false, err
+		}
 		response, err := r.createAgentInstance(ctx, sprite, req)
 		if err != nil {
 			completeStepError(&step, err.Error())

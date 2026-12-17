@@ -167,6 +167,9 @@ func (r *PluginRemoteExecutor) inspectAndAttachRetainedPluginExecutor(ctx contex
 	if resource.GetResourceHandle() != inventory.Resource.GetResourceHandle() || resource.GetStateVersion() != inventory.Resource.GetStateVersion() {
 		return nil, nil, errors.New("provider attachment changed the recorded resource identity")
 	}
+	if err := validatePluginExecutorJournalBinding(state.record.Metadata, resource); err != nil {
+		return nil, nil, err
+	}
 	inspection, err := r.inspectAttachedRetainedPluginExecutor(ctx, state, resource)
 	if err != nil {
 		return nil, nil, err

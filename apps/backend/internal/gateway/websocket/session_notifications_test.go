@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/dto"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
@@ -543,12 +544,11 @@ func TestRemoteContinuityRevision(t *testing.T) {
 	})
 
 	require.NoError(t, eventBus.Publish(ctx, events.BuildSessionRecoverySummarySubject(sessionID), bus.NewEvent(
-		events.TaskSessionRecoverySummaryChanged, "test", map[string]interface{}{
-			"task_id": taskID, "session_id": sessionID, "generation": 2, "revision": 5,
-			"workspace_lifetime": "resource", "output_recovery": "journaled",
-			"offline_cancellation": "supported", "connection": "connected",
-			"history_integrity": "verified", "turn_disposition": "completed",
-			"safe_action": "none",
+		events.TaskSessionRecoverySummaryChanged, "test", dto.RecoverySummaryDTO{
+			TaskID: taskID, SessionID: sessionID, Generation: 2, Revision: 5,
+			WorkspaceLifetime: "resource", OutputRecovery: "journaled",
+			OfflineCancellation: "supported", Connection: "connected",
+			HistoryIntegrity: "verified", TurnDisposition: "completed", SafeAction: "none",
 		},
 	)))
 

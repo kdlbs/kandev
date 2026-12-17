@@ -148,6 +148,24 @@ func TestRemoteContinuityBuildEnvironmentScopesSpritesToken(t *testing.T) {
 	t.Fatal("Sprites continuity child did not receive its configured test token")
 }
 
+func TestRemoteContinuityBuildEnvironmentIsolatesDatabase(t *testing.T) {
+	t.Setenv("KANDEV_DATABASE_DRIVER", "postgres")
+	t.Setenv("KANDEV_DATABASE_HOST", "outside-fixture")
+	controller := &remoteContinuityController{DBPath: "/tmp/fixture.db", Harness: &remoteContinuityHarnessConfig{
+		BackendBinary: "/bin/true", MockAgentBinary: "/bin/true", AgentctlLinuxBinary: "/bin/true",
+	}}
+	var database []string
+	for _, entry := range controller.buildEnvironment() {
+		if strings.HasPrefix(entry, "KANDEV_DATABASE_") {
+			database = append(database, entry)
+		}
+	}
+	sort.Strings(database)
+	if strings.Join(database, " ") != "KANDEV_DATABASE_DRIVER=sqlite KANDEV_DATABASE_PATH=/tmp/fixture.db" {
+		t.Fatalf("disposable controller inherited database configuration: %q", database)
+	}
+}
+
 func TestRemoteContinuityCleanupCommandIsRequiredAndPrefixScoped(t *testing.T) {
 	if _, err := parseRemoteContinuityCleanupCommand("CLEANUP_COMMAND", "  ", "fixture-prefix"); err == nil {
 		t.Fatal("missing cleanup command must fail before a provider fixture starts")

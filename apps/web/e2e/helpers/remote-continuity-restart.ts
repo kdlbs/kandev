@@ -51,6 +51,7 @@ async function seedRemoteContinuitySession(options: {
   profileId: string;
   label: string;
   live: boolean;
+  taskIds: string[];
 }): Promise<SeededContinuitySession> {
   const { apiClient, backend, seedData, executorId, profileId, label, live } = options;
   const task = await apiClient.createTask(
@@ -62,6 +63,7 @@ async function seedRemoteContinuitySession(options: {
       agent_profile_id: seedData.agentProfileId,
     },
   );
+  options.taskIds.push(task.id);
   const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
     state: "WAITING_FOR_INPUT",
     agentProfileId: seedData.agentProfileId,
@@ -222,16 +224,17 @@ export async function verifyRemoteContinuityRestart(options: {
   const { page, apiClient, backend, seedData } = options;
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const executor = await apiClient.createExecutor(`Continuity restart ${suffix}`, "sprites");
-  const profile = await apiClient.createExecutorProfile(executor.id, {
-    name: `Continuity restart ${suffix}`,
-    config: { offline_budget_minutes: "15" },
-    env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
-    prepare_script: "",
-    cleanup_script: "",
-  });
-  let liveTaskId = "";
-  let stoppedTaskId = "";
+  const taskIds: string[] = [];
+  let profileId = "";
   try {
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: `Continuity restart ${suffix}`,
+      config: { offline_budget_minutes: "15" },
+      env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
+      prepare_script: "",
+      cleanup_script: "",
+    });
+    profileId = profile.id;
     const live = await seedRemoteContinuitySession({
       apiClient,
       backend,
@@ -240,6 +243,7 @@ export async function verifyRemoteContinuityRestart(options: {
       profileId: profile.id,
       label: "live",
       live: true,
+      taskIds,
     });
     const stopped = await seedRemoteContinuitySession({
       apiClient,
@@ -249,9 +253,8 @@ export async function verifyRemoteContinuityRestart(options: {
       profileId: profile.id,
       label: "stopped",
       live: false,
+      taskIds,
     });
-    liveTaskId = live.inventory.taskId;
-    stoppedTaskId = stopped.inventory.taskId;
 
     const liveBefore = await apiClient.getTaskSession(live.inventory.sessionId);
     expect(liveBefore.session.recovery_summary?.connection).toBe("connected");
@@ -269,9 +272,8 @@ export async function verifyRemoteContinuityRestart(options: {
     await verifySessionAfterRestart(page, apiClient, backend, live.inventory, true);
     await verifySessionAfterRestart(page, apiClient, backend, stopped.inventory, false);
   } finally {
-    if (liveTaskId) await apiClient.deleteTask(liveTaskId).catch(() => undefined);
-    if (stoppedTaskId) await apiClient.deleteTask(stoppedTaskId).catch(() => undefined);
-    await apiClient.deleteExecutorProfile(profile.id).catch(() => undefined);
+    for (const taskId of taskIds) await apiClient.deleteTask(taskId).catch(() => undefined);
+    if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
     await apiClient.deleteExecutor(executor.id).catch(() => undefined);
   }
 }

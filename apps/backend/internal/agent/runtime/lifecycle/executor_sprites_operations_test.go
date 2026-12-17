@@ -4,20 +4,76 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+func TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner(t *testing.T) {
+	for _, tc := range []struct {
+		name, owner, status string
+		absent, blocked     bool
+	}{
+		{name: "matching stopped owner", owner: "session", status: "stopped"},
+		{name: "different owner", owner: "sibling", status: "stopped", blocked: true},
+		{name: "still running", owner: "session", status: "running", blocked: true},
+		{name: "unknown status", owner: "session", blocked: true},
+		{name: "confirmed absent", absent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reclaimed atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/instances/previous":
+					if tc.absent {
+						w.WriteHeader(http.StatusNotFound)
+						_ = json.NewEncoder(w).Encode(map[string]string{"error": "instance not found"})
+						return
+					}
+					_ = json.NewEncoder(w).Encode(agentctl.InstanceInfo{
+						ID: "previous", SessionID: tc.owner, TaskID: "task", Port: 41001,
+					})
+				case "POST /api/v1/instances/previous/reclaim":
+					reclaimed.Store(true)
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			address := server.Listener.Addr().(*net.TCPAddr)
+			control := agentctl.NewControlClient(address.IP.String(), address.Port, newTestLogger())
+			defer control.Close()
+			err := reclaimStoppedSpriteJournalOwner(t.Context(), control, &ExecutorCreateRequest{
+				TaskID: "task", SessionID: "session", PreviousExecutionID: "previous",
+			}, func(_ context.Context, port int) (string, error) {
+				require.Equal(t, 41001, port)
+				return tc.status, nil
+			})
+			if tc.blocked {
+				require.ErrorIs(t, err, errReconnectOwnerBlocked)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, !tc.blocked && !tc.absent, reclaimed.Load())
+		})
+	}
+}
 
 func TestCleanSpriteSkillFilePathRejectsTraversal(t *testing.T) {
 	for _, input := range []string{"..", "../x", "a/../..", "a/.."} {
@@ -86,6 +142,21 @@ func spriteJournalRequest(home, owner string, reconnect bool) *ExecutorCreateReq
 }
 
 func TestRemoteContinuitySprites(t *testing.T) {
+	t.Run("new sibling on existing Sprite receives its own journal", func(t *testing.T) {
+		ctx := context.Background()
+		home := t.TempDir()
+		first := spriteJournalRequest(home, "first", false)
+		sibling := spriteJournalRequest(home, "sibling", false)
+		firstPath, err := resolveSpriteDeliveryJournal(ctx, first, localSpriteJournalRunner{}, false)
+		require.NoError(t, err)
+		siblingPath, err := resolveSpriteDeliveryJournal(ctx, sibling, localSpriteJournalRunner{}, true)
+		require.NoError(t, err)
+		require.NotEmpty(t, siblingPath)
+		require.NotEqual(t, firstPath, siblingPath)
+		require.True(t, journal.FreshOwnerPrepared(siblingPath))
+		require.Equal(t, DeliveryRetentionJournaled, getMetadataString(sibling.Metadata, MetadataKeyDeliveryRetention))
+	})
+
 	t.Run("sprites-recovery", func(t *testing.T) {
 		home := t.TempDir()
 		workspace, before := writeSpriteDirtyFixture(t)

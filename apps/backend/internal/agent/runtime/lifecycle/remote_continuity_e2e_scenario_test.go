@@ -284,7 +284,7 @@ func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProvider
 	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	resources := createRemoteContinuityFixture(t, controller)
 	events := waitRemoteContinuityBulkFirstMessage(t, controller, resources.SessionID)
 	require.NotEmpty(t, events)
@@ -298,17 +298,23 @@ func runRemoteContinuityRestartTrial(t *testing.T, spec remoteContinuityProvider
 		return
 	}
 	firstShutdown := controller.stop(t, sig)
+	bulkReceived := len(bulkNumberedSequences(controller.readEvents(t, resources.SessionID)))
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	assertRemoteContinuityNoAutomaticPrompt(t, controller, resources, executionID)
 	if spec.Journaled {
-		waitRemoteContinuityMidReplay(t, controller, resources.SessionID)
+		waitRemoteContinuityMidReplay(t, controller, resources.SessionID, bulkReceived)
 	}
 	secondShutdown := controller.stop(t, sig)
+	if spec.Journaled {
+		projected := len(bulkNumberedSequences(controller.readEvents(t, resources.SessionID)))
+		require.Greater(t, projected, bulkReceived)
+		require.Less(t, projected, remoteContinuityBulkMessageCount, "second shutdown must interrupt replay")
+	}
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	if spec.Journaled {
 		waitRemoteContinuityReplayComplete(t, controller, resources.SessionID)
 	} else {
@@ -380,12 +386,12 @@ func waitForRemoteContinuityProjectedBulkCount(
 	})
 }
 
-func waitRemoteContinuityMidReplay(t *testing.T, controller *remoteContinuityController, sessionID string) {
+func waitRemoteContinuityMidReplay(t *testing.T, controller *remoteContinuityController, sessionID string, baseline int) {
 	t.Helper()
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
 		sequences := bulkNumberedSequences(controller.readEvents(t, sessionID))
-		if len(sequences) > 1 && len(sequences) < remoteContinuityBulkMessageCount {
+		if len(sequences) > baseline && len(sequences) < remoteContinuityBulkMessageCount {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -475,7 +481,7 @@ func runRemoteContinuityAbsentWorkerScenario(t *testing.T, spec remoteContinuity
 	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	resources := createRemoteContinuityFixture(t, controller)
 	waitRemoteContinuityBulkFirstMessage(t, controller, resources.SessionID)
 	executionID := controller.queryString(t, `SELECT agent_execution_id FROM executors_running WHERE session_id = ?`, resources.SessionID)
@@ -483,7 +489,7 @@ func runRemoteContinuityAbsentWorkerScenario(t *testing.T, spec remoteContinuity
 	removeRemoteContinuityWorker(t, controller, resources.SessionID)
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	time.Sleep(5 * time.Second)
 	assertRemoteContinuityNoAutomaticPrompt(t, controller, resources, executionID)
 	summary := controller.readSessionSummary(t, resources.SessionID)
@@ -522,7 +528,7 @@ func runRemoteContinuityExplicitStopScenario(t *testing.T, spec remoteContinuity
 	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	resources := createRemoteContinuityFixture(t, controller)
 	waitRemoteContinuityBulkFirstMessage(t, controller, resources.SessionID)
 	var stopResponse map[string]any
@@ -537,13 +543,56 @@ func runRemoteContinuityExplicitStopScenario(t *testing.T, spec remoteContinuity
 	controller.stop(t, syscall.SIGTERM)
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	time.Sleep(3 * time.Second)
 	stateAfter := controller.queryString(t, `SELECT state FROM task_sessions WHERE id = ?`, resources.SessionID)
 	require.Equal(t, stateBefore, stateAfter, "restart must not revive an explicitly stopped continuity agent")
 	require.Equal(t, 1, controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages WHERE task_session_id = ? AND author_type = 'user'`, resources.SessionID))
 	require.Equal(t, 1, controller.queryInt(t, `SELECT COUNT(*) FROM task_sessions WHERE task_id = ?`, resources.TaskID))
 	t.Logf("continuity explicit-stop provider=%s session=%s state=%s resurrected=false", spec.Name, resources.SessionID, stateAfter)
+}
+
+func runRemoteContinuityExplicitResumeScenario(t *testing.T, spec remoteContinuityProviderSpec) {
+	t.Helper()
+	cfg := requireRemoteContinuityHarness(t, spec)
+	root := t.TempDir()
+	registerRemoteContinuityCleanup(t, cfg)
+	controller := newRemoteContinuityController(t, cfg, root)
+	controller.start(t)
+	resources := createRemoteContinuityFixtureWithPrompt(t, controller, `e2e:message("before manual resume")`)
+	sessionID := resources.SessionID
+	waitRemoteContinuityCondition(t, 3*time.Minute, func() bool {
+		state := controller.queryString(t, `SELECT state FROM task_sessions WHERE id = ?`, sessionID)
+		count := controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages
+			WHERE task_session_id = ? AND author_type = 'agent' AND content LIKE '%before manual resume%'`, sessionID)
+		return state == "WAITING_FOR_INPUT" && count > 0
+	})
+	const nativeSessionQuery = `SELECT COALESCE((SELECT native_session_id
+		FROM harness_session_generations WHERE session_id = ? ORDER BY generation DESC LIMIT 1), '')`
+	nativeID := controller.queryString(t, nativeSessionQuery, sessionID)
+	require.NotEmpty(t, nativeID)
+	requireOneDispatchOnePrompt(t, controller, sessionID)
+	var stopResponse map[string]any
+	controller.requestWS(t, "session.stop", map[string]any{
+		"task_id": resources.TaskID, "session_id": sessionID, "reason": "user",
+	}, &stopResponse)
+	require.Equal(t, true, stopResponse["success"])
+	controller.stop(t, syscall.SIGTERM)
+	controller = newRemoteContinuityController(t, cfg, root)
+	controller.start(t)
+	requireOneDispatchOnePrompt(t, controller, sessionID)
+	var resume map[string]any
+	controller.requestWS(t, "session.recover", map[string]any{
+		"task_id": resources.TaskID, "session_id": sessionID, "action": "resume",
+	}, &resume)
+	require.Equal(t, true, resume["success"])
+	require.Equal(t, sessionID, resume["session_id"])
+	waitRemoteContinuityCondition(t, time.Minute, func() bool {
+		summary := controller.readSessionSummary(t, sessionID)
+		return summary != nil && summary["connection"] == "connected"
+	})
+	require.Equal(t, nativeID, controller.queryString(t, nativeSessionQuery, sessionID))
+	requireOneDispatchOnePrompt(t, controller, sessionID)
 }
 
 func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteContinuityProviderSpec) {
@@ -553,7 +602,7 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	resources := createRemoteContinuityFixture(t, controller)
 	waitRemoteContinuityBulkFirstMessage(t, controller, resources.SessionID)
 	executionID := controller.queryString(t, `SELECT agent_execution_id FROM executors_running WHERE session_id = ?`, resources.SessionID)
@@ -574,11 +623,12 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 	controller.stop(t, syscall.SIGKILL)
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	time.Sleep(5 * time.Second)
 
 	afterRestart := controller.readRuntimeCounters(t)
 	require.Equal(t, before, afterRestart, "restart must not start, resume or dispatch any recorded work")
+	controller.requireProtectedQueueRetained(t, queuedTask)
 	require.Equal(t, executionID, controller.queryString(t, `SELECT agent_execution_id FROM executors_running WHERE session_id = ?`, resources.SessionID),
 		"restart must preserve the live execution identity")
 	require.Equal(t, 1, controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages WHERE task_session_id = ? AND author_type = 'user'`, resources.SessionID))
@@ -607,7 +657,7 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 		}, &queuedEnsure)
 		require.Equal(t, queuedTask.SessionID, queuedEnsure["session_id"])
 		require.Equal(t, false, queuedEnsure["newly_created"])
-		require.Equal(t, "existing_queued", queuedEnsure["source"])
+		require.Equal(t, "existing_queued", queuedEnsure["source"], "passive queue response: %+v", queuedEnsure)
 		require.Equal(t, "queued", queuedEnsure["activation_disposition"])
 		require.Equal(t, "session_capacity", queuedEnsure["activation_reason"])
 	}
@@ -674,6 +724,7 @@ func createStoppedRemoteContinuityTask(
 	}
 	controller.requestJSON(t, http.MethodPost, "/api/v1/_test/task-sessions", map[string]any{
 		"task_id": task.ID, "state": "COMPLETED", "agent_profile_id": resources.AgentID,
+		"completed_at": time.Now().UTC().Format(time.RFC3339Nano),
 	}, &session)
 	require.NotEmpty(t, session.SessionID)
 	return remoteContinuityStoppedTask{TaskID: task.ID, SessionID: session.SessionID}
@@ -698,7 +749,7 @@ func runRemoteContinuityOvernightScenario(t *testing.T, spec remoteContinuityPro
 	registerRemoteContinuityCleanup(t, cfg)
 	controller := newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	long := createRemoteContinuityFixtureWithPrompt(t, controller, "/sleep 28801")
 	waitRemoteContinuitySubmission(t, controller, long.SessionID)
 	short := createRemoteContinuityFixtureWithPrompt(t, controller, "/e2e:simple-message")
@@ -709,7 +760,7 @@ func runRemoteContinuityOvernightScenario(t *testing.T, spec remoteContinuityPro
 	t.Logf("continuity overnight offline wait finished provider=%s ended_at=%s", spec.Name, time.Now().UTC().Format(time.RFC3339Nano))
 	controller = newRemoteContinuityController(t, cfg, root)
 	controller.start(t)
-	t.Cleanup(func() { controller.stop(t, syscall.SIGKILL) })
+
 	waitRemoteContinuityCompletionMessage(t, controller, short.SessionID)
 	require.Equal(t, 1, controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages WHERE task_session_id = ? AND author_type = 'user'`, long.SessionID))
 	require.Equal(t, 1, controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages WHERE task_session_id = ? AND author_type = 'user'`, short.SessionID))

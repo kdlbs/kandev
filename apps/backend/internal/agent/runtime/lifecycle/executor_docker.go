@@ -12,6 +12,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/containerd/errdefs"
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -98,7 +99,8 @@ type DockerExecutor struct {
 	// are bind-mounted, which is every daemon that shares the backend's
 	// filesystem. A remote daemon supplies one so a container preserved
 	// across a backend upgrade does not resume on a stale helper.
-	beforeContainerStart func(ctx context.Context, containerID string) error
+	beforeContainerStart     func(ctx context.Context, containerID string) error
+	validateReconnectStorage func(context.Context, *docker.Client, *ExecutorCreateRequest, *docker.ContainerInfo) error
 
 	// Lazy-initialized on first use via ensureClient().
 	// Uses mu + initialized instead of sync.Once so that transient Docker
@@ -507,6 +509,14 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 		if err := r.validateRetainedDockerAuthMode(retained, req); err != nil {
 			return nil, err
 		}
+		if r.validateReconnectStorage != nil {
+			if err := r.validateReconnectStorage(ctx, dockerClient, req, retained); err != nil {
+				return nil, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, err)
+			}
+			containerRef = retained.ID
+		}
+	} else if r.validateReconnectStorage != nil && !errdefs.IsNotFound(inspectErr) {
+		return nil, fmt.Errorf("%w: inspect retained container before reconnect: %w", errReconnectOwnerBlocked, inspectErr)
 	}
 	info, containerIP, err := r.ensureContainerRunning(ctx, dockerClient, containerRef)
 	if err != nil {
@@ -901,13 +911,17 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
-	if req.DurableJournalOwnerID != "" {
+	if req.DurableJournalOwnerID != "" && (req.ExecutorType != string(models.ExecutorTypeRemoteDocker) ||
+		getMetadataString(req.Metadata, MetadataKeyDockerJournalVolume) != "") {
 		if path, err := durableJournalContainerPath(req); err == nil {
 			createReq.DurableJournalPath = path
 			// A shared container may already exist before this session's first launch.
-			createReq.DurableJournalInitialize = boolPtr(req.SessionID != "" && req.SessionID == req.DurableJournalOwnerID &&
-				req.PreviousExecutionID == "" && getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) == "" &&
-				getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "")
+			createReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
+			if createReq.DurableJournalInitialize == nil {
+				createReq.DurableJournalInitialize = boolPtr(req.SessionID != "" && req.SessionID == req.DurableJournalOwnerID &&
+					req.PreviousExecutionID == "" && getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) == "" &&
+					getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "")
+			}
 		}
 	}
 	applyAgentAuthPolicyToCreateRequest(createReq, req)
