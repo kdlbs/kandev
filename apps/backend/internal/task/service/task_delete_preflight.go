@@ -31,6 +31,7 @@ type TaskDeletePreflightResult struct {
 	WorkspaceCleanup       models.WorkspaceCleanupMode `json:"workspace_cleanup"`
 	RequiresDiscardConsent bool                        `json:"requires_discard_consent"`
 	ConfirmationID         string                      `json:"confirmation_id"`
+	Scope                  TaskDeletePreflightScope    `json:"scope"`
 }
 
 // TaskDeletePreflight inspects all worktrees that a delete would remove and
@@ -68,9 +69,13 @@ func (s *Service) taskDeletePreflightWithCredential(
 			return TaskDeletePreflightResult{}, err
 		}
 	}
+	scope, err := s.buildTaskDeletePreflightScope(ctx, roots, targets)
+	if err != nil {
+		return TaskDeletePreflightResult{}, err
+	}
 	if options.retainsWorkspace() {
 		ticket, ticketErr := s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, credentialID, authorizeTarget)
-		return TaskDeletePreflightResult{ConfirmationID: ticket, WorkspaceCleanup: options.WorkspaceCleanup, WorkspaceInspection: "not_requested"}, ticketErr
+		return TaskDeletePreflightResult{ConfirmationID: ticket, WorkspaceCleanup: options.WorkspaceCleanup, WorkspaceInspection: "not_requested", Scope: scope}, ticketErr
 	}
 	inspection, requiresDiscardConsent, err := s.inspectTaskDeletePreflight(ctx, roots, targets)
 	if err != nil {
@@ -82,7 +87,7 @@ func (s *Service) taskDeletePreflightWithCredential(
 	}
 	return TaskDeletePreflightResult{
 		WorkspaceInspection: inspection, RequiresDiscardConsent: requiresDiscardConsent,
-		ConfirmationID: confirmationID, WorkspaceCleanup: models.WorkspaceCleanupDelete,
+		ConfirmationID: confirmationID, WorkspaceCleanup: models.WorkspaceCleanupDelete, Scope: scope,
 	}, nil
 }
 

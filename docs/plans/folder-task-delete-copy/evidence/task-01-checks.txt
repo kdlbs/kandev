@@ -1,0 +1,70 @@
+Task 01 verification record
+Revision under test: b02f59c58608 with workspace changes.
+
+Acceptance scenarios
+- scope-matrix: PASS. The service preflight matrix covers location, folder-only, inherit_parent, cascade, deduplication/cap, repository display data, missing paths, and retain-mode scope. The HTTP handler test separately proves JSON passthrough.
+- folders-survive: PASS. Physical cleanup covers one and two selected host folders on Local and Worktree in delete and retain modes; seeded files survive.
+- consequences: PASS. 77 focused web tests pass, including the scope-driven copy and dialog wiring. i18n validation, lint, and typecheck pass.
+- e2e-repo-folder: PASS. Managed desktop Chromium passed 4/4; managed phone Chrome passed 2/2. Both create a repository-plus-folder Worktree task through New Task, reload it, open Delete, and verify the folder note alongside the worktree effect. The phone test also asserts no document horizontal overflow and touch-sized task actions.
+
+Verification commands and results
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestTaskDeletePreflight|TestDeleteTaskKeepsSelectedHostFolders' ./internal/task/service ./internal/task/handlers` — PASS for service tests; the handler package had no tests matching that expression. See `32-backend-task01.log`.
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHTTPTaskDeletePreflight' ./internal/task/handlers` — PASS. See `33-handler-preflight-test.log`.
+- `bash scripts/lint-go-changed ...` over the changed backend files — PASS, 0 issues. See `28-go-lint.log`.
+- `cd apps/web && pnpm exec vitest run components/task/task-cleanup-summary.test.ts components/task/task-delete-confirm-dialog.test.tsx hooks/use-task-delete-preflight.test.ts components/quick-chat/quick-chat-delete-dialog.test.tsx` — PASS, 4 files and 77 tests. See `34-web-unit.log`.
+- `cd apps/web && pnpm run i18n:zh-hant && pnpm run i18n:pseudo && pnpm run i18n:check` — PASS. See `06-i18n-check.log`.
+- `cd apps/web && pnpm run lint` — PASS. See `48-web-lint-final.log`.
+- `cd apps/web && pnpm run lint:e2e-sleeps e2e/tests/task/create-task-workspace-contents.spec.ts e2e/tests/task/mobile-create-task-workspace-contents.spec.ts` — PASS. See `49-e2e-sleep-lint.log`.
+- `cd apps/web && pnpm run typecheck` — PASS. See `53-web-typecheck-final.log`.
+- `python3 scripts/list-docs.py validate` — PASS, 501 decisions and 2323 specifications validated. See `50-docs-validate-final.log`.
+- `python3 scripts/lint-spec-files.py --all` — PASS. See `51-spec-lint-final.log`.
+- `git diff --check` — PASS (exit 0, no output). See command record `52-diff-check-final.log` and this report.
+- Managed E2E desktop: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium e2e/tests/task/create-task-workspace-contents.spec.ts` — PASS, 4/4. See `45-desktop-e2e-capture.log`.
+- Managed E2E phone: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome e2e/tests/task/mobile-create-task-workspace-contents.spec.ts` — PASS, 2/2. See `47-mobile-e2e-retry-capture.log`.
+
+Preserved failures and resolution
+- Initial desktop attempt 37 failed because the cleanup-effect locator matched both effect rows. Attempt 43 then exposed the same strict-mode issue for cleanup notes. Both selectors were narrowed by expected text; desktop passed in attempts 44 and 45.
+- Initial mobile attempt 46 failed because its cleanup-effect locator matched both effect rows. It was narrowed by expected text; phone passed in attempt 47.
+- Full original runner logs are preserved under `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/` (including `37-desktop-e2e-full.log`, `43-desktop-e2e-retry-full.log`, and `46-mobile-e2e-capture-full.log`).
+
+Visual review
+- Desktop screenshot: `delete-worktree-folder-desktop.png`. The effect and folder-survival note are both readable in the open confirmation; Cancel and Delete remain visible.
+- Phone screenshot: `delete-worktree-folder-phone.png`. The body wraps within the phone viewport, actions stack at full width, the test reports no horizontal overflow, and the folder note remains visible.
+
+## Reverification 2026-12-17
+Revision: `b02f59c58608-dirty`. Task 01 was reopened when compatibility fixtures and current browser tests were added to its input manifest.
+
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -trimpath -tags fts5 ./internal/task/service ./internal/task/handlers -count=1 -run 'TestTaskDeletePreflight|TestDeleteTaskKeepsSelectedHostFolders|TestHTTPTaskDeletePreflight|TestHTTPRestartConfigChat|TestHTTPDeleteTask|TestWSDeleteTask|TestHTTPRetainedDelete|TestHTTPUnverifiedDelete'` — PASS. Scope matrix, physical folder-retention cases, and HTTP/WS preflight consumers passed. See `87-task01-backend-focused.log`.
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -trimpath -tags fts5 ./internal/task/handlers -count=1` — PASS, entire handlers package. See `88-task01-handlers-package-final.log`.
+- Quick Chat preflight consumer — PASS, 1 file and 7 tests. See `89-quick-chat-compatibility.log`.
+- Six focused web files — PASS, 6 files and 95 tests, including scope-driven consequences, dialog behavior, keep-files selection, and Quick Chat. See `99-web-focused-after-ui-fix.log`.
+- `bash scripts/lint-go-changed` over all 16 changed Go files — PASS, 0 issues. `gofmt -l` on the same files returned no paths. See `103-go-lint-final.log`.
+- Final managed desktop browser flow — PASS, 5/5. Final managed phone flow — PASS, 3/3. Both reload the task and inspect the cleanup effects and folder note. See `104-desktop-e2e-final.log` and `105-mobile-e2e-final.log`; current captures are `delete-worktree-folder-desktop.png` and `delete-worktree-folder-phone.png`.
+- Web lint, typecheck, production build, locale generation/key checks, E2E sleep lint, docs validation, spec lint, and `git diff --check` passed. Detailed output is in the numbered attempt logs and Task 02 evidence.
+
+Preserved failed attempts and resolutions:
+- Attempt 80 ran the broad service and handler package tests before handler test fixtures implemented the new batch task/folder reads. The handler failures reported missing task rows in those stubs. The fixtures were updated; the focused backend tests and full handlers package then passed (attempts 87 and 88). Attempt 80 also hit `TestRecoverTaskBranches_RestoresCheckoutBranchWhenBranchSurvives`: adding `WorkspaceFolders` to the shared service helper enabled runner-mutability publication, whose event path called `ListTaskRepositoriesByTaskIDs` on the branch-recovery stub. This was caused by the shared fixture change, not an unrelated failure. The stub now groups its repository rows by task, and the full service package passes in the review-fix verification.
+- The first changed-file Go lint attempt was refused while another workspace's `golangci-lint` was active. The unchanged command was retried after that run ended and passed (attempt 103). See `90-go-lint-blocked.log`.
+- An early managed E2E run hit a loopback port collision (attempt 79). Later E2E retries first found stale backend, delivery, Send Now, and plugin-package artifacts (attempts 91, 93, 95, and 97). The runner's requested build targets succeeded (92, 94, 96, and 98), after which the final desktop and phone browser projects passed.
+
+Final visual review:
+- Desktop `delete-worktree-folder-desktop.png`: the task title, execution context, repository, worktree effect, and folder-survival note remain readable; actions are available.
+- Phone `delete-worktree-folder-phone.png`: text wraps within the dialog, action controls stack at full width, and the browser check reports no horizontal overflow.
+
+## Review fix verification 2026-12-17
+
+Candidate base: `b02f59c5860893541797ed01186a762a78c3f128`.
+
+- F1 reproduction: full service package panicked in `TestRecoverTaskBranches_RestoresCheckoutBranchWhenBranchSurvives` before the recovery fixture implemented `ListTaskRepositoriesByTaskIDs` (attempt 107). The corrected batch method groups only requested task IDs. The final full service package passed with this fixture (attempt 130).
+- F2 reproduction: the new source-free Local and Worktree assertions both returned empty cleanup counts before the scope fix (attempt 108). The final scope matrix passes and reports each scratch executor (attempt 129).
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -tags fts5 -count=1 ./internal/task/service` — PASS, 89.565s (attempt 130).
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -tags fts5 -count=1 -run '^TestTaskDeletePreflightScopeSummary$' ./internal/task/service` — PASS (attempt 129). This includes the Local and Worktree source-free cases.
+- Six focused web test files — PASS, 96 tests (attempt 121), including the scratch Worktree cleanup summary and dialog behavior. The cleanup-summary file alone also passed 35/35 (attempt 111).
+- Managed desktop browser project — PASS, 5/5; managed phone project — PASS, 3/3 on the final backend source (attempts 132 and 133). Both include scratch Worktree deletion context and keep-files help. Captures: `delete-scratch-worktree-desktop.png` and `delete-scratch-worktree-phone.png`.
+- Changed-package Go lint — PASS, 0 issues (attempt 131).
+- `gofmt -l` over all changed backend Go files — PASS, no files reported (attempt 134). The first lint attempt after F2 (attempt 127) found cyclomatic complexity 16 in `aggregateTaskDeleteScope`; the folder-only predicate was extracted and lint passed on retry.
+
+Preserved review retries:
+- Attempts 107 and 108 are the F1 and F2 red tests.
+- Attempts 114, 116, and 117 sampled the phone keep-files target during the alert dialog's 100ms zoom-in animation and observed 42.3px transformed bounds. The E2E sizing helper now polls for the settled box before checking the existing 44px minimum. Final phone project passes in attempts 133.
+- Attempt 127 preserves the initial cyclop finding; attempt 131 is the passing lint rerun.

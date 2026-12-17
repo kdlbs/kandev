@@ -1,0 +1,38 @@
+Task 02 verification record
+
+Revision: `b02f59c58608-dirty`. The phone layout was corrected after visual review found that the inline keep-files explanation narrowed and overlapped its checkbox label. The disclosure now uses a full-width row below the option; the mobile E2E asserts its top edge is below the checkbox row.
+
+Implemented behavior
+- The delete heading includes the selected task title and truncates with a title attribute.
+- The context panel shows executor/location, folders, and repository/branch from the server-owned preflight scope.
+- Keep-files help is per location and supports fine-pointer tooltips and a coarse-pointer inline disclosure.
+- A clean folder-only host scope shows a folder-survival notice and hides keep-files.
+- Keep-files remains selectable while preflight is loading; the folder-only state cannot send a retain request.
+
+Checks
+- `pnpm --dir apps/web exec vitest run components/task/task-cleanup-summary.test.ts components/task/task-delete-confirm-dialog.test.tsx components/task/task-delete-dialog-context.test.tsx components/task/task-delete-keep-files.test.ts hooks/use-task-delete-preflight.test.ts components/quick-chat/quick-chat-delete-dialog.test.tsx` — PASS, 6 files and 95 tests (`99-web-focused-after-ui-fix.log`).
+- `pnpm --dir apps/web run i18n:zh-hant`, `i18n:pseudo`, and `i18n:check` — PASS; all supported locale catalogs are complete (`84-i18n-final.log`).
+- `pnpm --dir apps/web run lint` — PASS (`100-web-lint-after-ui-fix.log`).
+- `pnpm --dir apps/web run lint:e2e-sleeps` — PASS (`100-e2e-sleep-lint-after-ui-fix.log`).
+- `pnpm --dir apps/web run typecheck` — PASS (`101-web-typecheck-after-ui-fix.log`).
+- `pnpm --dir apps/web run build` — PASS (`102-web-build-after-ui-fix.log`). The existing chunk-size and ineffective dynamic-import warnings remain; there were no build errors.
+- Managed desktop: `CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium e2e/tests/task/create-task-workspace-contents.spec.ts` — PASS, 5/5 (`104-desktop-e2e-final.log`).
+- Managed phone: `CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome e2e/tests/task/mobile-create-task-workspace-contents.spec.ts` — PASS, 3/3 (`105-mobile-e2e-final.log`). The phone flow verifies touch-sized controls, the disclosure does not overlap the checkbox row, and no horizontal overflow.
+- Backend E2E artifacts were refreshed as required by the managed runner: `make -C apps/backend build`, `make -C apps/backend build-e2e-delivery-fixture`, `make -C apps/backend build-e2e-send-now-fixture`, and `make -C apps/backend e2e-plugin-package` all passed.
+- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed after the evidence and plan updates.
+
+Preserved retries and resolution
+- Managed E2E setup initially rejected stale runtime and fixture artifacts. The runner named each required build target; all four targets passed before the final E2E runs. Logs: `91-desktop-e2e-prebuild-failure.log`, `92-backend-build.log`, `93-desktop-e2e-stale-fixture.log`, `94-build-e2e-delivery-fixture.log`, `95-desktop-e2e-stale-send-now.log`, `96-build-e2e-send-now-fixture.log`, `97-desktop-e2e-stale-plugin-package.log`, and `98-build-e2e-plugin-package.log`.
+- The first phone screenshot exposed the overlapping disclosure layout. The visual finding is preserved in `106-phone-ui-review-before-fix.txt`; final desktop and phone captures are saved alongside this report.
+
+Visual review
+- Desktop `delete-folder-only-desktop.png`: the folder-not-deleted message and path are easy to scan; Cancel and Delete remain visible. `delete-repository-keep-files-info-desktop.png` shows the tooltip state.
+- Phone `delete-folder-only-phone.png`: the full-width actions remain usable, the path wraps, and the notice clearly says the folder and files stay. `delete-repository-keep-files-info-phone.png` shows the explanation below the checkbox row without overlap; the control has a 44px target.
+
+## Review fix verification 2026-12-17
+
+- Six focused web test files — PASS, 96/96 (attempt 121). Web lint (122), typecheck (123), production build (124), E2E sleep lint for the two task flows and sizing helper (125), and i18n checks (126) all pass. The build retains the existing chunk-size and ineffective dynamic-import warnings.
+- Final managed desktop project — PASS, 5/5; phone project — PASS, 3/3 after the Go scope-count correction (attempts 132 and 133). The scratch flow reloads a source-free Worktree task, shows the worktree and branch deletion effect, opens keep-files help, and leaves the task in place after Cancel. The phone flow also passes its no-horizontal-overflow check.
+- Visual review of the final scratch captures: desktop keeps the consequence, checkbox, tooltip, and actions readable in the centered dialog. Phone shows the same consequence, the inline keep-files explanation, and full-width actions without clipping. The Runs-on row visibly separates executor and location.
+- The 44px touch-target check initially sampled the dialog's 100ms zoom-in transition (attempts 114, 116, 117). `expectTouchControl` now waits for settled bounds; the final phone project passes without changing the product control size.
+- The locale generation diff also updates the unrelated `quickChatExecutorUnavailable` entry in `pseudo/chat.json`, `zh-hk/chat.json`, and `zh-tw/chat.json`. These generated catalog changes remain present and are called out for the PR.

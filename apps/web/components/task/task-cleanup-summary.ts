@@ -1,6 +1,7 @@
 // Executor types match models.ExecutorType in apps/backend/internal/task/models/models.go.
 import { t } from "@/lib/i18n";
 import type { WorkspaceMode } from "@/lib/kanban/map-task";
+import type { TaskDeletePreflightScope } from "@/lib/api/domains/kanban-api";
 
 export type CleanupSummary = {
   effects: string[];
@@ -9,6 +10,8 @@ export type CleanupSummary = {
 
 export type CleanupSummaryOptions = {
   sharesParentWorkspace?: boolean;
+  scope?: TaskDeletePreflightScope;
+  suppressFolderNote?: boolean;
 };
 
 export function cleanupSharesParentWorkspace(
@@ -91,6 +94,11 @@ export function getCleanupSummary(
       notes: [t(INHERITED_PARENT_WORKSPACE_NOTE_KEY)],
     };
   }
+  if (options?.scope) {
+    const summary = getScopedCleanupSummary(options.scope, false);
+    if (!options.suppressFolderNote) appendFolderCleanupNote(summary, options.scope, false);
+    return summary;
+  }
   const known = normalize(executorType);
   return known
     ? resolveCopy(SINGLE_COPIES[known])
@@ -144,6 +152,13 @@ function getBulkSummary(
     counts.set(known, (counts.get(known) ?? 0) + 1);
   }
 
+  return getBulkSummaryFromCounts(counts, copies);
+}
+
+function getBulkSummaryFromCounts(
+  counts: Map<KnownExecutor, number>,
+  copies: Record<KnownExecutor, CleanupCopy>,
+): CleanupSummary {
   const order: KnownExecutor[] = [
     "worktree",
     "local_docker",
@@ -169,8 +184,50 @@ function getBulkSummary(
 /** Bulk delete variant. Groups known tasks by executor type and preserves display order. */
 export function getBulkCleanupSummary(
   executorTypes: Array<string | null | undefined>,
+  scope?: TaskDeletePreflightScope,
+  options?: { suppressFolderNote?: boolean },
 ): CleanupSummary {
-  return getBulkSummary(executorTypes, BULK_COPIES);
+  if (!scope) return getBulkSummary(executorTypes, BULK_COPIES);
+  const summary = getScopedCleanupSummary(scope, true);
+  if (!options?.suppressFolderNote) appendFolderCleanupNote(summary, scope, true);
+  return summary;
+}
+
+function getScopedCleanupSummary(scope: TaskDeletePreflightScope, bulk: boolean): CleanupSummary {
+  const entries = Object.entries(scope.cleanup_executor_counts).filter(([, count]) => count > 0);
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  if (!bulk && total === 1) {
+    const known = normalize(entries[0]?.[0]);
+    return known
+      ? resolveCopy(SINGLE_COPIES[known])
+      : { effects: [t(GENERIC_EFFECT_KEY)], notes: [] };
+  }
+  const counts = new Map<KnownExecutor, number>();
+  for (const [executorType, count] of entries) {
+    const known = normalize(executorType);
+    if (known) counts.set(known, count);
+  }
+  return getBulkSummaryFromCounts(counts, BULK_COPIES);
+}
+
+function appendFolderCleanupNote(
+  summary: CleanupSummary,
+  scope: TaskDeletePreflightScope,
+  bulk: boolean,
+): void {
+  if (scope.folders.length === 0) return;
+  if (bulk || scope.folder_task_count > 1) {
+    summary.notes.push(
+      t(
+        scope.folder_task_count === 1
+          ? "task:cleanupBulkFoldersKept_one"
+          : "task:cleanupBulkFoldersKept_other",
+        { count: scope.folder_task_count },
+      ),
+    );
+    return;
+  }
+  summary.notes.push(t("task:cleanupFoldersKept"));
 }
 
 /** Bulk archive variant with managed worktree removal wording. */

@@ -8,7 +8,7 @@ requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
   - REQ-TASKS-MIXED-REPOSITORIES-006
-updated: 2026-09-15
+updated: 2026-12-16
 ---
 
 # Mixed Repository Selection System Design
@@ -305,6 +305,13 @@ retain existing preparation. Never place generated siblings inside user folders.
 Files and agent context must expose all sources before the first turn. Task cleanup
 removes owned links/root only, never the linked folders. Use existing ownership
 markers and fail closed on conflicting entries.
+
+Delete confirmations learn task sources from the delete preflight scope
+summary, not from client store fields (see the [task-delete-recovery
+design](task-delete-recovery.md#execution-context-and-keep-files-explanation)).
+Folders add a "folders are not deleted" note. A host task with folders and no
+repositories never shows worktree or branch effects. One folder runs directly;
+multiple folders use a Kandev-owned root of links. Neither creates a worktree.
 
 Host folders remain Local/Worktree-only, consistent with attachment capability.
 Keep repository-count constraints separate from total source count. Container and

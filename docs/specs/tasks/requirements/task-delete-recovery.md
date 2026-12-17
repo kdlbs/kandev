@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-10-16
-updated: 2026-10-19
+updated: 2026-12-16
 owners:
   - kandev
 ---
@@ -63,6 +63,7 @@ or permitting unsafe file deletion.
   and inspection failure. Selecting it shall obtain a separate confirmation for
   retain mode and show the action "Delete task and keep files". Changing the
   selection, mode, or descendant scope shall invalidate the previous confirmation.
+  The choice is omitted only under AC-TASKS-DELETE-RECOVERY-003.5.
 - **AC-TASKS-DELETE-RECOVERY-001.7:** Desktop and phone users shall complete
   the same recovery action from the existing delete entry points. The phone
   dialog shall retain its centered inset surface, internal scrolling, and
@@ -126,6 +127,48 @@ while continuing to enforce safe resource removal.
   retain mode with consent to remove unverified workspace changes. Clean and
   dirty normal deletion without inspection failures shall keep their existing
   confirmation behavior.
+
+### REQ-TASKS-DELETE-RECOVERY-003: Explain where the task runs and what is kept
+
+**Intent:** Before confirming deletion, users know where the task's files live
+and what keep-files changes for that executor.
+
+#### Acceptance criteria
+
+- **AC-TASKS-DELETE-RECOVERY-003.1:** A single-task delete dialog shall name
+  the task in its heading. Long titles shall truncate on one line, and the full
+  title shall remain available on hover and to assistive technology. Bulk
+  dialogs keep their count heading.
+- **AC-TASKS-DELETE-RECOVERY-003.2:** A single-task dialog shall show where the
+  task runs: the executor display name and one location class. The classes are
+  this machine (Local, Worktree), a container on this machine (local Docker),
+  and remote (every remote executor, including plugin executors). Remote shall
+  be visibly marked. It shall also list the task's host folders by path and its
+  repositories by name with their branch. Facts come from the server for the
+  exact deletion scope. While they load, rows show a placeholder. When the
+  executor or sources are unknown, the affected row shall be omitted, never guessed.
+- **AC-TASKS-DELETE-RECOVERY-003.3:** The keep-files choice shall have an
+  information control. It explains what is kept for the task's location class
+  in generic, executor-neutral wording. Remote wording, including plugin
+  executors, shall name the executor and state that the runtime still stops
+  and that kept resources can use space or incur provider charges. Bulk
+  dialogs shall use one explanation covering every selected class.
+- **AC-TASKS-DELETE-RECOVERY-003.4:** The information control shall open on
+  hover and keyboard focus on desktop, and on tap on phone and coarse pointers.
+  The phone version shall expand inline without stacking a second overlay. It
+  shall have a 44 CSS px target, an accessible name, and Escape and outside-tap
+  dismissal that does not close the dialog. All copy is localized.
+
+- **AC-TASKS-DELETE-RECOVERY-003.5:** When the server reports that every task
+  in the deletion scope runs on this machine with only host folders and no
+  repositories, the dialog shall omit the keep-files choice and its information
+  control. It shall prominently state that the listed folders and their files
+  will not be deleted, deduplicating paths and bounding long lists. Scope
+  includes the selected tasks and, when cascading, every descendant. While
+  loading, on unknown inspection, when discard consent is required, or for any
+  task with a repository, a non-host executor, or an inherited parent workspace,
+  the choice remains. A hidden choice never sends retain mode. HTTP and MCP
+  retain mode remains accepted for such tasks.
 
 ## Exclusions
 

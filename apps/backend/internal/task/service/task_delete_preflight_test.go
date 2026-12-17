@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -265,7 +266,7 @@ func TestTaskDeletePreflightPreservesInspectionCause(t *testing.T) {
 				if !errors.Is(err, ErrTaskDeletePreflightUnavailable) || !errors.As(err, &got) || !errors.Is(err, cause) {
 					t.Fatalf("cancellation cause lost: %v", err)
 				}
-				if result != (TaskDeletePreflightResult{}) {
+				if !reflect.DeepEqual(result, TaskDeletePreflightResult{}) {
 					t.Fatalf("cancelled preflight issued result: %+v", result)
 				}
 			} else if err != nil || result.WorkspaceInspection != "unknown" || !result.RequiresDiscardConsent {

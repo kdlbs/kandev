@@ -13,6 +13,85 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
+describe("getCleanupSummary (scope-aware task)", () => {
+  it("describes cleanup of a scratch Worktree from the preflight executor count", () => {
+    const summary = getCleanupSummary("worktree", {
+      scope: {
+        folder_only_host: false,
+        folders: [],
+        folder_count: 0,
+        folder_task_count: 0,
+        locations: ["host"],
+        cleanup_executor_counts: { worktree: 1 },
+        task: null,
+      },
+    });
+
+    expect(summary.effects).toEqual([
+      "The task's git worktree and its branch will be deleted.",
+      AGENT_STOP_EFFECT,
+    ]);
+    expect(summary.notes).toEqual(["Your main repo and other branches are not affected."]);
+  });
+
+  it("uses the preflight scope for folder-only host tasks", () => {
+    const summary = getCleanupSummary("worktree", {
+      scope: {
+        folder_only_host: true,
+        folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+        folder_count: 1,
+        folder_task_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: {},
+        task: null,
+      },
+    });
+
+    expect(summary.effects).toEqual([AGENT_STOP_EFFECT]);
+    expect(summary.notes).toEqual([
+      "Folders used by this task are not deleted. Their files stay where they are.",
+    ]);
+  });
+
+  it("can omit the folder note when a folder-only notice replaces it", () => {
+    const summary = getCleanupSummary("worktree", {
+      suppressFolderNote: true,
+      scope: {
+        folder_only_host: true,
+        folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+        folder_count: 1,
+        folder_task_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: {},
+        task: null,
+      },
+    });
+
+    expect(summary.effects).toEqual([AGENT_STOP_EFFECT]);
+    expect(summary.notes).toEqual([]);
+  });
+
+  it.each(["local_pc", "unknown-executor"])(
+    "keeps repository effects and adds a folder note for %s when both sources exist",
+    (executorType) => {
+      const summary = getCleanupSummary(executorType, {
+        scope: {
+          folder_only_host: false,
+          folders: [{ display_name: "Assets", local_path: "/repo/assets" }],
+          folder_count: 1,
+          folder_task_count: 1,
+          locations: ["host"],
+          cleanup_executor_counts: { worktree: 1 },
+          task: null,
+        },
+      });
+
+      expect(summary.effects.some((line) => /worktree/i.test(line))).toBe(true);
+      expect(summary.notes.join(" ")).toMatch(/Folders used by this task are not deleted/i);
+    },
+  );
+});
+
 describe("getCleanupSummary (single task)", () => {
   it("reassures the user that local executor leaves the repo untouched", () => {
     const summary = getCleanupSummary("local");
@@ -130,6 +209,24 @@ describe("archive cleanup summaries", () => {
 });
 
 describe("getBulkCleanupSummary", () => {
+  it("uses server cleanup counts and includes folder-only tasks in the folder note", () => {
+    const summary = getBulkCleanupSummary(["local", "local"], {
+      folder_only_host: false,
+      folders: [{ display_name: "Assets", local_path: "/repo/assets" }],
+      folder_count: 1,
+      folder_task_count: 2,
+      locations: ["host"],
+      cleanup_executor_counts: { worktree: 1 },
+      task: null,
+    });
+
+    expect(summary.effects.some((line) => /1 worktree\b/.test(line))).toBe(true);
+    expect(summary.effects.some((line) => /local task/i.test(line))).toBe(false);
+    expect(summary.notes).toContain(
+      "Folders used by 2 tasks are not deleted. Their files stay where they are.",
+    );
+  });
+
   it("groups by executor type and counts each group", () => {
     const { effects, notes } = getBulkCleanupSummary([
       "worktree",

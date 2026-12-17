@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-09-12
-updated: 2026-09-15
+updated: 2026-12-16
 owners:
   - kandev
 ---
@@ -123,6 +123,7 @@ connection health and provider identity.
 - **AC-TASKS-MIXED-REPOSITORIES-004.6:** Invalid or inaccessible folders, conflicting names, and unsupported executor combinations shall show an actionable reason and preserve the draft. The system shall not silently omit a source, copy folders to remote machines, change an explicitly selected executor outside the visible folder-only rule in requirement 006, or create a partial source list after source-validation failure. Canonical duplicate folders shall not be added twice.
 - **AC-TASKS-MIXED-REPOSITORIES-004.7:** Phone users shall see stacked selected contents and the same contextual Add label. The three tabs shall share a single bottom sheet. Back shall return to existing selections and Done shall dismiss the sheet when there are none. Header/search and primary actions shall remain reachable while results scroll. The controls shall satisfy AC-TASKS-MIXED-REPOSITORIES-003.4.
 - **AC-TASKS-MIXED-REPOSITORIES-004.8:** Editable New Subtask shall use the same contents controls. Explicitly clearing an editable selection shall create scratch input, while inherited or locked workspace modes shall keep their restrictions. Omitted legacy subtask input shall retain existing inheritance behavior.
+- **AC-TASKS-MIXED-REPOSITORIES-004.9:** Delete confirmations for a task with at least one host folder shall state that its folders and their files are not deleted. Normal and keep-files deletion shall leave every selected folder and its contents intact, whether there is one folder or several, and whether it was empty or held files at creation. A host task with folders and no repository shall not claim worktree, branch, or local-change removal. Bulk confirmations shall show the note when any scoped task has a folder and count only repository-backed Worktree tasks as worktree removals. Folder-only deletion shall not offer keep-files (AC-TASKS-DELETE-RECOVERY-003.5). Source facts come from the server, not from cached client task state.
 
 ### REQ-TASKS-MIXED-REPOSITORIES-005: Complete last-used restoration
 
