@@ -284,15 +284,20 @@ The preview response gains `defaults` and `plan_mode`:
 
 ## Deferred starts
 
-`launchDeferredTask` snapshots the move marker, including its `move_id`,
-before it starts the launch goroutine. After it claims the deferred launch, it
-removes the marker only while the stored `move_id` still matches
-(`RemoveTaskMetadataKeyIfField`). Only a successful claim replaces the stored
-profile and plan mode with the overrides and passes the options to
+`launchDeferredTask` reads the step entry from its task snapshot: the step
+and the marker's `move_id`, or none. One transaction (`TakeTaskDeferredEntry`)
+then checks that the task is still on that step with that marker, takes the
+deferred record's launch keys, removes the marker and records the latest step
+transition. Any mismatch takes nothing and launches nothing, so a start never
+launches for an entry a later move replaced, and a snapshot without a marker
+never skips a move that arrived after it. Only a successful claim replaces the
+stored profile and plan mode with the overrides and passes the options to
 `startTask` through an internal `LaunchSessionRequest.entryOptions`. A store
-error aborts the launch and restores the deferred record. A failed launch
-restores the marker only when no marker exists and the task is still on the
-move's step (`SetTaskMetadataKeyIfAbsentAtStep`), so a newer move wins.
+error aborts the launch and leaves the record and the marker in place. A failed
+launch returns the launch keys and puts the marker back only when no marker
+exists and the latest step transition is still the claimed one
+(`RestoreTaskDeferredEntry`), so a newer move wins and a task that left and
+re-entered the step does not revive the old move.
 
 When a blocked task unblocks, `consumeIdleWorkflowMove` runs before
 `launchDeferredTask`. A pending move whose entry stays idle

@@ -36,14 +36,10 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-// workflowMoveMarkerOptionsKey is the sub-key under the transient
-// workflow_move_pending task marker that stores the encoded one-shot entry
-// options. It must match the writer in task/service (workflowMoveOptionsKey).
-const workflowMoveMarkerOptionsKey = "options"
-
-// workflowMoveIDKey is the marker sub-key naming the move that wrote it. It
-// must match the writer in task/service.
-const workflowMoveIDKey = "move_id"
+const (
+	workflowMoveMarkerOptionsKey = models.WorkflowMoveMarkerOptionsField
+	workflowMoveIDKey            = models.WorkflowMoveMarkerIDField
+)
 
 type turnCompletionCause string
 
@@ -933,7 +929,7 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		if !queued {
 			if moveOptions := s.workflowMovePendingOptions(task); moveOptions != nil && targetStep != nil {
 				targetStep = workflowmove.OverlayStep(targetStep, moveOptions)
-				s.clearWorkflowMovePending(ctx, task.ID)
+				s.clearWorkflowMovePending(ctx, task)
 			}
 		}
 		s.handleTaskMovedWithLoadedSession(ctx, data, prerequisites.session, prerequisites.fromStep, targetStep, manualBarrier, queuePromotionToken)
@@ -1108,7 +1104,7 @@ func (s *Service) settleBlockedQueuePromotionWithoutDeferredStart(
 		// One-shot move options belong to the settled entry; leaving the marker
 		// behind would reject the next optioned move after recovery has nothing
 		// left to dispatch.
-		s.clearWorkflowMovePending(ctx, task.ID)
+		s.clearWorkflowMovePending(ctx, task)
 		s.logger.Debug("blocked queue promotion settled without launch",
 			zap.String("task_id", task.ID))
 	}
@@ -1171,23 +1167,36 @@ func (s *Service) workflowMovePendingOptions(task *models.Task) *workflowmove.En
 
 // consumeIdleWorkflowMove reads and clears a pending move marker that asks to
 // land idle: Start agent Off, or skip_step_prompt with no instructions. It is
-// the step-independent form of the suppression check, used before any
-// deferred start and when the destination step cannot be read.
-func (s *Service) consumeIdleWorkflowMove(ctx context.Context, task *models.Task) bool {
+// the step-independent form of the suppression check. When the entry unblocks
+// a deferred start, cancelDeferredStart consumes that start with the marker.
+func (s *Service) consumeIdleWorkflowMove(ctx context.Context, task *models.Task, eventName string, cancelDeferredStart bool) bool {
 	if !workflowmove.EntryStaysIdle(s.workflowMovePendingOptions(task)) {
 		return false
 	}
-	s.clearWorkflowMovePending(ctx, task.ID)
+	if cancelDeferredStart {
+		s.cancelDeferredStartForIdleMove(ctx, task, eventName)
+		return true
+	}
+	s.clearWorkflowMovePending(ctx, task)
 	return true
 }
 
-// clearWorkflowMovePending removes the transient marker once the target entry
-// has been dispatched. A missing marker is a no-op. The options are already
-// captured by the caller (overlaid step or threaded value) before this runs.
-func (s *Service) clearWorkflowMovePending(ctx context.Context, taskID string) {
-	if _, err := s.repo.RemoveTaskMetadataKey(ctx, taskID, models.MetaKeyWorkflowMovePending); err != nil {
+// clearWorkflowMovePending removes the move marker the task snapshot carried
+// once its entry has been dispatched. It leaves a marker a later move wrote.
+func (s *Service) clearWorkflowMovePending(ctx context.Context, task *models.Task) {
+	if task == nil || task.Metadata[models.MetaKeyWorkflowMovePending] == nil {
+		return
+	}
+	var err error
+	moveID := workflowMoveIDFromTask(task)
+	if moveID != "" {
+		_, err = s.repo.RemoveTaskMetadataKeyIfField(ctx, task.ID, models.MetaKeyWorkflowMovePending, workflowMoveIDKey, moveID)
+	} else {
+		_, err = s.repo.RemoveTaskMetadataKey(ctx, task.ID, models.MetaKeyWorkflowMovePending)
+	}
+	if err != nil {
 		s.logger.Warn("failed to clear workflow move pending marker",
-			zap.String("task_id", taskID), zap.Error(err))
+			zap.String("task_id", task.ID), zap.Error(err))
 	}
 }
 
@@ -1376,7 +1385,7 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		entryStep := targetStep
 		if moveOptions := s.workflowMovePendingOptions(task); moveOptions != nil {
 			entryStep = workflowmove.OverlayStep(targetStep, moveOptions)
-			s.clearWorkflowMovePending(ctx, task.ID)
+			s.clearWorkflowMovePending(ctx, task)
 		}
 		entryID := s.queuePromotionEntryID(ctx, task.ID, data.StepTransitionID, queuePromotionToken)
 		go func() {
@@ -2140,18 +2149,18 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 		return
 	}
 	if task != nil && s.shouldSkipTerminalPRAutoStart(ctx, task) {
-		s.consumeIdleWorkflowMove(ctx, task)
+		s.consumeIdleWorkflowMove(ctx, task, eventName, false)
 		if autoStartOnCreateClaimed {
 			s.discardAutoStartOnCreate(ctx, taskID, eventName)
 		}
 		return
 	}
 	// A step move decides about the deferred start only after it knows the
-	// destination step (see autoStartTaskForLoadedStep). Other events keep
-	// consuming it before the step read, except when the pending move asked
-	// to land idle: that keeps the deferred start for a later eligible entry.
+	// destination step (see autoStartTaskForLoadedStep). Other events consume
+	// it before the step read. When the pending move asked to land idle, the
+	// unblocked entry cancels the deferred start along with the marker.
 	if eventName != events.TaskMoved {
-		if s.consumeIdleWorkflowMove(ctx, task) {
+		if s.consumeIdleWorkflowMove(ctx, task, eventName, true) {
 			if autoStartOnCreateClaimed {
 				s.discardAutoStartOnCreate(ctx, taskID, eventName)
 			}
@@ -2174,7 +2183,7 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 		// the move itself asked to land idle. That one-shot suppression does
 		// not need the destination step and must be honored before any launch.
 		if eventName == events.TaskMoved {
-			if s.consumeIdleWorkflowMove(ctx, task) {
+			if s.consumeIdleWorkflowMove(ctx, task, eventName, false) {
 				if autoStartOnCreateClaimed {
 					s.discardAutoStartOnCreate(ctx, taskID, eventName)
 				}
@@ -2400,7 +2409,7 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		}
 	}
 	if s.shouldSkipTerminalPRAutoStart(ctx, task) {
-		s.consumeIdleWorkflowMove(ctx, task)
+		s.consumeIdleWorkflowMove(ctx, task, eventName, false)
 		if autoStartOnCreateClaimed {
 			s.discardAutoStartOnCreate(ctx, task.ID, eventName)
 		}
@@ -2413,7 +2422,7 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 	moveOptions := s.workflowMovePendingOptions(task)
 	suppressedByMove := moveOptions != nil && !workflowmove.ShouldAutoStartAgent(step, moveOptions)
 	if suppressedByMove {
-		s.clearWorkflowMovePending(ctx, task.ID)
+		s.clearWorkflowMovePending(ctx, task)
 	}
 	// A deferred start is task-level intent. A move into an agentless step, or
 	// one whose Start agent choice is Off, preserves the record for the next
@@ -2424,7 +2433,7 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		return
 	}
 	if moveOptions != nil && !suppressedByMove {
-		s.clearWorkflowMovePending(ctx, task.ID)
+		s.clearWorkflowMovePending(ctx, task)
 	}
 	if !workflowmove.ShouldAutoStartAgent(step, moveOptions) {
 		s.logger.Debug(eventName+": target step has no auto-start",
@@ -2766,13 +2775,13 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 	if intent.Intent == "prepare" {
 		launchIntent = IntentPrepare
 	}
-	// Read the move from the snapshot that supplies the launch's step, so the
+	// The entry comes from the snapshot that supplies the launch's step, so the
 	// launch takes that move's options and never a later move's.
-	pendingMove := s.pendingMoveFromTask(task)
+	entry := s.deferredEntryFromTask(task)
 	go func() {
 		launchCtx := context.WithoutCancel(ctx)
-		wip, claimOK := s.claimDeferredLaunch(launchCtx, task.ID, eventName)
-		if !claimOK {
+		claim := s.claimDeferredEntry(launchCtx, task.ID, entry, eventName)
+		if claim == nil {
 			if createClaimed {
 				s.restoreAutoStartOnCreate(launchCtx, task.ID, eventName)
 			}
@@ -2785,21 +2794,8 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 			WorkflowStepID: task.WorkflowStepID, Prompt: intent.Prompt,
 			PlanMode: intent.PlanMode, Attachments: intent.Attachments, LaunchWorkspace: true,
 		}
-		var claimedMove *pendingWorkflowMove
-		if launchIntent == IntentStart && pendingMove != nil {
-			claimed, claimErr := s.claimDeferredMoveOptions(launchCtx, task.ID, pendingMove, launchReq)
-			if claimErr != nil {
-				s.logger.Error(eventName+": failed to claim workflow move options for a deferred start",
-					zap.String("task_id", task.ID), zap.Error(claimErr))
-				s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
-				if createClaimed {
-					s.restoreAutoStartOnCreate(launchCtx, task.ID, eventName)
-				}
-				return
-			}
-			if claimed {
-				claimedMove = pendingMove
-			}
+		if launchIntent == IntentStart {
+			applyDeferredEntryOptions(launchReq, entry.options)
 		}
 		launchResp, launchErr := s.LaunchSession(launchCtx, launchReq)
 		if launchErr != nil || launchResp == nil || !launchResp.Success {
@@ -2807,8 +2803,7 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 				launchErr = errors.New("deferred launch returned an unsuccessful response")
 			}
 			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
-			s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
-			s.restoreDeferredMoveOptions(launchCtx, task.ID, claimedMove)
+			s.restoreDeferredEntry(launchCtx, task.ID, claim, eventName)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)
 			}
@@ -2839,34 +2834,6 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 		s.publishTaskUpdated(launchCtx, current)
 	}()
 	return true
-}
-
-// claimDeferredLaunch reserves the launch-intent keys of a task's shared
-// deferred_launch record for the gate that is about to fire (WIP promotion or
-// dependency resolution). It takes only the launch-intent keys and leaves any
-// concurrently-written ceiling_* keys in place (AC-59a) — the same sub-key
-// take/restore protocol claimDeferredLaunchForStart uses for the direct-start
-// path, so the two consumers of the shared record can never clobber each
-// other's half of it.
-func (s *Service) claimDeferredLaunch(ctx context.Context, taskID, eventName string) (map[string]interface{}, bool) {
-	wip, claimed, err := s.repo.TakeTaskDeferredLaunchWIPKeys(ctx, taskID)
-	if err != nil {
-		s.logger.Warn(eventName+": failed to claim deferred launch", zap.String("task_id", taskID), zap.Error(err))
-		return nil, false
-	}
-	return wip, claimed
-}
-
-// restoreDeferredLaunch puts a failed launch's claimed keys back, merging
-// into whatever the record holds now rather than replacing it — so a ceiling
-// record written while the launch was in flight survives the restore.
-func (s *Service) restoreDeferredLaunch(ctx context.Context, taskID string, wip map[string]interface{}, eventName string) {
-	if len(wip) == 0 {
-		return
-	}
-	if err := s.repo.RestoreTaskDeferredLaunchWIPKeys(ctx, taskID, wip); err != nil {
-		s.logger.Warn(eventName+": failed to restore deferred launch intent", zap.String("task_id", taskID), zap.Error(err))
-	}
 }
 
 // claimAutoStart atomically removes the MetaKeyAutoStartClaimed token from a

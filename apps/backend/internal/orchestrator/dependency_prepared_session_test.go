@@ -216,8 +216,8 @@ type dependencyRestoreStore struct {
 	restored chan struct{}
 }
 
-func (r *dependencyRestoreStore) RestoreTaskDeferredLaunchWIPKeys(ctx context.Context, taskID string, record map[string]interface{}) error {
-	err := r.Repository.RestoreTaskDeferredLaunchWIPKeys(ctx, taskID, record)
+func (r *dependencyRestoreStore) RestoreTaskDeferredEntry(ctx context.Context, taskID string, claim *models.DeferredEntryClaim) error {
+	err := r.Repository.RestoreTaskDeferredEntry(ctx, taskID, claim)
 	close(r.restored)
 	return err
 }

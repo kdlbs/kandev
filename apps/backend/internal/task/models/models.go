@@ -234,6 +234,11 @@ const (
 	// instructions and profile choice ride on this transient marker and are
 	// cleared once the target entry is dispatched.
 	MetaKeyWorkflowMovePending = "workflow_move_pending"
+	// WorkflowMoveMarkerIDField names the move that wrote a
+	// MetaKeyWorkflowMovePending marker.
+	WorkflowMoveMarkerIDField = "move_id"
+	// WorkflowMoveMarkerOptionsField holds a marker's encoded entry options.
+	WorkflowMoveMarkerOptionsField = "options"
 	// MetaKeyTaskManagementDeferredFence binds a WIP-queued workflow move to
 	// the management generation that admitted it. Promotion rechecks this
 	// marker so an old manager cannot trigger destination entry after transfer.

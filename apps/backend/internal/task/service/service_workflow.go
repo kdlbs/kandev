@@ -30,8 +30,8 @@ import (
 
 const (
 	workflowMoveFromStepIDKey = "from_step_id"
-	workflowMoveIDKey         = "move_id"
-	workflowMoveOptionsKey    = "options"
+	workflowMoveIDKey         = models.WorkflowMoveMarkerIDField
+	workflowMoveOptionsKey    = models.WorkflowMoveMarkerOptionsField
 )
 
 // ApproveSessionResult contains the result of approving a session

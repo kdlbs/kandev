@@ -234,40 +234,11 @@ func (r *Repository) TakeTaskDeferredLaunchWIPKeys(
 	if err != nil {
 		return nil, false, err
 	}
-	record, prior, err := decodeDeferredLaunch(metadata)
-	if err != nil {
+	keys, err := r.takeDeferredLaunchKeysLocked(ctx, tx, taskID, metadata)
+	if err != nil || len(keys) == 0 {
 		return nil, false, err
 	}
-	if !prior.present {
-		return nil, false, tx.Commit()
-	}
-	if record == nil {
-		return nil, false, fmt.Errorf("%s on task %s is not a JSON object", models.MetaKeyDeferredLaunch, taskID)
-	}
-
-	claimedKeys := make(map[string]interface{})
-	retained := make(map[string]interface{})
-	for key, value := range record {
-		if models.IsCeilingRecordKey(key) {
-			retained[key] = value
-			continue
-		}
-		claimedKeys[key] = value
-	}
-	if len(claimedKeys) == 0 {
-		return nil, false, tx.Commit()
-	}
-
-	if len(retained) == 0 {
-		if _, err := r.removeTaskMetadataKeyWithExecutor(ctx, tx, taskID, models.MetaKeyDeferredLaunch); err != nil {
-			return nil, false, err
-		}
-		return claimedKeys, true, tx.Commit()
-	}
-	if err := r.writeDeferredLaunchLocked(ctx, tx, taskID, retained); err != nil {
-		return nil, false, err
-	}
-	return claimedKeys, true, tx.Commit()
+	return keys, true, tx.Commit()
 }
 
 // RestoreTaskDeferredLaunchWIPKeys puts previously claimed keys back, merging

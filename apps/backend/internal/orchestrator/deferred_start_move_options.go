@@ -2,7 +2,6 @@ package orchestrator
 
 import (
 	"context"
-	"errors"
 
 	"go.uber.org/zap"
 
@@ -10,62 +9,69 @@ import (
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
 )
 
-// pendingWorkflowMove is one move's marker as read from the same task snapshot
-// that chose the deferred start's step. The move ID binds the claim to it.
-type pendingWorkflowMove struct {
-	moveID  string
+// deferredEntry is the step entry a deferred start was chosen for, read from
+// one task snapshot: its step and the move marker it saw. The claim matches
+// both, so a start never launches for an entry a later move replaced.
+type deferredEntry struct {
 	stepID  string
-	marker  interface{}
+	moveID  string
 	options *workflowmove.EntryOptions
 }
 
-type workflowMoveMarkerClaimer interface {
-	RemoveTaskMetadataKeyIfField(ctx context.Context, taskID, key, field, expected string) (bool, error)
-}
-
-type workflowMoveMarkerRestorer interface {
-	SetTaskMetadataKeyIfAbsentAtStep(ctx context.Context, taskID, stepID, key string, value interface{}) (bool, error)
-}
-
-var errMoveMarkerStoreUnavailable = errors.New("workflow move marker store does not support conditional writes")
-
-// pendingMoveFromTask returns the task's pending move with its entry options,
-// or nil when the snapshot carries no optioned move.
-func (s *Service) pendingMoveFromTask(task *models.Task) *pendingWorkflowMove {
-	options := s.workflowMovePendingOptions(task)
-	if options == nil {
-		return nil
+func (s *Service) deferredEntryFromTask(task *models.Task) deferredEntry {
+	return deferredEntry{
+		stepID:  task.WorkflowStepID,
+		moveID:  workflowMoveIDFromTask(task),
+		options: s.workflowMovePendingOptions(task),
 	}
-	marker := task.Metadata[models.MetaKeyWorkflowMovePending]
-	fields, _ := marker.(map[string]interface{})
+}
+
+func workflowMoveIDFromTask(task *models.Task) string {
+	if task == nil {
+		return ""
+	}
+	fields, _ := task.Metadata[models.MetaKeyWorkflowMovePending].(map[string]interface{})
 	moveID, _ := fields[workflowMoveIDKey].(string)
-	if moveID == "" {
-		return nil
-	}
-	return &pendingWorkflowMove{moveID: moveID, stepID: task.WorkflowStepID, marker: marker, options: options}
+	return moveID
 }
 
-// claimDeferredMoveOptions consumes the pending move's entry options for a
-// deferred start. It removes the marker only while it still belongs to that
-// move, so a newer move keeps its own options. A profile or plan-mode override
-// replaces the stored request's value; the rest reach startTask as entry
-// options. A storage error is returned so the caller can abort the launch.
-func (s *Service) claimDeferredMoveOptions(
-	ctx context.Context, taskID string, pending *pendingWorkflowMove, req *LaunchSessionRequest,
-) (bool, error) {
-	if pending == nil {
-		return false, nil
+// claimDeferredEntry takes the deferred start's launch keys and the entry's
+// move marker together. It returns nil when the task left the entry, a later
+// move replaced the marker, or another launcher already took the start.
+func (s *Service) claimDeferredEntry(
+	ctx context.Context, taskID string, entry deferredEntry, eventName string,
+) *models.DeferredEntryClaim {
+	claim, claimed, err := s.repo.TakeTaskDeferredEntry(ctx, taskID, entry.stepID, entry.moveID)
+	if err != nil {
+		s.logger.Warn(eventName+": failed to claim deferred start", zap.String("task_id", taskID), zap.Error(err))
+		return nil
 	}
-	claimer, ok := s.repo.(workflowMoveMarkerClaimer)
-	if !ok {
-		return false, errMoveMarkerStoreUnavailable
+	if !claimed {
+		return nil
 	}
-	claimed, err := claimer.RemoveTaskMetadataKeyIfField(
-		ctx, taskID, models.MetaKeyWorkflowMovePending, workflowMoveIDKey, pending.moveID)
-	if err != nil || !claimed {
-		return false, err
+	return claim
+}
+
+// restoreDeferredEntry returns a failed launch's claim. The marker comes back
+// only while the task is still on the claimed entry.
+func (s *Service) restoreDeferredEntry(
+	ctx context.Context, taskID string, claim *models.DeferredEntryClaim, eventName string,
+) {
+	if claim == nil {
+		return
 	}
-	options := pending.options
+	if err := s.repo.RestoreTaskDeferredEntry(ctx, taskID, claim); err != nil {
+		s.logger.Warn(eventName+": failed to restore deferred start", zap.String("task_id", taskID), zap.Error(err))
+	}
+}
+
+// applyDeferredEntryOptions applies a claimed move's options to the deferred
+// start. A profile or plan-mode override replaces the stored request's value;
+// the rest reach startTask as entry options.
+func applyDeferredEntryOptions(req *LaunchSessionRequest, options *workflowmove.EntryOptions) {
+	if options == nil {
+		return
+	}
 	if options.AgentProfileID != "" {
 		req.AgentProfileID = options.AgentProfileID
 		req.ProfileExplicit = true
@@ -74,22 +80,14 @@ func (s *Service) claimDeferredMoveOptions(
 		req.PlanMode = *options.PlanMode
 	}
 	req.entryOptions = options
-	return true, nil
 }
 
-// restoreDeferredMoveOptions puts a claimed marker back after a failed
-// deferred start, unless a newer move wrote its own or the task left the step.
-func (s *Service) restoreDeferredMoveOptions(ctx context.Context, taskID string, pending *pendingWorkflowMove) {
-	if pending == nil {
-		return
-	}
-	restorer, ok := s.repo.(workflowMoveMarkerRestorer)
-	if !ok {
-		return
-	}
-	if _, err := restorer.SetTaskMetadataKeyIfAbsentAtStep(
-		ctx, taskID, pending.stepID, models.MetaKeyWorkflowMovePending, pending.marker); err != nil {
-		s.logger.Warn("failed to restore workflow move options after a failed deferred start",
-			zap.String("task_id", taskID), zap.Error(err))
+// cancelDeferredStartForIdleMove consumes the move marker and the deferred
+// start together when the entry the move asked to keep idle unblocks, so no
+// later sweep launches the start the move turned off.
+func (s *Service) cancelDeferredStartForIdleMove(ctx context.Context, task *models.Task, eventName string) {
+	entry := s.deferredEntryFromTask(task)
+	if s.claimDeferredEntry(ctx, task.ID, entry, eventName) == nil {
+		s.clearWorkflowMovePending(ctx, task)
 	}
 }

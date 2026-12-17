@@ -100,6 +100,7 @@ Mode row is absent, and the preview lists plan mode. See
     "apps/backend/internal/task/repository/sqlite/task.go",
     "apps/backend/internal/task/repository/sqlite/testdata/pinfixtures/where_only_read.go.txt",
     "apps/backend/internal/task/repository/sqlite/workflow_move_marker_cas.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_move_marker_cas_test.go",
     "apps/backend/internal/task/service/service_workflow.go",
     "apps/backend/internal/task/service/service_workflow_entry_options.go",
     "apps/backend/internal/task/service/service_workflow_step_overrides_recipient_test.go",
