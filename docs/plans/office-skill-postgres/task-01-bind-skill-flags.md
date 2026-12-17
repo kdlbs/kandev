@@ -198,9 +198,9 @@ sequential
     "attempt": 4,
     "revision": "6a2e595444e7fe770f6ce1d6247747f13068804a (PR release note; package update pending)",
     "digest": "ba9a550c809f3400f2b2b5a40da66eccb15538ef9b0ee32195c1219f8492610d",
-    "observed": "The implementation source and tests remain byte-identical to the approved run. The PR #5970 release note passed validation; the SQLite/PostgreSQL assertions and sync behavior remain covered by attempt 3.",
-    "verdict": "pass",
-    "resolution": "The PR release-highlight guidance calls for a user-facing note for this PostgreSQL fix. The package checker flagged the changelog file as undeclared, so it is now a declared input and its validation is recorded. No runtime behavior changed.",
+    "observed": "The PR #5970 release-note validation passed. The SQLite/PostgreSQL skill-flag checks were not rerun for this digest, and attempt 3 has a different digest.",
+    "verdict": "fail",
+    "resolution": "CodeRabbit review at PR #5970, head 55e03dd5b8043f67b28bd4ef7f88d11440733682, identified that this attempt did not prove the combined scenario. Reopened the work order and cleared its plan checklist; attempt 5 records a fresh full scenario run.",
     "commands": [
       "node scripts/release/pr-changelog.mjs validate 5970 ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66 HEAD"
     ],
@@ -211,6 +211,35 @@ sequential
     "sha256": {
       "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt1.log": "92618f8ac025ad9b0573608bea7d01528a8ff0914a0ef1557690cb62200209fc",
       "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt1.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  },
+  {
+    "id": "skill-flags",
+    "attempt": 5,
+    "revision": "55e03dd5b8043f67b28bd4ef7f88d11440733682",
+    "digest": "ba9a550c809f3400f2b2b5a40da66eccb15538ef9b0ee32195c1219f8492610d",
+    "observed": "Fresh SQLite and PostgreSQL 18.7 runs passed TestSkillSystemFlag and TestPostgresSkillSystemFlag with no skips. The PR #5970 release-note validator also exited successfully.",
+    "verdict": "pass",
+    "resolution": "Reran the complete scenario after CodeRabbit identified that attempt 4 covered only the release-note check. The implementation inputs were unchanged; this attempt proves the combined scenario for the current digest. The first plan-next check rejected the release validator's empty success output as proof; its failure is retained, a command-and-exit receipt was added, and the final package checks passed.",
+    "commands": [
+      "(cd apps/backend && test -n \"$KANDEV_TEST_POSTGRES_DSN\" && go test -trimpath -race -count=1 -v -run '^Test(Postgres)?SkillSystemFlag$' ./internal/office/repository/sqlite)",
+      "node scripts/release/pr-changelog.mjs validate 5970 ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66 HEAD"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-skill-postgres/skill-flags-postgres-attempt5.log",
+      "~/.cache/kdev-control/runs/office-skill-postgres/skill-flags-postgres-attempt5.status",
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt5.log",
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt5.status",
+      "~/.cache/kdev-control/runs/office-skill-postgres/plan-next-attempt5-empty-log.log",
+      "~/.cache/kdev-control/runs/office-skill-postgres/plan-next-attempt5-empty-log.status"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-skill-postgres/skill-flags-postgres-attempt5.log": "45fa10225b13181f2d5a8e849f387f319aa3aa27b164a368f9da2e443eda399d",
+      "~/.cache/kdev-control/runs/office-skill-postgres/skill-flags-postgres-attempt5.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt5.log": "c8eb733ae81d5ca856a27ce0b061ee8aace02ebf4a79b6b687857f336a48c93a",
+      "~/.cache/kdev-control/runs/office-skill-postgres/release-validation-pr-5970-attempt5.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/office-skill-postgres/plan-next-attempt5-empty-log.log": "a98c0dcec0d4e11f6afb11a1e2df986b3916e3d9a2e73d1112bb1e5bdc2a5875",
+      "~/.cache/kdev-control/runs/office-skill-postgres/plan-next-attempt5-empty-log.status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
     }
   }
 ]
