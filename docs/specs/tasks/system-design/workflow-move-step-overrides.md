@@ -255,10 +255,11 @@ The preview response gains `defaults` and `plan_mode`:
   reflects the chosen profile but not its own override.
 - When the request has no session overrides, the main pass supplies the
   defaults without another pass.
-- Plan mode is predicted from the overlaid destination: `enable_plan_mode` on a
-  non-passthrough recipient gives on, `PlanModeOff` gives off, and otherwise a
-  reused session keeps its `plan_mode` metadata unless the source step's
-  `on_exit` disables it. A new session starts off.
+- Plan mode is predicted from the overlaid destination alone:
+  `enable_plan_mode` on a non-passthrough recipient gives on, and anything else
+  gives off. The entry turn and the chat both follow only the destination, so
+  `plan_mode` metadata a reused session kept from an earlier step does not
+  carry over.
 - Auto-start is known for `prompt` (on) and `no_prompt` or `no_session` (off)
   dispatch outcomes. The preview predicts `prompt` for an `auto_start_agent`
   action, and also for a switch from the current session to another one

@@ -43,9 +43,15 @@ func previewForTest(t *testing.T, svc *Service, stepID string, options *workflow
 func TestPreviewWorkflowMove_ReportsPlanMode(t *testing.T) {
 	svc, stepID := previewDefaultsFixture(t)
 
+	// The fixture session still carries plan_mode from an earlier step. The
+	// entry turn and the chat follow only the destination, so it is off.
 	plain := previewForTest(t, svc, stepID, nil)
-	if !plain.PlanMode.Known || !plain.PlanMode.Enabled {
-		t.Fatalf("plan mode = %+v, want the session's inherited plan mode", plain.PlanMode)
+	if !plain.PlanMode.Known || plain.PlanMode.Enabled {
+		t.Fatalf("plan mode = %+v, want off for a step without enable_plan_mode", plain.PlanMode)
+	}
+	on := previewForTest(t, svc, stepID, &workflowmove.EntryOptions{PlanMode: boolPtrForTest(true)})
+	if !on.PlanMode.Known || !on.PlanMode.Enabled {
+		t.Fatalf("plan mode with plan_mode true = %+v, want on", on.PlanMode)
 	}
 	off := previewForTest(t, svc, stepID, &workflowmove.EntryOptions{PlanMode: boolPtrForTest(false)})
 	if !off.PlanMode.Known || off.PlanMode.Enabled {
@@ -59,7 +65,7 @@ func TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides(t *testing.T) {
 	plain := previewForTest(t, svc, stepID, nil)
 
 	overridden := previewForTest(t, svc, stepID, &workflowmove.EntryOptions{
-		Model: "gpt-5.6-terra", PlanMode: boolPtrForTest(false), AutoStart: boolPtrForTest(false),
+		Model: "gpt-5.6-terra", PlanMode: boolPtrForTest(true), AutoStart: boolPtrForTest(false),
 	})
 	defaults := overridden.Defaults
 	if defaults == nil {
@@ -69,8 +75,8 @@ func TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides(t *testing.T) {
 		t.Fatalf("defaults = %+v, want the un-overridden model %q and profile %q",
 			defaults, plain.Model.After.ID, plain.Recipient.ProfileID)
 	}
-	if !defaults.PlanMode.Known || !defaults.PlanMode.Enabled {
-		t.Fatalf("default plan mode = %+v, want on", defaults.PlanMode)
+	if !defaults.PlanMode.Known || defaults.PlanMode.Enabled {
+		t.Fatalf("default plan mode = %+v, want the step's own off", defaults.PlanMode)
 	}
 	if !defaults.AutoStart.Known || !defaults.AutoStart.Enabled {
 		t.Fatalf("default auto-start = %+v, want on for an auto-start step", defaults.AutoStart)

@@ -110,9 +110,9 @@ func previewAutoStartFromDispatch(dispatch WorkflowMovePreviewDispatch) Workflow
 	}
 }
 
-// previewPlanMode predicts the recipient's plan mode after entry. Plan mode
-// persists on a reused session until a step or the move turns it off; a new
-// session starts without it.
+// previewPlanMode predicts whether the entry turns plan mode on. The entry
+// turn and the chat follow only the overlaid destination's enable_plan_mode,
+// so plan mode a reused session kept from an earlier step does not carry over.
 func previewPlanMode(
 	input workflowMovePreviewInput, recipient *models.TaskSession, outcome WorkflowMovePreviewOutcome,
 ) WorkflowMovePreviewToggle {
@@ -120,26 +120,8 @@ func previewPlanMode(
 		input.TargetPassthrough || (recipient != nil && recipient.IsPassthrough) || input.Destination == nil {
 		return WorkflowMovePreviewToggle{}
 	}
-	switch {
-	case input.Destination.HasOnEnterAction(wfmodels.OnEnterEnablePlanMode):
-		return WorkflowMovePreviewToggle{Known: true, Enabled: true}
-	case input.Destination.EntryOverride().TurnsOffPlanMode(), recipient == nil:
-		return WorkflowMovePreviewToggle{Known: true}
-	case sourceExitDisablesPlanMode(input.Source) && recipient == input.SourceSession:
-		return WorkflowMovePreviewToggle{Known: true}
+	return WorkflowMovePreviewToggle{
+		Known:   true,
+		Enabled: input.Destination.HasOnEnterAction(wfmodels.OnEnterEnablePlanMode),
 	}
-	enabled, _ := recipient.Metadata["plan_mode"].(bool)
-	return WorkflowMovePreviewToggle{Known: true, Enabled: enabled}
-}
-
-func sourceExitDisablesPlanMode(source *wfmodels.WorkflowStep) bool {
-	if source == nil {
-		return false
-	}
-	for _, action := range source.Events.OnExit {
-		if action.Type == wfmodels.OnExitDisablePlanMode {
-			return true
-		}
-	}
-	return false
 }
