@@ -8,20 +8,18 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import { EnvironmentApplyNotice } from "./environment-apply-notice";
 import { RepositoryBindingGroups } from "./environment-binding-group";
 import { useEnvironmentEditors } from "./environment-editors";
-import { EnvFileGroups } from "./environment-env-file-group";
 import {
   activeFilter,
   countEnvironmentStates,
   type EnvironmentFilter,
   type EnvironmentStateCounts,
 } from "./environment-filter";
-import { EnvironmentSection } from "./environment-group";
-import { hasRecord, markedPendingKeys, pendingSecretIds } from "./environment-pending";
+import { EnvironmentRetryAction, EnvironmentSection } from "./environment-group";
+import { hasRecord, markedPendingKeys, pendingPanelStatus } from "./environment-pending";
 import { ProfileGroup } from "./environment-profile-group";
-import type { ProfileSource } from "./environment-profiles";
-import { GlobalSecretsGroup, WorkspaceSecretsGroup } from "./environment-secret-groups";
+import { buildProfileRows } from "./environment-sources-model";
 import { EnvironmentFilterStatus, EnvironmentToolbar } from "./environment-toolbar";
-import { EnvironmentViewContext, type EnvironmentView } from "./environment-view-context";
+import { EnvironmentViewContext } from "./environment-view-context";
 import {
   useTaskEnvironmentSources,
   type TaskEnvironmentSources,
@@ -29,21 +27,42 @@ import {
 
 function PanelNotices({ sources }: { sources: TaskEnvironmentSources }) {
   const { t } = useTranslation();
+  const pendingStatus = pendingPanelStatus(sources.pending);
   return (
     <>
+      <div
+        className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
+        role="status"
+        data-testid="env-pending-status"
+        data-status={pendingStatus}
+      >
+        <span>
+          {pendingStatus === "checking" && t("task:envPanelPendingChecking")}
+          {pendingStatus === "pending" && t("task:envPanelPendingStatus")}
+          {pendingStatus === "current" && (
+            <span data-testid="env-current-environment">{t("task:envPanelCurrent")}</span>
+          )}
+          {pendingStatus === "no_environment" && (
+            <span data-testid="env-fresh-environment">{t("task:envPanelNoEnvironment")}</span>
+          )}
+          {pendingStatus === "unknown" && (
+            <span data-testid="env-pending-unavailable">
+              {t("task:envPanelPendingUnavailable")}
+            </span>
+          )}
+        </span>
+        {pendingStatus === "unknown" && (
+          <EnvironmentRetryAction onRetry={sources.retryPending} testId="env-retry-pending" />
+        )}
+      </div>
       {sources.conflictsUnavailable && (
-        <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
-          {t("task:envPanelConflictsUnavailable")}
-        </p>
-      )}
-      {sources.pending.status === "unavailable" && (
-        <p
-          className="px-3 py-2 text-xs text-muted-foreground"
+        <div
+          className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
           role="status"
-          data-testid="env-pending-unavailable"
         >
-          {t("task:envPanelPendingUnavailable")}
-        </p>
+          <span>{t("task:envPanelConflictsUnavailable")}</span>
+          <EnvironmentRetryAction onRetry={sources.retryConflicts} testId="env-retry-conflicts" />
+        </div>
       )}
       {sources.conflicts.length > 0 && (
         <div
@@ -65,8 +84,7 @@ function PanelNotices({ sources }: { sources: TaskEnvironmentSources }) {
 
 function EnvironmentSections({ sources }: { sources: TaskEnvironmentSources }) {
   const { t } = useTranslation();
-  const profileSecrets = [...sources.globalSecrets.items, ...sources.workspaceSecrets.items];
-  const { bindingActions, secretActions, envFileActions, editor } = useEnvironmentEditors(sources);
+  const { bindingActions, editor } = useEnvironmentEditors(sources);
   return (
     <>
       <EnvironmentSection
@@ -78,85 +96,84 @@ function EnvironmentSections({ sources }: { sources: TaskEnvironmentSources }) {
           groups={sources.bindingGroups}
           activeSessionCounts={sources.activeSessionCounts}
           actions={bindingActions}
+          retryRepositories={sources.retryRepositories}
+          retrySecretMetadata={sources.retrySecretMetadata}
         />
         <ProfileGroup
           kind="executor_profile"
           source={sources.profiles.executor}
-          secrets={profileSecrets}
+          secrets={sources.secretMetadata.items}
+          secretStatus={sources.secretMetadata.status}
           conflicts={sources.conflicts}
+          sources={sources.sources}
+          retry={sources.retryExecutorProfile}
+          retrySecretMetadata={sources.retrySecretMetadata}
         />
         <ProfileGroup
           kind="agent_profile"
           source={sources.profiles.agent}
-          secrets={profileSecrets}
+          secrets={sources.secretMetadata.items}
+          secretStatus={sources.secretMetadata.status}
           conflicts={sources.conflicts}
+          sources={sources.sources}
+          retry={sources.retryAgentProfile}
+          retrySecretMetadata={sources.retrySecretMetadata}
         />
-      </EnvironmentSection>
-      <EnvironmentSection
-        id="files"
-        title={t("task:envPanelSectionFiles")}
-        info={t("task:envPanelEnvFilesNote")}
-      >
-        <EnvFileGroups
-          state={sources.envFiles}
-          groups={sources.envFileGroups}
-          actions={envFileActions}
-        />
-      </EnvironmentSection>
-      <EnvironmentSection
-        id="stores"
-        title={t("task:envPanelSectionStores")}
-        info={t("task:envPanelStoresInfo")}
-      >
-        <WorkspaceSecretsGroup
-          state={sources.workspaceSecrets}
-          workspaceId={sources.workspaceId}
-          actions={secretActions}
-        />
-        <GlobalSecretsGroup state={sources.globalSecrets} />
       </EnvironmentSection>
       {editor}
     </>
   );
 }
 
-function profileReferences(source: ProfileSource) {
-  if (source.status !== "ready") return [];
-  return source.envVars.map((envVar) => ({ key: envVar.key, secretId: envVar.secret_id }));
+function profileMissingCount(
+  source: TaskEnvironmentSources["profiles"]["executor"],
+  kind: "executor_profile" | "agent_profile",
+  sources: TaskEnvironmentSources,
+) {
+  if (source.status !== "ready") return 0;
+  return buildProfileRows(source.envVars, sources.secretMetadata.items, sources.conflicts, kind, {
+    secretStatus: sources.secretMetadata.status,
+    sources: sources.sources,
+  }).filter((row) => row.secretStatus === "missing").length;
 }
 
 function useStateCounts(sources: TaskEnvironmentSources): EnvironmentStateCounts {
-  return useMemo(
-    () =>
-      countEnvironmentStates({
-        pendingKeys: hasRecord(sources.pending) ? sources.pending.keys.length : 0,
-        conflictKeys: sources.conflicts.length,
-        missingReferences: sources.bindingGroups.reduce(
-          (total, group) => total + group.rows.filter((row) => row.missing).length,
-          0,
-        ),
-        files: sources.envFiles.files,
-      }),
-    [sources.pending, sources.conflicts, sources.bindingGroups, sources.envFiles.files],
-  );
+  return useMemo(() => {
+    const missingBindings = sources.bindingGroups.reduce(
+      (total, group) => total + group.rows.filter((row) => row.missing).length,
+      0,
+    );
+    const missingProfiles =
+      profileMissingCount(sources.profiles.executor, "executor_profile", sources) +
+      profileMissingCount(sources.profiles.agent, "agent_profile", sources);
+    return countEnvironmentStates({
+      pendingKeys: hasRecord(sources.pending) ? sources.pending.keys.length : 0,
+      conflictKeys: sources.conflicts.length,
+      missingReferences: missingBindings + missingProfiles,
+    });
+  }, [
+    sources.bindingGroups,
+    sources.conflicts,
+    sources.pending,
+    sources.profiles,
+    sources.secretMetadata,
+  ]);
 }
 
 function useEnvironmentViewState(
   sources: TaskEnvironmentSources,
   filter: EnvironmentFilter | null,
-): EnvironmentView {
+) {
   return useMemo(() => {
     const pendingKeys = markedPendingKeys(sources.pending);
-    const references = [
-      ...sources.bindingGroups.flatMap((group) => group.rows),
-      ...profileReferences(sources.profiles.executor),
-      ...profileReferences(sources.profiles.agent),
-    ];
-    return { filter, pendingKeys, pendingSecretIds: pendingSecretIds(sources.pending, references) };
-  }, [sources.pending, sources.bindingGroups, sources.profiles, filter]);
+    return {
+      filter,
+      pendingKeys,
+    };
+  }, [sources.pending, filter]);
 }
 
-/** Reloads when the panel's dockview tab becomes active, so a revisit never shows stale sources. */
+/** Reloads when the panel's dockview tab becomes active, so a revisit refreshes its sources. */
 function useReloadOnPanelActive(panelId: string | undefined, reload: () => void) {
   const dockviewApi = useDockviewStore((state) => state.api);
   useEffect(() => {
@@ -185,17 +202,14 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
         counts={counts}
         filter={filter}
         onSelect={(key) => setSelected(filter === key ? null : key)}
-        onRefresh={sources.reload}
+        workspaceId={sources.workspaceId}
       />
       {filter && <EnvironmentFilterStatus filter={filter} onClear={() => setSelected(null)} />}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <EnvironmentApplyNotice
-          sessionId={sessionId}
-          taskId={sources.taskId}
-          taskEnvironmentId={sources.taskEnvironmentId}
-          pending={sources.pending}
-          onReset={sources.reload}
-        />
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        data-testid="env-panel-scroll"
+      >
+        <EnvironmentApplyNotice pending={sources.pending} />
         <PanelNotices sources={sources} />
         <EnvironmentViewContext.Provider value={view}>
           <EnvironmentSections sources={sources} />
@@ -205,7 +219,7 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
   );
 }
 
-/** Task Environment panel: every environment source of the active session. */
+/** Task Environment panel: only sources attached to the active session. */
 export function EnvironmentPanel({ panelId }: { panelId?: string }) {
   const { t } = useTranslation();
   const sessionId = useAppStore((state) => state.tasks.activeSessionId);

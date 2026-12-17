@@ -28,8 +28,15 @@ type ProviderPolicy struct {
 // Apply returns definitions filtered as the policy's launch filtered them. A
 // nil policy returns definitions unchanged.
 func (p *ProviderPolicy) Apply(definitions []Definition) []Definition {
+	filtered, _ := p.Filter(definitions)
+	return filtered
+}
+
+// Filter returns the definitions that survive the launch policy and the
+// definitions the policy excluded, preserving source identity in both lists.
+func (p *ProviderPolicy) Filter(definitions []Definition) (filtered, excluded []Definition) {
 	if p == nil {
-		return definitions
+		return definitions, nil
 	}
 	keys := make(map[string]struct{}, len(p.Keys))
 	for _, key := range p.Keys {
@@ -37,27 +44,33 @@ func (p *ProviderPolicy) Apply(definitions []Definition) []Definition {
 	}
 	switch p.Mode {
 	case ProviderPolicyAgentLiteralsFirst:
-		return PreferAgentProviderLiterals(definitions, keys)
+		return preferAgentProviderLiterals(definitions, keys)
 	case ProviderPolicyExecutorOwned:
-		return p.drop(definitions, keys, func(definition Definition) bool {
+		return p.partition(definitions, func(definition Definition) bool {
 			return !IsRepositoryOrigin(definition.Origin)
-		})
+		}, keys)
 	case ProviderPolicyProxy:
-		return p.drop(definitions, keys, func(Definition) bool { return true })
+		return p.partition(definitions, func(Definition) bool { return true }, keys)
 	default:
-		return definitions
+		return definitions, nil
 	}
 }
 
-func (p *ProviderPolicy) drop(definitions []Definition, keys map[string]struct{}, eligible func(Definition) bool) []Definition {
-	filtered := make([]Definition, 0, len(definitions))
+func (p *ProviderPolicy) partition(
+	definitions []Definition,
+	eligible func(Definition) bool,
+	keys map[string]struct{},
+) (filtered, excluded []Definition) {
+	filtered = make([]Definition, 0, len(definitions))
+	excluded = make([]Definition, 0)
 	for _, definition := range definitions {
 		if eligible(definition) && p.matches(definition.Key, keys) {
+			excluded = append(excluded, definition)
 			continue
 		}
 		filtered = append(filtered, definition)
 	}
-	return filtered
+	return filtered, excluded
 }
 
 func (p *ProviderPolicy) matches(key string, keys map[string]struct{}) bool {

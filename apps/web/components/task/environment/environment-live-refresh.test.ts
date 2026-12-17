@@ -27,7 +27,12 @@ describe("subscribeEnvironmentRefresh", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  const targets = { executorProfileId: "exec-1", agentProfileId: "agent-1" };
+  const targets = {
+    executorProfileId: "exec-1",
+    agentProfileId: "agent-1",
+    workspaceId: "workspace-1",
+    repositoryIds: ["repo-1"],
+  };
 
   it("reloads once after a burst of matching profile and secret events", () => {
     const { client, emit } = fakeClient();
@@ -61,16 +66,34 @@ describe("subscribeEnvironmentRefresh", () => {
     expect(reload).not.toHaveBeenCalled();
     expect(count()).toBe(0);
   });
+
+  it("refreshes only for binding updates on an attached repository", () => {
+    const { client, emit } = fakeClient();
+    const reload = vi.fn();
+    subscribeEnvironmentRefresh(client, targets, reload);
+
+    emit("repository.updated", { id: "repo-other", workspace_id: "workspace-1" });
+    emit("repository.updated", { id: "repo-1", workspace_id: "workspace-other" });
+    expect(reload).not.toHaveBeenCalled();
+
+    emit("repository.updated", { id: "repo-1", workspace_id: "workspace-1" });
+    vi.advanceTimersByTime(300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores shared secret changes for another workspace", () => {
+    const { client, emit } = fakeClient();
+    const reload = vi.fn();
+    subscribeEnvironmentRefresh(client, targets, reload);
+
+    emit("secret.changed", { secret_id: "secret-1", workspace_id: "workspace-other" });
+    vi.advanceTimersByTime(300);
+    expect(reload).not.toHaveBeenCalled();
+  });
 });
 
 describe("environmentReloadKey", () => {
   const idle = { sessionState: "WAITING_FOR_INPUT", taskEnvironmentId: "env-1" };
-
-  it("changes when another tab resets the environment of an idle session", () => {
-    const before = environmentReloadKey({ ...idle, resetEnvironmentId: undefined });
-    const after = environmentReloadKey({ ...idle, resetEnvironmentId: "env-1" });
-    expect(after).not.toBe(before);
-  });
 
   it("changes with the session state and the environment identity", () => {
     const base = environmentReloadKey(idle);

@@ -210,7 +210,7 @@ export const defaultUIState: UISliceState = {
   acknowledgedAgentErrors: {},
   dismissedAgentErrors: {},
   environmentApplyPending: {},
-  environmentApplyDismissed: {},
+  environmentFreshnessBySession: {},
 };
 
 type ImmerSet = Parameters<typeof createUISlice>[0];

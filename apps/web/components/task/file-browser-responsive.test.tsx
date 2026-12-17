@@ -29,7 +29,6 @@ vi.mock("@/components/state-provider", () => ({
       workspaceFilesRefresh: { bySessionId: {} },
       worktrees: { items: {} },
       repositories: { itemsByWorkspaceId: {} },
-      environmentResetBySessionId: {},
     }),
   useAppStoreApi: () => ({
     getState: () => ({ workspaceRestoration: { byEnvironmentId: {} } }),

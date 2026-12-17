@@ -1,72 +1,73 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAppStore } from "@/components/state-provider";
-import { useTaskRepositoryRootsForSession } from "@/hooks/domains/session/use-task-repository-roots";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
-import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { listSecrets } from "@/lib/api/domains/secrets-api";
 import { getRepositoryActiveSessionCountAction } from "@/app/actions/workspaces";
 import { getWebSocketClient } from "@/lib/ws/connection";
+import { retryTaskEnvironmentFreshness } from "@/lib/state/task-environment-freshness";
+import type { AppState } from "@/lib/state/store";
 import type { SecretListItem } from "@/lib/types/http-secrets";
-import type { TaskEnvironmentConflict } from "@/lib/types/task-environment";
+import type { TaskEnvironmentConflict, TaskEnvironmentSource } from "@/lib/types/task-environment";
 import {
-  buildEnvFileGroups,
   buildRepositoryBindingGroups,
-  type EnvFileGroup,
   type EnvironmentRepositoryRoot,
   type RepositoryBindingGroup,
+  type SecretMetadataStatus,
 } from "./environment-sources-model";
+import { loadRemoteEnvironment, type RemoteEnvironment } from "./environment-remote";
+import { LOADING_PENDING, type PendingState } from "./environment-pending";
 import {
-  LOADING_ENV_FILES,
-  loadEnvironmentPending,
-  loadRemoteEnvironment,
-  type EnvFilesState,
-  type RemoteEnvironment,
-} from "./environment-remote";
-import { LOADING_PROFILES, loadProfileSources, type ProfileSources } from "./environment-profiles";
-import { LOADING_PENDING, UNAVAILABLE_PENDING, type PendingState } from "./environment-pending";
+  loadAgentProfileSource,
+  loadExecutorProfileSource,
+  type ProfileSource,
+} from "./environment-profiles";
 import {
   environmentReloadKey,
   subscribeEnvironmentRefresh,
   type RefreshTargets,
 } from "./environment-live-refresh";
 
-export type SecretListState = {
+export type SecretMetadataState = {
   items: SecretListItem[];
-  status: "loading" | "ready" | "not_visible";
+  status: SecretMetadataStatus;
 };
 
 export type TaskEnvironmentSources = {
   sessionId: string | null;
   taskId: string | null;
   workspaceId: string | null;
-  taskEnvironmentId: string | null;
   roots: EnvironmentRepositoryRoot[];
+  repositoriesLoaded: boolean;
   bindingGroups: RepositoryBindingGroup[];
   activeSessionCounts: Record<string, number>;
-  workspaceSecrets: SecretListState;
-  globalSecrets: SecretListState;
-  envFiles: EnvFilesState;
-  envFileGroups: EnvFileGroup[];
+  secretMetadata: SecretMetadataState;
   conflicts: TaskEnvironmentConflict[];
+  sources: TaskEnvironmentSource[];
   conflictsUnavailable: boolean;
-  profiles: ProfileSources;
-  /** Reset-needed keys of the running session. */
+  profiles: { executor: ProfileSource; agent: ProfileSource };
   pending: PendingState;
   reload: () => void;
+  retryConflicts: () => void;
+  retryPending: () => void;
+  retryRepositories: () => void;
+  retrySecretMetadata: () => void;
+  retryExecutorProfile: () => void;
+  retryAgentProfile: () => void;
 };
 
+const LOADING_SECRETS: SecretMetadataState = { items: [], status: "loading" };
+const EMPTY_ACTIVE_SESSION_COUNTS: Record<string, number> = {};
+type AttachedRepository = NonNullable<
+  NonNullable<AppState["kanban"]["tasks"][number]>["repositories"]
+>[number];
+const EMPTY_ATTACHED_REPOSITORIES: AttachedRepository[] = [];
+const LOADING_PROFILE: ProfileSource = { status: "loading" };
 const LOADING_REMOTE: RemoteEnvironment = {
-  envFiles: LOADING_ENV_FILES,
   conflicts: [],
+  sources: [],
   conflictsUnavailable: false,
-};
-
-const UNAVAILABLE_REMOTE: RemoteEnvironment = {
-  envFiles: { status: "unavailable", truncated: false, files: [] },
-  conflicts: [],
-  conflictsUnavailable: true,
 };
 
 /** Resolves after each reload token; ignores results of superseded loads. */
@@ -79,6 +80,7 @@ function useReloadableLoad<T>(
   useEffect(() => {
     if (!load) return;
     let cancelled = false;
+    setValue(initial);
     load()
       .then((next) => {
         if (!cancelled) setValue(next);
@@ -87,41 +89,32 @@ function useReloadableLoad<T>(
     return () => {
       cancelled = true;
     };
-  }, [load, reloadToken]);
+  }, [initial, load, reloadToken]);
   return value;
 }
 
-function useWorkspaceSecrets(workspaceId: string | null, reloadToken: number): SecretListState {
+function useBindableSecretMetadata(workspaceId: string | null, reloadToken: number) {
   const load = useMemo(
     () =>
       workspaceId
-        ? (): Promise<SecretListState> =>
-            listSecrets({ scope: "workspace", workspaceId, cache: "no-store" })
-              .then((items): SecretListState => ({ items: items ?? [], status: "ready" }))
-              .catch((): SecretListState => ({ items: [], status: "not_visible" }))
-        : null,
+        ? async (): Promise<SecretMetadataState> => {
+            try {
+              const items = await listSecrets({
+                scope: "workspace",
+                workspaceId,
+                includeGlobal: true,
+                includeOrg: true,
+                cache: "no-store",
+              });
+              return { items: items ?? [], status: "ready" };
+            } catch {
+              return { items: [], status: "not_visible" };
+            }
+          }
+        : async () => ({ items: [], status: "ready" as const }),
     [workspaceId],
   );
-  return useReloadableLoad<SecretListState>({ items: [], status: "loading" }, load, reloadToken);
-}
-
-/** Every secret a repository binding may reference, including Org secrets the workspace can use. */
-function useBindableSecrets(workspaceId: string | null, reloadToken: number): SecretListItem[] {
-  const load = useMemo(
-    () =>
-      workspaceId
-        ? () =>
-            listSecrets({
-              scope: "workspace",
-              workspaceId,
-              includeGlobal: true,
-              includeOrg: true,
-              cache: "no-store",
-            }).then((items) => items ?? [])
-        : null,
-    [workspaceId],
-  );
-  return useReloadableLoad<SecretListItem[]>([], load, reloadToken);
+  return useReloadableLoad(LOADING_SECRETS, load, reloadToken);
 }
 
 function useActiveSessionCounts(
@@ -148,30 +141,34 @@ function useActiveSessionCounts(
         : null,
     [key],
   );
-  return useReloadableLoad<Record<string, number>>({}, load, reloadToken);
+  return useReloadableLoad(EMPTY_ACTIVE_SESSION_COUNTS, load, reloadToken);
 }
 
-function useEnvironmentRoots(sessionId: string | null): EnvironmentRepositoryRoot[] {
-  const { roots } = useTaskRepositoryRootsForSession(sessionId);
+function useEnvironmentRoots(
+  taskId: string | null,
+  repositories: { id: string; name: string }[],
+): EnvironmentRepositoryRoot[] {
+  const attachedRepositories = useAppStore((state) => {
+    if (!taskId) return EMPTY_ATTACHED_REPOSITORIES;
+    return (
+      state.kanban?.tasks?.find((task) => task.id === taskId)?.repositories ??
+      EMPTY_ATTACHED_REPOSITORIES
+    );
+  });
+  const repositoryNames = useMemo(
+    () => new Map(repositories.map((repository) => [repository.id, repository.name])),
+    [repositories],
+  );
   return useMemo(
     () =>
-      roots.map((root) => ({
-        repositoryId: root.repositoryId,
-        repositoryName: root.repositoryName,
-        trackerName: root.trackerName,
-      })),
-    [roots],
+      [...attachedRepositories]
+        .sort((left, right) => left.position - right.position)
+        .map((repository) => ({
+          repositoryId: repository.repository_id,
+          repositoryName: repositoryNames.get(repository.repository_id) ?? repository.repository_id,
+        })),
+    [attachedRepositories, repositoryNames],
   );
-}
-
-/** Re-reads the shared Global secret inventory into the store. */
-function useRefreshGlobalSecrets() {
-  const setSecrets = useAppStore((state) => state.setSecrets);
-  return useCallback(() => {
-    listSecrets({ cache: "no-store" })
-      .then((items) => setSecrets(items ?? []))
-      .catch(() => undefined);
-  }, [setSecrets]);
 }
 
 /** Changes whenever a binding of a task repository changes, so derived conflicts re-run. */
@@ -210,52 +207,117 @@ function useSessionIdentity(sessionId: string | null) {
   return { session, taskId, workspaceId: workspaceId ?? null };
 }
 
-/** The reset-needed check; reloads whenever reloadKey changes. */
-function useEnvironmentPendingState(sessionId: string | null, reloadKey: string): PendingState {
-  const load = useMemo(
-    () =>
-      sessionId
-        ? () => {
-            const client = getWebSocketClient();
-            return client
-              ? loadEnvironmentPending(client, sessionId)
-              : Promise.resolve(UNAVAILABLE_PENDING);
-          }
-        : null,
-    [sessionId],
-  );
-  return useReloadableLoad(LOADING_PENDING, load, reloadKey);
-}
-
-/** Reloads on profile and secret change events made elsewhere. */
-function useLiveRefresh({ executorProfileId, agentProfileId }: RefreshTargets, reload: () => void) {
-  useEffect(() => {
-    const client = getWebSocketClient();
-    if (!client) return;
-    return subscribeEnvironmentRefresh(client, { executorProfileId, agentProfileId }, reload);
-  }, [executorProfileId, agentProfileId, reload]);
-}
-
-/** Every environment source of a task session, grouped for the Environment panel. */
-export function useTaskEnvironmentSources(sessionId: string | null): TaskEnvironmentSources {
-  const { session, taskId, workspaceId } = useSessionIdentity(sessionId);
-  const roots = useEnvironmentRoots(sessionId);
-  const { repositories, refresh: refreshRepositories } = useRepositories(
-    workspaceId,
-    Boolean(workspaceId),
-  );
-  const global = useSecrets("global");
-  const refreshGlobalSecrets = useRefreshGlobalSecrets();
+function useEnvironmentReloadActions(
+  sessionId: string | null,
+  store: ReturnType<typeof useAppStoreApi>,
+  refreshRepositories: () => void | Promise<void>,
+) {
   const [reloadToken, setReloadToken] = useState(0);
+  const [conflictRetry, setConflictRetry] = useState(0);
+  const [secretRetry, setSecretRetry] = useState(0);
+  const [executorRetry, setExecutorRetry] = useState(0);
+  const [agentRetry, setAgentRetry] = useState(0);
+  const retryConflicts = useCallback(() => setConflictRetry((value) => value + 1), []);
+  const retrySecretMetadata = useCallback(() => setSecretRetry((value) => value + 1), []);
+  const retryExecutorProfile = useCallback(() => setExecutorRetry((value) => value + 1), []);
+  const retryAgentProfile = useCallback(() => setAgentRetry((value) => value + 1), []);
+  const retryPending = useCallback(() => {
+    if (sessionId) void retryTaskEnvironmentFreshness(store, sessionId);
+  }, [sessionId, store]);
+  const retryRepositories = useCallback(() => void refreshRepositories(), [refreshRepositories]);
   const reload = useCallback(() => {
     setReloadToken((token) => token + 1);
     void refreshRepositories();
-    refreshGlobalSecrets();
-  }, [refreshRepositories, refreshGlobalSecrets]);
+    retryConflicts();
+    retrySecretMetadata();
+    retryExecutorProfile();
+    retryAgentProfile();
+  }, [
+    refreshRepositories,
+    retryAgentProfile,
+    retryConflicts,
+    retryExecutorProfile,
+    retrySecretMetadata,
+  ]);
+
+  return {
+    reloadToken,
+    conflictRetry,
+    secretRetry,
+    executorRetry,
+    agentRetry,
+    retryConflicts,
+    retrySecretMetadata,
+    retryExecutorProfile,
+    retryAgentProfile,
+    retryPending,
+    retryRepositories,
+    reload,
+  };
+}
+
+function useProfileSources(
+  executorProfileId: string | undefined,
+  agentProfileId: string | undefined,
+  reloadToken: number,
+  executorRetry: number,
+  agentRetry: number,
+) {
+  const executorLoad = useMemo(
+    () => () => loadExecutorProfileSource(executorProfileId),
+    [executorProfileId],
+  );
+  const agentLoad = useMemo(() => () => loadAgentProfileSource(agentProfileId), [agentProfileId]);
+  return {
+    executor: useReloadableLoad(LOADING_PROFILE, executorLoad, reloadToken + executorRetry),
+    agent: useReloadableLoad(LOADING_PROFILE, agentLoad, reloadToken + agentRetry),
+  };
+}
+
+function usePendingForSession(sessionId: string | null): PendingState {
+  return (
+    useAppStore((state) =>
+      sessionId ? state.environmentFreshnessBySession[sessionId] : undefined,
+    ) ?? LOADING_PENDING
+  );
+}
+
+function useRefreshForTargets(targets: RefreshTargets, reload: () => void): void {
+  useEffect(() => {
+    const client = getWebSocketClient();
+    if (!client) return;
+    return subscribeEnvironmentRefresh(client, targets, reload);
+  }, [targets, reload]);
+}
+
+/** Every authorized source for the active task session, grouped for Environment. */
+export function useTaskEnvironmentSources(sessionId: string | null): TaskEnvironmentSources {
+  const store = useAppStoreApi();
+  const { session, taskId, workspaceId } = useSessionIdentity(sessionId);
+  const {
+    repositories,
+    isLoaded: repositoriesLoaded,
+    refresh: refreshRepositories,
+  } = useRepositories(workspaceId, Boolean(workspaceId));
+  const roots = useEnvironmentRoots(taskId, repositories);
+  const reloadActions = useEnvironmentReloadActions(sessionId, store, refreshRepositories);
+  const {
+    reloadToken,
+    conflictRetry,
+    secretRetry,
+    executorRetry,
+    agentRetry,
+    retryConflicts,
+    retrySecretMetadata,
+    retryExecutorProfile,
+    retryAgentProfile,
+    retryPending,
+    retryRepositories,
+    reload,
+  } = reloadActions;
   useReloadOnVisible(reload);
 
-  const workspaceSecrets = useWorkspaceSecrets(workspaceId, reloadToken);
-  const bindableSecrets = useBindableSecrets(workspaceId, reloadToken);
+  const secretMetadata = useBindableSecretMetadata(workspaceId, reloadToken + secretRetry);
   const loadRemote = useMemo(
     () =>
       sessionId
@@ -263,77 +325,70 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
             const client = getWebSocketClient();
             return client
               ? loadRemoteEnvironment(client, sessionId)
-              : Promise.resolve(UNAVAILABLE_REMOTE);
+              : Promise.resolve({ conflicts: [], sources: [], conflictsUnavailable: true });
           }
         : null,
     [sessionId],
   );
   const bindingsKey = attachedBindingsKey(roots, repositories);
-  const taskEnvironmentId = session?.task_environment_id ?? null;
-  const resetEnvironmentId = useAppStore((state) =>
-    sessionId ? state.environmentResetBySessionId[sessionId] : undefined,
-  );
   const environmentKey = environmentReloadKey({
     sessionState: session?.state,
-    taskEnvironmentId,
-    resetEnvironmentId,
+    taskEnvironmentId: session?.task_environment_id ?? null,
   });
-  const remoteKey = `${reloadToken}:${bindingsKey}:${environmentKey}`;
+  const remoteKey = `${reloadToken}:${conflictRetry}:${bindingsKey}:${environmentKey}`;
   const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, remoteKey);
-  const pending = useEnvironmentPendingState(sessionId, remoteKey);
+  const pending = usePendingForSession(sessionId);
   const executorProfileId = session?.executor_profile_id;
   const agentProfileId = session?.agent_profile_id;
-  useLiveRefresh({ executorProfileId, agentProfileId }, reload);
-  const loadProfiles = useMemo(
-    () => () => loadProfileSources(executorProfileId, agentProfileId),
-    [executorProfileId, agentProfileId],
-  );
-  const profiles = useReloadableLoad(LOADING_PROFILES, loadProfiles, reloadToken);
   const repositoryIds = useMemo(() => roots.map((root) => root.repositoryId), [roots]);
+  const targets = useMemo<RefreshTargets>(
+    () => ({
+      executorProfileId,
+      agentProfileId,
+      workspaceId: workspaceId ?? undefined,
+      repositoryIds,
+    }),
+    [agentProfileId, executorProfileId, repositoryIds, workspaceId],
+  );
+  useRefreshForTargets(targets, reload);
+  const profiles = useProfileSources(
+    executorProfileId,
+    agentProfileId,
+    reloadToken,
+    executorRetry,
+    agentRetry,
+  );
   const activeSessionCounts = useActiveSessionCounts(repositoryIds, reloadToken);
-
-  const globalSecrets = useMemo<SecretListState>(() => {
-    if (global.error) return { items: [], status: "not_visible" };
-    return { items: global.items, status: global.loaded ? "ready" : "loading" };
-  }, [global.error, global.items, global.loaded]);
   const bindingGroups = useMemo(
     () =>
-      buildRepositoryBindingGroups(
-        roots,
-        repositories,
-        [...bindableSecrets, ...globalSecrets.items, ...workspaceSecrets.items],
-        remote.conflicts,
-      ),
-    [
-      roots,
-      repositories,
-      bindableSecrets,
-      globalSecrets.items,
-      workspaceSecrets.items,
-      remote.conflicts,
-    ],
-  );
-  const envFileGroups = useMemo(
-    () => buildEnvFileGroups(remote.envFiles.files, roots),
-    [remote.envFiles.files, roots],
+      buildRepositoryBindingGroups(roots, repositories, secretMetadata.items, remote.conflicts, {
+        secretStatus: secretMetadata.status,
+        repositoriesLoaded,
+        sources: remote.sources,
+      }),
+    [roots, repositories, bindingsKey, secretMetadata, remote.conflicts, remote.sources],
   );
 
   return {
     sessionId,
     taskId,
     workspaceId,
-    taskEnvironmentId,
     roots,
+    repositoriesLoaded,
     bindingGroups,
     activeSessionCounts,
-    workspaceSecrets,
-    globalSecrets,
-    envFiles: remote.envFiles,
-    envFileGroups,
+    secretMetadata,
     conflicts: remote.conflicts,
+    sources: remote.sources,
     conflictsUnavailable: remote.conflictsUnavailable,
     profiles,
     pending,
     reload,
+    retryConflicts,
+    retryPending,
+    retryRepositories,
+    retrySecretMetadata,
+    retryExecutorProfile,
+    retryAgentProfile,
   };
 }

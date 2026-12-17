@@ -114,9 +114,6 @@ const (
 	// SessionWorkspaceRecoveryChanged carries the path-free recovery projection
 	// to every subscribed conversation bound to the same task environment.
 	SessionWorkspaceRecoveryChanged = "session.workspace_recovery.changed"
-	// SessionEnvironmentReset names the sessions that an environment reset
-	// detached, so their open panes stop showing the deleted environment.
-	SessionEnvironmentReset = "session.environment.reset"
 	// TaskSessionActivityChanged fires when a session's fine-grained activity
 	// flips — a RUNNING foreground turn moving between actively generating and
 	// idle-on-background-work, or detached background work starting/finishing

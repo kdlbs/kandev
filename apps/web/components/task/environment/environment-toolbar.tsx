@@ -3,11 +3,9 @@
 import { useTranslation } from "react-i18next";
 import {
   IconAlertTriangle,
-  IconBrandGit,
   IconCircleDashedX,
   IconFilter,
   IconHourglass,
-  IconRefresh,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import {
@@ -15,11 +13,16 @@ import {
   type EnvironmentFilter,
   type EnvironmentStateCounts,
 } from "./environment-filter";
-import { IconAction } from "./environment-row-actions";
+import { SettingsLink } from "./environment-group";
 
 const CHIPS: Record<
   EnvironmentFilter,
-  { Icon: typeof IconHourglass; tone: string; label: string; status: string }
+  {
+    Icon: typeof IconAlertTriangle | typeof IconCircleDashedX | typeof IconHourglass;
+    tone: string;
+    label: string;
+    status: string;
+  }
 > = {
   pending: {
     Icon: IconHourglass,
@@ -39,12 +42,6 @@ const CHIPS: Record<
     label: "task:envPanelChipMissing",
     status: "task:envPanelFilterMissing",
   },
-  git: {
-    Icon: IconBrandGit,
-    tone: "text-warning",
-    label: "task:envPanelChipGit",
-    status: "task:envPanelFilterGit",
-  },
 };
 
 /** One count chip per non-zero state; selecting a chip filters the panel to it. */
@@ -52,12 +49,12 @@ export function EnvironmentToolbar({
   counts,
   filter,
   onSelect,
-  onRefresh,
+  workspaceId,
 }: {
   counts: EnvironmentStateCounts;
   filter: EnvironmentFilter | null;
   onSelect: (filter: EnvironmentFilter) => void;
-  onRefresh: () => void;
+  workspaceId: string | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -90,13 +87,13 @@ export function EnvironmentToolbar({
         );
       })}
       <span className="flex-1" />
-      <IconAction
-        label={t("task:envPanelRefresh")}
-        onClick={onRefresh}
-        testId="environment-panel-refresh"
-      >
-        <IconRefresh aria-hidden />
-      </IconAction>
+      {workspaceId && (
+        <SettingsLink
+          href={`/settings/workspace/${workspaceId}/secrets`}
+          name={t("task:envPanelGroupWorkspaceSecrets")}
+        />
+      )}
+      <SettingsLink href="/settings/secrets" name={t("task:envPanelGroupGlobalSecrets")} />
     </div>
   );
 }

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
@@ -184,10 +183,6 @@ func (s *Service) authorizeSessionExecutor(ctx context.Context, session *models.
 	}
 	if session.TaskEnvironmentID != "" {
 		env, err := s.taskEnvironments.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
-		// A reset deletes the environment; the session's next launch creates a new one.
-		if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
-			return nil
-		}
 		if err != nil {
 			return err
 		}

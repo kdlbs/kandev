@@ -12,7 +12,7 @@ import (
 
 // LaunchRecordVersion identifies the canonical identity format of a
 // LaunchRecord. A record with another version is treated as absent.
-const LaunchRecordVersion = 2
+const LaunchRecordVersion = 3
 
 const launchRecordSaltBytes = 32
 
@@ -37,13 +37,34 @@ const (
 // digest without value revisions. It never holds a value, a literal, or a
 // secret ID.
 type LaunchRecord struct {
-	Version     int               `json:"version"`
-	Salt        []byte            `json:"salt"`
-	Keys        map[string]string `json:"keys"`
-	Definitions map[string]string `json:"definitions"`
+	Version       int               `json:"version"`
+	ExecutionID   string            `json:"execution_id"`
+	EnvironmentID string            `json:"environment_id"`
+	Salt          []byte            `json:"salt"`
+	Keys          map[string]string `json:"keys"`
+	Definitions   map[string]string `json:"definitions"`
 	// ProviderPolicy is the provider-credential filter the launch applied to
 	// its definitions; a comparison applies it to current definitions too.
 	ProviderPolicy *ProviderPolicy `json:"provider_policy,omitempty"`
+}
+
+// Valid reports whether the record has the versioned identity and digest
+// material required for a trustworthy freshness comparison.
+func (record LaunchRecord) Valid() bool {
+	if record.Version != LaunchRecordVersion || strings.TrimSpace(record.ExecutionID) == "" ||
+		strings.TrimSpace(record.EnvironmentID) == "" || len(record.Salt) != launchRecordSaltBytes ||
+		record.Keys == nil || record.Definitions == nil {
+		return false
+	}
+	if record.ProviderPolicy == nil {
+		return true
+	}
+	switch record.ProviderPolicy.Mode {
+	case ProviderPolicyAgentLiteralsFirst, ProviderPolicyExecutorOwned, ProviderPolicyProxy:
+		return true
+	default:
+		return false
+	}
 }
 
 // KeyChange names one key whose definition differs from a LaunchRecord.
@@ -69,7 +90,7 @@ func UserManageableOrigin(origin string) bool {
 // NewLaunchRecord fingerprints definitions, filtered by the launch's provider
 // policy, with a fresh random salt.
 func NewLaunchRecord(definitions []Definition, revision RevisionFunc, policy *ProviderPolicy) (LaunchRecord, error) {
-	definitions = policy.Apply(definitions)
+	definitions = SelectSources(definitions, policy).Definitions
 	salt := make([]byte, launchRecordSaltBytes)
 	if _, err := rand.Read(salt); err != nil {
 		return LaunchRecord{}, fmt.Errorf("generate launch record salt: %w", err)
@@ -87,7 +108,7 @@ func NewLaunchRecord(definitions []Definition, revision RevisionFunc, policy *Pr
 // record's salt and provider policy, and returns the changed keys sorted by
 // key.
 func DiffLaunchRecord(record LaunchRecord, definitions []Definition, revision RevisionFunc) []KeyChange {
-	definitions = record.ProviderPolicy.Apply(definitions)
+	definitions = SelectSources(definitions, record.ProviderPolicy).Definitions
 	current := Fingerprint(definitions, revision, record.Salt)
 	currentDefinitions := Fingerprint(definitions, nil, record.Salt)
 	changes := make([]KeyChange, 0)

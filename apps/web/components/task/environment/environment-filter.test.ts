@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { EnvFile } from "@/lib/types/task-environment";
-import {
-  activeFilter,
-  countEnvironmentStates,
-  envFileGitWarning,
-  filterGroupRows,
-} from "./environment-filter";
+import { activeFilter, countEnvironmentStates, filterGroupRows } from "./environment-filter";
 
-type Row = { key: string; pending?: boolean; conflict?: boolean };
+type Row = { key: string; pending?: boolean; conflict?: boolean; missing?: boolean };
 const rows: Row[] = [
-  { key: "API_URL", pending: true },
+  { key: "GONE", missing: true },
   { key: "NPM_TOKEN", conflict: true },
-  { key: "LOG_LEVEL" },
+  { key: "LOG_LEVEL", pending: true },
 ];
-const flags = (row: Row) => ({ pending: row.pending, conflict: row.conflict });
+const flags = (row: Row) => ({
+  pending: row.pending,
+  conflict: row.conflict,
+  missing: row.missing,
+});
 
 describe("filterGroupRows", () => {
   it("shows every row without a filter", () => {
@@ -21,68 +19,50 @@ describe("filterGroupRows", () => {
   });
 
   it("keeps matching rows and reports matched of total", () => {
-    const result = filterGroupRows(rows, flags, "pending");
-    expect(result.rows.map((row) => row.key)).toEqual(["API_URL"]);
+    const result = filterGroupRows(rows, flags, "missing");
+    expect(result.rows.map((row) => row.key)).toEqual(["GONE"]);
     expect(result).toMatchObject({ total: 3, hidden: false });
   });
 
+  it("filters rows whose launch definitions are pending", () => {
+    expect(filterGroupRows(rows, flags, "pending").rows.map((row) => row.key)).toEqual([
+      "LOG_LEVEL",
+    ]);
+  });
+
   it("hides a group without a matching row", () => {
-    expect(filterGroupRows(rows, flags, "missing").hidden).toBe(true);
+    expect(filterGroupRows(rows, flags, "conflict").hidden).toBe(false);
+    expect(filterGroupRows([], flags, "missing").hidden).toBe(true);
     expect(filterGroupRows([], flags, "conflict").hidden).toBe(true);
   });
 
   it("keeps a whole group whose header matches, even with no rows", () => {
-    expect(filterGroupRows(rows, flags, "git", { git: true })).toEqual({
+    expect(filterGroupRows(rows, flags, "conflict", { conflict: true })).toEqual({
       rows,
       total: 3,
       hidden: false,
     });
-    expect(filterGroupRows([], flags, "git", { git: true }).hidden).toBe(false);
-  });
-});
-
-describe("envFileGitWarning", () => {
-  const file = (overrides: Partial<EnvFile>): EnvFile => ({
-    path: ".env",
-    kind: "worktree",
-    tracked: false,
-    entries: [],
-    ...overrides,
-  });
-
-  it("warns for tracked or not-ignored worktree files only", () => {
-    expect(envFileGitWarning(file({ ignore_status: "not_ignored" }))).toBe("not_ignored");
-    expect(envFileGitWarning(file({ tracked: true, ignore_status: "not_ignored" }))).toBe(
-      "tracked",
-    );
-    expect(envFileGitWarning(file({ ignore_status: "ignored" }))).toBeNull();
-    expect(envFileGitWarning(file({ ignore_status: "unknown" }))).toBeNull();
-    expect(envFileGitWarning(file({ kind: "shared", ignore_status: "not_ignored" }))).toBeNull();
-    expect(envFileGitWarning(file({ kind: "external", tracked: true }))).toBeNull();
+    expect(filterGroupRows([], flags, "conflict", { conflict: true }).hidden).toBe(false);
   });
 });
 
 describe("countEnvironmentStates", () => {
-  it("counts distinct keys, missing references, and warned files", () => {
+  it("counts conflicts and missing references", () => {
     expect(
       countEnvironmentStates({
         pendingKeys: 2,
         conflictKeys: 1,
         missingReferences: 1,
-        files: [
-          { kind: "worktree", tracked: true },
-          { kind: "worktree", tracked: false },
-        ],
       }),
-    ).toEqual({ pending: 2, conflict: 1, missing: 1, git: 1 });
+    ).toEqual({ pending: 2, conflict: 1, missing: 1 });
   });
 });
 
 describe("activeFilter", () => {
-  const counts = { pending: 2, conflict: 1, missing: 0, git: 1 };
+  const counts = { pending: 1, conflict: 1, missing: 0 };
 
   it("drops a filter whose count reached zero", () => {
     expect(activeFilter("missing", counts)).toBeNull();
-    expect(activeFilter("pending", counts)).toBe("pending");
+    expect(activeFilter("conflict", counts)).toBe("conflict");
   });
 });

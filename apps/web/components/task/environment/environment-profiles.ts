@@ -57,21 +57,31 @@ export function findAgentProfileSource(
   return { status: "not_visible" };
 }
 
-/** Read-only executor and agent profile environment of a session. */
-export async function loadProfileSources(
-  executorProfileId: string | undefined,
-  agentProfileId: string | undefined,
-): Promise<ProfileSources> {
-  const [executorProfiles, agents] = await Promise.allSettled([
-    executorProfileId
-      ? listAllExecutorProfiles({ cache: "no-store" }).then((response) => response.profiles ?? [])
-      : Promise.resolve([]),
-    agentProfileId
-      ? listAgents({ cache: "no-store" }).then((response) => response.agents)
-      : Promise.resolve([]),
-  ]);
-  return {
-    executor: findExecutorProfileSource(executorProfiles, executorProfileId),
-    agent: findAgentProfileSource(agents as PromiseSettledResult<AgentLike[]>, agentProfileId),
-  };
+/** Reads the selected executor profile without exposing other profiles. */
+export async function loadExecutorProfileSource(
+  profileId: string | undefined,
+): Promise<ProfileSource> {
+  if (!profileId) return { status: "none" };
+  try {
+    const response = await listAllExecutorProfiles({ cache: "no-store" });
+    return findExecutorProfileSource(
+      { status: "fulfilled", value: response.profiles ?? [] },
+      profileId,
+    );
+  } catch {
+    return { status: "not_visible" };
+  }
+}
+
+/** Reads the selected agent profile without exposing other profiles. */
+export async function loadAgentProfileSource(
+  profileId: string | undefined,
+): Promise<ProfileSource> {
+  if (!profileId) return { status: "none" };
+  try {
+    const response = await listAgents({ cache: "no-store" });
+    return findAgentProfileSource({ status: "fulfilled", value: response.agents }, profileId);
+  } catch {
+    return { status: "not_visible" };
+  }
 }

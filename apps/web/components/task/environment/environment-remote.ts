@@ -1,53 +1,58 @@
 import type { WebSocketClient } from "@/lib/ws/client";
 import {
-  listEnvFiles,
-  requestTaskEnvironmentConflicts,
+  requestTaskEnvironmentPreview,
   requestTaskEnvironmentPending,
 } from "@/lib/ws/task-environment";
-import type { EnvFile, TaskEnvironmentConflict } from "@/lib/types/task-environment";
+import type { TaskEnvironmentConflict, TaskEnvironmentSource } from "@/lib/types/task-environment";
 import { UNAVAILABLE_PENDING, type PendingState } from "./environment-pending";
 
-export type EnvFilesState = {
-  status: "loading" | "ready" | "unavailable";
-  truncated: boolean;
-  files: EnvFile[];
-};
+const pendingFlights = new WeakMap<WebSocketClient, Map<string, Promise<PendingState>>>();
 
 export type RemoteEnvironment = {
-  envFiles: EnvFilesState;
   conflicts: TaskEnvironmentConflict[];
+  sources: TaskEnvironmentSource[];
   conflictsUnavailable: boolean;
 };
 
-export const LOADING_ENV_FILES: EnvFilesState = { status: "loading", truncated: false, files: [] };
-
-/** Session-scoped sources read through agentctl and the conflict check. */
+/** Reads conflict metadata for the active session without accessing workspace files. */
 export async function loadRemoteEnvironment(
   client: WebSocketClient,
   sessionId: string,
 ): Promise<RemoteEnvironment> {
-  const [files, conflicts] = await Promise.allSettled([
-    listEnvFiles(client, sessionId),
-    requestTaskEnvironmentConflicts(client, sessionId),
-  ]);
-  return {
-    envFiles:
-      files.status === "fulfilled"
-        ? { status: "ready", ...files.value }
-        : { status: "unavailable", truncated: false, files: [] },
-    conflicts: conflicts.status === "fulfilled" ? conflicts.value : [],
-    conflictsUnavailable: conflicts.status === "rejected",
-  };
+  try {
+    return {
+      ...(await requestTaskEnvironmentPreview(client, sessionId)),
+      conflictsUnavailable: false,
+    };
+  } catch {
+    return { conflicts: [], sources: [], conflictsUnavailable: true };
+  }
 }
 
-/** The reset-needed check; a failure leaves rows unmarked and uses the fallback notice. */
+/** Reads launch freshness metadata without returning any environment values. */
 export async function loadEnvironmentPending(
   client: WebSocketClient,
   sessionId: string,
 ): Promise<PendingState> {
-  try {
-    return { status: "ready", ...(await requestTaskEnvironmentPending(client, sessionId)) };
-  } catch {
-    return UNAVAILABLE_PENDING;
+  let sessions = pendingFlights.get(client);
+  if (!sessions) {
+    sessions = new Map();
+    pendingFlights.set(client, sessions);
   }
+  const existing = sessions.get(sessionId);
+  if (existing) return existing;
+
+  const flight = requestTaskEnvironmentPending(client, sessionId)
+    .then((pending) => ({
+      status: "ready" as const,
+      ...pending,
+      identity: "",
+      lastKnownPending: false,
+    }))
+    .catch(() => UNAVAILABLE_PENDING)
+    .finally(() => {
+      if (sessions?.get(sessionId) === flight) sessions.delete(sessionId);
+    });
+  sessions.set(sessionId, flight);
+  return flight;
 }

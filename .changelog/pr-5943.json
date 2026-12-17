@@ -1,4 +1,4 @@
 {
   "schemaVersion": 2,
-  "summary": "Manage a task's environment from the task view: see Workspace secrets, repository bindings, profile variables and repo .env files in one panel, edit them, and see which changes the running session doesn't have yet."
+  "summary": "Review masked environment sources, safely manage repository bindings, and see when a running session needs a fresh environment."
 }

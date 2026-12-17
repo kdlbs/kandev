@@ -2,15 +2,13 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  IconAlertTriangle,
-  IconCircleDashedX,
-  IconHourglass,
-  IconTextWrap,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleDashedX, IconHourglass } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { cn } from "@/lib/utils";
-import type { TaskEnvironmentConflictOrigin } from "@/lib/types/task-environment";
+import type {
+  TaskEnvironmentConflictOrigin,
+  TaskEnvironmentSourceDisposition,
+} from "@/lib/types/task-environment";
 import { EnvironmentHint } from "./environment-hint";
 
 // i18n-exempt: fixed mask glyphs, the accessible name is translated.
@@ -21,7 +19,6 @@ type EnvironmentRowProps = {
   value?: ReactNode;
   states?: ReactNode;
   actions?: ReactNode;
-  /** Reset-needed: the running session does not have this definition. */
   pending?: boolean;
   testId?: string;
 };
@@ -76,6 +73,20 @@ export function EnvironmentRow({
   );
 }
 
+function PendingHint() {
+  const { t } = useTranslation();
+  return (
+    <EnvironmentHint
+      label={t("task:envPanelPendingLabel")}
+      description={t("task:envPanelPendingInfo")}
+      className="text-warning"
+      testId="env-row-pending"
+    >
+      <IconHourglass aria-hidden />
+    </EnvironmentHint>
+  );
+}
+
 export function MaskedValue() {
   const { t } = useTranslation();
   return (
@@ -95,20 +106,6 @@ export function SecretReference({ icon, name }: { icon: ReactNode; name: string 
   );
 }
 
-function PendingHint() {
-  const { t } = useTranslation();
-  return (
-    <EnvironmentHint
-      label={t("task:envPanelPendingLabel")}
-      description={t("task:envPanelPendingInfo")}
-      className="text-warning"
-      testId="env-row-pending"
-    >
-      <IconHourglass aria-hidden />
-    </EnvironmentHint>
-  );
-}
-
 export function MissingReference() {
   const { t } = useTranslation();
   return (
@@ -125,16 +122,13 @@ export function MissingReference() {
   );
 }
 
-export function MultilineHint() {
+/** Generic reference state that never exposes an inaccessible identifier. */
+export function ReferenceUnavailable({ loading = false }: { loading?: boolean }) {
   const { t } = useTranslation();
   return (
-    <EnvironmentHint
-      label={t("task:envPanelMultilineLabel")}
-      description={t("task:envPanelMultiline")}
-      className="text-muted-foreground"
-    >
-      <IconTextWrap aria-hidden />
-    </EnvironmentHint>
+    <span role="status" className="truncate font-sans text-muted-foreground">
+      {t(loading ? "task:envPanelLoading" : "task:envPanelNotVisible")}
+    </span>
   );
 }
 
@@ -163,6 +157,33 @@ export function ConflictHint({ origins }: { origins: TaskEnvironmentConflictOrig
     >
       <IconAlertTriangle aria-hidden />
     </EnvironmentHint>
+  );
+}
+
+const DISPOSITION_COPY: Record<TaskEnvironmentSourceDisposition, string> = {
+  selected: "task:envPanelDispositionSelected",
+  excluded: "task:envPanelDispositionExcluded",
+  overridden: "task:envPanelDispositionOverridden",
+  conflicting: "task:envPanelDispositionConflicting",
+};
+
+export function SourceDisposition({
+  disposition,
+  testId,
+}: {
+  disposition: TaskEnvironmentSourceDisposition | undefined;
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  if (!disposition) return null;
+  return (
+    <span
+      role="status"
+      className="rounded border border-border px-1 text-[10px] leading-4 text-muted-foreground"
+      data-testid={testId}
+    >
+      {t(DISPOSITION_COPY[disposition])}
+    </span>
   );
 }
 

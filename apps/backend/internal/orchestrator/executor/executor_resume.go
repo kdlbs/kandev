@@ -1438,11 +1438,6 @@ func (e *Executor) resumeSession(
 	}
 	if existingEnv != nil {
 		session.TaskEnvironmentID = existingEnv.ID
-	} else if req.TaskEnvironmentID == "" {
-		// A session without an environment, such as after a reset, launches with
-		// the ID of the environment this resume creates, as a first launch does.
-		assignLaunchTaskEnvironmentID(session, nil)
-		req.TaskEnvironmentID = session.TaskEnvironmentID
 	}
 	launchCtx := ctx
 	if recoveryAdmission != nil {

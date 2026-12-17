@@ -14,7 +14,6 @@ import { registerSessionInfoHandlers } from "@/lib/ws/handlers/session-info";
 import { registerPromptSuggestionHandlers } from "@/lib/ws/handlers/prompt-suggestions";
 import { registerSessionPendingActionHandlers } from "@/lib/ws/handlers/session-pending-action";
 import { registerSessionWorkspaceRecoveryHandlers } from "@/lib/ws/handlers/session-workspace-recovery";
-import { registerSessionEnvironmentResetHandlers } from "@/lib/ws/handlers/session-environment-reset";
 import { registerSessionDeliveryStorageHandlers } from "@/lib/ws/handlers/session-delivery-storage";
 import { registerSessionTodosHandlers } from "@/lib/ws/handlers/session-todos";
 import { registerPromptUsageHandlers } from "@/lib/ws/handlers/prompt-usage";
@@ -90,7 +89,6 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerPromptSuggestionHandlers(store),
     ...registerSessionPendingActionHandlers(store),
     ...registerSessionWorkspaceRecoveryHandlers(store),
-    ...registerSessionEnvironmentResetHandlers(store),
     ...registerSessionDeliveryStorageHandlers(store),
     ...registerSessionTodosHandlers(store),
     ...registerPromptUsageHandlers(store),

@@ -468,8 +468,6 @@ export type SessionSliceActions = {
     projection: WorkspaceRecoveryProjection,
   ) => void;
   removeTaskSession: (taskId: string, sessionId: string, options?: { confirmed?: boolean }) => void;
-  /** Records that a reset deleted the session's environment and drops its buffers. */
-  markSessionEnvironmentReset: (sessionId: string, environmentId: string) => void;
   setTaskSessionsForTask: (
     taskId: string,
     sessions: TaskSession[],

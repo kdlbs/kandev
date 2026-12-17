@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { TaskEnvironmentKeyChange } from "@/lib/types/task-environment";
 import {
-  applyNoticeMode,
+  chatFreshnessNoticeMode,
+  hasRecord,
   markedPendingKeys,
-  pendingSecretIds,
-  pendingSignature,
-  isDismissalStale,
+  pendingPanelStatus,
   type PendingState,
 } from "./environment-pending";
 
@@ -20,107 +19,59 @@ const ready = (overrides: Partial<PendingState> = {}): PendingState => ({
   environment: true,
   recorded: true,
   keys,
+  identity: "environment-1:execution-1",
+  lastKnownPending: false,
   ...overrides,
 });
 
-describe("markedPendingKeys", () => {
+// @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.1
+describe("verified pending keys", () => {
   it("marks added and changed keys; removed keys have no row", () => {
+    expect(hasRecord(ready())).toBe(true);
     expect([...markedPendingKeys(ready())].sort()).toEqual(["API_URL", "NEW_KEY"]);
   });
 
-  it("marks nothing without a launch record or when the check failed", () => {
+  it("does not mark keys without a trustworthy record or after a failed check", () => {
+    expect(hasRecord(ready({ recorded: false }))).toBe(false);
     expect(markedPendingKeys(ready({ recorded: false })).size).toBe(0);
     expect(markedPendingKeys(ready({ status: "unavailable" })).size).toBe(0);
   });
 });
 
-describe("pendingSecretIds", () => {
-  const references = [
-    { key: "API_URL", secretId: "s-api" },
-    { key: "NEW_KEY", secretId: "s-new" },
-    { key: "NPM_TOKEN", secretId: "s-npm" },
-  ];
-
-  it("marks a secret only when its value changed behind a reset-needed key", () => {
-    const state = ready({
-      keys: [
-        { key: "API_URL", change: "changed", cause: "secret_value" },
-        { key: "NEW_KEY", change: "added" },
-      ],
-    });
-    expect([...pendingSecretIds(state, references)]).toEqual(["s-api"]);
-  });
-
-  it("does not mark a secret whose reference changed", () => {
-    const state = ready({ keys: [{ key: "API_URL", change: "changed", cause: "definition" }] });
-    expect(pendingSecretIds(state, references).size).toBe(0);
-  });
-});
-
-describe("applyNoticeMode", () => {
-  it("lists every reset-needed key, removed ones included", () => {
-    expect(applyNoticeMode(ready(), undefined, false)).toEqual({ kind: "keys", keys });
-  });
-
-  it("stays hidden after dismissal until the key list changes", () => {
-    const dismissed = pendingSignature(keys);
-    expect(applyNoticeMode(ready(), dismissed, false)).toEqual({ kind: "none" });
-    const changed = [...keys, { key: "LOG_LEVEL", change: "added" as const }];
-    expect(applyNoticeMode(ready({ keys: changed }), dismissed, false).kind).toBe("keys");
-  });
-
-  it("hides when the record matches, even after a saved change", () => {
-    expect(applyNoticeMode(ready({ keys: [] }), undefined, true)).toEqual({ kind: "none" });
-  });
-
-  it("falls back to the saved-change flag without a record or when the check fails", () => {
-    expect(applyNoticeMode(ready({ recorded: false }), undefined, true).kind).toBe("fallback");
-    expect(applyNoticeMode(ready({ status: "unavailable" }), undefined, true).kind).toBe(
-      "fallback",
+// @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3
+describe("pending panel status", () => {
+  it("distinguishes checking, verified current, pending changes, no environment and unknown", () => {
+    expect(pendingPanelStatus(ready({ status: "loading" }))).toBe("checking");
+    expect(pendingPanelStatus(ready({ keys: [] }))).toBe("current");
+    expect(pendingPanelStatus(ready())).toBe("pending");
+    expect(pendingPanelStatus(ready({ environment: false, recorded: false, keys: [] }))).toBe(
+      "no_environment",
     );
-    expect(applyNoticeMode(ready({ recorded: false }), undefined, false).kind).toBe("none");
+    expect(pendingPanelStatus(ready({ recorded: false, keys: [] }))).toBe("unknown");
+    expect(pendingPanelStatus(ready({ status: "unavailable" }))).toBe("unknown");
   });
 });
 
-describe("applyNoticeMode without a task environment", () => {
-  const fresh = ready({ environment: false, recorded: false, keys: [] });
-
-  it("offers no reset, even after a saved change", () => {
-    expect(applyNoticeMode(fresh, undefined, true)).toEqual({ kind: "fresh" });
-    expect(applyNoticeMode(fresh, undefined, false)).toEqual({ kind: "fresh" });
+// @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.2
+describe("generic chat freshness notice", () => {
+  it("shows a warning for verified changes and never lists key names", () => {
+    expect(chatFreshnessNoticeMode(ready(), false)).toBe("pending");
   });
 
-  it("marks nothing", () => {
-    expect(markedPendingKeys(fresh).size).toBe(0);
-  });
-});
-
-describe("pendingSignature", () => {
-  it("ignores order", () => {
-    expect(pendingSignature([...keys].reverse())).toBe(pendingSignature(keys));
-  });
-});
-
-describe("isDismissalStale", () => {
-  const dismissed = pendingSignature(keys);
-
-  it("keeps a dismissal while the check still reports the same keys", () => {
-    expect(isDismissalStale(ready(), dismissed)).toBe(false);
+  it("retains the warning as unverified while the same identity recovers", () => {
+    expect(
+      chatFreshnessNoticeMode(ready({ status: "unavailable", lastKnownPending: true }), false),
+    ).toBe("unverified");
+    expect(
+      chatFreshnessNoticeMode(ready({ status: "loading", lastKnownPending: true }), false),
+    ).toBe("unverified");
   });
 
-  it("expires a dismissal once the reset-needed list changes or empties", () => {
-    expect(isDismissalStale(ready({ keys: [] }), dismissed)).toBe(true);
-    expect(isDismissalStale(ready({ keys: keys.slice(1) }), dismissed)).toBe(true);
-  });
-
-  it("keeps the dismissal while the check has no answer", () => {
-    expect(isDismissalStale(ready({ status: "loading" }), dismissed)).toBe(false);
-    expect(isDismissalStale(ready({ status: "unavailable" }), dismissed)).toBe(false);
-    expect(isDismissalStale(ready({ keys: [] }), undefined)).toBe(false);
-  });
-
-  it("shows the same keys again after they cleared and returned", () => {
-    expect(isDismissalStale(ready({ keys: [] }), dismissed)).toBe(true);
-    expect(applyNoticeMode(ready(), undefined, false)).toEqual({ kind: "keys", keys });
+  it("uses the save signal only until the query verifies current or no environment", () => {
+    expect(chatFreshnessNoticeMode(ready({ status: "unavailable" }), true)).toBe("unverified");
+    expect(chatFreshnessNoticeMode(ready({ keys: [] }), true)).toBe("none");
+    expect(
+      chatFreshnessNoticeMode(ready({ environment: false, recorded: false, keys: [] }), true),
+    ).toBe("none");
   });
 });

@@ -98,22 +98,6 @@ type taskEnvironmentResetClaimer interface {
 	ReleaseTaskEnvironmentReset(ctx context.Context, jobID string, state models.TaskResourceCleanupState, errStr string) error
 }
 
-// taskLaunchEnvironmentClearer removes the launch records of a task's sessions.
-type taskLaunchEnvironmentClearer interface {
-	DeleteTaskLaunchEnvironments(ctx context.Context, taskID string) error
-}
-
-// taskSessionEnvironmentDetacher clears the environment binding of the
-// sessions that reference a deleted environment.
-type taskSessionEnvironmentDetacher interface {
-	DetachTaskSessionsFromEnvironment(ctx context.Context, environmentID string) ([]string, error)
-}
-
-const (
-	resetEnvironmentStopReason  = "task environment reset"
-	resetEnvironmentStopFailMsg = "failed to stop idle agent before environment reset"
-)
-
 // ErrSessionRunning is returned by ResetTaskEnvironment when at least one session
 // on the task is still actively running and the caller must stop it first.
 var ErrSessionRunning = errors.New("active session is running on this task; stop it before resetting the environment")
@@ -437,10 +421,6 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 			return fmt.Errorf("push branch before reset: %w", err)
 		}
 	}
-	if err := s.stopTaskExecutionsForReset(ctx, taskID); err != nil {
-		releaseReset(models.TaskResourceCleanupStateFailed, err)
-		return err
-	}
 	cleanupCtx := ctx
 	if resetJobID != "" {
 		cleanupCtx = recoveryclaim.WithTaskCleanupJob(cleanupCtx, recoveryclaim.TaskCleanupJob{ID: resetJobID, TaskID: taskID})
@@ -449,7 +429,6 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
 		return err
 	} else if retained {
-		s.clearTaskLaunchEnvironments(ctx, taskID)
 		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
 		return nil
 	}
@@ -457,74 +436,16 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
 		return err
 	}
-	detached, err := s.removeResetEnvironment(ctx, cleanupCtx, taskID, env)
-	if err != nil {
+
+	if err := s.taskEnvironments.DeleteTaskEnvironment(cleanupCtx, env.ID); err != nil {
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
-		return err
+		return fmt.Errorf("delete task environment row: %w", err)
 	}
 	releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
-	s.publishSessionEnvironmentReset(ctx, taskID, env.ID, detached)
 	s.logger.Info("task environment reset complete",
 		zap.String("task_id", taskID),
 		zap.String("env_id", env.ID))
 	return nil
-}
-
-// stopTaskExecutionsForReset stops the task's idle agent executions, which
-// still run in the environment that reset tears down. A stop that cannot be
-// confirmed aborts the reset so the environment stays usable.
-func (s *Service) stopTaskExecutionsForReset(ctx context.Context, taskID string) error {
-	targets, err := s.refreshTaskRuntimeStopTargets(ctx, taskID, nil)
-	if err != nil {
-		return fmt.Errorf("list agent executions before reset: %w", err)
-	}
-	s.registerTaskRuntimeStopOwners(targets, true)
-	outcome := s.stopTaskRuntimeTargetsWithTaskDeleted(
-		ctx, taskID, targets, resetEnvironmentStopReason, resetEnvironmentStopFailMsg, false, true)
-	if len(outcome.failed) > 0 {
-		return fmt.Errorf("stop agent before reset: %d session(s) could not be stopped", len(outcome.failed))
-	}
-	return nil
-}
-
-// removeResetEnvironment unbinds the task's sessions from the torn-down
-// environment, deletes its row, and drops the task's launch records, returning
-// the detached session IDs. Sessions are detached first: a session left bound
-// to a deleted row cannot launch, while a failed detach keeps the row for a
-// retry. The caller holds the reset barrier until this returns, so no launch
-// observes a partial reset.
-func (s *Service) removeResetEnvironment(
-	ctx, cleanupCtx context.Context,
-	taskID string,
-	env *models.TaskEnvironment,
-) ([]string, error) {
-	var detached []string
-	if detacher, ok := s.taskEnvironments.(taskSessionEnvironmentDetacher); ok {
-		ids, err := detacher.DetachTaskSessionsFromEnvironment(context.WithoutCancel(ctx), env.ID)
-		if err != nil {
-			return nil, fmt.Errorf("detach sessions from task environment: %w", err)
-		}
-		detached = ids
-	}
-	if err := s.taskEnvironments.DeleteTaskEnvironment(cleanupCtx, env.ID); err != nil {
-		return nil, fmt.Errorf("delete task environment row: %w", err)
-	}
-	s.clearTaskLaunchEnvironments(ctx, taskID)
-	return detached, nil
-}
-
-// clearTaskLaunchEnvironments drops the launch records of a reset task: no
-// session runs in the old environment, and the next launch records the current
-// definitions.
-func (s *Service) clearTaskLaunchEnvironments(ctx context.Context, taskID string) {
-	clearer, ok := s.taskEnvironments.(taskLaunchEnvironmentClearer)
-	if !ok {
-		return
-	}
-	if err := clearer.DeleteTaskLaunchEnvironments(context.WithoutCancel(ctx), taskID); err != nil {
-		s.logger.Warn("failed to clear launch environment records after reset",
-			zap.String("task_id", taskID), zap.Error(err))
-	}
 }
 
 // teardownEnvironmentResources destroys runtime resources (container/sandbox/worktree)

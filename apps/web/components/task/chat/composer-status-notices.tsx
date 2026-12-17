@@ -1,11 +1,77 @@
 "use client";
 
 import { t } from "@/lib/i18n";
+import { Button } from "@kandev/ui/button";
+import { useAppStore } from "@/components/state-provider";
+import { useDockviewStore } from "@/lib/state/dockview-store";
+import { isEnvironmentApplyPending } from "@/lib/state/slices/ui/environment-apply-actions";
+import {
+  chatFreshnessNoticeMode,
+  LOADING_PENDING,
+} from "@/components/task/environment/environment-pending";
+import { isTerminalSessionState } from "@/lib/ws/handlers/session-selection";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migration-notice";
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
 import type { ChatPanelState } from "./use-chat-panel-state";
+
+function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) {
+  const pending = useAppStore((state) =>
+    sessionId
+      ? (state.environmentFreshnessBySession[sessionId] ?? LOADING_PENDING)
+      : LOADING_PENDING,
+  );
+  const saveSignal = useAppStore((state) =>
+    sessionId ? state.environmentApplyPending[sessionId] : undefined,
+  );
+  const session = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId] : undefined,
+  );
+  const setMobileSessionPanel = useAppStore((state) => state.setMobileSessionPanel);
+  const addEnvironmentPanel = useDockviewStore((state) => state.addEnvironmentPanel);
+  const { isMobile } = useResponsiveBreakpoint();
+  if (!sessionId) return null;
+
+  const fallbackPending = isEnvironmentApplyPending(
+    saveSignal,
+    session?.task_environment_id ?? null,
+    !isTerminalSessionState(session?.state),
+  );
+  const mode = chatFreshnessNoticeMode(pending, fallbackPending);
+  if (mode === "none") return null;
+
+  return (
+    <div
+      className="mx-1 mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md border border-warning/40 bg-warning/9 px-2 py-1 text-xs"
+      role="status"
+      data-testid="env-chat-warning"
+      data-state={mode}
+    >
+      <span className="min-w-0 flex-1">
+        {t(
+          mode === "pending"
+            ? "task:envPanelChatFreshnessNotice"
+            : "task:envPanelChatFreshnessUnverified",
+        )}
+      </span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="min-h-7 cursor-pointer px-1 max-md:min-h-11 pointer-coarse:min-h-11"
+        data-testid="env-chat-warning-open"
+        onClick={() => {
+          if (isMobile) setMobileSessionPanel(sessionId, "environment");
+          else addEnvironmentPanel();
+        }}
+      >
+        {t("task:envPanelViewEnvironment")}
+      </Button>
+    </div>
+  );
+}
 
 /** Announces restart progress without showing the competing agent-start hint. */
 export function ComposerStatusNotices({
@@ -34,6 +100,7 @@ export function ComposerStatusNotices({
         taskId={panelState.taskId ?? panelState.session?.task_id}
         health={panelState.session?.runtime_storage_health}
       />
+      <TaskEnvironmentChatNotice sessionId={panelState.resolvedSessionId} />
       <DynamicRouteRecovery session={panelState.session} />
       <ComposerAgentStartHint
         show={showAgentStartHint && !isRestarting}

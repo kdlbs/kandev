@@ -40,7 +40,10 @@ func TestLaunchRecordReadsSecretRevisionsBeforeResolvingValues(t *testing.T) {
 	m.secretStore = store
 	m.launchEnvironmentStore = &memoryLaunchEnvironmentStore{records: map[string][]byte{}}
 	definition := runtimeenv.Definition{Key: "NPM_TOKEN", SecretID: "s1", Origin: runtimeenv.OriginRepositoryPrefix + "repo-1"}
-	req := &LaunchRequest{TaskID: "task-1", SessionID: "session-1", EnvironmentDefinitions: []runtimeenv.Definition{definition}}
+	req := &LaunchRequest{
+		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
+		EnvironmentDefinitions: []runtimeenv.Definition{definition},
+	}
 
 	env, err := m.resolveStrictEnvironment(context.Background(), "execution-1", req, &testAgent{id: "test-agent", enabled: true}, nil)
 	if err != nil {

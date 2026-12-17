@@ -318,10 +318,12 @@ func selectDefinitions(definitions []Definition) (map[string]Definition, []Overr
 // Conflicts reports every key that the resolution procedure rejects, sorted
 // by key. It reveals nothing and never fails on a single key, so callers can
 // show all conflicts before a launch.
-func Conflicts(definitions []Definition) []*ConflictError {
-	ordinary, _ := splitIndexedDefinitions(definitions)
-	_, _, conflicts := evaluateDefinitions(ordinary)
-	return conflicts
+func Conflicts(definitions []Definition, policy ...*ProviderPolicy) []*ConflictError {
+	var providerPolicy *ProviderPolicy
+	if len(policy) > 0 {
+		providerPolicy = policy[0]
+	}
+	return SelectSources(definitions, providerPolicy).Conflicts
 }
 
 func evaluateDefinitions(definitions []Definition) (map[string]Definition, []OverrideRecord, []*ConflictError) {

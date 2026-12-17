@@ -1,7 +1,6 @@
 import type { SliceCreator, SliceSet } from "@/lib/state/slice-creator";
 
 import type { SessionRuntimeSlice, SessionRuntimeSliceState } from "./types";
-import { acceptSessionEnvironment } from "./environment-reset";
 import { normalizeGitStatusEntry } from "./git-status-normalizer";
 import { applyGitStatus } from "./git-status-state";
 import {
@@ -107,21 +106,6 @@ function purgeEnvScopedRuntime(state: SessionRuntimeSliceState, envKey: string) 
   delete state.workspaceRestoration.byEnvironmentId[envKey];
 }
 
-/** Records that a reset deleted the session's environment: the session is
- *  unmapped and the environment's buffers are dropped. A session that already
- *  moved to another environment is left alone. */
-export function applySessionEnvironmentReset(
-  state: SessionRuntimeSliceState,
-  sessionId: string,
-  environmentId: string,
-) {
-  const current = state.environmentIdBySessionId[sessionId];
-  if (current && current !== environmentId) return;
-  state.environmentResetBySessionId[sessionId] = environmentId;
-  delete state.environmentIdBySessionId[sessionId];
-  purgeEnvScopedRuntime(state, environmentId);
-}
-
 /** Drop all runtime state tied to a removed session so closed/replaced sessions
  *  don't leave orphaned buffers, process output, and per-session maps behind. */
 export function purgeSessionRuntimeState(state: SessionRuntimeSliceState, sessionId: string) {
@@ -129,7 +113,6 @@ export function purgeSessionRuntimeState(state: SessionRuntimeSliceState, sessio
   purgePerSessionRuntime(state, sessionId);
   purgeSessionProcesses(state, sessionId);
   delete state.environmentIdBySessionId[sessionId];
-  delete state.environmentResetBySessionId[sessionId];
   purgeEnvScopedRuntime(state, envKey);
 }
 
@@ -152,7 +135,6 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
   },
   gitStatusDisplay: { byEnvironmentRepo: {} },
   environmentIdBySessionId: {},
-  environmentResetBySessionId: {},
   sessionCommits: { byEnvironmentId: {}, loading: {}, refetchTrigger: {} },
   gitCheckoutGeneration: { byEnvironmentId: {} },
   contextWindow: { bySessionId: {} },
@@ -580,7 +562,6 @@ export const createSessionRuntimeSlice: SliceCreator<SessionRuntimeSlice> = (set
   ...buildGitInventoryActions(set),
   registerSessionEnvironment: (sessionId, environmentId) =>
     set((draft) => {
-      if (!acceptSessionEnvironment(draft, sessionId, environmentId)) return;
       draft.environmentIdBySessionId[sessionId] = environmentId;
       migrateEnvKeyedData(draft, sessionId, environmentId);
     }),

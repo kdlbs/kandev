@@ -64,8 +64,7 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	b.subscribe(eventBus, events.BuildSessionUsageUpdatedWildcardSubject(), ws.ActionSessionUsageUpdated)
 	b.subscribe(eventBus, events.BuildBackgroundWorkUpdatedWildcardSubject(), ws.ActionSessionBackgroundWorkUpdated)
 	b.subscribe(eventBus, events.BuildBackgroundWorkOutputWildcardSubject(), ws.ActionSessionBackgroundWorkOutput)
-	b.subscribeMultiSession(eventBus, events.SessionWorkspaceRecoveryChanged, ws.ActionSessionWorkspaceRecoveryChanged)
-	b.subscribeMultiSession(eventBus, events.SessionEnvironmentReset, ws.ActionSessionEnvironmentReset)
+	b.subscribeSessionWorkspaceRecovery(eventBus)
 	b.subscribe(eventBus, events.BuildSessionRuntimeStorageWildcardSubject(), ws.ActionSessionRuntimeStorageChanged)
 
 	go func() {
@@ -76,22 +75,20 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	return b
 }
 
-// subscribeMultiSession forwards an event to the subscribers of every session
-// listed in its session_ids payload.
-func (b *SessionStreamBroadcaster) subscribeMultiSession(eventBus bus.EventBus, subject, action string) {
-	sub, err := eventBus.Subscribe(subject, func(_ context.Context, event *bus.Event) error {
+func (b *SessionStreamBroadcaster) subscribeSessionWorkspaceRecovery(eventBus bus.EventBus) {
+	sub, err := eventBus.Subscribe(events.SessionWorkspaceRecoveryChanged, func(_ context.Context, event *bus.Event) error {
 		payload, ok := event.Data.(map[string]any)
 		if !ok {
 			return nil
 		}
-		sessionIDs := payloadSessionIDs(payload["session_ids"])
+		sessionIDs := workspaceRecoverySessionIDs(payload["session_ids"])
 		if len(sessionIDs) == 0 {
 			return nil
 		}
-		msg, err := ws.NewNotification(action, event.Data)
+		msg, err := ws.NewNotification(ws.ActionSessionWorkspaceRecoveryChanged, event.Data)
 		if err != nil {
 			b.logger.Error("failed to build websocket notification",
-				zap.String("action", action), zap.Error(err))
+				zap.String("action", ws.ActionSessionWorkspaceRecoveryChanged), zap.Error(err))
 			return nil
 		}
 		for _, sessionID := range sessionIDs {
@@ -102,13 +99,13 @@ func (b *SessionStreamBroadcaster) subscribeMultiSession(eventBus bus.EventBus, 
 		return nil
 	})
 	if err != nil {
-		b.logger.Error("failed to subscribe to session events", zap.String("subject", subject), zap.Error(err))
+		b.logger.Error("failed to subscribe to workspace recovery events", zap.Error(err))
 		return
 	}
 	b.subscriptions = append(b.subscriptions, sub)
 }
 
-func payloadSessionIDs(value any) []string {
+func workspaceRecoverySessionIDs(value any) []string {
 	var values []any
 	switch sessionIDs := value.(type) {
 	case []string:

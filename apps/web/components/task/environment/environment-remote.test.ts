@@ -2,59 +2,58 @@ import { describe, expect, it, vi } from "vitest";
 import type { WebSocketClient } from "@/lib/ws/client";
 import { loadEnvironmentPending, loadRemoteEnvironment } from "./environment-remote";
 
+describe("loadRemoteEnvironment", () => {
+  it("loads inventory conflicts without requesting repository files", async () => {
+    const request = vi.fn(async (action: string) => {
+      if (action === "task.environment.conflicts") {
+        return {
+          conflicts: [],
+          sources: [
+            {
+              key: "API_URL",
+              origin: { kind: "executor_profile" },
+              disposition: "selected",
+            },
+          ],
+        };
+      }
+      throw new Error(`unexpected request: ${action}`);
+    });
+    const result = await loadRemoteEnvironment({ request } as unknown as WebSocketClient, "s-1");
+
+    expect(result).toEqual({
+      conflicts: [],
+      sources: [
+        {
+          key: "API_URL",
+          origin: { kind: "executor_profile" },
+          disposition: "selected",
+        },
+      ],
+      conflictsUnavailable: false,
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("task.environment.conflicts", { session_id: "s-1" });
+  });
+
+  it("reports failed conflict metadata without discarding source groups", async () => {
+    const result = await loadRemoteEnvironment(
+      { request: vi.fn().mockRejectedValue(new Error("denied")) } as unknown as WebSocketClient,
+      "s-1",
+    );
+
+    expect(result).toEqual({ conflicts: [], sources: [], conflictsUnavailable: true });
+  });
+});
+
 function client(handlers: Record<string, () => Promise<unknown>>): WebSocketClient {
   return {
     request: vi.fn((action: string) => handlers[action]()),
   } as unknown as WebSocketClient;
 }
 
-describe("loadRemoteEnvironment", () => {
-  it("returns env files and conflicts", async () => {
-    const result = await loadRemoteEnvironment(
-      client({
-        "workspace.env_files.list": async () => ({ truncated: true, files: [] }),
-        "task.environment.conflicts": async () => ({
-          conflicts: [{ key: "A", origins: [{ kind: "executor_profile" }] }],
-        }),
-      }),
-      "s-1",
-    );
-    expect(result.envFiles).toEqual({ status: "ready", truncated: true, files: [] });
-    expect(result.conflicts).toHaveLength(1);
-  });
-
-  it("keeps each source independent when the other fails", async () => {
-    const result = await loadRemoteEnvironment(
-      client({
-        "workspace.env_files.list": async () => {
-          throw new Error("agentctl not ready");
-        },
-        "task.environment.conflicts": async () => ({ conflicts: [] }),
-      }),
-      "s-1",
-    );
-    expect(result.envFiles).toEqual({ status: "unavailable", truncated: false, files: [] });
-    expect(result.conflicts).toEqual([]);
-    expect(result.conflictsUnavailable).toBe(false);
-  });
-
-  it("reports unavailable conflicts without failing env files", async () => {
-    const result = await loadRemoteEnvironment(
-      client({
-        "workspace.env_files.list": async () => ({ files: [] }),
-        "task.environment.conflicts": async () => {
-          throw new Error("denied");
-        },
-      }),
-      "s-1",
-    );
-    expect(result.envFiles.status).toBe("ready");
-    expect(result.conflictsUnavailable).toBe(true);
-  });
-});
-
 describe("loadEnvironmentPending", () => {
-  it("returns the reset-needed keys", async () => {
+  it("returns the pending session keys", async () => {
     const result = await loadEnvironmentPending(
       client({
         "task.environment.pending": async () => ({
@@ -70,10 +69,12 @@ describe("loadEnvironmentPending", () => {
       environment: true,
       recorded: true,
       keys: [{ key: "API_URL", change: "changed" }],
+      identity: "",
+      lastKnownPending: false,
     });
   });
 
-  it("reports a failed check as unavailable", async () => {
+  it("keeps failed pending checks unavailable", async () => {
     const result = await loadEnvironmentPending(
       client({
         "task.environment.pending": async () => {
@@ -82,11 +83,39 @@ describe("loadEnvironmentPending", () => {
       }),
       "s-1",
     );
-    expect(result).toEqual({
-      status: "unavailable",
-      environment: true,
-      recorded: false,
-      keys: [],
+    expect(result.status).toBe("unavailable");
+  });
+
+  it("coalesces overlapping reads for the same session and WebSocket", async () => {
+    let resolve!: (value: unknown) => void;
+    const response = new Promise((done) => {
+      resolve = done;
     });
+    const request = vi.fn(() => response);
+    const websocket = { request } as unknown as WebSocketClient;
+
+    const first = loadEnvironmentPending(websocket, "s-1");
+    const second = loadEnvironmentPending(websocket, "s-1");
+    expect(request).toHaveBeenCalledTimes(1);
+
+    resolve({ environment: true, recorded: true, keys: [] });
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      {
+        status: "ready",
+        environment: true,
+        recorded: true,
+        keys: [],
+        identity: "",
+        lastKnownPending: false,
+      },
+      {
+        status: "ready",
+        environment: true,
+        recorded: true,
+        keys: [],
+        identity: "",
+        lastKnownPending: false,
+      },
+    ]);
   });
 });

@@ -16,6 +16,8 @@ system_design:
 
 ## Overview
 
+This record covers the original contributor implementation at `9dc0bb220854`. The [focused panel plan](../task-environment-focus/plan.md) supersedes its scope and evidence for the revised PR.
+
 Add an **Environment** task panel that lists every environment source for the
 task, labels its origin and reach, edits Workspace secrets, repository
 bindings, and repository env files, and promotes an env file entry to a

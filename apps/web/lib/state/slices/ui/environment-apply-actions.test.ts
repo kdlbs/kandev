@@ -11,40 +11,42 @@ function makeStore() {
   return create<EnvironmentApplySlice>()(
     immer((set) => ({
       environmentApplyPending: {},
-      environmentApplyDismissed: {},
+      environmentFreshnessBySession: {},
       ...buildEnvironmentApplyActions(set),
     })),
   );
 }
 
-describe("environment apply notice state", () => {
-  it("records the environment identity at save time and clears on dismiss", () => {
+describe("environment freshness state", () => {
+  it("keeps the saved-change signal session-scoped until a verified response clears it", () => {
     const store = makeStore();
     store.getState().markEnvironmentApplyPending("s-1", "env-1");
     expect(store.getState().environmentApplyPending["s-1"]).toEqual({ taskEnvironmentId: "env-1" });
 
-    store.getState().dismissEnvironmentApplyPending("s-1");
+    store.getState().clearEnvironmentApplyPending("s-1");
     expect(store.getState().environmentApplyPending["s-1"]).toBeUndefined();
   });
 
-  it("is pending only while the session is active in the recorded environment", () => {
+  it("publishes one query result for chat and Environment to read", () => {
+    const store = makeStore();
+    const pending = {
+      status: "ready" as const,
+      environment: true,
+      recorded: true,
+      keys: [{ key: "API_URL", change: "changed" as const }],
+      identity: "env-1:execution-1",
+      lastKnownPending: true,
+    };
+    store.getState().setEnvironmentFreshness("s-1", pending);
+
+    expect(store.getState().environmentFreshnessBySession["s-1"]).toEqual(pending);
+  });
+
+  it("matches the local saved-change signal only to its original environment", () => {
     const entry = { taskEnvironmentId: "env-1" };
     expect(isEnvironmentApplyPending(entry, "env-1", true)).toBe(true);
     expect(isEnvironmentApplyPending(entry, "env-2", true)).toBe(false);
     expect(isEnvironmentApplyPending(entry, "env-1", false)).toBe(false);
     expect(isEnvironmentApplyPending(undefined, "env-1", true)).toBe(false);
-  });
-
-  it("remembers the dismissed reset-needed key list per session", () => {
-    const store = makeStore();
-    store.getState().dismissEnvironmentApplyKeys("s-1", "API_URL:changed");
-    expect(store.getState().environmentApplyDismissed).toEqual({ "s-1": "API_URL:changed" });
-  });
-
-  it("forgets a dismissed key list so a later change shows the notice again", () => {
-    const store = makeStore();
-    store.getState().dismissEnvironmentApplyKeys("s-1", "API_URL:changed");
-    store.getState().clearEnvironmentApplyDismissal("s-1");
-    expect(store.getState().environmentApplyDismissed["s-1"]).toBeUndefined();
   });
 });

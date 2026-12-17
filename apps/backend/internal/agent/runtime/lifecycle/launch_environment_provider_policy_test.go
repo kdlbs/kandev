@@ -28,7 +28,7 @@ func TestLaunchRecordTracksTheProviderValueAManagedRemoteLaunchUses(t *testing.T
 		t.Fatalf("%s is not a provider key of %s", providerPolicyTestKey, agent.ID())
 	}
 	launch := &LaunchRequest{
-		SessionID:              "session-1",
+		SessionID: "session-1", TaskEnvironmentID: "environment-1",
 		AgentAuthMode:          authmode.Managed,
 		ExecutorType:           string(models.ExecutorTypeSSH),
 		EnvironmentDefinitions: providerLiteralDefinitions("executor-value", "agent-value"),
@@ -39,8 +39,12 @@ func TestLaunchRecordTracksTheProviderValueAManagedRemoteLaunchUses(t *testing.T
 	}
 
 	ctx := context.Background()
-	m := &Manager{launchEnvironmentStore: &memoryLaunchEnvironmentStore{records: map[string][]byte{}}}
-	m.persistLaunchEnvironmentRecord(ctx, launch.SessionID, m.newLaunchEnvironmentRecord(ctx, launch, nil, policy))
+	const executionID = "execution-1"
+	m := &Manager{launchEnvironmentStore: &memoryLaunchEnvironmentStore{
+		records: map[string][]byte{}, currentExecutionIDs: map[string]string{launch.SessionID: executionID},
+	}}
+	execution := &AgentExecution{ID: executionID, SessionID: launch.SessionID, TaskEnvironmentID: launch.TaskEnvironmentID}
+	m.persistLaunchEnvironmentRecord(ctx, execution, m.newLaunchEnvironmentRecord(ctx, executionID, launch, nil, policy))
 	record, err := m.readLaunchEnvironmentRecord(ctx, launch.SessionID)
 	if err != nil || record == nil {
 		t.Fatalf("read record: %v, %v", record, err)

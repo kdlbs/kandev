@@ -1,18 +1,19 @@
-/** A saved environment change not yet applied to the session's running environment. */
+import type { TaskEnvironmentPendingView } from "@/lib/types/task-environment";
+
+/** A saved environment change awaiting a verified session comparison. */
 export type EnvironmentApplyEntry = { taskEnvironmentId: string | null };
 
 export type EnvironmentApplyState = {
-  /** In-memory only: a reload or a new environment identity drops the notice. */
+  /** Local save signal used only until the session comparison answers. */
   environmentApplyPending: Record<string, EnvironmentApplyEntry>;
-  /** In-memory only: the reset-needed key list the user dismissed, per session. */
-  environmentApplyDismissed: Record<string, string>;
+  /** Active session freshness results shared by chat and Environment. */
+  environmentFreshnessBySession: Record<string, TaskEnvironmentPendingView>;
 };
 
 export type EnvironmentApplyActions = {
   markEnvironmentApplyPending: (sessionId: string, taskEnvironmentId: string | null) => void;
-  dismissEnvironmentApplyPending: (sessionId: string) => void;
-  dismissEnvironmentApplyKeys: (sessionId: string, signature: string) => void;
-  clearEnvironmentApplyDismissal: (sessionId: string) => void;
+  clearEnvironmentApplyPending: (sessionId: string) => void;
+  setEnvironmentFreshness: (sessionId: string, state: TaskEnvironmentPendingView) => void;
 };
 
 export type EnvironmentApplySlice = EnvironmentApplyState & EnvironmentApplyActions;
@@ -27,22 +28,18 @@ export function buildEnvironmentApplyActions(set: ImmerSet): EnvironmentApplyAct
         draft.environmentApplyPending[sessionId] = { taskEnvironmentId };
       });
     },
-    dismissEnvironmentApplyPending: (sessionId) =>
+    clearEnvironmentApplyPending: (sessionId) =>
       set((draft) => {
         delete draft.environmentApplyPending[sessionId];
       }),
-    dismissEnvironmentApplyKeys: (sessionId, signature) =>
+    setEnvironmentFreshness: (sessionId, state) =>
       set((draft) => {
-        draft.environmentApplyDismissed[sessionId] = signature;
-      }),
-    clearEnvironmentApplyDismissal: (sessionId) =>
-      set((draft) => {
-        delete draft.environmentApplyDismissed[sessionId];
+        draft.environmentFreshnessBySession[sessionId] = state;
       }),
   };
 }
 
-/** A reset gives the task a new environment identity, which retires the notice. */
+/** A local save signal applies only to its original task environment. */
 export function isEnvironmentApplyPending(
   entry: EnvironmentApplyEntry | undefined,
   currentTaskEnvironmentId: string | null,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPencil, IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -14,7 +14,7 @@ export function IconAction({
   children,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   testId?: string;
   disabled?: boolean;
   children: ReactNode;
@@ -42,7 +42,7 @@ export function EditRowButton({
   testId,
 }: {
   name: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   testId?: string;
 }) {
   const { t } = useTranslation();
@@ -59,7 +59,7 @@ export function AddRowButton({
   testId,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   testId?: string;
 }) {
   return (

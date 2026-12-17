@@ -1,18 +1,18 @@
 import type { ProfileEnvVar, Repository, RepositorySecretBinding } from "@/lib/types/http";
 import type { SecretListItem, SecretScope } from "@/lib/types/http-secrets";
 import type {
-  EnvFile,
-  EnvFileKind,
   TaskEnvironmentConflict,
   TaskEnvironmentConflictOrigin,
+  TaskEnvironmentSource,
+  TaskEnvironmentSourceDisposition,
 } from "@/lib/types/task-environment";
+
+export type SecretMetadataStatus = "loading" | "ready" | "not_visible";
 
 /** One attached repository as the environment panel needs it. */
 export type EnvironmentRepositoryRoot = {
   repositoryId: string;
   repositoryName: string;
-  /** Repository name agentctl uses for multi-repository workspaces. */
-  trackerName: string;
 };
 
 export type BindingRow = {
@@ -22,7 +22,9 @@ export type BindingRow = {
   scope?: SecretScope;
   ownerKind?: SecretListItem["owner_kind"];
   missing: boolean;
+  referenceStatus: SecretMetadataStatus | "missing";
   conflict?: TaskEnvironmentConflictOrigin[];
+  disposition?: TaskEnvironmentSourceDisposition;
 };
 
 export type RepositoryBindingGroup = {
@@ -30,29 +32,18 @@ export type RepositoryBindingGroup = {
   repositoryName: string;
   /** True when repository data is not loaded or not visible to the user. */
   unavailable: boolean;
+  status: "loading" | "ready" | "unavailable";
   bindings: RepositorySecretBinding[];
   rows: BindingRow[];
-};
-
-export type EnvFileGroup = {
-  repositoryId: string | null;
-  repositoryName: string;
-  file: EnvFile;
 };
 
 export type ProfileRow = {
   key: string;
   source: "literal" | "secret" | "workspace_slot";
-  secretId?: string;
   secretName?: string;
+  secretStatus?: SecretMetadataStatus | "missing";
   conflict?: TaskEnvironmentConflictOrigin[];
-};
-
-export type EnvFileImpact = {
-  kind: EnvFileKind;
-  tracked: boolean;
-  editable: boolean;
-  requiresConfirmation: boolean;
+  disposition?: TaskEnvironmentSourceDisposition;
 };
 
 function conflictFor(
@@ -65,6 +56,28 @@ function conflictFor(
   return conflict.origins;
 }
 
+function dispositionFor(
+  sources: TaskEnvironmentSource[],
+  key: string,
+  matches: (origin: TaskEnvironmentConflictOrigin) => boolean,
+): TaskEnvironmentSourceDisposition | undefined {
+  return sources.find((source) => source.key === key && matches(source.origin))?.disposition;
+}
+
+function conflictsFromSources(
+  sources: TaskEnvironmentSource[],
+  key: string,
+  matches: (origin: TaskEnvironmentConflictOrigin) => boolean,
+): TaskEnvironmentConflictOrigin[] | undefined {
+  const origins = sources
+    .filter(
+      (source) =>
+        source.key === key && source.disposition === "conflicting" && matches(source.origin),
+    )
+    .map((source) => source.origin);
+  return origins.length > 0 ? origins : undefined;
+}
+
 function uniqueRoots(roots: EnvironmentRepositoryRoot[]): EnvironmentRepositoryRoot[] {
   const seen = new Set<string>();
   return roots.filter((root) => {
@@ -74,79 +87,77 @@ function uniqueRoots(roots: EnvironmentRepositoryRoot[]): EnvironmentRepositoryR
   });
 }
 
+function repositoryGroupStatus(
+  repository: Repository | undefined,
+  repositoriesLoaded: boolean,
+): RepositoryBindingGroup["status"] {
+  if (repository) return "ready";
+  return repositoriesLoaded ? "unavailable" : "loading";
+}
+
+function secretReferenceStatus(
+  secret: SecretListItem | undefined,
+  secretStatus: SecretMetadataStatus,
+): BindingRow["referenceStatus"] {
+  if (secret) return "ready";
+  return secretStatus === "ready" ? "missing" : secretStatus;
+}
+
+type RepositoryBindingGroupOptions = {
+  secretStatus?: SecretMetadataStatus;
+  repositoriesLoaded?: boolean;
+  sources?: TaskEnvironmentSource[];
+};
+
 /** Repository bindings of every attached repository, in attachment order. */
 export function buildRepositoryBindingGroups(
   roots: EnvironmentRepositoryRoot[],
   repositories: Repository[],
   secrets: SecretListItem[],
   conflicts: TaskEnvironmentConflict[],
+  options: RepositoryBindingGroupOptions = {},
 ): RepositoryBindingGroup[] {
+  const { secretStatus = "ready", repositoriesLoaded = true, sources = [] } = options;
   const secretsById = new Map(secrets.map((secret) => [secret.id, secret]));
   return uniqueRoots(roots).map((root) => {
     const repository = repositories.find((candidate) => candidate.id === root.repositoryId);
+    const status = repositoryGroupStatus(repository, repositoriesLoaded);
     const bindings = repository?.secret_bindings ?? [];
     const rows = bindings.map((binding): BindingRow => {
       const secret = secretsById.get(binding.secret_id);
-      const conflict = conflictFor(
-        conflicts,
-        binding.key,
-        (origin) => origin.kind === "repository" && origin.name === root.repositoryName,
-      );
+      const matches = (origin: TaskEnvironmentConflictOrigin) =>
+        origin.kind === "repository" && origin.name === root.repositoryName;
+      const conflict =
+        conflictFor(conflicts, binding.key, matches) ??
+        conflictsFromSources(sources, binding.key, matches);
+      const disposition = dispositionFor(sources, binding.key, matches);
       return {
         key: binding.key,
         secretId: binding.secret_id,
         secretName: secret?.name,
         scope: secret?.scope,
         ownerKind: secret?.owner_kind,
-        missing: !secret,
+        missing: !secret && secretStatus === "ready",
+        referenceStatus: secretReferenceStatus(secret, secretStatus),
         ...(conflict ? { conflict } : {}),
+        ...(disposition ? { disposition } : {}),
       };
     });
     return {
       repositoryId: root.repositoryId,
       repositoryName: repository?.name ?? root.repositoryName,
-      unavailable: !repository,
+      unavailable: status !== "ready",
+      status,
       bindings,
       rows,
     };
   });
 }
 
-function rootForEnvFile(
-  name: string,
-  roots: EnvironmentRepositoryRoot[],
-): EnvironmentRepositoryRoot | undefined {
-  if (name !== "") {
-    return roots.find((root) => root.trackerName === name || root.repositoryName === name);
-  }
-  const repos = uniqueRoots(roots);
-  return repos.length === 1 ? repos[0] : undefined;
-}
-
-/** Env files labelled with the attached repository agentctl discovered them in. */
-export function buildEnvFileGroups(
-  files: EnvFile[],
-  roots: EnvironmentRepositoryRoot[],
-): EnvFileGroup[] {
-  return files.map((file) => {
-    const name = file.repository_name ?? "";
-    const root = rootForEnvFile(name, roots);
-    return {
-      repositoryId: root?.repositoryId ?? null,
-      repositoryName: root?.repositoryName ?? name,
-      file,
-    };
-  });
-}
-
-export function envFileImpact(file: Pick<EnvFile, "kind" | "tracked">): EnvFileImpact {
-  return {
-    kind: file.kind,
-    tracked: file.tracked,
-    editable: file.kind !== "external",
-    requiresConfirmation: file.kind === "shared",
-  };
-}
+type ProfileRowsOptions = {
+  secretStatus?: SecretMetadataStatus;
+  sources?: TaskEnvironmentSource[];
+};
 
 /** Read-only rows for executor or agent profile environment entries. */
 export function buildProfileRows(
@@ -154,28 +165,31 @@ export function buildProfileRows(
   secrets: SecretListItem[],
   conflicts: TaskEnvironmentConflict[],
   origin: "executor_profile" | "agent_profile",
+  options: ProfileRowsOptions = {},
 ): ProfileRow[] {
+  const { secretStatus = "ready", sources = [] } = options;
   const secretsById = new Map(secrets.map((secret) => [secret.id, secret]));
   return envVars.map((envVar): ProfileRow => {
-    const conflict = conflictFor(conflicts, envVar.key, (candidate) => candidate.kind === origin);
-    const base = conflict ? { key: envVar.key, conflict } : { key: envVar.key };
+    const matches = (candidate: TaskEnvironmentConflictOrigin) => candidate.kind === origin;
+    const conflict =
+      conflictFor(conflicts, envVar.key, matches) ??
+      conflictsFromSources(sources, envVar.key, matches);
+    const disposition = dispositionFor(sources, envVar.key, matches);
+    const base = {
+      key: envVar.key,
+      ...(conflict ? { conflict } : {}),
+      ...(disposition ? { disposition } : {}),
+    };
     if (envVar.secret_id) {
-      const secretName = secretsById.get(envVar.secret_id)?.name;
+      const secret = secretsById.get(envVar.secret_id);
       return {
         ...base,
         source: "secret",
-        secretId: envVar.secret_id,
-        ...(secretName ? { secretName } : {}),
+        ...(secret?.name ? { secretName: secret.name } : {}),
+        secretStatus: secretReferenceStatus(secret, secretStatus),
       };
     }
     if (envVar.workspace_secret_slot_id) return { ...base, source: "workspace_slot" };
     return { ...base, source: "literal" };
   });
-}
-
-/** Secret values must be 1 to 10,000 characters, so only such entries can be promoted. */
-export const SECRET_VALUE_MAX_LENGTH = 10_000;
-
-export function canPromoteValue(value: string): boolean {
-  return value.length > 0 && value.length <= SECRET_VALUE_MAX_LENGTH;
 }

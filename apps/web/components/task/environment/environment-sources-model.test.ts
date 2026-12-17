@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { Repository } from "@/lib/types/http";
 import type { SecretListItem } from "@/lib/types/http-secrets";
-import type { EnvFile, TaskEnvironmentConflict } from "@/lib/types/task-environment";
+import type { TaskEnvironmentConflict } from "@/lib/types/task-environment";
+import type { TaskEnvironmentSource } from "@/lib/types/task-environment";
 import {
-  buildEnvFileGroups,
   buildProfileRows,
   buildRepositoryBindingGroups,
-  envFileImpact,
   type EnvironmentRepositoryRoot,
 } from "./environment-sources-model";
 
 const roots: EnvironmentRepositoryRoot[] = [
-  { repositoryId: "repo-api", repositoryName: "api", trackerName: "api" },
-  { repositoryId: "repo-web", repositoryName: "web", trackerName: "web" },
-  { repositoryId: "repo-api", repositoryName: "api", trackerName: "api-2" },
+  { repositoryId: "repo-api", repositoryName: "api" },
+  { repositoryId: "repo-web", repositoryName: "web" },
+  { repositoryId: "repo-api", repositoryName: "api" },
 ];
 
 const repositories = [
@@ -49,7 +48,7 @@ describe("buildRepositoryBindingGroups", () => {
         scope: "workspace",
         missing: false,
       }),
-      expect.objectContaining({ key: "GONE", missing: true }),
+      expect.objectContaining({ key: "GONE", missing: true, referenceStatus: "missing" }),
       expect.objectContaining({
         key: "DB_URL",
         scope: "global",
@@ -57,57 +56,46 @@ describe("buildRepositoryBindingGroups", () => {
       }),
     ]);
     expect(api.rows[0].conflict).toBeUndefined();
-    expect(web).toMatchObject({ repositoryName: "web", unavailable: true, rows: [] });
-  });
-});
-
-describe("buildEnvFileGroups", () => {
-  const file = (overrides: Partial<EnvFile>): EnvFile => ({
-    path: ".env",
-    kind: "worktree",
-    tracked: false,
-    entries: [],
-    ...overrides,
+    expect(web).toMatchObject({ status: "unavailable", unavailable: true, rows: [] });
   });
 
-  it("maps agentctl repository names to attached repositories", () => {
-    const groups = buildEnvFileGroups(
-      [file({ repository_name: "web", path: ".env.local" }), file({ repository_name: "api" })],
-      roots,
-    );
-    expect(groups.map((group) => [group.repositoryId, group.file.path])).toEqual([
-      ["repo-web", ".env.local"],
-      ["repo-api", ".env"],
-    ]);
-  });
-
-  it("uses the only repository for a single-repository workspace", () => {
-    const [group] = buildEnvFileGroups([file({})], [roots[0]]);
-    expect(group).toMatchObject({ repositoryId: "repo-api", repositoryName: "api" });
-  });
-
-  it("leaves an unmatched file without a repository", () => {
-    const [group] = buildEnvFileGroups([file({ repository_name: "other" })], roots);
-    expect(group.repositoryId).toBeNull();
-    expect(group.repositoryName).toBe("other");
-  });
-});
-
-describe("envFileImpact", () => {
-  it("selects the kind statement and adds the tracked warning", () => {
-    expect(envFileImpact({ kind: "worktree", tracked: false })).toEqual({
-      kind: "worktree",
-      tracked: false,
-      editable: true,
-      requiresConfirmation: false,
+  it("keeps an unresolved secret unavailable when authorized metadata could not be read", () => {
+    const [api] = buildRepositoryBindingGroups(roots, repositories, [], conflicts, {
+      secretStatus: "not_visible",
     });
-    expect(envFileImpact({ kind: "shared", tracked: true })).toEqual({
-      kind: "shared",
-      tracked: true,
-      editable: true,
-      requiresConfirmation: true,
+
+    expect(api.rows[0]).toMatchObject({ key: "NPM_TOKEN", referenceStatus: "not_visible" });
+    expect(api.rows[1]).toMatchObject({ key: "GONE", referenceStatus: "not_visible" });
+  });
+
+  it("maps source dispositions by key and repository origin", () => {
+    const sources: TaskEnvironmentSource[] = [
+      { key: "NPM_TOKEN", origin: { kind: "repository", name: "api" }, disposition: "selected" },
+      { key: "GONE", origin: { kind: "repository", name: "api" }, disposition: "excluded" },
+      { key: "DB_URL", origin: { kind: "repository", name: "api" }, disposition: "conflicting" },
+    ];
+    const [api] = buildRepositoryBindingGroups(roots, repositories, secrets, conflicts, {
+      sources,
     });
-    expect(envFileImpact({ kind: "external", tracked: false }).editable).toBe(false);
+
+    expect(api.rows.map((row) => row.disposition)).toEqual(["selected", "excluded", "conflicting"]);
+  });
+
+  it("keeps a conflicting row visible when only source dispositions are available", () => {
+    const sources: TaskEnvironmentSource[] = [
+      {
+        key: "DB_URL",
+        origin: { kind: "repository", name: "api" },
+        disposition: "conflicting",
+      },
+    ];
+    const [api] = buildRepositoryBindingGroups(roots, repositories, secrets, [], { sources });
+
+    expect(api.rows[2]).toMatchObject({
+      key: "DB_URL",
+      disposition: "conflicting",
+      conflict: [{ kind: "repository", name: "api" }],
+    });
   });
 });
 
@@ -125,7 +113,12 @@ describe("buildProfileRows", () => {
     );
     expect(rows).toEqual([
       { key: "DB_URL", source: "literal", conflict: conflicts[0].origins },
-      { key: "TOKEN", source: "secret", secretId: "s-global", secretName: "db-dev" },
+      {
+        key: "TOKEN",
+        source: "secret",
+        secretName: "db-dev",
+        secretStatus: "ready",
+      },
       { key: "SLOT", source: "workspace_slot" },
     ]);
   });
@@ -143,5 +136,38 @@ describe("buildProfileRows", () => {
     expect(
       buildProfileRows([{ key: "DB_URL", value: "x" }], secrets, conflicts, "agent_profile"),
     ).toEqual([{ key: "DB_URL", source: "literal" }]);
+  });
+
+  it("does not reveal a secret name when authorized metadata omits the reference", () => {
+    const [row] = buildProfileRows(
+      [{ key: "TOKEN", secret_id: "not-visible" }],
+      [],
+      [],
+      "agent_profile",
+      { secretStatus: "not_visible" },
+    );
+
+    expect(row).toMatchObject({ key: "TOKEN", source: "secret", secretStatus: "not_visible" });
+    expect(row.secretName).toBeUndefined();
+  });
+
+  it("maps a disposition to the matching profile source", () => {
+    const sources: TaskEnvironmentSource[] = [
+      {
+        key: "DB_URL",
+        origin: { kind: "executor_profile" },
+        disposition: "overridden",
+      },
+      { key: "DB_URL", origin: { kind: "repository", name: "api" }, disposition: "conflicting" },
+    ];
+    const [row] = buildProfileRows(
+      [{ key: "DB_URL", value: "postgres://" }],
+      secrets,
+      conflicts,
+      "executor_profile",
+      { sources },
+    );
+
+    expect(row.disposition).toBe("overridden");
   });
 });

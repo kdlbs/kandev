@@ -1,5 +1,5 @@
 ---
-status: current
+status: superseded
 system: workspaces
 requirements:
   - REQ-WORKSPACES-TASK-ENV-MANAGER-001
@@ -15,12 +15,7 @@ requirements:
 
 ## Purpose and boundaries
 
-The environment manager is a task panel that composes existing secret,
-repository, and profile contracts with one new capability: discovering and
-editing env files in the task workspace. It adds one read-only backend check
-that reports environment conflicts with the same rules launch uses, a
-per-session launch record of the user-manageable environment, and a
-read-only check that compares that record with the current definitions.
+Historical proposal for the original contributor branch. The [focused panel](task-environment-focus.md) supersedes this contract.
 
 This design uses and does not change:
 

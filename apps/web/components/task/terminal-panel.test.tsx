@@ -34,7 +34,6 @@ const appState = vi.hoisted(() => ({
     processesById: {} as Record<string, ProcessStatusEntry>,
     outputsByProcessId: {} as Record<string, string>,
   },
-  environmentResetBySessionId: {} as Record<string, string>,
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -82,7 +81,6 @@ beforeEach(() => {
   appState.processes.devProcessBySessionId = {};
   appState.processes.processesById = {};
   appState.processes.outputsByProcessId = {};
-  appState.environmentResetBySessionId = {};
 });
 
 afterEach(cleanup);
@@ -125,15 +123,6 @@ describe("TerminalPanel", () => {
     const terminal = screen.getByTestId("shell-terminal");
     expect(terminal.getAttribute("data-process-id")).toBe(DEV_PROCESS_ID);
     expect(terminal.textContent).toBe("restarted");
-  });
-
-  it("shows the reset notice instead of a PTY while the session's environment is reset", () => {
-    appState.environmentResetBySessionId = { [SESSION_ID]: "env-1" };
-
-    render(<TerminalPanel panelId="shell-1" params={{ terminalId: "shell-1" }} />);
-
-    expect(screen.getByTestId("environment-reset-notice")).toBeTruthy();
-    expect(screen.queryByTestId(PASSTHROUGH_TEST_ID)).toBeNull();
   });
 
   it("renders a PTY for ordinary terminal panels owned by the current scope", () => {

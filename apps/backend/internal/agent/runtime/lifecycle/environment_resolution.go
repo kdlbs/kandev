@@ -50,7 +50,7 @@ func (m *Manager) resolveStrictEnvironment(
 	}
 	// Secret revisions are read before any value is delivered: an update that
 	// lands during resolution then reads as reset-needed instead of as applied.
-	launchRecord := m.newLaunchEnvironmentRecord(ctx, req, profileInfo, launchProviderPolicy(req, agentConfig))
+	launchRecord := m.newLaunchEnvironmentRecord(ctx, executionID, req, profileInfo, launchProviderPolicy(req, agentConfig))
 	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
 		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
 	})
@@ -94,14 +94,8 @@ func (m *Manager) strictEnvironmentDefinitions(ctx context.Context, executionID 
 	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil {
 		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	}
-	switch {
-	case req.LLMProxy != nil:
-		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
-	case req.AgentAuthMode == authmode.Executor:
-		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
-	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
-		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
-	}
+	providerPolicy := launchProviderPolicy(req, agentConfig)
+	definitions = runtimeenv.SelectSources(definitions, providerPolicy).Definitions
 	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
 	if credentialErr != nil {
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
@@ -111,7 +105,7 @@ func (m *Manager) strictEnvironmentDefinitions(ctx context.Context, executionID 
 	if req.LLMProxy != nil {
 		// Automation overlays are added after the first filter and must not
 		// reintroduce a provider credential into a proxy launch.
-		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+		definitions = runtimeenv.SelectSources(definitions, providerPolicy).Definitions
 	}
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{

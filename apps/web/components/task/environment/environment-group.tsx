@@ -11,6 +11,7 @@ import {
   IconLock,
 } from "@tabler/icons-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
+import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { cn } from "@/lib/utils";
 import { EnvironmentHint } from "./environment-hint";
@@ -99,7 +100,7 @@ export function SettingsLink({ href, name }: { href: string; name: string }) {
   );
 }
 
-/** Reset-needed count for a group header. */
+/** Count of changed launch keys defined by this source group. */
 function PendingCount({ count }: { count: number }) {
   const { t } = useTranslation();
   if (count === 0) return null;
@@ -113,6 +114,28 @@ function PendingCount({ count }: { count: number }) {
       <IconHourglass aria-hidden />
       {count}
     </EnvironmentHint>
+  );
+}
+
+export function EnvironmentRetryAction({
+  onRetry,
+  testId,
+}: {
+  onRetry: () => void;
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={onRetry}
+      className="h-7 px-2 text-xs pointer-coarse:min-h-11"
+      data-testid={testId}
+    >
+      {t("task:retry")}
+    </Button>
   );
 }
 

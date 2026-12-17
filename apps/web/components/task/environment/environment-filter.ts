@@ -1,14 +1,7 @@
-import type { EnvFile } from "@/lib/types/task-environment";
-
 /** A toolbar count the panel can be filtered to. */
-export type EnvironmentFilter = "pending" | "conflict" | "missing" | "git";
+export type EnvironmentFilter = "pending" | "conflict" | "missing";
 
-export const ENVIRONMENT_FILTERS: readonly EnvironmentFilter[] = [
-  "pending",
-  "conflict",
-  "missing",
-  "git",
-];
+export const ENVIRONMENT_FILTERS: readonly EnvironmentFilter[] = ["pending", "conflict", "missing"];
 
 export type EnvironmentStateCounts = Record<EnvironmentFilter, number>;
 
@@ -33,28 +26,15 @@ export function filterGroupRows<T>(
   return { rows: matched, total: rows.length, hidden: matched.length === 0 };
 }
 
-export type EnvFileGitWarning = "not_ignored" | "tracked";
-
-/** Worktree env files whose saved values could be committed. */
-export function envFileGitWarning(
-  file: Pick<EnvFile, "kind" | "tracked" | "ignore_status">,
-): EnvFileGitWarning | null {
-  if (file.kind !== "worktree") return null;
-  if (file.tracked) return "tracked";
-  return file.ignore_status === "not_ignored" ? "not_ignored" : null;
-}
-
 export function countEnvironmentStates(input: {
   pendingKeys: number;
   conflictKeys: number;
   missingReferences: number;
-  files: Pick<EnvFile, "kind" | "tracked" | "ignore_status">[];
 }): EnvironmentStateCounts {
   return {
     pending: input.pendingKeys,
     conflict: input.conflictKeys,
     missing: input.missingReferences,
-    git: input.files.filter((file) => envFileGitWarning(file) !== null).length,
   };
 }
 

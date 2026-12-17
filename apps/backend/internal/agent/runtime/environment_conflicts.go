@@ -9,3 +9,7 @@ type RepositoryBindingDraft = lifecycle.RepositoryBindingDraft
 // TaskEnvironmentConflictRequest names the launch inputs a conflict check
 // evaluates.
 type TaskEnvironmentConflictRequest = lifecycle.TaskEnvironmentConflictRequest
+
+// TaskEnvironmentConflictResult contains redacted conflict keys and source
+// disposition rows for a task environment preview.
+type TaskEnvironmentConflictResult = lifecycle.TaskEnvironmentConflictResult

@@ -16,6 +16,8 @@ system_design:
 
 ## Overview
 
+This record covers the original contributor implementation at `9dc0bb220854`. The [focused panel plan](../task-environment-focus/plan.md) supersedes its scope and evidence for the revised PR.
+
 Follow-up to [task-environment-manager](../task-environment-manager/plan.md),
 from hands-on testing of the Environment panel. Three changes:
 

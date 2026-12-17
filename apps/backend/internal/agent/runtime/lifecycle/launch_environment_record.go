@@ -17,7 +17,7 @@ import (
 
 // LaunchEnvironmentRecordStore persists one launch record per session.
 type LaunchEnvironmentRecordStore interface {
-	PutSessionLaunchEnvironment(ctx context.Context, sessionID string, record []byte) error
+	PutSessionLaunchEnvironment(ctx context.Context, sessionID, executionID string, record []byte) (bool, error)
 	GetSessionLaunchEnvironment(ctx context.Context, sessionID string) ([]byte, bool, error)
 }
 
@@ -31,8 +31,14 @@ func (m *Manager) SetLaunchEnvironmentRecordStore(store LaunchEnvironmentRecordS
 // profile values from the launch request plus agent profile values, filtered
 // by the launch's provider policy. A failure is logged and leaves the launch
 // unrecorded.
-func (m *Manager) newLaunchEnvironmentRecord(ctx context.Context, req *LaunchRequest, profileInfo *AgentProfileInfo, policy *runtimeenv.ProviderPolicy) *runtimeenv.LaunchRecord {
-	if m.launchEnvironmentStore == nil || req.SessionID == "" {
+func (m *Manager) newLaunchEnvironmentRecord(
+	ctx context.Context,
+	executionID string,
+	req *LaunchRequest,
+	profileInfo *AgentProfileInfo,
+	policy *runtimeenv.ProviderPolicy,
+) *runtimeenv.LaunchRecord {
+	if m.launchEnvironmentStore == nil || !shouldCaptureLaunchEnvironmentRecord(req) || executionID == "" {
 		return nil
 	}
 	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
@@ -41,15 +47,23 @@ func (m *Manager) newLaunchEnvironmentRecord(ctx context.Context, req *LaunchReq
 	}
 	revision, err := m.secretValueRevisions(ctx, definitions)
 	if err != nil {
-		m.logger.Warn("launch environment record skipped", zap.String("session_id", req.SessionID), zap.Error(err))
+		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
 		return nil
 	}
 	record, err := runtimeenv.NewLaunchRecord(definitions, revision, policy)
 	if err != nil {
-		m.logger.Warn("launch environment record skipped", zap.String("session_id", req.SessionID), zap.Error(err))
+		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
 		return nil
 	}
+	record.ExecutionID = executionID
+	record.EnvironmentID = req.TaskEnvironmentID
 	return &record
+}
+
+func shouldCaptureLaunchEnvironmentRecord(req *LaunchRequest) bool {
+	return req != nil && req.SessionID != "" && req.TaskEnvironmentID != "" &&
+		req.ACPSessionID == "" && req.PreviousExecutionID == "" && req.CandidateExecutionID == "" &&
+		req.RecoveryAction == "" && (!req.IsPassthrough || !req.ResumePassthrough)
 }
 
 // secretValueRevisions reads the value revision of every referenced secret
@@ -81,18 +95,33 @@ func (m *Manager) secretValueRevisions(ctx context.Context, definitions []runtim
 // persistLaunchEnvironmentRecord stores a registered launch's record. A
 // failed write is logged; the launch proceeds and the session keeps its
 // previous record.
-func (m *Manager) persistLaunchEnvironmentRecord(ctx context.Context, sessionID string, record *runtimeenv.LaunchRecord) {
-	if record == nil {
+func (m *Manager) persistLaunchEnvironmentRecord(
+	ctx context.Context,
+	execution *AgentExecution,
+	record *runtimeenv.LaunchRecord,
+) {
+	if execution == nil || record == nil || execution.SessionID == "" || execution.ID == "" ||
+		execution.TaskEnvironmentID == "" || record.ExecutionID != execution.ID ||
+		record.EnvironmentID != execution.TaskEnvironmentID {
 		return
 	}
 	encoded, err := json.Marshal(record)
-	if err == nil {
-		err = m.launchEnvironmentStore.PutSessionLaunchEnvironment(ctx, sessionID, encoded)
-	}
 	if err != nil {
-		m.logger.Warn("launch environment record not stored",
-			zap.String("session_id", sessionID), zap.Int("key_count", len(record.Keys)), zap.Error(err))
+		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "encode")
+		return
 	}
+	_, err = m.launchEnvironmentStore.PutSessionLaunchEnvironment(ctx, execution.SessionID, execution.ID, encoded)
+	if err != nil {
+		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "write")
+	}
+}
+
+func (m *Manager) logLaunchEnvironmentRecordFailure(sessionID, operation string) {
+	if m.logger == nil {
+		return
+	}
+	m.logger.Warn("launch environment record operation failed",
+		zap.String("session_id", sessionID), zap.String("operation", operation))
 }
 
 // readLaunchEnvironmentRecord returns the session's record, or nil when the
@@ -106,7 +135,7 @@ func (m *Manager) readLaunchEnvironmentRecord(ctx context.Context, sessionID str
 		return nil, err
 	}
 	var record runtimeenv.LaunchRecord
-	if err := json.Unmarshal(encoded, &record); err != nil || record.Version != runtimeenv.LaunchRecordVersion {
+	if err := json.Unmarshal(encoded, &record); err != nil || !record.Valid() {
 		return nil, nil
 	}
 	return &record, nil

@@ -1,5 +1,5 @@
 ---
-status: active
+status: deprecated
 system: workspaces
 created: 2026-12-14
 owners:
@@ -10,10 +10,7 @@ owners:
 
 ## Overview
 
-A task's environment comes from Workspace secrets, repository bindings,
-executor and agent profiles, and repository env files. These live on separate
-Settings pages or only on disk, so a user in a task cannot see which values
-apply, where each comes from, or what a change affects.
+Historical proposal for the original contributor branch. The [focused panel](task-environment-focus.md) supersedes this contract.
 
 The task environment manager is a task panel, opened from the task chat
 window, that lists every environment source for the current task, labels its

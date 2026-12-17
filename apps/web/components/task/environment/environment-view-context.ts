@@ -1,19 +1,15 @@
 import { createContext, useContext } from "react";
 import type { EnvironmentFilter } from "./environment-filter";
 
-/** Panel-wide view state that every group reads to filter and mark its rows. */
+/** Panel-wide filter shared by every source group. */
 export type EnvironmentView = {
   filter: EnvironmentFilter | null;
-  /** Keys whose rows are reset-needed. */
   pendingKeys: Set<string>;
-  /** Stored secrets whose value changed behind a reset-needed key. */
-  pendingSecretIds: Set<string>;
 };
 
 const EMPTY_VIEW: EnvironmentView = {
   filter: null,
   pendingKeys: new Set(),
-  pendingSecretIds: new Set(),
 };
 
 export const EnvironmentViewContext = createContext<EnvironmentView>(EMPTY_VIEW);

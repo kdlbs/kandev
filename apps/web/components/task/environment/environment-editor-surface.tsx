@@ -27,6 +27,7 @@ type EditorSurfaceProps = {
   footer: ReactNode;
   children: ReactNode;
   testId?: string;
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /** Centered dialog on desktop; bottom sheet on a phone with the form as its scroll owner. */
@@ -38,12 +39,17 @@ export function EditorSurface({
   footer,
   children,
   testId,
+  onCloseAutoFocus,
 }: EditorSurfaceProps) {
   const { isMobile } = useResponsiveBreakpoint();
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent data-testid={testId} className="max-h-[90dvh]">
+        <DrawerContent
+          data-testid={testId}
+          className="max-h-[90dvh]"
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
           <DrawerHeader className="text-left">
             <DrawerTitle>{title}</DrawerTitle>
             {description && <DrawerDescription>{description}</DrawerDescription>}
@@ -56,7 +62,7 @@ export function EditorSurface({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid={testId}>
+      <DialogContent data-testid={testId} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}

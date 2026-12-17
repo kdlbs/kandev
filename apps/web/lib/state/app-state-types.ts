@@ -163,7 +163,6 @@ export type AppState = KanbanSlice & {
   gitStatus: (typeof defaultSessionRuntimeState)["gitStatus"];
   gitStatusDisplay: (typeof defaultSessionRuntimeState)["gitStatusDisplay"];
   environmentIdBySessionId: (typeof defaultSessionRuntimeState)["environmentIdBySessionId"];
-  environmentResetBySessionId: (typeof defaultSessionRuntimeState)["environmentResetBySessionId"];
   sessionCommits: (typeof defaultSessionRuntimeState)["sessionCommits"];
   gitCheckoutGeneration: (typeof defaultSessionRuntimeState)["gitCheckoutGeneration"];
   contextWindow: (typeof defaultSessionRuntimeState)["contextWindow"];
@@ -290,7 +289,7 @@ export type AppState = KanbanSlice & {
   acknowledgedAgentErrors: (typeof defaultUIState)["acknowledgedAgentErrors"];
   dismissedAgentErrors: (typeof defaultUIState)["dismissedAgentErrors"];
   environmentApplyPending: (typeof defaultUIState)["environmentApplyPending"];
-  environmentApplyDismissed: (typeof defaultUIState)["environmentApplyDismissed"];
+  environmentFreshnessBySession: (typeof defaultUIState)["environmentFreshnessBySession"];
 
   // Actions from all slices
   hydrate: (state: HydrationState, options?: HydrationOptions) => void;
@@ -572,8 +571,6 @@ export type AppState = KanbanSlice & {
     projection: WorkspaceRecoveryProjection,
   ) => void;
   removeTaskSession: (taskId: string, sessionId: string, options?: { confirmed?: boolean }) => void;
-  /** Records that a reset deleted the session's environment and drops its buffers. */
-  markSessionEnvironmentReset: (sessionId: string, environmentId: string) => void;
   setTaskSessionsForTask: (
     taskId: string,
     sessions: TaskSession[],
@@ -803,9 +800,8 @@ export type AppState = KanbanSlice & {
   acknowledgeAgentErrors: UIA["acknowledgeAgentErrors"];
   dismissAgentError: UIA["dismissAgentError"];
   markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
-  dismissEnvironmentApplyPending: UIA["dismissEnvironmentApplyPending"];
-  dismissEnvironmentApplyKeys: UIA["dismissEnvironmentApplyKeys"];
-  clearEnvironmentApplyDismissal: UIA["clearEnvironmentApplyDismissal"];
+  clearEnvironmentApplyPending: UIA["clearEnvironmentApplyPending"];
+  setEnvironmentFreshness: UIA["setEnvironmentFreshness"];
 } & TaskOverviewSlice &
   AppStateExtraActions &
   ConfigurationFeedbackState &
