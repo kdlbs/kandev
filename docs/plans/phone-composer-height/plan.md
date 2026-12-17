@@ -78,7 +78,8 @@ the WebKit cutoff. A mocked toolbar cannot prove the rendered height.
 
 - For .4 extend `apps/web/e2e/tests/chat/mobile-context-window-source.spec.ts`,
   case `context ring keeps touch layout while its arc crosses a color threshold`.
-  Run the case in WebKit before and after the edit, plus mobile-chrome.
+  Keep the original clipping check in `mobile-composer-webkit.spec.ts`
+  using the WebKit browser and the same geometry assertions as Chromium.
 - For .1 use `mobile-model-selector.spec.ts` and `mobile-quick-chat-entry.spec.ts`
   under the same directory on mobile-chrome. Use `chat-input-font-size.spec.ts`
   in chromium to verify desktop resizing.

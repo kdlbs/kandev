@@ -73,6 +73,7 @@ UI-02 desktop
     "apps/web/hooks/use-resizable-input.ts",
     "apps/web/e2e/fixtures/test-base.ts",
     "apps/web/e2e/tests/chat/context-window-source-helpers.ts",
+    "apps/web/e2e/tests/chat/mobile-composer-webkit.spec.ts",
     "apps/web/e2e/tests/chat/mobile-context-window-source.spec.ts",
     "apps/web/e2e/tests/chat/mobile-model-selector.spec.ts",
     "apps/web/e2e/tests/chat/mobile-quick-chat-entry.spec.ts",
@@ -124,23 +125,15 @@ Use the existing ordinary-row cases for the other scenario. Record screenshots
 and the [UI review](../../../.agents/skills/qa/references/ui-review.md)
 for each surface, with separate simplicity and visual quality judgments.
 
-From the repository root, run the focused context suite and the temporary
-WebKit copy before and after the edit. The copy reuses the same fixtures
-and switches the engine locally. The remaining suites run after the fix.
+From the repository root, run the focused context suite and the WebKit
+regression. Both use the mobile project for touch fixtures. The WebKit
+spec overrides the browser and runs in CI. Local Chromium-only installs
+skip it until the WebKit binary is installed.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec playwright install webkit)
-scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project mobile-chrome tests/chat/mobile-context-window-source.spec.ts
-(
-  set -e
-  cd apps/web
-  probe=$(mktemp e2e/tests/chat/mobile-webkit-height-XXXXXX.spec.ts)
-  trap 'unlink "$probe"' EXIT
-  sed '/^test("pending context usage/i test.use({browserName:"webkit"});' e2e/tests/chat/mobile-context-window-source.spec.ts > "$probe"
-  grep -q 'browserName:"webkit"' "$probe"
-  pnpm e2e:raw --project=mobile-chrome "$probe" --grep "context ring keeps touch layout" --retries=0
-)
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project mobile-chrome tests/chat/mobile-context-window-source.spec.ts tests/chat/mobile-composer-webkit.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/chat/mobile-model-selector.spec.ts tests/chat/mobile-quick-chat-entry.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --project chromium tests/chat/chat-input-font-size.spec.ts
 git diff --check
@@ -151,6 +144,9 @@ git diff --check
 - `apps/web/components/task/chat/chat-input-body.tsx`
 - `apps/web/app/globals.css`
 - `apps/web/e2e/tests/chat/mobile-context-window-source.spec.ts`
+- `apps/web/e2e/tests/chat/context-window-source-helpers.ts`
+- `apps/web/e2e/tests/chat/mobile-composer-webkit.spec.ts`
+- `apps/web/e2e/tests/chat/mobile-model-selector.spec.ts`
 - `apps/web/e2e/tests/chat/mobile-quick-chat-entry.spec.ts`
 
 ## Dependencies
@@ -183,6 +179,16 @@ with `-- --config`. No project filters changed in the repository. Disposable
 copies of the ordinary mobile cases added screenshots for review.
 The captures use Playwright emulation with mock sessions.
 
+Review follow-up added a permanent WebKit case. Restoring the previous
+inline sizing and flex basis in a disposable copy reproduced 28.71875px
+of clipping. The shared geometry check passed three consecutive times on
+the fix. It accounts for pixel rounding at the border, where a strict
+intersection ratio of 1 failed even with the controls fully visible.
+All four context and WebKit checks passed together without retries.
+The model selector case also passed with computed sizing checks at
+320, 360, 390, 767 and 768px. The remaining evidence covers unchanged
+production code, including the earlier full WebKit exercise.
+
 ```json
 [
   {
@@ -206,30 +212,36 @@ The captures use Playwright emulation with mock sessions.
   {
     "id": "usage-row",
     "attempt": 2,
-    "revision": "ebeb80d072 + working tree",
-    "digest": "a195818275bafe61c19d9a70aa6520b57a1983e39c2cd04b7afd4dea1d72d543",
+    "revision": "6947008140 + review changes to tests",
+    "digest": "da90115296f30bb73086e3df065beba82011bc961fba4b1bed2a7c363ce41ebe",
     "observed": "All three context cases passed on mobile Chromium. The same ring case passed in WebKit. Each engine grew to 318px for the long draft, shrank and accepted a single tap.",
     "evidence": [
       "~/.cache/kdev-control/runs/phone-height-84f64503/mobile.log",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/webkit.log"
+      "~/.cache/kdev-control/runs/phone-height-84f64503/webkit.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/old-geometry.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/permanent-geometry.log"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/phone-height-84f64503/mobile.log": "845013b6bd3d083b8d645ab4ccd1e432456290f923bd0a7bbbe05a2dac25a871",
       "~/.cache/kdev-control/runs/phone-height-84f64503/webkit.log": "d88c17fca156373c606ec96cec00bf441417cd0906d79abe38c358276a8d16f7",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-webkit-height-xhhytf--usage.png": "aa6781fd423f5f22c374b18ebdf01c2b5231b0c4e12023b38286268e60b5da81",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both.log": "3dafef538653c05535b20eba77b07aef52c3f79d860d122749c7be801343b5f3",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/old-geometry.log": "678dad1eefc9cf06563bbd4a487be57fbe4e426575946a9f534ad38c0cf653df",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/permanent-geometry.log": "5e34200b4e70cc46e4b4f475c56766aa7d2585ce5e9631a6be5e3a5b37aaba94",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-composer-webkit--usage.png": "9af11106716f19c878a3f36c8359b997aa0a04468ff1edc2e01a5da521c6275a",
       "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-webkit-height-xhhytf--large-text.png": "05b63f19855a85c80bc771aea535bfdf0e4abf75f992446fcf13767f2ecdf4ca",
       "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-webkit-height-xhhytf--long-draft.png": "cf1205192d95232ada76ab5f3a9c139a8b783fe518ef85e0d100875914415687",
       "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-webkit-height-xhhytf--shortened.png": "afa25d6553697eaddb8ffd783814fe9391d588cacdf60a5b9e81178dd2736817",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--usage.png": "3a81db31cf31c1aeb55d76f60b0fa0f170d12bb9d0eee11aa033cbf64902835b",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--large-text.png": "5645944fae5105e6370d8329a7586570ad6bf686424bbf469350da5705a2a036",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--long-draft.png": "360ea146b1fe324c64b8bce81974277fc61628b4fa489a87522200c295adf822",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--shortened.png": "26c0d2b83a48d7b71e3268c6fe2eb8141d98f3556ee2b271243c98aff4843574"
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--usage.png": "3a81db31cf31c1aeb55d76f60b0fa0f170d12bb9d0eee11aa033cbf64902835b",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--large-text.png": "5645944fae5105e6370d8329a7586570ad6bf686424bbf469350da5705a2a036",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--long-draft.png": "360ea146b1fe324c64b8bce81974277fc61628b4fa489a87522200c295adf822",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--shortened.png": "26c0d2b83a48d7b71e3268c6fe2eb8141d98f3556ee2b271243c98aff4843574"
     },
     "verdict": "pass",
     "resolution": "Use the resize height as a phone minimum and give the field a definite flex basis. Check control count and page width in every state.",
     "review": {
       "webkit/usage": {
-        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-webkit-height-xhhytf--usage.png",
+        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-composer-webkit--usage.png",
         "simplicity_verdict": "pass",
         "simplicity": "Send stays directly available below usage.",
         "visual_verdict": "pass",
@@ -257,28 +269,28 @@ The captures use Playwright emulation with mock sessions.
         "visual": "The single line and controls fit at 390 x 530 after shrinkage."
       },
       "phone/usage": {
-        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--usage.png",
+        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--usage.png",
         "simplicity_verdict": "pass",
         "simplicity": "Send stays directly available below usage.",
         "visual_verdict": "pass",
         "visual": "The full action row clears the bottom border at 390px."
       },
       "phone/large-text": {
-        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--large-text.png",
+        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--large-text.png",
         "simplicity_verdict": "pass",
         "simplicity": "The wrapped actions need no sideways gesture.",
         "visual_verdict": "pass",
         "visual": "The enlarged model and Send occupy separate lines with intact targets at 320px."
       },
       "phone/long-draft": {
-        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--long-draft.png",
+        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--long-draft.png",
         "simplicity_verdict": "pass",
         "simplicity": "The draft scrolls while Send stays in place.",
         "visual_verdict": "pass",
         "visual": "The last line clears the usage divider and the full toolbar fits."
       },
       "phone/shortened": {
-        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/usage/mobile-context-window-source--shortened.png",
+        "capture": "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--shortened.png",
         "simplicity_verdict": "pass",
         "simplicity": "One tap saved one matching message.",
         "visual_verdict": "pass",
@@ -322,20 +334,22 @@ The captures use Playwright emulation with mock sessions.
   {
     "id": "ordinary-row",
     "attempt": 3,
-    "revision": "ebeb80d072 + working tree",
-    "digest": "a195818275bafe61c19d9a70aa6520b57a1983e39c2cd04b7afd4dea1d72d543",
+    "revision": "6947008140 + review changes to tests",
+    "digest": "da90115296f30bb73086e3df065beba82011bc961fba4b1bed2a7c363ce41ebe",
     "observed": "The opening dialog reached y=0 after animations. All 11 mobile model and Quick Chat checks passed. Desktop resizing passed at both widths.",
     "evidence": [
       "~/.cache/kdev-control/runs/phone-height-84f64503/setup-probe.log",
       "~/.cache/kdev-control/runs/phone-height-84f64503/adjacent.log",
       "~/.cache/kdev-control/runs/phone-height-84f64503/desktop-proof.log",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/ordinary.log"
+      "~/.cache/kdev-control/runs/phone-height-84f64503/ordinary.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/boundary.log"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/phone-height-84f64503/setup-probe.log": "1f29f373e012d1194c57c16395ca66c67182c98c69d3f8500ce15ceba1d1c6ad",
       "~/.cache/kdev-control/runs/phone-height-84f64503/adjacent.log": "ce8da3f9f6d6e1598c8f7851699d418a86e576be4baa7e83e465142efc0175cc",
       "~/.cache/kdev-control/runs/phone-height-84f64503/desktop-proof.log": "941a29a2e3e770a1a3c5645502641dd1b03f11eea0cec9f0b807f1d763fa57f2",
       "~/.cache/kdev-control/runs/phone-height-84f64503/ordinary.log": "147ee05b2d09b4a1ae9f6a5732437fc43e413bc29d6b928c243056dc3c761f40",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/boundary.log": "7881a0680cd4abd2a57fbd891daaf49dd5b2520ba070beb50b0cef5474b50e44",
       "~/.cache/kdev-control/runs/phone-height-84f64503/ordinary/mobile-model-proof-s63wpi--ordinary.png": "d339bd0ef8630df2a10d49ccf9c016646f3704b1b3427cef682e7424d913987f",
       "~/.cache/kdev-control/runs/phone-height-84f64503/ordinary/mobile-quick-proof-jt7zyx--quick-chat.png": "95a72276399d5d4b161d72910202411bf9a115edebd44f11423a79722b8a768b",
       "~/.cache/kdev-control/runs/phone-height-84f64503/ordinary/mobile-model-proof-s63wpi--boundary.png": "989b4e5ab95b3d7a86b1ff55d3f3a960e6178738e6ba348d404da358467659ea",

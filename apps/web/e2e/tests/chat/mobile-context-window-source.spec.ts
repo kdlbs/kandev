@@ -1,7 +1,7 @@
-import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import {
   expectCompactionCount,
+  expectComposerFits,
   expectSourceRightOfTokenCount,
   seedContextWindowTask,
   setContextWindowFixture,
@@ -94,46 +94,6 @@ test("context source help is reachable by touch without overflow", async ({
   });
   expect(hasHorizontalOverflow).toBe(false);
 });
-
-async function expectComposerFits(shell: Locator) {
-  const toolbar = shell.getByTestId("mobile-chat-input-toolbar");
-  await expect(toolbar.getByRole("button", { name: "Context window: 77% used" })).toBeVisible();
-  await expect(
-    toolbar.getByTestId("mobile-chat-toolbar-left-actions").getByRole("button"),
-  ).toHaveCount(4);
-  const bounds = await shell.evaluate((el) => {
-    const frame = el.getBoundingClientRect();
-    const bar = el.querySelector('[data-testid="mobile-chat-input-toolbar"]')!;
-    const row = bar.getBoundingClientRect();
-    return {
-      overflow: row.bottom - frame.bottom,
-      pageOverflow: document.documentElement.scrollWidth - innerWidth,
-      typingSpace:
-        (row.top - frame.top) / parseFloat(getComputedStyle(document.documentElement).fontSize),
-      targetsFit: Array.from(bar.querySelectorAll("button")).every((button) => {
-        const box = button.getBoundingClientRect();
-        return (
-          box.width >= 44 &&
-          box.height >= 44 &&
-          box.left >= frame.left - 1 &&
-          box.right <= frame.right + 1 &&
-          box.top >= row.top - 1 &&
-          box.bottom <= row.bottom + 1
-        );
-      }),
-      onScreen:
-        frame.top >= 0 &&
-        frame.bottom <= innerHeight + 1 &&
-        frame.left >= 0 &&
-        frame.right <= innerWidth + 1,
-    };
-  });
-  expect(bounds.overflow, "toolbar extends below the composer").toBeLessThanOrEqual(1);
-  expect(bounds.pageOverflow).toBeLessThanOrEqual(1);
-  expect(bounds.typingSpace).toBeGreaterThanOrEqual(3);
-  expect(bounds.targetsFit).toBe(true);
-  expect(bounds.onScreen).toBe(true);
-}
 
 // @covers AC-UI-PHONE-COMPOSER-001.4
 test("context ring keeps touch layout while its arc crosses a color threshold", async ({
