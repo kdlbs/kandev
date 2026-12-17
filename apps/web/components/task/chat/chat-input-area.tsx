@@ -19,24 +19,18 @@ import {
 } from "@/components/task/chat/chat-input-container";
 import { QueueAffordance } from "@/components/task/chat/queued-ghost-list";
 import { ComposerStatusNotices } from "./composer-status-notices";
-import {
-  commentAttachmentsForDelivery,
-  formatReviewCommentsAsMarkdown,
-  formatPRFeedbackAsMarkdown,
-  formatWalkthroughCommentsAsMarkdown,
-  formatAgentMessageCommentsAsMarkdown,
-} from "@/lib/state/slices/comments/format";
+import { commentAttachmentsForDelivery } from "@/lib/state/slices/comments/format";
 import { usePlanActions } from "@/hooks/domains/kanban/use-plan-actions";
 import { useExecutorEnvironmentAvailability } from "@/hooks/domains/session/use-executor-environment-availability";
 import { useToast } from "@/components/toast-provider";
 import { isMessageSendError, MessageSendError } from "@/lib/chat/message-send-error";
 import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api";
-import type { ReviewComment, AgentMessageComment } from "@/lib/state/slices/comments";
 import type { ChatPanelState } from "./use-chat-panel-state";
 import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { useComposerProps } from "./use-composer-props";
 import { cn } from "@/lib/utils";
 import { useComposerWorkspace } from "@/hooks/domains/task/use-composer-workspace";
+import { useMobileKeyboardDockStyle } from "@/hooks/use-mobile-keyboard-dock";
 import { t } from "@/lib/i18n";
 import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-status-bar";
 import { shouldHideChatInputForLaunchError, shouldRenderStoppedSessionBanner } from "./types";
@@ -49,88 +43,10 @@ import {
   useComposerActivity,
   useComposerDisclosureContext,
 } from "./composer-disclosure";
+import { buildSubmitMessage, pickInputPlaceholder } from "./chat-input-area-text";
+export { buildSubmitMessage, resolveInputPlaceholder } from "./chat-input-area-text";
 
 const PLAN_CONTEXT_PATH = "plan:context";
-
-/**
- * Prepends any pending review/walkthrough/PR-feedback/plan/message comments
- * to the composer text as Markdown, in a fixed stacking order, before send.
- */
-export function buildSubmitMessage(args: {
-  message: string;
-  reviewComments?: ReviewComment[];
-  pendingPRFeedback: import("@/lib/state/slices/comments").PRFeedbackComment[];
-  planComments: import("@/lib/state/slices/comments").PlanComment[];
-  walkthroughComments?: import("@/lib/state/slices/comments").WalkthroughComment[];
-  messageComments?: AgentMessageComment[];
-}): string {
-  const {
-    message,
-    reviewComments,
-    pendingPRFeedback,
-    walkthroughComments = [],
-    messageComments = [],
-  } = args;
-  let finalMessage = message;
-  if (reviewComments && reviewComments.length > 0) {
-    finalMessage = formatReviewCommentsAsMarkdown(reviewComments) + (message || "");
-  }
-  if (walkthroughComments.length > 0) {
-    finalMessage = formatWalkthroughCommentsAsMarkdown(walkthroughComments) + finalMessage;
-  }
-  if (pendingPRFeedback.length > 0) {
-    finalMessage = formatPRFeedbackAsMarkdown(pendingPRFeedback) + finalMessage;
-  }
-  if (messageComments.length > 0) {
-    const messageCommentsMarkdown = formatAgentMessageCommentsAsMarkdown(messageComments);
-    finalMessage = finalMessage
-      ? `${messageCommentsMarkdown}${finalMessage}`
-      : messageCommentsMarkdown;
-  }
-  return finalMessage;
-}
-
-/** Resolves the composer placeholder text for the current agent/document/plan state. */
-export function resolveInputPlaceholder(
-  isAgentBusy: boolean,
-  activeDocumentType: string | undefined,
-  planModeEnabled: boolean,
-  hasClarification: boolean,
-  needsRecovery: boolean,
-): string {
-  if (needsRecovery) return t("task:composerPlaceholderRecovery");
-  if (hasClarification) return t("task:composerPlaceholderClarification");
-  if (isAgentBusy) return t("task:composerPlaceholderBusy");
-  if (activeDocumentType === "file") return t("task:composerPlaceholderFile");
-  if (planModeEnabled) return t("task:composerPlaceholderPlan");
-  return t("task:composerPlaceholderTask");
-}
-
-type PlaceholderArgs = {
-  override: string | undefined;
-  isMoving: boolean;
-  isAgentBusy: boolean;
-  activeDocumentType: string | undefined;
-  planModeEnabled: boolean;
-  hasClarification: boolean;
-  needsRecovery: boolean;
-};
-
-/** Picks the composer placeholder: an explicit override wins, then the
- *  "switching agent" state, then {@link resolveInputPlaceholder}. */
-function pickInputPlaceholder(a: PlaceholderArgs): string {
-  if (a.isMoving) return t("task:composerPlaceholderSwitchingAgent");
-  // Preserve the prior `??` semantics: an explicit "" override (caller wants
-  // no placeholder text) must NOT fall through to the resolver default.
-  if (a.override !== undefined) return a.override;
-  return resolveInputPlaceholder(
-    a.isAgentBusy,
-    a.activeDocumentType,
-    a.planModeEnabled,
-    a.hasClarification,
-    a.needsRecovery,
-  );
-}
 
 /** Shows an error toast for a failed message send, distinguishing a known
  *  send error from an ambiguous connection drop/timeout. */
@@ -598,6 +514,7 @@ export function ChatInputArea(props: ChatInputAreaProps) {
     showAgentStartHint = false,
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
+  const keyboardDockStyle = useMobileKeyboardDockStyle();
   const disclosure = useComposerDisclosureContext();
   const derived = useChatInputDerived(props);
   const { planActions, executor, composerProps } = derived;
@@ -606,6 +523,7 @@ export function ChatInputArea(props: ChatInputAreaProps) {
     <div
       data-testid="chat-input-area"
       data-input-mode={panelState.inputMode}
+      style={keyboardDockStyle}
       className={cn(
         "bg-card flex-shrink-0",
         !disclosure?.enabled && "px-2 pb-2 pt-1",

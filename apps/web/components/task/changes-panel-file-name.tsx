@@ -12,7 +12,7 @@ export function ChangesPanelFileName({
       data-testid="changes-file-name"
       className={
         touchMode
-          ? "block whitespace-normal [overflow-wrap:anywhere] text-xs font-medium leading-4"
+          ? "min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] text-xs font-medium leading-4"
           : "font-medium text-foreground truncate min-w-0"
       }
     >
@@ -33,7 +33,9 @@ export function ChangesPanelFileFolder({
   return (
     <span
       className={
-        touchMode ? "min-w-0 truncate" : "text-foreground/60 truncate min-w-0 [flex-shrink:9999]"
+        touchMode
+          ? "min-w-0 [overflow-wrap:anywhere]"
+          : "text-foreground/60 truncate min-w-0 [flex-shrink:9999]"
       }
     >
       {folder}

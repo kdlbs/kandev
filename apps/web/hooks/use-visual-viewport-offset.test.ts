@@ -47,6 +47,8 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(0);
     expect(result.current.keyboardOpen).toBe(false);
     expect(result.current.viewportBottom).toBe(800);
+    expect(result.current.viewportTop).toBe(0);
+    expect(result.current.viewportHeight).toBe(800);
   });
 
   it("reports keyboard offset when visualViewport shrinks", () => {
@@ -60,6 +62,8 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(300);
     expect(result.current.keyboardOpen).toBe(true);
     expect(result.current.viewportBottom).toBe(500);
+    expect(result.current.viewportTop).toBe(0);
+    expect(result.current.viewportHeight).toBe(500);
   });
 
   it("viewportBottom tracks offsetTop + height for top-anchored positioning", () => {
@@ -70,6 +74,8 @@ describe("useVisualViewportOffset", () => {
       vv.dispatchEvent(new Event("resize"));
     });
     expect(result.current.viewportBottom).toBe(650);
+    expect(result.current.viewportTop).toBe(50);
+    expect(result.current.viewportHeight).toBe(600);
   });
 
   it("accounts for offsetTop", () => {
@@ -120,6 +126,37 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(0);
     expect(result.current.keyboardOpen).toBe(false);
     expect(result.current.viewportBottom).toBe(0);
+    expect(result.current.viewportTop).toBe(0);
+    expect(result.current.viewportHeight).toBe(0);
+  });
+});
+
+describe("visual viewport panning", () => {
+  let originalVV: VisualViewport | undefined;
+  let vv: MockVisualViewport;
+
+  beforeEach(() => {
+    originalVV = window.visualViewport ?? undefined;
+    vv = new MockVisualViewport();
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+    setInnerHeight(740);
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: originalVV });
+  });
+
+  it("keeps keyboard state when the viewport is panned above the layout viewport", () => {
+    const { result } = renderHook(() => useVisualViewportOffset());
+    act(() => {
+      vv.height = 330;
+      vv.offsetTop = 380;
+      vv.dispatchEvent(new Event("resize"));
+    });
+    expect(result.current.bottomOffset).toBe(30);
+    expect(result.current.keyboardOpen).toBe(true);
+    expect(result.current.viewportTop).toBe(380);
+    expect(result.current.viewportBottom).toBe(710);
   });
 });
 

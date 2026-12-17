@@ -43,22 +43,30 @@ export function TouchFileRowContent(props: FileRowContentProps) {
         ) : (
           <FileIcon fileName={name} className="size-3.5 shrink-0" />
         )}
-        <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
           <ChangesPanelFileName name={name} touchMode />
-          <span className="flex min-w-0 items-center gap-2 text-[11px] leading-4 text-muted-foreground">
-            {!treeMode && folder && <ChangesPanelFileFolder folder={folder} touchMode />}
-            <LineStat
-              added={file.plus}
-              removed={file.minus}
-              className="shrink-0 text-[10px] gap-1"
-            />
-            <FileStatusIcon status={file.status} oldPath={file.oldPath} />
-            <SymlinkIndicator isSymlink={file.isSymlink} />
-          </span>
+          {!treeMode && folder ? (
+            <span className="flex basis-full min-w-0 items-center gap-2 text-[11px] leading-4 text-muted-foreground">
+              <ChangesPanelFileFolder folder={folder} touchMode />
+              <FileRowMetadata file={file} />
+            </span>
+          ) : (
+            <FileRowMetadata file={file} />
+          )}
         </span>
       </button>
       {!readOnly && <TouchFileRowActions {...props} />}
     </>
+  );
+}
+
+function FileRowMetadata({ file }: Pick<FileRowContentProps, "file">) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-2 text-[11px] leading-4 text-muted-foreground">
+      <LineStat added={file.plus} removed={file.minus} className="shrink-0 text-[10px] gap-1" />
+      <FileStatusIcon status={file.status} oldPath={file.oldPath} />
+      <SymlinkIndicator isSymlink={file.isSymlink} />
+    </span>
   );
 }
 
