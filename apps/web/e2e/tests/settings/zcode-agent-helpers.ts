@@ -17,6 +17,7 @@ import {
 import { readModelSelectionWarnings } from "../session/model-mismatch-warning-helpers";
 
 const id = "zcode-acp";
+const probePath = /\/api\/v1\/agent-models\/zcode-acp\/probe$/;
 const target = "account:zai-individual-coding-plan\\GLM-5.3";
 const flash = target + "-Flash";
 const label = "Z.ai › GLM-5.3";
@@ -26,6 +27,7 @@ const catalog = [
   label,
   "GLM-5.4",
   "Local › editor/sample-v1",
+  "Local › editor/sample-v2",
 ];
 
 type Setup = {
@@ -132,7 +134,7 @@ const profileRoute = (profileId: string) => `/settings/agents/${id}/profiles/${p
 
 async function refreshModels({ page, activate }: Context) {
   const refresh = page.getByTestId("profile-refresh-capabilities");
-  const probe = waitForHttp(page, "POST", /\/api\/v1\/agent-models\/zcode-acp\/probe$/, {
+  const probe = waitForHttp(page, "POST", probePath, {
     predicate: (response) => response.request().postDataJSON().refresh === true,
   });
   await activate(refresh);
@@ -142,9 +144,12 @@ async function refreshModels({ page, activate }: Context) {
 
 async function editProfile(ctx: Context, profileId: string) {
   const { page, api, activate, mobile, capture, scenario } = ctx;
+  const probe = waitForHttp(page, "POST", probePath);
   await page.goto(profileRoute(profileId));
+  expect((await probe).ok()).toBe(true);
   const selector = page.getByTestId("model-config-trigger");
-  await expect(selector).toContainText("GLM-5.3-Flash", { timeout: 15000 });
+  await expect(selector).toBeEnabled({ timeout: 15000 });
+  await expect(selector).toHaveText("GLM-5.3-Flash");
   if (mobile) await selector.tap();
   else await selector.press("Enter");
   const choice = page.getByRole("option", { name: label, exact: true });
@@ -159,12 +164,10 @@ async function editProfile(ctx: Context, profileId: string) {
   if (mobile) {
     await choice.tap();
   } else {
-    for (let i = 0; i < catalog.length; i++) {
-      if ((await choice.getAttribute("aria-selected")) === "true") break;
-      await page.keyboard.press("ArrowDown");
-    }
+    const filter = page.getByPlaceholder("Filter models...");
+    await filter.fill(label);
     await expect(choice).toHaveAttribute("aria-selected", "true");
-    await page.keyboard.press("Enter");
+    await filter.press("Enter");
   }
   await closeModelConfigSheetIfOpen(page);
   await page.keyboard.press("Escape");

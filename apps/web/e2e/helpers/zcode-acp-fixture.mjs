@@ -18,6 +18,7 @@ const options = [
   { value: "account:zai-individual-coding-plan\\GLM-5.3", name: "Z.ai › GLM-5.3" },
   { value: "account:zai-individual-coding-plan\\GLM-5.4", name: "GLM-5.4" },
   { value: "fixture-local\\editor/sample-v1", name: "Local › editor/sample-v1" },
+  { value: "fixture-local\\editor/sample-v2", name: "Local › editor/sample-v2" },
 ];
 let model = options[0].value;
 let sessionId;
