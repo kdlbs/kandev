@@ -84,10 +84,16 @@ func applyDeferredEntryOptions(req *LaunchSessionRequest, options *workflowmove.
 
 // cancelDeferredStartForIdleMove consumes the move marker and the deferred
 // start together when the entry the move asked to keep idle unblocks, so no
-// later sweep launches the start the move turned off.
+// later sweep launches the start the move turned off. The marker alone is
+// cleared only when the entry has no deferred start; a failed claim keeps both.
 func (s *Service) cancelDeferredStartForIdleMove(ctx context.Context, task *models.Task, eventName string) {
 	entry := s.deferredEntryFromTask(task)
-	if s.claimDeferredEntry(ctx, task.ID, entry, eventName) == nil {
+	_, claimed, err := s.repo.TakeTaskDeferredEntry(ctx, task.ID, entry.stepID, entry.moveID)
+	if err != nil {
+		s.logger.Warn(eventName+": failed to cancel deferred start for idle move", zap.String("task_id", task.ID), zap.Error(err))
+		return
+	}
+	if !claimed {
 		s.clearWorkflowMovePending(ctx, task)
 	}
 }

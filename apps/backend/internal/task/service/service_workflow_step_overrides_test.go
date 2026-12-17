@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -141,5 +142,34 @@ func TestService_MoveTaskStepOverrides_RejectsSessionOverridesForOfficeTask(t *t
 	err = moveWithOptions(svc, ctx, "task-office", "step-auto", &workflowmove.EntryOptions{PlanMode: overrideBool(true)})
 	if !errors.Is(err, workflowmove.ErrEntryOptionsUnsupported) {
 		t.Fatalf("expected ErrEntryOptionsUnsupported, got %v", err)
+	}
+}
+
+type erroringAgentProfiles struct{ err error }
+
+func (p erroringAgentProfiles) GetAgentProfile(context.Context, string) (*settingsmodels.AgentProfile, error) {
+	return nil, p.err
+}
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4: only a missing or disabled
+// profile is unavailable; any other lookup failure keeps its cause.
+func TestService_MoveTaskStepOverrides_ProfileLookupErrors(t *testing.T) {
+	storage := errors.New("profile store unavailable")
+	for name, tc := range map[string]struct {
+		err         error
+		unavailable bool
+	}{
+		"missing row":   {err: sql.ErrNoRows, unavailable: true},
+		"storage error": {err: storage},
+	} {
+		svc, ctx := setupStepOverrideMove(t, "task-lookup", true)
+		svc.agentProfiles = erroringAgentProfiles{err: tc.err}
+		err := moveWithOptions(svc, ctx, "task-lookup", "step-auto", &workflowmove.EntryOptions{AgentProfileID: "profile-qa"})
+		if got := errors.Is(err, workflowmove.ErrEntryProfileUnavailable); got != tc.unavailable {
+			t.Fatalf("%s: unavailable = %v, want %v (err %v)", name, got, tc.unavailable, err)
+		}
+		if !tc.unavailable && !errors.Is(err, storage) {
+			t.Fatalf("%s: err = %v, want the lookup cause", name, err)
+		}
 	}
 }

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -121,6 +123,9 @@ func (s *Service) moveOverrideProfilePassthrough(ctx context.Context, profileID 
 		return false, workflowmove.ErrEntryProfileUnavailable
 	}
 	profile, err := s.agentProfiles.GetAgentProfile(ctx, profileID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("look up move agent profile %q: %w", profileID, err)
+	}
 	if err != nil || profile == nil || !profile.Enabled {
 		return false, workflowmove.ErrEntryProfileUnavailable
 	}

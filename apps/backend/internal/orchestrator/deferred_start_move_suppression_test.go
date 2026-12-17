@@ -179,3 +179,16 @@ func TestDeferredStart_ClaimErrorAbortsTheLaunch(t *testing.T) {
 
 	requireDeferredStartUntouched(t, svc, repo, launches, "move-deferred")
 }
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3, 004.6: a storage error while
+// cancelling an idle move's deferred start keeps the move marker with the
+// start, so a later sweep still honors the idle choice.
+func TestDeferredStart_IdleMoveClaimErrorKeepsTheMarker(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, launches := newDeferredMoveOptionsFixture(t, &workflowmove.EntryOptions{AutoStart: boolPtrForTest(false)}, nil)
+	svc.repo = &failDeferredEntryRepo{Repository: repo}
+
+	svc.autoStartTaskForStep(ctx, deferredChainTaskID, deferredStartAgentStep, events.TaskDependenciesResolved, 0, false)
+
+	requireDeferredStartUntouched(t, svc, repo, launches, "move-deferred")
+}
