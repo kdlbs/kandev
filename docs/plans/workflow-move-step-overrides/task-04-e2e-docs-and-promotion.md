@@ -62,6 +62,7 @@ and promote the specs once the implementation matches them.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-5980.json",
     "apps/web/components/settings/workflow-session-config-rule-card.tsx",
     "apps/web/components/task/workflow-move-options.tsx",
     "apps/web/components/task/workflow-move-preview-footer.tsx",
@@ -288,6 +289,56 @@ python3 scripts/lint-spec-files.py --all
     },
     "verdict": "pass",
     "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "desktop-move",
+    "attempt": 4,
+    "revision": "ef7dccc936 plus the plan frontmatter fix",
+    "digest": "bb0d243d3fc33b524b16b5518a53e4d67dccccb1a6c48350b0d07cd23ae9c48a",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after declaring the release highlight and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-fixup1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-fixup1.txt": "7e38fda3133c71f62d4ba015092db54c354b3ebf7ca3fce0c6ba5354ab9839ba",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png": "f13d01cc476ec7cb63fd7eeb8ed9fab59d74dcb8a9369a05fcb424de52067aad"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Profile and model are the only changed controls and the count says 2 changed.",
+        "visual": "Amber markers on both changed fields; the model menu was still open over the lower rows when captured, which is the picker's normal popover."
+      }
+    },
+    "resolution": "The release highlight .changelog/pr-5980.json became a declared input of this docs order. Every recorded check of this scenario was rerun on the current tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "phone-move",
+    "attempt": 4,
+    "revision": "ef7dccc936 plus the plan frontmatter fix",
+    "digest": "bb0d243d3fc33b524b16b5518a53e4d67dccccb1a6c48350b0d07cd23ae9c48a",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after declaring the release highlight and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup1.txt": "3621845355fb3997ef495e3dab13c680ec714ba51270c55365852e984593864d",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column in the Drawer with Cancel and Move at the bottom.",
+        "visual": "44-pixel targets, no horizontal overflow, readable copy, and a single changed marker."
+      }
+    },
+    "resolution": "The release highlight .changelog/pr-5980.json became a declared input of this docs order. Every recorded check of this scenario was rerun on the current tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```

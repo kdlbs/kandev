@@ -11,7 +11,6 @@ requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007
 system_design:
   - ../../specs/tasks/system-design/workflow-move-step-overrides.md
-decision: ../../decisions/2026-12-14-workflow-move-session-overrides.md
 ---
 
 # One-Off Step Setting Overrides on Advance
@@ -22,6 +21,8 @@ This plan extends the existing move `entry_options` with an agent profile,
 model, agent options, session mode, plan mode, and auto-start. The fields are
 applied through the existing `OverlayStep` copy and the existing
 session-configuration seams. They are accepted from human surfaces only.
+The architecture decision is recorded in
+[2026-12-14-workflow-move-session-overrides](../../decisions/2026-12-14-workflow-move-session-overrides.md).
 
 Delivery is layered. Each wave leaves a working product:
 
