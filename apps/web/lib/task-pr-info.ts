@@ -9,6 +9,7 @@ export type TaskPRInfo = {
   autoFixEnabled?: boolean;
   autoMergeEnabled?: boolean;
   hasMergeConflicts?: boolean;
+  hasAnyMergeConflicts?: boolean;
   ciState?: PRCIState;
   ciPRNumber?: number;
   ciRepository?: string;
@@ -82,6 +83,7 @@ function taskPRAutomationInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
 function taskPRConflictInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
   return {
     ...(pullRequest.has_merge_conflicts ? { hasMergeConflicts: true } : {}),
+    ...(pullRequest.has_any_merge_conflicts ? { hasAnyMergeConflicts: true } : {}),
     ...(pullRequest.merge_conflict_pr_number
       ? { mergeConflictPRNumber: pullRequest.merge_conflict_pr_number }
       : {}),
