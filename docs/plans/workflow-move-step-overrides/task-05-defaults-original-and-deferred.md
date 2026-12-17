@@ -1,10 +1,12 @@
 ---
 id: "05-defaults-original-and-deferred"
+specification_version: 1
 title: "Predicted defaults, set as original, deferred starts, and sessionless preflight"
 status: done
 wave: 5
 depends_on:
   - "04-e2e-docs-and-promotion"
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002
@@ -63,13 +65,144 @@ original model** checkbox; work order 06 removes them.
    a forced first start with a failing executor check leaves the task
    unchanged.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/session.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_model_options.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_original_model_test.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_options.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_options_test.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_suppression_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/session_launch.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_move_plan_mode_off_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_defaults.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_defaults_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_step_overrides_test.go",
+    "apps/backend/internal/orchestrator/workflow_plan_mode_step_test.go",
+    "apps/backend/internal/task/handlers/move_entry_options_errors_test.go",
+    "apps/backend/internal/task/models/models.go",
+    "apps/backend/internal/task/repository/sqlite/task.go",
+    "apps/backend/internal/task/repository/sqlite/task_deferred_move_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_move_marker_cas.go",
+    "apps/backend/internal/task/service/service_workflow.go",
+    "apps/backend/internal/task/service/service_workflow_deferred_move_marker_test.go",
+    "apps/backend/internal/task/service/service_workflow_entry_options.go",
+    "apps/backend/internal/workflow/models/models.go",
+    "apps/backend/internal/workflow/move/errors.go",
+    "apps/backend/internal/workflow/move/normalization.go",
+    "apps/backend/internal/workflow/move/original_overrides_test.go",
+    "apps/backend/internal/workflow/move/overlay.go",
+    "apps/backend/internal/workflow/move/types.go",
+    "apps/web/components/settings/workflow-session-config-rule-card.tsx",
+    "apps/web/components/task/chat/plan-mode-step.test.ts",
+    "apps/web/components/task/chat/plan-mode-step.ts",
+    "apps/web/components/task/chat/use-chat-panel-state.ts",
+    "apps/web/components/task/workflow-move-options.tsx",
+    "apps/web/components/task/workflow-move-preview-footer.tsx",
+    "apps/web/components/task/workflow-move-preview.tsx",
+    "apps/web/components/task/workflow-move-step-settings-fields.tsx",
+    "apps/web/components/task/workflow-move-step-settings-model.test.ts",
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/e2e/tests/workflow/workflow-step-move-overrides-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-defaults.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-entry.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-helpers.ts",
+    "apps/web/lib/api/domains/workflow-move-preview-types.ts",
+    "apps/web/lib/api/domains/workflow-move-session-overrides.ts",
+    "docs/decisions/2026-12-15-move-set-as-original-configuration.md",
+    "scripts/dev-isolated"
+  ],
+  "scenarios": [
+    {
+      "id": "preflight",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4"],
+      "owner": "05-defaults-original-and-deferred",
+      "setup": "A sessionless task whose entry will start an agent",
+      "action": "Move with each session override",
+      "expected": "Executor admission and managed credentials are checked before the task changes, and errors map to validation",
+      "check": "TestPreflightWorkflowStepMove_ and TestMoveEntryOptionsErrorsMapToValidation",
+      "surfaces": []
+    },
+    {
+      "id": "option-keys",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.6"],
+      "owner": "05-defaults-original-and-deferred",
+      "setup": "config_options whose keys collide after trimming",
+      "action": "Normalize the options",
+      "expected": "Normalization rejects them",
+      "check": "TestNormalizeEntryOptions_RejectsConfigKeysThatCollideAfterTrimming",
+      "surfaces": []
+    },
+    {
+      "id": "plan-mode",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.2"],
+      "owner": "05-defaults-original-and-deferred",
+      "setup": "A step without enable_plan_mode and a session with inherited plan mode",
+      "action": "Move with plan_mode on and off, then open the chat",
+      "expected": "Plan mode on adds planning instructions and shows in the chat input; off clears inherited plan mode",
+      "check": "Orchestrator plan mode tests, plan-mode-step vitest, and the desktop entry spec plan mode test",
+      "surfaces": ["desktop"]
+    },
+    {
+      "id": "deferred",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6"],
+      "owner": "05-defaults-original-and-deferred",
+      "setup": "A blocked task with a start-when-unblocked request and pending moves",
+      "action": "Move it, move it again, and unblock it",
+      "expected": "The latest move's options apply once to the deferred start, and an idle move cancels it",
+      "check": "TestDeferredStart_, the deferred marker service test, and the deferred move repository tests",
+      "surfaces": []
+    },
+    {
+      "id": "defaults",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1"
+      ],
+      "owner": "05-defaults-original-and-deferred",
+      "setup": "A task on a step with the seeded profile and model",
+      "action": "Open Step settings, choose Mock Smart, and move",
+      "expected": "Controls open on predicted defaults, only the model is sent, the runtime model changes, and the original model stays",
+      "check": "TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides, TestOriginalStartupModel, step settings vitest, and the desktop defaults spec",
+      "surfaces": ["desktop"]
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/backend && go test -trimpath ./internal/workflow/move ./internal/task/service ./internal/agent/runtime/lifecycle -count=1
-cd apps/backend && go test -trimpath ./internal/orchestrator -run 'Move|Preview|Deferred|Original|PlanMode' -count=1
-cd apps/web && pnpm exec vitest run components/task hooks/domains/kanban lib/api/domains
-cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPreflightWorkflowStepMove_')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/handlers -run 'TestMoveEntryOptionsErrorsMapToValidation')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/workflow/move -run 'TestNormalizeEntryOptions_RejectsConfigKeysThatCollideAfterTrimming')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPrepareFreshTaskPrompt_PlanMode|TestProcessOnEnter_PlanModeOff|TestHandleTaskMovedNoSession_PlanModeOverrideRecordsStep|TestDispatchOnEnterActions_RecordsPlanModeStep')
+(cd apps/web && pnpm exec vitest run components/task/chat/plan-mode-step.test.ts)
+(cd apps/web && pnpm run e2e:run --host -- --project=chromium --retries=0 tests/workflow/workflow-step-settings-move-entry.spec.ts)
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestDeferredStart_')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/service -run 'TestService_MoveTaskWithOptionsReplacesMarkerWhileStartWaits')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/repository/sqlite -run 'DeferredMove')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/agent/runtime/lifecycle -run 'TestOriginalStartupModel')
+(cd apps/web && pnpm exec vitest run components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts)
+(cd apps/web && pnpm run e2e:run --host -- --project=chromium --retries=0 tests/workflow/workflow-step-settings-move-defaults.spec.ts)
 ```
 
 ## Likely files
@@ -93,5 +226,97 @@ cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 9aa00c3d26 and 047da71771. Predicted defaults, deferred-start options, and the sessionless preflight landed; plan mode now shows in chat.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "preflight",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "15c8889dac5098c90b2ddf78332236f4af0d3a0c5ed462d2782fa07d1746db5a",
+    "observed": "Executor admission and managed credentials are checked before the task changes, and errors map to validation. Every command exited 0: 10 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight.txt": "6230dd5102bd8709181316c01123c28d9e1465fad7198d680c8925f558bbfe56"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "option-keys",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "15c8889dac5098c90b2ddf78332236f4af0d3a0c5ed462d2782fa07d1746db5a",
+    "observed": "Normalization rejects them. Every command exited 0: 1 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys.txt": "882564d40be8e24aaede26413a6f05d47760e27fb01aff77c38b31dd168189c1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "plan-mode",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "15c8889dac5098c90b2ddf78332236f4af0d3a0c5ed462d2782fa07d1746db5a",
+    "observed": "Plan mode on adds planning instructions and shows in the chat input; off clears inherited plan mode. Every command exited 0: 7 Go tests and subtests passed, 3 Vitest tests passed, 6 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode.txt": "9c7f5a571bd1d739f6b89bc37a7ec755455d3b5298e075ff4da9d5796fc255b8",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png": "6dd9f0e83284d841701c01ce74f3131d61ef76a76db7df410fb82d76fa9662be"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The chat shows plan mode through the existing Plan badge, composer state, and Plan panel; no new control.",
+        "visual": "Plan mode badge and composer state match a step that enables plan mode; the Plan panel's loading text briefly overlaps its intro, an existing loading state."
+      }
+    }
+  },
+  {
+    "id": "deferred",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "15c8889dac5098c90b2ddf78332236f4af0d3a0c5ed462d2782fa07d1746db5a",
+    "observed": "The latest move's options apply once to the deferred start, and an idle move cancels it. Every command exited 0: 16 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred.txt": "d9be2c3099f99144f3272e7f115fc3c6535eb43f9aa395c44bde857f058af4ec"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "defaults",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "15c8889dac5098c90b2ddf78332236f4af0d3a0c5ed462d2782fa07d1746db5a",
+    "observed": "Controls open on predicted defaults, only the model is sent, the runtime model changes, and the original model stays. Every command exited 0: 7 Go tests and subtests passed, 26 Vitest tests passed, 30 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults.txt": "b4c51b34ce25230d50bf40887dfa61f7499488dd50a5b3c9ae01c1c05a4e132f",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png": "7d9edc7bcd50d6e7292b54d09f53bf54b99bd465047b1804524b92a2d357bc20"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Controls open on the predicted values with no change count.",
+        "visual": "Profile, mode, and toggles show predicted values; the model picker was still loading its options when captured."
+      }
+    }
+  }
+]
+```

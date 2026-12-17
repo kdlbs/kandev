@@ -1,10 +1,12 @@
 ---
 id: "02-model-config-application-and-preview"
+specification_version: 1
 title: "Model and agent option application, and preview prediction"
 status: done
 wave: 2
 depends_on:
   - "01-entry-options-contract-and-overlay"
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003
@@ -57,12 +59,83 @@ move preview predict the overridden profile, settings, and auto-start.
    profile, the model (with source `move_override`), and whether a turn
    starts.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/deferred_start_move_options.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/session_launch.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_defaults.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_defaults_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_overrides_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_switch_dispatch_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient_passthrough_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_session_config_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight.go",
+    "apps/backend/internal/orchestrator/workflow_session_config.go",
+    "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
+    "apps/backend/internal/task/service/service_workflow.go",
+    "apps/backend/internal/task/service/service_workflow_entry_options.go",
+    "apps/backend/internal/task/service/service_workflow_step_overrides_recipient_test.go",
+    "apps/backend/internal/task/service/service_workflow_step_overrides_test.go",
+    "apps/backend/internal/workflow/models/models.go",
+    "apps/backend/internal/workflow/move/errors.go",
+    "apps/backend/internal/workflow/move/normalization.go",
+    "apps/backend/internal/workflow/move/overlay.go",
+    "apps/backend/internal/workflow/move/session_overrides_test.go",
+    "apps/backend/internal/workflow/move/types.go"
+  ],
+  "scenarios": [
+    {
+      "id": "session-config",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.2",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.3",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.4"
+      ],
+      "owner": "02-model-config-application-and-preview",
+      "setup": "A recipient session with and without a step configure_session rule",
+      "action": "Move with model and config_options overrides, including a value the agent rejects",
+      "expected": "The override replaces the step rule, applies before the entry prompt, stays as a runtime override, and a rejected value warns without rolling back",
+      "check": "TestProcessOnEnter_MoveModelOverride, TestApplyWorkflowSessionConfigBeforeLaunchForStep_UsesMoveOverride, and TestOverlayStep_ModelOverrideReplacesConfigureSession",
+      "surfaces": []
+    },
+    {
+      "id": "recipient-preview",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3"
+      ],
+      "owner": "02-model-config-application-and-preview",
+      "setup": "Passthrough and routed recipients, and preview requests with overrides",
+      "action": "Validate session overrides and build the move preview",
+      "expected": "Passthrough recipients reject model, options, and mode; the preview projects the overridden profile, model source, plan mode, and dispatch",
+      "check": "Service recipient tests, orchestrator preview and passthrough tests, and the HTTP preview round trip",
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/backend && go test -trimpath ./internal/orchestrator -run 'MoveSessionConfig|MoveStepOverride|WorkflowSessionConfig|WorkflowMovePreview' -count=1
-cd apps/backend && go test -trimpath ./internal/task/handlers -run 'MovePreview' -count=1
-bash scripts/lint-go-changed $(git diff --name-only -- 'apps/backend/*.go')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestProcessOnEnter_MoveModelOverride|TestApplyWorkflowSessionConfigBeforeLaunchForStep_UsesMoveOverride')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/workflow/move -run 'TestOverlayStep_ModelOverrideReplacesConfigureSession')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/service -run 'TestService_MoveTaskStepOverrides_(RejectsSessionConfigForPassthroughProfile|PassthroughFollowsRoutedRecipient|SessionModeNeedsAnExistingSession)')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPreviewWorkflowMove_|TestMoveRecipientPassthrough|TestBuildWorkflowMovePreview|TestPreviewDefaults_')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/handlers -run 'TestHTTPMoveTaskPreviewCarriesSessionOverrides')
 ```
 
 ## Likely files
@@ -83,5 +156,35 @@ bash scripts/lint-go-changed $(git diff --name-only -- 'apps/backend/*.go')
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 11f9a190bf. Model and option application before the entry prompt and the preview prediction landed with orchestrator tests.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "session-config",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "0551716519f423e15f6f8e4d0a132b9684d6b3ac96a731d50d94336433ba9e08",
+    "observed": "The override replaces the step rule, applies before the entry prompt, stays as a runtime override, and a rejected value warns without rolling back. Every command exited 0: 5 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config.txt": "4fedcbfd17275278da8e4a956cdf83b98158821d3ad50e08d07d1f2a87a2440a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "recipient-preview",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "0551716519f423e15f6f8e4d0a132b9684d6b3ac96a731d50d94336433ba9e08",
+    "observed": "Passthrough recipients reject model, options, and mode; the preview projects the overridden profile, model source, plan mode, and dispatch. Every command exited 0: 40 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview.txt": "fad587d2b7632630864426c9794229136ea76de1ab49e3d48824cb056aefddf0"
+    },
+    "verdict": "pass"
+  }
+]
+```

@@ -2,7 +2,7 @@
 id: "08-review-remediation"
 specification_version: 1
 title: "Fix the review findings in moves, deferred starts, and the form"
-status: in_progress
+status: done
 wave: 8
 depends_on:
   - "07-changed-markers-and-resets"
@@ -85,32 +85,34 @@ Mode row is absent, and the preview lists plan mode. See
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/workflow/move/overlay.go",
+    "apps/backend/internal/mcp/handlers/move_task_session_overrides_test.go",
     "apps/backend/internal/orchestrator/deferred_start_move_options.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_suppression_test.go",
     "apps/backend/internal/orchestrator/event_handlers_workflow.go",
-    "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/backend/internal/orchestrator/move_instructions_active_turn_test.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_switch_dispatch_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient_passthrough_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight_test.go",
+    "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
+    "apps/backend/internal/task/repository/sqlite/step_transition_writers_pin_test.go",
     "apps/backend/internal/task/repository/sqlite/task.go",
+    "apps/backend/internal/task/repository/sqlite/testdata/pinfixtures/where_only_read.go.txt",
     "apps/backend/internal/task/repository/sqlite/workflow_move_marker_cas.go",
     "apps/backend/internal/task/service/service_workflow.go",
     "apps/backend/internal/task/service/service_workflow_entry_options.go",
-    "apps/backend/internal/orchestrator/deferred_start_move_suppression_test.go",
-    "apps/backend/internal/orchestrator/move_instructions_active_turn_test.go",
-    "apps/backend/internal/orchestrator/workflow_move_recipient_passthrough_test.go",
-    "apps/backend/internal/orchestrator/workflow_move_preview_switch_dispatch_test.go",
-    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight_test.go",
     "apps/backend/internal/task/service/service_workflow_step_overrides_recipient_test.go",
-    "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
-    "apps/backend/internal/mcp/handlers/move_task_session_overrides_test.go",
+    "apps/backend/internal/workflow/move/overlay.go",
     "apps/web/components/task/workflow-move-options.tsx",
-    "apps/web/components/task/workflow-move-preview.tsx",
-    "apps/web/components/task/workflow-move-step-settings.tsx",
-    "apps/web/components/task/workflow-move-step-settings-model.ts",
     "apps/web/components/task/workflow-move-preview.test.tsx",
-    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-preview.tsx",
     "apps/web/components/task/workflow-move-step-settings-model.test.ts",
-    "apps/web/e2e/tests/workflow/workflow-step-settings-move-rebase.spec.ts",
-    "apps/web/e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts"
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-rebase.spec.ts"
   ],
   "scenarios": [
     {
@@ -238,6 +240,23 @@ source session, so a failed preview keeps it visible.
     "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
   },
   {
+    "id": "deferred",
+    "attempt": 3,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "6ce092a37fd3619cc106d57dda091b28167997daca81fbe219702e896d40d1c9",
+    "observed": "Same outcome as the earlier attempts. The step-writer pin test and its WHERE-only fixture are now declared inputs; no executable input changed since the recorded runs. The pin tests pass and confirm the marker restore is not a step writer.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/deferred.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-pin.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/deferred.txt": "96893902d43829e461045f1a051ac9f001115bc7dd22d98973749f6f0323e41e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-pin.txt": "9c06889999939939d7a5f3134ab6a54edc38417df52a504682085b83e22583ed"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the pin test files that the handoff check found undeclared."
+  },
+  {
     "id": "instructions",
     "attempt": 1,
     "revision": "0db0e26300eb plus uncommitted remediation inputs",
@@ -267,6 +286,21 @@ source session, so a failed preview keeps it visible.
     "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
   },
   {
+    "id": "instructions",
+    "attempt": 3,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "6ce092a37fd3619cc106d57dda091b28167997daca81fbe219702e896d40d1c9",
+    "observed": "Same outcome as the earlier attempts. The step-writer pin test and its WHERE-only fixture are now declared inputs; no executable input changed since the recorded runs.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/instructions.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/instructions.txt": "cc5c1aaf400abbf61cff22d8d88ad76d450e3738f707cb4aec14c384b0306bca"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the pin test files that the handoff check found undeclared."
+  },
+  {
     "id": "recipient",
     "attempt": 1,
     "revision": "0db0e26300eb plus uncommitted remediation inputs",
@@ -294,6 +328,21 @@ source session, so a failed preview keeps it visible.
     },
     "verdict": "pass",
     "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "recipient",
+    "attempt": 3,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "6ce092a37fd3619cc106d57dda091b28167997daca81fbe219702e896d40d1c9",
+    "observed": "Same outcome as the earlier attempts. The step-writer pin test and its WHERE-only fixture are now declared inputs; no executable input changed since the recorded runs.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/recipient.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/recipient.txt": "b77313a545e3719f7374a79cfbe8cb637d9d856fe357fae03c69c41f1cd08fe8"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the pin test files that the handoff check found undeclared."
   },
   {
     "id": "preview",
@@ -327,6 +376,23 @@ source session, so a failed preview keeps it visible.
     },
     "verdict": "pass",
     "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "preview",
+    "attempt": 3,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "6ce092a37fd3619cc106d57dda091b28167997daca81fbe219702e896d40d1c9",
+    "observed": "Same outcome as the earlier attempts. The step-writer pin test and its WHERE-only fixture are now declared inputs; no executable input changed since the recorded runs.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/preview-backend.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/preview-backend.txt": "09a80a360fc80e070b22fbf5ecfc82ec6b38a4ef4f78efc675c50128ccc6f456",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the pin test files that the handoff check found undeclared."
   },
   {
     "id": "rebase",
@@ -380,6 +446,33 @@ source session, so a failed preview keeps it visible.
       }
     },
     "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "rebase",
+    "attempt": 3,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "6ce092a37fd3619cc106d57dda091b28167997daca81fbe219702e896d40d1c9",
+    "observed": "Same outcome as the earlier attempts. The step-writer pin test and its WHERE-only fixture are now declared inputs; no executable input changed since the recorded runs.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-rebase.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-rebase.txt": "c704a7499ae3f5233506f83626881f4bf59640c07432894257e85e12b3c001cb",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png": "4ed4e1723bab091be8c72f9fc0391df81fab61316f9c9c290449984d1f1e7fee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One changed control and no extra hint; the model shows the new profile's default without a change marker.",
+        "visual": "Amber marks only the profile; the model, mode, and toggles keep their normal styling and alignment."
+      }
+    },
+    "resolution": "Declared the pin test files that the handoff check found undeclared."
   },
   {
     "id": "touch",
@@ -437,15 +530,35 @@ source session, so a failed preview keeps it visible.
       }
     },
     "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "touch",
+    "attempt": 3,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "6ce092a37fd3619cc106d57dda091b28167997daca81fbe219702e896d40d1c9",
+    "observed": "Same outcome as the earlier attempts. The step-writer pin test and its WHERE-only fixture are now declared inputs; no executable input changed since the recorded runs.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-touch.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-menu-phone.png"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-touch.txt": "10dc7712d498423ed3f9088806caa0df978aba1c3d111461dc68bf0842d5ca1f",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-menu-phone.png": "5ef5927a536945cabad86bfac940bf5b01bea2e597ff95efec94c694909965a8",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png": "4a5c645ecbc56418d3a2796360243d3d304b7289fcc921f7fcfbfb77f5545c11"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column, the same controls as desktop, and a single changed marker.",
+        "visual": "Rows are touch-sized with readable labels and no horizontal overflow."
+      }
+    },
+    "resolution": "Declared the pin test files that the handoff check found undeclared."
   }
 ]
 ```
-
-## Resume
-
-- **Progress:** all six scenarios pass with recorded evidence.
-- **Blocker:** work orders 01 to 07 are legacy orders with unknown evidence.
-  `plan.py` does not count them as done, so this order cannot be marked done
-  and the package handoff check reports them as unversioned.
-- **Next:** the reviewer confirms the findings are fixed. Converting 01 to 07
-  to versioned orders with fresh evidence is separate work.

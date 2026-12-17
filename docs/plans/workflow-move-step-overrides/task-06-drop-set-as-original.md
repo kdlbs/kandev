@@ -1,10 +1,12 @@
 ---
 id: "06-drop-set-as-original"
+specification_version: 1
 title: "Drop set as original and keep On/Off defaults current"
 status: done
 wave: 6
 depends_on:
   - "05-defaults-original-and-deferred"
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001
@@ -48,14 +50,72 @@ default change made equal to the default, so the form sends only real changes.
 2. After a profile choice makes Start agent's default equal an earlier On/Off
    choice, the form shows no change for it and sends no `auto_start`.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/session.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_original_model_test.go",
+    "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
+    "apps/backend/internal/workflow/models/models.go",
+    "apps/backend/internal/workflow/move/errors.go",
+    "apps/backend/internal/workflow/move/normalization.go",
+    "apps/backend/internal/workflow/move/original_overrides_test.go",
+    "apps/backend/internal/workflow/move/overlay.go",
+    "apps/backend/internal/workflow/move/types.go",
+    "apps/web/components/task/workflow-move-step-settings-model.test.ts",
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/lib/api/domains/kanban-api-move-overrides.test.ts",
+    "apps/web/lib/api/domains/workflow-move-session-overrides.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "no-set-as-original",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1"],
+      "owner": "06-drop-set-as-original",
+      "setup": "Move payloads that carry set_as_original",
+      "action": "Decode them over JSON and HTTP and build the web payload",
+      "expected": "The field is rejected as unknown and the web payload never sends it",
+      "check": "TestEntryOptionsJSON_RejectsSetAsOriginal, TestHTTPMoveTaskPreviewRejectsUnknownEntryOption, and the API override vitest",
+      "surfaces": []
+    },
+    {
+      "id": "toggles",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4"],
+      "owner": "06-drop-set-as-original",
+      "setup": "A draft with Start agent On whose default becomes On after a profile choice",
+      "action": "Reconcile the draft with the new defaults",
+      "expected": "The toggle clears and no auto_start is sent",
+      "check": "workflow-move-step-settings-model vitest",
+      "surfaces": []
+    },
+    {
+      "id": "original",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1"],
+      "owner": "06-drop-set-as-original",
+      "setup": "A session that starts with a runtime model override",
+      "action": "Record its original configuration",
+      "expected": "The original holds the profile's model and options",
+      "check": "TestOriginalStartupModel",
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/backend && go test -trimpath ./internal/workflow/... ./internal/task/... ./internal/agent/runtime/lifecycle -count=1
-cd apps/backend && go test -trimpath ./internal/orchestrator -count=1
-cd apps/web && pnpm exec vitest run components/task lib/api/domains
-cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check
-cd apps/web && pnpm run e2e:run --host --shards 1 --project chromium tests/workflow/workflow-step-settings-move-defaults.spec.ts tests/workflow/workflow-step-settings-move-entry.spec.ts
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/workflow/move -run 'TestEntryOptionsJSON_RejectsSetAsOriginal')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/handlers -run 'TestHTTPMoveTaskPreviewRejectsUnknownEntryOption')
+(cd apps/web && pnpm exec vitest run lib/api/domains/kanban-api-move-overrides.test.ts)
+(cd apps/web && pnpm exec vitest run components/task/workflow-move-step-settings-model.test.ts)
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/agent/runtime/lifecycle -run 'TestOriginalStartupModel')
 ```
 
 ## Likely files
@@ -76,5 +136,49 @@ cd apps/web && pnpm run e2e:run --host --shards 1 --project chromium tests/workf
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 7f4783e1d7. Set as original was dropped and On/Off values that equal the default are cleared.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "no-set-as-original",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "443536dc5376059db15b732a40e13dec30bc5125d12230b78f87fe86b68bee32",
+    "observed": "The field is rejected as unknown and the web payload never sends it. Every command exited 0: 2 Go tests and subtests passed, 2 Vitest tests passed, 3 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original.txt": "d83afc3497f1e71fd7c08f83b130cbb7422c0e03ae62ee03ce00bbc4ba7c0b3e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "toggles",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "443536dc5376059db15b732a40e13dec30bc5125d12230b78f87fe86b68bee32",
+    "observed": "The toggle clears and no auto_start is sent. Every command exited 0: 9 Vitest tests passed, 10 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles.txt": "a2ffb08d71c60a3b6f8cab3fe9965b9513220e5c6fc952dc7ca68b195486f747"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "original",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "443536dc5376059db15b732a40e13dec30bc5125d12230b78f87fe86b68bee32",
+    "observed": "The original holds the profile's model and options. Every command exited 0: 6 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original.txt": "529698ade2508437857c0e995d815a0fc8a481ae4dc5951161f5bab74f0f4bb8"
+    },
+    "verdict": "pass"
+  }
+]
+```

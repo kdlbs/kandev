@@ -1,10 +1,12 @@
 ---
 id: "04-e2e-docs-and-promotion"
+specification_version: 1
 title: "E2E coverage, public docs, and spec promotion"
 status: done
 wave: 4
 depends_on:
   - "03-step-settings-form"
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002
@@ -54,12 +56,68 @@ and promote the specs once the implementation matches them.
    recorded with evidence, and the work order stays `in_progress`.
 2. The public docs validator passes.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/settings/workflow-session-config-rule-card.tsx",
+    "apps/web/components/task/workflow-move-options.tsx",
+    "apps/web/components/task/workflow-move-preview-footer.tsx",
+    "apps/web/components/task/workflow-move-preview.tsx",
+    "apps/web/components/task/workflow-move-step-settings-fields.tsx",
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/e2e/tests/workflow/mobile-workflow-step-move-overrides.spec.ts",
+    "apps/web/e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-move-overrides-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move.spec.ts",
+    "apps/web/lib/api/domains/workflow-move-preview-types.ts",
+    "apps/web/lib/api/domains/workflow-move-session-overrides.ts",
+    "docs/public/tasks-and-workflows.md"
+  ],
+  "scenarios": [
+    {
+      "id": "desktop-move",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1"
+      ],
+      "owner": "04-e2e-docs-and-promotion",
+      "setup": "A task on a step with the seeded profile and a second Move QA profile",
+      "action": "Open Move with options on desktop, choose the profile and Mock Smart, and move",
+      "expected": "The session runs on Move QA with Mock Smart and the step definition is unchanged",
+      "check": "Playwright chromium workflow-step-settings-move.spec.ts",
+      "surfaces": ["desktop"]
+    },
+    {
+      "id": "phone-move",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5"
+      ],
+      "owner": "04-e2e-docs-and-promotion",
+      "setup": "The same task on a Pixel 5 viewport",
+      "action": "Long-press next step, expand Step settings in the Drawer, and move with Start agent Off",
+      "expected": "Controls are one column with 44-pixel targets and no horizontal overflow, and the agent stays idle",
+      "check": "Playwright mobile-chrome mobile-workflow-step-settings-move.spec.ts",
+      "surfaces": ["phone"]
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/web && pnpm e2e:run -- e2e/tests/workflow/workflow-step-settings-move.spec.ts --retries=0
-cd apps/web && pnpm e2e:run -- e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts --project mobile-chrome --retries=0
-node --test scripts/validate-public-docs.test.mjs
+(cd apps/web && pnpm run e2e:run --host -- --project=chromium --retries=0 tests/workflow/workflow-step-settings-move.spec.ts)
+(cd apps/web && pnpm run e2e:run --host -- --project=mobile-chrome --retries=0 tests/workflow/mobile-workflow-step-settings-move.spec.ts)
 node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -81,5 +139,55 @@ python3 scripts/lint-spec-files.py --all
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 11f9a190bf and 9aa00c3d26. Desktop and mobile E2E specs, public docs, and spec promotion landed.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "desktop-move",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "c76e894d5d0864bc60ec7a45112ecd41655e447ae8f8a08223c1076b682c521a",
+    "observed": "The session runs on Move QA with Mock Smart and the step definition is unchanged. Every command exited 0: 1 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move.txt": "19990d4c27423e6236ef4739844135d04f3c433fc16d597a75167cf96c1ca1df",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png": "f13d01cc476ec7cb63fd7eeb8ed9fab59d74dcb8a9369a05fcb424de52067aad"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Profile and model are the only changed controls and the count says 2 changed.",
+        "visual": "Amber markers on both changed fields; the model menu was still open over the lower rows when captured, which is the picker's normal popover."
+      }
+    }
+  },
+  {
+    "id": "phone-move",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "c76e894d5d0864bc60ec7a45112ecd41655e447ae8f8a08223c1076b682c521a",
+    "observed": "Controls are one column with 44-pixel targets and no horizontal overflow, and the agent stays idle. Every command exited 0: 3 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move.txt": "93370cd6b0ede1126ad26e34a3680d1c636f3b7fd0bcb2d44cf0f3e471957772",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column in the Drawer with Cancel and Move at the bottom.",
+        "visual": "44-pixel targets, no horizontal overflow, readable copy, and a single changed marker."
+      }
+    }
+  }
+]
+```

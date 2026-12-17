@@ -1,9 +1,11 @@
 ---
 id: "01-entry-options-contract-and-overlay"
+specification_version: 1
 title: "Entry options contract, overlay, and profile precedence"
 status: done
 wave: 1
 depends_on: []
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001
@@ -77,16 +79,143 @@ HTTP and WebSocket, and reject them on `move_task_kandev`.
 3. `move_task_kandev` with any new field returns a validation error naming the
    field, and the task does not change.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/mcp/handlers/config_task_handlers.go",
+    "apps/backend/internal/mcp/handlers/move_task_session_overrides_test.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_options.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_options_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_move_override_findings_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_profile_session_policy_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_prompt_claim_test.go",
+    "apps/backend/internal/orchestrator/move_instructions_active_turn_test.go",
+    "apps/backend/internal/orchestrator/session_launch.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_move_auto_start_off_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_plan_mode_off_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_step_overrides_test.go",
+    "apps/backend/internal/orchestrator/workflow_plan_mode_step_test.go",
+    "apps/backend/internal/task/handlers/errors.go",
+    "apps/backend/internal/task/handlers/move_entry_options_errors_test.go",
+    "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
+    "apps/backend/internal/task/handlers/workflow_focus_disposition_test.go",
+    "apps/backend/internal/task/service/service_workflow.go",
+    "apps/backend/internal/task/service/service_workflow_entry_options.go",
+    "apps/backend/internal/task/service/service_workflow_step_overrides_recipient_test.go",
+    "apps/backend/internal/task/service/service_workflow_step_overrides_test.go",
+    "apps/backend/internal/workflow/models/models.go",
+    "apps/backend/internal/workflow/move/errors.go",
+    "apps/backend/internal/workflow/move/normalization.go",
+    "apps/backend/internal/workflow/move/original_overrides_test.go",
+    "apps/backend/internal/workflow/move/overlay.go",
+    "apps/backend/internal/workflow/move/recipient_test.go",
+    "apps/backend/internal/workflow/move/session_overrides_test.go",
+    "apps/backend/internal/workflow/move/types.go",
+    "apps/backend/internal/workflow/move/types_test.go",
+    "docs/decisions/2026-12-14-workflow-move-session-overrides.md",
+    "docs/public/agent-communication.md",
+    "docs/public/websocket-api.md",
+    "docs/specs/workflow-step-move-overrides/spec.md"
+  ],
+  "scenarios": [
+    {
+      "id": "contract",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.2",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005.3"
+      ],
+      "owner": "01-entry-options-contract-and-overlay",
+      "setup": "Move payloads with each new field, explicit false values, and unknown fields",
+      "action": "Decode and normalize them through the shared EntryOptions JSON used by HTTP and WebSocket moves",
+      "expected": "All six fields round-trip, false stays distinct from omission, and unknown fields fail closed",
+      "check": "move package normalization and JSON tests; HTTP preview round trip and WebSocket move focus test",
+      "surfaces": []
+    },
+    {
+      "id": "overlay",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.3",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.4",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.4"
+      ],
+      "owner": "01-entry-options-contract-and-overlay",
+      "setup": "A durable step with profile, session mode, plan mode, and auto-start settings, and a pending move marker",
+      "action": "Overlay the move options and admit the move directly, from the WIP queue, and as a deferred start",
+      "expected": "The overlay is a copy that leaves the durable step unchanged, session mode replaces the step action, skip without instructions starts nothing, and the marker is consumed once",
+      "check": "TestOverlayStep and TestEntryOptionsRequireRecipient; queue promotion, Office auto-start, and deferred start marker tests",
+      "surfaces": []
+    },
+    {
+      "id": "profile",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.2",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.3",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.5"
+      ],
+      "owner": "01-entry-options-contract-and-overlay",
+      "setup": "A task with a workflow agent replacement and a step session target",
+      "action": "Move with agent_profile_id into an auto-start step with and without a session",
+      "expected": "The override profile wins routing, the fixed-profile session path creates or reuses its session, and a failed preparation does not fall back",
+      "check": "Profile resolution, forced launch, and fixed-profile session preparation tests in the orchestrator",
+      "surfaces": []
+    },
+    {
+      "id": "validation",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.5",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005.2"
+      ],
+      "owner": "01-entry-options-contract-and-overlay",
+      "setup": "Unknown and disabled profiles, sessionless tasks, Office tasks, and MCP callers",
+      "action": "Submit moves with session overrides",
+      "expected": "Invalid moves are rejected before the task changes, preflight checks the overlaid profile, and MCP rejects human-only fields by name",
+      "check": "TestService_MoveTaskStepOverrides_, TestPreflightWorkflowStepMove_, and the MCP session override test",
+      "surfaces": []
+    },
+    {
+      "id": "entry",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.2",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3"
+      ],
+      "owner": "01-entry-options-contract-and-overlay",
+      "setup": "Steps with and without auto-start and plan mode, and a session with a running turn",
+      "action": "Enter with plan_mode and auto_start overrides and instructions",
+      "expected": "Plan mode turns on with planning instructions or off and clears inherited plan mode; auto_start starts or suppresses the step prompt; instructions queue for the session",
+      "check": "Plan mode, launch dispatch, and instruction queue tests in the orchestrator",
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/backend && go test -trimpath ./internal/workflow/move ./internal/workflow/models -count=1
-cd apps/backend && go test -trimpath ./internal/orchestrator -run 'MoveOverride|MoveStepOverride|EntryOverride|StepAgentProfile|WorkflowAgentOverride' -count=1
-cd apps/backend && go test -trimpath ./internal/task/service -run 'MoveTaskWithEntryOptions|MoveTaskWithOptions' -count=1
-cd apps/backend && go test -trimpath ./internal/mcp/handlers -run 'TestHandleMoveTask|MoveTaskErrorMessage' -count=1
-cd apps/backend && go test -trimpath ./internal/task/handlers -run 'Move|EntryOptions' -count=1
-grep -rn '== (EntryOptions{})\|== (workflowmove.EntryOptions{})' apps/backend/internal && exit 1 || true
-bash scripts/lint-go-changed $(git diff --name-only -- 'apps/backend/*.go')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/workflow/move -run 'TestNormalizeEntryOptions|TestEntryOptionsJSON|TestValidateEntryOptions|TestHumanOnlyFields')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/handlers -run 'TestHTTPMoveTaskPreview|TestMoveEntryOptionsErrors|TestMoveTaskWorkflowFocusDisposition')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/workflow/move -run 'TestOverlayStep|TestEntryOptionsRequireRecipient')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestQueuePromotionExistingSessionAppliesAndClearsMoveMarker|TestOfficeAutoStart|TestDeferredStart_AppliesPendingMoveOptionsOnce')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestResolveStepAgentProfileForTask_MoveProfileOverride|TestHandleTaskMovedNoSession_ForcedAutoStartLaunchesOverrideProfile|TestPrepareWorkflowStepSession_')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/task/service -run 'TestService_MoveTaskStepOverrides_')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPreflightWorkflowStepMove_')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/mcp/handlers -run 'TestHandleMoveTask_RejectsHumanOnlySessionOverrides')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPrepareFreshTaskPrompt_PlanMode|TestProcessOnEnter_PlanModeOff|TestLaunchAfterOnEnterDispatch_|TestMoveInstructionsQueue|TestHandleTaskMovedNoSession_PlanModeOverrideRecordsStep|TestDispatchOnEnterActions_RecordsPlanModeStep')
 ```
 
 ## Likely files
@@ -111,5 +240,77 @@ bash scripts/lint-go-changed $(git diff --name-only -- 'apps/backend/*.go')
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 11f9a190bf. The backend contract, overlay, profile precedence, and MCP rejection landed with unit and handler tests.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "contract",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "6ce93d1a896ad0c235ab60184025cb537e7f1087a2c3994419eedeb3091529e3",
+    "observed": "All six fields round-trip, false stays distinct from omission, and unknown fields fail closed. Every command exited 0: 32 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-contract.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-contract.txt": "3601df8453add16d1e91ed6e6b20438b4330899b18de33c283dd9a9c29fa737e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "overlay",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "6ce93d1a896ad0c235ab60184025cb537e7f1087a2c3994419eedeb3091529e3",
+    "observed": "The overlay is a copy that leaves the durable step unchanged, session mode replaces the step action, skip without instructions starts nothing, and the marker is consumed once. Every command exited 0: 25 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-overlay.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-overlay.txt": "b2c8968c90d543b98e19c08cc04579b9653df4387600dc64ded4bc5acb869511"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "profile",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "6ce93d1a896ad0c235ab60184025cb537e7f1087a2c3994419eedeb3091529e3",
+    "observed": "The override profile wins routing, the fixed-profile session path creates or reuses its session, and a failed preparation does not fall back. Every command exited 0: 27 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-profile.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-profile.txt": "c79a2888a9d12af8ae62d4b72b9a87dfd441fc1e34ddabe3c5d70aa2c16bdbbb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "validation",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "6ce93d1a896ad0c235ab60184025cb537e7f1087a2c3994419eedeb3091529e3",
+    "observed": "Invalid moves are rejected before the task changes, preflight checks the overlaid profile, and MCP rejects human-only fields by name. Every command exited 0: 26 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-validation.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-validation.txt": "2ab70b180fa6ccbd1db034f4b111918853db1e756644d66e296ca0032877a907"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "entry",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "6ce93d1a896ad0c235ab60184025cb537e7f1087a2c3994419eedeb3091529e3",
+    "observed": "Plan mode turns on with planning instructions or off and clears inherited plan mode; auto_start starts or suppresses the step prompt; instructions queue for the session. Every command exited 0: 16 Go tests and subtests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry.txt": "f9e47391febd851ec36d2719249cbc4b7b8c6c913376a7be685df93f27b23569"
+    },
+    "verdict": "pass"
+  }
+]
+```

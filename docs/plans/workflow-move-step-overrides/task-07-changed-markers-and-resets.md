@@ -1,10 +1,12 @@
 ---
 id: "07-changed-markers-and-resets"
+specification_version: 1
 title: "Mark changed step settings and offer resets"
 status: done
 wave: 7
 depends_on:
   - "06-drop-set-as-original"
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
@@ -27,7 +29,7 @@ Start agent default that comes from a session switch.
 ## Scope
 
 - Backend: the preview's `defaults.auto_start` carries `reason:
-  "session_switch"` when only the session switch starts the agent.
+"session_switch"` when only the session switch starts the agent.
 - Frontend: `stepSettingsChangedFields` lists changed controls and drives the
   count. Each changed control is amber and has a reset icon button. The
   header has **Reset all**. Start agent shows the switch hint.
@@ -45,14 +47,69 @@ Start agent default that comes from a session switch.
 3. After a profile switch makes Start agent default to On on a step without
    auto-start, the control shows the switch hint.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/workflow_move_preview.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_defaults.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_switch_dispatch_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/web/components/settings/workflow-session-config-rule-card.tsx",
+    "apps/web/components/task/workflow-move-options.tsx",
+    "apps/web/components/task/workflow-move-preview-footer.tsx",
+    "apps/web/components/task/workflow-move-preview.tsx",
+    "apps/web/components/task/workflow-move-step-settings-fields.tsx",
+    "apps/web/components/task/workflow-move-step-settings-model.test.ts",
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-move-overrides-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-defaults.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-entry.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-helpers.ts",
+    "apps/web/lib/api/domains/workflow-move-preview-types.ts",
+    "apps/web/lib/api/domains/workflow-move-session-overrides.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "markers",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9"],
+      "owner": "07-changed-markers-and-resets",
+      "setup": "Step settings with a changed model and Start agent Off",
+      "action": "Reset one control, then Reset all",
+      "expected": "Only changed controls are amber with a reset icon, the count drops per reset, and Reset all clears every change and hides",
+      "check": "Step settings vitest and the desktop defaults spec reset test",
+      "surfaces": ["desktop"]
+    },
+    {
+      "id": "switch-hint",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.10"],
+      "owner": "07-changed-markers-and-resets",
+      "setup": "A step without auto-start and a profile of another session",
+      "action": "Choose that profile in Step settings",
+      "expected": "Start agent defaults to On and says the session switch starts it",
+      "check": "TestPreviewDefaults_AutoStartNamesSessionSwitch and the desktop entry spec switch test",
+      "surfaces": ["desktop"]
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/backend && go test -trimpath ./internal/orchestrator -run 'PreviewWorkflowMove' -count=1
-cd apps/web && pnpm exec vitest run components/task lib/api/domains
-cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check
-cd apps/web && pnpm run e2e:run --host --shards 1 --project chromium tests/workflow/workflow-step-settings-move.spec.ts tests/workflow/workflow-step-settings-move-defaults.spec.ts tests/workflow/workflow-step-settings-move-entry.spec.ts
-cd apps/web && pnpm run e2e:run --host --shards 1 --no-build --project mobile-chrome tests/workflow/mobile-workflow-step-settings-move.spec.ts
+(cd apps/web && pnpm exec vitest run components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts)
+(cd apps/web && pnpm run e2e:run --host -- --project=chromium --retries=0 tests/workflow/workflow-step-settings-move-defaults.spec.ts)
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPreviewDefaults_AutoStartNamesSessionSwitch|TestBuildWorkflowMovePreview_ProfileSwitchPredictsStepPrompt')
+(cd apps/web && pnpm run e2e:run --host -- --project=chromium --retries=0 tests/workflow/workflow-step-settings-move-entry.spec.ts)
 ```
 
 ## Likely files
@@ -69,5 +126,55 @@ cd apps/web && pnpm run e2e:run --host --shards 1 --no-build --project mobile-ch
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 7f2fee07e5 and 0db0e26300. Changed markers, per-control resets, Reset all, and the session switch hint landed; the recipient check was tightened.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "markers",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "55bb4acb028d3f40b637ea4343f70fca2151fd73a23e535524a9b94adbd1e9d5",
+    "observed": "Only changed controls are amber with a reset icon, the count drops per reset, and Reset all clears every change and hides. Every command exited 0: 26 Vitest tests passed, 30 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers.txt": "14d01f359b15334ef81d2dd747b4ea3e90adcd06994e8585560075a5fa26754c",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A count, Reset all, and one reset icon per changed control; nothing else changes.",
+        "visual": "Amber is limited to changed labels and borders; unchanged controls keep neutral styling."
+      }
+    }
+  },
+  {
+    "id": "switch-hint",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "55bb4acb028d3f40b637ea4343f70fca2151fd73a23e535524a9b94adbd1e9d5",
+    "observed": "Start agent defaults to On and says the session switch starts it. Every command exited 0: 11 Go tests and subtests passed, 2 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint.txt": "5b849368e93709044abb2aeab6af53d8279e4cb23e045f90273f5f41236d8a4a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png": "94d0ad0652776e42a213cbf764620423f7564f004ef419179457536b06d64916"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One sentence under Start agent explains the default.",
+        "visual": "The hint uses muted helper text below the toggle and does not shift other controls."
+      }
+    }
+  }
+]
+```

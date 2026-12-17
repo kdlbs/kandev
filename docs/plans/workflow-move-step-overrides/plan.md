@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: implemented
 created: 2026-12-14
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001
@@ -43,7 +43,7 @@ No schema, migration, endpoint, or event change is needed.
 - [x] [Task 05: Predicted defaults, set as original, deferred starts, and sessionless preflight](task-05-defaults-original-and-deferred.md)
 - [x] [Task 06: Drop set as original and keep On/Off defaults current](task-06-drop-set-as-original.md)
 - [x] [Task 07: Mark changed step settings and offer resets](task-07-changed-markers-and-resets.md)
-- [ ] [Task 08: Fix the review findings in moves, deferred starts, and the form](task-08-review-remediation.md)
+- [x] [Task 08: Fix the review findings in moves, deferred starts, and the form](task-08-review-remediation.md)
 
 Each work order runs in its own wave and depends on the one before it. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so

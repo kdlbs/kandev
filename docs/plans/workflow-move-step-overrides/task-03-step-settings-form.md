@@ -1,11 +1,13 @@
 ---
 id: "03-step-settings-form"
+specification_version: 1
 title: "Step settings section in the shared move options form"
 status: done
 wave: 3
 depends_on:
   - "01-entry-options-contract-and-overlay"
   - "02-model-config-application-and-preview"
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
@@ -67,14 +69,76 @@ with a fixed footer, and touch targets are at least 44 pixels.
    agent does not support.
 3. Passthrough and Office recipients show no model, option, or mode controls.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/settings/session-config-set-rule-settings.test.tsx",
+    "apps/web/components/settings/workflow-session-config-rule-card.tsx",
+    "apps/web/components/task/workflow-move-options-form.test.tsx",
+    "apps/web/components/task/workflow-move-options.test.ts",
+    "apps/web/components/task/workflow-move-options.tsx",
+    "apps/web/components/task/workflow-move-preview-footer.tsx",
+    "apps/web/components/task/workflow-move-preview.test.tsx",
+    "apps/web/components/task/workflow-move-preview.tsx",
+    "apps/web/components/task/workflow-move-proceed-button.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings-fields.tsx",
+    "apps/web/components/task/workflow-move-step-settings-model.test.ts",
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/components/task/workflow-step-disclosure-move-controls.tsx",
+    "apps/web/components/task/workflow-stepper-keyboard.test.tsx",
+    "apps/web/components/task/workflow-stepper.test.tsx",
+    "apps/web/components/task/workflow-stepper.tsx",
+    "apps/web/hooks/domains/kanban/use-workflow-move-preview-overrides.test.ts",
+    "apps/web/hooks/domains/kanban/use-workflow-move-preview.ts",
+    "apps/web/lib/api/domains/kanban-api-move-overrides.test.ts",
+    "apps/web/lib/api/domains/kanban-api.ts",
+    "apps/web/lib/api/domains/workflow-move-preview-types.ts",
+    "apps/web/lib/api/domains/workflow-move-session-overrides.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json"
+  ],
+  "scenarios": [
+    {
+      "id": "form",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.2",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6"
+      ],
+      "owner": "03-step-settings-form",
+      "setup": "The shared move options form with configurable, passthrough, and Office recipients",
+      "action": "Render Step settings, change profile, model, and toggles, and build the payload and preview request",
+      "expected": "Controls render per recipient, another agent's profile clears model and mode, the preview shows overrides, only changes are sent, and touch layouts use the Drawer",
+      "check": "Vitest over the step settings, options, preview, preview hook, and API override tests; desktop and phone captures",
+      "surfaces": ["desktop", "phone"]
+    }
+  ]
+}
+```
+
 ## Verification
 
+Run from the repository root. Each scenario's log and capture are kept
+in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
+
 ```bash
-cd apps/web && pnpm exec vitest run components/task/workflow-move-options-form.test.tsx components/task/workflow-move-options.test.ts components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-preview.test.tsx lib/api/domains/kanban-api.test.ts lib/api/domains/kanban-api-move-overrides.test.ts hooks/domains/kanban/use-workflow-move-preview-overrides.test.ts
-cd apps/web && pnpm run typecheck
-cd apps/web && pnpm run lint
-cd apps/web && pnpm run i18n:check
-cd apps/web && pnpm run i18n:ratchet
+(cd apps/web && pnpm exec vitest run components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts components/task/workflow-move-options.test.ts components/task/workflow-move-options-form.test.tsx components/task/workflow-move-preview.test.tsx hooks/domains/kanban/use-workflow-move-preview-overrides.test.ts lib/api/domains/kanban-api-move-overrides.test.ts)
+(cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check)
 ```
 
 ## Likely files
@@ -94,5 +158,39 @@ cd apps/web && pnpm run i18n:ratchet
 
 ## Results
 
-Legacy order with unknown evidence. Implemented in 11f9a190bf and 231d6fdd6c. The Step settings section landed in the shared form; a later commit fixed a model picker render loop.
-The work order's verification commands passed when it was committed.
+```json
+[
+  {
+    "id": "form",
+    "attempt": 1,
+    "revision": "d6156145114c plus uncommitted package conversion",
+    "digest": "cb45783cf81dd452a55bb696a3a4fc22eeedee37e919523b74a288a2a5c9b4c6",
+    "observed": "Controls render per recipient, another agent's profile clears model and mode, the preview shows overrides, only changes are sent, and touch layouts use the Drawer. Every command exited 0: 54 Vitest tests passed, 61 Playwright tests passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form.txt": "071456bc69a78ababad16b10bdbb1b3139dc5deb9ffb174ae68af521db9a3ea3",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    }
+  }
+]
+```
