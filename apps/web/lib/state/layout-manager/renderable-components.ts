@@ -24,6 +24,7 @@ export const RENDERABLE_COMPONENT_NAMES = [
   "vscode",
   "plan",
   "todos",
+  "environment",
   "background-work",
   "task-graph",
   "pr-detail",

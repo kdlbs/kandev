@@ -57,6 +57,16 @@ and users can repair inactive billing.
   system shall classify it as high-confidence `quota_limited` and allow
   fallback. A correlated period usage-limit notice shall keep its own rule and
   reset hint, and other providers shall not acquire the classification.
+- **AC-AGENTS-OPENCODE-CREDIT-001.8:** When an OpenCode ACP prompt fails with
+  “Your OpenCode Go limit is used up” and confirms the enabled balance is
+  empty, Kandev shall report high-confidence hard `quota_limited` without
+  inferring a reset time or usage amount. Generic internal errors, balance
+  mentions, quoted examples and other providers shall not trigger this match.
+- **AC-AGENTS-OPENCODE-CREDIT-001.9:** For this failure on a replay-safe turn,
+  the default dynamic policy shall skip candidates sharing the exhausted
+  credential and select the next eligible binding. The affected binding
+  remains subject to normal cooldown and recovery probes. A fixed profile
+  shall keep its selection.
 
 ## Out of scope
 

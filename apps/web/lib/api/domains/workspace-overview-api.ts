@@ -35,6 +35,17 @@ export type OverviewWaitingTasks = {
   truncated: boolean;
 };
 
+export type OverviewRunningTask = {
+  task_id: string;
+  title: string;
+};
+
+export type OverviewRunningTasks = {
+  tasks: OverviewRunningTask[];
+  total: number;
+  truncated: boolean;
+};
+
 export class WorkspaceOverviewContractError extends Error {}
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -82,14 +93,15 @@ function waitingTask(value: unknown): value is OverviewWaitingTask {
   );
 }
 
-/** Parses `GET /api/v1/workspaces/:id/overview/tasks?filter=waiting`. */
-export function parseOverviewWaitingTasks(value: unknown): OverviewWaitingTasks {
+function taskPage(
+  value: unknown,
+  filter: "waiting" | "running",
+): { tasks: unknown[]; total: number; truncated: boolean } {
   if (
     !record(value) ||
     value.kind !== "tasks" ||
-    value.filter !== "waiting" ||
+    value.filter !== filter ||
     !Array.isArray(value.tasks) ||
-    !value.tasks.every(waitingTask) ||
     !count(value.total) ||
     typeof value.truncated !== "boolean"
   ) {
@@ -99,6 +111,38 @@ export function parseOverviewWaitingTasks(value: unknown): OverviewWaitingTasks 
   return { tasks: value.tasks, total: value.total, truncated: value.truncated };
 }
 
+function runningTask(value: unknown): value is OverviewRunningTask {
+  return record(value) && id(value.task_id) && typeof value.title === "string";
+}
+
+/** Parses `GET /api/v1/workspaces/:id/overview/tasks?filter=waiting`. */
+export function parseOverviewWaitingTasks(value: unknown): OverviewWaitingTasks {
+  const page = taskPage(value, "waiting");
+  if (!page.tasks.every(waitingTask)) {
+    // i18n-exempt: transport diagnostic; rendered copy is localized.
+    throw new WorkspaceOverviewContractError("Unsupported workspace overview tasks");
+  }
+  return {
+    tasks: page.tasks as OverviewWaitingTasks["tasks"],
+    total: page.total,
+    truncated: page.truncated,
+  };
+}
+
+/** Parses `GET /api/v1/workspaces/:id/overview/tasks?filter=running`. */
+export function parseOverviewRunningTasks(value: unknown): OverviewRunningTasks {
+  const page = taskPage(value, "running");
+  if (!page.tasks.every(runningTask)) {
+    // i18n-exempt: transport diagnostic; rendered copy is localized.
+    throw new WorkspaceOverviewContractError("Unsupported workspace overview tasks");
+  }
+  return {
+    tasks: page.tasks as OverviewRunningTasks["tasks"],
+    total: page.total,
+    truncated: page.truncated,
+  };
+}
+
 export async function readOverviewCounts(options?: ApiRequestOptions) {
   return parseOverviewCounts(
     await fetchJson<unknown>("/api/v1/workspaces/overview/counts", options),
@@ -106,9 +150,27 @@ export async function readOverviewCounts(options?: ApiRequestOptions) {
 }
 
 export const OVERVIEW_TASK_LIMIT = 5;
+export const OVERVIEW_RUNNING_TASK_LIMIT = 20;
+
+async function readOverviewTasks(
+  workspaceId: string,
+  filter: "waiting" | "running",
+  limit: number,
+  options?: ApiRequestOptions,
+) {
+  const path = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/overview/tasks`;
+  const query = new URLSearchParams({ filter, limit: String(limit) });
+  return fetchJson<unknown>(`${path}?${query}`, options);
+}
 
 export async function readOverviewWaitingTasks(workspaceId: string, options?: ApiRequestOptions) {
-  const path = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/overview/tasks`;
-  const query = new URLSearchParams({ filter: "waiting", limit: String(OVERVIEW_TASK_LIMIT) });
-  return parseOverviewWaitingTasks(await fetchJson<unknown>(`${path}?${query}`, options));
+  return parseOverviewWaitingTasks(
+    await readOverviewTasks(workspaceId, "waiting", OVERVIEW_TASK_LIMIT, options),
+  );
+}
+
+export async function readOverviewRunningTasks(workspaceId: string, options?: ApiRequestOptions) {
+  return parseOverviewRunningTasks(
+    await readOverviewTasks(workspaceId, "running", OVERVIEW_RUNNING_TASK_LIMIT, options),
+  );
 }

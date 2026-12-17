@@ -35,8 +35,11 @@ func TestStopExecutionLogsOnlyRealFailures(t *testing.T) {
 			}
 			e.logger = log
 			err = e.StopExecution(context.Background(), "execution", "cleanup", true)
-			if !errors.Is(err, tc.failure) || !errors.Is(err, ErrExecutionNotFound) {
+			if !errors.Is(err, tc.failure) {
 				t.Fatalf("lost error chain: %v", err)
+			}
+			if errors.Is(err, ErrExecutionNotFound) != tc.absent {
+				t.Fatalf("incorrect legacy absence classification: %v", err)
 			}
 			if errors.Is(err, runtimeapi.ErrNotFound) != tc.absent {
 				t.Fatalf("incorrect absence classification: %v", err)

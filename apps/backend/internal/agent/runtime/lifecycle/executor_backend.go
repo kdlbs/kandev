@@ -397,6 +397,13 @@ var persistentMetadataKeys = map[string]bool{
 	idleActivityMetadataKey:                 true,
 	metadataKeySSHPassthroughState:          true,
 	deliveryPromptTurnBindingMetadataKey:    true,
+	MetadataKeyDurableJournalPath:           true,
+	MetadataKeyDurableJournalOwnerID:        true,
+	MetadataKeyDeliveryStreamID:             true,
+	MetadataKeyDeliveryIncarnationID:        true,
+	MetadataKeyDeliveryHarnessGeneration:    true,
+	MetadataKeyDeliveryRetention:            true,
+	MetadataKeyDockerJournalVolume:          true,
 	MetadataKeySSHConnectionID:              true,
 	MetadataKeySSHRouteStamp:                true,
 	MetadataKeySSHIdentityGeneration:        true,
@@ -553,6 +560,13 @@ var sessionScopedMetadataKeys = map[string]bool{
 	idleActivityMetadataKey:              true,
 	metadataKeySSHPassthroughState:       true,
 	deliveryPromptTurnBindingMetadataKey: true,
+	MetadataKeyDurableJournalPath:        true,
+	MetadataKeyDurableJournalOwnerID:     true,
+	MetadataKeyDeliveryStreamID:          true,
+	MetadataKeyDeliveryIncarnationID:     true,
+	MetadataKeyDeliveryHarnessGeneration: true,
+	MetadataKeyDeliveryRetention:         true,
+	MetadataKeyDockerJournalVolume:       true,
 	// Project MCP ownership belongs to the execution that materialized the
 	// workspace file. It survives same-session recovery but must not be copied
 	// into a sibling session's launch request.
@@ -790,8 +804,9 @@ type ExecutorCreateRequest struct {
 	OriginalWorkspacePath      string
 	// DurableJournalHostRoot is the retained storage root owned by the
 	// executor. Providers map it to their own stable environment path.
-	DurableJournalHostRoot string
-	DurableJournalOwnerID  string
+	DurableJournalHostRoot   string
+	DurableJournalOwnerID    string
+	DurableJournalInitialize *bool
 	// DeliveryStreamID is stable across agentctl replacement within one
 	// harness generation. The incarnation and generation fence stale events.
 	DeliveryStreamID          string
@@ -803,6 +818,7 @@ type ExecutorCreateRequest struct {
 	CopilotNativeSessionEvents bool
 	SessionNotices             bool
 	WorkspaceSourceRoots       []string
+	ProjectWritableRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string
 	Protocol                   string
@@ -986,6 +1002,10 @@ type ExecutorInstance struct {
 	// implement the status route. It is distinct from an undiscovered or failed
 	// status request, both of which block durable recovery.
 	DeliveryLegacyEvidence bool
+	// DeliveryHistoryUnverified is set when legacy acceptance cannot prove that
+	// the retained journal covered every event. A terminal signal alone never
+	// clears this classification.
+	DeliveryHistoryUnverified bool
 	// DeliveryRecoveryError carries an adoption evidence failure back to the
 	// lifecycle manager. The instance remains attached so the manager can use
 	// its existing bounded stop and recovery-guard path.
@@ -1163,6 +1183,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		WorkspacePath:                    workspacePath,
 		OriginalWorkspacePath:            originalWorkspacePath,
 		WorkspaceSourceRoots:             append([]string(nil), workspaceSourceRoots...),
+		ProjectWritableRoots:             append([]string(nil), req.ProjectWritableRoots...),
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,

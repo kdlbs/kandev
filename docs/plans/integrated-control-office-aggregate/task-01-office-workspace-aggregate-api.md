@@ -1,5 +1,5 @@
 ---
-id: integrated-control-office-aggregate-task-01
+id: 01-office-workspace-aggregate-api
 title: Office workspace aggregate API
 status: done
 wave: 1
@@ -41,7 +41,9 @@ Out of scope: the standalone `/office/overview` page, Integrated Control UI or n
 - `cd apps/backend && go test ./internal/office/dashboard ./internal/office/repository/sqlite`
 - `cd apps/backend && go test ./internal/backendapp -run 'TestOfficeScope|TestOfficeRoute|TestOfficeWorkspaceless'`
 
-## Current-main reconciliation (2026-10-31)
+## Results
+
+### Current-main reconciliation (2026-10-31)
 
 The normal merge preserves the aggregate API and current main. The one
 service-struct conflict keeps both dependencies:

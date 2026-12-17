@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import {
   expectCompactionCount,
+  expectComposerFits,
   expectSourceRightOfTokenCount,
   seedContextWindowTask,
   setContextWindowFixture,
@@ -94,11 +95,14 @@ test("context source help is reachable by touch without overflow", async ({
   expect(hasHorizontalOverflow).toBe(false);
 });
 
+// @covers AC-UI-PHONE-COMPOSER-001.4
 test("context ring keeps touch layout while its arc crosses a color threshold", async ({
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }) => {
+  await testPage.setViewportSize({ width: 390, height: 844 });
   const { sessionId } = await seedContextWindowTask(testPage, apiClient, seedData);
   const usageCircle = testPage.locator('button[aria-label^="Context window:"] circle').nth(1);
   const initialOffset = await usageCircle.getAttribute("stroke-dashoffset");
@@ -106,6 +110,9 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
   await expect(usageCircle).toHaveCSS("transition-property", "stroke-dashoffset");
   await expect(usageCircle).toHaveClass(/text-blue-300/);
 
+  const shell = testPage.getByTestId("chat-input-editor-shell");
+  await expect(shell.getByTestId("model-config-trigger")).toContainText("Mock Fast");
+  await expect(testPage.getByTestId("conversation-refresh-status")).toBeHidden();
   await setContextWindowFixture(testPage, sessionId, {
     size: 258_400,
     used: 200_000,
@@ -119,9 +126,55 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
   await expect.poll(() => usageCircle.getAttribute("stroke-dashoffset")).not.toBe(initialOffset);
   await expect(usageCircle).toHaveCSS("transition-property", "stroke-dashoffset");
   await expect(usageCircle).toHaveClass(/text-yellow-300/);
-  const hasHorizontalOverflow = await testPage.evaluate(() => {
-    const root = document.scrollingElement ?? document.documentElement;
-    return root.scrollWidth > root.clientWidth + 1;
+  await expectComposerFits(shell);
+  await prCapture.screenshot("usage");
+
+  await testPage.setViewportSize({ width: 320, height: 760 });
+  const root = testPage.locator("html");
+  const originalSize = await root.evaluate((el) => el.style.fontSize);
+  await root.evaluate((el) => {
+    el.style.fontSize = "20px";
   });
-  expect(hasHorizontalOverflow).toBe(false);
+  await expectComposerFits(shell);
+  await prCapture.screenshot("large-text");
+  await root.evaluate((el, size) => {
+    el.style.fontSize = size;
+  }, originalSize);
+
+  await testPage.setViewportSize({ width: 390, height: 530 });
+  const editor = shell.locator('.tiptap.ProseMirror[contenteditable="true"]');
+  const compactHeight = (await shell.boundingBox())!.height;
+  await editor.fill("A long draft that needs to scroll. ".repeat(80));
+  await expect.poll(async () => (await shell.boundingBox())!.height).toBeCloseTo(530 * 0.6, 0);
+  expect(await editor.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expectComposerFits(shell);
+  await prCapture.screenshot("long-draft");
+
+  const draft = "Check the mobile layout.";
+  await editor.press("ControlOrMeta+a");
+  await testPage.keyboard.insertText(draft);
+  await expect(editor).toHaveText(draft);
+  await expect.poll(async () => (await shell.boundingBox())!.height).toBeCloseTo(compactHeight, 0);
+  await expectComposerFits(shell);
+  const send = shell.getByTestId("submit-message-button");
+  await expect(send).toBeEnabled();
+  expect(
+    await send.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(
+        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+      );
+    }),
+  ).toBe(true);
+  await prCapture.screenshot("shortened");
+  await send.tap();
+  await expect(
+    testPage.getByTestId("user-message-bubble").getByText(draft, { exact: true }),
+  ).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const { messages } = await apiClient.listSessionMessages(sessionId);
+      return messages.filter((m) => m.author_type === "user" && m.content === draft).length;
+    })
+    .toBe(1);
 });

@@ -8,20 +8,27 @@ func TestGoalScenariosEmitGoalLifecycleFrames(t *testing.T) {
 	tests := []struct {
 		name             string
 		wantGoalUpdates  int
+		nested           bool
 		wantActive       bool
 		wantFinalStatus  string
 		wantFinalCleared bool
 	}{
 		{name: "goal-active", wantGoalUpdates: 1, wantActive: true},
-		{name: "goal-complete", wantGoalUpdates: 2, wantActive: true, wantFinalStatus: "complete"},
-		{name: "goal-clear", wantGoalUpdates: 2, wantActive: true, wantFinalCleared: true},
+		{name: "goal-codex", nested: true, wantGoalUpdates: 1, wantActive: true},
+		{name: "goal-claude", nested: true, wantGoalUpdates: 1, wantActive: true},
+		{name: "goal-complete", nested: true, wantGoalUpdates: 2, wantActive: true, wantFinalStatus: "complete"},
+		{name: "goal-clear", nested: true, wantGoalUpdates: 2, wantActive: true, wantFinalCleared: true},
 		{name: "goal-long", wantGoalUpdates: 1, wantActive: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			emit, updates := newTestEmitter()
-			scenarioRegistry[tt.name](emit)
+			scenario, exists := scenarioRegistry[tt.name]
+			if !exists {
+				t.Fatalf("missing scenario %s", tt.name)
+			}
+			scenario(emit)
 
 			goalUpdates := make([]map[string]any, 0)
 			for _, update := range updates.getUpdates() {
@@ -29,7 +36,12 @@ func TestGoalScenariosEmitGoalLifecycleFrames(t *testing.T) {
 				if info == nil {
 					continue
 				}
-				if value, ok := info.Meta["goal"]; ok {
+				meta := info.Meta
+				if tt.nested {
+					jb, _ := meta["jetbrains"].(map[string]any)
+					meta, _ = jb["air"].(map[string]any)
+				}
+				if value, ok := meta["goal"]; ok {
 					if value == nil {
 						goalUpdates = append(goalUpdates, nil)
 						continue

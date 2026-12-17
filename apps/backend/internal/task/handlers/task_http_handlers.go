@@ -690,6 +690,7 @@ func (h *TaskHandlers) taskSessionDTOWithPendingActions(
 	}
 	dto.EnrichCancellationPending(&result, h.cancellationPending)
 	dto.EnrichRuntimeStorageHealth(&result, h.runtimeStorageHealth)
+	dto.EnrichRecoverySummary(ctx, &result, h.recoverySummary)
 	dto.EnrichParkedProjection(&result, h.parkedProjection)
 	if session != nil && session.TaskEnvironmentID != "" {
 		operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(ctx, session.TaskEnvironmentID)
@@ -3331,6 +3332,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 		}
 		dto.EnrichCancellationPending(&sessionDTO, h.cancellationPending)
 		dto.EnrichRuntimeStorageHealth(&sessionDTO, h.runtimeStorageHealth)
+		dto.EnrichRecoverySummary(c.Request.Context(), &sessionDTO, h.recoverySummary)
 		dto.EnrichParkedProjection(&sessionDTO, h.parkedProjection)
 		if item.Session != nil && item.Session.TaskEnvironmentID != "" {
 			operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(c.Request.Context(), item.Session.TaskEnvironmentID)

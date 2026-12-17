@@ -35,6 +35,9 @@ export type SessionTabMenuActions = {
   handleResume: () => void;
   handleRestart: () => void;
   isRestarting?: boolean;
+  isPending?: boolean;
+  canRefreshShutdown?: boolean;
+  handleRefreshShutdown?: () => void | Promise<unknown>;
   handleCloseOthers?: () => void;
 };
 
@@ -136,13 +139,14 @@ function SessionLifecycleMenuItems({
   onDelete: (event: Event) => void;
 }) {
   const { t } = useTranslation();
+  const blocked = !!(actions.isRestarting || actions.isPending);
   return (
     <>
       {sessionState && isStoppable(sessionState) && (
         <ContextMenuItem
           className="cursor-pointer"
           onSelect={actions.handleStop}
-          disabled={actions.isRestarting}
+          disabled={blocked}
         >
           {t("task:stop")}
         </ContextMenuItem>
@@ -151,7 +155,7 @@ function SessionLifecycleMenuItems({
         <ContextMenuItem
           className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           onSelect={actions.handleRestart}
-          disabled={actions.isRestarting}
+          disabled={blocked}
         >
           {t("task:restartSession")}
         </ContextMenuItem>
@@ -160,7 +164,7 @@ function SessionLifecycleMenuItems({
         <ContextMenuItem
           className="cursor-pointer"
           onSelect={actions.handleResume}
-          disabled={actions.isRestarting}
+          disabled={blocked}
         >
           {t("task:resume")}
         </ContextMenuItem>
@@ -168,7 +172,7 @@ function SessionLifecycleMenuItems({
       {sessionState && isDeletable(sessionState) && (
         <ContextMenuItem
           className="cursor-pointer text-destructive"
-          disabled={actions.isRestarting}
+          disabled={blocked}
           onSelect={(event) => {
             // Keep the context menu mounted so the confirmation popover can stay anchored here.
             event.preventDefault();
@@ -176,6 +180,14 @@ function SessionLifecycleMenuItems({
           }}
         >
           {t("task:delete")}
+        </ContextMenuItem>
+      )}
+      {actions.canRefreshShutdown && actions.handleRefreshShutdown && (
+        <ContextMenuItem
+          className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          onSelect={() => void actions.handleRefreshShutdown?.()}
+        >
+          {t("task:sessionShutdownRefresh")}
         </ContextMenuItem>
       )}
     </>

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 export const monokaiFixture = {
   name: "Monokai study",
   type: "dark",
@@ -15,8 +15,7 @@ export const monokaiFixture = {
     { scope: "string", settings: { foreground: "#e6db74" } },
   ],
 };
-export async function importAndSelectTheme(page: Page) {
-  await page.goto("/settings/plugins?tab=themes");
+async function openFileReview(page: Page) {
   await page.getByTestId("theme-import-trigger").click();
   await page.getByTestId("theme-import-file").setInputFiles({
     name: "monokai-study.json",
@@ -25,6 +24,26 @@ export async function importAndSelectTheme(page: Page) {
   });
   await page.getByTestId("theme-review").click();
   await expect(page.getByTestId("theme-review-content")).toContainText("Monokai study");
+}
+
+export async function importAndSelectTheme(page: Page) {
+  await page.goto("/settings/plugins?tab=themes");
+  const inventory = async () => (await page.request.get("/api/plugins/themes")).json();
+  const before = await inventory();
+  await openFileReview(page);
+  if (process.env.CAPTURE_PR_ASSETS)
+    await page.screenshot({
+      path: test.info().outputPath("file-review.png"),
+      animations: "disabled",
+    });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await inventory()).toEqual(before);
+  await openFileReview(page);
   const confirm = page.getByTestId("theme-confirm");
   const bounds = await confirm.boundingBox();
   expect(bounds?.height).toBeGreaterThanOrEqual(44);

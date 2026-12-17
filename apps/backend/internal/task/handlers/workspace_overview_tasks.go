@@ -27,8 +27,9 @@ func (h *WorkspaceHandlers) httpWorkspaceOverviewTasks(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	filter := c.DefaultQuery("filter", "all")
 	limit, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	if err != nil || limit < 1 || limit > 500 || (filter != "all" && filter != "waiting") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "filter must be all or waiting and limit 1..500"})
+	if err != nil || limit < 1 || limit > 500 ||
+		(filter != "all" && filter != "waiting" && filter != "running") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "filter must be all, waiting or running and limit 1..500"})
 		return
 	}
 

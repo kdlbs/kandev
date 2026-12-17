@@ -23,7 +23,6 @@ function makePlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "",
-    signed: true,
     installed_at: "",
     restart_count: 0,
     ...overrides,

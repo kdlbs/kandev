@@ -85,6 +85,15 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 	if metadata == nil {
 		metadata = make(map[string]interface{})
 	}
+	if execution.DeliveryStreamID != "" {
+		metadata[MetadataKeyDeliveryStreamID] = execution.DeliveryStreamID
+	}
+	if execution.DeliveryIncarnationID != "" {
+		metadata[MetadataKeyDeliveryIncarnationID] = execution.DeliveryIncarnationID
+	}
+	if execution.DeliveryHarnessGeneration != 0 {
+		metadata[MetadataKeyDeliveryHarnessGeneration] = execution.DeliveryHarnessGeneration
+	}
 	delete(metadata, idleActivityMetadataKey)
 	if !activityAt.IsZero() {
 		metadata[idleActivityMetadataKey] = map[string]interface{}{

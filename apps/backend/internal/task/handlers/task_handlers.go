@@ -46,6 +46,7 @@ type TaskHandlers struct {
 	foregroundActivity            dto.ForegroundActivityProvider
 	cancellationPending           dto.CancellationPendingProvider
 	runtimeStorageHealth          dto.RuntimeStorageHealthProvider
+	recoverySummary               dto.RecoverySummaryProvider
 	parkedProjection              dto.ParkedProvider
 	taskParkedProjection          dto.TaskParkedProvider
 	repo                          handlerRepo
@@ -281,6 +282,9 @@ func NewTaskHandlers(svc *service.Service, orchestrator OrchestratorStarter, rep
 	}
 	if runtimeStorage, ok := orchestrator.(dto.RuntimeStorageHealthProvider); ok {
 		h.runtimeStorageHealth = runtimeStorage
+	}
+	if recoverySummary, ok := orchestrator.(dto.RecoverySummaryProvider); ok {
+		h.recoverySummary = recoverySummary
 	}
 	if parked, ok := orchestrator.(dto.ParkedProvider); ok {
 		h.parkedProjection = parked

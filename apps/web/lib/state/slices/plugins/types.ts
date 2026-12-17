@@ -11,11 +11,13 @@ export type PluginsState = {
 export type PluginsSliceState = {
   plugins: PluginsState;
   themeInventory: ThemeInventory | null;
+  themeInventoryStatus: "idle" | "loading" | "failed" | "ready";
   themeDefinitions: Record<string, ThemeDefinition>;
   themeError: string | null;
 };
 
 export type PluginsSliceActions = {
+  setThemeInventoryStatus: (status: PluginsSliceState["themeInventoryStatus"]) => void;
   setThemeInventory: (inventory: ThemeInventory) => void;
   setThemeDefinition: (digest: string, definition: ThemeDefinition) => void;
   setThemeError: (error: string | null) => void;

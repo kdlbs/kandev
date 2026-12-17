@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
@@ -18,6 +19,21 @@ func (s *Service) subscribeRuntimeRecoveryEvents() {
 	if _, err := s.eventBus.Subscribe(events.AgentRuntimeAvailabilityChanged, s.handleRuntimeRecoveryAvailable); err != nil {
 		s.logger.Error("failed to subscribe to runtime recovery", zap.Error(err))
 	}
+	if _, err := s.eventBus.Subscribe(events.BuildSessionRuntimeStorageWildcardSubject(), s.handleRuntimeStorageRecoveryChanged); err != nil {
+		s.logger.Error("failed to subscribe to recovery storage changes", zap.Error(err))
+	}
+}
+
+func (s *Service) handleRuntimeStorageRecoveryChanged(ctx context.Context, event *bus.Event) error {
+	if event == nil {
+		return nil
+	}
+	// The subject is established by the runtime publisher after it records the observation.
+	sessionID, ok := strings.CutPrefix(event.EffectiveSubject(), events.TaskSessionRuntimeStorageChanged+".")
+	if ok && sessionID != "" {
+		s.publishRecoverySummary(ctx, sessionID)
+	}
+	return nil
 }
 
 func (s *Service) handleRuntimeRecoveryAvailable(_ context.Context, event *bus.Event) error {

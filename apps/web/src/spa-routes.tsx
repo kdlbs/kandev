@@ -71,7 +71,10 @@ import { AuthRouteRedirect, RouteLoading } from "./spa-route-chrome";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
 import { generateUUID } from "@/lib/utils";
 import { canUseTasksListBootData, type TasksListMetadataReady } from "@/lib/tasks/tasks-list-query";
-import { isIntegratedControlPath } from "@/lib/navigation/integrated-control";
+import {
+  isIntegratedControlPath,
+  isWorkspaceOverviewPath,
+} from "@/lib/navigation/integrated-control";
 import { resolveTopLevelRoute } from "./spa-top-level-routes";
 const IntegratedControlPage = lazy(() =>
   import("@/components/integrated-control/integrated-control-page").then((mod) => ({
@@ -184,7 +187,8 @@ export function resolveSpaRoute(
 ): SpaRoute {
   const normalized = normalizePath(pathname);
   return (
-    (options.integratedControlEnabled && isIntegratedControlPath(normalized)
+    (isWorkspaceOverviewPath(normalized) ||
+    (options.integratedControlEnabled && isIntegratedControlPath(normalized))
       ? { kind: "integratedControl" as const }
       : null) ??
     resolveTaskDetailRoute(normalized, searchParams) ??
