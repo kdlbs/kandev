@@ -66,3 +66,8 @@ cd apps/web && pnpm run e2e:run --host --shards 1 --no-build --project mobile-ch
 
 - **Reset all** must sit outside the collapsible trigger, because a button
   cannot nest in another button.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 7f2fee07e5 and 0db0e26300. Changed markers, per-control resets, Reset all, and the session switch hint landed; the recipient check was tightened.
+The work order's verification commands passed when it was committed.

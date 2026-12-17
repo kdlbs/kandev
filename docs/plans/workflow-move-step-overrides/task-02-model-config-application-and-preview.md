@@ -80,3 +80,8 @@ bash scripts/lint-go-changed $(git diff --name-only -- 'apps/backend/*.go')
 - The live-session apply path must finish before prompt dispatch. Reuse the
   ordering that `configure_session` already guarantees rather than adding a
   goroutine.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 11f9a190bf. Model and option application before the entry prompt and the preview prediction landed with orchestrator tests.
+The work order's verification commands passed when it was committed.

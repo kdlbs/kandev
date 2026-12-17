@@ -78,3 +78,8 @@ python3 scripts/lint-spec-files.py --all
 
 - A second agent profile in E2E needs the mock agent seeded with two profiles.
   Reuse the existing workflow fixtures where possible.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 11f9a190bf and 9aa00c3d26. Desktop and mobile E2E specs, public docs, and spec promotion landed.
+The work order's verification commands passed when it was committed.

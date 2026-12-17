@@ -1,0 +1,451 @@
+---
+id: "08-review-remediation"
+specification_version: 1
+title: "Fix the review findings in moves, deferred starts, and the form"
+status: in_progress
+wave: 8
+depends_on:
+  - "07-changed-markers-and-resets"
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
+acceptance_criteria:
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.5
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6
+system_design:
+  - ../../specs/tasks/system-design/workflow-move-step-overrides.md
+---
+
+# Task 08: Fix the review findings in moves, deferred starts, and the form
+
+## Summary
+
+An independent review of the branch found nine defects. Fix each one with a
+regression test that fails first, and record the changed criteria in the
+requirements and system design.
+
+## In scope
+
+- Deferred starts: an idle move cancels the deferred start when the task
+  unblocks. A launch uses and consumes only the move it snapshotted. A store
+  error aborts the launch. A failed launch restores options only when no newer
+  move replaced them.
+- Instructions on a move with Start agent Off queue while a turn runs.
+- The recipient check treats a skipped prompt without instructions as no
+  start, and passthrough follows the routed recipient on the moved task.
+- `session_mode` needs an existing session. The preview predicts no mode for a
+  first start, and the form hides Mode there.
+- The preview predicts dispatch from move instructions, and lists plan mode.
+- The form drops a drafted model, options, or mode that a new profile's
+  defaults already use.
+- Profile and mode menu rows are 44 pixels tall on touch devices.
+- HTTP and MCP round-trip tests for all six fields.
+
+## Out of scope
+
+- Converting work orders 01 to 07 to versioned evidence.
+- New override fields or surfaces.
+
+## Acceptance
+
+- Each finding has a test that failed before its fix and passes after it.
+- Requirements and system design describe the corrected behavior.
+- Desktop and phone E2E cover the profile rebase and touch-sized menu rows.
+
+## ASCII UI preview
+
+Phone Drawer, Step settings expanded, for a task without an agent session. The
+Mode row is absent, and the preview lists plan mode. See
+[UI-02 in the plan](plan.md#ui-02-phone-touch-drawer).
+
+```text
++--------------------------------------+
+| Step settings              1 changed |
+|  Agent profile  [ Move QA        v ] |
+|  Model          [ Mock Fast      v ] |
+|  Plan mode      ( On | Off )         |
+|  Start agent    ( On | Off )         |
+|--------------------------------------|
+| Preview: New session * Plan mode: Off|
++--------------------------------------+
+```
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/workflow/move/overlay.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_options.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
+    "apps/backend/internal/task/repository/sqlite/task.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_move_marker_cas.go",
+    "apps/backend/internal/task/service/service_workflow.go",
+    "apps/backend/internal/task/service/service_workflow_entry_options.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_suppression_test.go",
+    "apps/backend/internal/orchestrator/move_instructions_active_turn_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_recipient_passthrough_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_switch_dispatch_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_sessionless_preflight_test.go",
+    "apps/backend/internal/task/service/service_workflow_step_overrides_recipient_test.go",
+    "apps/backend/internal/task/handlers/task_move_entry_options_roundtrip_test.go",
+    "apps/backend/internal/mcp/handlers/move_task_session_overrides_test.go",
+    "apps/web/components/task/workflow-move-options.tsx",
+    "apps/web/components/task/workflow-move-preview.tsx",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/components/task/workflow-move-step-settings-model.ts",
+    "apps/web/components/task/workflow-move-preview.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings-model.test.ts",
+    "apps/web/e2e/tests/workflow/workflow-step-settings-move-rebase.spec.ts",
+    "apps/web/e2e/tests/workflow/mobile-workflow-step-settings-move.spec.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "deferred",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6"],
+      "owner": "08-review-remediation",
+      "setup": "A blocked task with a start-when-unblocked record and a pending move marker",
+      "action": "Unblock the task, race a second move, fail the marker claim, and fail the launch",
+      "expected": "An idle move cancels the start, a forced start launches at the destination, only the snapshotted move is consumed, a claim error aborts, and a failed launch keeps newer state",
+      "check": "go test ./internal/orchestrator -run TestDeferredStart_",
+      "surfaces": []
+    },
+    {
+      "id": "instructions",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.3"],
+      "owner": "08-review-remediation",
+      "setup": "A session with a running turn",
+      "action": "Move with instructions and Start agent Off, with and without another on-enter action",
+      "expected": "The instructions are queued for the session in both cases",
+      "check": "go test ./internal/orchestrator -run TestMoveInstructionsQueueDuringActiveTurnWithStartAgentOff",
+      "surfaces": []
+    },
+    {
+      "id": "recipient",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.5"
+      ],
+      "owner": "08-review-remediation",
+      "setup": "Steps with an explicit session target, a CLI profile, a skipped prompt, and a sessionless task",
+      "action": "Validate moves with model, options, and session mode overrides",
+      "expected": "Passthrough follows the routed recipient, a skipped prompt needs a session, session mode needs a session, and preflight checks every override",
+      "check": "go test ./internal/orchestrator -run 'TestMoveRecipientPassthrough|TestPreflightWorkflowStepMove_SessionlessAutoStartChecksEachOverride' and go test ./internal/task/service -run TestService_MoveTaskStepOverrides_",
+      "surfaces": []
+    },
+    {
+      "id": "preview",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3"],
+      "owner": "08-review-remediation",
+      "setup": "A destination with and without a prompt, with instructions and skip, and a sessionless task",
+      "action": "Build the move preview and render its details",
+      "expected": "Dispatch follows instructions, no mode is predicted for a first start, and plan mode is listed as On, Off, or unknown",
+      "check": "go test ./internal/orchestrator -run TestBuildWorkflowMovePreview and vitest components/task/workflow-move-preview.test.tsx",
+      "surfaces": []
+    },
+    {
+      "id": "rebase",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4"],
+      "owner": "08-review-remediation",
+      "setup": "A second profile on the same agent whose model is Mock Smart",
+      "action": "Choose Mock Smart, switch to that profile, reset it, and choose it again before moving",
+      "expected": "One change is counted, the model reset disappears, and the move sends only agent_profile_id",
+      "check": "vitest workflow-move-step-settings-model.test.ts and e2e chromium workflow-step-settings-move-rebase.spec.ts",
+      "surfaces": ["desktop"]
+    },
+    {
+      "id": "touch",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6"
+      ],
+      "owner": "08-review-remediation",
+      "setup": "Phone viewport and a task with and without an agent session",
+      "action": "Open Step settings in the Drawer and the profile menu, then tap a profile",
+      "expected": "Every menu row is at least 44 pixels tall, the tap selects the profile, and Mode is hidden without a session",
+      "check": "vitest workflow-move-step-settings.test.tsx and e2e mobile-chrome mobile-workflow-step-settings-move.spec.ts",
+      "surfaces": ["phone"]
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+(cd apps/backend && go test -trimpath -count=1 ./internal/workflow/... ./internal/task/... ./internal/orchestrator/... ./internal/mcp/handlers)
+(cd apps/web && pnpm exec vitest run components/task/workflow-move-preview.test.tsx components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts)
+(cd apps/web && KDEV_PILOT_MEDIA=1 pnpm run e2e:run --host -- --project=chromium tests/workflow/workflow-step-settings-move-rebase.spec.ts)
+(cd apps/web && KDEV_PILOT_MEDIA=1 pnpm run e2e:run --host -- --project=mobile-chrome tests/workflow/mobile-workflow-step-settings-move.spec.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+```
+
+## Likely files
+
+The inputs listed in Scenarios.
+
+## Risks
+
+The marker claim and restore must stay compare-and-set, or a concurrent move
+loses its options. The Mode control is hidden only when the preview reports no
+source session, so a failed preview keeps it visible.
+
+## Results
+
+```json
+[
+  {
+    "id": "deferred",
+    "attempt": 1,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "f9b25b2574c94382e9a4bef449cc81f0a40be46b0bd470007b77140d5e7d6f0d",
+    "observed": "An unblocked task with an idle move stays idle and loses its deferred record; a forced start launches at the destination; a launch consumes only its snapshotted move; a claim store error restores the deferred record without launching; a failed launch keeps a newer marker. Each test failed before its fix.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/deferred.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/deferred.txt": "96893902d43829e461045f1a051ac9f001115bc7dd22d98973749f6f0323e41e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "deferred",
+    "attempt": 2,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "707cf98183b8d6e12198803573486b1354908067dc4f6bcd4d701dcbba2dd771",
+    "observed": "Same evidence as attempt 1. Between the runs only Prettier reformatted the linked system design and this order's body; every code and test input is byte-identical, so the recorded outcome still applies.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/deferred.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/deferred.txt": "96893902d43829e461045f1a051ac9f001115bc7dd22d98973749f6f0323e41e"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "instructions",
+    "attempt": 1,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "f9b25b2574c94382e9a4bef449cc81f0a40be46b0bd470007b77140d5e7d6f0d",
+    "observed": "Instructions on a Start agent Off move are queued for the session while its turn runs, with and without another on-enter action. The test failed with 'not queued' before the fix.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/instructions.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/instructions.txt": "cc5c1aaf400abbf61cff22d8d88ad76d450e3738f707cb4aec14c384b0306bca"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "instructions",
+    "attempt": 2,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "707cf98183b8d6e12198803573486b1354908067dc4f6bcd4d701dcbba2dd771",
+    "observed": "Same evidence as attempt 1. Between the runs only Prettier reformatted the linked system design and this order's body; every code and test input is byte-identical, so the recorded outcome still applies.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/instructions.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/instructions.txt": "cc5c1aaf400abbf61cff22d8d88ad76d450e3738f707cb4aec14c384b0306bca"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "recipient",
+    "attempt": 1,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "f9b25b2574c94382e9a4bef449cc81f0a40be46b0bd470007b77140d5e7d6f0d",
+    "observed": "Passthrough follows an explicit step session target in both directions and a sessionless CLI profile; a skipped prompt without instructions needs a session; session_mode without a session is rejected; sessionless preflight checks all six fields; HTTP and MCP round-trip all six fields.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/recipient.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/recipient.txt": "b77313a545e3719f7374a79cfbe8cb637d9d856fe357fae03c69c41f1cd08fe8"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "recipient",
+    "attempt": 2,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "707cf98183b8d6e12198803573486b1354908067dc4f6bcd4d701dcbba2dd771",
+    "observed": "Same evidence as attempt 1. Between the runs only Prettier reformatted the linked system design and this order's body; every code and test input is byte-identical, so the recorded outcome still applies.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/recipient.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/recipient.txt": "b77313a545e3719f7374a79cfbe8cb637d9d856fe357fae03c69c41f1cd08fe8"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "preview",
+    "attempt": 1,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "f9b25b2574c94382e9a4bef449cc81f0a40be46b0bd470007b77140d5e7d6f0d",
+    "observed": "Dispatch follows move instructions and skip, a sessionless first start predicts no mode, and the details list Plan mode as On or unknown. The dispatch, mode, and plan-mode tests failed before their fixes.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/preview-backend.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/preview-backend.txt": "09a80a360fc80e070b22fbf5ecfc82ec6b38a4ef4f78efc675c50128ccc6f456",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "preview",
+    "attempt": 2,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "707cf98183b8d6e12198803573486b1354908067dc4f6bcd4d701dcbba2dd771",
+    "observed": "Same evidence as attempt 1. Between the runs only Prettier reformatted the linked system design and this order's body; every code and test input is byte-identical, so the recorded outcome still applies.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/preview-backend.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/preview-backend.txt": "09a80a360fc80e070b22fbf5ecfc82ec6b38a4ef4f78efc675c50128ccc6f456",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "rebase",
+    "attempt": 1,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "f9b25b2574c94382e9a4bef449cc81f0a40be46b0bd470007b77140d5e7d6f0d",
+    "observed": "After choosing Mock Smart and switching to a profile whose model is Mock Smart, the header shows 1 changed, the model reset is hidden, and the move sends only agent_profile_id. The first run exposed a model picker render loop, fixed before this run; the existing defaults spec passes again.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-rebase.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-rebase.txt": "c704a7499ae3f5233506f83626881f4bf59640c07432894257e85e12b3c001cb",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png": "4ed4e1723bab091be8c72f9fc0391df81fab61316f9c9c290449984d1f1e7fee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One changed control and no extra hint; the model shows the new profile's default without a change marker.",
+        "visual": "Amber marks only the profile; the model, mode, and toggles keep their normal styling and alignment."
+      }
+    }
+  },
+  {
+    "id": "rebase",
+    "attempt": 2,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "707cf98183b8d6e12198803573486b1354908067dc4f6bcd4d701dcbba2dd771",
+    "observed": "Same evidence as attempt 1. Between the runs only Prettier reformatted the linked system design and this order's body; every code and test input is byte-identical, so the recorded outcome still applies.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-rebase.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-rebase.txt": "c704a7499ae3f5233506f83626881f4bf59640c07432894257e85e12b3c001cb",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png": "4ed4e1723bab091be8c72f9fc0391df81fab61316f9c9c290449984d1f1e7fee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One changed control and no extra hint; the model shows the new profile's default without a change marker.",
+        "visual": "Amber marks only the profile; the model, mode, and toggles keep their normal styling and alignment."
+      }
+    },
+    "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  },
+  {
+    "id": "touch",
+    "attempt": 1,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "f9b25b2574c94382e9a4bef449cc81f0a40be46b0bd470007b77140d5e7d6f0d",
+    "observed": "On a Pixel 5 viewport every profile menu row measures at least 44 pixels once the open animation settles, a tap selects Move QA, and the header shows 1 changed. Mode is hidden for a sessionless task in the component test. The first run measured 42.3 pixels mid-animation; the check now waits for the settled size.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-touch.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-menu-phone.png"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-touch.txt": "10dc7712d498423ed3f9088806caa0df978aba1c3d111461dc68bf0842d5ca1f",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-menu-phone.png": "5ef5927a536945cabad86bfac940bf5b01bea2e597ff95efec94c694909965a8",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png": "4a5c645ecbc56418d3a2796360243d3d304b7289fcc921f7fcfbfb77f5545c11"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column, the same controls as desktop, and a single changed marker.",
+        "visual": "Rows are touch-sized with readable labels and no horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "touch",
+    "attempt": 2,
+    "revision": "0db0e26300eb plus uncommitted remediation inputs",
+    "digest": "707cf98183b8d6e12198803573486b1354908067dc4f6bcd4d701dcbba2dd771",
+    "observed": "Same evidence as attempt 1. Between the runs only Prettier reformatted the linked system design and this order's body; every code and test input is byte-identical, so the recorded outcome still applies.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-touch.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-menu-phone.png"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/vitest.txt": "2ee0733fc06b28899c0b6fc347d570ff1bacb786097076f4ed736ffd8b58a47a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/e2e-touch.txt": "10dc7712d498423ed3f9088806caa0df978aba1c3d111461dc68bf0842d5ca1f",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-menu-phone.png": "5ef5927a536945cabad86bfac940bf5b01bea2e597ff95efec94c694909965a8",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png": "4a5c645ecbc56418d3a2796360243d3d304b7289fcc921f7fcfbfb77f5545c11"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column, the same controls as desktop, and a single changed marker.",
+        "visual": "Rows are touch-sized with readable labels and no horizontal overflow."
+      }
+    },
+    "resolution": "Recorded against the reformatted documents without rerunning, because no executable input changed."
+  }
+]
+```
+
+## Resume
+
+- **Progress:** all six scenarios pass with recorded evidence.
+- **Blocker:** work orders 01 to 07 are legacy orders with unknown evidence.
+  `plan.py` does not count them as done, so this order cannot be marked done
+  and the package handoff check reports them as unversioned.
+- **Next:** the reviewer confirms the findings are fixed. Converting 01 to 07
+  to versioned orders with fresh evidence is separate work.

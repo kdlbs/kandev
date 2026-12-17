@@ -1,5 +1,5 @@
 ---
-status: implemented
+status: in_progress
 created: 2026-12-14
 requirements:
   - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001
@@ -36,17 +36,16 @@ No schema, migration, endpoint, or event change is needed.
 
 ## Work orders
 
-| Wave | Work order | Depends on |
-| --- | --- | --- |
-| 1 | [task-01-entry-options-contract-and-overlay](task-01-entry-options-contract-and-overlay.md) | none |
-| 2 | [task-02-model-config-application-and-preview](task-02-model-config-application-and-preview.md) | 01 |
-| 3 | [task-03-step-settings-form](task-03-step-settings-form.md) | 01, 02 |
-| 4 | [task-04-e2e-docs-and-promotion](task-04-e2e-docs-and-promotion.md) | 03 |
-| 5 | [task-05-defaults-original-and-deferred](task-05-defaults-original-and-deferred.md) | 04 |
-| 6 | [task-06-drop-set-as-original](task-06-drop-set-as-original.md) | 05 |
-| 7 | [task-07-changed-markers-and-resets](task-07-changed-markers-and-resets.md) | 06 |
+- [x] [Task 01: Entry options contract, overlay, and profile precedence](task-01-entry-options-contract-and-overlay.md)
+- [x] [Task 02: Model and agent option application, and preview prediction](task-02-model-config-application-and-preview.md)
+- [x] [Task 03: Step settings section in the shared move options form](task-03-step-settings-form.md)
+- [x] [Task 04: E2E coverage, public docs, and spec promotion](task-04-e2e-docs-and-promotion.md)
+- [x] [Task 05: Predicted defaults, set as original, deferred starts, and sessionless preflight](task-05-defaults-original-and-deferred.md)
+- [x] [Task 06: Drop set as original and keep On/Off defaults current](task-06-drop-set-as-original.md)
+- [x] [Task 07: Mark changed step settings and offer resets](task-07-changed-markers-and-resets.md)
+- [ ] [Task 08: Fix the review findings in moves, deferred starts, and the form](task-08-review-remediation.md)
 
-The work orders run in sequence. Work orders 02 and 03 could overlap only
+Each work order runs in its own wave and depends on the one before it. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so
 running them in sequence is simpler.
 

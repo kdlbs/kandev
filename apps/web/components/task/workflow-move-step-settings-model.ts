@@ -114,6 +114,46 @@ export function stepSettingsTogglesAtDefault(
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
+function sameModelValue(
+  left: WorkflowMovePreviewModelValue,
+  right: WorkflowMovePreviewModelValue,
+): boolean {
+  const leftOptions = left.config_options ?? {};
+  const rightOptions = right.config_options ?? {};
+  return (
+    left.id === right.id &&
+    Object.keys(leftOptions).length === Object.keys(rightOptions).length &&
+    Object.entries(leftOptions).every(([key, value]) => rightOptions[key] === value)
+  );
+}
+
+/**
+ * Patch that rebases model, options, and mode on new defaults, or null when
+ * the draft already matches them. Defaults change when another profile is
+ * chosen. Only the user's differences from the old defaults are kept, and of
+ * those only the ones the new defaults do not already use.
+ */
+export function stepSettingsRebased(
+  draft: WorkflowMoveStepSettingsDraft,
+  defaults: Pick<WorkflowMovePreviewDefaults, "model"> | undefined,
+): Partial<WorkflowMoveStepSettingsDraft> | null {
+  const next = defaults?.model.known ? defaults.model : undefined;
+  if (!next) return null;
+  const patch: Partial<WorkflowMoveStepSettingsDraft> = {};
+  if (draft.modelBaseline && !sameModelValue(draft.modelBaseline, next)) {
+    const explicit = modelChanges(draft);
+    const rebased = stepSettingsModelPatch(
+      { model: explicit.model, config_options: explicit.configOptions },
+      next,
+    );
+    patch.model = rebased.model;
+    patch.configOptions = rebased.configOptions;
+    patch.modelBaseline = next;
+  }
+  if (draft.sessionMode && next.mode && draft.sessionMode === next.mode) patch.sessionMode = "";
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
 /** Keeps only the model and option values that differ from the defaults. */
 export function stepSettingsModelPatch(
   next: { model?: string; config_options?: Record<string, string> },

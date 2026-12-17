@@ -5,6 +5,7 @@ import {
   stepSettingsModelPatch,
   stepSettingsOverrideCount,
   stepSettingsPayload,
+  stepSettingsRebased,
   stepSettingsToggleValue,
   stepSettingsTogglesAtDefault,
 } from "./workflow-move-step-settings-model";
@@ -85,5 +86,59 @@ describe("changed step settings", () => {
       stepSettingsChangedFields({ ...EMPTY_STEP_SETTINGS, sessionMode: "plan", planMode: true }),
     ).toEqual(["mode", "planMode"]);
     expect(stepSettingsChangedFields(EMPTY_STEP_SETTINGS)).toEqual([]);
+  });
+});
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4, 006.7, 006.9
+describe("step settings after the defaults change", () => {
+  const profileA = { known: true, id: "fast", mode: "mode1", config_options: { effort: "low" } };
+  const profileB = { known: true, id: "smart", mode: "mode2", config_options: { effort: "high" } };
+  const defaultsFor = (model: typeof profileA) => ({
+    model,
+    plan_mode: { known: true, enabled: false },
+    auto_start: { known: true, enabled: true },
+  });
+  const editedOnA = {
+    ...EMPTY_STEP_SETTINGS,
+    agentProfileId: "profile-b",
+    model: "fast",
+    configOptions: { effort: "high" },
+    sessionMode: "mode2",
+    modelBaseline: profileA,
+  };
+
+  it("drops choices the new recipient already uses and rebases the model", () => {
+    const patch = stepSettingsRebased(editedOnA, defaultsFor(profileB));
+    const next = { ...editedOnA, ...patch };
+    expect(next).toMatchObject({
+      model: "",
+      configOptions: {},
+      sessionMode: "",
+      modelBaseline: profileB,
+    });
+    expect(stepSettingsOverrideCount(next)).toBe(1);
+    expect(stepSettingsPayload(next)).toEqual({ agent_profile_id: "profile-b" });
+  });
+
+  it("keeps explicit differences from the new defaults", () => {
+    const edited = { ...editedOnA, configOptions: { effort: "max" }, sessionMode: "mode3" };
+    const next = { ...edited, ...stepSettingsRebased(edited, defaultsFor(profileB)) };
+    expect(stepSettingsPayload(next)).toEqual({
+      agent_profile_id: "profile-b",
+      config_options: { effort: "max" },
+      session_mode: "mode3",
+    });
+  });
+
+  it("does not turn an untouched value of the old defaults into a change", () => {
+    const untouched = { ...editedOnA, configOptions: { effort: "low" }, sessionMode: "" };
+    const next = { ...untouched, ...stepSettingsRebased(untouched, defaultsFor(profileB)) };
+    expect(stepSettingsPayload(next)).toEqual({ agent_profile_id: "profile-b" });
+  });
+
+  it("settles once the draft matches the current defaults", () => {
+    const next = { ...editedOnA, ...stepSettingsRebased(editedOnA, defaultsFor(profileB)) };
+    expect(stepSettingsRebased(next, defaultsFor(profileB))).toBeNull();
+    expect(stepSettingsRebased(editedOnA, undefined)).toBeNull();
   });
 });

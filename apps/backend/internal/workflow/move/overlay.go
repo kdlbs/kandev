@@ -22,6 +22,19 @@ func ShouldAutoStartAgent(step *models.WorkflowStep, opts *EntryOptions) bool {
 	return opts == nil || !opts.SkipStepPrompt || strings.TrimSpace(opts.Instructions) != ""
 }
 
+// EntryStaysIdle reports whether the move alone keeps its step entry from
+// starting an agent, whatever the destination step does: Start agent Off, or
+// skip_step_prompt with no instructions.
+func EntryStaysIdle(opts *EntryOptions) bool {
+	if opts == nil {
+		return false
+	}
+	if opts.AutoStart != nil && !*opts.AutoStart {
+		return true
+	}
+	return opts.SkipStepPrompt && strings.TrimSpace(opts.Instructions) == ""
+}
+
 // EffectiveAutoStart reports whether the step auto-starts an agent for this
 // entry after an explicit auto_start override, before skip_step_prompt
 // suppression. A nil step never auto-starts.
@@ -128,6 +141,11 @@ func applySessionOverrides(copy *models.WorkflowStep, opts *EntryOptions) {
 		override.NoAutoStart = noAutoStart
 		override.ForcedAutoStart = forcedAutoStart
 		copy.SetEntryOverride(override)
+	}
+	// Any session override marks the entry, so preflight checks the launch it
+	// may cause even when the override is only an on_enter action.
+	if copy.EntryOverride() == nil && opts.HasSessionOverrides() {
+		copy.SetEntryOverride(&models.StepEntryOverride{})
 	}
 }
 

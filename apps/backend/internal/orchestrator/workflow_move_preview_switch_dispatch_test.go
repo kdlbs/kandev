@@ -44,6 +44,24 @@ func TestBuildWorkflowMovePreview_ProfileSwitchPredictsStepPrompt(t *testing.T) 
 			want:        WorkflowMovePreviewDispatchNoPrompt,
 		},
 		{name: "no step prompt", destination: &wfmodels.WorkflowStep{ID: "step-done"}, want: WorkflowMovePreviewDispatchNoPrompt},
+		{
+			name:        "instructions on a step without a prompt",
+			destination: &wfmodels.WorkflowStep{ID: "step-done"},
+			options:     &workflowmove.EntryOptions{Instructions: "check the logs"},
+			want:        WorkflowMovePreviewDispatchPrompt,
+		},
+		{
+			name:        "instructions with the step prompt skipped",
+			destination: &wfmodels.WorkflowStep{ID: "step-done"},
+			options:     &workflowmove.EntryOptions{Instructions: "check the logs", SkipStepPrompt: true},
+			want:        WorkflowMovePreviewDispatchPrompt,
+		},
+		{
+			name:        "instructions with auto-start turned off",
+			destination: workflowmove.OverlayStep(&wfmodels.WorkflowStep{ID: "step-done"}, &workflowmove.EntryOptions{AutoStart: boolPtrForTest(false)}),
+			options:     &workflowmove.EntryOptions{Instructions: "check the logs", AutoStart: boolPtrForTest(false)},
+			want:        WorkflowMovePreviewDispatchNoPrompt,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,5 +120,20 @@ func TestPreviewDefaults_AutoStartNamesSessionSwitch(t *testing.T) {
 				t.Fatalf("auto_start = %+v, want on with reason %q", defaults.AutoStart, tc.want)
 			}
 		})
+	}
+}
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5: a first start applies no session
+// mode, so the preview of a session-less move predicts none.
+func TestBuildWorkflowMovePreview_SessionlessStartPredictsNoMode(t *testing.T) {
+	destination := workflowmove.OverlayStep(&wfmodels.WorkflowStep{ID: "step-review",
+		Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}}},
+		&workflowmove.EntryOptions{SessionMode: "plan"})
+	preview := buildWorkflowMovePreview(workflowMovePreviewInput{
+		TaskID: "task-1", Destination: destination, TargetProfileID: "profile-review",
+		SessionlessLaunchAllowed: true,
+	})
+	if preview.Model.After.Mode != "" {
+		t.Fatalf("after mode = %q, want none for a first start", preview.Model.After.Mode)
 	}
 }

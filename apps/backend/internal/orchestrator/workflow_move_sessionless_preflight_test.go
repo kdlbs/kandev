@@ -73,3 +73,29 @@ func TestPreflightWorkflowStepMove_SessionlessWithoutForcedStartSkipsAdmission(t
 		t.Fatalf("admission calls = %d, want 0", fixture.admissionCalls)
 	}
 }
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4: any one session override on a
+// session-less move into an auto-start step checks the launch executor.
+func TestPreflightWorkflowStepMove_SessionlessAutoStartChecksEachOverride(t *testing.T) {
+	ctx := context.Background()
+	step := &wfmodels.WorkflowStep{
+		ID: "step-2", WorkflowID: "wf-1",
+		Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}},
+	}
+	for name, options := range map[string]*workflowmove.EntryOptions{
+		"profile":        {AgentProfileID: "profile-b"},
+		"model":          {Model: "mock-smart"},
+		"config options": {ConfigOptions: map[string]string{"effort": "high"}},
+		"session mode":   {SessionMode: "plan"},
+		"plan mode on":   {PlanMode: boolPtrForTest(true)},
+		"plan mode off":  {PlanMode: boolPtrForTest(false)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := sessionlessAdmissionFixture(t)
+			err := fixture.service.PreflightWorkflowStepMove(ctx, "task-1", nil, workflowmove.OverlayStep(step, options))
+			if !errors.Is(err, workflowmove.ErrDestinationExecutorUnavailable) {
+				t.Fatalf("PreflightWorkflowStepMove() error = %v, want destination-executor refusal", err)
+			}
+		})
+	}
+}

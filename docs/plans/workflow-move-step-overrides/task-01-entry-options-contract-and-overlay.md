@@ -108,3 +108,8 @@ bash scripts/lint-go-changed $(git diff --name-only -- 'apps/backend/*.go')
   instructions twice. `StepCarriesMoveInstructions` remains the guard.
 - `task/service` cannot import the orchestrator. The passthrough and Office
   check therefore stays in the orchestrator preflight implementation.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 11f9a190bf. The backend contract, overlay, profile precedence, and MCP rejection landed with unit and handler tests.
+The work order's verification commands passed when it was committed.

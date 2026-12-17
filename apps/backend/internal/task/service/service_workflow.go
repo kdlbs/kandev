@@ -757,7 +757,15 @@ func (s *Service) MoveTaskWithOptions(
 			return nil, workflowmove.ErrMoveConflict
 		}
 	}
-	if err := s.validateMoveEntryOptions(ctx, task, targetStep, entryOptions); err != nil {
+	recipientTask := task
+	if opts.WorkflowChange != nil {
+		candidate := *task
+		candidate.WorkflowID = workflowID
+		candidate.WorkflowStepID = workflowStepID
+		candidate.WorkflowAgentOverrides = candidateOverrides
+		recipientTask = &candidate
+	}
+	if err := s.validateMoveEntryOptions(ctx, task, recipientTask, targetStep, entryOptions); err != nil {
 		return nil, err
 	}
 	moveID, optionsJSON, err := prepareWorkflowMoveMarker(entryOptions)
@@ -776,11 +784,7 @@ func (s *Service) MoveTaskWithOptions(
 			if !ok {
 				return nil, fmt.Errorf("workflow change preflight does not accept candidate task state")
 			}
-			candidate := *task
-			candidate.WorkflowID = workflowID
-			candidate.WorkflowStepID = workflowStepID
-			candidate.WorkflowAgentOverrides = candidateOverrides
-			preflightErr = preflight.PreflightWorkflowStepChange(ctx, &candidate, currentSession, targetStep)
+			preflightErr = preflight.PreflightWorkflowStepChange(ctx, recipientTask, currentSession, targetStep)
 		} else {
 			preflightErr = s.workflowMovePreflight.PreflightWorkflowStepMove(ctx, id, currentSession, targetStep)
 		}

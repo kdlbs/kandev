@@ -124,8 +124,11 @@ prompt runs.
   recipient is a CLI passthrough session. Kandev shall reject every field in
   AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1 except the existing three for an
   Office task, whose agent and settings come from its assignee. The recipient
-  follows routing: the profile override, then the task's workflow agent
-  replacement, then the step's own profile, then the current session.
+  follows routing: a step session target that names an existing session,
+  then the profile override, then the task's workflow agent replacement, then
+  the step's own profile, then the current session. Kandev shall also reject
+  `session_mode` when the task has no agent session, because a first start
+  uses the profile's mode.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.6:** Kandev shall reject
   `config_options` whose keys are equal after surrounding whitespace is
   trimmed.
@@ -163,14 +166,18 @@ advance.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.5:** The existing recipient rule
   shall use the effective auto-start after overrides. A move with agent-facing
   options shall be rejected without changing the task when it has neither an
-  existing session nor an effective auto-start.
+  existing session nor an entry that starts an agent. A skipped step prompt
+  without instructions does not start an agent.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6:** When a task waits on a
   dependency with a recorded start-when-unblocked request, a move's entry
   options shall apply to that deferred start. A profile or plan mode override
   replaces the value in the stored request, and the remaining options apply as
   they do to any first start. A later move while the task still waits shall
   replace the earlier move's options. Kandev shall consume the options once,
-  when the deferred start launches.
+  when the deferred start launches. A deferred start shall use only the options
+  of the move that was pending when it began, and a failed launch shall restore
+  them unless a later move replaced them. A move whose entry starts no agent
+  shall cancel the deferred start when the task unblocks.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005: Human-only surfaces
 
@@ -232,8 +239,9 @@ before they submit.
   and no document-level horizontal scrolling. All copy shall be localized in
   every supported locale.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.6:** The form shall hide the
-  session mode, model, and option controls for passthrough recipients, and
-  the whole Step settings section for Office tasks.
+  session mode, model, and option controls for passthrough recipients, the
+  session mode control when the task has no agent session, and the whole Step
+  settings section for Office tasks.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.9:** Each control whose value
   differs from its displayed default shall be marked in amber and show a reset
   icon button named **Use step default** that returns it to the default. The

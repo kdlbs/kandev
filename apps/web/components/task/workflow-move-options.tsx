@@ -93,6 +93,8 @@ export type WorkflowMoveStepSettingsContext = {
   taskId: string;
   defaults?: WorkflowMovePreviewDefaults;
   pending: boolean;
+  /** The task has no session, so the entry is a first start. */
+  sessionless?: boolean;
 };
 
 type WorkflowMoveOptionsFieldsProps = {
@@ -194,6 +196,7 @@ export function WorkflowMoveOptionsFields({
           taskId={stepSettingsContext.taskId}
           defaults={stepSettingsContext.defaults}
           pending={stepSettingsContext.pending}
+          sessionless={stepSettingsContext.sessionless}
           settings={draft.stepSettings ?? EMPTY_STEP_SETTINGS}
           onChange={(patch) =>
             onDraftChange({
@@ -217,6 +220,7 @@ export function workflowMoveStepSettingsContext(
     taskId,
     defaults: state.preview?.defaults,
     pending: state.status !== "success",
+    sessionless: state.status === "success" && !state.preview?.source_session_id,
   };
 }
 

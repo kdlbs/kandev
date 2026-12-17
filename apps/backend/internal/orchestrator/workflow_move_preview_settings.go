@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowmove "github.com/kandev/kandev/internal/workflow/move"
 )
 
 func applyPreviewConfigureSession(
@@ -159,7 +160,9 @@ func applyPreviewSessionMode(
 	target *models.TaskSession,
 	input workflowMovePreviewInput,
 ) {
-	if input.Destination == nil {
+	// A first start applies no session mode: set_session_mode runs only on
+	// an existing session.
+	if input.Destination == nil || (target == nil && input.SourceSession == nil) {
 		return
 	}
 	for _, action := range input.Destination.Events.OnEnter {
@@ -337,7 +340,21 @@ func previewEntryStartsAgent(input workflowMovePreviewInput, outcome WorkflowMov
 	}
 	switchesSession := input.SourceSession != nil &&
 		(outcome == WorkflowMovePreviewOutcomeCreateNew || outcome == WorkflowMovePreviewOutcomeReuseOther)
-	return switchesSession && destination.Prompt != "" && !destination.EntryOverride().SuppressesAutoStart()
+	return switchesSession && previewEntryHasPrompt(destination, input.EntryOptions) &&
+		!destination.EntryOverride().SuppressesAutoStart()
+}
+
+// previewEntryHasPrompt reports whether the entry carries a prompt after the
+// move's instructions and skip_step_prompt apply, as workflowmove.OverlayStep
+// composes it for the runtime.
+func previewEntryHasPrompt(destination *wfmodels.WorkflowStep, options *workflowmove.EntryOptions) bool {
+	if options != nil && strings.TrimSpace(options.Instructions) != "" {
+		return true
+	}
+	if options != nil && options.SkipStepPrompt {
+		return false
+	}
+	return destination.Prompt != ""
 }
 
 func previewSessionDispatchDeferred(session *models.TaskSession) bool {

@@ -91,3 +91,8 @@ cd apps/web && pnpm run i18n:ratchet
 - `ModelConfigSelector` expects live session capability data. For a profile
   that is not yet running, use the profile's cached capability data, as
   `workflow-session-config-rule-card.tsx` does.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 11f9a190bf and 231d6fdd6c. The Step settings section landed in the shared form; a later commit fixed a model picker render loop.
+The work order's verification commands passed when it was committed.

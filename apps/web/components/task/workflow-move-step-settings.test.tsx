@@ -51,6 +51,9 @@ function previewDefaults(profileId = CLAUDE_PROFILE.id): WorkflowMovePreviewDefa
   };
 }
 
+const MODEL_SELECTOR = "model-config-selector";
+const MODE_SELECT = "workflow-move-session-mode";
+
 function renderSettings(
   settings: WorkflowMoveStepSettingsDraft = EMPTY_STEP_SETTINGS,
   defaults: WorkflowMovePreviewDefaults = previewDefaults(),
@@ -69,6 +72,28 @@ function renderSettings(
   return onChange;
 }
 
+describe("WorkflowMoveStepSettings for a first start", () => {
+  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5
+  it("hides Mode and drops a drafted mode for a first start", () => {
+    state.agentProfiles.items = [CLAUDE_PROFILE];
+    const onChange = vi.fn();
+    render(
+      <WorkflowMoveStepSettings
+        taskId={TASK_ID}
+        settings={{ ...EMPTY_STEP_SETTINGS, sessionMode: "plan" }}
+        onChange={onChange}
+        defaults={previewDefaults()}
+        sessionless
+        isTouchSurface={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId(SETTINGS_TOGGLE));
+    expect(screen.getByTestId(MODEL_SELECTOR)).toBeTruthy();
+    expect(screen.queryByTestId(MODE_SELECT)).toBeNull();
+    expect(onChange).toHaveBeenCalledWith({ sessionMode: "" });
+  });
+});
+
 describe("WorkflowMoveStepSettings", () => {
   it("is hidden for Office tasks", () => {
     state.taskOverview.byId[TASK_ID] = { isFromOffice: true };
@@ -86,15 +111,15 @@ describe("WorkflowMoveStepSettings", () => {
   it("offers model and mode controls for a configurable recipient", () => {
     state.agentProfiles.items = [CLAUDE_PROFILE];
     renderSettings();
-    expect(screen.getByTestId("model-config-selector")).toBeTruthy();
-    expect(screen.getByTestId("workflow-move-session-mode")).toBeTruthy();
+    expect(screen.getByTestId(MODEL_SELECTOR)).toBeTruthy();
+    expect(screen.getByTestId(MODE_SELECT)).toBeTruthy();
   });
 
   it("hides model and mode controls for a passthrough recipient", () => {
     state.agentProfiles.items = [PASSTHROUGH_PROFILE];
     renderSettings(EMPTY_STEP_SETTINGS, previewDefaults(PASSTHROUGH_PROFILE.id));
-    expect(screen.queryByTestId("model-config-selector")).toBeNull();
-    expect(screen.queryByTestId("workflow-move-session-mode")).toBeNull();
+    expect(screen.queryByTestId(MODEL_SELECTOR)).toBeNull();
+    expect(screen.queryByTestId(MODE_SELECT)).toBeNull();
     expect(screen.getByTestId("workflow-move-plan-mode")).toBeTruthy();
   });
 
@@ -111,7 +136,7 @@ describe("WorkflowMoveStepSettings", () => {
     );
     fireEvent.click(screen.getByTestId(SETTINGS_TOGGLE));
     rerender(<WorkflowMoveStepSettings {...props} pending />);
-    expect(screen.getByTestId("model-config-selector")).toBeTruthy();
+    expect(screen.getByTestId(MODEL_SELECTOR)).toBeTruthy();
   });
 
   it("names each control by its label", () => {
@@ -176,7 +201,7 @@ describe("WorkflowMoveStepSettings changes", () => {
     });
     const changed = (testId: string) =>
       screen.getByTestId(testId).closest("[data-changed]")?.getAttribute("data-changed");
-    expect(changed("workflow-move-session-mode")).toBe("true");
+    expect(changed(MODE_SELECT)).toBe("true");
     expect(changed("workflow-move-start-agent")).toBe("true");
     expect(changed("workflow-move-plan-mode")).toBe("false");
     expect(changed("workflow-move-agent-profile")).toBe("false");

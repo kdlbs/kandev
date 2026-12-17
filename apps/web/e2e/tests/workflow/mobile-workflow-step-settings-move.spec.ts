@@ -7,7 +7,11 @@ import {
   TARGET_STEP_MESSAGE,
   waitForMoveRequest,
 } from "./workflow-step-move-overrides-helpers";
-import { expandStepSettings } from "./workflow-step-settings-move-helpers";
+import {
+  createMoveProfile,
+  expandStepSettings,
+  MOVE_PROFILE_NAME,
+} from "./workflow-step-settings-move-helpers";
 
 /**
  * @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5,
@@ -96,4 +100,37 @@ test("shows plan mode a mobile move turned on for a step without its own plan mo
   await expect(testPage.getByTestId("workflow-move-options")).toBeHidden();
   await testPage.getByTestId("phone-composer-more").tap();
   await expect(planToggle).toHaveAttribute("data-plan-enabled", "true", { timeout: 30_000 });
+});
+
+/** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5 */
+test("offers touch-sized profile rows in a mobile move", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const moveProfile = await createMoveProfile(apiClient, seedData);
+  await seedMoveOverrideFixture(testPage, apiClient, seedData, "Mobile Profile Rows");
+  await longPress(testPage, testPage.getByTestId("proceed-next-step"));
+  await expect(testPage.getByTestId("workflow-move-options")).toBeVisible();
+  await expandStepSettings(testPage);
+
+  const profile = testPage.getByTestId("workflow-move-agent-profile");
+  await profile.scrollIntoViewIfNeeded();
+  await profile.tap();
+  const options = testPage.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const count = await options.count();
+  expect(count).toBeGreaterThan(1);
+  // The menu zooms in from 95%, so measure once the rows settle.
+  for (let index = 0; index < count; index++) {
+    await expect
+      .poll(async () => (await options.nth(index).boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(44);
+  }
+  await testPage.getByRole("option", { name: MOVE_PROFILE_NAME, exact: true }).tap();
+  await expect(profile).toContainText(MOVE_PROFILE_NAME);
+  await expect(testPage.getByTestId("workflow-move-step-settings-toggle")).toContainText(
+    "1 changed",
+  );
+  await apiClient.deleteAgentProfile(moveProfile.id, true).catch(() => undefined);
 });

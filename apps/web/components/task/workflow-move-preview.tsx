@@ -189,6 +189,11 @@ function changeValueLabel(t: Translation, key: string, value: string | undefined
   return translationKey ? t(`task:${translationKey}`) : value;
 }
 
+function planModeLabel(t: Translation, planMode: WorkflowMovePreviewResponse["plan_mode"]): string {
+  if (!planMode?.known) return t(UNKNOWN_PREVIEW_LABEL_KEY);
+  return planMode.enabled ? t("task:workflowMoveTriOn") : t("task:workflowMoveTriOff");
+}
+
 function displayValue(t: Translation, value: string | undefined, known = true): string {
   return known && value ? value : t(UNKNOWN_PREVIEW_LABEL_KEY);
 }
@@ -268,6 +273,10 @@ function WorkflowMovePreviewDetails({
           {t("task:workflowMovePreviewDispatch")}:{" "}
         </span>
         {dispatchLabel(t, preview.dispatch)}
+      </div>
+      <div data-testid="workflow-move-preview-plan-mode">
+        <span className="font-medium text-foreground">{t("task:workflowMovePlanMode")}: </span>
+        {planModeLabel(t, preview.plan_mode)}
       </div>
       {(preview.notices ?? []).length > 0 && (
         <div className="grid gap-0.5">

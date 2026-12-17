@@ -28,11 +28,14 @@ import {
   stepSettingsChangesModel,
   stepSettingsOverrideCount,
   stepSettingsProfilePatch,
+  stepSettingsRebased,
   stepSettingsTogglesAtDefault,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 
 const SESSION_SWITCH_REASON = "session_switch"; // i18n-exempt: preview reason token
+const menuItemClass = (isTouchSurface: boolean) =>
+  cn("cursor-pointer", isTouchSurface && "min-h-11");
 const noopPendingChange = () => undefined;
 
 type OnChange = (patch: Partial<WorkflowMoveStepSettingsDraft>) => void;
@@ -45,6 +48,8 @@ type StepSettingsProps = {
   defaults?: WorkflowMovePreviewDefaults;
   /** The preview is loading or failed, so defaults are not current. */
   pending?: boolean;
+  /** A first start applies no session mode, so Mode is hidden. */
+  sessionless?: boolean;
   isTouchSurface: boolean;
 };
 
@@ -56,7 +61,7 @@ export function WorkflowMoveStepSettings(props: StepSettingsProps) {
   const [open, setOpen] = useState(false);
   const isOffice = useAppStore((s) => s.taskOverview.byId[props.taskId]?.isFromOffice === true);
   const defaults = useSettledDefaults(props.defaults, Boolean(props.pending));
-  useClearTogglesAtDefault(props.settings, defaults, props.onChange);
+  useReconcileWithDefaults(props.settings, defaults, Boolean(props.sessionless), props.onChange);
   if (isOffice) return null;
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid="workflow-move-step-settings">
@@ -140,18 +145,25 @@ function useSettledDefaults(defaults: WorkflowMovePreviewDefaults | undefined, p
 }
 
 /**
- * Clears On/Off choices that a later default change made equal to the
- * default. Defaults never depend on their own control, so this settles.
+ * Keeps choices relative to the current defaults: clears On/Off choices a
+ * default change made equal to the default, rebases model, options, and mode
+ * on new defaults, and drops a mode a first start cannot apply. Defaults never
+ * depend on their own control, so this settles.
  */
-function useClearTogglesAtDefault(
+function useReconcileWithDefaults(
   settings: WorkflowMoveStepSettingsDraft,
   defaults: WorkflowMovePreviewDefaults | undefined,
+  sessionless: boolean,
   onChange: OnChange,
 ) {
   useEffect(() => {
-    const patch = stepSettingsTogglesAtDefault(settings, defaults);
-    if (patch) onChange(patch);
-  }, [settings, defaults, onChange]);
+    const patch = {
+      ...stepSettingsTogglesAtDefault(settings, defaults),
+      ...stepSettingsRebased(settings, defaults),
+      ...(sessionless && settings.sessionMode ? { sessionMode: "" } : {}),
+    };
+    if (Object.keys(patch).length > 0) onChange(patch);
+  }, [settings, defaults, sessionless, onChange]);
 }
 
 function StepSettingsFields({
@@ -159,6 +171,7 @@ function StepSettingsFields({
   settings,
   onChange,
   defaults,
+  sessionless,
   isTouchSurface,
 }: StepSettingsProps) {
   const { t } = useTranslation();
@@ -193,13 +206,15 @@ function StepSettingsFields({
             defaults={defaults}
             onChange={onChange}
           />
-          <ModeField
-            agent={agent}
-            value={settings.sessionMode}
-            defaultValue={defaults?.model.mode}
-            isTouchSurface={isTouchSurface}
-            onChange={onChange}
-          />
+          {!sessionless && (
+            <ModeField
+              agent={agent}
+              value={settings.sessionMode}
+              defaultValue={defaults?.model.mode}
+              isTouchSurface={isTouchSurface}
+              onChange={onChange}
+            />
+          )}
         </>
       )}
       <ToggleField
@@ -268,12 +283,17 @@ function ProfileField({
           </SelectTrigger>
           <SelectContent>
             {current === STEP_DEFAULT_VALUE && (
-              <SelectItem value={STEP_DEFAULT_VALUE}>
+              <SelectItem value={STEP_DEFAULT_VALUE} className={menuItemClass(isTouchSurface)}>
                 {t("task:workflowMoveStepDefault")}
               </SelectItem>
             )}
             {profiles.map((profile) => (
-              <SelectItem key={profile.id} value={profile.id} disabled={profile.disabled}>
+              <SelectItem
+                key={profile.id}
+                value={profile.id}
+                disabled={profile.disabled}
+                className={menuItemClass(isTouchSurface)}
+              >
                 {profile.label}
               </SelectItem>
             ))}
@@ -302,13 +322,17 @@ function ModelField({
   const { t } = useTranslation();
   const fallback = defaults?.model.known ? defaults.model : undefined;
   const model = settings.model || fallback?.id;
+  // The default options only fit the default model. Merging them into another
+  // model's options would undo the picker's reconciliation on every render.
+  const configOptions =
+    model === fallback?.id
+      ? { ...fallback?.config_options, ...settings.configOptions }
+      : settings.configOptions;
   const rule: Extract<ConfigureSessionRule, { operation: "set" }> = {
     agent_name: recipient.agent_name,
     operation: "set",
     ...(model ? { model } : {}),
-    ...(Object.keys(settings.configOptions).length > 0
-      ? { config_options: settings.configOptions }
-      : {}),
+    ...(Object.keys(configOptions).length > 0 ? { config_options: configOptions } : {}),
   };
   const change = {
     changed: stepSettingsChangesModel(settings),
@@ -387,12 +411,12 @@ function ModeField({
           </SelectTrigger>
           <SelectContent>
             {current === STEP_DEFAULT_VALUE && (
-              <SelectItem value={STEP_DEFAULT_VALUE}>
+              <SelectItem value={STEP_DEFAULT_VALUE} className={menuItemClass(isTouchSurface)}>
                 {t("task:workflowMoveStepDefault")}
               </SelectItem>
             )}
             {modes.map((mode) => (
-              <SelectItem key={mode.id} value={mode.id}>
+              <SelectItem key={mode.id} value={mode.id} className={menuItemClass(isTouchSurface)}>
                 {mode.name || mode.id}
               </SelectItem>
             ))}

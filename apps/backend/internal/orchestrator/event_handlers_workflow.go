@@ -41,6 +41,10 @@ import (
 // options. It must match the writer in task/service (workflowMoveOptionsKey).
 const workflowMoveMarkerOptionsKey = "options"
 
+// workflowMoveIDKey is the marker sub-key naming the move that wrote it. It
+// must match the writer in task/service.
+const workflowMoveIDKey = "move_id"
+
 type turnCompletionCause string
 
 var (
@@ -1166,11 +1170,11 @@ func (s *Service) workflowMovePendingOptions(task *models.Task) *workflowmove.En
 }
 
 // consumeIdleWorkflowMove reads and clears a pending move marker that asks to
-// land idle: skip_step_prompt with no instructions. It is the step-independent
-// form of the suppression check, used when the destination step cannot be read.
+// land idle: Start agent Off, or skip_step_prompt with no instructions. It is
+// the step-independent form of the suppression check, used before any
+// deferred start and when the destination step cannot be read.
 func (s *Service) consumeIdleWorkflowMove(ctx context.Context, task *models.Task) bool {
-	options := s.workflowMovePendingOptions(task)
-	if options == nil || !options.SkipStepPrompt || strings.TrimSpace(options.Instructions) != "" {
+	if !workflowmove.EntryStaysIdle(s.workflowMovePendingOptions(task)) {
 		return false
 	}
 	s.clearWorkflowMovePending(ctx, task.ID)
@@ -2144,9 +2148,18 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 	}
 	// A step move decides about the deferred start only after it knows the
 	// destination step (see autoStartTaskForLoadedStep). Other events keep
-	// consuming it before the step read.
-	if eventName != events.TaskMoved && s.launchDeferredTask(ctx, task, eventName, false, autoStartOnCreateClaimed) {
-		return
+	// consuming it before the step read, except when the pending move asked
+	// to land idle: that keeps the deferred start for a later eligible entry.
+	if eventName != events.TaskMoved {
+		if s.consumeIdleWorkflowMove(ctx, task) {
+			if autoStartOnCreateClaimed {
+				s.discardAutoStartOnCreate(ctx, taskID, eventName)
+			}
+			return
+		}
+		if s.launchDeferredTask(ctx, task, eventName, false, autoStartOnCreateClaimed) {
+			return
+		}
 	}
 
 	// Load the target step to check auto-start and plan mode flags
@@ -2753,6 +2766,9 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 	if intent.Intent == "prepare" {
 		launchIntent = IntentPrepare
 	}
+	// Read the move from the snapshot that supplies the launch's step, so the
+	// launch takes that move's options and never a later move's.
+	pendingMove := s.pendingMoveFromTask(task)
 	go func() {
 		launchCtx := context.WithoutCancel(ctx)
 		wip, claimOK := s.claimDeferredLaunch(launchCtx, task.ID, eventName)
@@ -2769,9 +2785,21 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 			WorkflowStepID: task.WorkflowStepID, Prompt: intent.Prompt,
 			PlanMode: intent.PlanMode, Attachments: intent.Attachments, LaunchWorkspace: true,
 		}
-		var moveMarker interface{}
-		if launchIntent == IntentStart {
-			moveMarker = s.takeDeferredMoveOptions(launchCtx, task.ID, launchReq)
+		var claimedMove *pendingWorkflowMove
+		if launchIntent == IntentStart && pendingMove != nil {
+			claimed, claimErr := s.claimDeferredMoveOptions(launchCtx, task.ID, pendingMove, launchReq)
+			if claimErr != nil {
+				s.logger.Error(eventName+": failed to claim workflow move options for a deferred start",
+					zap.String("task_id", task.ID), zap.Error(claimErr))
+				s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
+				if createClaimed {
+					s.restoreAutoStartOnCreate(launchCtx, task.ID, eventName)
+				}
+				return
+			}
+			if claimed {
+				claimedMove = pendingMove
+			}
 		}
 		launchResp, launchErr := s.LaunchSession(launchCtx, launchReq)
 		if launchErr != nil || launchResp == nil || !launchResp.Success {
@@ -2780,7 +2808,7 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 			}
 			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
 			s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
-			s.restoreDeferredMoveOptions(launchCtx, task.ID, moveMarker)
+			s.restoreDeferredMoveOptions(launchCtx, task.ID, claimedMove)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)
 			}
@@ -5045,6 +5073,9 @@ func (s *Service) processOnEnterWithCompletion(
 		// A one-off move model override is the only session configuration a
 		// step without on_enter actions can carry.
 		s.applyWorkflowSessionConfigOnEnter(ctx, taskID, session, step)
+		// The move's one-shot instructions wait in the queue for the agent's
+		// next turn, whether or not a turn is running now.
+		s.queueMoveInstructionsForSession(ctx, taskID, sessionID, step)
 		// Active-turn case (e.g. move_task_kandev mid-turn): the agent is still
 		// running and will fire agent.ready when the turn ends. Don't flip state
 		// to WAITING here — handleAgentReady's RUNNING/STARTING guard would then
@@ -5054,7 +5085,6 @@ func (s *Service) processOnEnterWithCompletion(
 			complete(true)
 			return
 		}
-		s.queueMoveInstructionsForSession(ctx, taskID, sessionID, step)
 		s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
 		s.publishSessionWaitingEvent(ctx, taskID, sessionID, step.ID, session)
 		// This step entry never reaches buildWorkflowEntryPrompt or
@@ -5250,14 +5280,15 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 			}()
 			return
 		}
+		// An existing session that neither auto-starts nor switches profile would
+		// never receive the overlaid step prompt: queue the one-shot move
+		// instructions once so the agent's next turn picks them up, including
+		// the turn that follows one still running.
+		s.queueMoveInstructionsForSession(ctx, taskID, sessionID, step)
 		if session.State == models.TaskSessionStateRunning || session.State == models.TaskSessionStateStarting {
 			completed = true
 			return
 		}
-		// An existing session that neither auto-starts nor switches profile would
-		// never receive the overlaid step prompt: queue the one-shot move
-		// instructions once so the agent's next turn picks them up.
-		s.queueMoveInstructionsForSession(ctx, taskID, sessionID, step)
 		s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
 		s.publishSessionWaitingEvent(ctx, taskID, sessionID, step.ID, session)
 		// handleAgentReady early-returns when a workflow transition occurs (#677),

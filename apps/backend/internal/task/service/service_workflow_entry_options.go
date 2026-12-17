@@ -15,8 +15,11 @@ import (
 // but a session-less move would otherwise accept and permanently drop them.
 // Session overrides must also name a usable profile and a recipient that can
 // accept model, option, and mode changes.
+//
+// recipientTask is the task as the destination will see it, including a
+// candidate workflow change.
 func (s *Service) validateMoveEntryOptions(
-	ctx context.Context, task *models.Task, targetStep *wfmodels.WorkflowStep, options *workflowmove.EntryOptions,
+	ctx context.Context, task, recipientTask *models.Task, targetStep *wfmodels.WorkflowStep, options *workflowmove.EntryOptions,
 ) error {
 	if options == nil || targetStep == nil {
 		return nil
@@ -24,7 +27,7 @@ func (s *Service) validateMoveEntryOptions(
 	session := s.resolvePrimaryOrActiveSession(ctx, task.ID)
 	waitingStart := models.HasStartWhenUnblockedIntent(task)
 	if workflowmove.EntryOptionsRequireRecipient(options) &&
-		!workflowmove.EffectiveAutoStart(targetStep, options) && session == nil && !waitingStart {
+		!workflowmove.ShouldAutoStartAgent(targetStep, options) && session == nil && !waitingStart {
 		return workflowmove.ErrEntryTargetUnavailable
 	}
 	if !options.HasSessionOverrides() {
@@ -34,7 +37,11 @@ func (s *Service) validateMoveEntryOptions(
 		return fmt.Errorf("%w: Office tasks take their agent and settings from the assignee",
 			workflowmove.ErrEntryOptionsUnsupported)
 	}
-	recipientPassthrough, err := s.moveRecipientPassthrough(ctx, task, targetStep, options, session)
+	if options.SessionMode != "" && session == nil {
+		return fmt.Errorf("%w: session_mode needs an existing agent session",
+			workflowmove.ErrEntryOptionsUnsupported)
+	}
+	recipientPassthrough, err := s.moveRecipientPassthrough(ctx, recipientTask, targetStep, options, session)
 	if err != nil {
 		return err
 	}
@@ -45,18 +52,31 @@ func (s *Service) validateMoveEntryOptions(
 	return nil
 }
 
+// MoveRecipientResolver reports whether the session that will receive a move's
+// entry runs as a CLI passthrough, routing the entry the way the orchestrator
+// dispatches it (explicit session targets, routed step profiles, and the
+// session-less first start).
+type MoveRecipientResolver interface {
+	MoveRecipientPassthrough(ctx context.Context, task *models.Task, currentSession *models.TaskSession, step *wfmodels.WorkflowStep) (bool, error)
+}
+
 // moveRecipientPassthrough reports whether the session that will receive the
-// entry runs as a CLI passthrough. The recipient profile follows the routing
-// order: the one-off profile override, the task's fixed-step replacement, the
-// step's own profile, then the current session. An unloadable step or
-// replacement profile falls back to the current session because routing, not
-// this check, owns that failure.
+// entry runs as a CLI passthrough. A one-off profile override decides first.
+// Otherwise the orchestrator's routing decides when it is wired; without it the
+// recipient is the task's fixed-step replacement, the step's own profile, then
+// the current session. A routing failure falls back to that order because
+// routing, not this check, owns that failure.
 func (s *Service) moveRecipientPassthrough(
 	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
 	options *workflowmove.EntryOptions, session *models.TaskSession,
 ) (bool, error) {
 	if options.AgentProfileID != "" {
 		return s.moveOverrideProfilePassthrough(ctx, options.AgentProfileID)
+	}
+	if resolver, ok := s.workflowMovePreflight.(MoveRecipientResolver); ok {
+		if passthrough, err := resolver.MoveRecipientPassthrough(ctx, task, session, step); err == nil {
+			return passthrough, nil
+		}
 	}
 	if profileID := routedStepProfileID(task, step); profileID != "" {
 		if passthrough, err := s.moveOverrideProfilePassthrough(ctx, profileID); err == nil {

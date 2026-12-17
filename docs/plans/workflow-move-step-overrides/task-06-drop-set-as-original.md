@@ -73,3 +73,8 @@ cd apps/web && pnpm run e2e:run --host --shards 1 --project chromium tests/workf
 
 - Clearing On/Off values from a render-driven update must converge; the
   model picker already showed a render loop when two writers disagreed.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 7f4783e1d7. Set as original was dropped and On/Off values that equal the default are cleared.
+The work order's verification commands passed when it was committed.

@@ -90,3 +90,8 @@ cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check
 - The startup capture is shared with start-step session rules; a wrong
   fallback model would change what existing workflows restore.
 - Replacing a pending marker races with an unblock that is claiming it.
+
+## Results
+
+Legacy order with unknown evidence. Implemented in 9aa00c3d26 and 047da71771. Predicted defaults, deferred-start options, and the sessionless preflight landed; plan mode now shows in chat.
+The work order's verification commands passed when it was committed.
