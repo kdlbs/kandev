@@ -3,6 +3,7 @@ import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import type { TaskPRInfo } from "./pr-task-automation";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
 import { aggregatePRCIState, getCheckDisplayObservation } from "./pr-ci-state";
+import { getTaskPRWorkflowAttention, isWorkflowApprovalRequired } from "./pr-workflow-attention";
 import {
   compactProgressIdentity,
   compactProgressRowMissing,
@@ -410,6 +411,19 @@ function clearCompactApprovalRow(entries: DisclosureEntry[], prInfo: TaskPRInfo)
   };
 }
 
+function clearStaleSiblingApprovalRows(entries: DisclosureEntry[]) {
+  for (const entry of entries) {
+    const attention = entry.pr ? getTaskPRWorkflowAttention(entry.pr) : null;
+    if (!attention?.stale || !isWorkflowApprovalRequired(attention)) continue;
+    entry.summary = {
+      ...entry.summary,
+      rows: entry.summary.rows.filter(
+        (row) => !(row.id === WORKFLOW_ATTENTION_ROW_ID && row.status === "awaiting_approval"),
+      ),
+    };
+  }
+}
+
 function applyCompactConflictRows(
   entries: DisclosureEntry[],
   compactSummaries: ProjectedPRTaskStatusSummary[],
@@ -492,6 +506,7 @@ export function getNegativeWorkflowApprovalDisclosure(
     };
   });
   clearCompactApprovalRow(entries, prInfo);
+  clearStaleSiblingApprovalRows(entries);
   applyCompactConflictRows(entries, compactSummaries, prInfo);
   clearExplicitlyResolvedCompactConflict(entries, prInfo);
   applyCompactTerminalState(entries, prInfo);

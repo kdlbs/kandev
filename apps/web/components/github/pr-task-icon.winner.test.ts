@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregatePRStatusColor,
+  getPRMultiStatusColor,
   getPRStatusColor,
   pickDefaultPR,
   selectWinningTaskPR,
@@ -136,6 +137,33 @@ describe("selectWinningTaskPR", () => {
 
     expect(selectWinningTaskPR([draftConflict, active])?.id).toBe("active");
     expect(selectWinningTaskPR([cleanDraft, draftConflict])?.id).toBe("draft-conflict");
+  });
+
+  it("uses stored draft and review-decision facts for multi-PR ranking", () => {
+    const active = makeTestPR({
+      id: "active-approved",
+      pr_number: 10,
+      is_draft: false,
+      checks_state: "success",
+      review_state: "approved",
+      review_count: 0,
+      required_reviews: 2,
+      review_decision_required: false,
+      mergeable_state: "clean",
+    });
+    const draftConflict = makeTestPR({
+      id: "draft-conflict",
+      pr_number: 20,
+      is_draft: true,
+      checks_state: "failure",
+      has_merge_conflicts: true,
+      mergeable_state: "clean",
+    });
+
+    expect(selectWinningTaskPR([draftConflict, active])?.id).toBe("active-approved");
+    expect(getPRMultiStatusColor(active)).toBe(CHANGE_REQUEST_STATUS_COLORS.ready);
+    expect(aggregatePRStatusColor([active])).toBe(CHANGE_REQUEST_STATUS_COLORS.ready);
+    expect(getPRStatusColor(active)).toBe(CHANGE_REQUEST_STATUS_COLORS.review);
   });
 
   it("selects closed before merged when all PRs are terminal", () => {

@@ -97,6 +97,8 @@ Fixed wrapped tab strip (`max-h-24` desktop; `max-md:h-[min(8rem,20dvh)]` phone)
   "version": 1,
   "inputs": [
     "apps/web/components/github/multi-pr-ci-popover.tsx",
+    "apps/web/components/github/pr-task-icon.tsx",
+    "apps/web/components/github/pr-task-status.ts",
     "apps/web/components/github/pr-ci-popover.automation.test.tsx",
     "apps/web/components/github/pr-ci-popover.opening-height.test.tsx",
     "apps/web/components/github/pr-ci-popover.tsx",
@@ -213,6 +215,11 @@ remaining PR. These are corrections to AC-001.3 and AC-001.4, with no change to
 their expected behavior. The red and green component runs are recorded in
 attempt 2 below.
 
+The follow-up review correction routes each multi-PR tab through the same
+multi-PR-aware status-color selector used by compact task rows. Per-tab status
+and accessible labels still retain each PR's own state. The review did not
+change the single-PR color rules or the approved tab and unlink behavior.
+
 ```json
 [
   {
@@ -299,6 +306,56 @@ attempt 2 below.
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-tests-rerun.log": "9966e42aa7bd67cd1e5e328ec480f84274bd9519fc3513d666f5e88dbaccd24b",
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-typecheck-rerun.log": "88a570e9ce27f8caa7847d316e02c9cd62b16731c9ffe05627f6a5311df28b8c",
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/web-lint-rerun.log": "7e92825c3213bf7505cce53f301812acee8d3806fcd7a79081ae8289e58831ae"
+    }
+  },
+  {
+    "id": "per-tab-glyphs-and-default-tab",
+    "attempt": 3,
+    "revision": "1c1cd7473be0c7bb38c3b98e6fee8dfebe99d2b9",
+    "observed": "Current implementation worktree after refreshed winner selection, accessible conflict labels, and in-flight unlink recovery.",
+    "digest": "7f9d094a6e73714cf554ca0a2f2337a705ed857d2756a104829b0eb9a03348fb",
+    "verdict": "pass",
+    "resolution": "The final component regressions passed with the full targeted Vitest set; web typecheck, web lint, and Prettier also passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/backend-tests.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/go-lint-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/vitest-final-current.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-typecheck-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-lint-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/prettier-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/backend-tests.log": "5d525687ed5078b5018d9977c7f0d066459e7928f7f002d6f4ef3cdcc288b7e6",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/vitest-final-current.log": "31b0147fa241493d7e942ed7c1bdc048d936eecb8f1023fd77dcdcc2ac27e43b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-typecheck-final2.log": "9efac934074e5d015983896ba90fdb0c0beb9e774b390100dd89737faba3dae8",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-lint-final2.log": "9a0144252f3f0e71834262b1e0a7881206e08858f952468a5e94f6e629ea387a",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20"
+    }
+  },
+  {
+    "id": "wrapped-tabs-truncation-and-header-unlink",
+    "attempt": 3,
+    "revision": "1c1cd7473be0c7bb38c3b98e6fee8dfebe99d2b9",
+    "observed": "Current implementation worktree after refreshed winner selection, accessible conflict labels, and in-flight unlink recovery.",
+    "digest": "7f9d094a6e73714cf554ca0a2f2337a705ed857d2756a104829b0eb9a03348fb",
+    "verdict": "pass",
+    "resolution": "The final component suite passed for per-tab status, conflict announcements, wrapped tabs, unlink pending/error/focus behavior, and selection stability.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/backend-tests.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/go-lint-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/vitest-final-current.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-typecheck-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-lint-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/prettier-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/backend-tests.log": "5d525687ed5078b5018d9977c7f0d066459e7928f7f002d6f4ef3cdcc288b7e6",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/vitest-final-current.log": "31b0147fa241493d7e942ed7c1bdc048d936eecb8f1023fd77dcdcc2ac27e43b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-typecheck-final2.log": "9efac934074e5d015983896ba90fdb0c0beb9e774b390100dd89737faba3dae8",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-lint-final2.log": "9a0144252f3f0e71834262b1e0a7881206e08858f952468a5e94f6e629ea387a",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20"
     }
   }
 ]

@@ -33,6 +33,7 @@ import {
   hasAnyPRMergeConflict,
   hasPRMergeConflict,
   getPRStatusColor,
+  getPRMultiStatusColor,
   getPRStatusAccessibleLabels,
   selectWinningTaskPR,
 } from "@/components/github/pr-task-icon";
@@ -645,7 +646,7 @@ function WinningPRChipGlyph({ pr }: { pr: TaskPR }) {
   const prs = [pr];
   return (
     <PRStatusGlyph
-      colorClassName={getPRStatusColor(pr)}
+      colorClassName={getPRMultiStatusColor(pr)}
       hasMergeConflicts={hasPRMergeConflict(pr)}
       ciState={getPRCIState(pr)}
       cornerHasProgress={getTaskPRCornerProgress(prs)}

@@ -596,8 +596,8 @@ func TestPullRequestSummaryDraftFallbackAndDeterministicTies(t *testing.T) {
 		{
 			name: "lexicographic URL breaks equal-number tie",
 			prs: []PullRequestInput{
-				{Key: "later-url", State: prStateOpen, Number: 42, URL: "https://github.com/z/repo/pull/42", ChecksState: prStateFailure},
-				{Key: "earlier-url", State: prStateOpen, Number: 42, URL: "https://github.com/a/repo/pull/42", ChecksState: prStateFailure},
+				{Key: "a-observation", State: prStateOpen, Number: 42, URL: "https://github.com/z/repo/pull/42", ChecksState: prStateFailure},
+				{Key: "z-observation", State: prStateOpen, Number: 42, URL: "https://github.com/a/repo/pull/42", ChecksState: prStateFailure},
 			},
 			want: 42,
 			url:  "https://github.com/a/repo/pull/42",
@@ -613,5 +613,58 @@ func TestPullRequestSummaryDraftFallbackAndDeterministicTies(t *testing.T) {
 				t.Fatalf("winner URL = %q, want %q", got.PullRequest.URL, test.url)
 			}
 		})
+	}
+}
+
+func TestMultiPRProjectionUsesStoredDraftAndAuthoritativeReviewDecision(t *testing.T) {
+	draft, active, reviewShortfall := true, false, false
+	conflict := true
+	got := BuildFromAuthoritative(RebuildInput{
+		PRObserved: true,
+		PullRequests: []PullRequestInput{
+			{
+				Key: "draft", State: prStateOpen, Number: 20,
+				IsDraft: &draft, ChecksState: prStateFailure,
+				HasMergeConflicts: &conflict, MergeableState: "clean",
+			},
+			{
+				Key: "active", State: prStateOpen, Number: 10,
+				IsDraft: &active, ChecksState: prStateSuccess,
+				ReviewState: prStateApproved, MergeableState: "clean",
+				ReviewCount: 0, RequiredReviews: 2,
+				RequiredReviewsUnmet: &reviewShortfall,
+			},
+		},
+	})
+	if got.PullRequest == nil || got.PullRequest.Number != 10 || got.PullRequest.AggregateState != prStateReady {
+		t.Fatalf("summary = %+v, want the explicitly active #10 ready despite a truncated count and draft conflict", got.PullRequest)
+	}
+	if got.PullRequest.HasMergeConflicts || !got.PullRequest.HasAnyMergeConflicts {
+		t.Fatalf("winner and sibling conflict flags = %v/%v, want false/true", got.PullRequest.HasMergeConflicts, got.PullRequest.HasAnyMergeConflicts)
+	}
+}
+
+func TestSinglePRAggregateKeepsLegacyRequiredReviewBehavior(t *testing.T) {
+	got := BuildFromAuthoritative(RebuildInput{
+		PRObserved: true,
+		PullRequests: []PullRequestInput{{
+			Key: "single", State: prStateOpen, Number: 42,
+			ChecksState: prStateSuccess, ReviewState: prStateApproved,
+			MergeableState: "clean", ReviewCount: 1, RequiredReviews: 2,
+		}},
+	})
+	if got.PullRequest == nil || got.PullRequest.AggregateState != prStateReady {
+		t.Fatalf("single-PR aggregate = %+v, want legacy ready state", got.PullRequest)
+	}
+	got = BuildFromAuthoritative(RebuildInput{
+		PRObserved: true,
+		PullRequests: []PullRequestInput{{
+			Key: "single-blocked", State: prStateOpen, Number: 43,
+			ChecksState: prStateSuccess, MergeableState: prStateBlocked,
+			ReviewCount: 0, RequiredReviews: 1,
+		}},
+	})
+	if got.PullRequest == nil || got.PullRequest.AggregateState != prStateBlocked {
+		t.Fatalf("single-PR aggregate with an approval shortfall = %+v, want legacy blocked state", got.PullRequest)
 	}
 }

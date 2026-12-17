@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { PRCIPopover } from "@/components/github/pr-ci-popover";
 import {
   getPRStatusAccessibleLabels,
-  getPRStatusColor,
+  getPRMultiStatusColor,
   hasPRMergeConflict,
   pickDefaultPR,
 } from "@/components/github/pr-task-icon";
@@ -91,7 +91,7 @@ function PRTab({
     >
       <PRStatusGlyph
         size="task"
-        colorClassName={getPRStatusColor(pr)}
+        colorClassName={getPRMultiStatusColor(pr)}
         hasMergeConflicts={hasPRMergeConflict(pr)}
         ciState={getPRCIState(pr)}
         cornerHasProgress={getTaskPRCornerProgress(singlePR)}

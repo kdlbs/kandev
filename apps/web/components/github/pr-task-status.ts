@@ -69,7 +69,8 @@ export function canAttemptPRMerge(pr: TaskPR): boolean {
 }
 
 export function isPRDraft(pr: TaskPR): boolean {
-  return pr.state === "open" && pr.mergeable_state === "draft";
+  if (pr.state !== "open") return false;
+  return typeof pr.is_draft === "boolean" ? pr.is_draft : pr.mergeable_state === "draft";
 }
 
 export function hasPRMergeConflict(pr: TaskPR): boolean {
@@ -95,6 +96,39 @@ export function isPRAwaitingReview(pr: TaskPR): boolean {
   if (pr.required_reviews != null && pr.review_count < pr.required_reviews) return true;
   if (pr.review_state === "approved") return pr.pending_review_count > 0;
   return pr.review_state === "pending" || pr.pending_review_count > 0;
+}
+
+function multiPRRequiredReviewShortfall(pr: TaskPR): boolean {
+  if (typeof pr.review_decision_required === "boolean") return pr.review_decision_required;
+  return pr.required_reviews != null && pr.review_count < pr.required_reviews;
+}
+
+function isPRMultiReadyToMerge(pr: TaskPR): boolean {
+  if (pr.state !== "open" || getTaskPRWorkflowAttention(pr)) return false;
+  if (!hasExplicitPRChecksPassed(pr) || pr.mergeable_state !== "clean") return false;
+  if (multiPRRequiredReviewShortfall(pr) || pr.pending_review_count > 0) return false;
+  if (pr.review_state === "approved") return true;
+  return pr.review_state === "" && pr.pending_review_count === 0;
+}
+
+function isPRMultiAwaitingReview(pr: TaskPR): boolean {
+  if (pr.state !== "open" || !hasPRChecksPassedForDisplay(pr)) return false;
+  if (multiPRRequiredReviewShortfall(pr)) return true;
+  if (pr.review_state === "approved") return pr.pending_review_count > 0;
+  return pr.review_state === "pending" || pr.pending_review_count > 0;
+}
+
+function isPRMultiWaitingOnBranchProtection(pr: TaskPR): boolean {
+  if (pr.state !== "open" || pr.mergeable_state !== "blocked") return false;
+  if (isPRMultiReadyToMerge(pr) || !hasPRChecksPassedForDisplay(pr)) return false;
+  if (pr.review_state === "changes_requested") return false;
+  return !isPRMultiAwaitingReview(pr);
+}
+
+function hasPRChecksPassedWithoutMultiReviewWait(pr: TaskPR): boolean {
+  if (!hasPRChecksPassedForDisplay(pr) || multiPRRequiredReviewShortfall(pr)) return false;
+  if (pr.pending_review_count > 0) return false;
+  return pr.review_state === "approved" || pr.review_state === "";
 }
 
 export function isPRWaitingOnBranchProtection(pr: TaskPR): boolean {
@@ -132,9 +166,28 @@ export function getPRStatusColor(pr: TaskPR): string {
   return MUTED_FOREGROUND;
 }
 
+export function getPRMultiStatusColor(pr: TaskPR): string {
+  if (pr.state === "merged") return PURPLE_500;
+  if (pr.state === "closed") return RED_500;
+  if (isPRQueued(pr)) return QUEUED;
+  if (isPRDraft(pr)) return MUTED_FOREGROUND;
+  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
+    return RED_500;
+  }
+  const blockerColor = openMergeBlockerColor(pr);
+  if (blockerColor) return blockerColor;
+  if (getTaskPRWorkflowAttention(pr)) return YELLOW_500;
+  if (isPRMultiReadyToMerge(pr)) return EMERALD_400;
+  if (isPRMultiAwaitingReview(pr)) return SKY_400;
+  if (isPRMultiWaitingOnBranchProtection(pr)) return MUTED_FOREGROUND;
+  if (hasPRChecksPassedWithoutMultiReviewWait(pr)) return GREEN_500;
+  if (hasPRChecksInProgressForDisplay(pr) || pr.review_state === "pending") return YELLOW_500;
+  return MUTED_FOREGROUND;
+}
+
 export function aggregatePRStatusColor(prs: TaskPR[]): string {
   const winner = selectWinningTaskPR(prs);
-  return winner ? getPRStatusColor(winner) : MUTED_FOREGROUND;
+  return winner ? getPRMultiStatusColor(winner) : MUTED_FOREGROUND;
 }
 
 function prAttentionRank(pr: TaskPR): number {
@@ -166,7 +219,7 @@ function ciAttentionRank(pr: TaskPR, ciState: ReturnType<typeof getPRCIState>): 
     pr.mergeable_state === "behind" ||
     ciState === "in_progress" ||
     hasPRChecksInProgressForDisplay(pr) ||
-    (pr.review_state === "pending" && !isPRAwaitingReview(pr))
+    (pr.review_state === "pending" && !isPRMultiAwaitingReview(pr))
   ) {
     return 50;
   }
@@ -174,11 +227,11 @@ function ciAttentionRank(pr: TaskPR, ciState: ReturnType<typeof getPRCIState>): 
 }
 
 function readinessAttentionRank(pr: TaskPR): number {
-  if (isPRAwaitingReview(pr)) return 40;
-  if (isPRWaitingOnBranchProtection(pr) || pr.mergeable_state === "blocked") return 30;
+  if (isPRMultiAwaitingReview(pr)) return 40;
+  if (isPRMultiWaitingOnBranchProtection(pr) || pr.mergeable_state === "blocked") return 30;
   if (isPRQueued(pr)) return 25;
-  if (isPRReadyToMerge(pr)) return 20;
-  if (hasPRChecksPassedWithoutReviewWaitForDisplay(pr)) return 15;
+  if (isPRMultiReadyToMerge(pr)) return 20;
+  if (hasPRChecksPassedWithoutMultiReviewWait(pr)) return 15;
   return 10;
 }
 

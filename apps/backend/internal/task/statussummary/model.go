@@ -69,6 +69,9 @@ type TaskStatusSummary struct {
 	TurnError   *TurnErrorSummary   `json:"turn_error,omitempty"`
 	Git         *GitSummary         `json:"git,omitempty"`
 	PullRequest *PullRequestSummary `json:"pull_request,omitempty"`
+	// PRProjectionVersion identifies summaries derived with the current
+	// multi-PR winner and disclosure rules. A zero value is legacy data.
+	PRProjectionVersion uint8 `json:"pr_projection_version,omitempty"`
 	// QueuedPromptCount is the number of prompts currently en-queued for the
 	// task across all of its sessions (pending semantics identical to
 	// message.queue.get). Omitted when zero so task rows without queued work
@@ -187,6 +190,7 @@ type PullRequestSummary struct {
 	AutoFixEnabled             bool   `json:"auto_fix_enabled,omitempty"`
 	AutoMergeEnabled           bool   `json:"auto_merge_enabled,omitempty"`
 	HasMergeConflicts          bool   `json:"has_merge_conflicts,omitempty"`
+	HasAnyMergeConflicts       bool   `json:"has_any_merge_conflicts,omitempty"`
 	MergeConflictPRNumber      int    `json:"merge_conflict_pr_number,omitempty"`
 	MergeConflictRepository    string `json:"merge_conflict_repository,omitempty"`
 	// CIState is the display-only CI classification for the winning pull
@@ -208,6 +212,8 @@ type PullRequestSummary struct {
 	// CornerHasFailure tracks mixed CI on the winning PR when it has a conflict.
 	CornerHasFailure bool `json:"corner_has_failure,omitempty"`
 }
+
+const CurrentPRProjectionVersion uint8 = 1
 
 // StoredTaskStatusSummary is the persistence boundary for one task. The
 // workspace ID is kept beside the payload so future event routing can verify

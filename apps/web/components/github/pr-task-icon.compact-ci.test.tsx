@@ -211,6 +211,18 @@ describe("PRTaskIcon compact summary fallback", () => {
     expect(approvalIcon.getAttribute(ARIA_LABEL)).toContain(AWAITING_MAINTAINER_APPROVAL_LABEL);
   });
 
+  it("includes sibling conflicts from the compact summary in the accessible name without borrowing the glyph", () => {
+    const icon = renderCompactCI({
+      number: 5953,
+      state: "open",
+      hasMergeConflicts: false,
+      hasAnyMergeConflicts: true,
+    } as TaskPRInfo);
+
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(CONFLICTS_LABEL);
+    expect(icon.querySelector('[data-testid="pr-merge-conflict-warning"]')).toBeNull();
+  });
+
   it("does not keep a stale compact conflict in a hydrated row's accessible name", () => {
     const icon = renderHydratedPRs(
       [

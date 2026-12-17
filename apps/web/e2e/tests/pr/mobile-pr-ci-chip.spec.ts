@@ -12,6 +12,7 @@ import type { SeedData } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { makePRCheckRun, makePRWorkflowRun } from "../../helpers/pr-checks";
 import type { Locator, Page } from "@playwright/test";
 
@@ -220,6 +221,16 @@ async function expectPhoneHeaderUnlinkTarget(page: Page, drawer: Locator, unlink
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
+}
+
+function waitForTaskPRDeleteResponse(page: Page) {
+  return page.waitForResponse((response) => {
+    const request = response.request();
+    return (
+      request.method() === "DELETE" &&
+      new URL(response.url()).pathname.startsWith("/api/v1/github/task-prs/")
+    );
+  });
 }
 
 test.describe("mobile PR CI chip drawer", () => {
@@ -979,9 +990,9 @@ test.describe("mobile PR CI chip drawer", () => {
     testPage,
     apiClient,
     seedData,
-    prCapture,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(120_000);
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "long-tabs" });
     const longRepo = "platform-gst-apps-codebusters-web-dashboard";
     const taskId = await seedTaskWithPR({
       apiClient,
@@ -1050,9 +1061,33 @@ test.describe("mobile PR CI chip drawer", () => {
     await expectPhoneHeaderUnlinkTarget(testPage, drawer, unlink);
     expect(unlinkBefore).not.toBeNull();
     expect(Math.abs(unlinkBox!.y - unlinkBefore!.y)).toBeLessThanOrEqual(1);
-    await prCapture.screenshot("mobile-long-repo-tabs-twelve", {
+    await capture.screenshot("mobile-long-repo-tabs-twelve", {
       caption:
         "Pixel 5 drawer with twelve long repository PR tabs, a pinned header, and the selected PR unlink action",
+    });
+
+    await testPage.setViewportSize({ width: 767, height: 600 });
+    await waitForFiniteAnimations(drawer);
+    const responsiveStyle = await tabs.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      return {
+        height: Number.parseFloat(style.height),
+        maxHeight: style.maxHeight,
+        right: bounds.right,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      };
+    });
+    expect(responsiveStyle.maxHeight).toBe("none");
+    expect(responsiveStyle.height).toBeLessThanOrEqual(120);
+    expect(responsiveStyle.right).toBeLessThanOrEqual(767);
+    expect(responsiveStyle.scrollWidth - responsiveStyle.clientWidth).toBe(0);
+    await expect(link).toBeInViewport();
+    await expectPhoneHeaderUnlinkTarget(testPage, drawer, unlink);
+    await capture.screenshot("mobile-multi-pr-tabs-767px", {
+      caption:
+        "767px touch drawer with twelve PR tabs, no horizontal overflow, and the selected PR unlink control visible",
     });
 
     await testPage.setViewportSize({ width: 320, height: 480 });
@@ -1074,12 +1109,14 @@ test.describe("mobile PR CI chip drawer", () => {
     expect(shortUnlinkBox).not.toBeNull();
     expect(shortOpenPRBox!.y + shortOpenPRBox!.height).toBeLessThanOrEqual(480);
     expect(shortUnlinkBox!.y + shortUnlinkBox!.height).toBeLessThanOrEqual(480);
-    await prCapture.screenshot("mobile-short-phone-320x480", {
+    await capture.screenshot("mobile-short-phone-320x480", {
       caption:
         "320x480 phone drawer with twelve long repository PR tabs and both selected PR actions visible",
     });
 
+    const unlinkResponse = waitForTaskPRDeleteResponse(testPage);
     await unlink.tap();
+    expect((await unlinkResponse).ok()).toBe(true);
     await expect(tabs.getByRole("tab")).toHaveCount(11);
     await expect(link).toHaveAttribute("href", `https://github.com/${OWNER}/${longRepo}/pull/109`);
     await expect(tabs.getByTestId(`pr-popover-tab-${OWNER}-${longRepo}-109`)).toHaveAttribute(
@@ -1099,6 +1136,7 @@ test.describe("mobile PR CI chip drawer", () => {
     ).toBe(true);
     await expectCompactAction(testPage, drawer);
     await session.prStatusChipDrawerClose().tap();
+    capture.flush();
   });
 
   // @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2 and AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3
@@ -1137,7 +1175,9 @@ test.describe("mobile PR CI chip drawer", () => {
         "The phone drawer keeps the selected PR unlink beside Open PR at a touch-sized target",
     });
 
+    const unlinkResponse = waitForTaskPRDeleteResponse(testPage);
     await unlink.tap();
+    expect((await unlinkResponse).ok()).toBe(true);
     await expect(chip).toHaveAttribute("data-pr-number", "99");
     await expect(chip).toBeFocused();
     await expect(drawer).toBeHidden();

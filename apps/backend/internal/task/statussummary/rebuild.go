@@ -37,6 +37,7 @@ type PullRequestInput struct {
 	Owner                    string
 	Repo                     string
 	State                    string
+	IsDraft                  *bool
 	Number                   int
 	URL                      string
 	ReviewState              string
@@ -52,6 +53,7 @@ type PullRequestInput struct {
 	ReviewCount              int
 	PendingReviewCount       int
 	RequiredReviews          int
+	RequiredReviewsUnmet     *bool
 	ChecksTotal              int
 	ChecksPassing            int
 	AutoFixEnabled           bool

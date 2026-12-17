@@ -225,6 +225,7 @@ type TaskPRIconPresentation = {
   cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
 };
+export { getPRMultiStatusColor } from "./pr-task-status";
 
 function getTaskPRIconStatusColor(
   prs: TaskPR[],
@@ -243,8 +244,10 @@ function getTaskPRIconDisplayState(
   prInfo: TaskPRInfo | undefined,
   compactWorkflowApprovalAuthoritative: boolean,
 ): string | undefined {
-  if (compactWorkflowApprovalAuthoritative) return prInfo?.state;
-  return singlePR?.state ?? (hasFullData ? undefined : prInfo?.state);
+  const state = compactWorkflowApprovalAuthoritative
+    ? prInfo?.state
+    : (singlePR?.state ?? (hasFullData ? undefined : prInfo?.state));
+  return state?.toLowerCase();
 }
 
 function getTaskPRIconDisplayCount(
@@ -369,6 +372,7 @@ function getTaskPRIconViewModel(
     prInfo,
     t,
     compactWorkflowApprovalAuthoritative || compactCIAuthoritative,
+    compactWorkflowApprovalAuthoritative,
   );
   const statusNumber = getTaskPRIconStatusNumber(
     presentation.singlePR,
@@ -408,15 +412,37 @@ function getTaskPRIconStatusLabels(
   prInfo: TaskPRInfo | undefined,
   t: ReturnType<typeof useTranslation>["t"],
   compactSummaryAuthoritative: boolean,
+  compactWorkflowApprovalAuthoritative: boolean,
 ) {
   if (compactSummaryAuthoritative && prInfo) {
     const compactWinner = getCompactWinnerPR(prs, prInfo);
-    const siblingLabels = prs
-      .filter((pr) => pr !== compactWinner)
-      .flatMap((pr) => getPRStatusAccessibleLabels(pr, t));
+    const siblingLabels = getCompactSiblingStatusAccessibleLabels(
+      prs,
+      compactWinner,
+      t,
+      compactWorkflowApprovalAuthoritative && prInfo.workflowApprovalRequired === false,
+    );
     return [...new Set([...getCompactPRStatusAccessibleLabels(prInfo, t), ...siblingLabels])];
   }
   return getTaskPRStatusAccessibleLabels(prs, prInfo, t);
+}
+
+function getCompactSiblingStatusAccessibleLabels(
+  prs: TaskPR[],
+  compactWinner: TaskPR | null,
+  t: ReturnType<typeof useTranslation>["t"],
+  compactApprovalCleared: boolean,
+): string[] {
+  return prs
+    .filter((pr) => pr !== compactWinner)
+    .flatMap((pr) => {
+      const labels = getPRStatusAccessibleLabels(pr, t);
+      const attention = getTaskPRWorkflowAttention(pr);
+      if (!compactApprovalCleared || !attention?.stale || !isWorkflowApprovalRequired(attention)) {
+        return labels;
+      }
+      return labels.filter((label) => label !== t("github:workflowAwaitingApproval"));
+    });
 }
 
 function getTaskPRIconStatusNumber(
@@ -444,7 +470,8 @@ function getTaskPRIconConflictState(
       .some((pr) => hasPRMergeConflict(pr));
     return {
       hasMergeConflicts,
-      hasAnyMergeConflicts: hasMergeConflicts || siblingConflicts,
+      hasAnyMergeConflicts:
+        hasMergeConflicts || prInfo?.hasAnyMergeConflicts === true || siblingConflicts,
     };
   }
   return {

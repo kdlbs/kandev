@@ -70,7 +70,7 @@ model shared identically in Go and TypeScript:
    smallest `pr_url` (or `owner/repo` + `pr_number` when URL is empty).
 
 Once the winning PR `winner` is chosen:
-- Collapsed glyph color = `getPRStatusColor(winner)`.
+- Collapsed glyph color = `getPRMultiStatusColor(winner)`.
 - Collapsed conflict badge = `hasPRMergeConflict(winner)`.
 - Collapsed CI state = `getPRCIState(winner)`.
 - Collapsed corner progress = `getTaskPRCornerProgress([winner])`.
@@ -79,7 +79,7 @@ Once the winning PR `winner` is chosen:
 
 The bounded summary's `AggregateState` is the color carrier for compact rows.
 For summaries with more than one linked PR, project the winning PR to the same
-status color decision used by `getPRStatusColor` (`neutral` for muted unknown
+status color decision used by `getPRMultiStatusColor` (`neutral` for muted unknown
 states, `pending` for behind/running/attention, `passing` for successful checks
 without merge readiness, and `ready` only for a clean, review-satisfied PR).
 Keep the existing single-PR aggregate-state mapping unchanged. This follows
@@ -97,8 +97,8 @@ Update `apps/backend/internal/task/statussummary/projector_pr.go` so
 winner rank:
 
 - Partition `state.prs` into active non-draft open PRs, draft open PRs, and
-  terminal PRs using the existing draft check (`state == "draft" ||
-  mergeableState == "draft"`).
+  terminal PRs. Use an observed `is_draft` flag when present and fall back to
+  `mergeableState == "draft"` for older rows where the flag is absent.
 - Pick one `winner` from the highest non-empty pool using the attention rank
   and deterministic tie-breaker (`number`, then `url`).
 - Populate the collapsed glyph fields from `winner`:
@@ -108,6 +108,9 @@ winner rank:
     so compact glyph colors match `getPRStatusColor(winner)`.
   - `summary.HasMergeConflicts = pullRequestHasMergeConflict(winner)` (and
     `MergeConflictPRNumber` / `MergeConflictRepository` when true)
+  - `summary.HasAnyMergeConflicts` = whether any open linked PR has conflicts;
+    this aggregate supports compact accessible disclosure, while the visible
+    collapsed glyph remains winner-scoped.
   - `summary.CIState`, `summary.CIHasActiveChecks`, `summary.CIPRNumber`,
     `summary.CIRepository`, `summary.CIStale` from `winner`
   - `summary.CornerHasProgress` and `summary.CornerHasFailure` from `winner`
@@ -121,10 +124,20 @@ winner rank:
     with the collapsed glyph; full PR hydration continues to disclose every
     PR's independent rows.
 
-The projector carries the already stored review count alongside required and
-pending review counts so its winner rank, awaiting-review state, and readiness
-decision can match the full PR selector. This is an internal projection input;
-it adds no summary wire field or database column.
+The projector carries the stored review count alongside required and pending
+review counts. When a current-head GitHub `reviewDecision` is available in
+stored Inbox evidence, use it to decide whether required approvals remain; the
+GraphQL review list is bounded to its latest 100 entries. Fall back to the
+stored review count when that evidence is unavailable. This keeps compact and
+hydrated multi-PR winner decisions aligned without changing the existing
+single-PR aggregate rules.
+
+The bounded summary adds optional `has_any_merge_conflicts` and
+`pr_projection_version` fields. The version marker triggers a one-time
+reprojection of legacy summaries from persisted TaskPR rows, without a GitHub
+request. Reprojection updates only PR-derived fields, advances the summary
+revision, and preserves the existing summary if the local PR reader is
+unavailable. No database column or migration is required.
 
 ## Frontend indicator consumers
 
@@ -133,7 +146,7 @@ Add a shared selector helper (`selectWinningTaskPR`) in
 module imported by `pr-task-icon.tsx` and `pr-ci-state.ts` without circular
 imports) and route every multi-PR consumer through it:
 
-- `aggregatePRStatusColor(prs)` returns `getPRStatusColor(winner)` for
+- `aggregatePRStatusColor(prs)` returns `getPRMultiStatusColor(winner)` for
   `winner = selectWinningTaskPR(prs)`.
 - `pickDefaultPR(prs)` returns `selectWinningTaskPR(prs)`.
 - `PRTaskIcon` (`apps/web/components/github/pr-task-icon.tsx`): uses `winner`
@@ -249,11 +262,13 @@ Update `apps/web/components/github/multi-pr-ci-popover.tsx`,
 - Unlink failures show the existing localized error toast, clear `removingId`,
   keep the PR tab selected, and allow immediate retry without closing the
   popover or drawer.
-- If a PR is unlinked or closed remotely over WebSocket while `overrideId` is
-  set, `MultiPRCIPopover` falls back cleanly to `pickDefaultPR(prs)` (the new
-  winning PR).
-- Compact summaries from older payloads without new fields degrade safely
-  because the wire shape of `statussummary.PullRequestSummary` is unchanged.
+- The selected PR remains selected while its association remains in `prs`,
+  including after a remote close. `MultiPRCIPopover` falls back to
+  `pickDefaultPR(prs)` when unlink removes the selected association.
+- Compact summaries from older payloads without the optional projection fields
+  degrade safely. `has_any_merge_conflicts` preserves sibling conflict
+  disclosure when the winner itself is clear, and `pr_projection_version`
+  triggers local one-time reprojection from stored TaskPR rows.
 
 ## Verification
 

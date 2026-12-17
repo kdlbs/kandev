@@ -697,20 +697,23 @@ func IsObservationTaskPR(tp *TaskPR) bool {
 // repository this PR belongs to (multi-repo tasks can have one PR per repo).
 // Empty for legacy rows persisted before multi-repo support.
 type TaskPR struct {
-	GitHubHost                            string     `json:"github_host" db:"github_host"`
-	ID                                    string     `json:"id" db:"id"`
-	WorkspaceID                           string     `json:"workspace_id" db:"workspace_id"`
-	TaskID                                string     `json:"task_id" db:"task_id"`
-	RepositoryID                          string     `json:"repository_id,omitempty" db:"repository_id"`
-	Owner                                 string     `json:"owner" db:"owner"`
-	Repo                                  string     `json:"repo" db:"repo"`
-	PRNumber                              int        `json:"pr_number" db:"pr_number"`
-	PRURL                                 string     `json:"pr_url" db:"pr_url"`
-	PRTitle                               string     `json:"pr_title" db:"pr_title"`
-	HeadBranch                            string     `json:"head_branch" db:"head_branch"`
-	BaseBranch                            string     `json:"base_branch" db:"base_branch"`
-	AuthorLogin                           string     `json:"author_login" db:"author_login"`
-	State                                 string     `json:"state" db:"state"`                     // open, closed, merged
+	GitHubHost   string `json:"github_host" db:"github_host"`
+	ID           string `json:"id" db:"id"`
+	WorkspaceID  string `json:"workspace_id" db:"workspace_id"`
+	TaskID       string `json:"task_id" db:"task_id"`
+	RepositoryID string `json:"repository_id,omitempty" db:"repository_id"`
+	Owner        string `json:"owner" db:"owner"`
+	Repo         string `json:"repo" db:"repo"`
+	PRNumber     int    `json:"pr_number" db:"pr_number"`
+	PRURL        string `json:"pr_url" db:"pr_url"`
+	PRTitle      string `json:"pr_title" db:"pr_title"`
+	HeadBranch   string `json:"head_branch" db:"head_branch"`
+	BaseBranch   string `json:"base_branch" db:"base_branch"`
+	AuthorLogin  string `json:"author_login" db:"author_login"`
+	State        string `json:"state" db:"state"` // open, closed, merged
+	// ReviewDecisionRequired is an ephemeral, head-scoped projection of GitHub's
+	// reviewDecision. InboxEvidenceJSON remains its durable source.
+	ReviewDecisionRequired                *bool      `json:"review_decision_required,omitempty" db:"-"`
 	ReviewState                           string     `json:"review_state" db:"review_state"`       // approved, changes_requested, pending, ""
 	ChecksState                           string     `json:"checks_state" db:"checks_state"`       // success, failure, pending, ""
 	MergeableState                        string     `json:"mergeable_state" db:"mergeable_state"` // clean, blocked, behind, dirty, has_hooks, unstable, draft, unknown, ""

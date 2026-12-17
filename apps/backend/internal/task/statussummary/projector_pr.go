@@ -23,6 +23,7 @@ func applyPullRequestInputs(state *projectionState, inputs []PullRequestInput) {
 		)
 		state.prs[key] = pullRequestObservation{
 			state:                     input.State,
+			isDraft:                   cloneBoolPtr(input.IsDraft),
 			owner:                     input.Owner,
 			repo:                      input.Repo,
 			number:                    maxInt(input.Number, 0),
@@ -39,6 +40,7 @@ func applyPullRequestInputs(state *projectionState, inputs []PullRequestInput) {
 			reviewCount:               maxInt(input.ReviewCount, 0),
 			pendingReviewCount:        maxInt(input.PendingReviewCount, 0),
 			requiredReviews:           maxInt(input.RequiredReviews, 0),
+			requiredReviewsUnmet:      cloneBoolPtr(input.RequiredReviewsUnmet),
 			checksTotal:               maxInt(input.ChecksTotal, 0),
 			checksPassing:             maxInt(input.ChecksPassing, 0),
 			autoFixEnabled:            input.AutoFixEnabled,
@@ -80,6 +82,9 @@ func derivePullRequestSummary(state *projectionState) *PullRequestSummary {
 		summary.Count++
 		if strings.EqualFold(observation.state, prStateOpen) {
 			summary.OpenCount++
+			if pullRequestHasMergeConflict(observation) {
+				summary.HasAnyMergeConflicts = true
+			}
 			if observation.autoFixEnabled {
 				summary.AutoFixEnabled = true
 			}
@@ -193,8 +198,13 @@ func workflowApprovalRequired(pr pullRequestObservation) bool {
 }
 
 func pullRequestIsDraft(pr pullRequestObservation) bool {
-	return strings.EqualFold(strings.TrimSpace(pr.state), prStateDraft) ||
-		strings.EqualFold(strings.TrimSpace(pr.mergeableState), prStateDraft)
+	if strings.EqualFold(strings.TrimSpace(pr.state), prStateDraft) {
+		return true
+	}
+	if pr.isDraft != nil {
+		return *pr.isDraft
+	}
+	return strings.EqualFold(strings.TrimSpace(pr.mergeableState), prStateDraft)
 }
 
 func selectPullRequestWinner(candidates []*pullRequestObservation) *pullRequestObservation {
@@ -300,10 +310,10 @@ func pullRequestReadinessAttentionRank(pr pullRequestObservation) int {
 	if strings.TrimSpace(pr.mergeQueueState) != "" {
 		return 25
 	}
-	if pullRequestIsReadyToMerge(pr) {
+	if pullRequestMultiIsReadyToMerge(pr) {
 		return 20
 	}
-	if pullRequestChecksPassedWithoutReviewWait(pr) {
+	if pullRequestMultiChecksPassedWithoutReviewWait(pr) {
 		return 15
 	}
 	return 10
@@ -469,7 +479,7 @@ func pullRequestMultiAggregateState(pr pullRequestObservation) string {
 	if workflowAttentionRequired(pr) {
 		return prStatePending
 	}
-	if pullRequestIsReadyToMerge(pr) {
+	if pullRequestMultiIsReadyToMerge(pr) {
 		return prStateReady
 	}
 	if pullRequestMultiAwaitsReview(pr) {
@@ -478,7 +488,7 @@ func pullRequestMultiAggregateState(pr pullRequestObservation) string {
 	if pullRequestMultiWaitingOnBranchProtection(pr) {
 		return prStateBlocked
 	}
-	if pullRequestChecksPassedWithoutReviewWait(pr) {
+	if pullRequestMultiChecksPassedWithoutReviewWait(pr) {
 		return prStatePassing
 	}
 	if pullRequestHasPendingChecks(pr, checks) || review == prStatePending {
@@ -503,7 +513,7 @@ func pullRequestMultiHasFailure(pr pullRequestObservation, review, checks string
 
 func pullRequestMultiWaitingOnBranchProtection(pr pullRequestObservation) bool {
 	if !strings.EqualFold(strings.TrimSpace(pr.mergeableState), prStateBlocked) ||
-		pullRequestIsReadyToMerge(pr) ||
+		pullRequestMultiIsReadyToMerge(pr) ||
 		!pullRequestChecksPassed(pr, pr.effectiveChecksState()) {
 		return false
 	}
@@ -547,7 +557,7 @@ func pullRequestReadyWithEmptyDisplay(pr pullRequestObservation, review, mergeab
 	if !strings.EqualFold(strings.TrimSpace(pr.checksState), prStateSuccess) {
 		return false
 	}
-	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestRequiredReviewsUnmet(pr)) {
+	if pr.requiredReviews > 0 && review != prStateApproved {
 		return false
 	}
 	return review == prStateApproved || review == ""
@@ -567,7 +577,7 @@ func pullRequestAwaitsReview(pr pullRequestObservation, review, checks string) b
 	if !pullRequestChecksPassed(pr, checks) {
 		return false
 	}
-	return pr.pendingReviewCount > 0 || pullRequestRequiredReviewsUnmet(pr) ||
+	return pr.pendingReviewCount > 0 ||
 		(pr.requiredReviews > 0 && review == prStatePending)
 }
 
@@ -577,37 +587,42 @@ func pullRequestMultiAwaitsReview(pr pullRequestObservation) bool {
 		return false
 	}
 	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
-	return pr.pendingReviewCount > 0 || pullRequestRequiredReviewsUnmet(pr) ||
+	return pr.pendingReviewCount > 0 || pullRequestMultiRequiredReviewsUnmet(pr) ||
 		(review != prStateApproved && review == prStatePending)
+}
+
+func pullRequestMultiRequiredReviewsUnmet(pr pullRequestObservation) bool {
+	if pr.requiredReviewsUnmet != nil {
+		return *pr.requiredReviewsUnmet
+	}
+	return pullRequestRequiredReviewsUnmet(pr)
 }
 
 func pullRequestRequiredReviewsUnmet(pr pullRequestObservation) bool {
 	return pr.requiredReviews > 0 && pr.reviewCount < pr.requiredReviews
 }
 
-func pullRequestIsReadyToMerge(pr pullRequestObservation) bool {
+func pullRequestMultiIsReadyToMerge(pr pullRequestObservation) bool {
 	if !strings.EqualFold(strings.TrimSpace(pr.state), prStateOpen) ||
 		workflowAttentionRequired(pr) ||
 		!strings.EqualFold(strings.TrimSpace(pr.checksState), prStateSuccess) ||
-		!strings.EqualFold(strings.TrimSpace(pr.mergeableState), "clean") {
-		return false
-	}
-	if pr.pendingReviewCount > 0 {
+		!strings.EqualFold(strings.TrimSpace(pr.mergeableState), "clean") ||
+		pr.pendingReviewCount > 0 {
 		return false
 	}
 	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
-	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestRequiredReviewsUnmet(pr)) {
+	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestMultiRequiredReviewsUnmet(pr)) {
 		return false
 	}
 	return review == prStateApproved || review == ""
 }
 
-func pullRequestChecksPassedWithoutReviewWait(pr pullRequestObservation) bool {
+func pullRequestMultiChecksPassedWithoutReviewWait(pr pullRequestObservation) bool {
 	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
 	if !pullRequestChecksPassed(pr, pr.effectiveChecksState()) || pr.pendingReviewCount > 0 {
 		return false
 	}
-	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestRequiredReviewsUnmet(pr)) {
+	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestMultiRequiredReviewsUnmet(pr)) {
 		return false
 	}
 	return review == prStateApproved || review == ""

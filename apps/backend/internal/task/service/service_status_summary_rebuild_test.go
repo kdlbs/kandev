@@ -42,6 +42,62 @@ func (r *statusSummaryRebuildPRReader) ListTaskStatusSummaryPullRequests(
 	}, nil
 }
 
+func TestReconcileLegacyPRProjectionRebuildsFromStoredPRsOnce(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	createTaskWithoutRepositories(t, ctx, repo)
+	svc.statusSummaries = repo
+	reader := &statusSummaryRebuildPRReader{}
+	svc.SetTaskStatusSummaryPRReader(reader)
+	task := &models.Task{ID: "task-1", WorkspaceID: "ws-1"}
+	current := statussummary.TaskStatusSummary{
+		Revision: 5, QueuedPromptCount: 3,
+		PullRequest: &statussummary.PullRequestSummary{Count: 2, Number: 1, State: "open", AggregateState: "pending"},
+	}
+	if _, err := repo.CompareAndUpdateTaskStatusSummary(ctx, &statussummary.StoredTaskStatusSummary{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, Summary: current,
+	}); err != nil {
+		t.Fatalf("seed summary: %v", err)
+	}
+	summaries := map[string]*statussummary.TaskStatusSummary{task.ID: &current}
+
+	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
+	got := summaries[task.ID]
+	if got == nil || got.PRProjectionVersion != statussummary.CurrentPRProjectionVersion || got.PullRequest == nil || got.PullRequest.Number != 42 {
+		t.Fatalf("reconciled summary = %+v, want current projection for stored PR #42", got)
+	}
+	if got.QueuedPromptCount != 3 || got.Revision != 6 || reader.calls != 1 {
+		t.Fatalf("reconciled summary metadata/calls = (%d, %d, %d), want (3, 6, 1)", got.QueuedPromptCount, got.Revision, reader.calls)
+	}
+	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
+	if reader.calls != 1 || summaries[task.ID].Revision != 6 {
+		t.Fatalf("current PR projection repeated: reader calls=%d revision=%d", reader.calls, summaries[task.ID].Revision)
+	}
+}
+
+func TestReconcileLegacyPRProjectionKeepsStoredValueWhenReaderUnavailable(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	createTaskWithoutRepositories(t, ctx, repo)
+	svc.statusSummaries = repo
+	task := &models.Task{ID: "task-1", WorkspaceID: "ws-1"}
+	current := statussummary.TaskStatusSummary{
+		Revision:    5,
+		PullRequest: &statussummary.PullRequestSummary{Count: 1, Number: 42, State: "open", AggregateState: "ready"},
+	}
+	if _, err := repo.CompareAndUpdateTaskStatusSummary(ctx, &statussummary.StoredTaskStatusSummary{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, Summary: current,
+	}); err != nil {
+		t.Fatalf("seed summary: %v", err)
+	}
+	summaries := map[string]*statussummary.TaskStatusSummary{task.ID: &current}
+
+	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
+	if got := summaries[task.ID]; got == nil || got.Revision != 5 || got.PullRequest == nil || got.PullRequest.Number != 42 {
+		t.Fatalf("summary after unavailable PR reader = %+v, want the stored PR summary preserved", got)
+	}
+}
+
 type statusSummaryRebuildActivityProvider struct{}
 
 func (statusSummaryRebuildActivityProvider) ForegroundActivity(string) v1.ForegroundActivity {

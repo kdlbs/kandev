@@ -15,6 +15,8 @@ type ciEventFixture struct {
 	ReviewState                 string
 	ReviewCount                 int
 	RequiredReviews             int
+	IsDraft                     *bool
+	RequiredReviewsUnmet        *bool
 	HasMergeConflicts           *bool
 	WorkflowAttentionState      string
 	WorkflowAttentionHeadSHA    string
@@ -54,6 +56,12 @@ func ciEvent(number int, fixture ciEventFixture) map[string]interface{} {
 		"review_state":     fixture.ReviewState,
 		"review_count":     fixture.ReviewCount,
 		"required_reviews": fixture.RequiredReviews,
+	}
+	if fixture.IsDraft != nil {
+		event["is_draft"] = *fixture.IsDraft
+	}
+	if fixture.RequiredReviewsUnmet != nil {
+		event["required_reviews_unmet"] = *fixture.RequiredReviewsUnmet
 	}
 	if fixture.HasMergeConflicts != nil {
 		event["has_merge_conflicts"] = *fixture.HasMergeConflicts
@@ -558,5 +566,78 @@ func TestCIStateSerializesExplicitNone(t *testing.T) {
 	}
 	if fields["ci_state"] != prCIStateNone {
 		t.Fatalf("serialized ci_state = %#v, want %q; payload=%s", fields["ci_state"], prCIStateNone, encoded)
+	}
+}
+
+func TestMultiPRApprovalShortfallTransitionEventAndRebuild(t *testing.T) {
+	blocked := ciEventFixture{
+		State: "open", HeadSHA: "head-b", ChecksState: prStateSuccess,
+		MergeableState: prStateBlocked,
+	}
+	shortfall := ciEventFixture{
+		State: "open", HeadSHA: "head-a", ChecksState: prStateSuccess,
+		ReviewState: prStateApproved, MergeableState: "clean",
+		ReviewCount: 1, RequiredReviews: 2,
+	}
+	complete := shortfall
+	complete.ReviewCount = 2
+
+	t.Run("event", func(t *testing.T) {
+		state := newProjectionState()
+		projector := &Projector{}
+		if !projector.applyPREventLocked(state, ciEvent(42, shortfall)) ||
+			!projector.applyPREventLocked(state, ciEvent(43, blocked)) {
+			t.Fatal("initial PR events were not applied")
+		}
+		if got := derivePullRequestSummary(state); got == nil || got.Number != 42 || got.AggregateState != prStateAwaiting {
+			t.Fatalf("initial summary = %+v, want #42 awaiting review", got)
+		}
+		if !projector.applyPREventLocked(state, ciEvent(42, complete)) {
+			t.Fatal("approval completion event was not applied")
+		}
+		if got := derivePullRequestSummary(state); got == nil || got.Number != 43 || got.AggregateState != prStateBlocked {
+			t.Fatalf("updated summary = %+v, want blocked sibling #43 after #42 reaches 2/2", got)
+		}
+	})
+
+	t.Run("rebuild", func(t *testing.T) {
+		build := func(reviewCount int) *PullRequestSummary {
+			candidate := PullRequestInput{
+				Key: "candidate", State: prStateOpen, Number: 42,
+				ChecksState: prStateSuccess, ReviewState: prStateApproved,
+				MergeableState: "clean", ReviewCount: reviewCount, RequiredReviews: 2,
+			}
+			other := PullRequestInput{Key: "blocked", State: prStateOpen, Number: 43, ChecksState: prStateSuccess, MergeableState: prStateBlocked}
+			return BuildFromAuthoritative(RebuildInput{PRObserved: true, PullRequests: []PullRequestInput{candidate, other}}).PullRequest
+		}
+		if got := build(1); got == nil || got.Number != 42 || got.AggregateState != prStateAwaiting {
+			t.Fatalf("initial rebuild = %+v, want #42 awaiting review", got)
+		}
+		if got := build(2); got == nil || got.Number != 43 || got.AggregateState != prStateBlocked {
+			t.Fatalf("updated rebuild = %+v, want blocked sibling #43 after #42 reaches 2/2", got)
+		}
+	})
+}
+
+func TestPRProjectionUsesDraftFlagFromTaskPREvent(t *testing.T) {
+	draft, active := true, false
+	conflict := true
+	got := summarizeCIEvent(t,
+		ciEvent(20, ciEventFixture{
+			State: prStateOpen, HeadSHA: "draft", IsDraft: &draft,
+			MergeableState: "clean", ChecksState: prStateFailure,
+			HasMergeConflicts: &conflict,
+		}),
+		ciEvent(10, ciEventFixture{
+			State: prStateOpen, HeadSHA: "active", IsDraft: &active,
+			MergeableState: "clean", ChecksState: prStateSuccess,
+			ReviewState: prStateApproved,
+		}),
+	)
+	if got == nil || got.Number != 10 {
+		t.Fatalf("summary = %+v, want explicit non-draft #10 to outrank conflicted draft #20", got)
+	}
+	if got.HasMergeConflicts || !got.HasAnyMergeConflicts {
+		t.Fatalf("winner and sibling conflict flags = %v/%v, want false/true", got.HasMergeConflicts, got.HasAnyMergeConflicts)
 	}
 }
