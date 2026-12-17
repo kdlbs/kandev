@@ -85,7 +85,7 @@ per-tab `PRStatusGlyph` visibility, and `>= 44x44px` header unlink target on
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/e2e/tests/pr/pr-multi-popover.spec.ts","apps/web/e2e/tests/pr/mobile-pr-ci-chip.spec.ts","apps/web/e2e/tests/pr/pr-ci-bubble.spec.ts","apps/web/e2e/tests/pr/pr-status-badge.spec.ts","apps/web/e2e/pages/session-page.ts"],"scenarios":[{"id":"desktop-draft-vs-active-and-long-repo-tabs","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with conflicted draft PR + active running PR and task with multiple long-named repo PRs","action":"Inspect sidebar and topbar before/after reload, hover topbar popover, inspect tabs, switch tab, and unlink via header button","expected":"Active PR drives collapsed icon before and after reload; draft tab displays its own conflict triangle; tab strip has scrollWidth <= clientWidth with pinned #number; header unlink removes selected PR persistently and restores focus","check":"managed Playwright chromium pr-multi-popover.spec.ts, pr-ci-bubble.spec.ts, pr-status-badge.spec.ts plus visual UI review","surfaces":["desktop","desktop/popover"]},{"id":"phone-multi-pr-drawer-tabs-and-header-unlink","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with long repo names and 2..12 PRs on mobile-chrome Pixel 5 viewport","action":"Tap PRStatusChip to open drawer, inspect per-tab glyphs, verify zero horizontal overflow, measure header unlink boundingBox, tap unlink to collapse 2->1","expected":"Drawer shows per-tab glyphs with zero horizontal overflow, stable header across 12 PRs, header unlink >= 44x44px unclipped, and 2->1 collapse returns focus to PRStatusChip","check":"managed Playwright mobile-chrome mobile-pr-ci-chip.spec.ts plus visual UI review","surfaces":["phone","phone/drawer"]}]}
+{"version":1,"inputs":["apps/web/components/github/pr-task-icon.compact-ci.test.tsx","apps/web/components/github/pr-task-icon.tsx","apps/web/components/github/pr-task-pr-compact.ts","apps/web/components/github/pr-task-workflow-projection.ci-disclosure.test.ts","apps/web/components/github/pr-task-workflow-projection.ts","apps/web/e2e/pages/session-page.ts","apps/web/e2e/tests/pr/mobile-pr-ci-chip.spec.ts","apps/web/e2e/tests/pr/pr-ci-bubble.spec.ts","apps/web/e2e/tests/pr/pr-multi-popover.spec.ts","apps/web/e2e/tests/pr/pr-status-badge.spec.ts"],"scenarios":[{"id":"desktop-draft-vs-active-and-long-repo-tabs","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with conflicted draft PR + active running PR and task with multiple long-named repo PRs","action":"Inspect sidebar and topbar before/after reload, hover topbar popover, inspect tabs, switch tab, and unlink via header button","expected":"Active PR drives collapsed icon before and after reload; draft tab displays its own conflict triangle; tab strip has scrollWidth <= clientWidth with pinned #number; header unlink removes selected PR persistently and restores focus","check":"managed Playwright chromium pr-multi-popover.spec.ts, pr-ci-bubble.spec.ts, pr-status-badge.spec.ts plus visual UI review","surfaces":["desktop","desktop/popover"]},{"id":"phone-multi-pr-drawer-tabs-and-header-unlink","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with long repo names and 2..12 PRs on mobile-chrome Pixel 5 viewport","action":"Tap PRStatusChip to open drawer, inspect per-tab glyphs, verify zero horizontal overflow, measure header unlink boundingBox, tap unlink to collapse 2->1","expected":"Drawer shows per-tab glyphs with zero horizontal overflow, stable header across 12 PRs, header unlink >= 44x44px unclipped, and 2->1 collapse returns focus to PRStatusChip","check":"managed Playwright mobile-chrome mobile-pr-ci-chip.spec.ts plus visual UI review","surfaces":["phone","phone/drawer"]}]}
 ```
 
 ## Verification
@@ -136,6 +136,14 @@ reload, per-tab status glyphs, bounded wrapped tabs, long-name truncation with
 visible PR numbers, and selected-header unlink behavior. The phone flow also
 checks the 12-tab drawer, stable header geometry, touch target clipping, page
 overflow, and focus restoration after 2-to-1 collapse.
+
+PR #5968 review thread `4961175713` requested a short-phone boundary check
+because the long-tab flow previously covered the Pixel 5 viewport only. The
+same 12-tab drawer test now repeats header visibility, long-name truncation,
+vertical tab scrolling, and action bounds at 320x480. This adds coverage for
+AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1 through .3 without changing their
+expected behavior. The current built desktop and phone runs are recorded in
+attempts 8 and 9 below.
 
 The first full desktop run completed 31 tests and exposed a stale hover-surface
 assertion plus a single-PR summary row that did not reproduce in isolation. The
@@ -467,6 +475,154 @@ surface; the current pass evidence and hashes are in attempts 6 and 7.
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/e2e-mobile-full.log": "56247b966f011a5055f29626c6bd4447abc03061d9273ff390cb2911c10d3146",
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/mobile-captures/mobile-pr-ci-chip--mobile-long-repo-tabs-twelve.png": "c3e48ee3c3ebc73b487368aff961b61b27d0319cd5a5f1255e470ba0054d46f4",
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-implementation/review-fix-20261217/mobile-captures/mobile-pr-ci-chip--mobile-two-pr-header-unlink.png": "30be460a8db42a2527514cf8733c2e37595fc925b21372abddbe4b291021feb0"
+    }
+  },
+  {
+    "id": "desktop-draft-vs-active-and-long-repo-tabs",
+    "attempt": 7,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with local PR review correction",
+    "observed": "Fresh built Chromium winner and header-unlink flows passed after the sibling-disclosure correction; updated captures show the selected active PR and grouped header actions.",
+    "digest": "997cf0e8717002817a85e4db5bc40aab88eb9512c5224976018a0505aba967f6",
+    "verdict": "pass",
+    "resolution": "The focused winner flow and the selected-header unlink recovery flow each passed on a fresh production build. These checks preserve AC-001.3 sibling disclosure and refresh the desktop visual evidence.",
+    "simplicity_verdict": "pass",
+    "visual_verdict": "pass",
+    "observations": "The active running PR remains the selected default, the draft conflict stays attached to its own tab, and the Open PR and unlink actions remain together in the selected header.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-draft-active-popover.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The active PR and selected tab agree; the draft sibling keeps its independent status.",
+        "visual": "At 1280x720 both PR glyphs are readable and the bounded popover is clear."
+      },
+      "desktop/popover": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-pr-header-unlink.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Open PR and unlink are grouped with the selected PR details.",
+        "visual": "The header actions align beside the PR identity and do not compete with the checks summary."
+      }
+    },
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-capture.raw.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-header-unlink-final.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-capture.raw.log": "7e86cfd7cd1af9f43ad199f30d2ce5116b9ba04fa6726f3c1f85f3b1fceb9033",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-header-unlink-final.raw.log": "565c2f87c6dfeb498896208325acf041e0e05016869f218a41a0e74b80346a79",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-draft-active-popover.png": "16cfe3179463538a0fd2901321b80007042bd4e59884700f061c9182253a7c51",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-pr-header-unlink.png": "3ace57d622525090fe7eb312d87ccc76f7fd4843c7f465ca02f2d4cf969cbb31"
+    }
+  },
+  {
+    "id": "phone-multi-pr-drawer-tabs-and-header-unlink",
+    "attempt": 8,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with local PR review correction",
+    "observed": "The 12-tab drawer kept its selected PR actions within both Pixel 5 and 320x480 viewports, with bounded vertical scrolling and no horizontal overflow.",
+    "digest": "997cf0e8717002817a85e4db5bc40aab88eb9512c5224976018a0505aba967f6",
+    "verdict": "pass",
+    "resolution": "Added the explicit 320x480 assertions requested by PR #5968 review thread 4961175713. A fresh built mobile-chrome run passed the focused 12-tab scenario and captured the drawer at both phone sizes.",
+    "simplicity_verdict": "pass",
+    "visual_verdict": "pass",
+    "observations": "At 320x480 both header actions remain visible, the long repository label truncates with its PR number pinned, the tab list scrolls vertically, and horizontal overflow remains zero.",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-short-phone-320x480.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The long tab list scrolls in its own bounded area while both selected-PR header actions remain immediately available.",
+        "visual": "The 320x480 capture shows both actions, the selected tab, and its status in the compact drawer."
+      },
+      "phone/drawer": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-long-repo-tabs-twelve.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The fixed drawer header stays separate from the independently scrolling 12-tab list and status details.",
+        "visual": "Pixel 5 capture shows long repository names truncating with PR numbers visible and the selected unlink beside Open PR."
+      }
+    },
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final.raw.log": "14034de15d777c4da25d0637eb8e202b26ba9f156a9e8f91000c7843963491a3",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-long-repo-tabs-twelve.png": "c3e48ee3c3ebc73b487368aff961b61b27d0319cd5a5f1255e470ba0054d46f4",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-short-phone-320x480.png": "a98c1fe5802b3680578bbf637f1a34dcbd91a01acbfbc3080a0d03277b526a9b"
+    }
+  },
+  {
+    "id": "desktop-draft-vs-active-and-long-repo-tabs",
+    "attempt": 8,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with final PR review correction",
+    "observed": "Fresh built Chromium winner and selected-header unlink flows both passed after the sibling-disclosure correction and helper extraction.",
+    "digest": "4664c571487031d76732ac4945db8913424a1bff7896e56551468fb37b91a556",
+    "verdict": "pass",
+    "resolution": "Both focused Chromium flows passed on a fresh production build. The current captures show the running active PR selected beside its conflicted draft sibling and the selected PR unlink beside Open PR.",
+    "simplicity_verdict": "pass",
+    "visual_verdict": "pass",
+    "observations": "The active PR remains the default, the draft conflict stays attached to its own tab, and header actions remain grouped and readable.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-draft-active-popover.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The active PR and selected tab agree; the draft sibling keeps its independent status.",
+        "visual": "At 1280x720 both PR glyphs are readable and the bounded popover is clear."
+      },
+      "desktop/popover": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-pr-header-unlink.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Open PR and unlink are grouped with the selected PR details.",
+        "visual": "The header actions align beside the PR identity and do not compete with the checks summary."
+      }
+    },
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-final4.raw.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-header-unlink-final2.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-final4.raw.log": "9d757330e2993b223147258306f5d84447a2889a71e3c5a1b763923535ceed98",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-header-unlink-final2.raw.log": "22c7fd5c9b1daeaf54543e3a829210b4d39f941ce90868df361bfb340b92ded3",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-draft-active-popover.png": "2d324e09fb31b097f7460e27d0db6c67085d894bc181b752479232696f5a873a",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/pr-multi-popover--desktop-pr-header-unlink.png": "0fa06fc65c4b8c029cf16618ca11cef3c5d8130f40b89bbd680af2cb266d0213"
+    }
+  },
+  {
+    "id": "phone-multi-pr-drawer-tabs-and-header-unlink",
+    "attempt": 9,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with final PR review correction",
+    "observed": "The current 12-tab drawer test passed in a fresh mobile-chrome build at Pixel 5 and 320x480, with both selected-PR actions visible and no horizontal overflow.",
+    "digest": "4664c571487031d76732ac4945db8913424a1bff7896e56551468fb37b91a556",
+    "verdict": "pass",
+    "resolution": "The short-phone assertions requested by PR #5968 review thread 4961175713 pass against the final code; both mobile captures are from the same managed run.",
+    "simplicity_verdict": "pass",
+    "visual_verdict": "pass",
+    "observations": "At 320x480 both header actions remain visible, the long repository label truncates with its PR number pinned, the tab list scrolls vertically, and horizontal overflow remains zero.",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-short-phone-320x480.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The long tab list scrolls in its own bounded area while both selected-PR header actions remain immediately available.",
+        "visual": "The 320x480 capture shows both actions, the selected tab, and status in the compact drawer."
+      },
+      "phone/drawer": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-long-repo-tabs-twelve.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The fixed drawer header stays separate from the independently scrolling 12-tab list and status details.",
+        "visual": "Pixel 5 capture shows long repository names truncating with PR numbers visible and the selected unlink beside Open PR."
+      }
+    },
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final2.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final2.raw.log": "5ce92528422cfe171e9d74f46c69430a06df5d241748446b12737c162efd1274",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-long-repo-tabs-twelve.png": "c3e48ee3c3ebc73b487368aff961b61b27d0319cd5a5f1255e470ba0054d46f4",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/recaptured/mobile-pr-ci-chip--mobile-short-phone-320x480.png": "a98c1fe5802b3680578bbf637f1a34dcbd91a01acbfbc3080a0d03277b526a9b"
     }
   }
 ]

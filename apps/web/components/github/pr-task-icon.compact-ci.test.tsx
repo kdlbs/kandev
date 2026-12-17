@@ -13,6 +13,9 @@ const getTaskCIAutomationOptionsMock = vi.hoisted(() => vi.fn());
 const responsiveMock = vi.hoisted(() => ({ isFinePointer: true }));
 const TASK_ID = "task-1";
 const IN_PROGRESS_LABEL = "In progress";
+const CONFLICTS_LABEL = "Conflicts";
+const CHECKS_FAILED_LABEL = "Checks failed";
+const AWAITING_MAINTAINER_APPROVAL_LABEL = "Awaiting maintainer approval";
 const PROGRESS_RING_TESTID = "pr-ci-progress-ring";
 const ARIA_LABEL = "aria-label";
 
@@ -168,14 +171,14 @@ describe("PRTaskIcon compact combined corner", () => {
 
   it("names both conditions in the accessible label and disclosure", async () => {
     const icon = renderCompactCI(compactApproval);
-    expect(icon.getAttribute(ARIA_LABEL)).toContain("Awaiting maintainer approval");
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(AWAITING_MAINTAINER_APPROVAL_LABEL);
     expect(icon.getAttribute(ARIA_LABEL)).toContain("Checks running");
     const matches = vi.spyOn(icon, "matches").mockReturnValue(true);
     fireEvent.focus(icon);
     matches.mockRestore();
     expect(
       (await screen.findByTestId("pr-task-status-ci-workflow-attention")).textContent,
-    ).toContain("Awaiting maintainer approval");
+    ).toContain(AWAITING_MAINTAINER_APPROVAL_LABEL);
     expect((await screen.findByTestId("pr-task-status-ci-ci-state")).textContent).toContain(
       IN_PROGRESS_LABEL,
     );
@@ -192,7 +195,7 @@ describe("PRTaskIcon compact summary fallback", () => {
       mergeConflictRepository: REPOSITORY,
     } as TaskPRInfo);
     expect(conflictIcon.querySelector('[data-testid="pr-merge-conflict-warning"]')).not.toBeNull();
-    expect(conflictIcon.getAttribute(ARIA_LABEL)).toContain("Conflicts");
+    expect(conflictIcon.getAttribute(ARIA_LABEL)).toContain(CONFLICTS_LABEL);
 
     cleanup();
     const approvalIcon = renderCompactCI({
@@ -205,7 +208,7 @@ describe("PRTaskIcon compact summary fallback", () => {
     expect(
       approvalIcon.querySelector('[data-testid="pr-ci-bubble-approval-required"]'),
     ).not.toBeNull();
-    expect(approvalIcon.getAttribute(ARIA_LABEL)).toContain("Awaiting maintainer approval");
+    expect(approvalIcon.getAttribute(ARIA_LABEL)).toContain(AWAITING_MAINTAINER_APPROVAL_LABEL);
   });
 
   it("does not keep a stale compact conflict in a hydrated row's accessible name", () => {
@@ -227,7 +230,7 @@ describe("PRTaskIcon compact summary fallback", () => {
       } as TaskPRInfo,
     );
 
-    expect(icon.getAttribute(ARIA_LABEL)).not.toContain("Conflicts");
+    expect(icon.getAttribute(ARIA_LABEL)).not.toContain(CONFLICTS_LABEL);
     expect(icon.querySelector('[data-testid="pr-merge-conflict-warning"]')).toBeNull();
   });
 });
@@ -258,6 +261,55 @@ describe("PRTaskIcon hydrated multi-PR winner", () => {
     const icon = screen.getByTestId(`pr-task-icon-${TASK_ID}`);
     expect(screen.queryByTestId("pr-merge-conflict-warning")).toBeNull();
     expect(screen.getByTestId(PROGRESS_RING_TESTID)).not.toBeNull();
-    expect(icon.getAttribute(ARIA_LABEL)).toContain("Conflicts");
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(CONFLICTS_LABEL);
+  });
+
+  it("keeps sibling status labels when a newer compact summary describes the winner", () => {
+    const siblingHead = "draft-head";
+    const icon = renderHydratedPRs(
+      [
+        makeTestPR({
+          id: "failing-conflicted-draft",
+          pr_number: 3920,
+          is_draft: true,
+          head_sha: siblingHead,
+          last_synced_at: "2026-12-17T10:00:00Z",
+          mergeable_state: "dirty",
+          has_merge_conflicts: true,
+          checks_state: "failure",
+          checks_total: 2,
+          checks_passing: 0,
+          workflow_attention: {
+            state: "approval_required",
+            head_sha: siblingHead,
+            observed_at: "2026-12-17T10:00:00Z",
+            stale: false,
+            runs: [],
+          },
+        }),
+        makeTestPR({
+          id: "clean-active-winner",
+          pr_number: 5953,
+          head_sha: "active-head",
+          last_synced_at: "2026-12-17T10:00:00Z",
+          checks_state: "success",
+          mergeable_state: "clean",
+        }),
+      ],
+      {
+        number: 5953,
+        state: "open",
+        count: 2,
+        aggregateState: "ready",
+        hasMergeConflicts: false,
+        ciState: "none",
+        workflowApprovalRequired: false,
+        statusSummaryUpdatedAt: "2026-12-17T11:00:00Z",
+      } as TaskPRInfo,
+    );
+
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(CONFLICTS_LABEL);
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(CHECKS_FAILED_LABEL);
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(AWAITING_MAINTAINER_APPROVAL_LABEL);
   });
 });

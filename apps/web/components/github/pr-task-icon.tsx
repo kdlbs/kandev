@@ -37,6 +37,7 @@ import {
   compactWorkflowApprovalIsNewerThanFullPRs,
   getCompactPRStatusAccessibleLabels,
   getCompactStaleWorkflowPRs,
+  getProjectedPRRepository,
   getTaskPRIconCIState,
   getTaskPRIconCorner,
   getTaskPRIconDisclosureProjection,
@@ -173,6 +174,16 @@ function getTaskPRStatusAccessibleLabels(
   }
   if (prInfo) return getCompactPRStatusAccessibleLabels(prInfo, t);
   return [];
+}
+
+function getCompactWinnerPR(prs: TaskPR[], prInfo: TaskPRInfo): TaskPR | null {
+  const repository = getProjectedPRRepository(prInfo, prInfo.number)?.trim().toLowerCase();
+  const candidates = prs.filter((pr) => {
+    if (pr.pr_number !== prInfo.number) return false;
+    if (!repository) return true;
+    return `${pr.owner.trim()}/${pr.repo.trim()}`.toLowerCase() === repository;
+  });
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
 export function PRTaskIcon({ taskId, prInfo }: { taskId: string; prInfo?: TaskPRInfo }) {
@@ -396,10 +407,14 @@ function getTaskPRIconStatusLabels(
   prs: TaskPR[],
   prInfo: TaskPRInfo | undefined,
   t: ReturnType<typeof useTranslation>["t"],
-  compactWorkflowApprovalAuthoritative: boolean,
+  compactSummaryAuthoritative: boolean,
 ) {
-  if (compactWorkflowApprovalAuthoritative && prInfo) {
-    return getCompactPRStatusAccessibleLabels(prInfo, t);
+  if (compactSummaryAuthoritative && prInfo) {
+    const compactWinner = getCompactWinnerPR(prs, prInfo);
+    const siblingLabels = prs
+      .filter((pr) => pr !== compactWinner)
+      .flatMap((pr) => getPRStatusAccessibleLabels(pr, t));
+    return [...new Set([...getCompactPRStatusAccessibleLabels(prInfo, t), ...siblingLabels])];
   }
   return getTaskPRStatusAccessibleLabels(prs, prInfo, t);
 }
@@ -423,7 +438,14 @@ function getTaskPRIconConflictState(
 ) {
   if (useCompactSummary) {
     const hasMergeConflicts = prInfo?.hasMergeConflicts === true;
-    return { hasMergeConflicts, hasAnyMergeConflicts: hasMergeConflicts };
+    const compactWinner = prInfo ? getCompactWinnerPR(prs, prInfo) : null;
+    const siblingConflicts = prs
+      .filter((pr) => pr !== compactWinner)
+      .some((pr) => hasPRMergeConflict(pr));
+    return {
+      hasMergeConflicts,
+      hasAnyMergeConflicts: hasMergeConflicts || siblingConflicts,
+    };
   }
   return {
     hasMergeConflicts: winner !== null && hasPRMergeConflict(winner),

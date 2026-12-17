@@ -92,6 +92,7 @@ continue to name each linked PR. Exact labels and spacing are illustrative.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-5968.json",
     "apps/backend/internal/backendapp/status_summary_adapter.go",
     "apps/backend/internal/task/statussummary/model.go",
     "apps/backend/internal/task/statussummary/projector.go",
@@ -109,7 +110,10 @@ continue to name each linked PR. Exact labels and spacing are illustrative.
     "apps/web/components/github/pr-task-icon.test.ts",
     "apps/web/components/github/pr-task-icon.winner.test.ts",
     "apps/web/components/github/pr-task-icon.tsx",
+    "apps/web/components/github/pr-task-pr-compact.ts",
     "apps/web/components/github/pr-task-status.ts",
+    "apps/web/components/github/pr-task-workflow-projection.ci-disclosure.test.ts",
+    "apps/web/components/github/pr-task-workflow-projection.ts",
     "apps/web/components/github/pr-topbar-button.ci-state.test.tsx",
     "apps/web/components/github/pr-topbar-button.tsx",
     "apps/web/components/task/task-subtask-row.test.tsx",
@@ -232,6 +236,17 @@ single-PR aggregate path; terminal and compact-only indicators use their
 available summary pool. These correct AC-001.1 through AC-001.3 without
 changing their expected behavior. Red and green test evidence is recorded in
 attempt 3 below.
+
+PR #5968 review thread `4961175702` then identified that a newer compact
+winner summary must not erase sibling PR workflow rows or accessible status
+labels. This correction retains per-PR failure, approval, and conflict
+disclosure while applying compact stale-state removal only to the uniquely
+identified winner. It implements the existing per-PR disclosure contract in
+AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3; no acceptance criterion was
+replaced. The red/green tests, typecheck, lint, and focused desktop flow are
+recorded in attempts 5 and 8 below. Attempt 6 retains the formatting failure,
+and attempt 8 includes the commit-hook and typecheck issues resolved before
+the final passing verification.
 
 ```json
 [
@@ -407,6 +422,178 @@ attempt 3 below.
     "sha256": {
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/go-statussummary-recheck.log": "5c35548ebf5ac35dc80840feec316fbc325fa7ddf562e0a1d46083dbb9d6a815",
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/web-vitest-recheck.log": "36304e7a44f06b88778ca894c4532bfb771f7a8784aa899e64322013fcef24c0"
+    }
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 5,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with local PR review correction",
+    "observed": "The P1 review regression now preserves sibling failures, approval rows, conflicts, and accessible labels when the compact summary describes only the winning PR. The corrected compact disclosure removes stale rows only from the identified winner. The 10 targeted Vitest suites passed (196 tests), as did web typecheck, Oxlint on all changed frontend files, and a fresh built desktop winner flow.",
+    "digest": "b924e207eacd93971564c0b91f4294067d442a789b51bf2902a94639dc2a314a",
+    "verdict": "pass",
+    "resolution": "Added failing-before-fix projection and rendered accessibility regressions. Sibling PR conditions remain independently visible while compact stale-state removal applies only to the uniquely identified winner.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/review-fix-red-attempt.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/oxlint-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-capture.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/review-fix-red-attempt.log": "ae85babfbccdfe4f1e5a90ea1fbe5a7ca4e408fcdd149892b19b3d4556b7166d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final.log": "ac80f3197f720b58e20830b85002844da71bb1ca1d4662056ad201c9ba1038da",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/oxlint-review-fix-final.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final.log": "627c5649fb9eb0fffb47a251c4fe6f0de1a238f286318bac2ecab02774760a18",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-capture.raw.log": "7e86cfd7cd1af9f43ad199f30d2ce5116b9ba04fa6726f3c1f85f3b1fceb9033"
+    }
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 5,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with local PR review correction",
+    "observed": "The P1 review regression now preserves sibling failures, approval rows, conflicts, and accessible labels when the compact summary describes only the winning PR. The corrected compact disclosure removes stale rows only from the identified winner. The 10 targeted Vitest suites passed (196 tests), as did web typecheck, Oxlint on all changed frontend files, and a fresh built desktop winner flow.",
+    "digest": "b924e207eacd93971564c0b91f4294067d442a789b51bf2902a94639dc2a314a",
+    "verdict": "pass",
+    "resolution": "The added compact-sibling rows and accessible labels now remain distinct from the collapsed winner state; all relevant projection and consumer regression suites passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/review-fix-red-attempt.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/oxlint-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-capture.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/review-fix-red-attempt.log": "ae85babfbccdfe4f1e5a90ea1fbe5a7ca4e408fcdd149892b19b3d4556b7166d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final.log": "ac80f3197f720b58e20830b85002844da71bb1ca1d4662056ad201c9ba1038da",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/oxlint-review-fix-final.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final.log": "627c5649fb9eb0fffb47a251c4fe6f0de1a238f286318bac2ecab02774760a18",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-capture.raw.log": "7e86cfd7cd1af9f43ad199f30d2ce5116b9ba04fa6726f3c1f85f3b1fceb9033"
+    }
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 6,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with local PR review correction",
+    "observed": "Prettier check reported formatting drift in the new projection regression test; no runtime assertion had failed.",
+    "digest": "b924e207eacd93971564c0b91f4294067d442a789b51bf2902a94639dc2a314a",
+    "verdict": "fail",
+    "resolution": "Ran Prettier on the test file and repeated formatting, lint, typecheck, and all 10 targeted Vitest suites against the formatted source.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/prettier-review-fix-failed.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/prettier-review-fix-failed.log": "531647603b397da0a7345f4ecac17f164583a418f8d671336fb46aa7f8c6e63f"
+    }
+  },
+  {
+    "attempt": 7,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with formatted PR review correction",
+    "observed": "After Prettier normalized the projection regression test, all 10 targeted Vitest suites passed (196 tests), and the web typecheck, formatting, Oxlint, and diff checks passed.",
+    "digest": "8d000f248afed3c7dc437189fb4cde09edbc7a11d19618f74f50e7544915d26c",
+    "verdict": "pass",
+    "resolution": "The formatting-only correction was verified with the same focused suites and static checks; no production behavior changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-formatted.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-formatted.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/format-lint-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/diff-check-review-fix-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-formatted.log": "ba04326c0d70503bbf3b02c51246fe8d78531539e99dc9d523fb6c9b089f6219",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-formatted.log": "627c5649fb9eb0fffb47a251c4fe6f0de1a238f286318bac2ecab02774760a18",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/format-lint-review-fix-final.log": "c56633f3dbc2c907514b3113770242ec7587c8e7f356a51e3693b5b82773e824",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/diff-check-review-fix-final.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
+    },
+    "id": "draft-plus-active-precedence"
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 6,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with local PR review correction",
+    "observed": "Prettier check reported formatting drift in the new projection regression test; no runtime assertion had failed.",
+    "digest": "b924e207eacd93971564c0b91f4294067d442a789b51bf2902a94639dc2a314a",
+    "verdict": "fail",
+    "resolution": "Ran Prettier on the test file and repeated formatting, lint, typecheck, and all 10 targeted Vitest suites against the formatted source.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/prettier-review-fix-failed.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/prettier-review-fix-failed.log": "531647603b397da0a7345f4ecac17f164583a418f8d671336fb46aa7f8c6e63f"
+    }
+  },
+  {
+    "attempt": 7,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with formatted PR review correction",
+    "observed": "After Prettier normalized the projection regression test, all 10 targeted Vitest suites passed (196 tests), and the web typecheck, formatting, Oxlint, and diff checks passed.",
+    "digest": "8d000f248afed3c7dc437189fb4cde09edbc7a11d19618f74f50e7544915d26c",
+    "verdict": "pass",
+    "resolution": "The formatting-only correction was verified with the same focused suites and static checks; no production behavior changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-formatted.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-formatted.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/format-lint-review-fix-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/diff-check-review-fix-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-formatted.log": "ba04326c0d70503bbf3b02c51246fe8d78531539e99dc9d523fb6c9b089f6219",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-formatted.log": "627c5649fb9eb0fffb47a251c4fe6f0de1a238f286318bac2ecab02774760a18",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/format-lint-review-fix-final.log": "c56633f3dbc2c907514b3113770242ec7587c8e7f356a51e3693b5b82773e824",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/diff-check-review-fix-final.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
+    },
+    "id": "mixed-open-single-winner-parity"
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 8,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with final PR review correction",
+    "observed": "The final helper extraction preserves compact-winner and sibling disclosures; all 10 targeted Vitest suites passed (196 tests), typecheck and static checks passed, and fresh built desktop and phone browser flows passed.",
+    "digest": "49e9e0ad25ecdfb2d10337b930da4046e4f4629795bb45a428352c5593b5672a",
+    "verdict": "pass",
+    "resolution": "The initial commit-hook lint findings and the widened summary-number type found during helper extraction are preserved in the evidence. Label constants, focused projection helpers, and the precise projected-summary type resolve them; all relevant checks passed afterward.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/eslint-hook-failed.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final4.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final4.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/static-review-fix-final4.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-final4.raw.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final2.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/eslint-hook-failed.log": "a689f9bf9c7c77c1c5e34131bd005ab523d8b38335e8f0424f99225554a4f662",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final2.log": "9e0613c2949fd1b09f513feb5c71abc6e3332086db913ab4f9f5afa7c8be3e0a",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final4.log": "055fd062bc0ef34b17665125943c31e15bc98dd2579882a1473eec0a19f43739",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final4.log": "627c5649fb9eb0fffb47a251c4fe6f0de1a238f286318bac2ecab02774760a18",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/static-review-fix-final4.log": "2d75aafeb1c9b2db016029f71ca44122d10202c16551e6d1ad7efc8c6f5389c6",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-final4.raw.log": "9d757330e2993b223147258306f5d84447a2889a71e3c5a1b763923535ceed98",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final2.raw.log": "5ce92528422cfe171e9d74f46c69430a06df5d241748446b12737c162efd1274"
+    }
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 8,
+    "revision": "0d6b9f6e5192758e260af331d7052ddbcdca5d4b with final PR review correction",
+    "observed": "The final helper extraction preserves compact-winner and sibling disclosures; all 10 targeted Vitest suites passed (196 tests), typecheck and static checks passed, and fresh built desktop and phone browser flows passed.",
+    "digest": "49e9e0ad25ecdfb2d10337b930da4046e4f4629795bb45a428352c5593b5672a",
+    "verdict": "pass",
+    "resolution": "The initial commit-hook lint findings and the widened summary-number type found during helper extraction are preserved in the evidence. Label constants, focused projection helpers, and the precise projected-summary type resolve them; all relevant checks passed afterward.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/eslint-hook-failed.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final2.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final4.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final4.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/static-review-fix-final4.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-final4.raw.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final2.raw.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/eslint-hook-failed.log": "a689f9bf9c7c77c1c5e34131bd005ab523d8b38335e8f0424f99225554a4f662",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final2.log": "9e0613c2949fd1b09f513feb5c71abc6e3332086db913ab4f9f5afa7c8be3e0a",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/vitest-review-fix-final4.log": "055fd062bc0ef34b17665125943c31e15bc98dd2579882a1473eec0a19f43739",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/typecheck-review-fix-final4.log": "627c5649fb9eb0fffb47a251c4fe6f0de1a238f286318bac2ecab02774760a18",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/static-review-fix-final4.log": "2d75aafeb1c9b2db016029f71ca44122d10202c16551e6d1ad7efc8c6f5389c6",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-desktop-winner-final4.raw.log": "9d757330e2993b223147258306f5d84447a2889a71e3c5a1b763923535ceed98",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery.HAHkFN/e2e-mobile-short-viewport-final2.raw.log": "5ce92528422cfe171e9d74f46c69430a06df5d241748446b12737c162efd1274"
     }
   }
 ]

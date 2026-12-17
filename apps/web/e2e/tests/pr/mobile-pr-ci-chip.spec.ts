@@ -1055,6 +1055,30 @@ test.describe("mobile PR CI chip drawer", () => {
         "Pixel 5 drawer with twelve long repository PR tabs, a pinned header, and the selected PR unlink action",
     });
 
+    await testPage.setViewportSize({ width: 320, height: 480 });
+    await waitForFiniteAnimations(drawer);
+    await last.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+    await expect(unlink).toBeInViewport();
+    await expectLongMobilePRTab(last, longRepo, 110);
+    await expectPhoneHeaderUnlinkTarget(testPage, drawer, unlink);
+    expect(await tabs.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    expect(await tabs.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+    const [shortOpenPRBox, shortUnlinkBox] = await Promise.all([
+      link.boundingBox(),
+      unlink.boundingBox(),
+    ]);
+    expect(shortOpenPRBox).not.toBeNull();
+    expect(shortUnlinkBox).not.toBeNull();
+    expect(shortOpenPRBox!.y + shortOpenPRBox!.height).toBeLessThanOrEqual(480);
+    expect(shortUnlinkBox!.y + shortUnlinkBox!.height).toBeLessThanOrEqual(480);
+    await prCapture.screenshot("mobile-short-phone-320x480", {
+      caption:
+        "320x480 phone drawer with twelve long repository PR tabs and both selected PR actions visible",
+    });
+
     await unlink.tap();
     await expect(tabs.getByRole("tab")).toHaveCount(11);
     await expect(link).toHaveAttribute("href", `https://github.com/${OWNER}/${longRepo}/pull/109`);

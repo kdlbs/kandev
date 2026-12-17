@@ -202,31 +202,6 @@ function supersededWorkflowRow(row: ProjectedSummaryRow, ciState: TaskPRInfo["ci
   return false;
 }
 
-function siblingRuledOutStatuses(
-  ciState: TaskPRInfo["ciState"],
-): Set<ProjectedSummaryRow["status"]> {
-  switch (ciState) {
-    case "none":
-      return new Set([...CHECK_OUTCOME_STATUSES, "awaiting_approval", "workflow_attention"]);
-    case "in_progress":
-      return new Set([
-        "failed",
-        "failed_in_progress",
-        "checks_not_successful",
-        "awaiting_approval",
-        "workflow_attention",
-      ]);
-    case "approval_required":
-      return new Set(["failed", "failed_in_progress"]);
-    case "attention":
-      return new Set(["failed", "failed_in_progress", "awaiting_approval"]);
-    case "failed":
-      return new Set(["failed_in_progress"]);
-    default:
-      return new Set();
-  }
-}
-
 function compactCIRow(prInfo: TaskPRInfo): ProjectedSummaryRow | null {
   switch (prInfo.ciState) {
     case "failed":
@@ -286,8 +261,13 @@ export function applyCompactCIDisclosure(
     repository: prs[index] ? taskPRRepository(prs[index]) : undefined,
   }));
   if (prInfo.ciState === "none") {
-    for (const entry of entries) {
-      entry.rows = entry.rows.filter(
+    const winner = findProjectedSummary(
+      entries,
+      prInfo.number,
+      normalizeRepositoryName(getProjectedPRRepository(prInfo, prInfo.number)),
+    );
+    if (winner) {
+      winner.rows = winner.rows.filter(
         (row) =>
           !isCheckOutcomeRow(row) &&
           !(
@@ -304,13 +284,6 @@ export function applyCompactCIDisclosure(
   const selectedNumber = prInfo.ciPRNumber ?? prInfo.number;
   const selectedRepository = normalizeRepositoryName(prInfo.ciRepository);
   const match = findProjectedSummary(entries, selectedNumber, selectedRepository);
-  const siblingStatuses = siblingRuledOutStatuses(prInfo.ciState);
-  for (const entry of entries) {
-    if (entry === match) continue;
-    entry.rows = entry.rows.filter(
-      (existing) => !(existing.kind === "ci" && siblingStatuses.has(existing.status)),
-    );
-  }
   const target: ProjectedDisclosureEntry = match ?? {
     number: selectedNumber,
     title: "",
@@ -421,29 +394,27 @@ function cachedPRSummary(
   };
 }
 
-/** Keep full PR identity while applying the newer negative approval and conflict projection. */
-export function getNegativeWorkflowApprovalDisclosure(
-  prs: TaskPR[],
-  fullSummaries: PRTaskStatusSummaryData[],
+function clearCompactApprovalRow(entries: DisclosureEntry[], prInfo: TaskPRInfo) {
+  const approvalNumber = prInfo.workflowApprovalPRNumber ?? prInfo.number;
+  const approvalEntry = findDisclosureEntry(
+    entries,
+    approvalNumber,
+    getProjectedPRRepository(prInfo, approvalNumber),
+  );
+  if (!approvalEntry) return;
+  approvalEntry.summary = {
+    ...approvalEntry.summary,
+    rows: approvalEntry.summary.rows.filter(
+      (row) => !(row.id === WORKFLOW_ATTENTION_ROW_ID && row.status === "awaiting_approval"),
+    ),
+  };
+}
+
+function applyCompactConflictRows(
+  entries: DisclosureEntry[],
+  compactSummaries: ProjectedPRTaskStatusSummary[],
   prInfo: TaskPRInfo,
-  compactSummaries = getCompactWorkflowStatusSummaries(prInfo),
-): NegativeWorkflowApprovalDisclosure {
-  const entries: DisclosureEntry[] = prs.map((pr, index) => {
-    const summary = cachedPRSummary(pr, fullSummaries[index]);
-    return {
-      pr,
-      repository: taskPRRepository(pr),
-      summary: {
-        ...summary,
-        rows: summary.rows.filter(
-          (row) => !(row.id === WORKFLOW_ATTENTION_ROW_ID && row.status === "awaiting_approval"),
-        ),
-      },
-    };
-  });
-
-  const terminalState = compactTerminalStateRow(prInfo.state);
-
+) {
   for (const compactSummary of compactSummaries) {
     const conflictRows = compactSummary.rows.filter((row) => row.id === "merge-conflict");
     if (conflictRows.length === 0) continue;
@@ -452,7 +423,6 @@ export function getNegativeWorkflowApprovalDisclosure(
       getConflictProjectionRepository(prInfo, compactSummary.number) ??
       getProjectedPRRepository(prInfo, compactSummary.number);
     const matchingEntry = findDisclosureEntry(entries, compactSummary.number, repository);
-
     if (matchingEntry) {
       matchingEntry.summary = {
         ...matchingEntry.summary,
@@ -469,36 +439,62 @@ export function getNegativeWorkflowApprovalDisclosure(
       summary: { ...compactSummary, rows: conflictRows },
     });
   }
+}
 
-  if (prInfo.hasMergeConflicts === false) {
-    const conflictNumber = prInfo.mergeConflictPRNumber ?? prInfo.number;
-    const conflictEntry = findDisclosureEntry(
-      entries,
-      conflictNumber,
-      getConflictProjectionRepository(prInfo, conflictNumber),
-    );
-    if (conflictEntry) {
-      conflictEntry.summary = {
-        ...conflictEntry.summary,
-        rows: conflictEntry.summary.rows.filter(
-          (row) => !(row.kind === "merge" && row.status === "conflicts"),
-        ),
-      };
-    }
-  }
+function clearExplicitlyResolvedCompactConflict(entries: DisclosureEntry[], prInfo: TaskPRInfo) {
+  if (prInfo.hasMergeConflicts !== false) return;
+  const conflictNumber = prInfo.mergeConflictPRNumber ?? prInfo.number;
+  const conflictEntry = findDisclosureEntry(
+    entries,
+    conflictNumber,
+    getConflictProjectionRepository(prInfo, conflictNumber),
+  );
+  if (!conflictEntry) return;
+  conflictEntry.summary = {
+    ...conflictEntry.summary,
+    rows: conflictEntry.summary.rows.filter(
+      (row) => !(row.kind === "merge" && row.status === "conflicts"),
+    ),
+  };
+}
 
-  const terminalEntry = terminalState
-    ? findDisclosureEntry(entries, prInfo.number, getTerminalProjectionRepository(prInfo))
-    : undefined;
-  if (terminalState && terminalEntry) {
-    terminalEntry.summary = {
-      ...terminalEntry.summary,
-      rows: [
-        terminalState,
-        ...terminalEntry.summary.rows.filter((row) => row.kind !== "state" && row.kind !== "merge"),
-      ],
+function applyCompactTerminalState(entries: DisclosureEntry[], prInfo: TaskPRInfo) {
+  const terminalState = compactTerminalStateRow(prInfo.state);
+  if (!terminalState) return;
+  const terminalEntry = findDisclosureEntry(
+    entries,
+    prInfo.number,
+    getTerminalProjectionRepository(prInfo),
+  );
+  if (!terminalEntry) return;
+  terminalEntry.summary = {
+    ...terminalEntry.summary,
+    rows: [
+      terminalState,
+      ...terminalEntry.summary.rows.filter((row) => row.kind !== "state" && row.kind !== "merge"),
+    ],
+  };
+}
+
+/** Keep full PR identity while applying the newer negative approval and conflict projection. */
+export function getNegativeWorkflowApprovalDisclosure(
+  prs: TaskPR[],
+  fullSummaries: PRTaskStatusSummaryData[],
+  prInfo: TaskPRInfo,
+  compactSummaries = getCompactWorkflowStatusSummaries(prInfo),
+): NegativeWorkflowApprovalDisclosure {
+  const entries: DisclosureEntry[] = prs.map((pr, index) => {
+    const summary = cachedPRSummary(pr, fullSummaries[index]);
+    return {
+      pr,
+      repository: taskPRRepository(pr),
+      summary,
     };
-  }
+  });
+  clearCompactApprovalRow(entries, prInfo);
+  applyCompactConflictRows(entries, compactSummaries, prInfo);
+  clearExplicitlyResolvedCompactConflict(entries, prInfo);
+  applyCompactTerminalState(entries, prInfo);
 
   const summaries = entries.map(({ summary }) => summary);
   const onlyEntry = entries.length === 1 ? entries[0] : undefined;
