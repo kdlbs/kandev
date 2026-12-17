@@ -97,6 +97,7 @@ A mocked restart can conceal transport failure. Record real shutdown timestamps,
 
 ## Results
 
+- A post-merge Sprite retest passed both controller shutdown modes and the no-dispatch case. Explicit Resume exposed a retained idle delivery stream that blocked idle reclaim. After correcting admission accounting, the stopped-helper regression and live Resume retest passed.
 - Fresh review trials passed `TestSpritesE2ERemoteContinuity/HostRestartRecovery` in separate graceful and forced controller shutdowns. Each trial stopped two controller processes while the same Sprite was working. The third controller projected the same 1,000 messages in order, exactly once. The tracked edit, untracked file, and Git status matched. The test removed and verified absence of each disposable Sprite.
 - The live `ExplicitResume` case passed after reclaiming the stopped prior helper that still held the journal. It invoked the Resume button's request, kept the original native session, and recorded one original prompt and delivery submission.
 - Live Sprites tests passed the missing-worker and explicit Stop cases. The no-dispatch case passed after binding the queued prompt to its committed workflow route. Restart and passive task opens left session, execution, prompt, submission, and queue counts unchanged. Auto-run remained disabled for the queued prompt.
