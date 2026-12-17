@@ -338,6 +338,8 @@ func TestPullRequestSummaryMultiPRAggregateStateMatchesHydratedColor(t *testing.
 
 func TestPullRequestSummaryMultiPRStatusMatchesHydratedPrecedence(t *testing.T) {
 	conflictFalse := false
+	reviewDecisionRequired := true
+	reviewDecisionNotRequired := false
 	tests := []struct {
 		name string
 		pr   PullRequestInput
@@ -387,6 +389,23 @@ func TestPullRequestSummaryMultiPRStatusMatchesHydratedPrecedence(t *testing.T) 
 				HeadSHA:              "head-2",
 				ReviewState:          prStateApproved,
 				MergeableState:       "clean",
+			},
+			want: prStateReady,
+		},
+		{
+			name: "explicit review requirement applies when required count is zero",
+			pr: PullRequestInput{
+				State: prStateOpen, Number: 2, ChecksState: prStateSuccess,
+				MergeableState: "clean", RequiredReviewsUnmet: &reviewDecisionRequired,
+			},
+			want: prStateAwaiting,
+		},
+		{
+			name: "explicitly satisfied review decision allows blank review state",
+			pr: PullRequestInput{
+				State: prStateOpen, Number: 2, ChecksState: prStateSuccess,
+				MergeableState: "clean", RequiredReviews: 2, ReviewCount: 1,
+				RequiredReviewsUnmet: &reviewDecisionNotRequired,
 			},
 			want: prStateReady,
 		},

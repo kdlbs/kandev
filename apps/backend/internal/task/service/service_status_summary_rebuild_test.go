@@ -69,9 +69,17 @@ func TestReconcileLegacyPRProjectionRebuildsFromStoredPRsOnce(t *testing.T) {
 	if got.QueuedPromptCount != 3 || got.Revision != 6 || reader.calls != 1 {
 		t.Fatalf("reconciled summary metadata/calls = (%d, %d, %d), want (3, 6, 1)", got.QueuedPromptCount, got.Revision, reader.calls)
 	}
+	persisted, err := repo.LoadTaskStatusSummaries(ctx, []string{task.ID})
+	if err != nil {
+		t.Fatalf("reload reconciled summary: %v", err)
+	}
+	summaries = persisted
+	if got := summaries[task.ID]; got == nil || got.PRProjectionVersion != statussummary.CurrentPRProjectionVersion {
+		t.Fatalf("persisted PR projection version = %+v, want current", got)
+	}
 	svc.reconcileLegacyPRProjections(ctx, []*models.Task{task}, summaries)
 	if reader.calls != 1 || summaries[task.ID].Revision != 6 {
-		t.Fatalf("current PR projection repeated: reader calls=%d revision=%d", reader.calls, summaries[task.ID].Revision)
+		t.Fatalf("persisted PR projection repeated: reader calls=%d revision=%d", reader.calls, summaries[task.ID].Revision)
 	}
 }
 

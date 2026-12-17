@@ -235,6 +235,44 @@ describe("pickDefaultPR", () => {
 });
 
 describe("multi-PR status precedence", () => {
+  it("uses an explicit review requirement even when required review count is zero", () => {
+    const awaiting = makeTestPR({
+      id: "ruleset-review-required",
+      pr_number: 200,
+      checks_state: "success",
+      review_state: "",
+      pending_review_count: 0,
+      required_reviews: 0,
+      review_decision_required: true,
+      mergeable_state: "clean",
+    });
+    const ready = makeTestPR({
+      id: "ready",
+      pr_number: 1,
+      checks_state: "success",
+      review_state: "approved",
+      required_reviews: 0,
+      mergeable_state: "clean",
+    });
+
+    expect(getPRMultiStatusColor(awaiting)).toBe(CHANGE_REQUEST_STATUS_COLORS.review);
+    expect(selectWinningTaskPR([ready, awaiting])?.id).toBe("ruleset-review-required");
+  });
+
+  it("honors a clear review decision with a blank review state", () => {
+    const ready = makeTestPR({
+      id: "review-decision-satisfied",
+      checks_state: "success",
+      review_state: "",
+      review_count: 1,
+      required_reviews: 2,
+      review_decision_required: false,
+      mergeable_state: "clean",
+    });
+
+    expect(getPRMultiStatusColor(ready)).toBe(CHANGE_REQUEST_STATUS_COLORS.ready);
+  });
+
   it("treats pending review with passed checks as awaiting review without review counts", () => {
     const awaiting = makeTestPR({
       id: "awaiting",

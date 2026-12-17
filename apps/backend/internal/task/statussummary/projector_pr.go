@@ -607,22 +607,18 @@ func pullRequestMultiIsReadyToMerge(pr pullRequestObservation) bool {
 		workflowAttentionRequired(pr) ||
 		!strings.EqualFold(strings.TrimSpace(pr.checksState), prStateSuccess) ||
 		!strings.EqualFold(strings.TrimSpace(pr.mergeableState), "clean") ||
+		pullRequestMultiRequiredReviewsUnmet(pr) ||
 		pr.pendingReviewCount > 0 {
 		return false
 	}
 	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
-	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestMultiRequiredReviewsUnmet(pr)) {
-		return false
-	}
 	return review == prStateApproved || review == ""
 }
 
 func pullRequestMultiChecksPassedWithoutReviewWait(pr pullRequestObservation) bool {
 	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
-	if !pullRequestChecksPassed(pr, pr.effectiveChecksState()) || pr.pendingReviewCount > 0 {
-		return false
-	}
-	if pr.requiredReviews > 0 && (review != prStateApproved || pullRequestMultiRequiredReviewsUnmet(pr)) {
+	if !pullRequestChecksPassed(pr, pr.effectiveChecksState()) ||
+		pullRequestMultiRequiredReviewsUnmet(pr) || pr.pendingReviewCount > 0 {
 		return false
 	}
 	return review == prStateApproved || review == ""

@@ -516,6 +516,7 @@ func (s TaskStatusSummary) SemanticJSON() ([]byte, error) {
 		TurnError:           s.TurnError,
 		Git:                 s.Git,
 		PullRequest:         s.PullRequest,
+		PRProjectionVersion: s.PRProjectionVersion,
 		QueuedPromptCount:   s.QueuedPromptCount,
 		LaunchQueue:         s.LaunchQueue,
 		CompletionGate:      s.CompletionGate,
@@ -536,6 +537,7 @@ type semanticPayload struct {
 	TurnError           *TurnErrorSummary      `json:"turn_error,omitempty"`
 	Git                 *GitSummary            `json:"git,omitempty"`
 	PullRequest         *PullRequestSummary    `json:"pull_request,omitempty"`
+	PRProjectionVersion uint8                  `json:"pr_projection_version,omitempty"`
 	QueuedPromptCount   int                    `json:"queued_prompt_count,omitempty"`
 	LaunchQueue         *LaunchQueueSummary    `json:"launch_queue,omitempty"`
 	CompletionGate      *CompletionGateSummary `json:"completion_gate,omitempty"`

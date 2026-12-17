@@ -16,7 +16,7 @@ type ciEventFixture struct {
 	ReviewCount                 int
 	RequiredReviews             int
 	IsDraft                     *bool
-	RequiredReviewsUnmet        *bool
+	ReviewDecisionRequired      *bool
 	HasMergeConflicts           *bool
 	WorkflowAttentionState      string
 	WorkflowAttentionHeadSHA    string
@@ -60,8 +60,8 @@ func ciEvent(number int, fixture ciEventFixture) map[string]interface{} {
 	if fixture.IsDraft != nil {
 		event["is_draft"] = *fixture.IsDraft
 	}
-	if fixture.RequiredReviewsUnmet != nil {
-		event["required_reviews_unmet"] = *fixture.RequiredReviewsUnmet
+	if fixture.ReviewDecisionRequired != nil {
+		event["review_decision_required"] = *fixture.ReviewDecisionRequired
 	}
 	if fixture.HasMergeConflicts != nil {
 		event["has_merge_conflicts"] = *fixture.HasMergeConflicts
@@ -570,6 +570,7 @@ func TestCIStateSerializesExplicitNone(t *testing.T) {
 }
 
 func TestMultiPRApprovalShortfallTransitionEventAndRebuild(t *testing.T) {
+	reviewDecisionRequired, reviewDecisionSatisfied := true, false
 	blocked := ciEventFixture{
 		State: "open", HeadSHA: "head-b", ChecksState: prStateSuccess,
 		MergeableState: prStateBlocked,
@@ -578,9 +579,11 @@ func TestMultiPRApprovalShortfallTransitionEventAndRebuild(t *testing.T) {
 		State: "open", HeadSHA: "head-a", ChecksState: prStateSuccess,
 		ReviewState: prStateApproved, MergeableState: "clean",
 		ReviewCount: 1, RequiredReviews: 2,
+		ReviewDecisionRequired: &reviewDecisionRequired,
 	}
 	complete := shortfall
 	complete.ReviewCount = 2
+	complete.ReviewDecisionRequired = &reviewDecisionSatisfied
 
 	t.Run("event", func(t *testing.T) {
 		state := newProjectionState()
