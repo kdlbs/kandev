@@ -829,7 +829,7 @@ must pass fresh CI against the current base before delivery is complete.
   {
     "id": "desktop-draft-vs-active-and-long-repo-tabs",
     "attempt": 12,
-    "revision": "b5024c0d33ca",
+    "revision": "b5024c0d33caa1af2b833bad99a4ba08aeca3adc",
     "observed": "The final desktop multi-PR visual and interaction checks passed on the reviewed UI source. The later change only updates a status-summary test assertion.",
     "digest": "36c31de50f4f9e8186c2d7d55b3a1ab44ac276deaf82034324ff6b5ad912eaaa",
     "verdict": "pass",
@@ -881,7 +881,7 @@ must pass fresh CI against the current base before delivery is complete.
   {
     "id": "phone-multi-pr-drawer-tabs-and-header-unlink",
     "attempt": 14,
-    "revision": "b5024c0d33ca",
+    "revision": "b5024c0d33caa1af2b833bad99a4ba08aeca3adc",
     "observed": "The final phone multi-PR visual and interaction checks passed on the reviewed UI source. The later change only updates a status-summary test assertion.",
     "digest": "36c31de50f4f9e8186c2d7d55b3a1ab44ac276deaf82034324ff6b5ad912eaaa",
     "verdict": "pass",
