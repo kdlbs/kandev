@@ -796,7 +796,6 @@ they have no effect there and are overwritten on install:
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status`        | Current lifecycle state: `registered`, `active`, `error`, `disabled`, or `uninstalled`.                                                                                                      |
 | `install_path`  | Absolute path the package was extracted to (`~/.kandev/plugins/<id>/<version>/`).                                                                                                            |
-| `signed`        | Whether the package's `checksums.txt.sig` was cryptographically verified. Signature verification is not currently wired, so this is always false today (every package is reported unsigned). |
 | `installed_at`  | Install timestamp.                                                                                                                                                                           |
 | `restart_count` | Best-effort restart bookkeeping used by the supervision loop.                                                                                                                                |
 

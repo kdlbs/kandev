@@ -204,7 +204,6 @@ func (s *Service) registerSideload(id, version string) error {
 		InstallationID:         uuid.NewString(),
 		AgentToolPolicyVersion: uuid.NewString(),
 		InstallPath:            versionDir,
-		Signed:                 false,
 		InstalledAt:            time.Now().UTC(),
 	}
 	if err := s.store.Save(rec); err != nil {
