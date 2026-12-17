@@ -31,6 +31,7 @@ vi.mock("@/hooks/domains/settings/use-available-agents", () => ({
 }));
 vi.mock("./handoff-profile-menu-items", () => ({
   useHandoffProfiles: () => [{ id: CLAUDE_PROFILE.id, label: "Claude", disabled: false }],
+  HandoffProfileLabel: ({ profile }: { profile: { label: string } }) => <>{profile.label}</>,
 }));
 vi.mock("@/components/settings/workflow-session-config-rule-card", () => ({
   SessionConfigSetRuleSettings: () => <div data-testid="model-config-selector" />,

@@ -22,8 +22,10 @@ export type WorkflowMovePreviewModelValue = {
   config_options?: Record<string, string>;
 };
 
-/** A predicted On/Off setting; `known` is false when the preview cannot tell. */
-/** A predicted On/Off setting; `reason` names a cause the step does not show. */
+/**
+ * A predicted On/Off setting. `known` is false when the preview cannot tell;
+ * `reason` names a cause the step does not show.
+ */
 export type WorkflowMovePreviewToggle = { known: boolean; enabled: boolean; reason?: string };
 
 /** What each step-settings control shows before the user overrides it. */

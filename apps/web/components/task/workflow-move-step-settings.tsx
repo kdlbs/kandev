@@ -14,7 +14,7 @@ import type { AgentProfileOption } from "@/lib/state/slices";
 import type { AvailableAgent } from "@/lib/types/http";
 import type { ConfigureSessionRule } from "@/lib/types/workflow-actions";
 import { cn } from "@/lib/utils";
-import { useHandoffProfiles } from "./handoff-profile-menu-items";
+import { HandoffProfileLabel, useHandoffProfiles } from "./handoff-profile-menu-items";
 import {
   CHANGED_TEXT_CLASS,
   Field,
@@ -294,7 +294,7 @@ function ProfileField({
                 disabled={profile.disabled}
                 className={menuItemClass(isTouchSurface)}
               >
-                {profile.label}
+                <HandoffProfileLabel profile={profile} />
               </SelectItem>
             ))}
           </SelectContent>

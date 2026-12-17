@@ -82,6 +82,18 @@ export function useHasSelectableAgentProfiles(): boolean {
   );
 }
 
+/** A profile name led by its agent's logo, as profile menus show it. */
+export function HandoffProfileLabel({ profile }: { profile: HandoffProfile }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {profile.agentName && (
+        <AgentLogo agentName={profile.agentName} size={14} className="shrink-0" />
+      )}
+      {profile.label}
+    </span>
+  );
+}
+
 function HandoffProfileList({
   profiles,
   hasSelectableProfiles,
@@ -113,12 +125,7 @@ function HandoffProfileList({
       data-testid={`handoff-profile-${profile.id}`}
       onSelect={() => onSelectProfile(profile.id)}
     >
-      <span className="inline-flex items-center gap-1.5">
-        {profile.agentName && (
-          <AgentLogo agentName={profile.agentName} size={14} className="shrink-0" />
-        )}
-        {profile.label}
-      </span>
+      <HandoffProfileLabel profile={profile} />
     </Item>
   ));
 }
