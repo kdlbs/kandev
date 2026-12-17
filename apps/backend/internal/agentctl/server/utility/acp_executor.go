@@ -261,6 +261,10 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		return "", describeACPFailure(ctx, "session/new", err)
 	}
 
+	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
+		return "", err
+	}
 	sessionID := sessionResp.SessionId
 	updates.setSessionID(sessionID)
 
@@ -1251,14 +1255,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		return nil, err
 	}
 	if err := applyAntigravityAuth(ctx, conn, agentID, authPolicy, initResp, consent); err != nil {
-		if isAuthRequiredError(err) {
-			out := buildInitProbeFields(initResp)
-			out.Success = false
-			out.FailureCode = ProbeFailureAuthenticationRequired
-			out.Error = err.Error()
-			return out, &probeAuthRequiredError{response: out}
-		}
-		return nil, err
+		return probeAuthFailure(initResp, err)
 	}
 
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
@@ -1267,6 +1264,10 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	})
 	if err != nil {
 		return nil, describeACPFailure(ctx, "session/new", err)
+	}
+	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
+		return probeAuthFailure(initResp, err)
 	}
 	updates.setSessionID(sessionResp.SessionId)
 
@@ -1970,6 +1971,22 @@ func inferenceClientInfo(agentID, fallbackName string, policy *acpcompat.AuthPol
 		return &acp.Implementation{Name: name, Version: version}
 	}
 	return &acp.Implementation{Name: fallbackName, Version: "1.0.0"}
+}
+
+func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
+	message := err.Error()
+	if !isAuthRequiredError(err) {
+		var rpc *acp.RequestError
+		if !errors.As(err, &rpc) || rpc.Code != -32000 {
+			return nil, err
+		}
+		message = rpc.Message
+	}
+	out := buildInitProbeFields(initResp)
+	out.Success = false
+	out.FailureCode = ProbeFailureAuthenticationRequired
+	out.Error = message
+	return out, &probeAuthRequiredError{response: out}
 }
 
 // applyInferenceGatewayAuth authenticates an ephemeral probe/inference session

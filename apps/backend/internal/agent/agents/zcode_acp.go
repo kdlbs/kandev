@@ -2,9 +2,12 @@ package agents
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"golang.org/x/sync/singleflight"
 
@@ -74,21 +77,66 @@ func (a *ZCodeACP) BuildCommand(opts CommandOptions) Command {
 	return a.ManagedNPMRuntime().ACPCommand(opts.ManagedRuntimeVersion)
 }
 
-// The bridge locates the bundled provider catalog relative to a JavaScript
-// entry. An extensionless PATH link hides that directory from its resolver.
-func zcodeCatalogEntry() string {
+// The bridge locates the provider catalog relative to a JavaScript entry.
+// Only unwrap a complete two-line launcher with literal paths and no setup.
+const zcodeLauncherDir = `(?:\$HOME)?/[a-zA-Z0-9_./+ -]+/`
+
+var zcodeWrapper = regexp.MustCompile(`^#!/bin/sh\nexec "(` + zcodeLauncherDir + `node)" "(` + zcodeLauncherDir + `zcode\.cjs)" "\$@"\n?$`)
+
+func zcodeCatalogEntry() (entry, node string) {
 	if entry := os.Getenv("ZCODE_BIN"); entry != "" {
-		return entry
+		return entry, ""
 	}
 	path, err := exec.LookPath(zcodeBin)
 	if err != nil {
+		return "", ""
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", ""
+	}
+	if filepath.Base(path) == "zcode.cjs" {
+		return path, ""
+	}
+
+	const limit = 4096
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return "", ""
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", ""
+	}
+	defer func() { _ = file.Close() }()
+	body, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || len(body) > limit {
+		return "", ""
+	}
+	match := zcodeWrapper.FindSubmatch(body)
+	if match == nil {
+		return "", ""
+	}
+	node = zcodeLauncherPath(string(match[1]))
+	entry = zcodeLauncherPath(string(match[2]))
+	if node == "" || entry == "" {
+		return "", ""
+	}
+	return entry, node
+}
+
+func zcodeLauncherPath(path string) string {
+	if suffix, ok := strings.CutPrefix(path, "$HOME/"); ok {
+		home := os.Getenv("HOME")
+		if !filepath.IsAbs(home) {
+			return ""
+		}
+		path = home + "/" + suffix
+	}
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 		return ""
 	}
-	entry, err := filepath.EvalSymlinks(path)
-	if err != nil || filepath.Base(entry) != "zcode.cjs" {
-		return ""
-	}
-	return entry
+	return path
 }
 
 func (a *ZCodeACP) Runtime() *RuntimeConfig {
@@ -99,7 +147,14 @@ func (a *ZCodeACP) Runtime() *RuntimeConfig {
 		"ZCODE_ACP_MODE":    "build",
 		"ZCODE_ACP_RUNTIME": "node",
 	}
-	if entry := zcodeCatalogEntry(); entry != "" {
+	entry, node := zcodeCatalogEntry()
+	if override := os.Getenv("ZCODE_NODE"); override != "" {
+		node = override
+	}
+	if node != "" {
+		env["ZCODE_NODE"] = node
+	}
+	if entry != "" {
 		env["ZCODE_BIN"] = entry
 	}
 	return &RuntimeConfig{
