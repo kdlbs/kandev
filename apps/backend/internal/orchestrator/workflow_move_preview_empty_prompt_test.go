@@ -119,6 +119,18 @@ func TestPreviewWorkflowMove_EmptyEntryPromptOnPromptedSession(t *testing.T) {
 		t.Fatalf("default auto-start = %+v, want off when the entry sends nothing", prompted.Defaults)
 	}
 
+	on, off := true, false
+	for _, options := range []*workflowmove.EntryOptions{
+		{PlanMode: &on},
+		{PlanMode: &on, AutoStart: &off},
+	} {
+		planned := previewForTest(t, svc, "step-progress", options)
+		if planned.Defaults == nil || !planned.Defaults.AutoStart.Known || !planned.Defaults.AutoStart.Enabled {
+			t.Fatalf("default auto-start with plan mode on (auto_start %v) = %+v, want on: the plan-mode preamble is a turn",
+				options.AutoStart, planned.Defaults)
+		}
+	}
+
 	steps.workflowPrompts = map[string]string{"wf1": "follow the house rules"}
 	withWorkflowPrompt := previewForTest(t, svc, "step-progress", nil)
 	if withWorkflowPrompt.Dispatch != WorkflowMovePreviewDispatchPrompt {

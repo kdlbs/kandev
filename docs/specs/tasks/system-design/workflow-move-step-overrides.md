@@ -250,9 +250,12 @@ The preview response gains `defaults` and `plan_mode`:
 ```
 
 - `defaults.profile_id` comes from a pass without any session override.
-- `defaults.model`, `defaults.plan_mode`, and `defaults.auto_start` come from a
-  pass that keeps only `agent_profile_id`. A control's default therefore
-  reflects the chosen profile but not its own override.
+- `defaults.model` and `defaults.plan_mode` come from a pass that keeps only
+  `agent_profile_id`. A control's default therefore reflects the chosen
+  profile but not its own override.
+- `defaults.auto_start` comes from a pass that keeps every session override
+  except `auto_start`. Plan mode can turn an otherwise empty entry into a
+  turn, so Start agent's default follows the other chosen settings.
 - When the request has no session overrides, the main pass supplies the
   defaults without another pass.
 - Plan mode is predicted from the overlaid destination alone:
@@ -325,7 +328,9 @@ step, and on launches it even on a step that normally waits.
   (`boolean | undefined`), and `autoStart` (`boolean | undefined`). Each
   control renders the draft value when set and the preview default otherwise.
   Choosing the default clears the draft value, so `workflowMoveOptionsPayload`
-  sends only real changes. When settled defaults change, for example after a
+  sends only real changes. A model or option override replaces the step's
+  whole `configure_session` rule, so a change to options alone also sends the
+  baseline model and the baseline's other options. When settled defaults change, for example after a
   profile choice, the section clears any On/Off value that now equals its
   default. `stepSettingsRebased` does the same for the model, options, and
   mode: it keeps only values that differ from the new defaults and records

@@ -22,7 +22,9 @@ const WorkflowMovePreviewToggleReasonSessionSwitch = "session_switch"
 
 // WorkflowMovePreviewDefaults are the values each step-settings control shows
 // before the user overrides it: what the entry would use if that control were
-// not overridden, given the profile already chosen.
+// not overridden. Model and plan mode keep only the chosen profile; Start agent
+// keeps every other chosen setting, because plan mode can turn an otherwise
+// empty entry into a turn.
 type WorkflowMovePreviewDefaults struct {
 	ProfileID string                        `json:"profile_id,omitempty"`
 	Model     WorkflowMovePreviewModelValue `json:"model"`
@@ -32,14 +34,15 @@ type WorkflowMovePreviewDefaults struct {
 
 // previewMoveDefaults projects the entry without the session overrides that
 // the step-settings controls own. The profile default comes from a pass with
-// no session override; every other default keeps the chosen profile.
+// no session override, Start agent from a pass with every override except its
+// own, and the rest from a pass that keeps only the chosen profile.
 func (s *Service) previewMoveDefaults(
 	ctx context.Context, request WorkflowMovePreviewRequest, task *models.Task,
 	destination *wfmodels.WorkflowStep, preview *WorkflowMovePreview,
 ) (*WorkflowMovePreviewDefaults, error) {
 	options := request.EntryOptions
 	if options == nil || !options.HasSessionOverrides() {
-		return previewDefaultsFrom(preview, preview, destination), nil
+		return previewDefaultsFrom(preview, preview, preview.Dispatch, destination), nil
 	}
 	profileOnly := previewDefaultsBase(options, options.AgentProfileID)
 	settingsPass, err := s.previewMovePass(ctx, request, task, destination, profileOnly)
@@ -52,7 +55,13 @@ func (s *Service) previewMoveDefaults(
 			return nil, err
 		}
 	}
-	return previewDefaultsFrom(profilePass, settingsPass, destination), nil
+	withoutAutoStart := *options
+	withoutAutoStart.AutoStart = nil
+	autoStartPass, err := s.previewMovePass(ctx, request, task, destination, &withoutAutoStart)
+	if err != nil {
+		return nil, err
+	}
+	return previewDefaultsFrom(profilePass, settingsPass, autoStartPass.Dispatch, destination), nil
 }
 
 func (s *Service) previewMovePass(
@@ -83,12 +92,13 @@ func previewDefaultsBase(options *workflowmove.EntryOptions, profileID string) *
 }
 
 func previewDefaultsFrom(
-	profilePass, settingsPass *WorkflowMovePreview, destination *wfmodels.WorkflowStep,
+	profilePass, settingsPass *WorkflowMovePreview, autoStartDispatch WorkflowMovePreviewDispatch,
+	destination *wfmodels.WorkflowStep,
 ) *WorkflowMovePreviewDefaults {
 	defaults := &WorkflowMovePreviewDefaults{
 		Model:     settingsPass.Model.After,
 		PlanMode:  settingsPass.PlanMode,
-		AutoStart: previewAutoStartFromDispatch(settingsPass.Dispatch),
+		AutoStart: previewAutoStartFromDispatch(autoStartDispatch),
 	}
 	if defaults.AutoStart.Enabled && !destination.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
 		defaults.AutoStart.Reason = WorkflowMovePreviewToggleReasonSessionSwitch

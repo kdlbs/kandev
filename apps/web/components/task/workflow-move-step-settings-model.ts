@@ -47,6 +47,23 @@ function modelChanges(draft: WorkflowMoveStepSettingsDraft) {
   );
 }
 
+/**
+ * The model and options to send. A model or option override replaces the
+ * step's whole session rule, so an option-only change also carries the
+ * predicted model and its other options.
+ */
+function modelPayload(draft: WorkflowMoveStepSettingsDraft) {
+  const changes = modelChanges(draft);
+  const baseline = draft.modelBaseline;
+  if (changes.model || Object.keys(changes.configOptions).length === 0 || !baseline?.id) {
+    return changes;
+  }
+  return {
+    model: baseline.id,
+    configOptions: { ...baseline.config_options, ...changes.configOptions },
+  };
+}
+
 /** Reports whether the draft changes the recipient's model or options. */
 export function stepSettingsChangesModel(draft: WorkflowMoveStepSettingsDraft): boolean {
   const { model, configOptions } = modelChanges(draft);
@@ -59,7 +76,7 @@ export function stepSettingsPayload(
 ): WorkflowMoveEntryOptions {
   const payload: WorkflowMoveEntryOptions = {};
   if (draft.agentProfileId) payload.agent_profile_id = draft.agentProfileId;
-  const { model, configOptions } = modelChanges(draft);
+  const { model, configOptions } = modelPayload(draft);
   if (model) payload.model = model;
   if (Object.keys(configOptions).length > 0) payload.config_options = configOptions;
   if (draft.sessionMode) payload.session_mode = draft.sessionMode;

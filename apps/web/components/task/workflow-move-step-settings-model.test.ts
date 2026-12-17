@@ -47,7 +47,30 @@ describe("step settings defaults", () => {
         configOptions: { effort: "low" },
         modelBaseline,
       }),
-    ).toEqual({ config_options: { effort: "low" } });
+    ).toEqual({ model: "opus", config_options: { effort: "low" } });
+  });
+
+  it("keeps the step's model and other options when only an option changes", () => {
+    const modelBaseline = {
+      known: true,
+      id: "opus",
+      config_options: { effort: "high", thinking: "on" },
+    };
+    expect(
+      stepSettingsPayload({
+        ...EMPTY_STEP_SETTINGS,
+        configOptions: { effort: "low" },
+        modelBaseline,
+      }),
+    ).toEqual({ model: "opus", config_options: { effort: "low", thinking: "on" } });
+    expect(
+      stepSettingsPayload({
+        ...EMPTY_STEP_SETTINGS,
+        model: "sonnet",
+        configOptions: { effort: "low" },
+        modelBaseline,
+      }),
+    ).toEqual({ model: "sonnet", config_options: { effort: "low" } });
   });
 
   it("clears On/Off choices that a later default change made equal to the default", () => {
@@ -127,6 +150,7 @@ describe("step settings after the defaults change", () => {
     const next = { ...edited, ...stepSettingsRebased(edited, defaultsFor(profileB)) };
     expect(stepSettingsPayload(next)).toEqual({
       agent_profile_id: "profile-b",
+      model: "smart",
       config_options: { effort: "max" },
       session_mode: "mode3",
     });

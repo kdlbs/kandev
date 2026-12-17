@@ -115,7 +115,7 @@ func TestPreviewDefaults_AutoStartNamesSessionSwitch(t *testing.T) {
 				Destination: tc.destination, TargetProfileID: "profile-b",
 				StartPolicy: models.WorkflowProfileSessionStartPolicyReuse,
 			})
-			defaults := previewDefaultsFrom(preview, preview, tc.destination)
+			defaults := previewDefaultsFrom(preview, preview, preview.Dispatch, tc.destination)
 			if !defaults.AutoStart.Enabled || defaults.AutoStart.Reason != tc.want {
 				t.Fatalf("auto_start = %+v, want on with reason %q", defaults.AutoStart, tc.want)
 			}
