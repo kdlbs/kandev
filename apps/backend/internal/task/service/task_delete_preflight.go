@@ -69,7 +69,7 @@ func (s *Service) taskDeletePreflightWithCredential(
 			return TaskDeletePreflightResult{}, err
 		}
 	}
-	scope, err := s.buildTaskDeletePreflightScope(ctx, roots, targets)
+	scope, inventory, err := s.buildTaskDeletePreflightScope(ctx, roots, targets)
 	if err != nil {
 		return TaskDeletePreflightResult{}, err
 	}
@@ -77,7 +77,9 @@ func (s *Service) taskDeletePreflightWithCredential(
 		ticket, ticketErr := s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, credentialID, authorizeTarget)
 		return TaskDeletePreflightResult{ConfirmationID: ticket, WorkspaceCleanup: options.WorkspaceCleanup, WorkspaceInspection: "not_requested", Scope: scope}, ticketErr
 	}
-	inspection, requiresDiscardConsent, err := s.inspectTaskDeletePreflight(ctx, roots, targets)
+	inspection, requiresDiscardConsent, err := s.inspectTaskDeletePreflight(
+		ctx, roots, targets, inventory.worktreesByTaskID,
+	)
 	if err != nil {
 		return TaskDeletePreflightResult{}, err
 	}
@@ -115,20 +117,15 @@ func (s *Service) validateTaskDeletePreflightInput(
 func (s *Service) inspectTaskDeletePreflight(
 	ctx context.Context,
 	roots, targets []string,
+	worktreesByTaskID map[string][]*worktree.Worktree,
 ) (string, bool, error) {
-	provider, inspector, err := s.taskDeletePreflightInspector()
+	_, inspector, err := s.taskDeletePreflightInspector()
 	if err != nil {
 		return "", false, err
 	}
 	var worktrees []*worktree.Worktree
 	for _, taskID := range targets {
-		inventory, inventoryErr := provider.GetAllByTaskID(ctx, taskID)
-		if inventoryErr != nil {
-			return "", false, fmt.Errorf(
-				"%w: list worktrees for %s: %v", ErrTaskDeletePreflightUnavailable, taskID, inventoryErr,
-			)
-		}
-		worktrees = append(worktrees, inventory...)
+		worktrees = append(worktrees, worktreesByTaskID[taskID]...)
 	}
 	dirty, err := inspector.InspectDirtyWorktrees(ctx, worktrees)
 	inspection := taskDeleteInspectionComplete

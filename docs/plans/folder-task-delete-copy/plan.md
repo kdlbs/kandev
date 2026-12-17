@@ -109,6 +109,38 @@ This package:
   AC-TASKS-MIXED-REPOSITORIES-004.9; it supplies the count needed by its bulk
   confirmation behavior.
 
+### PR review remediation (2026-12-17)
+
+- Greptile's open review threads on PR #5969 (comments 4961309065 and
+  4961309084) identified that a task may retain cleanup-owned environment
+  worktrees after its task-repository attachments are cleared, and that a
+  retain preview can replace the cached delete inspection with
+  `not_requested`. The scope summary now uses the live per-task worktree
+  inventory for cleanup effects and folder-only classification. The hook
+  preserves prior delete inspection and consent when the retain preview has no
+  physical inspection. These correct the worktree and keep-files behavior
+  required by AC-TASKS-MIXED-REPOSITORIES-004.9 and
+  AC-TASKS-DELETE-RECOVERY-003.5.
+- Claude's partial review on PR #5969 (comment
+  [7804145447](https://github.com/kdlbs/kandev/pull/5969#issuecomment-7804145447))
+  also found that blank executor IDs on an environment row discarded task
+  metadata fallback and that repeated tasks repeated profile/executor reads.
+  Non-empty environment IDs now override metadata; blank values preserve it.
+  Profile and executor results are cached within one scope aggregation. The
+  fallback preserves the existing source-precedence contract, while the cache
+  is an internal query reduction with no additional product behavior.
+- The follow-up F3 review in task conversation session
+  `22927a59-1dbc-4d80-84ef-3c7f1f73fef4` (2026-12-17) found that a non-empty
+  worktree ID on an already deleted environment row is not cleanup work, and
+  that cleanup inventory includes every environment for a task. Preflight now
+  uses the same live inventory as cleanup: non-empty IDs with null `deleted_at`
+  and status other than `deleted`, including live rows in retired environments.
+  It reuses that inventory for dirty-worktree inspection. This supersedes the
+  previous persisted-ID wording and clarifies the live-worktree condition in
+  AC-TASKS-MIXED-REPOSITORIES-004.9 and AC-TASKS-DELETE-RECOVERY-003.5.
+- The optional scope-read degradation suggestion was not adopted. Required
+  database inventory remains fail-closed as documented in the system design.
+
 ## Requirements
 
 - [REQ-TASKS-MIXED-REPOSITORIES-004](../../specs/tasks/requirements/mixed-repository-selection.md):
@@ -149,11 +181,21 @@ across keep-files toggles. `task-cleanup-summary.ts` accepts the summary:
 - Effects are counted from `scope.cleanup_executor_counts`, so bulk counts
   exclude folder-only and inherit_parent tasks.
 
+For cleanup disclosure, the server uses the same live per-task worktree
+inventory as cleanup, across every task environment. Rows with an empty
+`worktree_id`, a non-null `deleted_at`, or status `deleted` do not count. A live
+row remains repository-backed after its task repository attachment has been
+cleared, including when the row belongs to a retired environment. The
+single-task repository display still uses current task repository attachments.
+
 Without a summary it keeps today's output.
 
 Order 02 adds the following, wired into `TaskDeleteConfirmDialog`:
 - `TaskDeleteContextPanel`, `KeepFilesInfo`, and `FolderOnlyDeleteNotice` (built on `@kandev/ui/alert`).
 - `hideKeepFiles` and `effectiveKeepFiles`, as defined in the design.
+
+The per-scope cache keeps delete-mode inspection and discard-consent data when
+a retain preview returns `workspace_inspection: "not_requested"`.
 
 Keep-files explanations (en), one per location:
 
@@ -237,7 +279,8 @@ Order 02 depends on 01.
 
 - Backend: the scope summary matrix (locations including `local_docker` and
   `plugin_remote`, folder-only, mixed, cascade descendants, inherit_parent,
-  deduplication, and the cap), plus physical folder survival.
+  live and soft-deleted environment worktrees across current and retired
+  environments, deduplication, and the cap), plus physical folder survival.
 - Web: summary-driven consequences, the `hideKeepFiles`/`effectiveKeepFiles`
   matrix, and dialog interaction.
 - E2E desktop and phone: a repository + folder task shows the folder note

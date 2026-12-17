@@ -2,12 +2,16 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -40,6 +44,7 @@ type taskDeleteScopeTestView struct {
 }
 
 type taskDeleteScopeSummaryRepository interface {
+	DB() *sql.DB
 	CreateWorkspace(context.Context, *models.Workspace) error
 	CreateWorkflow(context.Context, *models.Workflow) error
 	CreateTask(context.Context, *models.Task) error
@@ -48,10 +53,17 @@ type taskDeleteScopeSummaryRepository interface {
 	CreateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error
 	CreateRepository(context.Context, *models.Repository) error
 	CreateTaskRepository(context.Context, *models.TaskRepository) error
+	DeleteTaskRepositoriesByTask(context.Context, string) error
+	CreateTaskEnvironment(context.Context, *models.TaskEnvironment) error
 }
 
 func TestTaskDeletePreflightScopeSummary(t *testing.T) {
 	svc, _, repo := createTestService(t)
+	database := sqlx.NewDb(repo.DB(), "sqlite3")
+	worktreeStore, err := worktree.NewSQLiteStore(database, database)
+	if err != nil {
+		t.Fatalf("create worktree store: %v", err)
+	}
 	cleanup := &taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{}}
 	svc.SetWorktreeCleanup(cleanup)
 
@@ -66,6 +78,18 @@ func TestTaskDeletePreflightScopeSummary(t *testing.T) {
 	t.Run("repository and bulk counts", func(t *testing.T) {
 		testTaskDeleteScopeRepositorySummary(t, svc, repo, worktreeProfile)
 	})
+	t.Run("existing environment repositories", func(t *testing.T) {
+		testTaskDeleteScopeExistingEnvironmentRepositories(t, svc, repo, worktreeProfile, cleanup, worktreeStore)
+	})
+	t.Run("deleted environment worktrees", func(t *testing.T) {
+		testTaskDeleteScopeDeletedEnvironmentWorktrees(t, svc, repo, worktreeProfile, cleanup, worktreeStore)
+	})
+	t.Run("retired environment worktrees", func(t *testing.T) {
+		testTaskDeleteScopeRetiredEnvironmentWorktrees(t, svc, repo, worktreeProfile, cleanup, worktreeStore)
+	})
+	t.Run("environment metadata fallback", func(t *testing.T) {
+		testTaskDeleteScopeEnvironmentMetadataFallback(t, svc, repo, worktreeProfile)
+	})
 	t.Run("scratch host executor counts", func(t *testing.T) {
 		testTaskDeleteScopeScratchExecutorCounts(t, svc, repo, localProfile, worktreeProfile)
 	})
@@ -78,6 +102,245 @@ func TestTaskDeletePreflightScopeSummary(t *testing.T) {
 	t.Run("deduplicated folder cap", func(t *testing.T) {
 		testTaskDeleteScopeFolderCap(t, svc, repo, localProfile)
 	})
+}
+
+func testTaskDeleteScopeExistingEnvironmentRepositories(
+	t *testing.T,
+	svc *Service,
+	repo taskDeleteScopeSummaryRepository,
+	worktreeProfile *models.ExecutorProfile,
+	cleanup *taskDeletePreflightCleanup,
+	worktreeStore *worktree.SQLiteStore,
+) {
+	t.Helper()
+	ctx := context.Background()
+	taskID := "scope-cleared-attachment"
+	seedTaskDeleteScopeTask(t, repo, taskID, "", worktreeProfile, "")
+	addTaskDeleteScopeFolder(t, repo, taskID, "/missing/remaining-worktree", "assets")
+	addTaskDeleteScopeRepository(t, repo, taskID, "scope-cleared-attachment-repo", "Old repository", "feature/old", "main")
+	if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-scope-cleared-attachment", TaskID: taskID,
+		ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: t.TempDir(),
+		Status: models.TaskEnvironmentStatusReady,
+		Repos: []*models.TaskEnvironmentRepo{{
+			ID: "env-repo-scope-cleared-attachment", RepositoryID: "scope-cleared-attachment-repo",
+			WorktreeID: "remaining-worktree", WorktreePath: "/missing/remaining-worktree",
+			Status: models.TaskEnvironmentRepoStatusActive,
+		}},
+	}); err != nil {
+		t.Fatalf("create task environment: %v", err)
+	}
+	if err := repo.DeleteTaskRepositoriesByTask(ctx, taskID); err != nil {
+		t.Fatalf("clear task repository attachments: %v", err)
+	}
+	setTaskDeleteScopeCleanupInventory(t, cleanup, worktreeStore, taskID)
+
+	scope := getTaskDeleteScope(t, svc, []string{taskID}, false, DeleteTaskOptions{})
+	wantCounts := map[string]int{string(models.ExecutorTypeWorktree): 1}
+	if scope.FolderOnlyHost || !reflect.DeepEqual(scope.CleanupExecutorCounts, wantCounts) {
+		t.Fatalf("scope after repository attachments were cleared = folder-only %v, cleanup %v; want folder-only false and cleanup %v",
+			scope.FolderOnlyHost, scope.CleanupExecutorCounts, wantCounts)
+	}
+}
+
+func testTaskDeleteScopeDeletedEnvironmentWorktrees(
+	t *testing.T,
+	svc *Service,
+	repo taskDeleteScopeSummaryRepository,
+	worktreeProfile *models.ExecutorProfile,
+	cleanup *taskDeletePreflightCleanup,
+	worktreeStore *worktree.SQLiteStore,
+) {
+	t.Helper()
+	ctx := context.Background()
+	deletedAt := time.Now().UTC()
+	cases := []struct {
+		name      string
+		status    string
+		deletedAt *time.Time
+	}{
+		{name: "deleted status", status: worktree.StatusDeleted},
+		{name: "deleted timestamp", status: models.TaskEnvironmentRepoStatusActive, deletedAt: &deletedAt},
+		{name: "deleted status and timestamp", status: worktree.StatusDeleted, deletedAt: &deletedAt},
+	}
+	for index, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			taskID := fmt.Sprintf("scope-deleted-environment-%d", index)
+			repositoryID := taskID + "-repo"
+			seedTaskDeleteScopeTask(t, repo, taskID, "", worktreeProfile, "")
+			addTaskDeleteScopeFolder(t, repo, taskID, "/missing/deleted-worktree", "assets")
+			addTaskDeleteScopeRepository(t, repo, taskID, repositoryID, "Removed repository", "feature/removed", "main")
+			if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+				ID: taskID + "-env", TaskID: taskID,
+				ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: t.TempDir(),
+				Status: models.TaskEnvironmentStatusReady,
+				Repos: []*models.TaskEnvironmentRepo{{
+					ID: taskID + "-env-repo", RepositoryID: repositoryID,
+					WorktreeID: "gone-" + taskID, WorktreePath: "/missing/gone-worktree",
+					Status: testCase.status, DeletedAt: testCase.deletedAt,
+				}},
+			}); err != nil {
+				t.Fatalf("create deleted task environment: %v", err)
+			}
+			if err := repo.DeleteTaskRepositoriesByTask(ctx, taskID); err != nil {
+				t.Fatalf("clear task repository attachments: %v", err)
+			}
+			if _, err := repo.DB().ExecContext(ctx, `UPDATE task_environment_repos SET status = ?, deleted_at = ? WHERE id = ?`,
+				testCase.status, testCase.deletedAt, taskID+"-env-repo"); err != nil {
+				t.Fatalf("set deleted task environment repo state: %v", err)
+			}
+			setTaskDeleteScopeCleanupInventory(t, cleanup, worktreeStore, taskID)
+			if len(cleanup.worktreesByTaskID[taskID]) != 0 {
+				t.Fatalf("cleanup inventory = %+v, want deleted rows excluded", cleanup.worktreesByTaskID[taskID])
+			}
+
+			scope := getTaskDeleteScope(t, svc, []string{taskID}, false, DeleteTaskOptions{})
+			if !scope.FolderOnlyHost || len(scope.CleanupExecutorCounts) != 0 {
+				t.Fatalf("scope with deleted environment worktree = folder-only %v, cleanup %v; want folder-only and no executor cleanup",
+					scope.FolderOnlyHost, scope.CleanupExecutorCounts)
+			}
+		})
+	}
+}
+
+func testTaskDeleteScopeRetiredEnvironmentWorktrees(
+	t *testing.T,
+	svc *Service,
+	repo taskDeleteScopeSummaryRepository,
+	worktreeProfile *models.ExecutorProfile,
+	cleanup *taskDeletePreflightCleanup,
+	worktreeStore *worktree.SQLiteStore,
+) {
+	t.Helper()
+	ctx := context.Background()
+	taskID := "scope-retired-environment-worktree"
+	repositoryID := taskID + "-repo"
+	seedTaskDeleteScopeTask(t, repo, taskID, "", worktreeProfile, "")
+	addTaskDeleteScopeFolder(t, repo, taskID, "/missing/retired-worktree", "assets")
+	addTaskDeleteScopeRepository(t, repo, taskID, repositoryID, "Retired repository", "feature/retired", "main")
+	if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: taskID + "-old-env", TaskID: taskID,
+		ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: t.TempDir(),
+		Status: models.TaskEnvironmentStatusStopped,
+		Repos: []*models.TaskEnvironmentRepo{{
+			ID: taskID + "-old-env-repo", RepositoryID: repositoryID,
+			WorktreeID: "live-retired-worktree", WorktreePath: "/missing/live-retired-worktree",
+			Status: models.TaskEnvironmentRepoStatusActive,
+		}},
+	}); err != nil {
+		t.Fatalf("create retired environment inventory: %v", err)
+	}
+	retiredAt := time.Now().UTC()
+	if _, err := repo.DB().ExecContext(ctx, `UPDATE task_environments SET retired_at = ? WHERE id = ?`, retiredAt, taskID+"-old-env"); err != nil {
+		t.Fatalf("retire old task environment: %v", err)
+	}
+	if err := repo.DeleteTaskRepositoriesByTask(ctx, taskID); err != nil {
+		t.Fatalf("clear task repository attachments: %v", err)
+	}
+	if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: taskID + "-current-env", TaskID: taskID,
+		ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: t.TempDir(),
+		Status: models.TaskEnvironmentStatusReady,
+	}); err != nil {
+		t.Fatalf("create current task environment: %v", err)
+	}
+	setTaskDeleteScopeCleanupInventory(t, cleanup, worktreeStore, taskID)
+	if len(cleanup.worktreesByTaskID[taskID]) != 1 || cleanup.worktreesByTaskID[taskID][0].TaskEnvironmentID != taskID+"-old-env" {
+		t.Fatalf("cleanup inventory = %+v, want the live worktree from the retired environment", cleanup.worktreesByTaskID[taskID])
+	}
+
+	scope := getTaskDeleteScope(t, svc, []string{taskID}, false, DeleteTaskOptions{})
+	wantCounts := map[string]int{string(models.ExecutorTypeWorktree): 1}
+	if scope.FolderOnlyHost || !reflect.DeepEqual(scope.CleanupExecutorCounts, wantCounts) {
+		t.Fatalf("scope with retired environment worktree = folder-only %v, cleanup %v; want Worktree cleanup from every task environment",
+			scope.FolderOnlyHost, scope.CleanupExecutorCounts)
+	}
+}
+
+func setTaskDeleteScopeCleanupInventory(
+	t *testing.T,
+	cleanup *taskDeletePreflightCleanup,
+	store *worktree.SQLiteStore,
+	taskID string,
+) {
+	t.Helper()
+	worktrees, err := store.GetWorktreesByTaskID(context.Background(), taskID)
+	if err != nil {
+		t.Fatalf("load cleanup worktree inventory: %v", err)
+	}
+	cleanup.worktreesByTaskID[taskID] = worktrees
+}
+
+func testTaskDeleteScopeEnvironmentMetadataFallback(
+	t *testing.T,
+	svc *Service,
+	repo taskDeleteScopeSummaryRepository,
+	worktreeProfile *models.ExecutorProfile,
+) {
+	t.Helper()
+	const taskID = "scope-environment-metadata-fallback"
+	seedTaskDeleteScopeTask(t, repo, taskID, "", worktreeProfile, "")
+	if err := repo.CreateTaskEnvironment(context.Background(), &models.TaskEnvironment{
+		ID: "env-scope-environment-metadata-fallback", TaskID: taskID,
+		ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: t.TempDir(),
+		Status: models.TaskEnvironmentStatusStopped,
+	}); err != nil {
+		t.Fatalf("create task environment: %v", err)
+	}
+
+	scope := getTaskDeleteScope(t, svc, []string{taskID}, false, DeleteTaskOptions{})
+	if scope.Task == nil || scope.Task.ExecutorName != "Worktree runner" {
+		t.Fatalf("task context = %+v, want the executor name from task metadata when environment IDs are blank", scope.Task)
+	}
+}
+
+type countingTaskDeleteScopeExecutorRepository struct {
+	taskrepo.ExecutorRepository
+	profileLookups  int
+	executorLookups int
+}
+
+func (r *countingTaskDeleteScopeExecutorRepository) GetExecutorProfile(
+	ctx context.Context,
+	id string,
+) (*models.ExecutorProfile, error) {
+	r.profileLookups++
+	return r.ExecutorRepository.GetExecutorProfile(ctx, id)
+}
+
+func (r *countingTaskDeleteScopeExecutorRepository) GetExecutor(
+	ctx context.Context,
+	id string,
+) (*models.Executor, error) {
+	r.executorLookups++
+	return r.ExecutorRepository.GetExecutor(ctx, id)
+}
+
+func TestTaskDeleteScopeSummaryCachesExecutorLookups(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	svc.SetWorktreeCleanup(&taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{}})
+	profile := seedTaskDeleteScopeExecutor(t, repo, "scope-lookup-cache", "Worktree runner", models.ExecutorTypeWorktree)
+	for _, taskID := range []string{"scope-lookup-cache-a", "scope-lookup-cache-b"} {
+		seedTaskDeleteScopeTask(t, repo, taskID, "", profile, "")
+	}
+	counting := &countingTaskDeleteScopeExecutorRepository{ExecutorRepository: svc.executors}
+	svc.executors = counting
+	ctx := context.Background()
+	inventory, err := svc.loadTaskDeleteScopeInventory(ctx, []string{"scope-lookup-cache-a", "scope-lookup-cache-b"})
+	if err != nil {
+		t.Fatalf("load scope inventory: %v", err)
+	}
+	scope := TaskDeletePreflightScope{CleanupExecutorCounts: make(map[string]int)}
+	if _, err := svc.aggregateTaskDeleteScope(ctx, &scope, inventory); err != nil {
+		t.Fatalf("aggregate task delete scope: %v", err)
+	}
+	if counting.profileLookups != 1 || counting.executorLookups != 1 {
+		t.Fatalf("executor/profile lookups = %d/%d, want one each for the shared profile and executor",
+			counting.profileLookups, counting.executorLookups)
+	}
+	if !reflect.DeepEqual(scope.CleanupExecutorCounts, map[string]int{"worktree": 2}) {
+		t.Fatalf("cleanup executor counts = %v, want both Worktree tasks", scope.CleanupExecutorCounts)
+	}
 }
 
 func testTaskDeleteScopeFolderSummary(

@@ -175,13 +175,21 @@ function usePreflightRequest({
         if (cancelled) return;
         const scope = response.scope;
         if (scope) {
-          setScopeCache((current) =>
-            new Map(current).set(scopeKey, {
+          setScopeCache((current) => {
+            const previous = current.get(scopeKey);
+            const retainPreview = response.workspace_inspection === "not_requested";
+            return new Map(current).set(scopeKey, {
               scope,
-              requiresDiscardConsent: response.requires_discard_consent,
-              workspaceInspection: response.workspace_inspection,
-            }),
-          );
+              requiresDiscardConsent:
+                retainPreview && previous
+                  ? previous.requiresDiscardConsent
+                  : response.requires_discard_consent,
+              workspaceInspection:
+                retainPreview && previous
+                  ? previous.workspaceInspection
+                  : response.workspace_inspection,
+            });
+          });
         }
         setResult({
           key: requestKey,
@@ -222,10 +230,17 @@ function getVisiblePreflightSummary(
       workspaceInspection: cachedSummary?.workspaceInspection,
     };
   }
+  const retainPreview = result.workspaceInspection === "not_requested";
   return {
     scope: result.scope ?? cachedSummary?.scope,
-    requiresDiscardConsent: result.requiresDiscardConsent,
-    workspaceInspection: result.workspaceInspection ?? cachedSummary?.workspaceInspection,
+    requiresDiscardConsent:
+      retainPreview && cachedSummary
+        ? cachedSummary.requiresDiscardConsent
+        : result.requiresDiscardConsent,
+    workspaceInspection:
+      retainPreview && cachedSummary
+        ? cachedSummary.workspaceInspection
+        : (result.workspaceInspection ?? cachedSummary?.workspaceInspection),
   };
 }
 

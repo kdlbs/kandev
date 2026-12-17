@@ -36,3 +36,35 @@ Visual review
 - Visual review of the final scratch captures: desktop keeps the consequence, checkbox, tooltip, and actions readable in the centered dialog. Phone shows the same consequence, the inline keep-files explanation, and full-width actions without clipping. The Runs-on row visibly separates executor and location.
 - The 44px touch-target check initially sampled the dialog's 100ms zoom-in transition (attempts 114, 116, 117). `expectTouchControl` now waits for settled bounds; the final phone project passes without changing the product control size.
 - The locale generation diff also updates the unrelated `quickChatExecutorUnavailable` entry in `pseudo/chat.json`, `zh-hk/chat.json`, and `zh-tw/chat.json`. These generated catalog changes remain present and are called out for the PR.
+
+## PR review remediation recheck 2026-12-17
+
+Candidate revision: `24872c6f381f-dirty` (base `b02f59c5860893541797ed01186a762a78c3f128`). The retain preview now preserves the preceding delete inspection and consent fields when it returns `workspace_inspection: not_requested`, keeping the keep-files choice visible without a request loop.
+
+- Six focused web files — PASS, 97/97. The new hook regression exercises a delete preview requiring discard consent, a retain preview returning `not_requested`, and verifies the keep-files choice remains visible with no third request. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-web-final-focused.log`.
+- Web lint, E2E sleep lint, and typecheck — PASS. Logs: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-web-lint.log`, `review-final-web-sleep-lint.log`, and `review-final-web-typecheck.log`.
+- `i18n:check` — PASS. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-i18n.log`.
+- Managed desktop dialog flow — PASS, 5/5 after a fresh production build. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-desktop-e2e.log`.
+- Managed phone dialog flow — PASS, 3/3 after a fresh production build. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-phone-e2e.log`.
+- Desktop and phone captures from the approved review remain representative because these changes do not alter dialog layout or copy: `delete-scratch-worktree-desktop.png` and `delete-scratch-worktree-phone.png`. Both current browser projects passed the folder-only, repository, and source-free Worktree flows after reload.
+
+Preserved attempts and resolutions:
+
+- The web RED regression remains recorded at `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-red-web.log`.
+- The first web lint run exceeded the callback line limit after adding the regression (`review-fix-web-lint.log`); moving its body into a helper restored the limit, and the final full web lint passes.
+- Final docs validation and spec lint pass (`review-final-docs_validate.log`, `review-final-spec_lint.log`); the package validates complete with no evidence gaps (`review-final-plan_validate-success.log`). `git diff --check` passes (`review-final-diff_check.log`).
+
+## F3 review correction 2026-12-17
+
+The server now reports folder-only scope only when no live cleanup worktree remains across all task environments. This changes which effects and controls the dialog receives for a tombstoned environment repo; UI components and layout are unchanged.
+
+- Five focused dialog, cleanup-summary, keep-files, and preflight-hook files — PASS, 90/90. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-web-focused-final.log`.
+- Managed desktop delete-dialog flows after a fresh production build — PASS, 5/5. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-desktop-e2e-full.log`.
+- Managed phone delete-dialog flows against the same fresh production build — PASS, 3/3. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-phone-e2e-full.log`.
+- The backend scope matrix provides the tombstone-to-folder-only boundary assertion; the UI test suite confirms the resulting folder-only summary hides keep-files and renders the folder notice.
+
+Final artifact checks for the F3 correction
+- `python3 scripts/list-docs.py validate` — PASS, 501 decisions and 2323 specifications (`r3-docs-validate-final.log`).
+- `python3 scripts/lint-spec-files.py --all` — PASS (`r3-spec-lint-final.log`).
+- `git diff --check` — PASS; no output (`r3-diff-check-before-results.txt`).
+- `python3 scripts/plan.py validate docs/plans/folder-task-delete-copy --json` — PASS, both work orders complete with no evidence gaps (`r3-plan-validate-final.json`).

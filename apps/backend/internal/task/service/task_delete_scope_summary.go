@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 const taskDeleteScopeFolderLimit = 10
@@ -50,17 +52,59 @@ type taskDeleteScopeExecutor struct {
 	name string
 }
 
+type taskDeleteScopeProfileResult struct {
+	profile *models.ExecutorProfile
+	err     error
+}
+
+type taskDeleteScopeExecutorResult struct {
+	executor *models.Executor
+	err      error
+}
+
+type taskDeleteScopeLookupCache struct {
+	profiles  map[string]taskDeleteScopeProfileResult
+	executors map[string]taskDeleteScopeExecutorResult
+}
+
+func (c *taskDeleteScopeLookupCache) executorProfile(
+	ctx context.Context,
+	repository taskrepo.ExecutorRepository,
+	profileID string,
+) (*models.ExecutorProfile, error) {
+	if result, exists := c.profiles[profileID]; exists {
+		return result.profile, result.err
+	}
+	profile, err := repository.GetExecutorProfile(ctx, profileID)
+	c.profiles[profileID] = taskDeleteScopeProfileResult{profile: profile, err: err}
+	return profile, err
+}
+
+func (c *taskDeleteScopeLookupCache) executor(
+	ctx context.Context,
+	repository taskrepo.ExecutorRepository,
+	executorID string,
+) (*models.Executor, error) {
+	if result, exists := c.executors[executorID]; exists {
+		return result.executor, result.err
+	}
+	executor, err := repository.GetExecutor(ctx, executorID)
+	c.executors[executorID] = taskDeleteScopeExecutorResult{executor: executor, err: err}
+	return executor, err
+}
+
 type taskDeleteScopeInventory struct {
 	tasks                []*models.Task
 	tasksByID            map[string]*models.Task
 	repositoriesByTaskID map[string][]*models.TaskRepository
 	foldersByTaskID      map[string][]*models.TaskWorkspaceFolder
+	worktreesByTaskID    map[string][]*worktree.Worktree
 }
 
 func (s *Service) buildTaskDeletePreflightScope(
 	ctx context.Context,
 	roots, targetIDs []string,
-) (TaskDeletePreflightScope, error) {
+) (TaskDeletePreflightScope, taskDeleteScopeInventory, error) {
 	scope := TaskDeletePreflightScope{
 		Folders:               make([]TaskDeleteScopeFolder, 0),
 		Locations:             make([]string, 0),
@@ -69,16 +113,16 @@ func (s *Service) buildTaskDeletePreflightScope(
 	}
 	inventory, err := s.loadTaskDeleteScopeInventory(ctx, targetIDs)
 	if err != nil {
-		return TaskDeletePreflightScope{}, err
+		return TaskDeletePreflightScope{}, taskDeleteScopeInventory{}, err
 	}
 	executorsByTaskID, err := s.aggregateTaskDeleteScope(ctx, &scope, inventory)
 	if err != nil {
-		return TaskDeletePreflightScope{}, err
+		return TaskDeletePreflightScope{}, taskDeleteScopeInventory{}, err
 	}
 	if err := s.fillTaskDeleteScopeRoot(ctx, roots, inventory, executorsByTaskID, &scope); err != nil {
-		return TaskDeletePreflightScope{}, err
+		return TaskDeletePreflightScope{}, taskDeleteScopeInventory{}, err
 	}
-	return scope, nil
+	return scope, inventory, nil
 }
 
 func (s *Service) loadTaskDeleteScopeInventory(
@@ -119,9 +163,26 @@ func (s *Service) loadTaskDeleteScopeInventory(
 	if err != nil {
 		return taskDeleteScopeInventory{}, taskDeleteScopeReadError("load folder attachments", err)
 	}
+	provider, ok := s.worktreeCleanup.(WorktreeProvider)
+	if !ok {
+		return taskDeleteScopeInventory{}, taskDeleteScopeReadError(
+			"load cleanup worktrees", errors.New("worktree inventory is not configured"),
+		)
+	}
+	worktreesByTaskID := make(map[string][]*worktree.Worktree, len(targetIDs))
+	for _, taskID := range targetIDs {
+		worktrees, err := provider.GetAllByTaskID(ctx, taskID)
+		if err != nil {
+			return taskDeleteScopeInventory{}, taskDeleteScopeReadError(
+				"load cleanup worktrees for task "+taskID, err,
+			)
+		}
+		worktreesByTaskID[taskID] = worktrees
+	}
 	return taskDeleteScopeInventory{
 		tasks: orderedTasks, tasksByID: tasksByID,
 		repositoriesByTaskID: repositoriesByTask, foldersByTaskID: foldersByTask,
+		worktreesByTaskID: worktreesByTaskID,
 	}, nil
 }
 
@@ -133,8 +194,12 @@ func (s *Service) aggregateTaskDeleteScope(
 	locations := make(map[string]struct{})
 	seenPaths := make(map[string]struct{})
 	executorsByTaskID := make(map[string]taskDeleteScopeExecutor, len(inventory.tasks))
+	lookupCache := taskDeleteScopeLookupCache{
+		profiles:  make(map[string]taskDeleteScopeProfileResult),
+		executors: make(map[string]taskDeleteScopeExecutorResult),
+	}
 	for _, task := range inventory.tasks {
-		executor, executorErr := s.taskDeleteScopeExecutor(ctx, task)
+		executor, executorErr := s.taskDeleteScopeExecutor(ctx, task, &lookupCache)
 		if executorErr != nil {
 			return nil, executorErr
 		}
@@ -153,9 +218,8 @@ func (s *Service) aggregateTaskDeleteScope(
 		for _, folder := range folders {
 			appendTaskDeleteScopeFolder(&scope.Folders, seenPaths, folder)
 		}
-		folderOnlyHostTask := isTaskDeleteScopeFolderOnlyHost(
-			location, len(folders), len(taskRepos), inheritsParent,
-		)
+		hasRepository := len(taskRepos) > 0 || len(inventory.worktreesByTaskID[task.ID]) > 0
+		folderOnlyHostTask := isTaskDeleteScopeFolderOnlyHost(location, len(folders), hasRepository, inheritsParent)
 		scope.FolderOnlyHost = scope.FolderOnlyHost && folderOnlyHostTask
 		if !inheritsParent && !folderOnlyHostTask && executor.typ != "" {
 			scope.CleanupExecutorCounts[executor.typ]++
@@ -169,12 +233,8 @@ func (s *Service) aggregateTaskDeleteScope(
 	return executorsByTaskID, nil
 }
 
-func isTaskDeleteScopeFolderOnlyHost(
-	location string,
-	folderCount, repositoryCount int,
-	inheritsParent bool,
-) bool {
-	return location == taskDeleteScopeLocationHost && folderCount > 0 && repositoryCount == 0 && !inheritsParent
+func isTaskDeleteScopeFolderOnlyHost(location string, folderCount int, hasRepository, inheritsParent bool) bool {
+	return location == taskDeleteScopeLocationHost && folderCount > 0 && !hasRepository && !inheritsParent
 }
 
 func (s *Service) fillTaskDeleteScopeRoot(
@@ -209,26 +269,68 @@ func (s *Service) fillTaskDeleteScopeRoot(
 	return nil
 }
 
-func (s *Service) taskDeleteScopeExecutor(ctx context.Context, task *models.Task) (taskDeleteScopeExecutor, error) {
+func (s *Service) taskDeleteScopeExecutor(
+	ctx context.Context,
+	task *models.Task,
+	lookupCache *taskDeleteScopeLookupCache,
+) (taskDeleteScopeExecutor, error) {
+	resolved, executorID, profileID, err := s.taskDeleteScopeEnvironmentExecutor(ctx, task)
+	if err != nil {
+		return taskDeleteScopeExecutor{}, err
+	}
+	return s.resolveTaskDeleteScopeExecutor(ctx, task, resolved, executorID, profileID, lookupCache)
+}
+
+func (s *Service) taskDeleteScopeEnvironmentExecutor(
+	ctx context.Context,
+	task *models.Task,
+) (taskDeleteScopeExecutor, string, string, error) {
 	resolved := taskDeleteScopeExecutor{}
 	executorID := models.StringFromAny(task.Metadata[models.MetaKeyExecutorID])
 	profileID := models.StringFromAny(task.Metadata[models.MetaKeyExecutorProfileID])
-	if s.taskEnvironments != nil {
-		environment, err := s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, task.ID)
-		if err != nil {
-			return taskDeleteScopeExecutor{}, taskDeleteScopeReadError("load executor for task "+task.ID, err)
-		}
-		if environment != nil {
-			resolved.typ = strings.TrimSpace(environment.ExecutorType)
-			executorID = environment.ExecutorID
-			profileID = environment.ExecutorProfileID
-		}
+	if s.taskEnvironments == nil {
+		return resolved, executorID, profileID, nil
 	}
+	environment, err := s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, task.ID)
+	if err != nil {
+		return taskDeleteScopeExecutor{}, "", "", taskDeleteScopeReadError("load executor for task "+task.ID, err)
+	}
+	if environment == nil {
+		return resolved, executorID, profileID, nil
+	}
+	resolved, executorID, profileID = overlayTaskDeleteScopeEnvironment(resolved, executorID, profileID, environment)
+	return resolved, executorID, profileID, nil
+}
+
+func overlayTaskDeleteScopeEnvironment(
+	resolved taskDeleteScopeExecutor,
+	executorID, profileID string,
+	environment *models.TaskEnvironment,
+) (taskDeleteScopeExecutor, string, string) {
+	if executorType := strings.TrimSpace(environment.ExecutorType); executorType != "" {
+		resolved.typ = executorType
+	}
+	if environmentExecutorID := strings.TrimSpace(environment.ExecutorID); environmentExecutorID != "" {
+		executorID = environmentExecutorID
+	}
+	if environmentProfileID := strings.TrimSpace(environment.ExecutorProfileID); environmentProfileID != "" {
+		profileID = environmentProfileID
+	}
+	return resolved, executorID, profileID
+}
+
+func (s *Service) resolveTaskDeleteScopeExecutor(
+	ctx context.Context,
+	task *models.Task,
+	resolved taskDeleteScopeExecutor,
+	executorID, profileID string,
+	lookupCache *taskDeleteScopeLookupCache,
+) (taskDeleteScopeExecutor, error) {
 	if s.executors == nil {
 		return resolved, nil
 	}
 	if profileID != "" {
-		profile, err := s.executors.GetExecutorProfile(ctx, profileID)
+		profile, err := lookupCache.executorProfile(ctx, s.executors, profileID)
 		if err == nil && profile != nil {
 			executorID = profile.ExecutorID
 		} else if err != nil && !errors.Is(err, repoerrors.ErrExecutorProfileNotFound) {
@@ -238,7 +340,7 @@ func (s *Service) taskDeleteScopeExecutor(ctx context.Context, task *models.Task
 	if executorID == "" {
 		return resolved, nil
 	}
-	executor, err := s.executors.GetExecutor(ctx, executorID)
+	executor, err := lookupCache.executor(ctx, s.executors, executorID)
 	if err != nil {
 		if errors.Is(err, models.ErrExecutorNotFound) {
 			return resolved, nil

@@ -380,14 +380,17 @@ opens. It therefore also returns a bounded `scope` summary:
 scope: {
   // aggregated over every resolved target, including cascade descendants
   folder_only_host: bool        // every target: host location, >=1 folder,
-                                // no repositories, not inherit_parent
+                                // no task repo attachment or environment
+                                // worktree, not inherit_parent
   folders: [{display_name, local_path}]   // deduplicated, max 10
   folder_count: int             // total distinct before truncation
   folder_task_count: int        // scoped tasks with at least one folder
   locations: ["host"|"host_container"|"remote"]  // distinct, sorted
   cleanup_executor_counts: {executor_type: int}  // targets whose executor
                                 // cleanup applies: excludes folder-only host
-                                // and inherit_parent targets
+                                // and inherit_parent targets; existing
+                                // live environment worktrees count after their
+                                // task repository attachment is cleared
   // the single selected root, also when cascade adds descendants
   task: {
     executor_type, executor_name, location,
@@ -398,7 +401,21 @@ scope: {
 ```
 
 `folder_only_host` and `requires_discard_consent` come from one snapshot.
-Scope construction reads the database only. Deduplication compares
+Scope construction reads the database only. For each target, the server uses
+the same live per-task worktree inventory as cleanup, across every task
+environment. An environment worktree is live when it has a non-empty
+`worktree_id`, `deleted_at` is null, and its status is not `deleted`. A live
+worktree keeps the target repository-backed and retains its executor cleanup
+count even if the matching task repository attachment has been cleared. A
+soft-deleted environment row does not count as cleanup work. The cleanup
+inventory also covers a live worktree in a retired environment; the current
+environment supplies executor details, not the cleanup inventory. Preflight
+reuses this inventory for dirty-worktree inspection so the summary and
+inspection use the same snapshot. Visible repository names and branches still
+come from task repository attachments. Non-empty executor values on the
+environment row override task metadata; empty executor IDs preserve metadata
+fallback for executor name resolution. Profile and executor reads are memoized
+for the duration of one scope aggregation. Deduplication compares
 `filepath.Clean(local_path)` in memory; paths were canonicalized at creation.
 It never calls `EvalSymlinks`, `Stat`, or a remote executor, so missing or
 unmounted folders cannot stall preflight. Retain-mode preflight returns the
@@ -417,6 +434,11 @@ returns true for `local_docker`. The client never derives location from
 `isRemoteExecutor`. Repository names use the workspace `Repository` display
 name. When it is unavailable, the row shows only the branch, never an ID.
 The summary is cached per scope key, so toggling keep-files does not reset it.
+Retain previews return `workspace_inspection: "not_requested"`; they may refresh
+the database-owned scope but must preserve a prior delete preview's inspection
+and discard-consent fields in the scope cache. This keeps the keep-files choice
+visible when normal deletion still requires consent and prevents the retain
+preview from switching the next request back to delete mode.
 
 ### Dialog behavior
 
