@@ -431,7 +431,7 @@ sequential
     ],
     "id": "spacing",
     "attempt": 3,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
     "digest": "bdfc916d9e7ed28db11159ee71989536ffa2ce99c0bb530e9f9f75c8ffcb145d",
     "verdict": "pass",
     "review": {
@@ -461,7 +461,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-changes-panel--compact-changes-tree.png": "6c6946f6abe4ecf969b6245cf268b3c03b295478cd82352ebc0a12c13d3cb786",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-large-file-tree-virtualization--mobile-files-393.png": "7e69f7f173fddac540f0621ff9185d5ade1504afbae1b987bfbe47d86ccb896c",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-large-file-tree-virtualization--mobile-files-669.png": "0804de3fe146e0492f3a1d044f4a50a224f14064c62d1ff73e660eb6395b2462",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   },
   {
@@ -481,7 +481,7 @@ sequential
     ],
     "id": "metadata",
     "attempt": 4,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
     "digest": "bdfc916d9e7ed28db11159ee71989536ffa2ce99c0bb530e9f9f75c8ffcb145d",
     "verdict": "pass",
     "review": {
@@ -514,7 +514,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-changes-panel--compact-changes-list-360.png": "d78f2caaef1494c1b56bcef438185feef80673a92325888681439ede682cac65",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-changes-panel--compact-changes-list-669.png": "c4c55f2b9de789432c9d1063e3ddd574aa59f56b63bc0693100c7072cbdecd56",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-changes-panel--compact-changes-tree-669.png": "80d5c952a3f363e5ef403fb75c52afde9f82f987e1a9f1f43fb24f5a3318328c",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   },
   {
@@ -537,7 +537,7 @@ sequential
     ],
     "id": "navigation",
     "attempt": 2,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
     "digest": "bdfc916d9e7ed28db11159ee71989536ffa2ce99c0bb530e9f9f75c8ffcb145d",
     "verdict": "pass",
     "review": {
@@ -583,7 +583,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-large-changes-virtualization--mobile-changes-last-row-diff.png": "3251a305185255a1965fbfd81d832c7fcb4b4e84897e88bdeaa4e3f904a4d1f0",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-large-file-tree-virtualization--mobile-files-last-menu-393.png": "20293c7a49853fd98cb62b6f7e7af372e22c8fe6e1cee09803fb616cadabee92",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   }
 ]

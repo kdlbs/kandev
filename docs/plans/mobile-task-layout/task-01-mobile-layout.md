@@ -799,8 +799,8 @@ sequential
     ],
     "id": "create",
     "attempt": 9,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
-    "digest": "d49ddf9abcde9a2aac703145ae54816123073809af21d9fbcef16feaed43cf38",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
+    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
     "verdict": "pass",
     "review": {
       "phone/empty": {
@@ -854,7 +854,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-restored.png": "2c89af7969cf5c48c74daebf6257d146bc82ecd8276dc1d9b37d4dcb62b0a043",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png": "2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png": "dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   },
   {
@@ -873,8 +873,8 @@ sequential
     ],
     "id": "send",
     "attempt": 5,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
-    "digest": "d49ddf9abcde9a2aac703145ae54816123073809af21d9fbcef16feaed43cf38",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
+    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
     "verdict": "pass",
     "review": {
       "phone/usage": {
@@ -916,7 +916,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png": "5ea15dcae33d401fe359402e99c71135447c4c28355266ae8adc8f539bb64ee2",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored.png": "318bc72351c908ce6282b28be0037a040cb950c0814e4b352b7e70534bbaaa22",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send.png": "56b61eeaa31782a104e37df18d7a19abd3b2254a42af4f00ec416e59ce51513a",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   },
   {
@@ -936,8 +936,8 @@ sequential
     ],
     "id": "views",
     "attempt": 3,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
-    "digest": "d49ddf9abcde9a2aac703145ae54816123073809af21d9fbcef16feaed43cf38",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
+    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
     "verdict": "pass",
     "review": {
       "phone/list": {
@@ -962,7 +962,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png": "ea396895d9261a5b15827880adf73cd42b02a53548b1c7d28ab1cc3c2b10e202",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png": "5715e0422e40fe045dbc04ad2df0c11e0fd5de497a52a8d50df4261827681355",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   },
   {
@@ -985,8 +985,8 @@ sequential
     ],
     "id": "bounds",
     "attempt": 5,
-    "revision": "69bbc29e-dirty-local-delivery-candidate",
-    "digest": "d49ddf9abcde9a2aac703145ae54816123073809af21d9fbcef16feaed43cf38",
+    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
+    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
     "verdict": "pass",
     "review": {
       "phone/narrow": {
@@ -1063,7 +1063,7 @@ sequential
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png": "988c710cc68715b2d5e59974852203da9997c566602e306f44c195e3db985b0d",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png": "2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e",
       "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png": "dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "57ccab8f59462ab3747fedee98ca7eb907b18b8b20e5739f00b648da51f356e7"
+      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
     }
   }
 ]
