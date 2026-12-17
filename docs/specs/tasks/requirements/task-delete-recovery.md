@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-10-16
-updated: 2026-12-16
+updated: 2026-12-17
 owners:
   - kandev
 ---
@@ -145,8 +145,13 @@ and what keep-files changes for that executor.
   and remote (every remote executor, including plugin executors). Remote shall
   be visibly marked. It shall also list the task's host folders by path and its
   repositories by name with their branch. Facts come from the server for the
-  exact deletion scope. While they load, rows show a placeholder. When the
-  executor or sources are unknown, the affected row shall be omitted, never guessed.
+  exact deletion scope. A legacy folder whose resolved path equals or is
+  beneath the task's live worktree's resolved path shall be identified with
+  the worktree-removal consequences, including when the stored paths use
+  different symlinked names, and shall not appear in the folders-stay-in-place
+  notice. While facts load, rows show a placeholder.
+  When the executor or sources are unknown, the affected row shall be omitted,
+  never guessed.
 - **AC-TASKS-DELETE-RECOVERY-003.3:** The keep-files choice shall have an
   information control. It explains what is kept for the task's location class
   in generic, executor-neutral wording. Remote wording, including plugin
@@ -162,8 +167,13 @@ and what keep-files changes for that executor.
 - **AC-TASKS-DELETE-RECOVERY-003.5:** When the server reports that every task
   in the deletion scope runs on this machine with only host folders and no
   repositories, the dialog shall omit the keep-files choice and its information
-  control. It shall prominently state that the listed folders and their files
-  will not be deleted, deduplicating paths and bounding long lists. Scope
+  control. Only folders outside a live task worktree count as surviving folders
+  for this decision and notice. A legacy folder whose resolved path is equal
+  to or beneath its live worktree's resolved path shall count as
+  repository-backed cleanup, remain out of the survival notice, and retain the
+  existing keep-files choice, including when the stored paths use different
+  symlinked names. In retain mode, its context row shall not label it as
+  removed. Scope
   includes the selected tasks and, when cascading, every descendant. While
   loading, on unknown inspection, when discard consent is required, or for any
   task with a repository, a non-host executor, or an inherited parent workspace,

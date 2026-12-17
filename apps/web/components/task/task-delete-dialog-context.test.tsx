@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { StateProvider } from "@/components/state-provider";
 import type { TaskDeletePreflightScope } from "@/lib/api/domains/kanban-api";
@@ -138,5 +138,56 @@ describe("TaskDeleteConfirmDialog execution context", () => {
     expect(await screen.findByTestId("task-delete-context-loading")).toBeTruthy();
     expect(screen.getByTestId("delete-keep-files-checkbox")).toBeTruthy();
     expect(screen.queryByTestId("delete-keep-files-info")).toBeNull();
+  });
+});
+
+describe("TaskDeleteConfirmDialog legacy nested folder", () => {
+  // @covers AC-TASKS-DELETE-RECOVERY-003.2/.5
+  it("reports a legacy folder as removed with its worktree", async () => {
+    const folderPath = "/kandev/tasks/task-a/worktree/assets";
+    const folder = { display_name: "assets", local_path: folderPath };
+    mockGetTaskDeletePreflight.mockResolvedValue({
+      requires_discard_consent: false,
+      workspace_inspection: "complete",
+      confirmation_id: "nested-folder-ticket",
+      scope: {
+        ...makeScope({
+          executor_type: "worktree",
+          executor_name: "Worktree runner",
+          location: "host",
+          repositories: [],
+          folders: [],
+          worktree_removed_folders: [folder],
+          worktree_removed_folder_count: 1,
+        }),
+        cleanup_executor_counts: { worktree: 1 },
+        worktree_removed_folders: [folder],
+        worktree_removed_folder_count: 1,
+      },
+    });
+    renderDialog(
+      <TaskDeleteConfirmDialog
+        open
+        onOpenChange={() => {}}
+        taskTitle="Legacy nested folder"
+        taskId={TASK_ID}
+        onConfirm={() => {}}
+      />,
+    );
+
+    const panel = await screen.findByTestId("task-delete-context-panel");
+    expect(panel.textContent).toContain(folderPath);
+    expect(panel.textContent).toContain("removed with worktree");
+    const keepFilesCheckbox = await screen.findByTestId("delete-keep-files-checkbox");
+    const consequences = screen.getByTestId("task-cleanup-consequences").textContent ?? "";
+    expect(consequences).toContain(`will be removed with it: ${folderPath}`);
+    expect(consequences).not.toMatch(/not deleted|stay where they are/i);
+
+    fireEvent.click(keepFilesCheckbox);
+    await waitFor(() => {
+      expect(keepFilesCheckbox.getAttribute("data-state")).toBe("checked");
+      expect(panel.textContent).not.toContain("removed with worktree");
+    });
+    expect(screen.getByText(/Workspace files and branches will remain/)).toBeTruthy();
   });
 });

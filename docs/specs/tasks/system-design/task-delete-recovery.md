@@ -6,7 +6,7 @@ requirements:
   - REQ-TASKS-DELETE-RECOVERY-002
   - REQ-TASKS-DELETE-RECOVERY-003
 created: 2026-10-16
-updated: 2026-12-16
+updated: 2026-12-17
 owners:
   - kandev
 ---
@@ -379,12 +379,14 @@ opens. It therefore also returns a bounded `scope` summary:
 ```text
 scope: {
   // aggregated over every resolved target, including cascade descendants
-  folder_only_host: bool        // every target: host location, >=1 folder,
+  folder_only_host: bool        // every target: host location, >=1 surviving folder,
                                 // no task repo attachment or environment
                                 // worktree, not inherit_parent
-  folders: [{display_name, local_path}]   // deduplicated, max 10
-  folder_count: int             // total distinct before truncation
-  folder_task_count: int        // scoped tasks with at least one folder
+  folders: [{display_name, local_path}]   // surviving paths, deduplicated, max 10
+  folder_count: int             // surviving distinct paths before truncation
+  folder_task_count: int        // scoped tasks with at least one surviving folder
+  worktree_removed_folders: [{display_name, local_path}] // nested legacy paths, max 10
+  worktree_removed_folder_count: int // distinct nested paths before truncation
   locations: ["host"|"host_container"|"remote"]  // distinct, sorted
   cleanup_executor_counts: {executor_type: int}  // targets whose executor
                                 // cleanup applies: excludes folder-only host
@@ -395,13 +397,15 @@ scope: {
   task: {
     executor_type, executor_name, location,
     repositories: [{name, branch}]   // name from Repository; branch = checkout or base
-    folders: [{display_name, local_path}]
+    folders: [{display_name, local_path}] // surviving paths
+    worktree_removed_folders: [{display_name, local_path}] // max 10
+    folder_count, worktree_removed_folder_count: int // totals before truncation
   } | null                      // null when more than one root is selected
 }
 ```
 
 `folder_only_host` and `requires_discard_consent` come from one snapshot.
-Scope construction reads the database only. For each target, the server uses
+Task and source inventory comes from the database. For each target, the server uses
 the same live per-task worktree inventory as cleanup, across every task
 environment. An environment worktree is live when it has a non-empty
 `worktree_id`, `deleted_at` is null, and its status is not `deleted`. A live
@@ -415,16 +419,32 @@ inspection use the same snapshot. Visible repository names and branches still
 come from task repository attachments. Non-empty executor values on the
 environment row override task metadata; empty executor IDs preserve metadata
 fallback for executor name resolution. Profile and executor reads are memoized
-for the duration of one scope aggregation. Deduplication compares
-`filepath.Clean(local_path)` in memory; paths were canonicalized at creation.
-It never calls `EvalSymlinks`, `Stat`, or a remote executor, so missing or
-unmounted folders cannot stall preflight. Retain-mode preflight returns the
-same scope, because building it performs no filesystem or remote access
-(AC-TASKS-DELETE-RECOVERY-001.1).
-User-selected folders never need retention metadata. Cleanup removes only
-directories that carry a Kandev ownership marker
-(`system/storage/workspaces/marker.go`). A single folder runs directly, and
-multiple folders use a Kandev-owned root whose links alone are removed.
+for the duration of one scope aggregation. Display-folder deduplication compares
+`filepath.Clean(local_path)` in memory; accepted paths were canonicalized at
+creation. To classify legacy nested folders, resolve each folder path and live
+worktree path with `filepath.EvalSymlinks` before containment comparison. If
+resolution fails, fall back to `filepath.Clean` so missing or unmounted paths do
+not fail the summary. This is read-only path resolution; scope construction does
+not inspect folder contents or call a remote executor. Retain-mode preflight
+returns the same scope (AC-TASKS-DELETE-RECOVERY-001.1).
+Folders outside managed task worktrees are user-owned and are never cleanup
+targets. Cleanup removes owned directories only when they carry a Kandev
+ownership marker (`system/storage/workspaces/marker.go`). A single external
+folder runs directly, and multiple folders use a Kandev-owned root whose links
+alone are removed. A legacy nested folder is removed transitively with its
+owning live worktree unless the existing keep-files option retains that
+worktree.
+
+Folder creation rejects a canonical path equal to or beneath a configured
+Kandev-managed task-worktree root after resolving symlinks. For legacy rows,
+scope construction resolves both folder and live worktree paths with
+`filepath.EvalSymlinks`, falling back to cleaned paths when resolution fails.
+A path equal to or beneath its owning live worktree is placed in
+`worktree_removed_folders`, not
+`folders`. This keeps it out of the survival note and folder-only decision,
+while the worktree cleanup consequence names it. A live nested folder does not
+block deletion or create another retention state; retain mode preserves it with
+the owning worktree.
 
 Location comes from a backend switch on `models.ExecutorType`. `local`,
 `local_pc`, and `worktree` map to host. `local_docker` maps to host container.
@@ -461,11 +481,14 @@ dialog's scrolling body. Singular and plural keys are distinct. The cleanup
 summary omits its own folder note in this state.
 
 Consequences use `scope.cleanup_executor_counts` in place of client executor
-types, for both single and bulk deletes. They do not use store shape. A task with folders and repositories keeps its
-worktree effects and adds the folder note. The folder note is keyed on
-`folders.length > 0`, independent of executor type, so `local_pc` and unknown
-types still show it. Inherited-parent tasks keep their existing note and are
-never folder-only.
+types, for both single and bulk deletes. They do not use store shape. A task with
+folders and repositories keeps its worktree effects; surviving folders add the
+folder note, while `worktree_removed_folders` are named with the worktree-removal
+consequence. The Files context row labels these paths as removed only when
+deleting the worktree; retain mode omits that label because it keeps the path.
+The folder note is keyed on surviving `folders.length > 0`,
+independent of executor type, so `local_pc` and unknown types still show it.
+Inherited-parent tasks keep their existing note and are never folder-only.
 
 Each location owns one generic keep-files explanation key, interpolated with
 the executor display name, falling back to the type label. Bulk scopes always

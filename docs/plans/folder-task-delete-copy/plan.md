@@ -1,6 +1,6 @@
 ---
 created: 2026-12-16
-status: done
+status: in_progress
 requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-DELETE-RECOVERY-003
@@ -22,10 +22,13 @@ the folder survives. The dialog also hides where the task runs, and
 This package:
 
 1. Adds a server-owned scope summary to the delete preflight. Consequences use
-   it to show a folder note and to drop false worktree claims (order 01).
+   it to separate folders that survive from legacy paths removed with a
+   worktree, and to drop false worktree claims (order 01).
 2. Names the task in the heading, adds a "Runs on" context panel and a generic
    keep-files explanation, and replaces keep-files with a folder callout when
-   only user folders are involved (order 02).
+  only surviving external folders are involved (order 02).
+3. Rejects new folder attachments inside managed task worktrees and localizes
+   the actionable validation error.
 
 ## Confirmed root cause
 
@@ -47,9 +50,10 @@ This package:
 ## Decisions
 
 - **No folder-content metadata.** Cleanup removes only directories with a
-  Kandev ownership marker (`system/storage/workspaces/marker.go`), so a
-  user-selected folder is never deleted, whether empty or full. A physical
-  cleanup test locks this in (order 01).
+  Kandev ownership marker (`system/storage/workspaces/marker.go`). External
+  user-selected folders remain outside cleanup; a legacy path nested in its
+  task's managed worktree shares that worktree's cleanup disposition. Physical
+  cleanup tests lock this in (order 01).
 - **Preflight, not store, owns source facts.** The preflight already resolves
   the exact scope, including cascade descendants, on every dialog open. It
   covers `/tasks`, archived tasks, and repository display names. Fixing three
@@ -109,6 +113,28 @@ This package:
   AC-TASKS-MIXED-REPOSITORIES-004.9; it supplies the count needed by its bulk
   confirmation behavior.
 
+### Authorized user correction (2026-12-17)
+
+- Source and authority: the user decision reported in task conversation
+  session `22927a59-1dbc-4d80-84ef-3c7f1f73fef4` on 2026-12-17. It refines
+  AC-TASKS-MIXED-REPOSITORIES-004.9 and
+  AC-TASKS-DELETE-RECOVERY-003.2/.5, and the `managed-folder-rejection`,
+  `scope-matrix`, `consequences`, and `dialog-render` scenarios.
+- Previous expectation: every attached folder was treated as surviving and
+  could be attached under a managed task-worktree root. Current expectation:
+  reject new attachments when the canonical path equals or is beneath any
+  configured managed root, including symlink targets, with a stable backend
+  error code and localized actionable copy that preserves the draft. For
+  legacy attachments, deletion remains allowed; preflight classifies paths
+  beneath their live owning worktree as removed with that worktree, excludes
+  them from the survival notice and folder-only state, and leaves the existing
+  keep-files option available. The decision prevents the dialog from claiming
+  nested files survive when cleanup removes them.
+- Explicit exclusions: do not block deletion, add a retention state, or
+  preserve nested contents during worktree cleanup. Repeat backend validation
+  for equal, descendant, and symlink-resolved paths; legacy nested scope and
+  dialog assertions; localized error mapping; and desktop/phone delete flows.
+
 ### PR review remediation (2026-12-17)
 
 - Greptile's open review threads on PR #5969 (comments 4961309065 and
@@ -138,6 +164,12 @@ This package:
   It reuses that inventory for dirty-worktree inspection. This supersedes the
   previous persisted-ID wording and clarifies the live-worktree condition in
   AC-TASKS-MIXED-REPOSITORIES-004.9 and AC-TASKS-DELETE-RECOVERY-003.5.
+- CodeRabbit's PR review finding 4961520388 identified a target-set race
+  between summary construction and confirmation-ticket issuance. Preflight now
+  re-resolves the target set after ticket creation, discards the ticket if the
+  set changed, and returns a stale-scope error. This preserves the exact-scope
+  guarantee in AC-TASKS-MIXED-REPOSITORIES-004.9 and
+  AC-TASKS-DELETE-RECOVERY-003.2/.5.
 - The optional scope-read degradation suggestion was not adopted. Required
   database inventory remains fail-closed as documented in the system design.
 - The PR release-highlight guidance was evaluated for PR #5969. Because task
@@ -145,6 +177,20 @@ This package:
   folders survive and which resources are removed, the branch includes
   `.changelog/pr-5969.json`. This release note documents the approved behavior
   and does not change any acceptance criterion or runtime behavior.
+- The follow-up review in task conversation session
+  `22927a59-1dbc-4d80-84ef-3c7f1f73fef4` (r4, 2026-12-17) found that legacy
+  nested-folder containment compared a canonical folder path to a worktree
+  path that could still use a symlinked home directory. Resolve both paths
+  before containment, falling back to cleaned paths if resolution fails. This
+  refines the implementation of AC-TASKS-MIXED-REPOSITORIES-004.9 and
+  AC-TASKS-DELETE-RECOVERY-003.2/.5 without changing their expected outcome.
+  The same review found that retained legacy folders still carried the
+  "removed with worktree" Files-row label and that plural bulk copy attributed
+  every path to one task's worktree. Retain mode now hides that removal label;
+  plural copy names the containing worktree or worktrees. These clarify
+  AC-TASKS-DELETE-RECOVERY-003.2/.5 and the `dialog-render` and `consequences`
+  scenarios. Recheck symlinked worktree classification, retain-mode context,
+  plural copy, locale validation, and the independent desktop/phone dialog.
 
 ## Requirements
 
@@ -162,14 +208,23 @@ This package:
 - Preflight `scope` summary: backend service, HTTP DTO, web API types, and the
   preflight hook (order 01).
 - Source-aware delete consequences, single and bulk (order 01).
+- Reject new folder attachments inside configured managed task-worktree roots
+  after canonicalizing the path and resolving symlinks, with a stable error
+  code and localized actionable copy that preserves the draft (order 01).
+- Classify legacy folders beneath their live owning task worktree as removed
+  with that worktree, rather than surviving, and keep the retain choice
+  available (orders 01 and 02).
 - Physical regression: selected folders survive normal and retain deletion,
-  with one folder and with several, on Local and Worktree (order 01).
+  with one folder and with several, on Local and Worktree, when paths are
+  outside task worktrees (order 01).
 - Heading, context panel, keep-files explanation, folder-only callout, Escape
   and focus behavior, desktop and phone (order 02).
 
 ### Out of scope
 
 - Archive dialogs, Quick Chat delete, per-provider copy, and new persisted fields.
+- Preserving nested legacy folder contents during worktree cleanup or adding
+  another deletion-retention state.
 - Store hydration fixes for `workspaceFolders`. They are not needed here; record a follow-up if other surfaces need them.
 
 ## Technical approach
@@ -181,10 +236,17 @@ the location rules are in the system design. The web API type
 (`apps/web/lib/api/domains/kanban-api.ts`) and
 `apps/web/hooks/use-task-delete-preflight.ts` expose it, cached per scope key
 across keep-files toggles. `task-cleanup-summary.ts` accepts the summary:
-- The folder note is keyed on folders being present.
+- The folder note is keyed only on surviving folders. A legacy path under its
+  live owning worktree gets a separate worktree-removal consequence.
 - Worktree and local effects are dropped only for folder-only host tasks.
 - Effects are counted from `scope.cleanup_executor_counts`, so bulk counts
   exclude folder-only and inherit_parent tasks.
+
+Folder creation, attachment, and placement preview use one service-level
+canonicalizer. It resolves symlinks and rejects a path equal to or beneath a
+configured task-worktree root before the folder source is persisted. The
+service error crosses HTTP with a stable code; the create and attach flows map
+it to localized copy in every locale and retain the draft.
 
 For cleanup disclosure, the server uses the same live per-task worktree
 inventory as cleanup, across every task environment. Rows with an empty
@@ -192,6 +254,15 @@ inventory as cleanup, across every task environment. Rows with an empty
 row remains repository-backed after its task repository attachment has been
 cleared, including when the row belongs to a retired environment. The
 single-task repository display still uses current task repository attachments.
+
+For legacy attachments, scope construction compares each canonical folder path
+with the live task worktrees returned by cleanup inventory. A path equal to or
+beneath its owning live worktree is returned in `worktree_removed_folders`,
+not `folders`; only surviving folders contribute to `folder_count`,
+`folder_task_count`, the survival note, and `folder_only_host`. The dialog
+labels the path as removed with the worktree and names it in the removal
+consequence. The current keep-files option retains the owning worktree and
+nested path.
 
 Without a summary it keeps today's output.
 
@@ -211,13 +282,16 @@ Keep-files explanations (en), one per location:
 | remote | every other type, including plugin_remote | "Keeps the task's workspace on {{executor}}. The agent still stops. Kept resources can use space or incur provider charges until you remove them." |
 | bulk (any mix) | n/a | "Keeps each task's workspace where it runs. Agents still stop. Kept resources can use space or incur provider charges until you remove them." |
 
-Folder notes (en):
+Folder notes (en; for surviving external folders):
 
 - Consequence note: "Folders used by this task are not deleted. Their files
   stay where they are." The bulk version is plural-aware.
 - Folder-only callout title: "Your folder is not deleted" or "Your folders are not deleted".
 - Callout body: "This folder and its files stay where they are. Only the task
   and its conversation are removed." There is a plural variant, plus "+{{count}} more".
+
+- Legacy nested consequence: "This folder is inside the task's worktree and
+  will be removed with it: {{path}}". The plural variant lists bounded paths.
 
 ## ASCII UI preview
 
@@ -272,6 +346,22 @@ full width.
 Rendered mockups: `.preview/folder-delete/v4-*.png` (folder-only) and
 `v3-*.png` (remote and plugin info). They are local only, not committed. The
 structure is required; spacing, icons, and badge color are illustrative.
+
+UI-05: Legacy folder beneath a live task worktree. The context panel marks the
+path as removed with the worktree; the consequence names the same path. The
+survival notice is absent and keep-files remains available.
+
+```text
+| Delete "legacy task"                                    |
+| Runs on     [laptop] Worktree · this machine             |
+| Files       [folder] /task-worktree/assets               |
+|             removed with worktree                        |
+| * The task's git worktree and its branch will be deleted. |
+| * This folder is inside the task's worktree and will be   |
+|   removed with it: /task-worktree/assets                  |
+| [ ] Keep workspace files                                  |
+|                                  [Cancel] [Delete]         |
+```
 
 ## Work orders
 

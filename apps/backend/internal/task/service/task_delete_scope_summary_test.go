@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -26,21 +28,26 @@ type taskDeleteScopeTestRepository struct {
 }
 
 type taskDeleteScopeTestTask struct {
-	ExecutorType string                          `json:"executor_type"`
-	ExecutorName string                          `json:"executor_name"`
-	Location     string                          `json:"location"`
-	Repositories []taskDeleteScopeTestRepository `json:"repositories"`
-	Folders      []taskDeleteScopeTestFolder     `json:"folders"`
+	ExecutorType               string                          `json:"executor_type"`
+	ExecutorName               string                          `json:"executor_name"`
+	Location                   string                          `json:"location"`
+	Repositories               []taskDeleteScopeTestRepository `json:"repositories"`
+	Folders                    []taskDeleteScopeTestFolder     `json:"folders"`
+	FolderCount                int                             `json:"folder_count"`
+	WorktreeRemovedFolders     []taskDeleteScopeTestFolder     `json:"worktree_removed_folders"`
+	WorktreeRemovedFolderCount int                             `json:"worktree_removed_folder_count"`
 }
 
 type taskDeleteScopeTestView struct {
-	FolderOnlyHost        bool                        `json:"folder_only_host"`
-	Folders               []taskDeleteScopeTestFolder `json:"folders"`
-	FolderCount           int                         `json:"folder_count"`
-	FolderTaskCount       int                         `json:"folder_task_count"`
-	Locations             []string                    `json:"locations"`
-	CleanupExecutorCounts map[string]int              `json:"cleanup_executor_counts"`
-	Task                  *taskDeleteScopeTestTask    `json:"task"`
+	FolderOnlyHost             bool                        `json:"folder_only_host"`
+	Folders                    []taskDeleteScopeTestFolder `json:"folders"`
+	FolderCount                int                         `json:"folder_count"`
+	FolderTaskCount            int                         `json:"folder_task_count"`
+	WorktreeRemovedFolders     []taskDeleteScopeTestFolder `json:"worktree_removed_folders"`
+	WorktreeRemovedFolderCount int                         `json:"worktree_removed_folder_count"`
+	Locations                  []string                    `json:"locations"`
+	CleanupExecutorCounts      map[string]int              `json:"cleanup_executor_counts"`
+	Task                       *taskDeleteScopeTestTask    `json:"task"`
 }
 
 type taskDeleteScopeSummaryRepository interface {
@@ -75,6 +82,12 @@ func TestTaskDeletePreflightScopeSummary(t *testing.T) {
 	t.Run("folder and retain summary", func(t *testing.T) {
 		testTaskDeleteScopeFolderSummary(t, svc, repo, localProfile)
 	})
+	t.Run("legacy nested folder cleanup summary", func(t *testing.T) {
+		testTaskDeleteScopeLegacyNestedFolder(t, svc, repo, worktreeProfile, cleanup)
+	})
+	t.Run("legacy nested folder with symlinked worktree path", func(t *testing.T) {
+		testTaskDeleteScopeLegacyNestedFolderWithSymlinkedWorktree(t, svc, repo, worktreeProfile, cleanup)
+	})
 	t.Run("repository and bulk counts", func(t *testing.T) {
 		testTaskDeleteScopeRepositorySummary(t, svc, repo, worktreeProfile)
 	})
@@ -102,6 +115,72 @@ func TestTaskDeletePreflightScopeSummary(t *testing.T) {
 	t.Run("deduplicated folder cap", func(t *testing.T) {
 		testTaskDeleteScopeFolderCap(t, svc, repo, localProfile)
 	})
+}
+
+func testTaskDeleteScopeLegacyNestedFolder(
+	t *testing.T,
+	svc *Service,
+	repo taskDeleteScopeSummaryRepository,
+	worktreeProfile *models.ExecutorProfile,
+	cleanup *taskDeletePreflightCleanup,
+) {
+	t.Helper()
+	const taskID = "scope-legacy-nested-folder"
+	worktreePath := t.TempDir()
+	nestedFolderPath := filepath.Join(worktreePath, "legacy-assets")
+	seedTaskDeleteScopeTask(t, repo, taskID, "", worktreeProfile, "")
+	addTaskDeleteScopeFolder(t, repo, taskID, nestedFolderPath, "legacy-assets")
+	cleanup.worktreesByTaskID[taskID] = []*worktree.Worktree{{ID: "legacy-nested-worktree", TaskID: taskID, Path: worktreePath}}
+
+	scope := getTaskDeleteScope(t, svc, []string{taskID}, false, DeleteTaskOptions{})
+	if scope.FolderOnlyHost || scope.FolderCount != 0 || scope.FolderTaskCount != 0 || len(scope.Folders) != 0 {
+		t.Fatalf("legacy nested folder scope = %+v, want no surviving folder and no folder-only classification", scope)
+	}
+	if scope.WorktreeRemovedFolderCount != 1 || len(scope.WorktreeRemovedFolders) != 1 || scope.WorktreeRemovedFolders[0].LocalPath != nestedFolderPath {
+		t.Fatalf("worktree-removed folders = %+v, want %q", scope.WorktreeRemovedFolders, nestedFolderPath)
+	}
+	if !reflect.DeepEqual(scope.CleanupExecutorCounts, map[string]int{"worktree": 1}) {
+		t.Fatalf("cleanup executor counts = %v, want worktree removal", scope.CleanupExecutorCounts)
+	}
+	if scope.Task == nil || scope.Task.FolderCount != 0 || scope.Task.WorktreeRemovedFolderCount != 1 || len(scope.Task.Folders) != 0 || len(scope.Task.WorktreeRemovedFolders) != 1 ||
+		scope.Task.WorktreeRemovedFolders[0].LocalPath != nestedFolderPath {
+		t.Fatalf("single-task folder context = %+v, want nested folder classified with worktree removal", scope.Task)
+	}
+}
+
+func testTaskDeleteScopeLegacyNestedFolderWithSymlinkedWorktree(
+	t *testing.T,
+	svc *Service,
+	repo taskDeleteScopeSummaryRepository,
+	worktreeProfile *models.ExecutorProfile,
+	cleanup *taskDeletePreflightCleanup,
+) {
+	t.Helper()
+	const taskID = "scope-legacy-nested-symlinked-worktree"
+	basePath := t.TempDir()
+	resolvedWorktreePath := filepath.Join(basePath, "resolved", "worktree")
+	nestedFolderPath := filepath.Join(resolvedWorktreePath, "legacy-assets")
+	if err := os.MkdirAll(nestedFolderPath, 0o755); err != nil {
+		t.Fatalf("create nested folder: %v", err)
+	}
+	symlinkRoot := filepath.Join(basePath, "managed")
+	if err := os.Symlink(filepath.Dir(resolvedWorktreePath), symlinkRoot); err != nil {
+		t.Skipf("create symlinked worktree root: %v", err)
+	}
+	seedTaskDeleteScopeTask(t, repo, taskID, "", worktreeProfile, "")
+	addTaskDeleteScopeFolder(t, repo, taskID, nestedFolderPath, "legacy-assets")
+	cleanup.worktreesByTaskID[taskID] = []*worktree.Worktree{{
+		ID: "legacy-nested-symlinked-worktree", TaskID: taskID,
+		Path: filepath.Join(symlinkRoot, "worktree"),
+	}}
+
+	scope := getTaskDeleteScope(t, svc, []string{taskID}, false, DeleteTaskOptions{})
+	if scope.FolderOnlyHost || scope.FolderCount != 0 || scope.FolderTaskCount != 0 || len(scope.Folders) != 0 {
+		t.Fatalf("legacy nested folder under a symlinked worktree scope = %+v, want no surviving folder and no folder-only classification", scope)
+	}
+	if scope.WorktreeRemovedFolderCount != 1 || len(scope.WorktreeRemovedFolders) != 1 || scope.WorktreeRemovedFolders[0].LocalPath != nestedFolderPath {
+		t.Fatalf("worktree-removed folders = %+v, want %q", scope.WorktreeRemovedFolders, nestedFolderPath)
+	}
 }
 
 func testTaskDeleteScopeExistingEnvironmentRepositories(

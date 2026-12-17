@@ -97,6 +97,7 @@ export function getCleanupSummary(
   if (options?.scope) {
     const summary = getScopedCleanupSummary(options.scope, false);
     if (!options.suppressFolderNote) appendFolderCleanupNote(summary, options.scope, false);
+    appendWorktreeRemovedFoldersNote(summary, options.scope);
     return summary;
   }
   const known = normalize(executorType);
@@ -190,6 +191,7 @@ export function getBulkCleanupSummary(
   if (!scope) return getBulkSummary(executorTypes, BULK_COPIES);
   const summary = getScopedCleanupSummary(scope, true);
   if (!options?.suppressFolderNote) appendFolderCleanupNote(summary, scope, true);
+  appendWorktreeRemovedFoldersNote(summary, scope);
   return summary;
 }
 
@@ -228,6 +230,23 @@ function appendFolderCleanupNote(
     return;
   }
   summary.notes.push(t("task:cleanupFoldersKept"));
+}
+
+function appendWorktreeRemovedFoldersNote(
+  summary: CleanupSummary,
+  scope: TaskDeletePreflightScope,
+): void {
+  const folders = scope.worktree_removed_folders ?? [];
+  const count = scope.worktree_removed_folder_count ?? folders.length;
+  if (count === 0 || folders.length === 0) return;
+  if (count === 1) {
+    summary.notes.push(t("task:cleanupWorktreeRemovedFolder", { path: folders[0]?.local_path }));
+    return;
+  }
+  const paths = folders.map((folder) => folder.local_path).join(", ");
+  const remaining = Math.max(0, count - folders.length);
+  const more = remaining > 0 ? ` ${t("task:deleteFolderNoticeMore", { count: remaining })}` : "";
+  summary.notes.push(t("task:cleanupWorktreeRemovedFolders", { paths, more }));
 }
 
 /** Bulk archive variant with managed worktree removal wording. */

@@ -71,6 +71,30 @@ describe("getCleanupSummary (scope-aware task)", () => {
     expect(summary.notes).toEqual([]);
   });
 
+  it("discloses a legacy folder that is removed with its worktree", () => {
+    const summary = getCleanupSummary("worktree", {
+      scope: {
+        folder_only_host: false,
+        folders: [],
+        folder_count: 0,
+        folder_task_count: 0,
+        worktree_removed_folders: [
+          { display_name: "legacy-assets", local_path: "/worktree/assets" },
+        ],
+        worktree_removed_folder_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: { worktree: 1 },
+        task: null,
+      },
+    });
+
+    expect(summary.notes).toEqual([
+      "Your main repo and other branches are not affected.",
+      "This folder is inside the task's worktree and will be removed with it: /worktree/assets",
+    ]);
+    expect(summary.notes.join(" ")).not.toMatch(/not deleted|stay where they are/i);
+  });
+
   it.each(["local_pc", "unknown-executor"])(
     "keeps repository effects and adds a folder note for %s when both sources exist",
     (executorType) => {
@@ -329,5 +353,28 @@ describe("localization", () => {
   it("picks the singular catalog form for a group of one", () => {
     const { effects } = getBulkCleanupSummary(["sprites"]);
     expect(effects[0]).toBe("1 Sprites sandbox will be destroyed (uncommitted work lost).");
+  });
+});
+
+describe("bulk cleanup summary for nested folders", () => {
+  it("uses task-neutral plural copy for folders removed with worktrees", () => {
+    const summary = getBulkCleanupSummary(["worktree", "worktree"], {
+      folder_only_host: false,
+      folders: [],
+      folder_count: 0,
+      folder_task_count: 0,
+      worktree_removed_folders: [
+        { display_name: "assets-a", local_path: "/tasks/a/worktree/assets" },
+        { display_name: "assets-b", local_path: "/tasks/b/worktree/assets" },
+      ],
+      worktree_removed_folder_count: 2,
+      locations: ["host"],
+      cleanup_executor_counts: { worktree: 2 },
+      task: null,
+    });
+
+    expect(summary.notes.at(-1)).toBe(
+      "These folders will be removed with the worktree or worktrees that contain them: /tasks/a/worktree/assets, /tasks/b/worktree/assets",
+    );
   });
 });

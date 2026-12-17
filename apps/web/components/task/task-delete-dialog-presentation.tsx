@@ -63,6 +63,7 @@ export function TaskDeleteDialogBody({
           scope={preflight.scope}
           loading={loading}
           hasMultipleRoots={hasMultipleRoots}
+          keepFiles={preflight.effectiveKeepFiles}
         />
         {preflight.effectiveKeepFiles ? (
           <p>{t("task:deleteKeepFilesDescription")}</p>

@@ -10,12 +10,14 @@ type TaskDeleteContextPanelProps = {
   scope?: TaskDeletePreflightScope;
   loading: boolean;
   hasMultipleRoots: boolean;
+  keepFiles: boolean;
 };
 
 export function TaskDeleteContextPanel({
   scope,
   loading,
   hasMultipleRoots,
+  keepFiles,
 }: TaskDeleteContextPanelProps) {
   const { t } = useTranslation();
   if (hasMultipleRoots || scope?.task === null) return null;
@@ -29,43 +31,14 @@ export function TaskDeleteContextPanel({
     t("task:deleteContextContainerLocation"),
     t("task:deleteContextRemote"),
   );
-  const folderRow =
-    task.folders.length > 0 ? (
-      <ContextRow label={t("task:deleteContextFiles")}>
-        <ul className="space-y-0.5">
-          {task.folders.map((folder) => (
-            <li
-              key={folder.local_path}
-              title={folder.local_path}
-              className="break-all font-mono text-xs"
-            >
-              {folder.local_path}
-            </li>
-          ))}
-        </ul>
-      </ContextRow>
-    ) : null;
-  const repositoryRow =
-    task.repositories.length > 0 ? (
-      <ContextRow label={t("task:deleteContextRepository")}>
-        <ul className="space-y-0.5">
-          {task.repositories.map((repository, index) => (
-            <li
-              key={`${repository.name ?? ""}:${repository.branch ?? ""}:${index}`}
-              className="break-all"
-            >
-              {repository.name ? <span>{repository.name}</span> : null}
-              {repository.branch ? (
-                <span className={repository.name ? "ml-2 text-muted-foreground" : undefined}>
-                  {repository.branch}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </ContextRow>
-    ) : null;
-  if (!executorRow && !folderRow && !repositoryRow) return null;
+  if (
+    !executorRow &&
+    task.folders.length === 0 &&
+    (task.worktree_removed_folders?.length ?? 0) === 0 &&
+    task.repositories.length === 0
+  ) {
+    return null;
+  }
 
   return (
     <section
@@ -74,9 +47,73 @@ export function TaskDeleteContextPanel({
       className="min-w-0 space-y-2 rounded-md border bg-muted/20 p-3"
     >
       {executorRow}
-      {folderRow}
-      {repositoryRow}
+      <FolderContextRow task={task} keepFiles={keepFiles} />
+      <RepositoryContextRow task={task} />
     </section>
+  );
+}
+
+function FolderContextRow({
+  task,
+  keepFiles,
+}: {
+  task: TaskDeletePreflightTaskScope;
+  keepFiles: boolean;
+}) {
+  const { t } = useTranslation();
+  const folders = [
+    ...task.folders.map((folder) => ({ folder, removedWithWorktree: false })),
+    ...(task.worktree_removed_folders ?? []).map((folder) => ({
+      folder,
+      removedWithWorktree: true,
+    })),
+  ];
+  if (folders.length === 0) return null;
+
+  return (
+    <ContextRow label={t("task:deleteContextFiles")}>
+      <ul className="space-y-0.5">
+        {folders.map(({ folder, removedWithWorktree }) => (
+          <li
+            key={folder.local_path}
+            title={folder.local_path}
+            className="break-all font-mono text-xs"
+          >
+            {folder.local_path}
+            {removedWithWorktree && !keepFiles ? (
+              <span className="ml-2 font-sans text-muted-foreground">
+                {t("task:deleteContextRemovedWithWorktree")}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </ContextRow>
+  );
+}
+
+function RepositoryContextRow({ task }: { task: TaskDeletePreflightTaskScope }) {
+  const { t } = useTranslation();
+  if (task.repositories.length === 0) return null;
+
+  return (
+    <ContextRow label={t("task:deleteContextRepository")}>
+      <ul className="space-y-0.5">
+        {task.repositories.map((repository, index) => (
+          <li
+            key={`${repository.name ?? ""}:${repository.branch ?? ""}:${index}`}
+            className="break-all"
+          >
+            {repository.name ? <span>{repository.name}</span> : null}
+            {repository.branch ? (
+              <span className={repository.name ? "ml-2 text-muted-foreground" : undefined}>
+                {repository.branch}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </ContextRow>
   );
 }
 

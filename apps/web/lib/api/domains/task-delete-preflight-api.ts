@@ -23,6 +23,9 @@ export type TaskDeletePreflightTaskScope = {
   location: TaskDeleteScopeLocation | "";
   repositories: TaskDeleteScopeRepository[];
   folders: TaskDeleteScopeFolder[];
+  folder_count?: number;
+  worktree_removed_folders?: TaskDeleteScopeFolder[];
+  worktree_removed_folder_count?: number;
 };
 
 export type TaskDeletePreflightScope = {
@@ -30,6 +33,8 @@ export type TaskDeletePreflightScope = {
   folders: TaskDeleteScopeFolder[];
   folder_count: number;
   folder_task_count: number;
+  worktree_removed_folders?: TaskDeleteScopeFolder[];
+  worktree_removed_folder_count?: number;
   locations: TaskDeleteScopeLocation[];
   cleanup_executor_counts: Record<string, number>;
   task: TaskDeletePreflightTaskScope | null;

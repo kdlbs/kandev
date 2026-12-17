@@ -230,7 +230,7 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 		c.JSON(status, gin.H{"error": requestFailedMessage})
 		return
 	}
-	c.JSON(status, gin.H{"error": err.Error()})
+	c.JSON(status, taskErrorBody(err))
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {

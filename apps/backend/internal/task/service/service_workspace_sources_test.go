@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -127,6 +128,104 @@ func TestCreateTaskRejectsInvalidWorkspaceSourceBeforeTaskInsert(t *testing.T) {
 	var taskCount int
 	require.NoError(t, repo.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE workspace_id = ?", workspaceID).Scan(&taskCount))
 	require.Zero(t, taskCount)
+}
+
+func TestCreateTaskRejectsFoldersInsideManagedTaskWorktrees(t *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		folderPath func(*testing.T, string) string
+	}{
+		{
+			name: "managed root",
+			folderPath: func(_ *testing.T, root string) string {
+				return root
+			},
+		},
+		{
+			name: "nested folder",
+			folderPath: func(t *testing.T, root string) string {
+				t.Helper()
+				path := filepath.Join(root, "nested")
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			},
+		},
+		{
+			name: "symlink into managed root",
+			folderPath: func(t *testing.T, root string) string {
+				t.Helper()
+				target := filepath.Join(root, "symlink-target")
+				if err := os.Mkdir(target, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				link := filepath.Join(t.TempDir(), "folder-link")
+				if err := os.Symlink(target, link); err != nil {
+					t.Skipf("symlink creation is unavailable: %v", err)
+				}
+				return link
+			},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			svc, _, repo := createTestService(t)
+			svc.workspaceFolders = repo
+			ctx := context.Background()
+			workspaceID := "ws-managed-folder-" + testCase.name
+			workflowID := "wf-managed-folder-" + testCase.name
+			if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: workspaceID, Name: "Workspace"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: workflowID, WorkspaceID: workspaceID, Name: "Workflow"}); err != nil {
+				t.Fatal(err)
+			}
+			managedRoot := t.TempDir()
+			svc.discoveryConfig.TaskWorktreeRoots = []string{managedRoot}
+			folderPath := testCase.folderPath(t, managedRoot)
+			sources := []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: folderPath}}
+
+			_, err := svc.CreateTask(ctx, &CreateTaskRequest{
+				WorkspaceID: workspaceID, WorkflowID: workflowID, WorkflowStepID: "step",
+				Title: "Managed folder", WorkspaceSources: &sources,
+			})
+			require.Error(t, err, "task creation must reject a folder within a Kandev-managed task worktree")
+			require.ErrorIs(t, err, ErrWorkspaceFolderManagedTaskRoot)
+			var taskCount int
+			require.NoError(t, repo.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE workspace_id = ?", workspaceID).Scan(&taskCount))
+			require.Zero(t, taskCount, "rejected folder validation must not create a task")
+		})
+	}
+}
+
+func TestAttachWorkspaceSourcesRejectsFolderInsideManagedTaskWorktree(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	svc.workspaceFolders = repo
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-managed-folder-attach", Name: "Workspace"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-managed-folder-attach", WorkspaceID: "ws-managed-folder-attach", Name: "Workflow"}); err != nil {
+		t.Fatal(err)
+	}
+	taskResult, err := svc.CreateTask(ctx, &CreateTaskRequest{
+		WorkspaceID: "ws-managed-folder-attach", WorkflowID: "wf-managed-folder-attach",
+		WorkflowStepID: "step", Title: "Task",
+	})
+	require.NoError(t, err)
+	managedRoot := t.TempDir()
+	svc.discoveryConfig.TaskWorktreeRoots = []string{managedRoot}
+	folderPath := filepath.Join(managedRoot, "legacy")
+	require.NoError(t, os.Mkdir(folderPath, 0o700))
+
+	_, err = svc.AttachWorkspaceSources(ctx, AttachWorkspaceSourcesRequest{
+		TaskID:  taskResult.Task.ID,
+		Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: folderPath}},
+	})
+	require.ErrorIs(t, err, ErrWorkspaceFolderManagedTaskRoot)
+	folders, err := repo.ListTaskWorkspaceFolders(ctx, taskResult.Task.ID)
+	require.NoError(t, err)
+	require.Empty(t, folders, "rejected attachment must not persist a folder")
 }
 
 func TestAttachWorkspaceSourcesRejectsDetachedLegacyPrimaryAtomically(t *testing.T) {

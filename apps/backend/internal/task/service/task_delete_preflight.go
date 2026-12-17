@@ -74,7 +74,9 @@ func (s *Service) taskDeletePreflightWithCredential(
 		return TaskDeletePreflightResult{}, err
 	}
 	if options.retainsWorkspace() {
-		ticket, ticketErr := s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, credentialID, authorizeTarget)
+		ticket, ticketErr := s.issueTaskDeletePreflightPreview(
+			ctx, roots, targets, cascade, options, credentialID, authorizeTarget,
+		)
 		return TaskDeletePreflightResult{ConfirmationID: ticket, WorkspaceCleanup: options.WorkspaceCleanup, WorkspaceInspection: "not_requested", Scope: scope}, ticketErr
 	}
 	inspection, requiresDiscardConsent, err := s.inspectTaskDeletePreflight(
@@ -83,7 +85,9 @@ func (s *Service) taskDeletePreflightWithCredential(
 	if err != nil {
 		return TaskDeletePreflightResult{}, err
 	}
-	confirmationID, err := s.issueTaskDeletePreviewWithCredential(ctx, roots, cascade, options, credentialID, authorizeTarget)
+	confirmationID, err := s.issueTaskDeletePreflightPreview(
+		ctx, roots, targets, cascade, options, credentialID, authorizeTarget,
+	)
 	if err != nil {
 		return TaskDeletePreflightResult{}, err
 	}
@@ -91,6 +95,54 @@ func (s *Service) taskDeletePreflightWithCredential(
 		WorkspaceInspection: inspection, RequiresDiscardConsent: requiresDiscardConsent,
 		ConfirmationID: confirmationID, WorkspaceCleanup: models.WorkspaceCleanupDelete, Scope: scope,
 	}, nil
+}
+
+func (s *Service) issueTaskDeletePreflightPreview(
+	ctx context.Context,
+	roots, targetSnapshot []string,
+	cascade bool,
+	options DeleteTaskOptions,
+	credentialID string,
+	authorizeTarget TaskDeleteTargetAuthorizer,
+) (string, error) {
+	confirmationID, err := s.issueTaskDeletePreviewWithCredential(
+		ctx, roots, cascade, options, credentialID, authorizeTarget,
+	)
+	if err != nil {
+		return "", err
+	}
+	currentTargets, err := s.resolveTaskDeletePreflightTargets(ctx, roots, cascade)
+	if err != nil {
+		s.discardTaskDeletePreview(confirmationID)
+		return "", err
+	}
+	if !sameTaskDeleteTargetSet(targetSnapshot, currentTargets) {
+		s.discardTaskDeletePreview(confirmationID)
+		return "", ErrTaskDeleteConfirmationStale
+	}
+	return confirmationID, nil
+}
+
+func sameTaskDeleteTargetSet(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	targets := make(map[string]struct{}, len(left))
+	for _, targetID := range left {
+		targets[targetID] = struct{}{}
+	}
+	for _, targetID := range right {
+		if _, ok := targets[targetID]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) discardTaskDeletePreview(confirmationID string) {
+	s.taskDeletePreviewMu.Lock()
+	delete(s.taskDeletePreviews, confirmationID)
+	s.taskDeletePreviewMu.Unlock()
 }
 
 func (s *Service) validateTaskDeletePreflightInput(

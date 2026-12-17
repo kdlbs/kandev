@@ -20,13 +20,15 @@ const taskDeleteScopeLocationHost = "host"
 // TaskDeletePreflightScope summarizes database-owned workspace sources for a
 // delete selection. Folder paths are display data; cleanup never acts on them.
 type TaskDeletePreflightScope struct {
-	FolderOnlyHost        bool                     `json:"folder_only_host"`
-	Folders               []TaskDeleteScopeFolder  `json:"folders"`
-	FolderCount           int                      `json:"folder_count"`
-	FolderTaskCount       int                      `json:"folder_task_count"`
-	Locations             []string                 `json:"locations"`
-	CleanupExecutorCounts map[string]int           `json:"cleanup_executor_counts"`
-	Task                  *TaskDeletePreflightTask `json:"task"`
+	FolderOnlyHost             bool                     `json:"folder_only_host"`
+	Folders                    []TaskDeleteScopeFolder  `json:"folders"`
+	FolderCount                int                      `json:"folder_count"`
+	FolderTaskCount            int                      `json:"folder_task_count"`
+	WorktreeRemovedFolders     []TaskDeleteScopeFolder  `json:"worktree_removed_folders"`
+	WorktreeRemovedFolderCount int                      `json:"worktree_removed_folder_count"`
+	Locations                  []string                 `json:"locations"`
+	CleanupExecutorCounts      map[string]int           `json:"cleanup_executor_counts"`
+	Task                       *TaskDeletePreflightTask `json:"task"`
 }
 
 type TaskDeleteScopeFolder struct {
@@ -35,11 +37,14 @@ type TaskDeleteScopeFolder struct {
 }
 
 type TaskDeletePreflightTask struct {
-	ExecutorType string                      `json:"executor_type"`
-	ExecutorName string                      `json:"executor_name"`
-	Location     string                      `json:"location"`
-	Repositories []TaskDeleteScopeRepository `json:"repositories"`
-	Folders      []TaskDeleteScopeFolder     `json:"folders"`
+	ExecutorType               string                      `json:"executor_type"`
+	ExecutorName               string                      `json:"executor_name"`
+	Location                   string                      `json:"location"`
+	Repositories               []TaskDeleteScopeRepository `json:"repositories"`
+	Folders                    []TaskDeleteScopeFolder     `json:"folders"`
+	FolderCount                int                         `json:"folder_count"`
+	WorktreeRemovedFolders     []TaskDeleteScopeFolder     `json:"worktree_removed_folders"`
+	WorktreeRemovedFolderCount int                         `json:"worktree_removed_folder_count"`
 }
 
 type TaskDeleteScopeRepository struct {
@@ -106,10 +111,11 @@ func (s *Service) buildTaskDeletePreflightScope(
 	roots, targetIDs []string,
 ) (TaskDeletePreflightScope, taskDeleteScopeInventory, error) {
 	scope := TaskDeletePreflightScope{
-		Folders:               make([]TaskDeleteScopeFolder, 0),
-		Locations:             make([]string, 0),
-		CleanupExecutorCounts: make(map[string]int),
-		FolderOnlyHost:        len(targetIDs) > 0,
+		Folders:                make([]TaskDeleteScopeFolder, 0),
+		WorktreeRemovedFolders: make([]TaskDeleteScopeFolder, 0),
+		Locations:              make([]string, 0),
+		CleanupExecutorCounts:  make(map[string]int),
+		FolderOnlyHost:         len(targetIDs) > 0,
 	}
 	inventory, err := s.loadTaskDeleteScopeInventory(ctx, targetIDs)
 	if err != nil {
@@ -193,6 +199,7 @@ func (s *Service) aggregateTaskDeleteScope(
 ) (map[string]taskDeleteScopeExecutor, error) {
 	locations := make(map[string]struct{})
 	seenPaths := make(map[string]struct{})
+	seenWorktreeRemovedPaths := make(map[string]struct{})
 	executorsByTaskID := make(map[string]taskDeleteScopeExecutor, len(inventory.tasks))
 	lookupCache := taskDeleteScopeLookupCache{
 		profiles:  make(map[string]taskDeleteScopeProfileResult),
@@ -209,23 +216,31 @@ func (s *Service) aggregateTaskDeleteScope(
 			locations[location] = struct{}{}
 		}
 		folders := inventory.foldersByTaskID[task.ID]
+		worktrees := inventory.worktreesByTaskID[task.ID]
 		taskRepos := inventory.repositoriesByTaskID[task.ID]
 		workspaceMode := taskDeleteScopeWorkspaceMode(task)
 		inheritsParent := workspaceMode == models.WorkspaceModeInheritParent
-		if len(folders) > 0 {
+		survivingFolderCount := 0
+		for _, folder := range folders {
+			if taskDeleteScopeFolderRemovedWithWorktree(folder, worktrees) {
+				appendTaskDeleteScopeFolder(&scope.WorktreeRemovedFolders, seenWorktreeRemovedPaths, folder)
+				continue
+			}
+			appendTaskDeleteScopeFolder(&scope.Folders, seenPaths, folder)
+			survivingFolderCount++
+		}
+		if survivingFolderCount > 0 {
 			scope.FolderTaskCount++
 		}
-		for _, folder := range folders {
-			appendTaskDeleteScopeFolder(&scope.Folders, seenPaths, folder)
-		}
-		hasRepository := len(taskRepos) > 0 || len(inventory.worktreesByTaskID[task.ID]) > 0
-		folderOnlyHostTask := isTaskDeleteScopeFolderOnlyHost(location, len(folders), hasRepository, inheritsParent)
+		hasRepository := len(taskRepos) > 0 || len(worktrees) > 0
+		folderOnlyHostTask := isTaskDeleteScopeFolderOnlyHost(location, survivingFolderCount, hasRepository, inheritsParent)
 		scope.FolderOnlyHost = scope.FolderOnlyHost && folderOnlyHostTask
 		if !inheritsParent && !folderOnlyHostTask && executor.typ != "" {
 			scope.CleanupExecutorCounts[executor.typ]++
 		}
 	}
 	scope.FolderCount = len(seenPaths)
+	scope.WorktreeRemovedFolderCount = len(seenWorktreeRemovedPaths)
 	for location := range locations {
 		scope.Locations = append(scope.Locations, location)
 	}
@@ -253,20 +268,67 @@ func (s *Service) fillTaskDeleteScopeRoot(
 	}
 	rootExecutor := executorsByTaskID[rootTask.ID]
 	scope.Task = &TaskDeletePreflightTask{
-		ExecutorType: rootExecutor.typ,
-		ExecutorName: rootExecutor.name,
-		Location:     taskDeleteExecutorLocation(rootExecutor.typ),
-		Repositories: make([]TaskDeleteScopeRepository, 0),
-		Folders:      make([]TaskDeleteScopeFolder, 0),
+		ExecutorType:           rootExecutor.typ,
+		ExecutorName:           rootExecutor.name,
+		Location:               taskDeleteExecutorLocation(rootExecutor.typ),
+		Repositories:           make([]TaskDeleteScopeRepository, 0),
+		Folders:                make([]TaskDeleteScopeFolder, 0),
+		WorktreeRemovedFolders: make([]TaskDeleteScopeFolder, 0),
 	}
 	if err := s.fillTaskDeleteScopeRepositories(ctx, rootTask, inventory.repositoriesByTaskID[rootTask.ID], scope.Task); err != nil {
 		return err
 	}
 	rootSeenPaths := make(map[string]struct{})
+	rootSeenWorktreeRemovedPaths := make(map[string]struct{})
 	for _, folder := range inventory.foldersByTaskID[rootTask.ID] {
+		if taskDeleteScopeFolderRemovedWithWorktree(folder, inventory.worktreesByTaskID[rootTask.ID]) {
+			appendTaskDeleteScopeFolder(&scope.Task.WorktreeRemovedFolders, rootSeenWorktreeRemovedPaths, folder)
+			continue
+		}
 		appendTaskDeleteScopeFolder(&scope.Task.Folders, rootSeenPaths, folder)
 	}
+	scope.Task.FolderCount = len(rootSeenPaths)
+	scope.Task.WorktreeRemovedFolderCount = len(rootSeenWorktreeRemovedPaths)
 	return nil
+}
+
+func taskDeleteScopeFolderRemovedWithWorktree(folder *models.TaskWorkspaceFolder, worktrees []*worktree.Worktree) bool {
+	if folder == nil {
+		return false
+	}
+	folderPath := taskDeleteScopeCanonicalPath(folder.LocalPath)
+	if folderPath == "." || folderPath == "" {
+		return false
+	}
+	for _, item := range worktrees {
+		if item == nil {
+			continue
+		}
+		worktreePath := taskDeleteScopeCanonicalPath(item.Path)
+		if worktreePath == "." || worktreePath == "" {
+			continue
+		}
+		relative, err := filepath.Rel(worktreePath, folderPath)
+		if err != nil {
+			continue
+		}
+		if relative == "." || (relative != ".." && !filepath.IsAbs(relative) && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {
+			return true
+		}
+	}
+	return false
+}
+
+func taskDeleteScopeCanonicalPath(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		path = resolved
+	}
+	return filepath.Clean(path)
 }
 
 func (s *Service) taskDeleteScopeExecutor(
