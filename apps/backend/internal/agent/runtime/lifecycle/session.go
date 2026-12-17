@@ -182,6 +182,25 @@ func (sm *SessionManager) InitializeSession(
 	)
 }
 
+// InitializeSessionWithDirectories initializes an ACP session with
+// server-granted writable roots.
+func (sm *SessionManager) InitializeSessionWithDirectories(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	agentConfig agents.Agent,
+	existingSessionID string,
+	workspacePath string,
+	mcpServers []agentctltypes.McpServer,
+	additionalDirectories []string,
+	restoreIdentities ...RestoreIdentity,
+) (*InitializeResult, error) {
+	return sm.InitializeSessionWithSettingsPolicyAndDirectories(
+		ctx, execution, client, agentConfig, existingSessionID, workspacePath, mcpServers,
+		SessionSettingsPolicyStrict, additionalDirectories, restoreIdentities...,
+	)
+}
+
 // InitializeSessionWithSettingsPolicy initializes an ACP session with an
 // explicit per-attempt settings policy.
 func (sm *SessionManager) InitializeSessionWithSettingsPolicy(
@@ -198,7 +217,28 @@ func (sm *SessionManager) InitializeSessionWithSettingsPolicy(
 	attempt := deliveryStartupAttemptFor(execution)
 	return sm.initializeSessionWithSettingsPolicy(
 		ctx, execution, client, agentConfig, existingSessionID, workspacePath, mcpServers,
-		settingsPolicy, attempt, restoreIdentities...,
+		settingsPolicy, attempt, nil, restoreIdentities...,
+	)
+}
+
+// InitializeSessionWithSettingsPolicyAndDirectories applies both the host
+// settings policy and server-granted writable roots to an ACP session.
+func (sm *SessionManager) InitializeSessionWithSettingsPolicyAndDirectories(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	agentConfig agents.Agent,
+	existingSessionID string,
+	workspacePath string,
+	mcpServers []agentctltypes.McpServer,
+	settingsPolicy SessionSettingsPolicy,
+	additionalDirectories []string,
+	restoreIdentities ...RestoreIdentity,
+) (*InitializeResult, error) {
+	attempt := deliveryStartupAttemptFor(execution)
+	return sm.initializeSessionWithSettingsPolicy(
+		ctx, execution, client, agentConfig, existingSessionID, workspacePath, mcpServers,
+		settingsPolicy, attempt, additionalDirectories, restoreIdentities...,
 	)
 }
 
@@ -221,6 +261,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	mcpServers []agentctltypes.McpServer,
 	settingsPolicy SessionSettingsPolicy,
 	attempt *deliveryStartupAttempt,
+	additionalDirectories []string,
 	restoreIdentities ...RestoreIdentity,
 ) (*InitializeResult, error) {
 	if settingsPolicy != SessionSettingsPolicyStrict && settingsPolicy != SessionSettingsPolicyProviderRestored {
@@ -288,7 +329,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	if restoreIdentity.OriginalWorkspace == "" {
 		restoreIdentity.OriginalWorkspace = workspacePath
 	}
-	sessionID, err := sm.createOrLoadSession(ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, settingsPolicy, restoreIdentity)
+	sessionID, err := sm.createOrLoadSession(ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, settingsPolicy, restoreIdentity, additionalDirectories)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +398,7 @@ func (sm *SessionManager) createOrLoadSession(
 	mcpServers []agentctltypes.McpServer,
 	settingsPolicy SessionSettingsPolicy,
 	restoreIdentity RestoreIdentity,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	rt := agentConfig.Runtime()
 	sm.logger.Debug("createOrLoadSession decision",
@@ -366,14 +408,14 @@ func (sm *SessionManager) createOrLoadSession(
 		zap.Bool("will_attempt_load", rt.SessionConfig.NativeSessionResume && existingSessionID != ""))
 	if rt.SessionConfig.NativeSessionResume && existingSessionID != "" {
 		sessionID, err := sm.restoreExistingSession(
-			ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, restoreIdentity, settingsPolicy,
+			ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, restoreIdentity, settingsPolicy, additionalDirectories,
 		)
 		if err != nil && settingsPolicy == SessionSettingsPolicyProviderRestored {
 			return sessionMCPResult{}, fmt.Errorf("provider-restored recovery could not load the stored session: %w", err)
 		}
 		return sessionID, err
 	}
-	return sm.createNewSession(ctx, client, agentConfig, workspacePath, mcpServers)
+	return sm.createNewSession(ctx, client, agentConfig, workspacePath, mcpServers, additionalDirectories)
 }
 
 // restoreExistingSession keeps native restore as the only automatic recovery
@@ -389,6 +431,7 @@ func (sm *SessionManager) restoreExistingSession(
 	mcpServers []agentctltypes.McpServer,
 	identity RestoreIdentity,
 	settingsPolicy SessionSettingsPolicy,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	identity.NativeSessionID = existingSessionID
 	identity.TargetWorkspace = workspacePath
@@ -420,7 +463,7 @@ func (sm *SessionManager) restoreExistingSession(
 		Failure:         identityFailure,
 	}, RestoreCoordinatorHooks{
 		LoadNative: func(loadCtx context.Context, nativeSessionID string) error {
-			loaded, loadErr = sm.loadSession(loadCtx, client, agentConfig, nativeSessionID, mcpServers, settingsPolicy)
+			loaded, loadErr = sm.loadSession(loadCtx, client, agentConfig, nativeSessionID, mcpServers, settingsPolicy, additionalDirectories)
 			return loadErr
 		},
 	})
@@ -490,6 +533,7 @@ func (sm *SessionManager) loadSession(
 	sessionID string,
 	mcpServers []agentctltypes.McpServer,
 	settingsPolicy SessionSettingsPolicy,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	sm.logger.Info("restoring existing ACP session",
 		zap.String("agent_type", agentConfig.ID()),
@@ -499,7 +543,7 @@ func (sm *SessionManager) loadSession(
 	if settingsPolicy == SessionSettingsPolicyProviderRestored {
 		loadSettingsPolicy = streams.SessionSettingsPolicyProviderRestored
 	}
-	attemptID, err := client.LoadSessionWithResult(ctx, sessionID, mcpServers, loadSettingsPolicy)
+	attemptID, err := client.LoadSessionWithResultAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
 	if err != nil {
 		// context.Canceled is caller teardown (WS disconnect, session already
 		// gone) rather than an agent or transport fault, so it does not warrant
@@ -535,12 +579,13 @@ func (sm *SessionManager) createNewSession(
 	agentConfig agents.Agent,
 	workspacePath string,
 	mcpServers []agentctltypes.McpServer,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	sm.logger.Info("sending ACP session/new request",
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("workspace_path", workspacePath))
 
-	response, err := client.NewSessionWithResult(ctx, workspacePath, mcpServers)
+	response, err := client.NewSessionWithResultAndAdditionalDirectories(ctx, workspacePath, mcpServers, additionalDirectories)
 	if err != nil {
 		sm.logger.Error("ACP session/new failed",
 			zap.String("agent_type", agentConfig.ID()),
@@ -615,6 +660,23 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	// Every exit before native success releases pending setup-event work with
 	// its own cause. A published success is idempotent and stays final.
 	defer attempt.fail(ErrDurableAdoptionBlocked)
+	// Withhold recognized startup model warnings from native restore until this
+	// attempt's settings settle. The window is scoped to this attempt and
+	// closes on every exit. Once dispatch starts, the dispatch callbacks own
+	// the admission boundary so a warning can still settle during the prompt
+	// handshake.
+	if previous := execution.currentStartupNoticeToken(); previous != 0 {
+		sm.closeStartupModelNotices(ctx, execution, previous)
+	}
+	noticeToken := execution.beginStartupModelNoticeWindow(
+		firstNonEmptyModel(runtimeModel, profileModel, startModelPolicy.Model),
+	)
+	startupDispatched := false
+	defer func() {
+		if !startupDispatched {
+			sm.closeStartupModelNotices(ctx, execution, noticeToken)
+		}
+	}()
 	// A restored native conversation can be entering durable delivery for the
 	// first time. Its setup frames still need to wait for SQL authority.
 	execution.deliveryBootstrap.Store(execution.DeliveryHarnessGeneration == 1)
@@ -628,9 +690,13 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		attempt.fail(err)
 		return err
 	}
+	// The native start or restore accepted one host attachment operation. Bind
+	// it to the notice window before configuration settlement so a delayed
+	// live warning can reuse the same decision after admission closes.
+	execution.acceptStartupModelNoticeOrigin(noticeToken, result.AttachmentAttemptID)
 	startModelPolicy = strictAuggieTaskStartModelPolicy(startModelPolicy, execution, agentConfig)
 
-	execution.ACPSessionID = result.SessionID
+	execution.setACPSessionID(result.SessionID)
 	for _, accepted := range setupAccepted {
 		accepted(result.AttachmentAttemptID)
 	}
@@ -665,12 +731,17 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	// policy, then hand the decided model to the layers so it is applied once.
 	// The gate is the effective model (which includes the persisted runtime
 	// override), not only the profile's start model.
+	noticeRequest := firstNonEmptyModel(runtimeModel, profileModel, startModelPolicy.Model)
+	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
+		noticeRequest = ""
+	}
 	effectiveModel := sm.applyStartModelPolicyToEffectiveModel(
 		ctx, execution, result.SessionID, profileModel, runtimeModel, startModelPolicy,
 	)
 	if effectiveModel.err != nil {
 		return effectiveModel.err
 	}
+	noticeRequest = startupNoticeRequestedModel(noticeRequest, effectiveModel.decision)
 	if effectiveModel.decision.Warning {
 		sm.publishModelSelectionWarningEvent(execution, result.SessionID, effectiveModel.decision)
 	}
@@ -698,6 +769,10 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		ctx, execution, profileModel, profileConfigOptions,
 		effectiveModel.handled, effectiveModel.appliedModel, optionCatalog,
 	)
+	if profileModelApplied != "" && !effectiveModel.decision.SetModelCalled {
+		noticeRequest = profileModelApplied
+	}
+	execution.updateStartupModelRequest(noticeRequest, effectiveModel.previousGeneration)
 
 	// Capture the effective profile state before runtime overrides or workflow
 	// launch settings are applied. This event is intentionally separate from
@@ -718,7 +793,15 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	if err := sm.applyStartupSessionMode(ctx, execution, result.SessionID, requestedMode, thinkingConfigID, thinkingModelState, runtimeMode != ""); err != nil {
 		return err
 	}
-	sm.publishSettledConfigOptions(execution, result.SessionID, finalConfigID, providerDefaultConfig)
+	if settled, authoritative := sm.publishSettledConfigOptions(execution, result.SessionID, finalConfigID, providerDefaultConfig); settled != nil {
+		sm.settleStartupModelNotices(ctx, execution, noticeToken,
+			startupNoticeProof(effectiveModel, settled, authoritative))
+	} else if proof := startupNoticeProof(effectiveModel, nil, false); proof.valid {
+		// The correlated provider response for the applied model is already
+		// fresh evidence even when the settled stream snapshot lags. Do not let
+		// ready-for-input expose a warning this response just disproved.
+		sm.settleStartupModelNotices(ctx, execution, noticeToken, proof)
+	}
 	if taskDescription != "" || len(attachments) > 0 {
 		execution.reserveInitialPrompt()
 	}
@@ -726,7 +809,8 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	sm.publishWorkflowSessionConfigFailures(execution, result.SessionID, runtimeFailures)
 
 	// Send the task prompt if provided, or mark the execution as ready.
-	sm.dispatchInitialPrompt(ctx, execution, agentConfig, taskDescription, attachments, markReady)
+	startupDispatched = true
+	sm.dispatchInitialPrompt(ctx, execution, agentConfig, taskDescription, attachments, markReady, noticeToken)
 
 	return nil
 }
@@ -789,7 +873,8 @@ func (sm *SessionManager) applyStartModelPolicyToEffectiveModel(
 	}
 	effective.decision = decision
 	if decision.Outcome == ModelSelectionOutcomeApplied ||
-		decision.Outcome == ModelSelectionOutcomeExplicitFallback {
+		decision.Outcome == ModelSelectionOutcomeExplicitFallback ||
+		decision.Outcome == ModelSelectionOutcomeUniqueVariation {
 		effective.appliedModel = decision.EffectiveModel
 	}
 	if decision.Outcome == ModelSelectionOutcomeExplicitFallback {
@@ -824,7 +909,7 @@ func (sm *SessionManager) initializeACPConnection(
 	releaseClient()
 	sm.logger.Info("initializing ACP session",
 		zap.String("execution_id", execution.ID), zap.String("agentctl_url", agentctlURL),
-		zap.String("agent_type", agentConfig.ID()), zap.String("existing_acp_session_id", execution.ACPSessionID),
+		zap.String("agent_type", agentConfig.ID()), zap.String("existing_acp_session_id", execution.ACPSessionID()),
 		zap.Bool("native_session_resume", rt.SessionConfig.NativeSessionResume))
 	if sm.streamManager != nil {
 		updatesReady := make(chan struct{})
@@ -846,23 +931,25 @@ func (sm *SessionManager) initializeACPConnection(
 	if execution.RequiredNativeConversationID != "" {
 		ctx = context.WithValue(ctx, requiredNativeConversationKey{}, execution.RequiredNativeConversationID)
 	}
+	acpSessionID := execution.ACPSessionID()
 	result, err := sm.initializeSessionWithSettingsPolicy(
 		ctx,
 		execution,
 		client,
 		agentConfig,
-		execution.ACPSessionID,
+		acpSessionID,
 		execution.WorkspacePath,
 		mcpServers,
 		execution.sessionSettingsStartupPolicy(),
 		attempt,
+		execution.ProjectWritableRoots,
 		RestoreIdentity{
 			SessionID:            execution.SessionID,
-			NativeSessionID:      execution.ACPSessionID,
+			NativeSessionID:      acpSessionID,
 			AdapterVersion:       adapterVersionForExecution(execution),
 			OriginalWorkspace:    execution.OriginalWorkspacePath,
 			TargetWorkspace:      execution.WorkspacePath,
-			NativeStateReference: execution.ACPSessionID,
+			NativeStateReference: acpSessionID,
 		},
 	)
 	if err == nil && execution.InterruptedSubmissionID != "" {
@@ -1166,36 +1253,38 @@ func (sm *SessionManager) publishSettledConfigOptions(
 	acpSessionID string,
 	finalConfigID string,
 	providerDefaultConfig *CachedModelState,
-) {
-	if sm.eventPublisher == nil {
-		return
-	}
+) (*CachedModelState, bool) {
 	baselineCandidate, live, ready := execution.SettleConfigOptions(finalConfigID, providerDefaultConfig)
 	if !ready || baselineCandidate == nil || live == nil {
-		return
+		return nil, false
 	}
-	event := agentctl.AgentEvent{
-		Type:                    streams.EventTypeSessionModels,
-		SessionID:               acpSessionID,
-		SessionSettingsPolicy:   providerRestoredSettingsPolicy(execution),
-		CurrentModelID:          live.CurrentModelID,
-		SessionModels:           live.Models,
-		ConfigOptions:           live.ConfigOptions,
-		VerifiedConfigOptionIDs: live.VerifiedConfigOptionIDs,
-		ConfigBaselineCandidate: baselineCandidate.ConfigOptions,
-		Data:                    map[string]any{"config_options_settled": true},
+	if sm.eventPublisher != nil {
+		event := agentctl.AgentEvent{
+			Type:                    streams.EventTypeSessionModels,
+			SessionID:               acpSessionID,
+			SessionSettingsPolicy:   providerRestoredSettingsPolicy(execution),
+			CurrentModelID:          live.CurrentModelID,
+			SessionModels:           live.Models,
+			ConfigOptions:           live.ConfigOptions,
+			VerifiedConfigOptionIDs: live.VerifiedConfigOptionIDs,
+			ConfigBaselineCandidate: baselineCandidate.ConfigOptions,
+			Data:                    map[string]any{"config_options_settled": true},
+		}
+		if live.ConfigOptionsComplete {
+			event.Data[streams.ConfigOptionsCompleteKey] = true
+		}
+		if live.ConfigOptionsDisplayOnly {
+			event.Data[streams.ConfigOptionsDisplayOnlyKey] = true
+			event.Data[streams.ConfigOptionsConfigIDKey] = live.ConfigID
+		}
+		if live.ConfigOptionsComplete || len(live.VerifiedConfigOptionIDs) > 0 || live.ConfigOptionsDisplayOnly {
+			event.SessionSettingsGeneration = live.SessionSettingsGeneration
+		}
+		sm.eventPublisher.PublishAgentStreamEvent(execution, event)
 	}
-	if live.ConfigOptionsComplete {
-		event.Data[streams.ConfigOptionsCompleteKey] = true
-	}
-	if live.ConfigOptionsDisplayOnly {
-		event.Data[streams.ConfigOptionsDisplayOnlyKey] = true
-		event.Data[streams.ConfigOptionsConfigIDKey] = live.ConfigID
-	}
-	if live.ConfigOptionsComplete || len(live.VerifiedConfigOptionIDs) > 0 || live.ConfigOptionsDisplayOnly {
-		event.SessionSettingsGeneration = live.SessionSettingsGeneration
-	}
-	sm.eventPublisher.PublishAgentStreamEvent(execution, event)
+	authoritative := finalConfigID != "" ||
+		live.ConfigSource == streams.ConfigOptionsSourceProviderResponse
+	return live, authoritative
 }
 
 // publishModelFallbackEvent broadcasts an explicit "using fallback model"
@@ -1395,105 +1484,149 @@ func (e *AgentExecution) releaseInitialPrompt(reservation uint64) {
 // For sessions with a task description, sends the prompt asynchronously.
 // For resumed sessions (fork_session pattern), defers context injection to the first user message.
 // For all other cases, marks the execution ready immediately.
-func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, taskDescription string, attachments []MessageAttachment, markReady func(executionID string) error) {
+func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, taskDescription string, attachments []MessageAttachment, markReady func(executionID string) error, noticeToken uint64) {
+	closeAdmission := func() { sm.closeStartupModelNotices(ctx, execution, noticeToken) }
 	switch {
 	case taskDescription != "" || len(attachments) > 0:
-		reservation := execution.reserveInitialPrompt()
-		// The orchestrator wrapped the prompt with the Kandev system block
-		// before handing it to the runtime; do not re-wrap here.
-		effectivePrompt := sm.getResumeContextPrompt(agentConfig, execution.SessionID, taskDescription)
-		if effectivePrompt != taskDescription {
-			sm.logger.Info("injecting resume context into initial prompt",
-				zap.String("execution_id", execution.ID),
-				zap.String("session_id", execution.SessionID),
-				zap.Int("original_length", len(taskDescription)),
-				zap.Int("effective_length", len(effectivePrompt)),
-				zap.String("original_hash", continuationPromptHash(taskDescription)),
-				zap.String("effective_hash", continuationPromptHash(effectivePrompt)))
-		}
-		acpAttachments := convertAttachments(attachments)
-		beforeAdmission, onDispatched, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
-		if wake := execution.officeWakePrompt.Load(); wake != nil && *wake == taskDescription {
-			afterDispatch := onDispatched
-			onDispatched = func() {
-				execution.officeWakePrompt.CompareAndSwap(wake, nil)
-				if afterDispatch != nil {
-					afterDispatch()
-				}
-			}
-		}
-		initialSubmissionID := initialPromptDeliverySubmissionID(execution)
-		var failureHandler func(InitialPromptFailure)
-		var admissionRejectedHandler func(InitialPromptFailure)
-		if onInitialPromptFailure != nil {
-			initialPromptFailure := sm.initialPromptFailure
-			admissionRejectedHandler = func(InitialPromptFailure) {
-				onInitialPromptFailure()
-			}
-			failureHandler = func(failure InitialPromptFailure) {
-				onInitialPromptFailure()
-				if initialPromptFailure != nil {
-					initialPromptFailure(failure)
-				}
-			}
-		} else {
-			failureHandler = sm.initialPromptFailure
-		}
-		go func() {
-			defer execution.releaseInitialPrompt(reservation)
-			promptCtx, cancel := appctx.Detached(ctx, sm.stopCh, 0)
-			defer cancel()
-			_, err := sm.sendPrompt(
-				promptCtx,
-				execution,
-				effectivePrompt,
-				false,
-				acpAttachments,
-				false,
-				sendPromptCallbacks{
-					beforeAdmission:          beforeAdmission,
-					onAdmissionRejected:      admissionRejectedHandler,
-					onDispatched:             onDispatched,
-					onFailure:                failureHandler,
-					deliverySubmissionID:     initialSubmissionID,
-					initialPromptReservation: reservation,
-				},
-				false,
-			)
-			if err != nil {
-				// During graceful shutdown the agent subprocess is terminated,
-				// so an in-flight initial prompt fails with a transport death
-				// or context cancellation. That is an expected teardown race,
-				// not a fault: log WARN without a stack trace so it does not
-				// masquerade as a crash.
-				if sm.stopChClosed() || isTransportDeadErr(err) {
-					sm.logger.Warn("initial prompt aborted during shutdown",
-						zap.String("execution_id", execution.ID),
-						zap.String("error", err.Error()))
-				} else {
-					sm.logger.Error("initial prompt failed",
-						zap.String("execution_id", execution.ID),
-						zap.Error(err))
-				}
-			}
-		}()
+		sm.dispatchInitialTaskPrompt(ctx, execution, agentConfig, taskDescription, attachments, closeAdmission)
 	case sm.shouldInjectResumeContext(agentConfig, execution.SessionID):
 		execution.needsResumeContext = true
 		sm.logger.Info("session has history for context injection, will inject on first user prompt",
 			zap.String("execution_id", execution.ID),
 			zap.String("session_id", execution.SessionID))
-		if err := markReady(execution.ID); err != nil {
-			sm.logger.Error("failed to mark execution as ready",
-				zap.String("execution_id", execution.ID),
-				zap.Error(err))
-		}
+		closeAdmission()
+		sm.markInitialPromptReady(execution, markReady)
 	default:
 		sm.logger.Debug("no task description and no resume context needed, marking as ready",
 			zap.String("execution_id", execution.ID))
-		if err := markReady(execution.ID); err != nil {
-			sm.logger.Error("failed to mark execution as ready",
-				zap.String("execution_id", execution.ID),
-				zap.Error(err))
+		closeAdmission()
+		sm.markInitialPromptReady(execution, markReady)
+	}
+}
+
+func (sm *SessionManager) markInitialPromptReady(execution *AgentExecution, markReady func(executionID string) error) {
+	if err := markReady(execution.ID); err != nil {
+		sm.logger.Error("failed to mark execution as ready",
+			zap.String("execution_id", execution.ID),
+			zap.Error(err))
+	}
+}
+
+func (sm *SessionManager) dispatchInitialTaskPrompt(
+	ctx context.Context,
+	execution *AgentExecution,
+	agentConfig agents.Agent,
+	taskDescription string,
+	attachments []MessageAttachment,
+	closeAdmission func(),
+) {
+	reservation := execution.reserveInitialPrompt()
+	// The orchestrator wrapped the prompt with the Kandev system block
+	// before handing it to the runtime; do not re-wrap here.
+	effectivePrompt := sm.getResumeContextPrompt(agentConfig, execution.SessionID, taskDescription)
+	if effectivePrompt != taskDescription {
+		sm.logger.Info("injecting resume context into initial prompt",
+			zap.String("execution_id", execution.ID),
+			zap.String("session_id", execution.SessionID),
+			zap.Int("original_length", len(taskDescription)),
+			zap.Int("effective_length", len(effectivePrompt)),
+			zap.String("original_hash", continuationPromptHash(taskDescription)),
+			zap.String("effective_hash", continuationPromptHash(effectivePrompt)))
+	}
+	acpAttachments := convertAttachments(attachments)
+	beforeAdmission, onDispatched, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
+	onDispatched = wrapStartupNoticeDispatch(onDispatched, closeAdmission)
+	onDispatched = wrapOfficeWakeDispatch(execution, taskDescription, onDispatched)
+	initialSubmissionID := initialPromptDeliverySubmissionID(execution)
+	admissionRejectedHandler, failureHandler := sm.initialPromptHandlers(onInitialPromptFailure)
+	admissionRejectedHandler = wrapStartupNoticeFailure(admissionRejectedHandler, closeAdmission)
+	failureHandler = wrapStartupNoticeFailure(failureHandler, closeAdmission)
+	go func() {
+		defer execution.releaseInitialPrompt(reservation)
+		defer closeAdmission()
+		promptCtx, cancel := appctx.Detached(ctx, sm.stopCh, 0)
+		defer cancel()
+		_, err := sm.sendPrompt(
+			promptCtx,
+			execution,
+			effectivePrompt,
+			false,
+			acpAttachments,
+			false,
+			sendPromptCallbacks{
+				beforeAdmission:          beforeAdmission,
+				onAdmissionRejected:      admissionRejectedHandler,
+				onDispatched:             onDispatched,
+				onFailure:                failureHandler,
+				deliverySubmissionID:     initialSubmissionID,
+				initialPromptReservation: reservation,
+			},
+			false,
+		)
+		if err != nil {
+			// During graceful shutdown the agent subprocess is terminated,
+			// so an in-flight initial prompt fails with a transport death
+			// or context cancellation. That is an expected teardown race,
+			// not a fault: log WARN without a stack trace so it does not
+			// masquerade as a crash.
+			if sm.stopChClosed() || isTransportDeadErr(err) {
+				sm.logger.Warn("initial prompt aborted during shutdown",
+					zap.String("execution_id", execution.ID),
+					zap.String("error", err.Error()))
+			} else {
+				sm.logger.Error("initial prompt failed",
+					zap.String("execution_id", execution.ID),
+					zap.Error(err))
+			}
+		}
+	}()
+}
+
+func (sm *SessionManager) initialPromptHandlers(
+	onInitialPromptFailure func(),
+) (func(InitialPromptFailure), func(InitialPromptFailure)) {
+	if onInitialPromptFailure == nil {
+		return nil, sm.initialPromptFailure
+	}
+	initialPromptFailure := sm.initialPromptFailure
+	admissionRejected := func(InitialPromptFailure) { onInitialPromptFailure() }
+	failure := func(failure InitialPromptFailure) {
+		onInitialPromptFailure()
+		if initialPromptFailure != nil {
+			initialPromptFailure(failure)
+		}
+	}
+	return admissionRejected, failure
+}
+
+func wrapStartupNoticeDispatch(handler func(), closeAdmission func()) func() {
+	if handler == nil {
+		return closeAdmission
+	}
+	return func() {
+		closeAdmission()
+		handler()
+	}
+}
+
+func wrapOfficeWakeDispatch(execution *AgentExecution, taskDescription string, handler func()) func() {
+	wake := execution.officeWakePrompt.Load()
+	if wake == nil || *wake != taskDescription {
+		return handler
+	}
+	return func() {
+		execution.officeWakePrompt.CompareAndSwap(wake, nil)
+		if handler != nil {
+			handler()
+		}
+	}
+}
+
+func wrapStartupNoticeFailure(handler func(InitialPromptFailure), closeAdmission func()) func(InitialPromptFailure) {
+	return func(failure InitialPromptFailure) {
+		closeAdmission()
+		if handler != nil {
+			handler(failure)
 		}
 	}
 }
@@ -2149,10 +2282,20 @@ func (sm *SessionManager) sendPrompt(
 		sm.beforePromptDispatchHook()
 	}
 	transportStarted = true
-	if err := sm.triggerPrompt(
-		preparedCtx, execution, effectivePrompt, materializedAttachments,
-		promptGeneration, steer, callbacks.deliverySubmissionID,
-	); err != nil {
+	for {
+		err = sm.triggerPrompt(
+			preparedCtx, execution, effectivePrompt, materializedAttachments,
+			promptGeneration, steer, callbacks.deliverySubmissionID,
+		)
+		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
+			break
+		}
+		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution, promptGeneration); waitErr != nil {
+			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
+			break
+		}
+	}
+	if err != nil {
 		err = sm.settleUnsentInitialDelivery(preparedCtx, initialDelivery, err)
 		if sm.turnChangeFailed != nil {
 			sm.turnChangeFailed(preparedCtx, execution, promptGeneration, err)
@@ -2213,7 +2356,7 @@ func (sm *SessionManager) materializeAttachments(
 	execution *AgentExecution,
 	attachments []v1.MessageAttachment,
 ) ([]v1.MessageAttachment, error) {
-	return sm.materializeAttachmentsForSession(ctx, execution, execution.ACPSessionID, attachments)
+	return sm.materializeAttachmentsForSession(ctx, execution, execution.ACPSessionID(), attachments)
 }
 
 func (sm *SessionManager) materializeAttachmentsForSession(
@@ -2366,6 +2509,9 @@ func (sm *SessionManager) triggerPrompt(
 		sm.logger.Info("prompt trigger abandoned after cancel; requeueing",
 			zap.String("execution_id", execution.ID), zap.Error(err))
 		return fmt.Errorf("failed to trigger prompt: %w: %w", err, ErrCancelEscalated)
+	}
+	if errors.Is(err, agentctl.ErrScheduledTurnActive) {
+		return fmt.Errorf("failed to trigger prompt: %w", err)
 	}
 	sm.logger.Error("failed to trigger prompt",
 		zap.String("execution_id", execution.ID), zap.Error(err))

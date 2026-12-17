@@ -1,5 +1,9 @@
 "use client";
 
+import { Button } from "@kandev/ui/button";
+import { IconAlertTriangle, IconLoader2, IconSend2 } from "@tabler/icons-react";
+import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTranslation } from "react-i18next";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import type { AgentProfileOption } from "@/lib/state/slices";
@@ -60,5 +64,56 @@ export function QuickChatAgentField({
         ariaDescribedBy="quick-chat-agent-help"
       />
     </section>
+  );
+}
+
+export function QuickChatSendButton({
+  disabled,
+  busy,
+  onClick,
+}: {
+  disabled: boolean;
+  busy: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  const usesTouchDrawer = useTouchDrawer();
+  const isMobile = useResponsiveBreakpoint().isMobile;
+  const usesTouchTarget = usesTouchDrawer || isMobile;
+  return (
+    <Button
+      type="button"
+      size="icon"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={busy ? t("chat:startingChat") : t("task:sendInput")}
+      data-testid="quick-chat-send"
+      data-dialog-default-action
+      className={`cursor-pointer ${usesTouchTarget ? "h-11 w-11" : "h-7 w-7"}`}
+    >
+      {busy ? (
+        <IconLoader2 className="h-4 w-4 animate-spin" aria-hidden />
+      ) : (
+        <IconSend2 className="h-4 w-4" aria-hidden />
+      )}
+    </Button>
+  );
+}
+
+export function QuickChatSetupError({ error }: { error: string | null }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return (
+    <div
+      className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+      data-testid="quick-chat-setup-error"
+      role="alert"
+    >
+      <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+      <div className="min-w-0 space-y-1 break-words">
+        <p className="font-medium">{t("chat:failedToStartQuickChat")}</p>
+        <p className="text-muted-foreground">{error}</p>
+      </div>
+    </div>
   );
 }

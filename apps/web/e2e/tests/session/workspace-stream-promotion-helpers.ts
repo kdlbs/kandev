@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -106,20 +107,17 @@ async function navigateToPanel(
   panel: "files" | "changes" | "chat",
 ): Promise<void> {
   if (panel === "chat") {
-    if (mobile) await page.getByRole("button", { name: "Chat", exact: true }).tap();
+    if (mobile) await switchMobileTaskView(page, "Chat");
     else await session.clickSessionChatTab();
     return;
   }
   if (panel === "files") {
-    if (mobile) await page.getByRole("button", { name: "Files", exact: true }).tap();
+    if (mobile) await switchMobileTaskView(page, "Files");
     else await session.clickTab("Files");
     return;
   }
   if (mobile) {
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(page, /Changes$/);
     await expect(page.getByTestId("mobile-changes-panel")).toBeVisible();
     return;
   }

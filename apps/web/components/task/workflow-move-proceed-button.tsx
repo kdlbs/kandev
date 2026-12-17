@@ -166,7 +166,10 @@ function CoarseProceedSurface({
         variant="outline"
         size="sm"
         ref={triggerRef}
-        className={cn("gap-1 px-2.5 text-xs cursor-pointer text-primary min-h-11", className)}
+        className={cn(
+          "gap-1 px-2.5 text-xs cursor-pointer text-primary min-h-11 phone-action",
+          className,
+        )}
         onClick={onDirectClick}
         disabled={isMoving}
         data-testid={testId}

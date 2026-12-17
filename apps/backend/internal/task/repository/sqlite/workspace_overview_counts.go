@@ -26,6 +26,49 @@ func overviewPrimarySessionJoin(driver string) string {
 	`, dialect.ByteOrderedText(driver, "primary_session.id"))
 }
 
+// CountWorkspaceRunningTasks counts visible tasks with at least one running
+// session, once per task, for each requested workspace.
+func (r *Repository) CountWorkspaceRunningTasks(ctx context.Context, workspaceIDs []string) (map[string]int, error) {
+	counts := make(map[string]int)
+	if len(workspaceIDs) == 0 {
+		return counts, nil
+	}
+
+	placeholders, args := buildInPlaceholders(workspaceIDs)
+	args = append(args, string(models.TaskSessionStateRunning))
+
+	query := fmt.Sprintf(`
+		SELECT t.workspace_id, COUNT(t.id)
+		FROM tasks t
+		WHERE t.workspace_id IN (%s)
+		  AND `+overviewTaskVisibility+`
+		  AND EXISTS (
+			SELECT 1 FROM task_sessions running_session
+			WHERE running_session.task_id = t.id
+			  AND running_session.state = ?
+		  )
+		GROUP BY t.workspace_id
+	`, placeholders)
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var workspaceID string
+		var count int
+		if err := rows.Scan(&workspaceID, &count); err != nil {
+			return nil, err
+		}
+		counts[workspaceID] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
 // CountWorkspaceWaitingTasks counts input waits and WIP queue entries from recorded task state.
 func (r *Repository) CountWorkspaceWaitingTasks(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 	counts := make(map[string]models.WorkspaceWaitingCounts)

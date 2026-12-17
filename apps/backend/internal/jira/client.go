@@ -10,6 +10,14 @@ import (
 // workspace configuration.
 var ErrNotConfigured = errors.New("jira: workspace not configured")
 
+// Search page-size bounds shared by CloudClient and MCPClient. A non-positive
+// maxResults (callers that omit max_results send 0) becomes the default; larger
+// values are capped at the maximum.
+const (
+	searchDefaultMaxResults = 25
+	searchMaxResults        = 100
+)
+
 // Client is the minimal interface service needs from a Jira backend. The real
 // implementation is CloudClient; tests can substitute a fake.
 type Client interface {

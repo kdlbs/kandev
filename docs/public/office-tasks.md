@@ -106,6 +106,8 @@ To give feedback on an exact passage in an agent comment, select the passage, en
 
 Use **Advanced** mode when you need the task's execution workbench and session conversation. **Simple** mode returns to the Office task view. See [Sessions and review](sessions-and-review.md) and [Developer tools](developer-tools.md) for chat, terminal, editor, changes, and diff behavior.
 
+Sending a follow-up in **Advanced** delivers the same durable task comment as **Simple**, under the same pause, budget, and permission rules. The recipient line names the current assignee. If the task was reassigned or the selected session belongs to another participant, the draft is kept and the mismatch is reported instead of redirecting the message. Opening the workbench or switching panels does not wake the agent.
+
 ## Keep deliverables in documents
 
 Use the task's documents to keep named plans, specifications, notes, and other Markdown deliverables alongside the work. Open a document to read or edit its content and inspect revision history when checking how a proposal changed.

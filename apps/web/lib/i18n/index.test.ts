@@ -18,6 +18,7 @@ const ZH_HK_LOCALE = "zh-hk";
 const PT_PT_LOCALE = "pt-pt";
 const JA_LOCALE = "ja";
 const KO_LOCALE = "ko";
+const FR_LOCALE = "fr";
 const DISPLAY_LANGUAGE_KEY = "settings:displayLanguage";
 
 const expectLocaleActivation = async (
@@ -60,8 +61,12 @@ describe("locale predicates", () => {
     expect(isSupportedLocale(KO_LOCALE)).toBe(true);
     expect(isSupportedLocale("ko-KR")).toBe(true);
     expect(isSupportedLocale("  KO  ")).toBe(true);
+    expect(isSupportedLocale(FR_LOCALE)).toBe(true);
+    expect(isSupportedLocale("fr-FR")).toBe(true);
+    expect(isSupportedLocale("fr-CA")).toBe(true);
+    expect(isSupportedLocale("  FR  ")).toBe(true);
     expect(isSupportedLocale("pseudo")).toBe(true);
-    expect(isSupportedLocale("fr")).toBe(false);
+    expect(isSupportedLocale("de")).toBe(false);
     expect(isSupportedLocale(42)).toBe(false);
   });
 
@@ -76,6 +81,11 @@ describe("locale predicates", () => {
     expect(normalizeLocale("ja-JP")).toBe(JA_LOCALE);
     expect(normalizeLocale("ko")).toBe(KO_LOCALE);
     expect(normalizeLocale("ko-KR")).toBe(KO_LOCALE);
+    expect(normalizeLocale("fr")).toBe(FR_LOCALE);
+    expect(normalizeLocale("fr-FR")).toBe(FR_LOCALE);
+    expect(normalizeLocale("fr-CA")).toBe(FR_LOCALE);
+    expect(normalizeLocale("fr-CH")).toBe(FR_LOCALE);
+    expect(normalizeLocale("de")).toBe(DEFAULT_LOCALE);
     expect(normalizeLocale("pseudo")).toBe("pseudo");
     expect(normalizeLocale("nope")).toBe(DEFAULT_LOCALE);
     expect(normalizeLocale(undefined)).toBe(DEFAULT_LOCALE);
@@ -91,6 +101,7 @@ describe("locale predicates", () => {
       "zh-hk",
       "ja",
       "ko",
+      "fr",
       "pseudo",
     ]);
   });
@@ -108,9 +119,19 @@ describe("locale predicates", () => {
       "zh-hk",
       "ja",
       "ko",
+      "fr",
       "pseudo",
     ]);
-    expect(selectableLocales(true)).toEqual(["en", "pt-pt", "zh-cn", "zh-tw", "zh-hk", "ja", "ko"]);
+    expect(selectableLocales(true)).toEqual([
+      "en",
+      "pt-pt",
+      "zh-cn",
+      "zh-tw",
+      "zh-hk",
+      "ja",
+      "ko",
+      "fr",
+    ]);
   });
 
   /**
@@ -161,6 +182,19 @@ describe("activateLocale", () => {
   // guard, so English never selected `_one` and no gate could see it — but the
   // form is not dead for translators: Russian routes 21/31/101 through the
   // `one` category, so every locale generated from this source needs it right.
+  it("resolves French many plurals for whole millions", async () => {
+    await activateLocale(FR_LOCALE);
+    expect(
+      i18n.t("plugins:managedChatTokenTotal", {
+        count: 1_000_000,
+        formattedCount: "1 000 000",
+      }),
+    ).toBe("1 000 000 jetons");
+    expect(i18n.t("task:tokenCount", { count: 1_000_000, formatted: "1 000 000" })).toBe(
+      "1 000 000 jetons",
+    );
+  });
+
   it("inflects the singular of a count-driven label", async () => {
     await activateLocale("en");
     expect(i18n.t("task:deleteTasksCount", { count: 1 })).toBe("Delete 1 task");
@@ -185,6 +219,7 @@ describe("activateLocale", () => {
     ["Traditional Chinese (Hong Kong)", "zh-HK", ZH_HK_LOCALE, "顯示語言"],
     ["Japanese", "ja", JA_LOCALE, "表示言語"],
     ["Korean", "ko-KR", KO_LOCALE, "표시 언어"],
+    ["French", "fr-FR", FR_LOCALE, "Langue d'affichage"],
   ])(
     "activates %s and resolves its real catalog",
     async (_name, requested, canonical, displayLanguage) => {

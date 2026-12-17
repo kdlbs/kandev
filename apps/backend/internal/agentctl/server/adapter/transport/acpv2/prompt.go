@@ -26,6 +26,11 @@ type promptTurn struct {
 }
 
 func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
+	releaseForeground, err := a.scheduledOwnership.BeginForeground(ctx)
+	if err != nil {
+		return err
+	}
+	defer releaseForeground()
 	turn, blocks, err := a.beginPrompt(ctx, message, attachments, generation)
 	if err != nil {
 		return err
@@ -145,7 +150,8 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 	event := streams.AgentEvent{
 		Type: streams.EventTypeComplete, SessionID: string(turn.session), OperationID: turn.messageID,
 		PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
-		Data: map[string]any{"stop_reason": reason},
+		Data:             map[string]any{"stop_reason": reason},
+		ReplyDisposition: replyDispositionForStopReason(reason),
 	}
 	if message != "" {
 		event.Type, event.Error = streams.EventTypeError, message

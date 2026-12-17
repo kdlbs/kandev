@@ -487,12 +487,12 @@ func receivedActions(client *Client) []string {
 		select {
 		case raw := <-client.controlSend:
 			var msg ws.Message
-			if err := json.Unmarshal(raw, &msg); err == nil {
+			if err := json.Unmarshal(raw.data, &msg); err == nil {
 				actions = append(actions, msg.Action)
 			}
 		case raw := <-client.send:
 			var msg ws.Message
-			if err := json.Unmarshal(raw, &msg); err == nil {
+			if err := json.Unmarshal(raw.data, &msg); err == nil {
 				actions = append(actions, msg.Action)
 			}
 		default:
@@ -757,7 +757,7 @@ type errorFrame struct {
 // be an error, decoding the (code, message) payload for comparison.
 func readErrorFrame(t *testing.T, client *Client, label string) errorFrame {
 	t.Helper()
-	var raw []byte
+	var raw outboundNotification
 	select {
 	case raw = <-client.controlSend:
 	case raw = <-client.send:
@@ -765,7 +765,7 @@ func readErrorFrame(t *testing.T, client *Client, label string) errorFrame {
 		t.Fatalf("%s: no response frame", label)
 	}
 	var msg ws.Message
-	if err := json.Unmarshal(raw, &msg); err != nil {
+	if err := json.Unmarshal(raw.data, &msg); err != nil {
 		t.Fatalf("%s: bad frame: %v", label, err)
 	}
 	if msg.Type != ws.MessageTypeError {
@@ -800,7 +800,7 @@ func assertErrorResponse(t *testing.T, client *Client, label string) {
 	select {
 	case raw := <-client.controlSend:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type != ws.MessageTypeError {
@@ -808,7 +808,7 @@ func assertErrorResponse(t *testing.T, client *Client, label string) {
 		}
 	case raw := <-client.send:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type != ws.MessageTypeError {
@@ -824,19 +824,19 @@ func assertSuccessResponse(t *testing.T, client *Client, label string) {
 	select {
 	case raw := <-client.controlSend:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type == ws.MessageTypeError {
-			t.Fatalf("%s: got error frame: %s", label, string(raw))
+			t.Fatalf("%s: got error frame: %s", label, string(raw.data))
 		}
 	case raw := <-client.send:
 		var msg ws.Message
-		if err := json.Unmarshal(raw, &msg); err != nil {
+		if err := json.Unmarshal(raw.data, &msg); err != nil {
 			t.Fatalf("%s: bad frame: %v", label, err)
 		}
 		if msg.Type == ws.MessageTypeError {
-			t.Fatalf("%s: got error frame: %s", label, string(raw))
+			t.Fatalf("%s: got error frame: %s", label, string(raw.data))
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatalf("%s: no response frame", label)

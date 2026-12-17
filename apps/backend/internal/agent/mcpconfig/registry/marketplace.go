@@ -135,6 +135,7 @@ func definitionInputForChoice(entry Entry, choice Choice, request InstallRequest
 		bindings = append(bindings, mcpconfig.MCPSecretBinding{InputName: binding.InputName, SecretID: binding.SecretID})
 	}
 	input := mcpconfig.CreateDefinitionInput{
+		TeamManaged: request.TeamManaged,
 		WorkspaceID: request.WorkspaceID, RuntimeName: runtimeName, DisplayName: displayName,
 		Description: entry.Description, Source: mcpconfig.DefinitionSourceRegistry,
 		SourceIdentity: entry.Identity(), SecretBindings: bindings,

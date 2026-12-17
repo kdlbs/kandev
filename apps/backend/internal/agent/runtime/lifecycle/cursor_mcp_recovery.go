@@ -96,7 +96,7 @@ func (m *Manager) RetryCursorMCPConnection(ctx context.Context, sessionID, serve
 			Status: string(mcpconfig.NativeMCPStatusUnavailable), ReasonCode: "session_reload_unsupported",
 		}, nil
 	}
-	if execution.ACPSessionID == "" {
+	if execution.ACPSessionID() == "" {
 		return CursorMCPRetryResult{}, ErrCursorMCPRecoveryUnavailable
 	}
 	if err := m.ensureLaunchSessionStillActive(ctx, sessionID, executionAdmissionAgent); err != nil || !m.cursorMCPRecoveryExecutionIsCurrent(target) {
@@ -396,6 +396,10 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if err := m.validateCursorMCPRecoveryTarget(ctx, target, workspaceKey, generation); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
+	acpSessionID := target.execution.ACPSessionID()
+	if acpSessionID == "" {
+		return ErrCursorMCPRecoveryUnavailable
+	}
 	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, target.execution)
 	if err := client.Stop(ctx); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
@@ -418,7 +422,7 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if err := m.validateCursorMCPRecoveryTarget(ctx, target, workspaceKey, generation); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
-	attemptID, err := client.LoadSessionWithResult(target.operation.context(ctx), target.execution.ACPSessionID, target.operation.servers, streams.SessionSettingsPolicyStrict)
+	attemptID, err := client.LoadSessionWithResult(target.operation.context(ctx), acpSessionID, target.operation.servers, streams.SessionSettingsPolicyStrict)
 	if err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
@@ -428,7 +432,7 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if target.setupCaptured {
 		m.recordAcceptedMCPSetupOperation(ctx, target.execution, target.setup, target.setupRevision, attemptID)
 	}
-	if err := m.restoreSessionRuntimeConfigWithClient(ctx, target.execution, client, target.execution.ACPSessionID, runtimeConfig); err != nil {
+	if err := m.restoreSessionRuntimeConfigWithClient(ctx, target.execution, client, acpSessionID, runtimeConfig); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
 	return m.validateCursorMCPRecoveryTarget(ctx, target, workspaceKey, generation)

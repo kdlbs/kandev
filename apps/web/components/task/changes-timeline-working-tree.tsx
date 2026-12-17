@@ -46,6 +46,10 @@ type ChangesWorkingTreeProps = {
   hasStaged: boolean;
   unstagedFiles: ChangedFile[];
   stagedFiles: ChangedFile[];
+  unstagedCount?: number;
+  stagedCount?: number;
+  unstagedRepositoryCounts?: Record<string, number>;
+  stagedRepositoryCounts?: Record<string, number>;
   pendingStageFiles: Set<string>;
   onOpenDiff: (path: string, options?: OpenDiffOptions) => void;
   onEditFile: (path: string, repo?: string) => void;
@@ -198,6 +202,8 @@ function buildWorkingTreeSections(
     sections.push({
       variant: "unstaged",
       files: props.unstagedFiles,
+      count: props.unstagedCount,
+      repositoryCounts: props.unstagedRepositoryCounts,
       collapsed: collapsedSections.has("unstaged"),
       selectedKeys: selection.unstagedSelectedKeys,
     });
@@ -206,6 +212,8 @@ function buildWorkingTreeSections(
     sections.push({
       variant: "staged",
       files: props.stagedFiles,
+      count: props.stagedCount,
+      repositoryCounts: props.stagedRepositoryCounts,
       collapsed: collapsedSections.has("staged"),
       selectedKeys: selection.stagedSelectedKeys,
     });
@@ -231,8 +239,12 @@ function useWorkingTreeRows(
       layout,
       props.hasUnstaged,
       props.unstagedFiles,
+      props.unstagedCount,
+      props.unstagedRepositoryCounts,
       props.hasStaged,
       props.stagedFiles,
+      props.stagedCount,
+      props.stagedRepositoryCounts,
       disclosure.collapsedSections,
       disclosure.collapsedRepositories,
       disclosure.collapsedDirectories,

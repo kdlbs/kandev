@@ -1,0 +1,2 @@
+python3 scripts/review-handoff.test.py -v
+Three cases passed. A changed API observation of the same interaction was initially rejected. After the fix distinct observations and inputs passed while a replay failed. Complete blocked findings and visual verdicts were rejected.

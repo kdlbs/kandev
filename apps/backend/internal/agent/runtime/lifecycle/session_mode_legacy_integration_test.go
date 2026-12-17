@@ -68,10 +68,11 @@ func runLegacyConfirmedModeStart(
 	execution := &AgentExecution{
 		ID: "exec-legacy-mode", TaskID: "task-legacy-mode", SessionID: "session-legacy-mode",
 		AgentID: "auggie", AgentProfileID: "profile-legacy-mode", AgentCommand: "auggie --model test",
-		WorkspacePath: t.TempDir(), ACPSessionID: existingSessionID,
-		Status: v1.AgentStatusRunning, agentctl: fixture.client,
+		WorkspacePath: t.TempDir(),
+		Status:        v1.AgentStatusRunning, agentctl: fixture.client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID(existingSessionID)
 	if existingSessionID != "" {
 		execution.SetModeState(&CachedModeState{
 			CurrentModeID:  "default",
@@ -154,10 +155,11 @@ func runLegacyConfirmedModeReset(t *testing.T, newModeReports []string, wantProv
 	execution := &AgentExecution{
 		ID: "exec-legacy-mode-reset", TaskID: "task-legacy-mode-reset", SessionID: "session-legacy-mode-reset",
 		AgentID: "auggie", AgentProfileID: "profile-legacy-mode", AgentCommand: "auggie --model test",
-		WorkspacePath: t.TempDir(), ACPSessionID: previousSessionID,
-		Status: v1.AgentStatusRunning, sessionInitialized: true, agentctl: fixture.client,
+		WorkspacePath: t.TempDir(),
+		Status:        v1.AgentStatusRunning, sessionInitialized: true, agentctl: fixture.client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID(previousSessionID)
 	execution.SetModeState(&CachedModeState{
 		CurrentModeID:  "default",
 		AvailableModes: []streams.SessionModeInfo{{ID: "default"}, {ID: "ask"}},
@@ -173,8 +175,8 @@ func runLegacyConfirmedModeReset(t *testing.T, newModeReports []string, wantProv
 	if !wantPrompt && err == nil {
 		t.Fatal("ResetAgentContext succeeded without a mode report from the replacement session")
 	}
-	if execution.ACPSessionID == previousSessionID {
-		t.Fatalf("reset session id = %q; want a replacement for %q", execution.ACPSessionID, previousSessionID)
+	if execution.ACPSessionID() == previousSessionID {
+		t.Fatalf("reset session id = %q; want a replacement for %q", execution.ACPSessionID(), previousSessionID)
 	}
 
 	if wantPrompt {

@@ -4,6 +4,7 @@ import { execInContainer, readRemoteFile, remotePathExists } from "../../helpers
 import { waitForLatestSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import fs from "node:fs";
+import { openWorkspaceSourceRepositoryPicker } from "../../helpers/workspace-source-picker";
 
 async function cleanupFixture(
   fixture: { close: () => Promise<void> },
@@ -97,10 +98,9 @@ test.describe("SSH executor — attach workspace sources", () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.getByTestId("source-mode-local")).toHaveCount(0);
       await expect(dialog.getByRole("button", { name: "Add folder" })).toHaveCount(0);
-      await dialog.getByRole("button", { name: "Add repository" }).click();
-      await expect(testPage.getByRole("menuitem", { name: "Workspace repository" })).toBeVisible();
-      await expect(testPage.getByRole("menuitem", { name: "Local Git repository" })).toBeVisible();
-      await expect(testPage.getByRole("menuitem", { name: "Remote repository" })).toBeVisible();
+      await openWorkspaceSourceRepositoryPicker(testPage, dialog);
+      await expect(testPage.getByTestId("task-repository-source-local")).toBeVisible();
+      await expect(testPage.getByRole("menuitem")).toHaveCount(0);
       await testPage.keyboard.press("Escape");
       await dialog.getByRole("button", { name: "Cancel" }).click();
       const response = await apiClient.rawRequest(

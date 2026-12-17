@@ -93,6 +93,7 @@ func TestTaskCatalogIncludesDurableSessionTables(t *testing.T) {
 		"agent_delivery_submissions": {}, "agent_delivery_inbox": {},
 		"agent_delivery_cursors": {}, "agent_delivery_effects": {},
 		"agent_delivery_cleanup_jobs": {}, "agent_delivery_retention_state": {},
+		"task_session_notices": {},
 	}
 	for _, table := range task.RequiredTables {
 		delete(want, table)

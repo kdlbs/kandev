@@ -170,7 +170,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
 	tool := s.mcpServer.ListTools()[richOutputToolName].Tool
 
-	for _, phrase := range []string{"file preview", "line chart", "bar chart", "CSV chart", "graph", "plot", "KPI", "metrics"} {
+	for _, phrase := range []string{"FilePreview image: workspace-relative path", "graph", "plot", "KPI", "metrics"} {
 		assert.Contains(t, tool.Description, phrase)
 	}
 	for _, phrase := range []string{
@@ -248,6 +248,55 @@ func TestRichOutputToolRejectsUnsafeFilePaths(t *testing.T) {
 			content, ok := result.Content[0].(mcp.TextContent)
 			require.True(t, ok)
 			assert.Contains(t, content.Text, "file path must be workspace relative")
+		})
+	}
+}
+
+func TestRichOutputToolAcceptsCanonicalSandboxURI(t *testing.T) {
+	for _, sandboxURI := range []string{
+		"sandbox:/mnt/data/.kandev/ux3656/repos-v2.png",
+		"sandbox:/mnt/data/reports/chart%20one.png",
+		"sandbox:/mnt/data/reports/%E5%9B%BE.png",
+	} {
+		t.Run(sandboxURI, func(t *testing.T) {
+			s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
+			args := validRichOutputArgs()
+			richOutputTestProps(args, "file")["sandboxUri"] = sandboxURI
+
+			result := callTool(t, s, richOutputToolName, args)
+
+			require.False(t, result.IsError)
+		})
+	}
+}
+
+func TestRichOutputToolRejectsNonCanonicalSandboxURI(t *testing.T) {
+	for _, sandboxURI := range []string{
+		"sandbox:/mnt/data/",
+		"sandbox:/mnt/data/../secret.png",
+		"sandbox:/mnt/data/./secret.png",
+		"sandbox:/mnt/data/a%2Fb.png",
+		"sandbox:/mnt/data/a%2520b.png",
+		"sandbox:/mnt/data/a%2fname.png",
+		"sandbox:/mnt/data/a%00.png",
+		"sandbox:/mnt/data/a.png?download=1",
+		"sandbox:/mnt/data/a.png#fragment",
+		"sandbox:/mnt/other/a.png",
+		"sandbox:/mnt/data/" + strings.Repeat("a", 4097),
+	} {
+		t.Run(sandboxURI, func(t *testing.T) {
+			backend := &testBackend{}
+			s := New(backend, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
+			args := validRichOutputArgs()
+			richOutputTestProps(args, "file")["sandboxUri"] = sandboxURI
+
+			result := callTool(t, s, richOutputToolName, args)
+
+			require.True(t, result.IsError)
+			content, ok := result.Content[0].(mcp.TextContent)
+			require.True(t, ok)
+			assert.Contains(t, content.Text, "sandboxUri")
+			assert.Empty(t, backend.lastAction)
 		})
 	}
 }

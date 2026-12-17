@@ -49,6 +49,8 @@ type MCPSecretBinding struct {
 
 // MCPServerDefinition is a workspace-owned MCP server catalog entry.
 type MCPServerDefinition struct {
+	TeamManaged           bool                   `json:"team_managed"`
+	CanManage             bool                   `json:"can_manage"`
 	ID                    string                 `json:"id"`
 	WorkspaceID           string                 `json:"workspace_id"`
 	RuntimeName           string                 `json:"runtime_name"`
@@ -69,9 +71,9 @@ type MCPServerDefinition struct {
 
 // CreateDefinitionInput is the caller-owned input for a new catalog entry.
 type CreateDefinitionInput struct {
-	// ID is optional for normal creates. Compatibility importers can provide a
-	// deterministic ID so a retried profile-workspace import does not create a
-	// second definition.
+	TeamManaged bool
+	// ID is honored only by trusted compatibility importers. Caller creates
+	// always allocate a new identity.
 	ID             string
 	WorkspaceID    string
 	RuntimeName    string

@@ -1,3 +1,4 @@
+import { openComposerMCP } from "../../helpers/mcp-composer";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
@@ -347,7 +348,7 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       const task = await createRepoFreeTask(setup, server.id);
       taskTarget = task;
       await page.goto(`/t/${task.id}`);
-      await clickOrTap(page.getByTestId("mcp-status-trigger"), mobile);
+      await openComposerMCP(page);
       const explorer = page.getByTestId("mcp-server-explorer");
       await expect(explorer).toHaveCount(1);
       await clickOrTap(explorer.getByTestId("mcp-customize-tab"), mobile);
@@ -386,7 +387,7 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
         },
       );
       await page.reload();
-      await clickOrTap(page.getByTestId("mcp-status-trigger"), mobile);
+      await openComposerMCP(page);
       const failureExplorer = page.getByTestId("mcp-server-explorer");
       await clickOrTap(failureExplorer.getByTestId("mcp-customize-tab"), mobile);
       const notice = failureExplorer

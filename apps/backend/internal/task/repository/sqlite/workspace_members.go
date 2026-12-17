@@ -8,6 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -46,7 +47,7 @@ func (r *Repository) ListWorkspaceMembers(ctx context.Context, workspaceID strin
 // none. A missing row is not an error: it is the common case.
 func (r *Repository) GetWorkspaceMember(ctx context.Context, workspaceID, userID string) (*models.WorkspaceMember, error) {
 	member := &models.WorkspaceMember{}
-	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
+	err := db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT `+workspaceMemberColumns+`
 		FROM workspace_members WHERE workspace_id = ? AND user_id = ?
 	`), workspaceID, userID).Scan(

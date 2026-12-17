@@ -241,7 +241,7 @@ export async function checkMCPPendingChanges(
     await expect(pending).toHaveCount(0);
     await expect(surface.locator('[data-testid^="mcp-pending-row-"]')).toHaveCount(0);
     await surface.getByTestId("mcp-explorer-close").click();
-    await expect(page.getByTestId("mcp-status-trigger")).toBeFocused();
+    await expect(page.getByTestId(/^(phone-composer-more|mcp-status-trigger)$/)).toBeFocused();
 
     // Return to real lifecycle evidence and watch idle acceptance clear the list.
     await page.unrouteAll({ behavior: "wait" });

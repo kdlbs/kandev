@@ -101,3 +101,11 @@ func TestSSOProvidersSkipsNonPublicInitiateWebhook(t *testing.T) {
 		t.Fatalf("SSOProviders() = %d providers, want 1 (initiate public): %+v", len(got), got)
 	}
 }
+
+// TestSSOV2Contract is the acceptance entry point for AC-AUTH-SSO-001.1.
+// Its subtests exercise the approved private fixture, compatibility variants,
+// in-flight replacements and the incomplete/malformed response matrix.
+func TestSSOV2Contract(t *testing.T) {
+	t.Run("claims", testSSOV2Claims)
+	t.Run("incomplete", testSSOV2Incomplete)
+}

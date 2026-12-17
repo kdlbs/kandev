@@ -135,6 +135,7 @@ func (a *Adapter) commitAttachment(
 	options []wire.SessionConfigOption, commands []wire.AvailableCommand, resume bool,
 ) wire.SessionID {
 	var previous wire.SessionID
+	a.detachOpenCodePluginScheduledSession()
 	a.project(func(batch *eventBatch) {
 		previous = a.session
 		a.session = session
@@ -156,6 +157,7 @@ func (a *Adapter) commitAttachment(
 			a.projectUpdate(update, batch)
 		}
 	})
+	a.bindOpenCodePluginScheduledSession(string(session))
 	return previous
 }
 

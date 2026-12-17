@@ -411,8 +411,7 @@ func (s *Service) getPRFeedback(
 		if err := requireGitHubOperationCurrent(fetchCtx); err != nil {
 			return nil, err
 		}
-		s.persistPRFeedbackState(fetchCtx, workspaceID, feedback)
-		return feedback, nil
+		return s.persistPRFeedbackState(fetchCtx, workspaceID, feedback), nil
 	})
 	if err != nil {
 		return nil, err

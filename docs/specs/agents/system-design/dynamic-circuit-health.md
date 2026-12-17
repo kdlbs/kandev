@@ -4,7 +4,7 @@ system: agents
 requirements:
   - REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001
 created: 2026-10-31
-updated: 2026-11-01
+updated: 2026-12-10
 owners:
   - cfl
 ---
@@ -35,6 +35,16 @@ use that captured resource, not later profile settings. An unknown retained key
 cannot charge or reset today's credential; account holds keep their owner-release
 contract. Explicit profile secret references supply their binding scope even
 when the controller-only billing projection is absent from the store read.
+
+A harness whose model selector names its inference provider declares that
+through an optional agent capability. For such a harness the credential binding
+descriptor carries the normalized provider of the profile's configured model, so
+profiles sharing a harness and secret references but selecting different
+providers receive different resource keys. Fixed admission, dynamic candidate
+selection, and the captured execution key derive it from the same descriptor.
+The field is omitted when empty, so harnesses without the capability, and
+models without a provider segment, keep their existing keys. Retained
+executions keep the key they captured at launch.
 
 A pre-provider circuit refusal preserves queued prompt identity and recorded
 history. Unattempted sessions wait rather than fail. The existing admission sweep

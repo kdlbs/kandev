@@ -695,11 +695,14 @@ func convertBatchedCheckDisplay(raw *batchedPRResult, observedAt time.Time) *Che
 	display := &CheckDisplayObservation{
 		State: state, ObservedAt: observedAt, Source: checkDisplaySourceRollup,
 	}
-	if state == checkConclusionFail && batchedCommitMatchesPRHead(raw, commit.OID) &&
-		commit.StatusCheckRollup != nil {
-		if derived, failureRecords, ok := displayCheckStateFromRollupCounts(commit.StatusCheckRollup.Contexts); ok {
-			display.State = derived
+	if (state == checkConclusionFail || state == checkStatusPending) &&
+		batchedCommitMatchesPRHead(raw, commit.OID) && commit.StatusCheckRollup != nil {
+		if derived, failureRecords, activeRecords, ok := displayCheckStateFromRollupCounts(commit.StatusCheckRollup.Contexts); ok {
+			if state == checkConclusionFail {
+				display.State = derived
+			}
 			display.FailureRecords = failureRecords
+			display.rollupActiveRecords = &activeRecords
 		}
 	}
 	return display

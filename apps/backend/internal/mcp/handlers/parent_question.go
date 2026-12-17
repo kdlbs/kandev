@@ -129,8 +129,9 @@ func (h *Handlers) loadParentQuestionTarget(ctx context.Context, req parentQuest
 }
 
 func (h *Handlers) loadParentQuestionParent(ctx context.Context, childTask *models.Task) (*models.Task, *models.TaskSession, *parentQuestionError) {
-	if !childTask.Autopilot {
-		return nil, nil, &parentQuestionError{ws.ErrorCodeValidation, "ask_parent_question_kandev is only available to autopilot tasks"}
+	projectWorker := isProjectWorkerTask(childTask)
+	if !childTask.Autopilot && !projectWorker {
+		return nil, nil, &parentQuestionError{ws.ErrorCodeValidation, "ask_parent_question_kandev is only available to autopilot tasks or project workers"}
 	}
 	if childTask.ParentID == "" {
 		return nil, nil, &parentQuestionError{ws.ErrorCodeValidation, "an autopilot root task has no parent to ask"}
@@ -139,11 +140,25 @@ func (h *Handlers) loadParentQuestionParent(ctx context.Context, childTask *mode
 	if err != nil || parentTask == nil {
 		return nil, nil, &parentQuestionError{ws.ErrorCodeNotFound, "direct parent task not found"}
 	}
+	if projectWorker && (parentTask.AgentProjectID != childTask.AgentProjectID ||
+		parentTask.AgentProjectTier != models.AgentProjectTierCoordinator || parentTask.ParentID != "") {
+		return nil, nil, &parentQuestionError{ws.ErrorCodeForbidden, "project worker question requires its direct project coordinator"}
+	}
 	parentSession, err := h.taskSvc.GetPrimarySession(ctx, parentTask.ID)
 	if err != nil || parentSession == nil {
+		if projectWorker {
+			return parentTask, nil, nil
+		}
 		return nil, nil, &parentQuestionError{ws.ErrorCodeNotFound, "direct parent task has no primary session"}
 	}
 	return parentTask, parentSession, nil
+}
+
+func isProjectWorkerTask(task *models.Task) bool {
+	if task == nil || task.AgentProjectID == "" || task.ParentID == "" {
+		return false
+	}
+	return task.AgentProjectTier == models.AgentProjectTierEconomy || task.AgentProjectTier == models.AgentProjectTierFrontier
 }
 
 // handleAskParentQuestion records a durable question for an autopilot child,
@@ -211,7 +226,18 @@ func (h *Handlers) handleAskParentQuestion(ctx context.Context, msg *ws.Message)
 		"sender_task_title":                  target.childTask.Title,
 		senderSessionIDKey:                   target.childSession.ID,
 	}
-	if _, dispatchErr := h.dispatchTaskMessage(deliveryCtx, target.parentTask.ID, target.parentSession, parentPrompt, parentMetadata, false, false); dispatchErr != nil {
+	if isProjectWorkerTask(target.childTask) {
+		if h.agentProjectSvc == nil {
+			_ = h.taskSvc.DeleteMessage(deliveryCtx, question.ID)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "project worker question service is unavailable", nil)
+		}
+		if _, queueErr := h.agentProjectSvc.QueueWorkerQuestion(
+			deliveryCtx, target.childTask.ID, questionID, parentPrompt, parentMetadata,
+		); queueErr != nil {
+			_ = h.taskSvc.DeleteMessage(deliveryCtx, question.ID)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to queue worker question for coordinator: "+queueErr.Error(), nil)
+		}
+	} else if _, dispatchErr := h.dispatchTaskMessage(deliveryCtx, target.parentTask.ID, target.parentSession, parentPrompt, parentMetadata, false, false); dispatchErr != nil {
 		_ = h.taskSvc.DeleteMessage(deliveryCtx, question.ID)
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to send question to direct parent: "+dispatchErr.Error(), nil)
 	}
@@ -322,5 +348,11 @@ func formatParentQuestionPrompt(questionID string, parentTask, childTask *models
 	if contextLine == "" {
 		contextLine = "(no additional context)"
 	}
-	return fmt.Sprintf("AUTOPILOT CHILD QUESTION\n\nChild task: %s (%s)\nParent task: %s (%s)\nQuestion ID: %s\nContext: %s\n\nQuestions:\n%s\n\nReply to this child with message_task_kandev using task_id=%s, reply_to_question_id=%s, and your answer as the prompt. Do not use ask_user_question_kandev for this child question. The child turn is paused until you answer.", childTask.Title, childTask.ID, parentTask.Title, parentTask.ID, questionID, contextLine, data, childTask.ID, questionID)
+	heading := "AUTOPILOT CHILD QUESTION"
+	replyInstruction := fmt.Sprintf("Reply to this child with message_task_kandev using task_id=%s, reply_to_question_id=%s, and your answer as the prompt. Do not use ask_user_question_kandev for this child question. The child turn is paused until you answer.", childTask.ID, questionID)
+	if isProjectWorkerTask(childTask) {
+		heading = "PROJECT WORKER QUESTION"
+		replyInstruction = fmt.Sprintf("Reply with message_agent_project_worker_kandev using worker_task_id=%s, reply_to_question_id=%s and message=<answer>. Do not use ask_user_question_kandev for this child question. The worker turn is paused until you answer.", childTask.ID, questionID)
+	}
+	return fmt.Sprintf("%s\n\nChild task: %s (%s)\nParent task: %s (%s)\nQuestion ID: %s\nContext: %s\n\nQuestions:\n%s\n\n%s", heading, childTask.Title, childTask.ID, parentTask.Title, parentTask.ID, questionID, contextLine, data, replyInstruction)
 }

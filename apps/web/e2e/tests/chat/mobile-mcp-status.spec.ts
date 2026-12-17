@@ -42,6 +42,7 @@ test("mobile MCP explorer uses servers, tools, and tool detail pages", async ({
   await session.sendMessageViaButton("e2e:mcp:kandev:list_agents_kandev({})");
   await session.waitForChatIdle({ timeout: 30_000 });
 
+  await testPage.getByTestId("phone-composer-more").tap();
   const trigger = testPage.getByTestId("mcp-status-trigger");
   await expect(trigger).toBeVisible();
   await expectMinTouchHeight(trigger);

@@ -395,7 +395,7 @@ func (s *Service) authorizeWorkflowID(ctx context.Context, workflowID string) er
 func (s *Service) authorizeWorkflowAction(ctx context.Context, workflowID string, action models.WorkspaceCollaborationAction) error {
 	scope := authz.ScopeWorkspaceRead
 	if action == models.CollaborationControl {
-		scope = authz.ScopeWorkspaceManage
+		scope = authz.ScopeWorkspaceConfigure
 	}
 	return s.authorizeWorkflowScopeAction(ctx, workflowID, scope, action)
 }
@@ -480,7 +480,7 @@ func (s *Service) WorkflowMutationReadOnly(ctx context.Context, workflowID strin
 
 // WorkspaceWorkflowMutationReadOnly exposes only the mutation policy decision.
 func (s *Service) WorkspaceWorkflowMutationReadOnly(ctx context.Context, workspaceID string) (bool, error) {
-	if _, err := s.requireWorkspaceScopeAction(ctx, workspaceID, authz.ScopeWorkspaceManage, repoerrors.ErrWorkspaceNotFound, models.CollaborationControl); err != nil {
+	if _, err := s.requireWorkspaceScopeAction(ctx, workspaceID, authz.ScopeWorkspaceConfigure, repoerrors.ErrWorkspaceNotFound, models.CollaborationControl); err != nil {
 		return false, err
 	}
 	return s.workspaceWorkflowMutationReadOnly(ctx, workspaceID)

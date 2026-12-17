@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId} (task-keyed). File name starts with "mobile-" so it
 // runs on the mobile-chrome Playwright project (Pixel 5 emulation).
 //
@@ -392,7 +393,6 @@ test.describe("Mobile terminal key-bar — user flows", () => {
     // Default panel (chat) — hidden.
     await expect(keybar.root).not.toBeVisible();
 
-    const mobileNavigation = testPage.getByTestId("session-mobile-bottom-nav");
     const panels = [
       {
         buttonName: "Files",
@@ -408,7 +408,7 @@ test.describe("Mobile terminal key-bar — user flows", () => {
       },
     ] as const;
     for (const panel of panels) {
-      await mobileNavigation.getByRole("button", { name: panel.buttonName }).tap();
+      await switchMobileTaskView(testPage, panel.buttonName);
       await expect(panel.content).toBeVisible({ timeout: 10_000 });
       await expect(keybar.root).not.toBeVisible();
     }

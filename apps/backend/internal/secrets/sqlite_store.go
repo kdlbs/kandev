@@ -77,6 +77,7 @@ func (s *sqliteStore) initSchema() error {
 	migrate.Apply("secrets.scope", "ALTER TABLE secrets ADD COLUMN scope TEXT NOT NULL DEFAULT 'global'")
 	migrate.Apply("secrets.workspace_id", "ALTER TABLE secrets ADD COLUMN workspace_id TEXT NOT NULL DEFAULT ''")
 	_ = migrate.Apply("secrets.owner_kind", "ALTER TABLE secrets ADD COLUMN owner_kind TEXT NOT NULL DEFAULT 'user'")
+	_ = migrate.Apply("secrets.team_managed", "ALTER TABLE secrets ADD COLUMN team_managed BOOLEAN NOT NULL DEFAULT FALSE")
 	_ = migrate.Apply("secrets.use_policy", "ALTER TABLE secrets ADD COLUMN use_policy TEXT NOT NULL DEFAULT 'owner'")
 	if err := migrate.Err(); err != nil {
 		return fmt.Errorf("required secrets migration: %w", err)
@@ -104,6 +105,16 @@ func scopeOwner(ctx context.Context) string {
 		return ""
 	}
 	return identity.UserID
+}
+
+// scopeOwnerForSecret keeps service-owned integration keys independent of the
+// account performing an already-authorized native operation. Listings retain
+// ordinary caller scoping; user-facing stores reject these reserved IDs.
+func scopeOwnerForSecret(ctx context.Context, id string) string {
+	if IsWorkspaceIntegrationID(id) {
+		return ""
+	}
+	return scopeOwner(ctx)
 }
 
 // ClaimUnowned assigns every unowned secret to ownerID. Called by the auth
@@ -157,7 +168,7 @@ func (s *sqliteStore) Create(ctx context.Context, secret *SecretWithValue) error
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO secrets (id, name, user_id, scope, owner_kind, use_policy, workspace_id, encrypted_value, nonce, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		secret.ID, secret.Name, scopeOwner(ctx), secret.Scope, secret.OwnerKind, secret.UsePolicy,
+		secret.ID, secret.Name, scopeOwnerForSecret(ctx, secret.ID), secret.Scope, secret.OwnerKind, secret.UsePolicy,
 		secret.WorkspaceID, ciphertext, nonce, now, now,
 	)
 	if err != nil {
@@ -172,7 +183,7 @@ func (s *sqliteStore) Get(ctx context.Context, id string) (*Secret, error) {
 	err := s.ro.GetContext(ctx, &row, s.ro.Rebind(`
 		SELECT id, name, user_id, scope, owner_kind, use_policy, workspace_id, created_at, updated_at
 		FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
-		id, scopeOwner(ctx), scopeOwner(ctx))
+		id, scopeOwnerForSecret(ctx, id), scopeOwnerForSecret(ctx, id))
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
@@ -188,7 +199,7 @@ func (s *sqliteStore) Reveal(ctx context.Context, id string) (string, error) {
 	err := s.ro.QueryRowContext(ctx, s.ro.Rebind(`
 		SELECT encrypted_value, nonce FROM secrets
 		WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
-		id, scopeOwner(ctx), scopeOwner(ctx)).
+		id, scopeOwnerForSecret(ctx, id), scopeOwnerForSecret(ctx, id)).
 		Scan(&ciphertext, &nonce)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -225,7 +236,7 @@ func (s *sqliteStore) Update(ctx context.Context, id string, req *UpdateSecretRe
 		_, err = s.db.ExecContext(ctx, s.db.Rebind(`
 			UPDATE secrets SET name = ?, encrypted_value = ?, nonce = ?, updated_at = ?
 			WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
-			existing.Name, ciphertext, nonce, now, id, scopeOwner(ctx), scopeOwner(ctx),
+			existing.Name, ciphertext, nonce, now, id, scopeOwnerForSecret(ctx, id), scopeOwnerForSecret(ctx, id),
 		)
 		if err != nil {
 			return fmt.Errorf("update secret: %w", err)
@@ -234,7 +245,7 @@ func (s *sqliteStore) Update(ctx context.Context, id string, req *UpdateSecretRe
 		_, err = s.db.ExecContext(ctx, s.db.Rebind(`
 			UPDATE secrets SET name = ?, updated_at = ?
 			WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
-			existing.Name, now, id, scopeOwner(ctx), scopeOwner(ctx),
+			existing.Name, now, id, scopeOwnerForSecret(ctx, id), scopeOwnerForSecret(ctx, id),
 		)
 		if err != nil {
 			return fmt.Errorf("update secret: %w", err)
@@ -247,7 +258,7 @@ func (s *sqliteStore) Update(ctx context.Context, id string, req *UpdateSecretRe
 func (s *sqliteStore) Delete(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
-		id, scopeOwner(ctx), scopeOwner(ctx))
+		id, scopeOwnerForSecret(ctx, id), scopeOwnerForSecret(ctx, id))
 	if err != nil {
 		return fmt.Errorf("delete secret: %w", err)
 	}
@@ -296,6 +307,9 @@ func (s *sqliteStore) ListScoped(ctx context.Context, opts SecretListOptions) ([
 
 // GetForWorkspace returns the secret with id if it is global or belongs to the given workspace.
 func (s *sqliteStore) GetForWorkspace(ctx context.Context, id, workspaceID string) (*Secret, error) {
+	if IsWorkspaceIntegrationID(id) {
+		return nil, internalSecretNotFound(id)
+	}
 	if strings.TrimSpace(workspaceID) == "" {
 		return nil, fmt.Errorf("workspace id is required")
 	}
@@ -312,6 +326,9 @@ func (s *sqliteStore) GetForWorkspace(ctx context.Context, id, workspaceID strin
 // GetBindableForWorkspace returns a personal Workspace secret visible to the
 // caller or a Shared secret in the same workspace for binding validation.
 func (s *sqliteStore) GetBindableForWorkspace(ctx context.Context, id, workspaceID string) (*Secret, error) {
+	if IsWorkspaceIntegrationID(id) {
+		return nil, internalSecretNotFound(id)
+	}
 	secret, err := s.GetForWorkspace(ctx, id, workspaceID)
 	if err == nil {
 		return secret, nil
@@ -324,6 +341,9 @@ func (s *sqliteStore) GetBindableForWorkspace(ctx context.Context, id, workspace
 
 // RevealGlobal returns the decrypted value of the global secret with the given id.
 func (s *sqliteStore) RevealGlobal(ctx context.Context, id string) (string, error) {
+	if IsWorkspaceIntegrationID(id) {
+		return "", internalSecretNotFound(id)
+	}
 	secret, err := s.Get(ctx, id)
 	if err != nil {
 		return "", err
@@ -336,6 +356,9 @@ func (s *sqliteStore) RevealGlobal(ctx context.Context, id string) (string, erro
 
 // RevealForWorkspace returns the decrypted value of a secret visible in the given workspace.
 func (s *sqliteStore) RevealForWorkspace(ctx context.Context, id, workspaceID string) (string, error) {
+	if IsWorkspaceIntegrationID(id) {
+		return "", internalSecretNotFound(id)
+	}
 	if _, err := s.GetForWorkspace(ctx, id, workspaceID); err != nil {
 		return "", err
 	}
@@ -437,6 +460,7 @@ func validateListOptions(opts SecretListOptions) error {
 
 // secretRow is the DB scan target for secret metadata queries.
 type secretRow struct {
+	TeamManaged bool                  `db:"team_managed"`
 	ID          string                `db:"id"`
 	Name        string                `db:"name"`
 	OwnerUserID string                `db:"user_id"`
@@ -457,6 +481,7 @@ func (r *secretRow) toSecret() *Secret {
 		Scope:       normalizeStoredScope(r.Scope),
 		OwnerKind:   normalizeOwnerKind(r.OwnerKind),
 		UsePolicy:   normalizeUsePolicy(r.UsePolicy),
+		TeamManaged: r.TeamManaged,
 		WorkspaceID: r.WorkspaceID,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
@@ -465,6 +490,7 @@ func (r *secretRow) toSecret() *Secret {
 
 // secretListRow is the DB scan target for list queries.
 type secretListRow struct {
+	TeamManaged bool                  `db:"team_managed"`
 	ID          string                `db:"id"`
 	Name        string                `db:"name"`
 	Scope       SecretScope           `db:"scope"`
@@ -486,6 +512,7 @@ func toSecretListItems(rows []secretListRow) []*SecretListItem {
 			Scope:       normalizeStoredScope(r.Scope),
 			OwnerKind:   normalizeOwnerKind(r.OwnerKind),
 			UsePolicy:   normalizeUsePolicy(r.UsePolicy),
+			TeamManaged: r.TeamManaged,
 			WorkspaceID: r.WorkspaceID,
 			HasValue:    r.HasValue,
 			CreatedAt:   r.CreatedAt,

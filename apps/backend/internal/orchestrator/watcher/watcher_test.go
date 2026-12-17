@@ -32,6 +32,7 @@ func TestAgentLifecycleSettingsPolicyReachesWatcher(t *testing.T) {
 		Status:                    string(v1.AgentStatusReady),
 		SessionSettingsPolicy:     streams.SessionSettingsPolicyProviderRestored,
 		RecoveredAvailabilityOnly: true,
+		ReplyDisposition:          streams.ReplyDispositionContentFiltered,
 	}
 	var got AgentEventData
 	if err := w.parseEventData(payload, &got); err != nil {
@@ -39,6 +40,9 @@ func TestAgentLifecycleSettingsPolicyReachesWatcher(t *testing.T) {
 	}
 	if got.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored {
 		t.Fatalf("settings policy = %q, want provider_restored", got.SessionSettingsPolicy)
+	}
+	if got.ReplyDisposition != streams.ReplyDispositionContentFiltered {
+		t.Fatalf("reply disposition = %q, want content_filtered", got.ReplyDisposition)
 	}
 	if !got.RecoveredAvailabilityOnly {
 		t.Fatal("recovered availability marker was lost while decoding lifecycle event")

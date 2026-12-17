@@ -4,6 +4,38 @@ export type MockPRFeedbackSeed = Parameters<ApiClient["mockGitHubSeedPRFeedback"
 export type MockCheckRunSeed = NonNullable<MockPRFeedbackSeed["checks"]>[number];
 export type MockWorkflowRunSeed = NonNullable<MockPRFeedbackSeed["workflow_runs"]>[number];
 
+export async function publishSelectedPRChecks(
+  apiClient: ApiClient,
+  workspaceId: string,
+  seed: MockPRFeedbackSeed,
+) {
+  await apiClient.mockGitHubSeedPRFeedback(seed);
+  const { owner, repo, pr_number: number } = seed;
+  const response = await apiClient.rawRequest(
+    "GET",
+    `/api/v1/github/prs/${owner}/${repo}/${number}?workspace_id=${encodeURIComponent(workspaceId)}`,
+  );
+  if (!response.ok) throw new Error(`PR feedback refresh returned HTTP ${response.status}`);
+}
+
+export const mixedPRChecks = [
+  makePRCheckRun({
+    id: 1,
+    suiteId: 101,
+    name: "Lint",
+    status: "completed",
+    conclusion: "failure",
+    htmlUrl: "",
+  }),
+  makePRCheckRun({
+    id: 2,
+    suiteId: 102,
+    name: "Integration",
+    status: "in_progress",
+    htmlUrl: "",
+  }),
+];
+
 export type PRCheckIdentity = {
   number: number;
   headSHA: string;

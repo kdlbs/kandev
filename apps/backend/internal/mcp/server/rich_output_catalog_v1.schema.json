@@ -735,7 +735,7 @@
               },
               {
                 "type": "object",
-                "description": "Workspace file reference. Use a .diff or .patch path for a switchable diff preview.",
+                "description": "Workspace file reference. Prefer ordinary relative Markdown links. Optional sandboxUri declares only the exact sandbox:/mnt/data/... alias for an export URL; path still selects the file. Use a .diff or .patch path for a switchable diff preview.",
                 "properties": {
                   "type": {
                     "const": "FilePreview"
@@ -762,6 +762,12 @@
                         "type": "string",
                         "minLength": 0,
                         "maxLength": 500
+                      },
+                      "sandboxUri": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096,
+                        "description": "Optional exact sandbox:/mnt/data/... alias used in Markdown. It declares a name only; path still selects the workspace file."
                       }
                     },
                     "required": [

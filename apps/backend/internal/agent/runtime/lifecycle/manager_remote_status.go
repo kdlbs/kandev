@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
 
@@ -107,7 +108,20 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 
 func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExecution) *ExecutorInstance {
 	metadata := execution.MetadataSnapshot()
-	record := buildRunningFromExecution(execution, nil)
+	// Credential lookup uses the runtime identity and the captured metadata.
+	record := &models.ExecutorRunning{
+		AgentExecutionID: execution.ID,
+		TaskID:           execution.TaskID,
+		Runtime:          execution.RuntimeName,
+		ContainerID:      execution.ContainerID,
+		Metadata:         FilterPersistentMetadata(metadata),
+	}
+	if execution.TaskEnvironmentID != "" {
+		if record.Metadata == nil {
+			record.Metadata = make(map[string]interface{})
+		}
+		record.Metadata[MetadataKeyTaskEnvironmentID] = execution.TaskEnvironmentID
+	}
 	return &ExecutorInstance{
 		InstanceID:           execution.ID,
 		TaskID:               execution.TaskID,

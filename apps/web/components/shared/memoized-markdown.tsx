@@ -10,6 +10,7 @@ import {
   remarkPlugins,
   type MarkdownFileLinkContextValue,
 } from "@/components/shared/markdown-components";
+import { markdownUrlTransform } from "@/lib/markdown/url-transform";
 import { ChatMotionSpan, useChatMarkdownMotion } from "./chat-markdown-motion";
 import { normalizeCached } from "@/lib/markdown/normalize-cache";
 
@@ -52,6 +53,7 @@ function renderStaticMarkdown(
     remarkPlugins,
     rehypePlugins,
     components,
+    urlTransform: markdownUrlTransform,
   });
   if (key.length > MAX_RENDER_CHARACTERS) return result;
   while (
@@ -151,6 +153,7 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
             remarkPlugins={remarkPlugins}
             rehypePlugins={[...rehypePlugins, ...motionPlugins]}
             components={resolvedComponents}
+            urlTransform={markdownUrlTransform}
           >
             {normalized}
           </ReactMarkdown>

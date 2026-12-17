@@ -338,6 +338,113 @@ func (r *Repository) CommitQuickChatStartFailureIfCurrentAttempt(
 	return rows > 0, now, nil
 }
 
+// CommitWorkflowReplacementAttachFailure settles a workspace-only workflow
+// replacement that could not attach its retained environment. The session, its
+// queue incarnation, its resolved route generation, and the absence of any
+// start attempt, execution owner, parking handoff, or prior error are all
+// predicates of the same write, so a successor cannot be failed by a stale
+// attach refusal.
+func (r *Repository) CommitWorkflowReplacementAttachFailure(
+	ctx context.Context,
+	taskID, sessionID, queueIncarnationID string,
+	routeGeneration int64,
+	errorValue models.LastAgentError,
+) (bool, time.Time, error) {
+	if taskID == "" || sessionID == "" || queueIncarnationID == "" {
+		return false, time.Time{}, nil
+	}
+	payload, err := json.Marshal(errorValue)
+	if err != nil {
+		return false, time.Time{}, fmt.Errorf("failed to serialize workflow replacement attach failure: %w", err)
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	owned, err := lockTaskSessionRow(ctx, tx, sessionID)
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	if !owned {
+		return false, time.Time{}, nil
+	}
+	now := r.nowUTC()
+	query, args := workflowReplacementAttachFailureCommitQuery(
+		r.db.DriverName(), string(payload), errorValue.Message, now,
+		taskID, sessionID, queueIncarnationID, routeGeneration,
+	)
+	result, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, time.Time{}, err
+	}
+	return rows > 0, now, nil
+}
+
+func workflowReplacementAttachFailureCommitQuery(
+	driver, payload, errorMessage string,
+	now time.Time,
+	taskID, sessionID, queueIncarnationID string,
+	routeGeneration int64,
+) (string, []interface{}) {
+	if dialect.IsPostgres(driver) {
+		return postgresWorkflowReplacementAttachFailureQuery(
+			payload, errorMessage, now, taskID, sessionID, queueIncarnationID, routeGeneration,
+		)
+	}
+	base := sqliteMetadataObject
+	query := `
+		UPDATE task_sessions
+		SET metadata = json_set(` + base + `, '$.last_agent_error', json(?)),
+			state = ?, error_message = ?, completed_at = ?, updated_at = ?
+		WHERE id = ? AND task_id = ? AND queue_incarnation_id = ?
+			AND route_generation = ? AND state = ? AND is_primary = 0
+			AND COALESCE(error_message, '') = ''
+			AND COALESCE(json_extract(` + base + `, '$.agent_start_attempt_id'), '') = ''
+			AND (json_type(` + base + `, '$.workflow_parking') IS NULL
+				OR json_type(` + base + `, '$.workflow_parking') = 'null')
+			AND (json_type(` + base + `, '$.last_agent_error') IS NULL
+				OR json_type(` + base + `, '$.last_agent_error') = 'null')
+			AND NOT EXISTS (SELECT 1 FROM executors_running WHERE session_id = ?)
+	`
+	return query, []interface{}{payload, models.TaskSessionStateFailed, errorMessage, now, now,
+		sessionID, taskID, queueIncarnationID, routeGeneration, models.TaskSessionStateCreated,
+		sessionID}
+}
+
+func postgresWorkflowReplacementAttachFailureQuery(
+	payload, errorMessage string,
+	now time.Time,
+	taskID, sessionID, queueIncarnationID string,
+	routeGeneration int64,
+) (string, []interface{}) {
+	base := postgresMetadataObject
+	query := `
+		UPDATE task_sessions
+		SET metadata = jsonb_set(` + base + `, '{last_agent_error}', ?::jsonb, true)::text,
+			state = ?, error_message = ?, completed_at = ?, updated_at = ?
+		WHERE id = ? AND task_id = ? AND queue_incarnation_id = ?
+			AND route_generation = ? AND state = ? AND is_primary = 0
+			AND COALESCE(error_message, '') = ''
+			AND COALESCE(jsonb_extract_path_text(` + base + `, 'agent_start_attempt_id'), '') = ''
+			AND (jsonb_extract_path(` + base + `, 'workflow_parking') IS NULL
+				OR jsonb_extract_path(` + base + `, 'workflow_parking') = 'null'::jsonb)
+			AND (jsonb_extract_path(` + base + `, 'last_agent_error') IS NULL
+				OR jsonb_extract_path(` + base + `, 'last_agent_error') = 'null'::jsonb)
+			AND NOT EXISTS (SELECT 1 FROM executors_running WHERE session_id = ?)
+	`
+	return query, []interface{}{payload, models.TaskSessionStateFailed, errorMessage, now, now,
+		sessionID, taskID, queueIncarnationID, routeGeneration, models.TaskSessionStateCreated,
+		sessionID}
+}
+
 func quickChatStartFailureCommitQuery(
 	driver, payload, errorMessage string,
 	now time.Time,

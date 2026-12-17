@@ -28,10 +28,13 @@ import {
   removedTaskRedirectHref,
 } from "@/lib/ws/handlers/task-lifecycle-side-effects";
 import {
+  forgetTaskRunningFlag,
   removeArchivedTaskFromCache,
+  taskRunningFlagChanged,
   updateTaskStatusSummaryInBothKanbans,
 } from "@/lib/ws/handlers/task-status-summary";
 import { taskRemovalOwnsDepartureForTask } from "@/lib/state/task-removal";
+import { publishAgentProjectTaskEvent } from "@/lib/ws/handlers/agent-project-events";
 import { applyTaskOverviewEvent, applyTaskOverviewPatch } from "./task-overview";
 import {
   admitTaskEvent,
@@ -412,6 +415,7 @@ type TaskDeletedMessage = Parameters<NonNullable<WsHandlers["task.deleted"]>>[0]
 function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessage): void {
   const deletedId = message.payload.task_id;
   retireTaskMembership(store, deletedId);
+  forgetTaskRunningFlag(store, deletedId);
   const currentState = store.getState();
   currentState.cancelWorkflowSessionFocus?.({ taskId: deletedId });
   removeRecentTask(deletedId);
@@ -501,31 +505,94 @@ function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessag
   }
 }
 
+function taskCountsVisible(payload: TaskEventPayload): boolean {
+  return (
+    !payload.is_ephemeral &&
+    payload.origin !== "automation_run" &&
+    payload.origin !== "office_agent_chat"
+  );
+}
+
+type TransferTaskPayload = TaskEventPayload & {
+  transfer_operation_id?: string;
+  source_workspace_id?: string;
+};
+
+function taskTransferWorkspaceIds(payload: TaskEventPayload): string[] {
+  const transfer = payload as TransferTaskPayload;
+  if (!transfer.transfer_operation_id) return [];
+  return [transfer.source_workspace_id, payload.workspace_id].filter(
+    (workspaceId): workspaceId is string => Boolean(workspaceId),
+  );
+}
+
+function invalidateTaskTransferCounts(
+  store: StoreApi<AppState>,
+  payload: TaskEventPayload,
+): boolean {
+  const workspaceIds = taskTransferWorkspaceIds(payload);
+  for (const workspaceId of workspaceIds) invalidateRunningTaskCounts(store, workspaceId);
+  return workspaceIds.length > 0;
+}
+
+function taskArchiveChangesRunningCounts(state: AppState, payload: TaskEventPayload): boolean {
+  if (payload.archived_at) return true;
+  const taskId = payload.task_id ?? payload.id;
+  if (!taskId) return false;
+  return hasPayloadField(payload, "archived_at") && Boolean(findArchivedTaskInCache(state, taskId));
+}
+
+function invalidateRunningTaskCounts(store: StoreApi<AppState>, workspaceId?: string): void {
+  store.getState().invalidateWorkspaceRunningTaskCounts?.(workspaceId);
+}
+
 export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
     "task.created": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.created", store, message);
+      if (taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
     "task.updated": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
+      // A transfer reaches destination readers as task.updated, not the
+      // source-only task.deleted marker. Invalidate both sides before
+      // admission can turn the event into a deferred canonical read.
+      invalidateTaskTransferCounts(store, message.payload);
+      const archiveChanged = taskArchiveChangesRunningCounts(store.getState(), message.payload);
+      if (archiveChanged && taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpdated(store, message);
     },
     "task.deleted": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       // A transfer moves the task, it does not delete it: only workspace
       // membership is reconciled, and task-owned data is kept. The transfer
       // marker is not part of the shared task payload type.
       if ("transfer_operation_id" in message.payload && message.payload.transfer_operation_id) {
         void reconcileTaskMembership(store, message.payload.task_id);
+        if (!invalidateTaskTransferCounts(store, message.payload)) {
+          invalidateRunningTaskCounts(store);
+        }
         return;
       }
       handleTaskDeleted(store, message);
+      if (taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
     "task.state_changed": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.state_changed", store, message);
     },
     "task.status_summary.updated": (message) => {
+      const runningChanged = taskRunningFlagChanged(store, message);
       store.setState((state) =>
         updateTaskStatusSummaryInBothKanbans(
           applyTaskOverviewPatch(
@@ -540,6 +607,9 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
           message,
         ),
       );
+      if (runningChanged) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
   };
 }

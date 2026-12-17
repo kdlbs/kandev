@@ -420,7 +420,6 @@ export function MCPDefinitionForm({
   useEffect(() => setDraftState(initial), [initial]);
 
   const save = async () => {
-    if (readOnly) throw new Error(t("settings:mcpReadOnlyDescription"));
     if (validationError) {
       setError(validationError);
       return;
@@ -445,7 +444,7 @@ export function MCPDefinitionForm({
   useSettingsSaveContributor({
     id: `workspace-mcp-definition:${workspaceId}:${server?.id ?? "new"}`,
     revision: JSON.stringify(draft),
-    isDirty: !readOnly && isDirty,
+    isDirty,
     canSave: !readOnly && !validationError && !saving,
     invalidReason: validationError ?? undefined,
     save,

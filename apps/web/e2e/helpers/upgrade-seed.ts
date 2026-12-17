@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect } from "@playwright/test";
 import type { UpgradeBackend } from "../fixtures/upgrade-backend";
 import { captureUpgradeState, saveUpgradeSnapshot } from "./upgrade-oracle";
-import { waitForUpgradeTurn } from "./upgrade-api";
+import { moveUpgradeTask, waitForUpgradeTurn } from "./upgrade-api";
 
 export type UpgradeSeed = Awaited<ReturnType<typeof seedUpgrade>>;
 export async function seedUpgrade(backend: UpgradeBackend) {
@@ -91,7 +91,7 @@ export async function seedUpgrade(backend: UpgradeBackend) {
       content: `Preserved ${kind} plan`,
     });
     if (kind === "completed") {
-      await api.moveTask(task.id, workflow.id, steps[1].id);
+      await moveUpgradeTask(api, task.id, workflow.id, steps[0].id, steps[1].id);
       await expect
         .poll(
           async () =>
@@ -104,7 +104,7 @@ export async function seedUpgrade(backend: UpgradeBackend) {
       const next = current.find((s) => s.id !== task.session_id);
       if (!next) throw new Error("workflow profile switch did not create a destination session");
       await waitForUpgradeTurn(api, task.id, next.id);
-      await api.moveTask(task.id, workflow.id, steps.at(-1)!.id);
+      await moveUpgradeTask(api, task.id, workflow.id, steps[1].id, steps.at(-1)!.id);
       await api.updateTaskState(task.id, "COMPLETED");
     }
     if (kind === "archived") await api.archiveTask(task.id);

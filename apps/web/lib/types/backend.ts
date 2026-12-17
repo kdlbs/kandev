@@ -113,6 +113,8 @@ export type TaskEventPayload = Pick<import("./http").Task, "flag_note"> & {
   workflow_id: string;
   old_workflow_id?: string | null;
   workflow_step_id: string;
+  agent_project_id?: string;
+  agent_project_tier?: "coordinator" | "economy" | "frontier";
   title: string;
   description?: string;
   state?: TaskState;
@@ -440,6 +442,12 @@ export type TaskStatusSummaryUpdatedPayload = {
   status_summary: TaskStatusSummary;
 };
 
+export type AgentProjectChangedPayload = {
+  workspace_id: string;
+  project_id: string;
+  worker_task_id?: string;
+};
+
 export type CanvasLifecyclePayload = {
   type?: string;
   title?: string;
@@ -470,6 +478,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
       "task.status_summary.updated",
       TaskStatusSummaryUpdatedPayload
     >;
+    "agent_project.changed": BackendMessage<"agent_project.changed", AgentProjectChangedPayload>;
     "task.plan.created": BackendMessage<"task.plan.created", TaskPlanEventPayload>;
     "task.plan.updated": BackendMessage<"task.plan.updated", TaskPlanEventPayload>;
     "task.plan.deleted": BackendMessage<"task.plan.deleted", TaskPlanEventPayload>;
