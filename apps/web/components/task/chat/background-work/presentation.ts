@@ -50,6 +50,33 @@ export function workloadKindLabelKey(kind: WorkloadKind): string {
   }
 }
 
+export type WorkloadDisplayLabel =
+  | { kind: "text"; text: string }
+  | { kind: "localized"; key: string; values?: Record<string, string> };
+
+/** Use a short label for simple timeout-wrapped commands and keep the raw
+ *  provider title available to details and copy actions. */
+export function workloadDisplayLabel(title: string, kind: WorkloadKind): WorkloadDisplayLabel {
+  const timedCommand =
+    kind === "shell"
+      ? /^\s*timeout\s+(\d+(?:\.\d+)?)([smhd]?)\s+(\S+)\s+(\S+)(?=\s|$)/i.exec(title)
+      : null;
+  if (timedCommand) {
+    const [, duration, unit, executable, subcommand] = timedCommand;
+    return {
+      kind: "localized",
+      key: "task:backgroundTimedShellLabel",
+      values: {
+        command: `${executable} ${subcommand}`,
+        limit: `${duration}${unit.toLowerCase() || "s"}`,
+      },
+    };
+  }
+
+  if (title.trim()) return { kind: "text", text: title };
+  return { kind: "localized", key: workloadKindLabelKey(kind) };
+}
+
 /**
  * The label to show when no output is displayed. A readable surface with
  * nothing to show (for example after a local clear) uses the live-unavailable

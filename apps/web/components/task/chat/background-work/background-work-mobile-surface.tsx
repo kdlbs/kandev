@@ -12,6 +12,7 @@ import { isActiveWorkload } from "@/lib/background-work/workload-views";
 import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
 import { RunningWorkSummary } from "./background-work-summary";
+import { WorkloadCommandCopy } from "./workload-command-copy";
 import {
   workloadExitStatusKey,
   workloadKindLabelKey,
@@ -311,14 +312,18 @@ function MobileWorkloadDetail({
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-testid="background-work-detail-scroll"
       >
-        <div className="border-b border-border bg-background p-3">
-          <p
-            className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
-            data-testid="background-work-detail-command"
-          >
-            {workload.title}
-          </p>
-        </div>
+        {workload.kind === "shell" ? (
+          <WorkloadCommandCopy command={workload.title} variant="mobile" />
+        ) : (
+          <div className="border-b border-border bg-background p-3">
+            <p
+              className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
+              data-testid="background-work-detail-command"
+            >
+              {workload.title}
+            </p>
+          </div>
+        )}
         <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
           {workload.output_truncated && (
             <div className="mb-2 text-[10px] text-amber-400">

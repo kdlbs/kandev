@@ -20,7 +20,9 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { BackgroundWorkOverview } from "./background-work-overview";
+import { WorkloadCommandCopy } from "./workload-command-copy";
 import {
+  workloadDisplayLabel,
   workloadExitStatusKey,
   workloadKindLabelKey,
   workloadOutputUnavailableKey,
@@ -32,7 +34,8 @@ export type BackgroundWorkPanelProps = {
   params?: Record<string, unknown>;
 };
 
-export function BackgroundWorkPanel({ params }: BackgroundWorkPanelProps) {
+export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProps) {
+  const { t } = useTranslation();
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const sessionId =
     typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : activeSessionId;
@@ -44,6 +47,14 @@ export function BackgroundWorkPanel({ params }: BackgroundWorkPanelProps) {
     if (!workId) return null;
     return workloads.find((w) => w.work_id === workId) ?? null;
   }, [workloads, workId]);
+
+  useEffect(() => {
+    if (!selectedWorkload) return;
+    const label = workloadDisplayLabel(selectedWorkload.title, selectedWorkload.kind);
+    const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
+    const panel = useDockviewStore.getState().api?.getPanel(panelId);
+    if (panel && panel.title !== title) panel.api.setTitle(title);
+  }, [panelId, selectedWorkload, t]);
 
   if (selectedWorkload) {
     return (
@@ -77,12 +88,63 @@ export function BackgroundWorkPanel({ params }: BackgroundWorkPanelProps) {
   );
 }
 
-function WorkloadDetailHeader({
+function WorkloadDetailToolbar({
   workload,
+  outputAvailable,
+  writeInputAvailable,
+  search,
+  onSearchChange,
+  autoScroll,
+  onToggleAutoScroll,
+  onClear,
   onInterrupt,
   onStop,
 }: {
   workload: WorkloadRunObservation;
+  outputAvailable: boolean;
+  writeInputAvailable: boolean;
+  search: string;
+  onSearchChange: (v: string) => void;
+  autoScroll: boolean;
+  onToggleAutoScroll: () => void;
+  onClear: () => void;
+  onInterrupt: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <div
+      className="shrink-0 border-b border-border px-3 py-2 text-xs text-muted-foreground"
+      data-testid="background-work-detail-toolbar"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <WorkloadStatusActions
+          workload={workload}
+          writeInputAvailable={writeInputAvailable}
+          onInterrupt={onInterrupt}
+          onStop={onStop}
+        />
+        {outputAvailable && (
+          <WorkloadOutputControls
+            search={search}
+            onSearchChange={onSearchChange}
+            autoScroll={autoScroll}
+            onToggleAutoScroll={onToggleAutoScroll}
+            onClear={onClear}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function WorkloadStatusActions({
+  workload,
+  writeInputAvailable,
+  onInterrupt,
+  onStop,
+}: {
+  workload: WorkloadRunObservation;
+  writeInputAvailable: boolean;
   onInterrupt: () => void;
   onStop: () => void;
 }) {
@@ -92,57 +154,116 @@ function WorkloadDetailHeader({
   const exitKey = workloadExitStatusKey(workload);
 
   return (
-    <div className="shrink-0 border-b border-border" data-testid="background-work-detail-header">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className="shrink-0 text-[10px]">
-            {t(workloadKindLabelKey(workload.kind))}
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <Badge variant="outline" className="shrink-0 text-[10px]">
+          {t(workloadKindLabelKey(workload.kind))}
+        </Badge>
+        <WorkloadStateBadge workload={workload} />
+        {exitKey && (
+          <Badge variant="outline" className="shrink-0 text-[10px] font-mono">
+            {t(exitKey, { code: workload.exit_code })}
           </Badge>
-          <WorkloadStateBadge workload={workload} />
-          {exitKey && (
-            <Badge variant="outline" className="shrink-0 text-[10px] font-mono">
-              {t(exitKey, { code: workload.exit_code })}
-            </Badge>
-          )}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {canInterrupt && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onInterrupt}
-              className="h-7 cursor-pointer px-2 text-[11px]"
-              data-testid="interrupt-workload-button"
-            >
-              <IconPlayerPause className="mr-1 h-3 w-3" />
-              {t("task:interruptBackgroundWork")}
-            </Button>
-          )}
-          {canStop && (
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={onStop}
-              className="h-7 cursor-pointer px-2 text-[11px]"
-              data-testid="stop-workload-button"
-            >
-              <IconPlayerStop className="mr-1 h-3 w-3" />
-              {t("task:stopBackgroundWork")}
-            </Button>
-          )}
-          {!canStop && !canInterrupt && (
-            <span
-              className="text-[11px] text-muted-foreground"
-              data-testid="background-work-actions-unavailable"
-            >
-              {t("task:backgroundActionsUnavailable")}
-            </span>
-          )}
-        </div>
+        )}
       </div>
-    </div>
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5">
+        {canInterrupt && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onInterrupt}
+            className="h-7 cursor-pointer px-2 text-[11px]"
+            data-testid="interrupt-workload-button"
+          >
+            <IconPlayerPause className="mr-1 h-3 w-3" />
+            {t("task:interruptBackgroundWork")}
+          </Button>
+        )}
+        {canStop && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={onStop}
+            className="h-7 cursor-pointer px-2 text-[11px]"
+            data-testid="stop-workload-button"
+          >
+            <IconPlayerStop className="mr-1 h-3 w-3" />
+            {t("task:stopBackgroundWork")}
+          </Button>
+        )}
+        {!canStop && !canInterrupt && !writeInputAvailable && (
+          <span
+            role="note"
+            aria-label={t("task:backgroundActionsUnavailable")}
+            title={t("task:backgroundActionsUnavailable")}
+            className="text-[11px] text-muted-foreground"
+            data-testid="background-work-actions-unavailable"
+          >
+            {t("task:backgroundWorkReadOnly")}
+          </span>
+        )}
+      </div>
+    </>
+  );
+}
+
+function WorkloadOutputControls({
+  search,
+  onSearchChange,
+  autoScroll,
+  onToggleAutoScroll,
+  onClear,
+}: {
+  search: string;
+  onSearchChange: (value: string) => void;
+  autoScroll: boolean;
+  onToggleAutoScroll: () => void;
+  onClear: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="relative min-w-[8rem] flex-1 sm:max-w-48">
+        <IconSearch
+          className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder={t("task:searchOutput")}
+          className="h-6 min-w-0 pl-7 text-[11px]"
+        />
+      </div>
+      <div
+        className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5"
+        data-testid="background-work-output-actions"
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onToggleAutoScroll}
+          className="h-auto min-h-6 max-w-full min-w-0 shrink cursor-pointer whitespace-normal break-words px-2 py-1 text-left text-[11px] leading-tight"
+          data-testid="background-work-output-auto-scroll"
+        >
+          {autoScroll ? t("task:autoScrollOn") : t("task:autoScrollOff")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onClear}
+          className="h-6 cursor-pointer text-[11px]"
+          data-testid="background-work-output-clear"
+        >
+          <IconTrash className="mr-1 h-3 w-3" />
+          {t("task:clearOutput")}
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -162,14 +283,18 @@ function WorkloadOutputViewer({
       className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
       data-testid="background-work-detail-scroll"
     >
-      <div className="border-b border-border bg-background p-3">
-        <p
-          className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
-          data-testid="background-work-detail-command"
-        >
-          {workload.title}
-        </p>
-      </div>
+      {workload.kind === "shell" ? (
+        <WorkloadCommandCopy command={workload.title} variant="desktop" />
+      ) : (
+        <div className="border-b border-border bg-background p-3">
+          <p
+            className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
+            data-testid="background-work-detail-command"
+          >
+            {workload.title}
+          </p>
+        </div>
+      )}
       <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
         {workload.output_truncated && (
           <div className="mb-2 text-[10px] text-amber-400">
@@ -178,59 +303,6 @@ function WorkloadOutputViewer({
         )}
         <pre className="whitespace-pre-wrap break-all">{displayOutput || t(unavailableKey)}</pre>
         <div ref={outputEndRef} />
-      </div>
-    </div>
-  );
-}
-
-function WorkloadOutputToolbar({
-  search,
-  onSearchChange,
-  autoScroll,
-  onToggleAutoScroll,
-  onClear,
-}: {
-  search: string;
-  onSearchChange: (v: string) => void;
-  autoScroll: boolean;
-  onToggleAutoScroll: () => void;
-  onClear: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
-      <div className="relative min-w-[8rem] flex-1 sm:max-w-48">
-        <IconSearch
-          className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={t("task:searchOutput")}
-          className="h-6 min-w-0 pl-7 text-[11px]"
-        />
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onToggleAutoScroll}
-          className="h-6 cursor-pointer text-[11px]"
-        >
-          {autoScroll ? t("task:autoScrollOn") : t("task:autoScrollOff")}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onClear}
-          className="h-6 cursor-pointer text-[11px]"
-        >
-          <IconTrash className="mr-1 h-3 w-3" />
-          {t("task:clearOutput")}
-        </Button>
       </div>
     </div>
   );
@@ -294,6 +366,7 @@ function WorkloadDetailView({
   const hasMountedRef = useRef(false);
 
   const outputAvailable = hasReadableOutput(workload.capabilities);
+  const writeInputAvailable = canRunWorkloadAction(workload, "write_input");
   useEffect(() => {
     // Keep the complete command and status visible when the detail first opens;
     // later output updates may follow the live tail.
@@ -330,26 +403,21 @@ function WorkloadDetailView({
     }
   };
 
-  const writeInputAvailable = canRunWorkloadAction(workload, "write_input");
-
   return (
     <PanelRoot data-testid={`background-work-detail-${workload.work_id}`}>
-      <WorkloadDetailHeader
+      <WorkloadDetailToolbar
         workload={workload}
+        outputAvailable={outputAvailable}
+        writeInputAvailable={writeInputAvailable}
+        search={search}
+        onSearchChange={setSearch}
+        autoScroll={autoScroll}
+        onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
+        onClear={clear}
         onInterrupt={() => onAction({ work_id: workload.work_id, action: "interrupt" })}
         onStop={() => onAction({ work_id: workload.work_id, action: "stop" })}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        {outputAvailable && (
-          <WorkloadOutputToolbar
-            search={search}
-            onSearchChange={setSearch}
-            autoScroll={autoScroll}
-            onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
-            onClear={clear}
-          />
-        )}
-
         <WorkloadOutputViewer
           workload={workload}
           displayOutput={displayOutput}

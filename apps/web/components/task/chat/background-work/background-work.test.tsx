@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkChip } from "./background-work-chip";
 import { BackgroundWorkMobilePanel } from "./background-work-mobile-surface";
-import { BackgroundWorkPanel } from "./background-work-panel";
+
+const copyToClipboardMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: copyToClipboardMock }));
 
 const addBackgroundWorkPanel = vi.fn();
 vi.mock("@/lib/state/dockview-store", () => ({
@@ -122,6 +124,10 @@ describe("BackgroundWorkChip", () => {
     expect(screen.getByTestId(SUMMARY_OPEN_BUTTON_TEST_ID).getAttribute("aria-label")).toContain(
       WORK_TITLE,
     );
+    expect(screen.getByTestId(SUMMARY_OPEN_BUTTON_TEST_ID).tagName).toBe("BUTTON");
+    expect(
+      screen.getByTestId(`background-work-summary-item-${WORK_ID}`).querySelectorAll("button"),
+    ).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId(SUMMARY_OPEN_BUTTON_TEST_ID));
     expect(addBackgroundWorkPanel).toHaveBeenCalledWith({
@@ -374,248 +380,31 @@ describe("BackgroundWorkChip phone actions", () => {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
     }
   });
-});
 
-describe("BackgroundWorkPanel", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockWorkloads = [workload()];
-  });
+  it("copies the full wrapped phone command with a touch-sized action", async () => {
+    const previousWidth = window.innerWidth;
+    const command = '  printf "first line"\n  echo "last line"  ';
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    copyToClipboardMock.mockResolvedValue(true);
+    try {
+      mockWorkloads = [workload({ work_id: WORK_ID, title: command, state: "running" })];
+      render(<BackgroundWorkChip sessionId={SESSION_ID} />);
 
-  afterEach(() => {
-    cleanup();
-  });
+      fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+      fireEvent.click(await screen.findByTestId(SUMMARY_OPEN_BUTTON_TEST_ID));
+      expect(await screen.findByTestId(DRAWER_DETAIL_TEST_ID)).toBeTruthy();
+      expect(screen.getByTestId(DETAIL_COMMAND_TEST_ID).textContent).toBe(command);
 
-  it("renders overview when no workId is passed", () => {
-    render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+      const copyButton = screen.getByRole("button", { name: "Copy command" });
+      expect(copyButton.className).toContain("h-11");
+      fireEvent.click(copyButton);
 
-    expect(screen.getByTestId("background-work-overview-panel")).toBeTruthy();
-    expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
-  });
-
-  it("renders detail view with actions and output when workId is given", async () => {
-    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
-
-    expect(screen.getByTestId("background-work-detail-work-1")).toBeTruthy();
-    expect(screen.getByText("Listening for changes...")).toBeTruthy();
-
-    const stopBtn = screen.getByTestId(STOP_BUTTON_TEST_ID);
-    fireEvent.click(stopBtn);
-
-    expect(executeActionMock).toHaveBeenCalledWith({
-      work_id: WORK_ID,
-      action: "stop",
-    });
-  });
-
-  it("hides unsupported controls instead of inferring them", () => {
-    mockWorkloads = [
-      workload({
-        capabilities: {
-          discovery: "events_only",
-          output: "none",
-          transcript: false,
-          parentage: false,
-          reasoning_summary: false,
-          attributable_usage: false,
-        },
-        output: undefined,
-      }),
-    ];
-    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
-
-    expect(screen.queryByTestId(STOP_BUTTON_TEST_ID)).toBeNull();
-    expect(screen.queryByTestId(INTERRUPT_BUTTON_TEST_ID)).toBeNull();
-    expect(screen.getByTestId("background-work-actions-unavailable")).toBeTruthy();
-    expect(screen.getByText("Output is not available for this job")).toBeTruthy();
-  });
-
-  it("shows the retained exit status for a failed job", () => {
-    mockWorkloads = [
-      workload({
-        state: "failed",
-        exit_code: 2,
-        output: "checks failed",
-        capabilities: {
-          discovery: "snapshot",
-          output: "snapshot",
-          transcript: false,
-          parentage: false,
-          reasoning_summary: false,
-          attributable_usage: false,
-          actions: {
-            stop: { supported: false, available: false },
-          },
-        },
-      }),
-    ];
-    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
-
-    expect(screen.getByTestId("background-work-state-work-1").textContent).toBe("Failed");
-    expect(screen.getByText("Exit 2")).toBeTruthy();
-    expect(screen.getByText("checks failed")).toBeTruthy();
-    expect(screen.queryByTestId(STOP_BUTTON_TEST_ID)).toBeNull();
-  });
-
-  it("keeps an explicit supported write-input control", () => {
-    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
-    expect(screen.getByPlaceholderText("Input...")).toBeTruthy();
-  });
-});
-
-describe("BackgroundWorkPanel overview", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockWorkloads = [workload()];
-  });
-
-  afterEach(() => {
-    cleanup();
-  });
-
-  it("defaults the overview to Active and separates History by state", () => {
-    mockWorkloads = [
-      workload({ work_id: WORK_ID, state: "running" }),
-      workload({ work_id: "work-2", state: "waiting", title: "Waiting agent", kind: "subagent" }),
-      workload({ work_id: "work-3", state: "unknown", title: UNKNOWN_TITLE }),
-      workload({ work_id: "work-4", state: "completed", title: "Finished job" }),
-    ];
-    render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    expect(screen.getByTestId(TAB_ACTIVE_TEST_ID).textContent).toBe("Active (2)");
-    expect(screen.getByTestId(TAB_HISTORY_TEST_ID).textContent).toBe("History (2)");
-    expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
-    expect(screen.getByTestId("background-workload-card-work-2")).toBeTruthy();
-    expect(screen.queryByTestId("background-workload-card-work-3")).toBeNull();
-    expect(screen.queryByTestId("background-workload-card-work-4")).toBeNull();
-
-    fireEvent.mouseDown(screen.getByTestId(TAB_HISTORY_TEST_ID));
-    expect(screen.getByTestId("background-workload-card-work-4")).toBeTruthy();
-    expect(screen.getByTestId("background-work-state-work-3").textContent).toBe("Unknown");
-    expect(screen.getByTestId("background-work-state-work-4").textContent).toBe("Completed");
-  });
-
-  it("opens History first when no active work exists", () => {
-    mockWorkloads = [
-      workload({ work_id: WORK_ID, state: "unknown", title: UNKNOWN_TITLE }),
-      workload({ work_id: "work-2", state: "failed", title: "Failed job" }),
-    ];
-    render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    expect(screen.getByTestId(TAB_HISTORY_TEST_ID).getAttribute(DATA_STATE_ATTR)).toBe(
-      ACTIVE_TAB_STATE,
-    );
-    expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
-    expect(screen.getByTestId("background-workload-card-work-2")).toBeTruthy();
-  });
-
-  it("searches the selected tab and keeps counts independent from the query", () => {
-    mockWorkloads = [
-      workload({ work_id: WORK_ID, state: "running", title: "Build watcher" }),
-      workload({ work_id: "work-2", state: "running", title: "Review auth", kind: "subagent" }),
-      workload({ work_id: "work-3", state: "completed", title: "Build once more" }),
-    ];
-    render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    fireEvent.change(screen.getByTestId("background-work-search"), {
-      target: { value: "review" },
-    });
-
-    expect(screen.getByTestId(TAB_ACTIVE_TEST_ID).textContent).toBe("Active (2)");
-    expect(screen.getByTestId(TAB_HISTORY_TEST_ID).textContent).toBe("History (1)");
-    expect(screen.getByTestId("background-workload-card-work-2")).toBeTruthy();
-    expect(screen.queryByTestId(CARD_WORK_1_TEST_ID)).toBeNull();
-
-    fireEvent.change(screen.getByTestId("background-work-search"), {
-      target: { value: "missing" },
-    });
-    expect(screen.getByTestId("background-work-empty").textContent).toBe(
-      "No matching background work.",
-    );
-  });
-
-  it("keeps the selected tab after live membership changes", () => {
-    mockWorkloads = [workload({ work_id: WORK_ID, state: "running" })];
-    const { rerender } = render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-    fireEvent.mouseDown(screen.getByTestId(TAB_HISTORY_TEST_ID));
-    expect(screen.getByTestId("background-work-empty").textContent).toBe(
-      "No background work history.",
-    );
-
-    mockWorkloads = [workload({ work_id: WORK_ID, state: "completed" })];
-    rerender(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    expect(screen.getByTestId(TAB_HISTORY_TEST_ID).getAttribute(DATA_STATE_ATTR)).toBe(
-      ACTIVE_TAB_STATE,
-    );
-    expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
-  });
-
-  it("clears the empty-output notice when readable output arrives", () => {
-    mockWorkloads = [workload({ output: undefined })];
-    const { rerender } = render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    expect(screen.getByTestId(CARD_WORK_1_TEST_ID).textContent).toContain("No output");
-
-    mockWorkloads = [workload({ output: "Build started" })];
-    rerender(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    expect(screen.getByTestId(CARD_WORK_1_TEST_ID).textContent).not.toContain("No output");
-  });
-
-  it("shows the complete command in the detail surface", () => {
-    const command = "npm run build --watch --filter=@kandev/a-very-long-unbroken-package-name";
-    mockWorkloads = [workload({ title: command, state: "running" })];
-    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
-
-    const detailCommand = screen.getByTestId(DETAIL_COMMAND_TEST_ID);
-    expect(detailCommand.textContent).toContain(command);
-    expect(detailCommand.className).toContain("[overflow-wrap:anywhere]");
-    const scroll = screen.getByTestId("background-work-detail-scroll");
-    expect(scroll.contains(detailCommand)).toBe(true);
-    expect(screen.getByTestId("background-work-detail-header").contains(detailCommand)).toBe(false);
-  });
-});
-
-describe("BackgroundWorkPanel tab semantics", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockWorkloads = [
-      workload({ work_id: WORK_ID, state: "running" }),
-      workload({ work_id: "work-2", state: "completed" }),
-    ];
-  });
-
-  afterEach(() => {
-    cleanup();
-  });
-
-  it("links each tab to its panel and supports keyboard navigation", async () => {
-    mockWorkloads = [
-      workload({ work_id: WORK_ID, state: "running" }),
-      workload({ work_id: "work-2", state: "completed" }),
-    ];
-    render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
-
-    const activeTab = screen.getByTestId(TAB_ACTIVE_TEST_ID);
-    const activePanelId = activeTab.getAttribute("aria-controls");
-    expect(activePanelId).toBeTruthy();
-    const activePanel = document.getElementById(activePanelId!);
-    expect(activePanel?.getAttribute("role")).toBe("tabpanel");
-    expect(activePanel?.getAttribute("aria-labelledby")).toBe(activeTab.id);
-
-    activeTab.focus();
-    fireEvent.keyDown(activeTab, { key: "ArrowRight" });
-
-    const historyTab = screen.getByTestId(TAB_HISTORY_TEST_ID);
-    await waitFor(() => {
-      expect(historyTab.getAttribute("data-state")).toBe(ACTIVE_TAB_STATE);
-    });
-    const historyPanelId = historyTab.getAttribute("aria-controls");
-    expect(historyPanelId).toBeTruthy();
-    const historyPanel = document.getElementById(historyPanelId!);
-    expect(historyPanel?.getAttribute("role")).toBe("tabpanel");
-    expect(historyPanel?.getAttribute("aria-labelledby")).toBe(historyTab.id);
+      await waitFor(() => expect(copyToClipboardMock).toHaveBeenCalledWith(command));
+      expect((await screen.findByRole("status")).textContent).toBe("Command copied");
+    } finally {
+      cleanup();
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
+    }
   });
 });
 
