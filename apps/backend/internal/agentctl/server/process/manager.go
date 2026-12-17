@@ -394,6 +394,8 @@ type Manager struct {
 	// attach tracks the live backend event-stream connections (see
 	// attachment.go). Zero value correctly starts an instance detached.
 	attach attachTracker
+	// offlineClock is nil in production and injects a controlled clock in tests.
+	offlineClock offlineBudgetClock
 	// turnOutcomeMu guards recorder wiring independently of lifecycle transitions.
 	turnOutcomeMu            sync.RWMutex
 	turnOutcomeRecorder      TurnOutcomeRecorder
@@ -405,6 +407,7 @@ type Manager struct {
 	startOperationMu         sync.Mutex
 	admissionMu              sync.Mutex
 	admissionCount           int
+	agentStreamAdmissions    int
 	admissionDrained         chan struct{}
 	stopping                 bool
 	instanceCleanupHooks     []func() error
@@ -461,6 +464,10 @@ var ErrManagerStopping = errors.New("process manager is stopping")
 var ErrConfigureWhileRunning = errors.New("cannot configure while agent is running")
 
 func (m *Manager) admitStart() (func(), error) {
+	return m.admitOperation(false)
+}
+
+func (m *Manager) admitOperation(agentStream bool) (func(), error) {
 	m.admissionMu.Lock()
 	if m.stopping {
 		m.admissionMu.Unlock()
@@ -470,12 +477,18 @@ func (m *Manager) admitStart() (func(), error) {
 		m.admissionDrained = make(chan struct{})
 	}
 	m.admissionCount++
+	if agentStream {
+		m.agentStreamAdmissions++
+	}
 	m.admissionMu.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			m.admissionMu.Lock()
 			m.admissionCount--
+			if agentStream {
+				m.agentStreamAdmissions--
+			}
 			if m.admissionCount == 0 {
 				close(m.admissionDrained)
 			}
@@ -514,7 +527,11 @@ func (m *Manager) CloseAdmission() {
 func (m *Manager) CloseAdmissionIfIdle() bool {
 	m.admissionMu.Lock()
 	defer m.admissionMu.Unlock()
-	if m.stopping || m.admissionCount != 0 || m.passthrough.Live() ||
+	activeOperations := m.admissionCount
+	if m.agentStreamAdmissions > 0 && m.Status() == StatusStopped && !m.mainReapPending.Load() {
+		activeOperations -= m.agentStreamAdmissions
+	}
+	if m.stopping || m.stopInProgress.Load() > 0 || activeOperations != 0 || m.passthrough.Live() ||
 		(m.shellMgr != nil && m.shellMgr.HasRunningTerminals()) {
 		return false
 	}
@@ -553,7 +570,17 @@ func (m *Manager) hasWorkspaceEditor() bool {
 // is canceled when either the caller ends or instance teardown begins. The
 // release function must be called so StopForTeardown can finish draining.
 func (m *Manager) BeginOwnedOperation(parent context.Context) (context.Context, func(), error) {
-	releaseAdmission, err := m.admitStart()
+	return m.beginOwnedOperation(parent, false)
+}
+
+// BeginAgentStream tracks the delivery connection for teardown. Requests on
+// that connection hold their own workspace admission while they execute.
+func (m *Manager) BeginAgentStream(parent context.Context) (context.Context, func(), error) {
+	return m.beginOwnedOperation(parent, true)
+}
+
+func (m *Manager) beginOwnedOperation(parent context.Context, agentStream bool) (context.Context, func(), error) {
+	releaseAdmission, err := m.admitOperation(agentStream)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -636,7 +663,24 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 	}
 	if cfg.DurableJournalPath != "" {
-		m.deliveryJournal, m.deliveryJournalErr = journal.Open(journal.Config{Path: cfg.DurableJournalPath})
+		if cfg.DurableJournalInitialize != nil && *cfg.DurableJournalInitialize {
+			if prepErr := journal.PrepareFreshOwner(cfg.DurableJournalPath); prepErr != nil {
+				m.deliveryJournalErr = fmt.Errorf("prepare delivery journal: %w", prepErr)
+			}
+		}
+		if m.deliveryJournalErr == nil {
+			openConfig := journal.Config{Path: cfg.DurableJournalPath}
+			switch {
+			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
+				openConfig.LegacySessionID = cfg.SessionID
+				openConfig.ExistingOnly = true
+			case cfg.DurableJournalInitialize == nil:
+				if _, err := os.Lstat(cfg.DurableJournalPath); err == nil {
+					openConfig.LegacySessionID = cfg.SessionID
+				}
+			}
+			m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
+		}
 		if m.deliveryJournalErr == nil {
 			m.deliveryLimit = m.deliveryJournal.MaxEventBytes()
 			sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()

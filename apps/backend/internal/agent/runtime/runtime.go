@@ -72,6 +72,31 @@ const (
 // MetadataKeyTaskEnvironmentID identifies the environment bound to an executor runtime.
 const MetadataKeyTaskEnvironmentID = lifecycle.MetadataKeyTaskEnvironmentID
 
+// Durable retention metadata keys are exposed through this seam so higher
+// layers can project the saved owner without importing the lifecycle package.
+const (
+	MetadataKeyDurableJournalPath             = lifecycle.MetadataKeyDurableJournalPath
+	MetadataKeyDurableJournalOwnerID          = lifecycle.MetadataKeyDurableJournalOwnerID
+	MetadataKeyDeliveryStreamID               = lifecycle.MetadataKeyDeliveryStreamID
+	MetadataKeyDeliveryIncarnationID          = lifecycle.MetadataKeyDeliveryIncarnationID
+	MetadataKeyDeliveryHarnessGeneration      = lifecycle.MetadataKeyDeliveryHarnessGeneration
+	MetadataKeyDeliveryRetention              = lifecycle.MetadataKeyDeliveryRetention
+	MetadataKeyOfflineBudgetMinutes           = lifecycle.MetadataKeyOfflineBudgetMinutes
+	MetadataKeyKubernetesWorkspaceMode        = lifecycle.MetadataKeyKubernetesWorkspaceMode
+	MetadataKeyKubernetesRuntimeWorkspaceMode = lifecycle.MetadataKeyKubernetesRuntimeWorkspaceMode
+	MetadataKeyPluginExecutor                 = lifecycle.MetadataKeyPluginExecutor
+
+	DeliveryRetentionJournaled = lifecycle.DeliveryRetentionJournaled
+	DeliveryRetentionLimited   = lifecycle.DeliveryRetentionLimited
+	DeliveryRetentionUnknown   = lifecycle.DeliveryRetentionUnknown
+)
+
+// OfflineCancellationSupported reports whether the recorded owner has durable
+// dispatch tracking that permits automatic turn cancellation.
+func OfflineCancellationSupported(metadata map[string]interface{}) bool {
+	return lifecycle.OfflineCancellationSupported(metadata)
+}
+
 type CursorMCPAuthenticationSpec = lifecycle.CursorMCPAuthenticationSpec
 type CursorMCPRetryResult = lifecycle.CursorMCPRetryResult
 

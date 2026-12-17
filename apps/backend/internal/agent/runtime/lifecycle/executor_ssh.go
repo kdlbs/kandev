@@ -306,6 +306,9 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	if err := r.prepareSSHStateLayout(launchCtx, client, req, platform, req.PreviousExecutionID != ""); err != nil {
 		return nil, err
 	}
+	if err := prepareSSHJournalStorage(launchCtx, client, taskDir, req, platform); err != nil {
+		return nil, err
+	}
 	if err := r.preflightAgentBinary(launchCtx, client, req, platform); err != nil {
 		return nil, err
 	}
@@ -419,6 +422,7 @@ func (r *SSHExecutor) buildInstanceForLostRace(req *ExecutorCreateRequest, exist
 	// never this caller's own, since this caller's tunnel was just closed above.
 	copySSHRuntimeAPIMetadata(metadata, existing.metadata)
 	copyManagedSSHMetadata(metadata, existing.metadata)
+	copySSHJournalMetadata(metadata, existing.metadata)
 	return &ExecutorInstance{
 		InstanceID:    req.InstanceID,
 		TaskID:        req.TaskID,
@@ -857,6 +861,7 @@ func (r *SSHExecutor) buildInstance(
 	applySSHLaunchReceiptMetadata(metadata, receipt)
 	copySSHRuntimeAPIMetadata(metadata, req.Metadata)
 	copyManagedSSHMetadata(metadata, req.Metadata)
+	copySSHJournalMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:  req.InstanceID,
 		TaskID:      req.TaskID,
@@ -915,6 +920,7 @@ func (r *SSHExecutor) buildResumedInstance(req *ExecutorCreateRequest, state *ss
 	applySSHLaunchReceiptMetadata(metadata, state.launchReceipt)
 	copySSHRuntimeAPIMetadata(metadata, req.Metadata)
 	copyManagedSSHMetadata(metadata, req.Metadata)
+	copySSHJournalMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:    req.InstanceID,
 		TaskID:        req.TaskID,

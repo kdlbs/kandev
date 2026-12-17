@@ -132,6 +132,7 @@ const (
 	ActionSessionWorkspaceRecoveryGet     = "session.workspace_recovery.get"
 	ActionSessionWorkspaceRecoveryChanged = "session.workspace_recovery.changed"
 	ActionSessionRuntimeStorageChanged    = "task_session.runtime_storage_changed"
+	ActionSessionRecoverySummaryChanged   = "task_session.recovery_summary_changed"
 	ActionSessionResetContext             = "session.reset_context"
 	ActionSessionStop                     = "session.stop"
 	ActionSessionDelete                   = "session.delete"
@@ -356,6 +357,8 @@ const (
 	// Workspace file operations
 	ActionWorkspaceFileTreeGet       = "workspace.tree.get"
 	ActionWorkspaceRootFilesList     = "workspace.root_files.list"
+	ActionTaskEnvironmentConflicts   = "task.environment.conflicts"
+	ActionTaskEnvironmentPending     = "task.environment.pending"
 	ActionWorkspaceFileContentGet    = "workspace.file.get"
 	ActionWorkspaceFileContentGetRef = "workspace.file.get_at_ref"
 	ActionWorkspaceFileContentUpdate = "workspace.file.update"
@@ -471,6 +474,8 @@ const (
 	ActionSecretReveal = "secrets.reveal"
 	ActionSecretCopy   = "secrets.copy"
 	ActionSecretMove   = "secrets.move"
+	// ActionSecretChanged notifies clients that can list a secret that it changed.
+	ActionSecretChanged = "secret.changed"
 
 	// Sprites actions
 	ActionSpritesStatus              = "sprites.status"

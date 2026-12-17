@@ -32,6 +32,16 @@ when they need space. No empty row or duplicate plugin mounts. Preserve
 native submit, queue and cancel state transitions, busy gates and the
 existing plugin insertion target. Keep the input mounted through resize.
 
+For .1 and .4, use the height from `useResizableInput` as a minimum on
+the standard phone editor shell in `ChatInputBody`. Use the existing
+`phone.context.compact` condition. Let the editor's minimum line area
+and the full in-flow toolbar determine the natural height, including
+when usage arrives after mount. Keep size containment and a definite
+zero flex basis on the editor field. This lets the full-height Tiptap
+scroller resolve against the space left above the toolbar even when
+the shell height is automatic. Preserve explicit heights on other
+layouts and leave the saved resize preference unchanged by row wrapping.
+
 ## Context and implementation
 
 For .6, scope the compact treatment to the standard phone ChatInputContextArea.

@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -25,7 +26,13 @@ const (
 // the detached record at its commit time. The message ID is derived from the
 // terminal's delivery identity, so a replayed terminal cannot add a second one.
 func (s *Service) recordTurnStatusNotice(ctx context.Context, data watcher.AgentEventData) {
-	if s.messageCreator == nil || data.DeliveryStreamID == "" || data.DeliverySequence == 0 {
+	if data.DeliveryStreamID == "" || data.DeliverySequence == 0 {
+		return
+	}
+	if data.CancelCause != cancelCauseOfflineBudget {
+		s.clearOfflineBudgetPause(ctx, data.SessionID)
+	}
+	if s.messageCreator == nil {
 		return
 	}
 	var kind, content string
@@ -57,5 +64,38 @@ func (s *Service) recordTurnStatusNotice(ctx context.Context, data watcher.Agent
 	); err != nil {
 		s.logger.Warn("failed to record turn status notice",
 			zap.String("session_id", data.SessionID), zap.String("episode", episode), zap.Error(err))
+		return
+	}
+	if kind == turnStatusKindPaused {
+		s.markOfflineBudgetPause(ctx, data.SessionID, episode, occurred)
+	}
+}
+
+func (s *Service) markOfflineBudgetPause(ctx context.Context, sessionID, episode string, decidedAt time.Time) {
+	if s.repo == nil || sessionID == "" {
+		return
+	}
+	if err := s.repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyOfflineBudgetPause, models.OfflineBudgetPause{
+		Episode: episode, DecidedAt: decidedAt.UTC(),
+	}); err != nil {
+		s.logger.Warn("failed to persist offline budget pause marker",
+			zap.String("session_id", sessionID), zap.String("episode", episode), zap.Error(err))
+	}
+}
+
+func (s *Service) clearOfflineBudgetPause(ctx context.Context, sessionID string) {
+	if s.repo == nil || sessionID == "" {
+		return
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return
+	}
+	if _, paused := models.LoadOfflineBudgetPause(session.Metadata); !paused {
+		return
+	}
+	if err := s.repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyOfflineBudgetPause, nil); err != nil {
+		s.logger.Warn("failed to clear offline budget pause marker",
+			zap.String("session_id", sessionID), zap.Error(err))
 	}
 }

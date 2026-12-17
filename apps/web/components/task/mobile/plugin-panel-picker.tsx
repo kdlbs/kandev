@@ -2,7 +2,13 @@
 
 import { useTranslation } from "react-i18next";
 import { useRef, type ReactNode } from "react";
-import { IconLayoutGrid, IconNetwork, IconChevronRight, IconTerminal2 } from "@tabler/icons-react";
+import {
+  IconChevronRight,
+  IconKey,
+  IconLayoutGrid,
+  IconNetwork,
+  IconTerminal2,
+} from "@tabler/icons-react";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import { pluginPanelId } from "@/lib/state/layout-manager/plugin-panels";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
@@ -35,6 +41,8 @@ type PluginPanelPickerProps = {
   pluginContext?: PluginTaskPanelContext | null;
   /** Built-in Background Work entry, available without any plugin panels. */
   backgroundWorkAvailable?: boolean;
+  /** Built-in Environment entry, available for any task session. */
+  environmentAvailable?: boolean;
 };
 
 /** Scrollable phone picker for task views and tools. */
@@ -47,6 +55,7 @@ export function PluginPanelPicker({
   taskId = null,
   pluginContext = null,
   backgroundWorkAvailable = false,
+  environmentAvailable = false,
   activePanel,
   activeCanvasId,
   primaryViews,
@@ -88,6 +97,18 @@ export function PluginPanelPicker({
             testId="mobile-background-work-open"
             onSelect={() => {
               onSelect("background-work");
+              onOpenChange(false);
+            }}
+          />
+        )}
+        {environmentAvailable && (
+          <MobileTaskViewRow
+            label={t("task:environmentPanel")}
+            icon={<IconKey className="size-5" />}
+            current={activePanel === "environment"}
+            testId="mobile-environment-open"
+            onSelect={() => {
+              onSelect("environment");
               onOpenChange(false);
             }}
           />

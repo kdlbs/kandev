@@ -410,6 +410,7 @@ func (r *StandaloneExecutor) CreateInstance(ctx context.Context, req *ExecutorCr
 			return nil, fmt.Errorf("resolve retained delivery journal: %w", err)
 		}
 		createReq.DurableJournalPath = location.Path
+		createReq.DurableJournalInitialize = boolPtr(journal.FreshOwnerPrepared(location.Path))
 	}
 
 	r.logger.Info("CreateInstance: sending request to agentctl",

@@ -821,6 +821,7 @@ func startAgentInfrastructure(
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
 	lifecycleMgr.SetExecutorProfileReader(repos.Task)
+	lifecycleMgr.SetLaunchEnvironmentRecordStore(repos.Task)
 	services.LLMProxyBroker = wireLLMProxyBroker(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
@@ -1330,6 +1331,7 @@ func startGatewayAndServe(
 	addCleanup(func() error { notificationSvc.CloseFormatterCaptures(); return nil })
 
 	gateways.RegisterSessionStreamNotifications(ctx, eventBus, gateway.Hub, log)
+	gateways.RegisterSecretNotifications(ctx, eventBus, gateway.Hub, log)
 	if cfg.Features.Canvases {
 		gateways.RegisterCanvasNotifications(ctx, eventBus, gateway.Hub, log)
 	}
@@ -3392,6 +3394,7 @@ func buildHTTPServer(
 	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
 	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
 	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
+	secretsSvc.SetChangePublisher(secretChangePublisher(eventBus, log))
 	services.Task.SetOrgSecretAuthority(secretsSvc)
 	services.Task.SetWorkspaceProfileSecretAuthority(secretsSvc)
 	agentSettingsController.SetOrgSecretAuthority(secretsSvc)
