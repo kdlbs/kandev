@@ -321,7 +321,7 @@ func previewDispatch(input workflowMovePreviewInput, outcome WorkflowMovePreview
 	if !previewEntryStartsAgent(input, outcome) {
 		return WorkflowMovePreviewDispatchNoPrompt
 	}
-	if input.EntryOptions != nil && input.EntryOptions.SkipStepPrompt && strings.TrimSpace(input.EntryOptions.Instructions) == "" {
+	if workflowmove.SkipLeavesNoPrompt(input.EntryOptions) {
 		return WorkflowMovePreviewDispatchNoPrompt
 	}
 	if previewSessionDispatchDeferred(input.SourceSession) || previewSessionDispatchDeferred(input.TargetSession) {

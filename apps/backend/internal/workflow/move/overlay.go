@@ -19,7 +19,13 @@ func ShouldAutoStartAgent(step *models.WorkflowStep, opts *EntryOptions) bool {
 	if !EffectiveAutoStart(step, opts) {
 		return false
 	}
-	return opts == nil || !opts.SkipStepPrompt || strings.TrimSpace(opts.Instructions) != ""
+	return !SkipLeavesNoPrompt(opts)
+}
+
+// SkipLeavesNoPrompt reports whether skip_step_prompt without instructions
+// removes the entry's only prompt, so no turn can start for it.
+func SkipLeavesNoPrompt(opts *EntryOptions) bool {
+	return opts != nil && opts.SkipStepPrompt && strings.TrimSpace(opts.Instructions) == ""
 }
 
 // EntryStaysIdle reports whether the move alone keeps its step entry from
@@ -32,7 +38,7 @@ func EntryStaysIdle(opts *EntryOptions) bool {
 	if opts.AutoStart != nil && !*opts.AutoStart {
 		return true
 	}
-	return opts.SkipStepPrompt && strings.TrimSpace(opts.Instructions) == ""
+	return SkipLeavesNoPrompt(opts)
 }
 
 // EffectiveAutoStart reports whether the step auto-starts an agent for this
