@@ -37,14 +37,11 @@ function keepCaretInsideBody(prompt: HTMLElement, body: HTMLElement) {
 export function useKeepFocusedTaskPromptCaretVisible(
   enabled: boolean,
   viewport: Pick<VisualViewportOffset, "viewportHeight" | "viewportTop">,
+  bodyRef: { readonly current: HTMLElement | null },
 ) {
   useLayoutEffect(() => {
-    if (!enabled) return;
-    const prompt = document.querySelector<HTMLElement>(
-      '[data-testid="create-task-dialog"] [data-testid="task-description-input"]',
-    );
-    const body = prompt?.closest<HTMLElement>('[data-testid="task-create-form-body"]');
-    if (!prompt || !body || document.activeElement !== prompt) return;
+    const body = enabled ? bodyRef.current : null;
+    if (!body) return;
 
     let firstFrame = 0;
     let secondFrame = 0;
@@ -52,19 +49,39 @@ export function useKeepFocusedTaskPromptCaretVisible(
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
       firstFrame = requestAnimationFrame(() => {
-        secondFrame = requestAnimationFrame(() => keepCaretInsideBody(prompt, body));
+        secondFrame = requestAnimationFrame(() => {
+          const activeElement = document.activeElement;
+          if (activeElement instanceof HTMLElement && body.contains(activeElement)) {
+            keepCaretInsideBody(activeElement, body);
+          }
+        });
       });
     };
 
     const resizeObserver = new ResizeObserver(scheduleAdjustment);
     resizeObserver.observe(body);
-    resizeObserver.observe(prompt);
-    scheduleAdjustment();
+    let observedPrompt: HTMLElement | null = null;
+    const updateFocusedPrompt = () => {
+      const activeElement = document.activeElement;
+      const focusedPrompt =
+        activeElement instanceof HTMLElement && body.contains(activeElement) ? activeElement : null;
+      if (focusedPrompt !== observedPrompt) {
+        if (observedPrompt) resizeObserver.unobserve(observedPrompt);
+        observedPrompt = focusedPrompt;
+        if (observedPrompt) resizeObserver.observe(observedPrompt);
+      }
+      if (focusedPrompt) scheduleAdjustment();
+    };
+    body.addEventListener("focusin", updateFocusedPrompt);
+    body.addEventListener("focusout", updateFocusedPrompt);
+    updateFocusedPrompt();
 
     return () => {
+      body.removeEventListener("focusin", updateFocusedPrompt);
+      body.removeEventListener("focusout", updateFocusedPrompt);
       resizeObserver.disconnect();
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
     };
-  }, [enabled, viewport.viewportHeight, viewport.viewportTop]);
+  }, [bodyRef, enabled, viewport.viewportHeight, viewport.viewportTop]);
 }

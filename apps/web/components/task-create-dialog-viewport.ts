@@ -11,6 +11,10 @@ export function taskCreateDialogViewportStyle(viewport: VisualViewportOffset) {
   return {
     top: `${viewport.viewportTop}px`,
     height: `${viewport.viewportHeight}px`,
+    left: "50%",
+    right: "auto",
+    bottom: "auto",
+    margin: 0,
     translate: "-50% 0",
   };
 }

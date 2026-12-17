@@ -1,5 +1,6 @@
-import { switchMobileTaskView } from "../../helpers/mobile-task-views";
+import { openMobileTaskViews, switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { dwell } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
@@ -137,11 +138,7 @@ test.describe("Mobile large file tree virtualization", () => {
       await expect(lastFileMenu.getByRole("menuitem", { name: "Copy path" })).toBeVisible();
       await expect(session.fileTreeTouchAddToChatContextItem()).toBeVisible();
       if (width === 393 || width === 320) {
-        await lastFileMenu.evaluate(async (element) => {
-          await Promise.all(
-            element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-          );
-        });
+        await waitForFiniteAnimations(lastFileMenu);
         await prCapture.screenshot(`mobile-files-last-menu-${width}`, {
           caption: `Final file action menu remains open after a center touch at ${width}px.`,
         });
@@ -163,10 +160,37 @@ test.describe("Mobile large file tree virtualization", () => {
       await expect(lastFileMenu).not.toBeVisible();
     }
 
-    await lastActions.focus();
+    await scrollToLastLargeFile(session.fileTreeNode(lastFile), viewport);
+    const viewsSheet = await openMobileTaskViews(testPage);
+    await testPage.keyboard.press("Escape");
+    await expect(viewsSheet).toBeHidden();
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeFocused();
+    let actionReachedByTab = false;
+    let lastTabStop = "none";
+    for (let tab = 0; tab < 80; tab += 1) {
+      await testPage.keyboard.press("Tab");
+      lastTabStop = await testPage.evaluate(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement)) return "none";
+        return [active.tagName.toLowerCase(), active.dataset.testid, active.dataset.path]
+          .filter(Boolean)
+          .join(" ");
+      });
+      if (lastTabStop === `button file-tree-node-actions ${lastFile}`) {
+        actionReachedByTab = true;
+        break;
+      }
+    }
+    expect(actionReachedByTab, `last Tab stop was ${lastTabStop}`).toBe(true);
+    await expect(lastActions).toBeFocused();
     await testPage.keyboard.press("Enter");
     await expect(lastFileMenu).toBeVisible();
     await expect(lastFileMenu.getByRole("menuitem", { name: "Copy path" })).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(lastFileMenu).not.toBeVisible();
+    await expect(lastActions).toBeFocused();
+    await testPage.keyboard.press("Space");
+    await expect(lastFileMenu).toBeVisible();
     await testPage.keyboard.press("Escape");
     await expect(lastFileMenu).not.toBeVisible();
 

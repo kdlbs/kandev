@@ -1,14 +1,20 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-footer";
 import type { TaskCreateDialogFooterProps } from "@/components/task-create-dialog-footer";
 
 type SubmitError = { title: string; description: string } | null | undefined;
 
 function TaskCreateDialogSubmitError({ error, compact }: { error: SubmitError; compact: boolean }) {
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (compact && error) alertRef.current?.scrollIntoView({ block: "nearest" });
+  }, [compact, error]);
   if (!error) return null;
   return (
     <p
+      ref={alertRef}
       role="alert"
       data-testid="task-submit-error"
       className={compact ? "text-sm text-destructive" : "shrink-0 text-sm text-destructive"}

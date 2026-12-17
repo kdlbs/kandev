@@ -198,6 +198,7 @@ async function setSimulatedVisualViewport(page: Page, visibleHeight: number) {
     Object.defineProperties(viewport, {
       height: { configurable: true, value: height },
       offsetTop: { configurable: true, value: 0 },
+      scale: { configurable: true, value: 1 },
     });
     Object.defineProperty(window, "visualViewport", {
       configurable: true,
@@ -443,6 +444,8 @@ test("keeps focused task composition reachable in short and panned keyboard view
   const title = `Phone keyboard layout ${Date.now()}`;
   const description = "Focused prompt remains available across keyboard viewport changes.";
   let visualViewportSimulated = false;
+  let webkitPositioningSimulated = false;
+  let previousRenderingEngine: string | undefined;
   try {
     await openPhoneList(testPage);
     await testPage.setViewportSize({ width: 360, height: 740 });
@@ -459,8 +462,35 @@ test("keeps focused task composition reachable in short and panned keyboard view
     await editor.tap();
     await expect(editor).toBeFocused();
 
+    // Exercise the WebKit safe-motion rules during keyboard viewport updates.
+    previousRenderingEngine = await testPage.evaluate(
+      () => document.documentElement.dataset.renderingEngine,
+    );
+    await testPage.evaluate(() => {
+      document.documentElement.dataset.renderingEngine = "webkit";
+    });
+    webkitPositioningSimulated = true;
+    await titleInput.tap();
+    await expect(titleInput).toBeFocused();
     await setSimulatedVisualViewport(testPage, 330);
     visualViewportSimulated = true;
+    await expect
+      .poll(async () => (await readTaskCreateGeometry(dialog))?.visualViewport.height)
+      .toBe(330);
+    await settleTaskCreateDialog(dialog);
+    const formBody = dialog.getByTestId("task-create-form-body");
+    await formBody.evaluate((body) => {
+      body.scrollTop = body.scrollHeight;
+    });
+    await editor.evaluate((element) => element.focus({ preventScroll: true }));
+    await expect(editor).toBeFocused();
+    await settleTaskCreateDialog(dialog);
+    await assertFocusedPromptVisibleInBody(dialog, "focus-after-keyboard-open");
+    await formBody.evaluate((body) => {
+      body.scrollTop = 0;
+    });
+    await editor.tap();
+    await expect(editor).toBeFocused();
     for (const [top, height] of [
       [0, 330],
       [0, 260],
@@ -506,6 +536,11 @@ test("keeps focused task composition reachable in short and panned keyboard view
 
     await restoreVisualViewport(testPage);
     visualViewportSimulated = false;
+    await testPage.evaluate((engine) => {
+      if (engine === undefined) delete document.documentElement.dataset.renderingEngine;
+      else document.documentElement.dataset.renderingEngine = engine;
+    }, previousRenderingEngine);
+    webkitPositioningSimulated = false;
     await expect
       .poll(async () => (await readTaskCreateGeometry(dialog))?.visualViewport.height)
       .toBe(740);
@@ -527,8 +562,77 @@ test("keeps focused task composition reachable in short and panned keyboard view
     });
   } finally {
     if (visualViewportSimulated) await restoreVisualViewport(testPage);
+    if (webkitPositioningSimulated) {
+      await testPage
+        .evaluate((engine) => {
+          if (engine === undefined) delete document.documentElement.dataset.renderingEngine;
+          else document.documentElement.dataset.renderingEngine = engine;
+        }, previousRenderingEngine)
+        .catch(() => undefined);
+    }
     await testPage.keyboard.press("Escape").catch(() => undefined);
   }
+});
+
+test("reveals a new phone submit error after the form body has scrolled", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const title = `Phone submit error ${Date.now()}`;
+  let submitRequests = 0;
+  await testPage.route("**/api/v1/tasks", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    submitRequests += 1;
+    await route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "simulated task creation rejection",
+        creation_rejected: true,
+      }),
+    });
+  });
+
+  await openPhoneList(testPage);
+  await testPage.setViewportSize({ width: 360, height: 740 });
+  await testPage.getByTestId("mobile-fab").tap();
+  const dialog = testPage.getByTestId("create-task-dialog");
+  await expect(dialog).toBeVisible();
+  await settleTaskCreateDialog(dialog);
+  await dialog.getByTestId("task-title-input").fill(title);
+  await dialog.getByTestId("task-description-input").fill("This submit should fail once.");
+  await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+  await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+  await setSimulatedVisualViewport(testPage, 420);
+  await settleTaskCreateDialog(dialog);
+  const body = dialog.getByTestId("task-create-form-body");
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const beforeScrollTop = await body.evaluate((element) => element.scrollTop);
+  expect(beforeScrollTop).toBeGreaterThan(0);
+
+  const response = waitForHttp(testPage, "POST", /^\/api\/v1\/tasks$/);
+  await dialog.getByTestId("submit-start-agent").tap();
+  expect((await response).status()).toBe(400);
+  const error = dialog.getByTestId("task-submit-error");
+  await expect(error).toBeVisible();
+  const [bodyBox, errorBox, afterScrollTop] = await Promise.all([
+    body.boundingBox(),
+    error.boundingBox(),
+    body.evaluate((element) => element.scrollTop),
+  ]);
+  expect(bodyBox).not.toBeNull();
+  expect(errorBox).not.toBeNull();
+  if (!bodyBox || !errorBox) return;
+  expect(errorBox.y).toBeGreaterThanOrEqual(bodyBox.y);
+  expect(errorBox.y + errorBox.height).toBeLessThanOrEqual(bodyBox.y + bodyBox.height);
+  expect(afterScrollTop).toBeLessThan(beforeScrollTop);
+  expect(submitRequests).toBe(1);
+  expect(
+    (await apiClient.listTasks(seedData.workspaceId)).tasks.filter((task) => task.title === title),
+  ).toHaveLength(0);
 });
 
 test("opens short-screen submit options without submitting until a choice is made", async ({

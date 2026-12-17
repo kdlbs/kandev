@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T11:08:07.442Z",
+  "generated_at": "2026-12-17T16:55:06.243Z",
   "assets": [
     {
       "name": "changelist-spacing-desktop",
@@ -16,6 +16,30 @@
       "file": "large-file-tree-virtualization--desktop-large-file-tree.png",
       "test": "large-file-tree-virtualization.spec.ts",
       "caption": "Desktop Files tree retains its existing dense rows and desktop controls."
+    },
+    {
+      "name": "composition-desktop",
+      "type": "screenshot",
+      "format": "png",
+      "file": "task-create-composition--composition-desktop.png",
+      "test": "task-create-composition.spec.ts",
+      "caption": "Create Task keeps the centered desktop layout and existing actions."
+    },
+    {
+      "name": "task-create-desktop-shortcut",
+      "type": "screenshot",
+      "format": "png",
+      "file": "task-create-composition--task-create-desktop-shortcut.png",
+      "test": "task-create-composition.spec.ts",
+      "caption": "Desktop Create Task keeps its Ctrl+Enter shortcut tooltip."
+    },
+    {
+      "name": "task-create-responsive-1280",
+      "type": "screenshot",
+      "format": "png",
+      "file": "task-create-composition--task-create-responsive-1280.png",
+      "test": "task-create-composition.spec.ts",
+      "caption": "Create Task draft retained at a 1280px viewport."
     },
     {
       "name": "task-create-responsive-360",
@@ -40,30 +64,6 @@
       "file": "task-create-composition--task-create-responsive-768.png",
       "test": "task-create-composition.spec.ts",
       "caption": "Create Task draft retained at a 768px viewport."
-    },
-    {
-      "name": "task-create-responsive-1280",
-      "type": "screenshot",
-      "format": "png",
-      "file": "task-create-composition--task-create-responsive-1280.png",
-      "test": "task-create-composition.spec.ts",
-      "caption": "Create Task draft retained at a 1280px viewport."
-    },
-    {
-      "name": "composition-desktop",
-      "type": "screenshot",
-      "format": "png",
-      "file": "task-create-composition--composition-desktop.png",
-      "test": "task-create-composition.spec.ts",
-      "caption": "Create Task keeps the centered desktop layout and existing actions."
-    },
-    {
-      "name": "task-create-desktop-shortcut",
-      "type": "screenshot",
-      "format": "png",
-      "file": "task-create-composition--task-create-desktop-shortcut.png",
-      "test": "task-create-composition.spec.ts",
-      "caption": "Desktop Create Task keeps its Ctrl+Enter shortcut tooltip."
     }
   ]
 }

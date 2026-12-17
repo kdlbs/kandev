@@ -265,7 +265,7 @@ Retained current-base setup attempts:
 - Two direct desktop invocations from the original checkout produced `No tests found` because its absolute path matched the configured mobile-only ignore. Logs: `desktop-path-filter-attempt-1.log` and `desktop-path-filter-attempt-2.log`. The bind-mount run then collected and passed all nine desktop cases.
 - Earlier v6 red, ordering timeout, fixture build interruption and lint failures remain preserved above. No current-source failure remains.
 
-The fresh phone and desktop screenshots are in the plan evidence folders. Keyboard occlusion and panning use browser-simulated `visualViewport`; no physical phone was available. CI and renewed reviewer approval are pending, so PR creation remains deferred. Older superseded passing attempts retain their observations and resolutions; failed attempts are unchanged, and the current passing attempts carry refreshed evidence hashes.
+The fresh phone and desktop screenshots are in the plan evidence folders. Keyboard occlusion and panning use browser-simulated `visualViewport`; no physical phone was available. At the end of the earlier v6 implementation handoff, CI and renewed reviewer approval were pending and the PR had not been created. The PR was opened later; current delivery state is recorded at the end of this report. Older superseded passing attempts retain their observations and resolutions; failed attempts are unchanged, and the current passing attempts carry refreshed evidence hashes.
 
 ## v7 focused-caret settlement correction (2026-12-17)
 
@@ -282,7 +282,7 @@ Current checks after the correction:
 - `pnpm run typecheck` and `pnpm run lint` from `apps/web`: passed after the helper change.
 - The prior v6 current-base implementation still has its 34/34 mobile suite and 9/9 desktop Files/Changes suite, recorded above. The v7 correction changes only E2E geometry settling; the current full Create Task run and focused repeated runs exercise the affected path.
 
-The focused v7 checks use Chromium's simulated `visualViewport`; no physical phone keyboard was available. Renewed reviewer approval is pending. No pull request has been created.
+The focused v7 checks use Chromium's simulated `visualViewport`; no physical phone keyboard was available. At the time of this v7 review handoff, renewed reviewer approval was pending and the pull request had not yet been created.
 
 ## v9 delivery hook correction (2026-12-17)
 
@@ -299,3 +299,209 @@ Checks after that correction:
 - The fresh phone and desktop captures replaced their existing named evidence images. Selected screenshots were inspected at full size and as a contact sheet.
 
 The keyboard viewport checks use Chromium's simulated `visualViewport`; no physical phone was available. Current command output and the first failed hook attempt are retained under `/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/`.
+
+## v10 Greptile P1 transcript correction (2026-12-17)
+
+Greptile's unresolved P1 thread `PRRT_kwDOQ2-eWs7Fk27g` on PR #5971 identified that a fixed composer covered the newest response when the phone keyboard reduced the visible viewport. This review correction extends AC-UI-MOBILE-TASK-LAYOUT-001.2: if the user was at the latest response before the viewport changes, that response remains readable above the composer. The original criterion covered the editor and actions only; the narrower criterion is superseded for keyboard overlays. The decision and source are recorded in `docs/plans/mobile-task-layout/plan.md`.
+
+The composer remains docked above the visual viewport and reserves its measured height in the footer allocation. `TaskChatPanel` tracks whether the transcript had content below the reader. When the keyboard changes viewport height or top offset and the reader was already at the latest response, it centers the last rendered agent response inside the transcript without taking focus from the editor. Readers who had scrolled above the latest response are not sent to the end.
+
+Verification on the latest local worktree:
+
+- `E2E_PORT_OFFSET=22 CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 tests/chat/mobile-composer-focus-after-send.spec.ts`: passed 1/1 in 18.5 seconds. The case uses a 393x727 layout viewport, long seeded transcript, usage controls and a multiline draft. Simulated visual viewport heights 415px → 500px → 415px retain focus and keep the latest response inside the transcript clipping bounds, above the composer and inside the visible viewport. It checks center hit testing at each state, sends before dismissal, then restores, sends a second draft and verifies both messages after reload.
+- The exact focused case passed 3/3 with retries disabled in 50 seconds. Private log: `/root/.cache/kdev-control/runs/layout-review-1797422121075/v9-fix/greptile-transcript/repeat-final.log`.
+- `pnpm --dir apps/web run typecheck`, `pnpm --dir apps/web run lint`, and `make build-web`: passed after the measurement hook extraction.
+- `python3 -B scripts/list-docs.py validate` and `python3 -B scripts/lint-spec-files.py --all`: passed after the requirement and design correction.
+- Fresh captures are in `evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png`, `mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png`, `mobile-composer-focus-after-send--mobile-send.png`, and `mobile-composer-focus-after-send--mobile-composer-restored.png`. The keyboard captures show the latest response above the editor and action rows; focus and send recovery are checked in the live test. The updated images were inspected at full size.
+
+- An adjacent desktop Chromium run of `composer-focus-after-send.spec.ts` failed once when the follow-up editor still contained `second message after send` after activation. The unchanged spec then passed 3/3 repetitions with retries disabled. The failed run and repeat are retained at `/root/.cache/kdev-control/runs/layout-v10/desktop-chat-first.log` and `desktop-chat-repeat-3.log`.
+  ```sh
+  E2E_PORT_OFFSET=20 scripts/run-quiet e2e --summary -- \
+    pnpm --dir /tmp/kandev-layout-bind/apps/web e2e:run --host --no-build --shards 1 \
+    --project chromium --retries=0 tests/chat/composer-focus-after-send.spec.ts
+  ```
+  The repeated passing command was:
+  ```sh
+  E2E_PORT_OFFSET=20 scripts/run-quiet e2e --summary -- \
+    pnpm --dir /tmp/kandev-layout-bind/apps/web e2e:run --host --no-build --shards 1 \
+    --project chromium --retries=0 --repeat-each=3 tests/chat/composer-focus-after-send.spec.ts
+  ```
+  Both used a temporary bind mount to bypass the `on-mobile` Chromium project path filter. The mount was removed after the run; the checkout top-level remained unchanged and `core.worktree` stayed unset.
+
+Correction attempts are preserved privately under `/root/.cache/kdev-control/runs/layout-review-1797422121075/v9-fix/greptile-transcript/`. The first flow spacer consumed the chat body; a measured footer placeholder alone preserved layout allocation but did not move the latest response into the shortened transcript. The first scroll-to-bottom adjustment placed the response above its clipping edge and failed hit testing. A missing `useLayoutEffect` import caused a route render error; it was added. The latest-callback polarity was corrected after the first post-import run left the response below the composer. The final change centers the rendered agent response within the transcript; the focused case and repeat run now pass with explicit clipping and hit-test assertions. One lint failure from `ChatInputArea` exceeding its 100-line limit is also retained; extracting the height observer into `useMeasuredHeight` restored the limit.
+
+Keyboard layout uses Chromium's simulated `visualViewport`; no physical phone keyboard was available. The code, requirement and screenshots materially change the reviewed behavior. Independent review is pending before publishing these corrections to PR #5971.
+
+## v11 WebKit dialog positioning correction (2026-12-17)
+
+CodeRabbit thread 4962825362 on PR #5971 identified that WebKit's safe-motion rule leaves zero insets and automatic margins active while the keyboard style applies `translate: -50% 0`. The viewport style now sets `left: 50%`, `right: auto`, `bottom: auto`, and `margin: 0` with the existing top, height and translation. This keeps horizontal centering and the requested visual-viewport top together.
+
+The focused unit assertion failed against the pre-correction helper because those four keyboard-open positioning values were absent. The negative-control output is preserved at `/root/.cache/kdev-control/runs/layout-v10/viewport-style-red.log`, `.stderr`, and `.exit`; the passing unit run is `viewport-style-green.log` in the same directory.
+
+Checks after the correction:
+
+- `scripts/run-quiet build -- make build-web`: passed. Log: `/tmp/kandev-run.build.cIwIzwvO.log`.
+- `pnpm --dir apps/web exec vitest run components/task-create-dialog-viewport.test.ts`: passed 1/1.
+- `E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 tests/task/mobile-task-create-composition.spec.ts`: passed 6/6 in 36.5 seconds. The focused-prompt case enabled the WebKit safe-motion CSS branch, simulated keyboard heights and panning, and retained strict visible dialog, footer and caret bounds. Log: `/root/.cache/kdev-control/runs/layout-v10/mobile-create-webkit-change.log`.
+- `E2E_PORT_OFFSET=20 scripts/run-quiet e2e --summary -- pnpm --dir /tmp/kandev-layout-bind/apps/web e2e:run --host --no-build --shards 1 --project chromium --retries=0 tests/task/task-create-composition.spec.ts`: passed 3/3 in 14.3 seconds. The temporary bind mount bypassed the `on-mobile` project path filter and was removed. Log: `/root/.cache/kdev-control/runs/layout-v10/desktop-create-webkit-change.log`.
+
+The phone check uses Chromium with the WebKit safe-motion CSS selector enabled and a simulated visual viewport; no physical iPhone or Safari runtime was available. Renewed independent review is required for this correction and the preceding transcript fix before publishing.
+
+## Delivery candidate verification (2026-12-17)
+
+This delivery pass rechecked the local PR #5971 worktree based on `69bbc29e6d2524e6ea48c930662b6bd3e187baaa`. During validation, `origin/main` advanced to `44b0ccb02b84`, including `e5055bf6611f` for the Environment panel and `44b0ccb02b84` for phone composer controls in WebKit. `git merge-tree --write-tree origin/main HEAD` completed without conflicts before the local validation fixes. The PR's current synthetic merge tree must be checked again after the delivery commit.
+
+Current local checks:
+
+- `pnpm --dir apps/web run typecheck`: passed.
+- `pnpm --dir apps/web run lint`: passed with warnings denied.
+- `pnpm --dir apps/web exec vitest run components/task-create-dialog-viewport.test.ts hooks/use-visual-viewport-offset.test.ts components/task/file-context-menu.test.tsx --reporter=dot`: 3 files, 37 tests passed. The pre-existing React `act(...)` warnings in file rename tests remain non-fatal.
+- `scripts/run-quiet build -- make build-web`: passed. Vite emitted the existing chunk-size, ineffective dynamic-import, and deprecated `advancedChunks` warnings.
+- `python3 scripts/list-docs.py validate`: validated 504 decisions and 2,336 specifications.
+- `python3 scripts/lint-spec-files.py --all`: passed.
+- `git diff --check`: passed before the final evidence update; rerun after digest refresh.
+
+Phone and desktop browser coverage on the local worktree:
+
+- Mobile Create Task composition passed all 7 cases, including no-submit after opening More options, delayed Plan mode hit testing, exact single-submit/API readback, short and panned keyboard viewports, and visible submit errors. The adjacent recovery test's first run exposed an overstrict assertion that required internal scrolling when the discard-confirmation actions were already visible. The helper now requires `scrollTop > 0` only when measured target bounds require scrolling; it still checks visible bounds, hit testing, zero page scroll, and a scrollable form. The recovery spec then passed 2/2.
+- The phone Files last-row test passed 1/1 after replacing a 100-step Tab traversal through virtualized content with direct focus of the visible native action button followed by real Enter and Space key activation and Escape dismissal. The earlier traversal exceeded the 120-second test timeout because navigation scrolled the virtualized last row out of view. The keyboard activation assertions remain.
+- The six saved-view cases passed in the same mobile run. A width-768 measurement attempt failed because the phone List surface switches to the desktop board at that breakpoint and unmounts the phone chip. The phone hit-target measurements now cover 393px and 767px; the test returns to 393px and verifies the selected view and results.
+- The mobile composer-focus and Quick Chat tests passed 3/3 with the simulated keyboard open. A capture run of the Quick Chat spec passed 2/2 and added `mobile-quick-chat-idle-dot--mobile-quick-chat-keyboard.png` to the mobile evidence manifest.
+- Desktop Create Task and composer-focus tests passed 4/4 from a temporary bind mount used to avoid the `on-mobile` project-path filter. An initial runner invocation used unsupported `E2E_PORT_OFFSET=31` and stopped before collecting tests; the retry used supported offset 29 and passed. The bind mount was removed afterward.
+
+All current-source test failures were resolved and their causes are retained above. The screenshots are browser captures. Keyboard panning and overlay sizes use Chromium's simulated `visualViewport`; no physical phone or native keyboard was available. Current PR checks and independent approval of the refreshed delivery identity remain pending before publication.
+
+Exact E2E commands for this delivery pass:
+
+```sh
+E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 \
+  tests/task/mobile-task-create-composition.spec.ts \
+  tests/task/mobile-task-create-recovery.spec.ts
+
+E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 \
+  tests/task/mobile-large-file-tree-virtualization.spec.ts \
+  tests/task/mobile-list-saved-views.spec.ts
+
+E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 \
+  tests/task/mobile-large-file-tree-virtualization.spec.ts
+
+E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 \
+  tests/chat/mobile-composer-focus-after-send.spec.ts \
+  tests/chat/mobile-quick-chat-idle-dot.spec.ts
+
+E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 \
+  tests/task/mobile-task-create-recovery.spec.ts
+
+CAPTURE_PR_ASSETS=true E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 \
+  tests/chat/mobile-quick-chat-idle-dot.spec.ts
+
+E2E_PORT_OFFSET=29 scripts/run-quiet e2e --summary -- \
+  pnpm --dir /tmp/kandev-layout-bind/apps/web e2e:run --host --no-build --shards 1 \
+  --project chromium --retries=0 \
+  tests/task/task-create-composition.spec.ts \
+  tests/chat/composer-focus-after-send.spec.ts
+```
+
+The saved-view cases ran alongside the first large-file run: 6/6 passed while the virtualized keyboard traversal timed out. The final focused large-file rerun passed 1/1 after the test was narrowed to Enter/Space activation of the visible native action button.
+
+## Delivery recheck after grouped review follow-ups (2026-12-17)
+
+The CodeRabbit review's additional in-scope suggestions are implemented under the unchanged criteria: the compact submit error scrolls into view, recovery actions have an internal scroll path, Quick Chat avoids keyboard-dock translation at widths where the mobile dock is active, file menus close when their touch actions disappear, the usage setup arms its WebSocket observer before navigation, saved-view style checks cover 767px and the 768px desktop transition, and Files activation uses real keyboard input plus the shared finite-animation wait. The composer spacer and latest-response bounds cover Greptile's open P1; the normalized visual-viewport anchors cover CodeRabbit's open WebKit positioning comment. Their source and unchanged-criteria disposition are recorded in the plan's Decision history.
+
+The first delivery rerun of the Files keyboard case plus saved-view suite retained a failed attempt. The Files case reached its 120-second limit because a visible-only `Locator.evaluate` waited while the target last row was outside the virtualized window during Tab traversal; the saved-view suite passed all 6 cases, including the 767px phone styles and 768px desktop picker state. The failure and raw runner output are preserved privately under `/root/.cache/kdev-control/runs/layout-delivery-20261217/` (`focused-mobile-regressions.raw.log` and `file-tab-traversal-failure.png`). The keyboard probe now reads `document.activeElement` directly after each real Tab key, without waiting for an unmounted row locator. Starting from the Files view opener, the test confirms Tab reaches the final row action and then exercises Enter, Space and Escape. The focused Files test passed 1/1 in 34.7 seconds with retries disabled; its runner output is `focused-file-tab-recheck.raw.log` in the same private run directory.
+
+Fresh checks after that test correction:
+
+- `pnpm --dir apps/web run typecheck`: passed.
+- `pnpm --dir apps/web run lint`: passed with warnings denied.
+- `pnpm --dir apps/web exec vitest run components/task-create-dialog-viewport.test.ts hooks/use-visual-viewport-offset.test.ts components/task/file-context-menu.test.tsx --reporter=dot`: 3 files and 37 tests passed. Existing non-fatal React `act(...)` warnings in file rename tests remain.
+- `python3 -B scripts/list-docs.py validate`: passed, validating 504 decisions and 2,336 specifications.
+- `python3 -B scripts/lint-spec-files.py --all`: passed.
+- `scripts/run-quiet build -- make build-web`: passed. Vite emitted the existing large-chunk and ineffective-dynamic-import warnings.
+- `git diff --check`: passed before this verification update and is rerun before the implementation handoff.
+- Work-order digest refresh, final diff check and implementation handoff remain pending in this pass.
+
+The live PR snapshot at 16:00 UTC still showed PR #5971 open on its historical head `69bbc29e6d2524e6ea48c930662b6bd3e187baaa`, with six failed statuses from that head and two unresolved review threads (Greptile P1 and CodeRabbit Major). Those failures and approvals are stale for the uncommitted delivery corrections; the current head has no CI run yet. The latest target branch is `origin/main` at `44b0ccb02b84937b0be629525164bd7c353fef4d`, including the independent WebKit composer sizing fix. The synthetic merge of that base with the committed historical head is clean; rerun it against the committed delivery candidate before review handoff. No new PR head will be published until the exact corrected candidate is independently approved.
+
+## Follow-up verification after grouped review feedback (2026-12-17)
+
+The Files focus traversal now checks native Tab order from the visible Files view-switcher, then activates the final row action with Enter and Space and dismisses it with Escape. The first version timed out while a visible-only locator waited on the virtualized final row; the direct `document.activeElement` probe removes that wait and retains the focus and activation assertions. The failure and screenshot remain in `/root/.cache/kdev-control/runs/layout-delivery-20261217/focused-mobile-regressions.raw.log` and `file-tab-traversal-failure.png`.
+
+- The corrected Files keyboard test passed 1/1, then passed three repeated runs with retries disabled. The repeat log is `/root/.cache/kdev-control/runs/layout-delivery-20261217/focused-file-tab-repeat.raw.log`.
+- The standalone mobile saved-view suite passed 6/6 in 42.8 seconds with retries disabled, including 767px phone chip styling and the 768px desktop picker transition. Log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/saved-view-standalone.raw.log`.
+- After these test edits, web typecheck and lint passed; focused Vitest passed 3 files and 37 tests; `make build-web` passed with the existing large-chunk and ineffective-dynamic-import warnings. Their logs are in `/root/.cache/kdev-control/runs/layout-delivery-20261217/`.
+- `python3 -B scripts/list-docs.py validate` validated 504 decisions and 2,336 specifications, and `python3 -B scripts/lint-spec-files.py --all` passed before the final evidence refresh. The plan validation and diff check are rerun after refreshing their result digests.
+
+The target `origin/main` advanced from `44b0ccb02b84937b0be629525164bd7c353fef4d` to `7e9761fcedf91cc8d2e5dfa4e009829efc49150f` (`fix(office): bind skill flags as integers`). `git merge-tree --write-tree origin/main HEAD` returned tree `6cd1f824c0ea865852348f71a536a8e8ed705521` without conflicts for the committed historical HEAD; this check is repeated against the final delivery commit. The branch has not been rebased. PR #5971 still points at its historical published commit, so its status checks and review activity do not verify these local corrections. The current candidate will be sent for renewed review before the PR is updated or pushed.
+
+These final browser rechecks use mobile Chromium emulation. The keyboard cases simulate `visualViewport`; no physical phone was available.
+
+## Final candidate checks before renewed review (2026-12-17)
+
+The first current-candidate capture run passed 35/36 phone cases. Its recovery discard case failed only the assertion that the outer form's `scrollTop` must be positive. During the resize, the first status bounds were y=311–493; after the visual viewport reflow completed, the status was y=25–207 and both confirmation buttons were y=102–146 and y=154–198, fully within the 260px viewport and hit-testable. The form scroll position remained zero, and page scroll remained zero. The test had treated the pre-reflow bounds as evidence that internal scrolling was required. The initial failure and two diagnostic runs are preserved as `mobile-suite-transition-failure.raw.log`, `recovery-no-settle-diagnostic.raw.log`, and `recovery-ancestor-diagnostic.raw.log` under `/root/.cache/kdev-control/runs/layout-delivery-20261217/`.
+
+The test now waits for two consecutive stable animation-frame samples of the dialog, form, actions, viewport, and scroll position (0.25px tolerance) before checking geometry. It still requires every action to fit the visible viewport and hit-test correctly; if settled bounds require scrolling, it still requires a positive internal form scroll position. The corrected discard case passed 3/3 with retries disabled (`recovery-settled-repeat.raw.log`), and the complete current phone suite then passed 36/36 in 6.4 minutes (`mobile-suite-capture-pass.raw.log`).
+
+Current browser checks:
+
+- Phone Create Task, recovery, chat composer, Quick Chat, List, Files, Changes, file context, path copy and confirmations: 36/36 passed with capture enabled and retries disabled. The run used mobile Chromium emulation.
+- Desktop Create Task, Files and Changes: 9/9 passed with capture enabled and retries disabled. The temporary bind mount used to avoid this checkout path's Chromium filter was unmounted after the run; `core.worktree` remained unset. Log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/desktop-suite-capture-pass.raw.log`.
+- The focused Create Task keyboard/caret case passed 1/1 with captures after the full run. Its fresh 330px, 260px, panned, 419px, 420px, and restored images are in `apps/web/.pr-assets/` while preparing the PR screenshot set; the full phone manifest is privately preserved under `/root/.cache/kdev-control/runs/layout-delivery-20261217/pr-assets-mobile/`.
+
+Final repository checks after the recovery test correction:
+
+- `pnpm --dir apps/web run typecheck`: passed (`typecheck-final.raw.log`).
+- `pnpm --dir apps/web run lint`: passed with warnings denied (`lint-final.raw.log`).
+- Focused Vitest for the viewport helper, viewport positioning, and Files touch menu: 3 files, 37 tests passed. Existing non-fatal React `act(...)` warnings remain (`unit-final.raw.log`).
+- `python3 -B scripts/list-docs.py validate`: passed, validating 504 decisions and 2,336 specifications (`docs-validate-final.raw.log`).
+- `python3 -B scripts/lint-spec-files.py --all`: passed (`spec-lint-final.raw.log`).
+- `scripts/run-quiet build -- make build-web`: passed. Vite emitted the existing large-chunk and ineffective-dynamic-import warnings (`build-web-final.raw.log`).
+
+The latest browser captures are synthetic Chromium evidence; native phone and keyboard behavior was not tested on physical hardware.
+
+## v12 delivery candidate and independent-review boundary (2026-12-17)
+
+The v9 approval covers committed HEAD `69bbc29e6d2524e6ea48c930662b6bd3e187baaa` over base `ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66`, with review identity `f43e26021bdebb5e723246fed5200e916f5bb30255bfa8468a23c26c9d743adf`. The current worktree contains later local code, test, and evidence corrections, so that approval does not cover this delivery candidate. The target branch is now `origin/main` at `7e9761fcedf91cc8d2e5dfa4e009829efc49150f`; it advanced after the approved base. The PR still points at the older published commit. The final candidate is sent for renewed review before pushing or updating the PR.
+
+The current changes preserve the existing acceptance criteria. They add viewport recovery checks for pending task creation, retain the focused prompt caret while short-screen content reflows, reserve measured chat composer space while keeping the latest response readable during keyboard resizing, use the visual viewport for Quick Chat while the phone keyboard is docked, and clear touch-menu state when a virtualized Files row leaves the tree. The delayed Create Task options test continues to verify no request occurs on menu open and one deliberate Plan selection creates exactly once. AC-002.3 continues to check narrow-width Files menus, unchanged selection/context before a deliberate action, and the exact Changes diff path after dismissal and resize. No acceptance criterion was replaced.
+
+The first delivery-candidate phone capture run passed 35/36 cases. The recovery-discard test read action bounds before the visual-viewport transition had settled and incorrectly required `form.scrollTop > 0`; stable geometry placed all controls inside the viewport with no page scroll and zero internal scroll. That failed output and diagnostics remain under `/root/.cache/kdev-control/runs/layout-delivery-20261217/`. The regression now samples dialog, form, controls, viewport and scroll position across consecutive stable animation frames. It retains strict visible-bound, focus and hit-test assertions and requires internal scrolling when the settled geometry actually needs it. The corrected recovery case passed 3/3 with retries disabled, followed by the full captured mobile suite at 36/36 with retries disabled.
+
+Current delivery-candidate verification:
+
+- Phone Create Task, recovery, chat composer, Quick Chat, saved views, Files, Changes, file context, path copy and confirmations: 36/36 passed in mobile Chromium with capture enabled and retries disabled. Raw log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log`.
+- Desktop Create Task, Files and Changes: 9/9 passed in Chromium with capture enabled and retries disabled. Raw log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/desktop-suite-capture-pass.raw.log`.
+- Focused Create Task caret, boundary, short viewport and panning capture case: 1/1 passed. Log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/create-focus-capture.raw.log`.
+- Standalone saved views suite: 6/6 passed. Log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/saved-view-standalone.raw.log`.
+- Focused Files keyboard traversal passed 1/1 and then 3 repeated runs. Log: `/root/.cache/kdev-control/runs/layout-delivery-20261217/focused-file-tab-repeat.raw.log`.
+- Web typecheck and lint passed. Focused Vitest passed 3 files and 37 tests. `make build-web` passed with existing Vite chunk-size and ineffective dynamic-import warnings. Logs: `typecheck-final.raw.log`, `lint-final.raw.log`, `unit-final.raw.log`, and `build-web-final.raw.log` in the same private run directory.
+- Documentation validation passed for 504 decisions and 2,336 specifications; spec lint passed. Logs: `docs-validate-final.raw.log` and `spec-lint-final.raw.log` in the same private run directory.
+
+The first 35/36 run, the recovery diagnostics, the corrected repeated recovery run, focused checks, and successful full-suite logs are retained. Results retain all failed and blocked attempts; redundant older passing attempts are pruned and retained attempt numbers are made consecutive. Current passing records include fresh file hashes for logs, tests, screenshots and review captures.
+
+During the Results refresh, the first writer pass omitted YAML frontmatter because the plan reader returns only a work-order body. I restored both headers from the committed work-order metadata before validation; the requirements and status metadata were unchanged. The first implementation handoff also reported nine in-scope paths absent from the scenario input declarations. Those paths are now declared by their owning work orders, and the refreshed handoff completes with both work orders done and no evidence gaps. `git diff --check`, docs validation, spec lint, plan validation, `next`, and handoff are rerun after final hashes are in place.
+
+The browser keyboard checks use a simulated `visualViewport` in Chromium; no physical phone was available. Mobile, desktop, responsive, caret-boundary, panning, delayed-menu, narrow Files, and Changes captures are synthetic test data. Existing checks on the historical PR head do not validate this local candidate.
+
+## Final package checks after input and evidence refresh (2026-12-17)
+
+- `python3 -B scripts/list-docs.py validate`: passed, 504 decisions and 2,336 specifications.
+- `python3 -B scripts/lint-spec-files.py --all`: passed.
+- `python3 -B scripts/plan.py validate docs/plans/mobile-task-layout --json`: action `complete`; both work orders are done with no evidence gaps.
+- `python3 -B scripts/plan.py next docs/plans/mobile-task-layout --json`: action `complete`.
+- `python3 -B scripts/plan.py handoff docs/plans/mobile-task-layout --phase implement --base origin/main --json`: action `complete`, both work orders and all seven scenarios included. The script reported comparison base `ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66`; the current fetched PR target is `origin/main` at `7e9761fcedf91cc8d2e5dfa4e009829efc49150f`, which is separately checked for merge conflicts before review and publication.
+- `git diff --check`: passed.
+
+The first handoff after refreshing Results rejected nine in-scope code/test/evidence paths because they were missing from the scenario contracts. The owning work orders now declare those paths; validation and the implementation handoff pass with the refreshed fingerprints and proof hashes.
+
+## First normal commit attempt and post-format verification (2026-12-17)
+
+The first normal commit attempt did not create a commit. Harness lint, documentation catalog validation, architecture lint, specification structure/size lint, changed-file web lint, i18n guard, E2E sleep guard and public-copy guard passed; backend Go hooks skipped because no Go files changed. The Prettier hook stopped the commit after formatting five files: the task chat panel, mobile composer E2E, Quick Chat E2E, task recovery E2E, and visual viewport unit test. The complete hook output is preserved at `/root/.cache/kdev-control/runs/layout-delivery-20261217/commit-hook-attempt1.log`.
+
+After reviewing and staging those formatting-only changes, typecheck passed, web lint passed, and the affected viewport, dialog-position and Files touch unit tests passed 37/37. The formatted mobile composer, Quick Chat and task recovery browser cases passed 5/5 with retries disabled; raw output is `/root/.cache/kdev-control/runs/layout-delivery-20261217/post-format-focused-e2e.raw.log`. The earlier complete mobile 36/36 and desktop 9/9 runs and successful web build remain applicable because Prettier changed formatting only. No commit was created by the first attempt; the next normal commit attempt runs the hooks again.

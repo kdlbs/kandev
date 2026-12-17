@@ -60,6 +60,63 @@ export async function assertComposerFocusAfterSend(
   await expect(secondSubmittedMessage).toContainText("second message after send");
 }
 
+export async function assertLatestResponseVisibleAboveComposer(
+  session: SessionPage,
+  page: Page,
+  testInfo: TestInfo,
+  message: string,
+  state: string,
+) {
+  const chat = session.activeChat();
+  const response = chat.locator("[data-agent-message-body][data-message-id]").filter({
+    hasText: message,
+  });
+  const composer = chat.getByTestId("chat-input-area");
+  const transcript = chat.locator(".chat-message-list");
+  await expect(response).toHaveCount(1);
+  const [responseBox, composerBox, transcriptBox, viewport] = await Promise.all([
+    response.boundingBox(),
+    composer.boundingBox(),
+    transcript.boundingBox(),
+    page.evaluate(() => {
+      const visible = window.visualViewport;
+      return {
+        top: visible?.offsetTop ?? 0,
+        bottom: (visible?.offsetTop ?? 0) + (visible?.height ?? window.innerHeight),
+      };
+    }),
+  ]);
+  expect(responseBox).not.toBeNull();
+  expect(composerBox).not.toBeNull();
+  expect(transcriptBox).not.toBeNull();
+  if (!responseBox || !composerBox || !transcriptBox) return;
+
+  const responseBottom = responseBox.y + responseBox.height;
+  const hitTest = await response.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return hit === element || element.contains(hit);
+  });
+  await testInfo.attach(`latest-response-${state}`, {
+    body: JSON.stringify({
+      viewport,
+      response: responseBox,
+      transcript: transcriptBox,
+      composer: composerBox,
+      responseBottom,
+      hitTest,
+    }),
+    contentType: "application/json",
+  });
+
+  expect(responseBox.y).toBeGreaterThanOrEqual(viewport.top - 1);
+  expect(responseBottom).toBeLessThanOrEqual(viewport.bottom + 1);
+  expect(responseBox.y).toBeGreaterThanOrEqual(transcriptBox.y - 1);
+  expect(responseBottom).toBeLessThanOrEqual(transcriptBox.y + transcriptBox.height + 1);
+  expect(responseBottom).toBeLessThanOrEqual(composerBox.y + 1);
+  expect(hitTest).toBe(true);
+}
+
 export async function readMobileComposerGeometry(session: SessionPage) {
   return session.activeChat().evaluate((chat) => {
     const visibleViewport = window.visualViewport

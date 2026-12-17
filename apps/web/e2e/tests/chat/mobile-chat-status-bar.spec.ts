@@ -184,7 +184,10 @@ test("shares the workflow action, status, and transcript controls when they fit"
     apiClient,
     seedData,
     "Shared mobile composer row",
-    'e2e:plan([{"content":"Review shared controls","status":"in_progress"}])\ne2e:message("Controls ready.")',
+    {
+      description:
+        'e2e:plan([{"content":"Review shared controls","status":"in_progress"}])\ne2e:message("Controls ready.")',
+    },
   );
   await associatePR(apiClient, taskId, "open");
   const bar = session.chatStatusBar();
@@ -251,8 +254,11 @@ test("wraps status and transcript controls without shrinking targets", async ({
       apiClient,
       seedData,
       "Wrapped mobile composer row",
-      'e2e:plan([{"content":"Review wrapping","status":"in_progress"}])\n' +
-        COMPOSER_HISTORY_PROMPT,
+      {
+        description:
+          'e2e:plan([{"content":"Review wrapping","status":"in_progress"}])\n' +
+          COMPOSER_HISTORY_PROMPT,
+      },
     );
     await associatePR(apiClient, taskId, "open");
     await testPage.setViewportSize({ width: 320, height: 851 });
@@ -343,10 +349,12 @@ test("gives the terminal notice its own phone row with reachable actions", async
     apiClient,
     seedData,
     "Mobile action bar repair",
-    [
-      'e2e:plan([{"content":"Review mobile controls","status":"in_progress"},{"content":"Capture screenshots","status":"pending"}])',
-      'e2e:message("The mobile task controls are ready to review.")',
-    ].join("\n"),
+    {
+      description: [
+        'e2e:plan([{"content":"Review mobile controls","status":"in_progress"},{"content":"Capture screenshots","status":"pending"}])',
+        'e2e:message("The mobile task controls are ready to review.")',
+      ].join("\n"),
+    },
   );
   await associatePR(apiClient, taskId);
   const bar = session.chatStatusBar();

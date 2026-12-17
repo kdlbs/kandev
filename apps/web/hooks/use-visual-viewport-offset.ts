@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 export type VisualViewportOffset = {
   /** Pixels between the bottom of `visualViewport` and the bottom of the layout viewport. */
   bottomOffset: number;
-  /** True when the visual viewport is noticeably shorter than the layout viewport (virtual keyboard open). */
+  /** True when the visual viewport is noticeably shorter after accounting for pinch zoom (virtual keyboard open). */
   keyboardOpen: boolean;
   /** Y-coordinate of the visual viewport's bottom edge in the layout viewport — `vv.offsetTop + vv.height`. Use with `position: fixed; top:` to pin an element above the keyboard reliably on iOS even during scrolls. */
   viewportBottom: number;
@@ -48,7 +48,7 @@ function readOffset(): VisualViewportOffset {
   }
   const vv = window.visualViewport;
   const bottomOffset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  const viewportReduction = window.innerHeight - vv.height;
+  const viewportReduction = window.innerHeight - vv.height * vv.scale;
   return {
     bottomOffset,
     keyboardOpen: viewportReduction > KEYBOARD_THRESHOLD_PX,

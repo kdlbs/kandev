@@ -1,38 +1,6 @@
 {
-  "generated_at": "2026-12-17T11:51:53.966Z",
+  "generated_at": "2026-12-17T16:55:06.176Z",
   "assets": [
-    {
-      "name": "mobile-composer-keyboard-sized",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-sized.png",
-      "test": "mobile-composer-focus-after-send.spec.ts",
-      "caption": "Phone task chat with usage controls and a multiline draft at a shorter viewport."
-    },
-    {
-      "name": "compact-changes-tree",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-changes-panel--compact-changes-tree.png",
-      "test": "mobile-changes-panel.spec.ts",
-      "caption": "Phone Changes list gives filenames the primary width and groups file actions."
-    },
-    {
-      "name": "compact-changes-tree-669",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-changes-panel--compact-changes-tree-669.png",
-      "test": "mobile-changes-panel.spec.ts",
-      "caption": "Phone Changes tree at 669px keeps its 8px gutter and 44px rows."
-    },
-    {
-      "name": "compact-changes-list",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-changes-panel--compact-changes-list.png",
-      "test": "mobile-changes-panel.spec.ts",
-      "caption": "Flat phone list with full basenames, directory context, and compact actions."
-    },
     {
       "name": "compact-changes-list-360",
       "type": "screenshot",
@@ -50,12 +18,124 @@
       "caption": "Flat phone Changes list at 669px keeps directory context below each name."
     },
     {
+      "name": "compact-changes-list",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-list.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Flat phone list with full basenames, directory context, and compact actions."
+    },
+    {
+      "name": "compact-changes-tree-669",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-tree-669.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Phone Changes tree at 669px keeps its 8px gutter and 44px rows."
+    },
+    {
+      "name": "compact-changes-tree",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-changes-panel--compact-changes-tree.png",
+      "test": "mobile-changes-panel.spec.ts",
+      "caption": "Phone Changes list gives filenames the primary width and groups file actions."
+    },
+    {
       "name": "compact-file-actions",
       "type": "screenshot",
       "format": "png",
       "file": "mobile-changes-panel--compact-file-actions.png",
       "test": "mobile-changes-panel.spec.ts",
       "caption": "Full file path and touch actions in the phone menu."
+    },
+    {
+      "name": "mobile-composer-keyboard-overlay",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat keeps the latest response and usage controls above a simulated keyboard while editing."
+    },
+    {
+      "name": "mobile-composer-keyboard-resized",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat keeps the latest response above the composer after a keyboard viewport resize."
+    },
+    {
+      "name": "mobile-composer-keyboard-sized",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-sized.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat with usage controls and a multiline draft at a shorter viewport."
+    },
+    {
+      "name": "mobile-composer-restored",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-restored.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat after keyboard dismissal and viewport recovery with the composer focused."
+    },
+    {
+      "name": "mobile-send",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-send.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Phone task chat with a multiline draft and Send visible after usage appears."
+    },
+    {
+      "name": "file-delete-confirmation-820px",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-confirmations--file-delete-confirmation-820px.png",
+      "test": "mobile-file-confirmations.spec.ts",
+      "caption": "File deletion confirmation on a 820px touch viewport"
+    },
+    {
+      "name": "mobile-chat-context",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-tree-chat-context--mobile-chat-context.png",
+      "test": "mobile-file-tree-chat-context.spec.ts",
+      "caption": "Pixel 5 Chat composer with a folder context chip"
+    },
+    {
+      "name": "mobile-file-tree-menu",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-tree-chat-context--mobile-file-tree-menu.png",
+      "test": "mobile-file-tree-chat-context.spec.ts",
+      "caption": "Pixel 5 Files row overflow menu with Add to chat context"
+    },
+    {
+      "name": "mobile-file-tree-copy-menu",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-file-tree-path-copy--mobile-file-tree-copy-menu.png",
+      "test": "mobile-file-tree-path-copy.spec.ts",
+      "caption": "Files row menu with Copy path"
+    },
+    {
+      "name": "mobile-changes-last-row-diff",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-changes-virtualization--mobile-changes-last-row-diff.png",
+      "test": "mobile-large-changes-virtualization.spec.ts",
+      "caption": "Phone Changes opens the final file diff path correctly after menu dismissal and resize."
+    },
+    {
+      "name": "mobile-changes-last-row",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-large-changes-virtualization--mobile-changes-last-row.png",
+      "test": "mobile-large-changes-virtualization.spec.ts",
+      "caption": "The final changed file clears the fixed review progress bar on phone."
     },
     {
       "name": "mobile-files-393",
@@ -90,44 +170,12 @@
       "caption": "Final file action menu remains open after a center touch at 393px."
     },
     {
-      "name": "mobile-create-empty",
+      "name": "mobile-files-last-path",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-empty.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone List Create Task empty state with disabled submit and Cancel visible."
-    },
-    {
-      "name": "mobile-create-expanded",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-expanded.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone Create Task with Advanced settings open and the form body as its scroll area."
-    },
-    {
-      "name": "mobile-create-keyboard",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-keyboard.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone Create Task with a simulated reduced visual viewport and pinned footer."
-    },
-    {
-      "name": "mobile-create-reloaded",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-reloaded.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone List after reload with the created task present exactly once."
-    },
-    {
-      "name": "mobile-list-views-before",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-list-saved-views--mobile-list-views-before.png",
-      "test": "mobile-list-saved-views.spec.ts",
-      "caption": "Archived saved view and its results in the phone List before switching tabs."
+      "file": "mobile-large-file-tree-virtualization--mobile-files-last-path.png",
+      "test": "mobile-large-file-tree-virtualization.spec.ts",
+      "caption": "Phone Files tree keeps the final file and its menu target after resize and scroll."
     },
     {
       "name": "mobile-list-views-all-tasks",
@@ -138,84 +186,28 @@
       "caption": "All tasks saved view and its results in the phone List after switching tabs."
     },
     {
-      "name": "mobile-composer-keyboard-overlay",
+      "name": "mobile-list-views-before",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
-      "test": "mobile-composer-focus-after-send.spec.ts",
-      "caption": "Phone task chat with usage controls and a multiline draft above a simulated keyboard."
+      "file": "mobile-list-saved-views--mobile-list-views-before.png",
+      "test": "mobile-list-saved-views.spec.ts",
+      "caption": "Archived saved view and its results in the phone List before switching tabs."
     },
     {
-      "name": "mobile-composer-restored",
+      "name": "mobile-composer-prompt-menu",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-composer-focus-after-send--mobile-composer-restored.png",
-      "test": "mobile-composer-focus-after-send.spec.ts",
-      "caption": "Phone task chat after keyboard dismissal and viewport recovery with the composer focused."
+      "file": "mobile-prompt-mention-composer--mobile-composer-prompt-menu.png",
+      "test": "mobile-prompt-mention-composer.spec.ts",
+      "caption": "Saved-prompt suggestions stay attached directly above the keyboard-resized composer"
     },
     {
-      "name": "mobile-send",
+      "name": "mobile-quick-chat-keyboard",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-composer-focus-after-send--mobile-send.png",
-      "test": "mobile-composer-focus-after-send.spec.ts",
-      "caption": "Phone task chat with a multiline draft and Send visible after usage appears."
-    },
-    {
-      "name": "mobile-changes-last-row",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-large-changes-virtualization--mobile-changes-last-row.png",
-      "test": "mobile-large-changes-virtualization.spec.ts",
-      "caption": "The final changed file clears the fixed review progress bar on phone."
-    },
-    {
-      "name": "mobile-changes-last-row-diff",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-large-changes-virtualization--mobile-changes-last-row-diff.png",
-      "test": "mobile-large-changes-virtualization.spec.ts",
-      "caption": "Phone Changes opens the final file diff path correctly after menu dismissal and resize."
-    },
-    {
-      "name": "mobile-files-last-path",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-large-file-tree-virtualization--mobile-files-last-path.png",
-      "test": "mobile-large-file-tree-virtualization.spec.ts",
-      "caption": "Phone Files tree keeps the final file and its menu target after resize and scroll."
-    },
-    {
-      "name": "mobile-create-keyboard-330",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-keyboard-330.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 330px."
-    },
-    {
-      "name": "mobile-create-keyboard-260",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-keyboard-260.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 260px."
-    },
-    {
-      "name": "mobile-create-keyboard-panned",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-keyboard-panned.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 330px."
-    },
-    {
-      "name": "mobile-create-keyboard-restored",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-keyboard-restored.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Phone Create Task after keyboard viewport restoration with prompt and focus retained."
+      "file": "mobile-quick-chat-idle-dot--mobile-quick-chat-keyboard.png",
+      "test": "mobile-quick-chat-idle-dot.spec.ts",
+      "caption": "Tablet-width Quick Chat keeps its editor and Send inside the visible keyboard area."
     },
     {
       "name": "mobile-create-compact-boundary-419",
@@ -234,12 +226,68 @@
       "caption": "Focused prompt caret remains inside the scrollable body at 420px."
     },
     {
-      "name": "mobile-create-options-open",
+      "name": "mobile-create-disabled-reason",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-options-open.png",
+      "file": "mobile-task-create-composition--mobile-create-disabled-reason.png",
       "test": "mobile-task-create-composition.spec.ts",
-      "caption": "Short-screen More options opens once without creating or submitting a task."
+      "caption": "The disabled phone action explains the missing title without a shortcut overlay."
+    },
+    {
+      "name": "mobile-create-empty",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-empty.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone List Create Task empty state with disabled submit and Cancel visible."
+    },
+    {
+      "name": "mobile-create-expanded",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-expanded.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task with Advanced settings open and the form body as its scroll area."
+    },
+    {
+      "name": "mobile-create-keyboard-260",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-260.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 260px."
+    },
+    {
+      "name": "mobile-create-keyboard-330",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-330.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 330px."
+    },
+    {
+      "name": "mobile-create-keyboard-panned",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-panned.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task remains editable with Cancel and Start task visible at 330px."
+    },
+    {
+      "name": "mobile-create-keyboard-restored",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard-restored.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task after keyboard viewport restoration with prompt and focus retained."
+    },
+    {
+      "name": "mobile-create-keyboard",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-keyboard.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone Create Task with a simulated reduced visual viewport and pinned footer."
     },
     {
       "name": "mobile-create-options-chosen",
@@ -250,20 +298,20 @@
       "caption": "An intentional Create without starting agent choice creates exactly one task."
     },
     {
-      "name": "mobile-create-disabled-reason",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-task-create-composition--mobile-create-disabled-reason.png",
-      "test": "mobile-task-create-composition.spec.ts",
-      "caption": "The disabled phone action explains the missing title without a shortcut overlay."
-    },
-    {
       "name": "mobile-create-options-delayed",
       "type": "screenshot",
       "format": "png",
       "file": "mobile-task-create-composition--mobile-create-options-delayed.png",
       "test": "mobile-task-create-composition.spec.ts",
       "caption": "After the tooltip delay, the phone Plan mode choice remains readable and hit-testable."
+    },
+    {
+      "name": "mobile-create-options-open",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-task-create-composition--mobile-create-options-open.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Short-screen More options opens once without creating or submitting a task."
     },
     {
       "name": "mobile-create-plan-mode-chosen",
@@ -274,44 +322,20 @@
       "caption": "An intentional Plan mode choice creates exactly one task."
     },
     {
-      "name": "mobile-composer-prompt-menu",
+      "name": "mobile-create-reloaded",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-prompt-mention-composer--mobile-composer-prompt-menu.png",
-      "test": "mobile-prompt-mention-composer.spec.ts",
-      "caption": "Saved-prompt suggestions stay attached directly above the keyboard-resized composer"
+      "file": "mobile-task-create-composition--mobile-create-reloaded.png",
+      "test": "mobile-task-create-composition.spec.ts",
+      "caption": "Phone List after reload with the created task present exactly once."
     },
     {
-      "name": "file-delete-confirmation-820px",
+      "name": "task-create-recovery-phone",
       "type": "screenshot",
       "format": "png",
-      "file": "mobile-file-confirmations--file-delete-confirmation-820px.png",
-      "test": "mobile-file-confirmations.spec.ts",
-      "caption": "File deletion confirmation on a 820px touch viewport"
-    },
-    {
-      "name": "mobile-file-tree-menu",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-file-tree-chat-context--mobile-file-tree-menu.png",
-      "test": "mobile-file-tree-chat-context.spec.ts",
-      "caption": "Pixel 5 Files row overflow menu with Add to chat context"
-    },
-    {
-      "name": "mobile-chat-context",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-file-tree-chat-context--mobile-chat-context.png",
-      "test": "mobile-file-tree-chat-context.spec.ts",
-      "caption": "Pixel 5 Chat composer with a folder context chip"
-    },
-    {
-      "name": "mobile-file-tree-copy-menu",
-      "type": "screenshot",
-      "format": "png",
-      "file": "mobile-file-tree-path-copy--mobile-file-tree-copy-menu.png",
-      "test": "mobile-file-tree-path-copy.spec.ts",
-      "caption": "Files row menu with Copy path"
+      "file": "mobile-task-create-recovery--task-create-recovery-phone.png",
+      "test": "mobile-task-create-recovery.spec.ts",
+      "caption": "Phone recovery actions stay above the safe area with 44px targets."
     }
   ]
 }

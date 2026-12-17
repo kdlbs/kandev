@@ -127,6 +127,7 @@ test("saved views: phone List selects the saved view for its active workspace", 
       return {
         className: element.className,
         height: bounds.height,
+        backgroundClip: style.backgroundClip,
         borderTop: style.borderTopWidth,
         borderBottom: style.borderBottomWidth,
         paddingTop: style.paddingTop,
@@ -157,8 +158,45 @@ test("saved views: phone List selects the saved view for its active workspace", 
       contentType: "application/json",
     });
     expect(face.edgeHitTest).toEqual([true, true]);
+    expect(face.height).toBe(44);
+    expect(face.bottom - face.top).toBe(36);
+    expect(face.backgroundClip).toBe("padding-box");
     expect(face.top - headerBox.y - headerBox.height).toBeGreaterThanOrEqual(8);
     expect(firstTaskBox.y - face.bottom).toBeGreaterThanOrEqual(8);
+
+    for (const width of [767]) {
+      await testPage.setViewportSize({ width, height: 852 });
+      await expect(archivedChip).toBeVisible();
+      const responsiveGeometry = await archivedChip.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          height: bounds.height,
+          backgroundClip: style.backgroundClip,
+          borderTop: style.borderTopWidth,
+          borderBottom: style.borderBottomWidth,
+        };
+      });
+      expect(responsiveGeometry.height).toBe(44);
+      expect(responsiveGeometry.backgroundClip).toBe("padding-box");
+      expect(responsiveGeometry.borderTop).toBe("4px");
+      expect(responsiveGeometry.borderBottom).toBe("4px");
+    }
+    await testPage.setViewportSize({ width: 768, height: 852 });
+    await expect(tabs).toHaveCount(0);
+    const desktopViewPicker = testPage.getByTestId("tasks-view-picker");
+    await expect(desktopViewPicker).toBeVisible();
+    await desktopViewPicker.click();
+    const desktopViewsMenu = testPage
+      .getByRole("menu")
+      .filter({ has: testPage.getByTestId("sidebar-view-chip") });
+    await expect(
+      desktopViewsMenu.getByTestId("sidebar-view-chip").filter({ hasText: "Archived" }),
+    ).toHaveAttribute("data-active", "true");
+    await testPage.keyboard.press("Escape");
+    await testPage.setViewportSize({ width: 393, height: 852 });
+    await expect(archivedChip).toBeVisible();
+
     await expect(tabs.getByTestId("sidebar-view-chip").filter({ hasText: viewB.name })).toHaveCount(
       0,
     );

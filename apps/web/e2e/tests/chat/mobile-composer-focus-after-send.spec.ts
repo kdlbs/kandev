@@ -1,5 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import {
+  assertLatestResponseVisibleAboveComposer,
   assertComposerFocusAfterSend,
   assertMobileComposerGeometry,
 } from "./composer-focus-after-send-helpers";
@@ -70,13 +72,43 @@ test.describe("Mobile composer focus after send", () => {
     prCapture,
   }) => {
     test.setTimeout(120_000);
-    const { session, sessionId } = await openConversationUsageTask(
+    const { taskId, session, sessionId } = await openConversationUsageTask(
       testPage,
       apiClient,
       seedData,
       "Mobile composer focus after send",
+      {
+        beforeNavigate: (sessionId, watcher) =>
+          watcher.waitForResponse("message.list", {
+            requestWhere: (payload) => payload.session_id === sessionId,
+          }),
+      },
     );
     await testPage.setViewportSize({ width: 393, height: 727 });
+    const latestResponseText = "MOBILE_COMPOSER_LATEST_RESPONSE_5N7P";
+    await apiClient.seedAgentMessages(sessionId, 24, "MOBILE_COMPOSER_HISTORY");
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: latestResponseText,
+    });
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle({ timeout: 30_000 });
+    const transcript = session.activeChat().locator(".chat-message-list");
+    await expect
+      .poll(() =>
+        transcript.evaluate(
+          (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+        ),
+      )
+      .toBeLessThan(10);
+    await assertLatestResponseVisibleAboveComposer(
+      session,
+      testPage,
+      test.info(),
+      latestResponseText,
+      "layout-restored",
+    );
     await setContextWindowFixture(testPage, sessionId, {
       size: 258_400,
       used: 54_100,
@@ -87,8 +119,14 @@ test.describe("Mobile composer focus after send", () => {
     });
     const usageTrigger = session.chatStatusBar().getByTestId("conversation-usage-trigger");
     await expect(usageTrigger).toBeVisible();
+    const usageDetailResponse = waitForHttp(
+      testPage,
+      "GET",
+      new RegExp(`/api/v1/tasks/${taskId}/sessions/${sessionId}/usage/turns/[^/]+$`),
+    );
     await usageTrigger.tap();
     const usageDrawer = testPage.getByTestId("conversation-usage-drawer");
+    await usageDetailResponse;
     await expect(usageDrawer).toContainText("1,200");
     await expect(usageDrawer).toContainText("Estimated cost");
     await usageDrawer.getByRole("button", { name: "Close" }).first().tap();
@@ -132,11 +170,48 @@ test.describe("Mobile composer focus after send", () => {
             await expect
               .poll(() => testPage.evaluate(() => window.visualViewport?.height))
               .toBe(415);
+            await expect(editor).toBeFocused();
+            await assertLatestResponseVisibleAboveComposer(
+              session,
+              testPage,
+              test.info(),
+              latestResponseText,
+              "keyboard-overlay",
+            );
             await assertMobileComposerGeometry(session, test.info(), "keyboard-overlay");
             await prCapture.screenshot("mobile-composer-keyboard-overlay", {
               caption:
-                "Phone task chat with usage controls and a multiline draft above a simulated keyboard.",
+                "Phone task chat keeps the latest response and usage controls above a simulated keyboard while editing.",
             });
+            await setSimulatedVisualViewport(testPage, 0, 500);
+            await expect
+              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
+              .toBe(500);
+            await expect(editor).toBeFocused();
+            await assertLatestResponseVisibleAboveComposer(
+              session,
+              testPage,
+              test.info(),
+              latestResponseText,
+              "keyboard-resized",
+            );
+            await assertMobileComposerGeometry(session, test.info(), "keyboard-resized");
+            await prCapture.screenshot("mobile-composer-keyboard-resized", {
+              caption:
+                "Phone task chat keeps the latest response above the composer after a keyboard viewport resize.",
+            });
+            await setSimulatedVisualViewport(testPage, 0, 415);
+            await expect
+              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
+              .toBe(415);
+            await expect(editor).toBeFocused();
+            await assertLatestResponseVisibleAboveComposer(
+              session,
+              testPage,
+              test.info(),
+              latestResponseText,
+              "keyboard-restored",
+            );
           },
           afterFirstSend: async (editor) => {
             await restoreVisualViewport(testPage);

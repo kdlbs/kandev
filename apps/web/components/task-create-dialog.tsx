@@ -225,11 +225,17 @@ function SessionModeBody(props: DialogFormBodyProps) {
 function DialogFormBody({
   shortViewportContent,
   showShortViewportContent,
+  formBodyRef,
   ...props
-}: DialogFormBodyProps & { shortViewportContent?: ReactNode; showShortViewportContent: boolean }) {
+}: DialogFormBodyProps & {
+  formBodyRef: { current: HTMLDivElement | null };
+  shortViewportContent?: ReactNode;
+  showShortViewportContent: boolean;
+}) {
   const { isSessionMode, isCreateMode, isTaskStarted, workflows, snapshots } = props;
   return (
     <div
+      ref={formBodyRef}
       className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1"
       data-testid="task-create-form-body"
     >
@@ -474,7 +480,8 @@ function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDi
 function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
   const viewport = useVisualViewportOffset();
   const { isMobile } = useResponsiveBreakpoint();
-  useKeepFocusedTaskPromptCaretVisible(isMobile, viewport);
+  const formBodyRef = useRef<HTMLDivElement>(null);
+  useKeepFocusedTaskPromptCaretVisible(isMobile, viewport, formBodyRef);
   const compactPhone = shouldUseCompactPhoneViewport(isMobile, viewport.viewportHeight);
   const props = useEditPropsWithManualStart(inputProps);
   const { t } = useTranslation("chat");
@@ -560,9 +567,10 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             )}
             <form
               onSubmit={guardedHandleSubmit}
-              className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${compactPhone ? "gap-2" : "gap-4"}`}
+              className={`flex min-h-0 min-w-0 flex-1 flex-col ${recoveryActive && compactPhone ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-hidden"} ${compactPhone ? "gap-2" : "gap-4"}`}
             >
               <DialogFormBody
+                formBodyRef={formBodyRef}
                 {...buildDialogFormBodyProps(setup, props)}
                 showShortViewportContent={compactPhone}
                 shortViewportContent={

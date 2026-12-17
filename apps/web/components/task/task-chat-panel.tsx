@@ -7,6 +7,7 @@ import { SelectionActionSlotProvider } from "@/components/shared/selection-actio
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import {
 } from "@/components/task/chat/message-list-shared";
 import { AnchoredLastPromptBar } from "@/components/task/chat/anchored-last-prompt-bar";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useIsTaskArchived } from "./task-archived-context";
 import { useChatPanelState } from "./chat/use-chat-panel-state";
 import { ChatInputArea, useSubmitHandler, useChatPanelHandlers } from "./chat/chat-input-area";
@@ -1426,9 +1428,11 @@ function SessionChatPanel({
   );
   const [lastPromptEdge, setLastPromptEdge] = useState<LastPromptEdge>("visible");
   const [latestVisibilitySessionId, setLatestVisibilitySessionId] = useState<string | null>(null);
+  const wasAtLatestRef = useRef(false);
   const onLatestVisibilityChange = useCallback(
-    (isVisible: boolean) => {
-      setLatestVisibilitySessionId(isVisible ? resolvedSessionId : null);
+    (hasContentBelow: boolean) => {
+      wasAtLatestRef.current = !hasContentBelow;
+      setLatestVisibilitySessionId(hasContentBelow ? resolvedSessionId : null);
     },
     [resolvedSessionId],
   );
@@ -1438,6 +1442,21 @@ function SessionChatPanel({
   const showScrollToLastPrompt = useAppStore((state) => state.userSettings.showScrollToLastPrompt);
   const showScrollToStart = useAppStore((state) => state.userSettings.showScrollToStart);
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const viewport = useVisualViewportOffset();
+  useLayoutEffect(() => {
+    if (!isMobile || !viewport.keyboardOpen || !wasAtLatestRef.current) return;
+    const responses = panelRef.current?.querySelectorAll<HTMLElement>(
+      ".chat-message-list [data-agent-message-body][data-message-id]",
+    );
+    if (!responses?.length) return;
+    const latestResponseId = responses[responses.length - 1]?.dataset.messageId;
+    if (latestResponseId) {
+      messageListRef.current?.scrollToMessage(latestResponseId, {
+        align: "center",
+        behavior: "auto",
+      });
+    }
+  }, [isMobile, viewport.keyboardOpen, viewport.viewportHeight, viewport.viewportTop]);
   // The anchored bar is a desktop-only, fine-pointer affordance; coarse
   // pointers use the compact scroll control instead.
   const showAnchoredBar = isFinePointer && !isMobile && showAnchoredPromptBar;

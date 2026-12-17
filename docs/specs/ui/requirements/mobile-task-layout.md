@@ -21,7 +21,7 @@ UI owns responsive spacing and the allocation of visible space between scrolling
 #### Acceptance criteria
 
 - **AC-UI-MOBILE-TASK-LAYOUT-001.1:** Opening New Task on a phone fills the available viewport. Cancel and the current primary creation action stay fully visible while the form scrolls, including with advanced settings expanded and the keyboard open. An invalid draft shows the disabled action. A valid submission creates one task, and dismissal without submitting creates none.
-- **AC-UI-MOBILE-TASK-LAYOUT-001.2:** In phone task chat, the complete bottom action row and at least one editable line remain visible when usage or plugin controls occupy another row. Users can send a draft once and continue typing after resizing or dismissing the keyboard.
+- **AC-UI-MOBILE-TASK-LAYOUT-001.2:** In phone task chat, the complete bottom action row and at least one editable line remain visible when usage or plugin controls occupy another row. When the latest response is visible before an overlay keyboard opens or resizes, it remains readable above the composer while the composer retains focus. Users can send a draft before dismissing the keyboard and continue typing after resizing or dismissal.
 - **AC-UI-MOBILE-TASK-LAYOUT-001.3:** Phone List leaves at least 8 CSS pixels between the visible saved-view tabs and both the header divider and the first result at rest. Selecting another view and returning retains that separation and shows the corresponding results.
 - **AC-UI-MOBILE-TASK-LAYOUT-001.4:** These phone controls have unobstructed targets of at least 44 CSS pixels in each dimension without horizontal page scrolling. Wider layouts retain their dialog, toolbar and list interactions.
 

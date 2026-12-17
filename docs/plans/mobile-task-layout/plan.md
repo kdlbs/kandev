@@ -21,7 +21,7 @@ Restore reachable actions and tab spacing. Exclude backend, copy, navigation and
 
 ## Technical approach
 
-Keep the existing components and state. In task-create-dialog.tsx and task-create-dialog-footer.tsx align TaskCreateDialogContent and TaskCreateDialogFooter at md and separate form scrolling from submission. Use the visual viewport for keyboard-sized dialog bounds. In mobile-tasks-page-client.tsx and sidebar-view-chips.tsx inset the phone-only tab faces. The phone composer action sizing is already present in base commit `004d2389ba9e`; preserve it and add regression coverage for usage, resizing, and consecutive sending.
+Keep the existing components and state. In task-create-dialog.tsx and task-create-dialog-footer.tsx align TaskCreateDialogContent and TaskCreateDialogFooter at md and separate form scrolling from submission. Use the visual viewport for keyboard-sized dialog bounds. In mobile-tasks-page-client.tsx and sidebar-view-chips.tsx inset the phone-only tab faces. The phone composer action sizing is already present in base commit `004d2389ba9e`; preserve it, reserve the measured docked composer height in the footer allocation, and keep the latest response visible across keyboard viewport changes when the reader was already at the bottom. Cover usage, resize, keyboard-active sending, focus, and consecutive sends.
 
 Task 02 independently tightens the phone Files and Changes panels. Apply local padding overrides in TaskFilesPanel and MobileChangesPanel, align measured file rows with their virtualizer estimates and flow tree statistics beside short names. Keep shared primitives unchanged.
 
@@ -43,12 +43,13 @@ After:  +------------------------+
         +------------------------+
 ```
 
-UI-02. Phone task chat with usage (.2). The draft scrolls above both action groups. Omit empty usage space.
+UI-02. Phone task chat with usage (.2). Keep the latest response and the draft visible above both action groups. Omit empty usage space.
 
 ```text
 Before: |           usage cost |
         +--- clipped actions --+
-After:  | Continue working...  |
+After:  | Latest response       |
+        | Continue working...  |
         |           usage cost |
         | [+] [Model v] [...] [Send] |
 ```
@@ -123,3 +124,8 @@ Implementation and verification are complete. Typecheck, lint, focused unit test
 The 640px dialog transition can hide submission even when the element is mounted. A fixed editor height can clip Send only after usage appears. Shared chip styling can affect desktop.
 
 Stale row estimates can cause jumps when opening deeply nested changes.
+
+## Decision history
+
+- 2026-12-17, delivery review thread `PRRT_kwDOQ2-eWs7Fk27g` (Greptile P1): extend AC-UI-MOBILE-TASK-LAYOUT-001.2 to require the latest response remain readable above a keyboard-docked composer when the reader is at the transcript end. The thread identified that fixed positioning covered the latest response in long conversations. The previous criterion covered composer controls and sending only; this correction replaces that narrower expectation for overlay keyboard resizing. Verification now seeds a long transcript, begins at the latest response, resizes the simulated keyboard, checks response/composer bounds and hit testing, sends before dismissal, and checks focus and follow-up typing. The thread remains open until the corrected implementation and evidence are independently reviewed.
+- 2026-12-17, [CodeRabbit review on PR #5971](https://github.com/kdlbs/kandev/pull/5971#pullrequestreview-6392104859): address the current AC-UI-MOBILE-TASK-LAYOUT-001.1/.2/.3/.4 and 002.3 behavior at their existing boundaries. Corrections preserve task-create recovery and error visibility, keep Quick Chat untransformed while phone keyboard docking is active, close a file menu when its actions disappear, reserve the measured docked composer height, and strengthen causal waits, normal Tab activation, finite-animation waits and below/above-breakpoint assertions. This review changed no acceptance criterion and replaced none; the existing requirements remain authoritative.

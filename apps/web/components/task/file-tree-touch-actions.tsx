@@ -19,15 +19,16 @@ function stopRowInteraction(event: React.SyntheticEvent) {
 
 function useFileTreeTouchMenuTrigger(setMenuOpen: React.Dispatch<React.SetStateAction<boolean>>) {
   const pointerActivationRef = React.useRef(false);
+  const resetPointerActivation = React.useCallback(() => {
+    pointerActivationRef.current = false;
+  }, []);
   const handlePointerDown = React.useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
     stopRowInteraction(event);
     if (event.pointerType !== "touch" || event.button !== 0 || event.ctrlKey) return;
     pointerActivationRef.current = true;
     event.preventDefault();
   }, []);
-  const handlePointerCancel = React.useCallback(() => {
-    pointerActivationRef.current = false;
-  }, []);
+  const handlePointerCancel = resetPointerActivation;
   const handleClick = React.useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       stopRowInteraction(event);
@@ -38,7 +39,7 @@ function useFileTreeTouchMenuTrigger(setMenuOpen: React.Dispatch<React.SetStateA
     [setMenuOpen],
   );
 
-  return { handlePointerCancel, handlePointerDown, handleClick };
+  return { handlePointerCancel, handlePointerDown, handleClick, resetPointerActivation };
 }
 
 export function FileTreeNodeTouchActions({
@@ -61,7 +62,15 @@ export function FileTreeNodeTouchActions({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const triggerHandlers = useFileTreeTouchMenuTrigger(setMenuOpen);
   const isBulk = selectedCount > 1;
-  if (!showTouchActions || (isBulk && !onAddToChatContext && !deleteAction)) return null;
+  const actionsUnavailable = !showTouchActions || (isBulk && !onAddToChatContext && !deleteAction);
+
+  React.useLayoutEffect(() => {
+    if (!actionsUnavailable) return;
+    setMenuOpen(false);
+    triggerHandlers.resetPointerActivation();
+  }, [actionsUnavailable, triggerHandlers.resetPointerActivation]);
+
+  if (actionsUnavailable) return null;
 
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
