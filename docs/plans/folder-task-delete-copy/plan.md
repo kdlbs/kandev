@@ -140,6 +140,11 @@ This package:
   AC-TASKS-MIXED-REPOSITORIES-004.9 and AC-TASKS-DELETE-RECOVERY-003.5.
 - The optional scope-read degradation suggestion was not adopted. Required
   database inventory remains fail-closed as documented in the system design.
+- The PR release-highlight guidance was evaluated for PR #5969. Because task
+  deletion is destructive and the updated confirmation clarifies which local
+  folders survive and which resources are removed, the branch includes
+  `.changelog/pr-5969.json`. This release note documents the approved behavior
+  and does not change any acceptance criterion or runtime behavior.
 
 ## Requirements
 

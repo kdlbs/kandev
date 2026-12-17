@@ -93,7 +93,7 @@ UI-01:
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/folder-only-delete-notice.tsx","apps/web/components/task/keep-files-info.tsx","apps/web/components/task/task-cleanup-summary.test.ts","apps/web/components/task/task-cleanup-summary.ts","apps/web/components/task/task-delete-confirm-dialog.test.tsx","apps/web/components/task/task-delete-confirm-dialog.tsx","apps/web/components/task/task-delete-context-panel.tsx","apps/web/components/task/task-delete-dialog-context.test.tsx","apps/web/components/task/task-delete-dialog-presentation.tsx","apps/web/components/task/task-delete-dialog-utils.ts","apps/web/components/task/task-delete-dialog-validation.ts","apps/web/components/task/task-delete-keep-files.test.ts","apps/web/components/task/task-delete-keep-files.ts","apps/web/e2e/helpers/control-sizing.ts","apps/web/e2e/tests/task/create-task-workspace-contents-helpers.ts","apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts","apps/web/e2e/tests/task/mobile-create-task-workspace-contents.spec.ts","apps/web/hooks/use-task-delete-dialog-controller.ts","apps/web/hooks/use-task-delete-preflight.test.ts","apps/web/hooks/use-task-delete-preflight.ts","apps/web/lib/task-delete-keep-files.ts","apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pseudo/chat.json","apps/web/src/locales/pseudo/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/chat.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/chat.json","apps/web/src/locales/zh-tw/task.json"],"scenarios":[{"id":"keep-files-matrix","ac":["AC-TASKS-DELETE-RECOVERY-003.3","AC-TASKS-DELETE-RECOVERY-003.5"],"owner":"02-delete-dialog-context","setup":"preflight results: folder_only_host clean; folder_only_host with requires_discard_consent; folder_only_host with unknown inspection; loading (checkbox shown, info deferred); repo scope per location (host, host_container, remote with name, remote without name); bulk mixed; a retain preview returning `workspace_inspection: not_requested` after a delete preview requiring discard consent","action":"call the hideKeepFiles, effectiveKeepFiles, and explanation-key selectors; select keep-files and receive the retain preview","expected":"hide only for clean folder_only_host; effectiveKeepFiles false whenever hidden; explanation key host/host_container/remote/bulk; remote falls back to the type label; retain preview preserves prior delete inspection and discard consent in the cached scope, so the choice stays visible and no delete request loop starts","check":"apps/web/components/task/task-delete-keep-files.test.ts","surfaces":[]},{"id":"dialog-render","ac":["AC-TASKS-DELETE-RECOVERY-003.1","AC-TASKS-DELETE-RECOVERY-003.2","AC-TASKS-DELETE-RECOVERY-003.4","AC-TASKS-DELETE-RECOVERY-003.5"],"owner":"02-delete-dialog-context","setup":"mocked preflight: Kubernetes repo task with a long title; local_docker task; folder-only task with 12 folders; no-title task; parent task with descendants; a pending preflight","action":"render; focus and press Escape on the info control; click the info control; toggle cascade on, check keep-files, toggle cascade off for the folder-only scope","expected":"title heading with title attribute, or fallback heading; panel rows and remote badge; local_docker labelled as a container on this machine; Escape closes only the info; info click does not toggle keep-files; notice lists 10 paths plus '+2 more'; no retain preflight request issued; the context panel stays visible after cascade is toggled on; the checkbox can be checked while the preflight is pending, and the choice is discarded if the scope resolves as folder-only","check":"apps/web/components/task/task-delete-confirm-dialog.test.tsx","surfaces":[]},{"id":"e2e-dialog","ac":["AC-TASKS-DELETE-RECOVERY-003.1","AC-TASKS-DELETE-RECOVERY-003.2","AC-TASKS-DELETE-RECOVERY-003.3","AC-TASKS-DELETE-RECOVERY-003.4","AC-TASKS-DELETE-RECOVERY-003.5"],"owner":"02-delete-dialog-context","setup":"a folder-only task on a temp folder with a seeded file, a repository task, and a source-free Worktree scratch task, all created through New Task","action":"reload; open Delete for the folder-only task and confirm; open Delete for the repository task and hover (desktop) or tap (phone) the info control; open Delete for the scratch task after reload and inspect its effects and keep-files help","expected":"folder-only: title heading, Runs on Local · this machine, folder path, notice, no checkbox; the folder and file survive. Repository: checkbox with the host explanation; phone inline disclosure with a 44px target; no horizontal overflow; scratch Worktree: worktree and branch deletion effect, keep-files checkbox and info disclosure, task remains after Cancel","check":"apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts and mobile-create-task-workspace-contents.spec.ts, plus UI review against UI-01, UI-02, and UI-04","surfaces":["desktop","phone"]}]}
+{"version":1,"inputs":["apps/web/components/task/folder-only-delete-notice.tsx","apps/web/components/task/keep-files-info.tsx","apps/web/components/task/task-cleanup-summary.test.ts","apps/web/components/task/task-cleanup-summary.ts","apps/web/components/task/task-delete-confirm-dialog.test.tsx","apps/web/components/task/task-delete-confirm-dialog.tsx","apps/web/components/task/task-delete-context-panel.tsx","apps/web/components/task/task-delete-dialog-context.test.tsx","apps/web/components/task/task-delete-dialog-presentation.tsx","apps/web/components/task/task-delete-dialog-utils.ts","apps/web/components/task/task-delete-dialog-validation.ts","apps/web/components/task/task-delete-keep-files.test.ts","apps/web/components/task/task-delete-keep-files.ts","apps/web/e2e/helpers/control-sizing.ts","apps/web/e2e/tests/task/create-task-workspace-contents-helpers.ts","apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts","apps/web/e2e/tests/task/mobile-create-task-workspace-contents.spec.ts","apps/web/hooks/use-task-delete-dialog-controller.ts","apps/web/hooks/use-task-delete-preflight.test.ts","apps/web/hooks/use-task-delete-preflight.ts","apps/web/lib/task-delete-keep-files.ts","apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pseudo/chat.json","apps/web/src/locales/pseudo/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/chat.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/chat.json","apps/web/src/locales/zh-tw/task.json",".changelog/pr-5969.json"],"scenarios":[{"id":"keep-files-matrix","ac":["AC-TASKS-DELETE-RECOVERY-003.3","AC-TASKS-DELETE-RECOVERY-003.5"],"owner":"02-delete-dialog-context","setup":"preflight results: folder_only_host clean; folder_only_host with requires_discard_consent; folder_only_host with unknown inspection; loading (checkbox shown, info deferred); repo scope per location (host, host_container, remote with name, remote without name); bulk mixed; a retain preview returning `workspace_inspection: not_requested` after a delete preview requiring discard consent","action":"call the hideKeepFiles, effectiveKeepFiles, and explanation-key selectors; select keep-files and receive the retain preview","expected":"hide only for clean folder_only_host; effectiveKeepFiles false whenever hidden; explanation key host/host_container/remote/bulk; remote falls back to the type label; retain preview preserves prior delete inspection and discard consent in the cached scope, so the choice stays visible and no delete request loop starts","check":"apps/web/components/task/task-delete-keep-files.test.ts","surfaces":[]},{"id":"dialog-render","ac":["AC-TASKS-DELETE-RECOVERY-003.1","AC-TASKS-DELETE-RECOVERY-003.2","AC-TASKS-DELETE-RECOVERY-003.4","AC-TASKS-DELETE-RECOVERY-003.5"],"owner":"02-delete-dialog-context","setup":"mocked preflight: Kubernetes repo task with a long title; local_docker task; folder-only task with 12 folders; no-title task; parent task with descendants; a pending preflight","action":"render; focus and press Escape on the info control; click the info control; toggle cascade on, check keep-files, toggle cascade off for the folder-only scope","expected":"title heading with title attribute, or fallback heading; panel rows and remote badge; local_docker labelled as a container on this machine; Escape closes only the info; info click does not toggle keep-files; notice lists 10 paths plus '+2 more'; no retain preflight request issued; the context panel stays visible after cascade is toggled on; the checkbox can be checked while the preflight is pending, and the choice is discarded if the scope resolves as folder-only","check":"apps/web/components/task/task-delete-confirm-dialog.test.tsx","surfaces":[]},{"id":"e2e-dialog","ac":["AC-TASKS-DELETE-RECOVERY-003.1","AC-TASKS-DELETE-RECOVERY-003.2","AC-TASKS-DELETE-RECOVERY-003.3","AC-TASKS-DELETE-RECOVERY-003.4","AC-TASKS-DELETE-RECOVERY-003.5"],"owner":"02-delete-dialog-context","setup":"a folder-only task on a temp folder with a seeded file, a repository task, and a source-free Worktree scratch task, all created through New Task","action":"reload; open Delete for the folder-only task and confirm; open Delete for the repository task and hover (desktop) or tap (phone) the info control; open Delete for the scratch task after reload and inspect its effects and keep-files help","expected":"folder-only: title heading, Runs on Local · this machine, folder path, notice, no checkbox; the folder and file survive. Repository: checkbox with the host explanation; phone inline disclosure with a 44px target; no horizontal overflow; scratch Worktree: worktree and branch deletion effect, keep-files checkbox and info disclosure, task remains after Cancel","check":"apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts and mobile-create-task-workspace-contents.spec.ts, plus UI review against UI-01, UI-02, and UI-04","surfaces":["desktop","phone"]}]}
 ```
 
 ## Verification
@@ -131,6 +131,7 @@ git diff --check
 - `apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts`
 - `apps/web/e2e/tests/task/mobile-create-task-workspace-contents.spec.ts`
 - `apps/web/e2e/tests/task/create-task-workspace-contents-helpers.ts`
+- `.changelog/pr-5969.json` (user-facing release highlight for the approved delete confirmation)
 
 ## Dependencies
 
@@ -157,6 +158,7 @@ git diff --check
 ## Results
 
 ```json
+
 [
   {
     "id": "keep-files-matrix",
@@ -623,6 +625,86 @@ git diff --check
       }
     },
     "attempt": 5
+  },
+  {
+    "id": "keep-files-matrix",
+    "observed": "The focused five-file web suite passes 90/90 with the declared release-note input present; keep-files selectors and prior delete inspection remain correct.",
+    "evidence": [
+      "docs/plans/folder-task-delete-copy/evidence/task-02-delivery-highlight-checks.txt",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-web-focused.log",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-changelog-validate.log"
+    ],
+    "sha256": {
+      "docs/plans/folder-task-delete-copy/evidence/task-02-delivery-highlight-checks.txt": "2fb03e999a968d06c268a30cc4cfe657213dd13c0dda5f848ba1a49c75837446",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-web-focused.log": "1c98374ef26d82ad83550eff607a0530ee0a2fc06aa0af12e32746853d360ffc",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-changelog-validate.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
+    },
+    "attempt": 6,
+    "digest": "3964b4599c8c9c10cfe3dfbd006f1108e8c6f5c2744729b45c339614b43d2d40",
+    "verdict": "pass",
+    "revision": "77f0a10e7487-dirty",
+    "resolution": "Refreshed scenario proof after declaring the PR release note as an input; no production files changed in this refresh."
+  },
+  {
+    "id": "dialog-render",
+    "observed": "The focused web suite passes 90/90; managed desktop and phone dialog flows pass 5/5 and 3/3 after reload with context, notice, effects, and help visible.",
+    "evidence": [
+      "docs/plans/folder-task-delete-copy/evidence/task-02-delivery-highlight-checks.txt",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-web-focused.log",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-phone-e2e.log"
+    ],
+    "sha256": {
+      "docs/plans/folder-task-delete-copy/evidence/task-02-delivery-highlight-checks.txt": "2fb03e999a968d06c268a30cc4cfe657213dd13c0dda5f848ba1a49c75837446",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-web-focused.log": "1c98374ef26d82ad83550eff607a0530ee0a2fc06aa0af12e32746853d360ffc",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-desktop-e2e.log": "ff489611d7455af846bd7c870328f4cac17080775a3519f79ebb4d842785575a",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-phone-e2e.log": "f56c8c542945eb3440200488bd7af63535874b5f22bfc4848f75c89a0855b7b2"
+    },
+    "attempt": 6,
+    "digest": "3964b4599c8c9c10cfe3dfbd006f1108e8c6f5c2744729b45c339614b43d2d40",
+    "verdict": "pass",
+    "revision": "77f0a10e7487-dirty",
+    "resolution": "Refreshed scenario proof after declaring the PR release note as an input; no production files changed in this refresh."
+  },
+  {
+    "id": "e2e-dialog",
+    "observed": "Managed desktop passes 5/5 and phone passes 3/3 on the fresh build. Folder-only, repository help, and scratch Worktree states are captured on both surfaces.",
+    "evidence": [
+      "docs/plans/folder-task-delete-copy/evidence/task-02-delivery-highlight-checks.txt",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-phone-e2e.log",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-changelog-validate.log"
+    ],
+    "sha256": {
+      "docs/plans/folder-task-delete-copy/evidence/task-02-delivery-highlight-checks.txt": "2fb03e999a968d06c268a30cc4cfe657213dd13c0dda5f848ba1a49c75837446",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-desktop-e2e.log": "ff489611d7455af846bd7c870328f4cac17080775a3519f79ebb4d842785575a",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-phone-e2e.log": "f56c8c542945eb3440200488bd7af63535874b5f22bfc4848f75c89a0855b7b2",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-changelog-validate.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-captures/create-task-workspace-contents--delete-folder-only-desktop.png": "4b11f31b485e5d878c1f5b75e7106c476c025325683e7b75f218429e71b0520e",
+      "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-captures/mobile-create-task-workspace-contents--delete-folder-only-phone.png": "3d09940211fb498374a09b340e25e53a8d29aa128b58532c4d77abac746dad90"
+    },
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-captures/create-task-workspace-contents--delete-folder-only-desktop.png",
+        "simplicity": "The title, Local executor, selected folder, survival notice, and confirmation actions read in order.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop dialog fits the viewport and keeps the folder survival message and actions visible without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-captures/mobile-create-task-workspace-contents--delete-folder-only-phone.png",
+        "simplicity": "The executor, folder, survival notice, and full-width actions are easy to scan.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone dialog wraps within the viewport with no horizontal overflow and touch-sized actions.",
+        "visual_verdict": "pass"
+      }
+    },
+    "attempt": 6,
+    "digest": "3964b4599c8c9c10cfe3dfbd006f1108e8c6f5c2744729b45c339614b43d2d40",
+    "verdict": "pass",
+    "revision": "77f0a10e7487-dirty",
+    "resolution": "Refreshed scenario proof after declaring the PR release note as an input; no production files changed in this refresh."
   }
 ]
+
 ```
