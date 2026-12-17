@@ -1105,6 +1105,131 @@ source session, so a failed preview keeps it visible.
     },
     "verdict": "pass",
     "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "deferred",
+    "attempt": 8,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-deferred-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-deferred-fixup2-fixup3.txt": "ce65bef9b09b47670e475628bdc3d68f73c527ea2944e5da059acf8843ce07d5"
+    },
+    "verdict": "pass",
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "instructions",
+    "attempt": 8,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-instructions-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-instructions-fixup2-fixup3.txt": "2435b271d3a671e8d11b4aeb49b3b26996560f9a8ea30fd91fdd846721df9839"
+    },
+    "verdict": "pass",
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "recipient",
+    "attempt": 8,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-recipient-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-recipient-fixup2-fixup3.txt": "3dc2a85cb372aa0a6509e0b5f14466e037f3c2422c7f212e1d5c88f9776eb521"
+    },
+    "verdict": "pass",
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "preview",
+    "attempt": 8,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-preview-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-preview-fixup2-fixup3.txt": "fa0cc9d4e7bc186aaab3902ce8ea8950618245dee97d056b2d594158e365d7ab"
+    },
+    "verdict": "pass",
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "rebase",
+    "attempt": 8,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-rebase-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-rebase-fixup2-fixup3.txt": "484ce8b98e35a477cded9aa3efde1dc3ba84a85b096a2f039ab6772a2865bf10",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png": "4ed4e1723bab091be8c72f9fc0391df81fab61316f9c9c290449984d1f1e7fee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One changed control and no extra hint; the model shows the new profile's default without a change marker.",
+        "visual": "Amber marks only the profile; the model, mode, and toggles keep their normal styling and alignment."
+      }
+    },
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "touch",
+    "attempt": 8,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-touch-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-touch-fixup2-fixup3.txt": "3ed5cca82be2bb2d319641ffc85bf7de8b0b991af7ffb09ac09fe95e25881473",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png": "4a5c645ecbc56418d3a2796360243d3d304b7289fcc921f7fcfbfb77f5545c11"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column, the same controls as desktop, and a single changed marker.",
+        "visual": "Rows are touch-sized with readable labels and no horizontal overflow."
+      }
+    },
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "transport",
+    "attempt": 5,
+    "revision": "0305543bbd plus the CodeRabbit fixes",
+    "digest": "17fbbc2da039ce795200629fca3e4f81215f24a68b2d3bc3f02f3c67ce3f4f91",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the CodeRabbit fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-transport-fixup2-fixup3.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-transport-fixup2-fixup3.txt": "f914d4ad2dd89527717fbc367be82dabe59ef37c8745b8241f2efb455294f6bb"
+    },
+    "verdict": "pass",
+    "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```
