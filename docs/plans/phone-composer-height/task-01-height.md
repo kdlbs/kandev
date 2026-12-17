@@ -189,6 +189,12 @@ The model selector case also passed with computed sizing checks at
 320, 360, 390, 767 and 768px. The remaining evidence covers unchanged
 production code, including the earlier full WebKit exercise.
 
+With capture disabled, replacing the long Tiptap draft with `fill`
+occasionally appended the short text. This recurred once in five runs.
+Select the entire draft before inserting the replacement and verify the
+editor text before checking height. Ten runs passed with retries disabled.
+The production code and visual expectations are unchanged.
+
 ```json
 [
   {
@@ -212,15 +218,18 @@ production code, including the earlier full WebKit exercise.
   {
     "id": "usage-row",
     "attempt": 2,
-    "revision": "6947008140 + review changes to tests",
-    "digest": "da90115296f30bb73086e3df065beba82011bc961fba4b1bed2a7c363ce41ebe",
+    "revision": "3cedde800b + draft replacement check",
+    "digest": "62a940b590435e5d5854b61994fc096bd72e9ad1e1921554cf264cb8292a9041",
     "observed": "All three context cases passed on mobile Chromium. The same ring case passed in WebKit. Each engine grew to 318px for the long draft, shrank and accepted a single tap.",
     "evidence": [
       "~/.cache/kdev-control/runs/phone-height-84f64503/mobile.log",
       "~/.cache/kdev-control/runs/phone-height-84f64503/webkit.log",
       "~/.cache/kdev-control/runs/phone-height-84f64503/both.log",
       "~/.cache/kdev-control/runs/phone-height-84f64503/old-geometry.log",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/permanent-geometry.log"
+      "~/.cache/kdev-control/runs/phone-height-84f64503/permanent-geometry.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/combined-fail.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/repeat-fail.log",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/keyboard.log"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/phone-height-84f64503/mobile.log": "845013b6bd3d083b8d645ab4ccd1e432456290f923bd0a7bbbe05a2dac25a871",
@@ -235,7 +244,10 @@ production code, including the earlier full WebKit exercise.
       "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--usage.png": "3a81db31cf31c1aeb55d76f60b0fa0f170d12bb9d0eee11aa033cbf64902835b",
       "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--large-text.png": "5645944fae5105e6370d8329a7586570ad6bf686424bbf469350da5705a2a036",
       "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--long-draft.png": "360ea146b1fe324c64b8bce81974277fc61628b4fa489a87522200c295adf822",
-      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--shortened.png": "26c0d2b83a48d7b71e3268c6fe2eb8141d98f3556ee2b271243c98aff4843574"
+      "~/.cache/kdev-control/runs/phone-height-84f64503/both/mobile-context-window-source--shortened.png": "26c0d2b83a48d7b71e3268c6fe2eb8141d98f3556ee2b271243c98aff4843574",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/combined-fail.log": "ba4175e42ad90d6dd41e3b19b85a858859b60f181be9a0085b0bb3bf38212b19",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/repeat-fail.log": "12dc260d71546e3b8c3b3dd72d624331bfa0b88600132f90553e394532f3672d",
+      "~/.cache/kdev-control/runs/phone-height-84f64503/keyboard.log": "d4f691c2840b4d1baabd45ddd033648b636624e14f0bfacf420f4a8d17c4c7fa"
     },
     "verdict": "pass",
     "resolution": "Use the resize height as a phone minimum and give the field a definite flex basis. Check control count and page width in every state.",
@@ -334,8 +346,8 @@ production code, including the earlier full WebKit exercise.
   {
     "id": "ordinary-row",
     "attempt": 3,
-    "revision": "6947008140 + review changes to tests",
-    "digest": "da90115296f30bb73086e3df065beba82011bc961fba4b1bed2a7c363ce41ebe",
+    "revision": "3cedde800b + draft replacement check",
+    "digest": "62a940b590435e5d5854b61994fc096bd72e9ad1e1921554cf264cb8292a9041",
     "observed": "The opening dialog reached y=0 after animations. All 11 mobile model and Quick Chat checks passed. Desktop resizing passed at both widths.",
     "evidence": [
       "~/.cache/kdev-control/runs/phone-height-84f64503/setup-probe.log",

@@ -151,7 +151,9 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
   await prCapture.screenshot("long-draft");
 
   const draft = "Check the mobile layout.";
-  await editor.fill(draft);
+  await editor.press("ControlOrMeta+a");
+  await testPage.keyboard.insertText(draft);
+  await expect(editor).toHaveText(draft);
   await expect.poll(async () => (await shell.boundingBox())!.height).toBeCloseTo(compactHeight, 0);
   await expectComposerFits(shell);
   const send = shell.getByTestId("submit-message-button");
