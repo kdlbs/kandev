@@ -178,6 +178,22 @@ controls and offers **Reset all**.
 - Checks to repeat: the scenarios of work orders 02, 04, 05, 07, and 08 whose
   declared inputs changed, plus work order 09.
 
+### 2026-12-17: Option-only model changes and the Start agent default
+
+- Source and authority: automated review findings on PR #5980.
+- Affected criteria: AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4 and 006.7.
+  Scenarios: `form`, `markers`, `rebase`, `defaults`, and `empty-entry`.
+- Previous expectation: the form sent only option values that differed from
+  the predicted model, and Start agent's default kept only the chosen profile.
+- Current expectation: a change to options alone also sends the predicted
+  model and its other options, because a model or option override replaces
+  the step's whole `configure_session` rule. Start agent's default keeps every
+  other chosen setting, so turning Plan mode on predicts a turn.
+- Reason: an effort-only change ran the turn on the session's old model while
+  the form showed the step's model, and Start agent showed Off for an entry
+  that plan mode would start.
+- Checks to repeat: every scenario, because the system design changed.
+
 ## Risks
 
 - Profile precedence over task replacements touches shared routing

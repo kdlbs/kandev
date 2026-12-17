@@ -224,6 +224,73 @@ an entry that drains one can still send a turn the preview did not predict.
       "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-r4.txt": "b2efee6ee9d9b39b85eb356e39455e12bc55cc03bd10ee9916b7c9dfbf5788f5",
       "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-phone.png": "d2f72950ef1dd3d036d78cb58d089e65c735f3833ac8186f4977d0602adcb787"
     }
+  },
+  {
+    "id": "empty-entry",
+    "attempt": 2,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "bcd933b41649964fa88341300611f96f8a5bc499125977b39dde176adf69daab",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-empty-entry-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-empty-entry-fixup2.txt": "ba67e4a7c9cc3e48c140d2094917abf4901e885879c05143df71d5ba0b5b2723"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "menu-desktop",
+    "attempt": 2,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "bcd933b41649964fa88341300611f96f8a5bc499125977b39dde176adf69daab",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup2.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup2.txt": "20a608a89dcdcc5e5b8e502ee2a9a4fb7999fe6060009d14cc7ca55ab593a63e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop-fixup2.txt": "8340a3cc71bb13000de32b1eff2d195b4d118625cbadeaf309c33e0c38532aa5",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop.png": "7dc21df9eea7492c48d37d30f7980edbffcec2b4123d672ff10ae645f97e9432"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The submenu reuses the shared form: the original options, then Step settings, the preview, and Move. No menu-specific controls.",
+        "visual": "The form is 20rem wide like the stepper popover, the changed model is amber with its reset icon, and the submenu scrolls inside the viewport when Step settings is expanded."
+      }
+    },
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "menu-phone",
+    "attempt": 2,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "bcd933b41649964fa88341300611f96f8a5bc499125977b39dde176adf69daab",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup2.txt": "c1181534972d86cc2398c2ef3e802fb877214b2bcd5a783f207debc98b6ebd04",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-phone.png": "d2f72950ef1dd3d036d78cb58d089e65c735f3833ac8186f4977d0602adcb787"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The task sheet Drawer shows the same single-column Step settings as the next-step Drawer.",
+        "visual": "Labels sit above full-width controls with 44-pixel targets, and the changed Start agent row is amber with its reset icon."
+      }
+    },
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```

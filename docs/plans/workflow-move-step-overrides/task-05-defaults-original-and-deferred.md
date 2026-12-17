@@ -602,6 +602,101 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "preflight",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "170e6825e1cf3776fbc92557bbe68647752da3a709dec1af53b356d183c0824c",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-fixup2.txt": "d782a501e738e63bc7ea3d74d2ca03937aacf05f2c8a83f129c29cace0eb9437"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "option-keys",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "170e6825e1cf3776fbc92557bbe68647752da3a709dec1af53b356d183c0824c",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-fixup2.txt": "22d22754899074103c88c58526c7bf0f3bc37d51e1a9f7d126c22efbeb6e2860"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "plan-mode",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "170e6825e1cf3776fbc92557bbe68647752da3a709dec1af53b356d183c0824c",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-fixup2.txt": "250e854a75ea64aae6d0701869a3dc6e2abab11c46334100d4094c36771d7665",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png": "6dd9f0e83284d841701c01ce74f3131d61ef76a76db7df410fb82d76fa9662be"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The chat shows plan mode through the existing Plan badge, composer state, and Plan panel; no new control.",
+        "visual": "Plan mode badge and composer state match a step that enables plan mode; the Plan panel's loading text briefly overlaps its intro, an existing loading state."
+      }
+    },
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "deferred",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "170e6825e1cf3776fbc92557bbe68647752da3a709dec1af53b356d183c0824c",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-fixup2.txt": "ab5372c2eb7e903842468ba06d2b5cbe493445a8a751d86d98c6d5831964bc5b"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "defaults",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "170e6825e1cf3776fbc92557bbe68647752da3a709dec1af53b356d183c0824c",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-fixup2.txt": "404e1ccd6cc3dbc93f61cc46ad4b36b788297281b3bd2a04b6de285c3cefd624",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png": "7d9edc7bcd50d6e7292b54d09f53bf54b99bd465047b1804524b92a2d357bc20"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Controls open on the predicted values with no change count.",
+        "visual": "Profile, mode, and toggles show predicted values; the model picker was still loading its options when captured."
+      }
+    },
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```

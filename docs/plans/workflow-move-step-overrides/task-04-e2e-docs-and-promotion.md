@@ -339,6 +339,56 @@ python3 scripts/lint-spec-files.py --all
       }
     },
     "resolution": "The release highlight .changelog/pr-5980.json became a declared input of this docs order. Every recorded check of this scenario was rerun on the current tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "desktop-move",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "69c5f37b09d0585ac2aeb7ccb83602c95e552398af8f98ba0ee44eda674f3ced",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-fixup1-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-fixup1-fixup2.txt": "ac0ee948985fed34ddeef63be2de07f7d2729db689d29d2ba7b3d5d470a57f29",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png": "f13d01cc476ec7cb63fd7eeb8ed9fab59d74dcb8a9369a05fcb424de52067aad"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Profile and model are the only changed controls and the count says 2 changed.",
+        "visual": "Amber markers on both changed fields; the model menu was still open over the lower rows when captured, which is the picker's normal popover."
+      }
+    },
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "phone-move",
+    "attempt": 5,
+    "revision": "169febb5f4 plus the PR review fixes",
+    "digest": "69c5f37b09d0585ac2aeb7ccb83602c95e552398af8f98ba0ee44eda674f3ced",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after the PR review fixes and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup1-fixup2.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup1-fixup2.txt": "c1181534972d86cc2398c2ef3e802fb877214b2bcd5a783f207debc98b6ebd04",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column in the Drawer with Cancel and Move at the bottom.",
+        "visual": "44-pixel targets, no horizontal overflow, readable copy, and a single changed marker."
+      }
+    },
+    "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```
