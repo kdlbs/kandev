@@ -86,16 +86,17 @@ production Monokai package or external repository is created by this plan.
 
 ### REQ-PLUGINS-THEMES-003: Marketplace and package lifecycle
 
-**Intent:** Theme packs are discoverable, publishable, and manageable through
-one ecosystem rather than a hardcoded list or a second marketplace.
+**Intent:** Administrators manage shared theme packs alongside plugins. Each
+person chooses which installed variant to use in Appearance.
 
 #### Acceptance criteria
 
-- **AC-PLUGINS-THEMES-003.1:** The existing marketplace shall expose Themes
-  with search, source attribution, package/variant details, compatibility and
-  installed/update state. Installation from a listing shall enter the same
-  data-only review/validation path as native import and verify curated identity,
-  version and artifact digest. Older catalogs without themes remain usable.
+- **AC-PLUGINS-THEMES-003.1:** Settings → Plugins → Themes shall use the same
+  search, results layout and compact cards as Browse. Each listing shall show
+  its identity, version, short description and available attribution, license
+  and repository details. Users can distinguish custom sources, see when an
+  update is available and recover from a failed search. Older catalogs without
+  themes shall show an empty state. Appearance lists eligible installed variants.
 - **AC-PLUGINS-THEMES-003.2:** Contributors shall be able to publish a native
   theme release from their own repository and request curated marketplace
   inclusion through the existing registry pull-request process. Registry CI shall
@@ -112,10 +113,36 @@ one ecosystem rather than a hardcoded list or a second marketplace.
   remain available. Theme packages are instance-wide, while choosing one remains
   browser-local; non-admin users may choose installed themes and browse listings
   but cannot mutate the shared inventory or marketplace-source configuration.
-- **AC-PLUGINS-THEMES-003.5:** Phone users shall browse details and inspect
-  import compatibility before confirming through a focused contained surface.
-  Failure, cancel and back shall preserve installed/selection state; long reports
-  scroll internally and primary actions remain touch-reachable and safe-area clear.
+- **AC-PLUGINS-THEMES-003.5:** Phone users shall see one column of listings
+  with a visible, touch-reachable action and no horizontal page overflow.
+  Manual file imports shall retain their focused compatibility review with
+  internal scrolling and safe-area clearance. Cancel or Back before file
+  confirmation shall preserve installed and selected themes.
+- **AC-PLUGINS-THEMES-003.6:** For an available listing, one activation of
+  **Install** shall install the selected data-only release after verifying its
+  package identity, version, digest and compatibility. The action shall leave
+  any existing installation intact, including one created by another
+  administrator while the listing was open. No review, confirmation,
+  redirect or restart shall be required. On success the same card shall offer
+  **Remove** and Appearance shall offer all eligible variants. Installation
+  shall leave the saved choice intact. Choosing a new theme requires saving
+  that choice in Appearance.
+- **AC-PLUGINS-THEMES-003.7:** For an installed theme, including one with an
+  update available, **Remove** shall be the only package action on its card.
+  One activation shall remove the matching installed theme for the instance,
+  withdraw its variants from Appearance and restore **Install** on the listing.
+  A stale listing shall never remove a different package kind, version or
+  installation, including a reinstallation of the same version.
+  Removing a selected theme shall preserve the saved reference and use the
+  built-in fallback. Reinstalling the saved variant restores its availability.
+  Updates and enablement remain in **Installed**.
+- **AC-PLUGINS-THEMES-003.8:** During an action the affected card shall
+  indicate progress and prevent duplicate submissions. A failed operation
+  shall show the error and a way to retry after reconciling installed state.
+  Search, keyboard focus and the saved appearance shall survive the action.
+  Until fresh reads establish the outcome, the card shall block further
+  writes. On a failed read its focused action shall retry the read only.
+  A failed refresh alone shall never imply removal.
 
 ## Out of scope
 
@@ -134,3 +161,4 @@ static-web-app profile. Appearance remains UI-owned.
 ## Implementation plan
 
 - [Extensible theme support](../../../plans/application-themes/plan.md)
+- [Theme marketplace actions](../../../plans/theme-marketplace-actions/plan.md)

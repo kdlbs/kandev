@@ -12,10 +12,12 @@ import type { AppState } from "@/lib/state/store";
 /** Per-workspace task reads run with this fixed concurrency limit. */
 export const OVERVIEW_TASK_CONCURRENCY = 4;
 
-export type OverviewTaskRead =
+export type OverviewTaskPageRead<T> =
   | { status: "loading" }
-  | { status: "ready"; data: OverviewWaitingTasks }
+  | { status: "ready"; data: T }
   | { status: "unavailable" };
+
+export type OverviewTaskRead = OverviewTaskPageRead<OverviewWaitingTasks>;
 
 export type WorkspaceOverviewState =
   | { status: "loading" }
@@ -32,24 +34,32 @@ type WorkspaceOverviewSnapshot = {
   state: WorkspaceOverviewState;
 };
 
-function workspaceOverviewReadIdentity(state: AppState): string {
+export function workspaceOverviewReadIdentity(state: AppState): string {
   return JSON.stringify([
     stateReadScopeIdentity(state),
-    state.workspaces.items.map(({ id, name }) => [id, name]),
+    state.workspaces.items.map(({ id, name, office_workflow_id }) => [
+      id,
+      name,
+      office_workflow_id ?? "",
+    ]),
   ]);
 }
 
-async function readTasksBounded(
+export async function readOverviewTaskPagesBounded<T>(
   ids: string[],
   signal: AbortSignal,
-  publish: (id: string, read: OverviewTaskRead) => void,
+  read: (
+    workspaceId: string,
+    options: { cache: "no-store"; init: { signal: AbortSignal } },
+  ) => Promise<T>,
+  publish: (id: string, result: OverviewTaskPageRead<T>) => void,
 ) {
   let next = 0;
   const worker = async () => {
     while (next < ids.length && !signal.aborted) {
       const id = ids[next++];
       try {
-        const data = await readOverviewWaitingTasks(id, { cache: "no-store", init: { signal } });
+        const data = await read(id, { cache: "no-store", init: { signal } });
         publish(id, { status: "ready", data });
       } catch {
         if (!signal.aborted) publish(id, { status: "unavailable" });
@@ -115,7 +125,7 @@ export function useWorkspaceOverview(revision: number): WorkspaceOverviewState {
         tasks: Object.fromEntries(readyIds.map((id) => [id, { status: "loading" } as const])),
       });
       if (counts.workspaces.length < 2) return;
-      await readTasksBounded(readyIds, signal, (id, read) => {
+      await readOverviewTaskPagesBounded(readyIds, signal, readOverviewWaitingTasks, (id, read) => {
         if (!isCurrent()) return;
         setSnapshot((previous) =>
           previous?.owner === owner && previous.state.status === "ready"

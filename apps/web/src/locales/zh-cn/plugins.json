@@ -341,5 +341,14 @@
   "themeCompatibility": "不支持的颜色使用所选基础调色板。不同查看器中的语法颜色可能不同。保存前请检查对比度。",
   "themeEmpty": "未找到主题。请导入主题文件或添加市场来源。",
   "themeUnavailable": "已保存的主题不可用。正在使用基础外观。",
-  "themeBrowse": "浏览主题"
+  "themeBrowse": "浏览主题",
+  "searchThemes": "搜索主题…",
+  "themeRemove": "移除",
+  "themeRemoving": "正在移除…",
+  "themeInstallFailed": "无法安装 {{name}}。请重试。",
+  "themeChanged": "打开此页面后，{{name}} 已更改。请检查当前版本后重试。",
+  "themesAvailable_one": "{{count}} 个可用主题",
+  "themesAvailable_other": "{{count}} 个可用主题",
+  "sortBy": "排序方式",
+  "noThemesMatch": "没有与搜索条件匹配的主题。"
 }

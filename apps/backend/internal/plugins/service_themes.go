@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -164,6 +165,28 @@ func (s *Service) restoreThemes() {
 		}
 		s.publishThemes(rec.ID, entries)
 	}
+}
+
+var errThemeTargetChanged = errors.New("theme_target_changed")
+
+// Catalog entries are matched by ID alone. Check the installed target under
+// the same locks as Uninstall so a stale card cannot delete another package.
+func (s *Service) removeTheme(id, version, installationID string) error {
+	lock := s.lifecycleLocks.lockFor(id)
+	lock.Lock()
+	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
+
+	rec, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if !rec.IsThemeDistribution() || rec.Version != version || rec.InstallationID != installationID {
+		return errThemeTargetChanged
+	}
+	return s.uninstallTheme(rec)
 }
 
 func (s *Service) uninstallTheme(rec *store.Record) error {

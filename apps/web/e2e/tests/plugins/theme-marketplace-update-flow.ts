@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { buildThemeRelease } from "./theme-package-fixture";
@@ -62,6 +62,8 @@ export async function updateThemeFromMarketplace(page: Page, api: ApiClient) {
     await page.goto("/settings/plugins?tab=installed");
     const update = page.getByTestId("plugin-update-theme-update-study");
     await expect(update).toBeVisible();
+    if (process.env.CAPTURE_PR_ASSETS)
+      await page.screenshot({ path: test.info().outputPath("update.png"), animations: "disabled" });
     const prepareResponse = waitForHttp(page, "POST", /\/api\/plugins\/themes\/prepare$/);
     const commitResponse = waitForHttp(page, "POST", /\/api\/plugins\/themes\/commit$/);
     await update.click();

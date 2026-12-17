@@ -4,6 +4,7 @@ import type { PluginsSlice, PluginsSliceState } from "./types";
 
 export const defaultPluginsState: PluginsSliceState = {
   themeInventory: null,
+  themeInventoryStatus: "idle",
   themeDefinitions: {},
   themeError: null,
   plugins: { items: [], loading: false, loaded: false, error: null },
@@ -13,8 +14,13 @@ type ImmerSet = Parameters<SliceCreator<PluginsSlice>>[0];
 
 export const createPluginsSlice: SliceCreator<PluginsSlice> = (set: ImmerSet) => ({
   ...defaultPluginsState,
+  setThemeInventoryStatus: (status) =>
+    set((draft) => {
+      draft.themeInventoryStatus = status;
+    }),
   setThemeInventory: (inventory) =>
     set((draft) => {
+      draft.themeInventoryStatus = "ready";
       const current = draft.themeInventory;
       if (current?.boot_id === inventory.boot_id && current.revision > inventory.revision) return;
       draft.themeInventory = inventory;
@@ -33,6 +39,7 @@ export const createPluginsSlice: SliceCreator<PluginsSlice> = (set: ImmerSet) =>
     }),
   resetThemes: () =>
     set((draft) => {
+      draft.themeInventoryStatus = "idle";
       draft.themeInventory = null;
       draft.themeDefinitions = {};
       draft.themeError = null;

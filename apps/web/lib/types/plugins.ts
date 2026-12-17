@@ -101,6 +101,7 @@ export interface PluginUISection {
  * /api/plugins/{id}/bundle regardless of that path.
  */
 export interface PluginRecord {
+  installation_id?: string;
   distribution?: { schema_version: number; kind: "theme" | "canvas" };
   id: string;
   api_version: number;
