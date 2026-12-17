@@ -18,7 +18,9 @@ remains authoritative. This adds no scheduler, provider control request, or data
 
 The [Quick Chat selection design](../../ui/system-design/quick-chat-selection.md)
 owns which conversation reopens. This design owns the goal attached to that session.
-The [combined fix package](../../../plans/quick-chat-selection/plan.md) delivers both.
+The [initial package](../../../plans/quick-chat-selection/plan.md) delivered both.
+The [bridge compatibility repair](../../../plans/acp-goal-compatibility/plan.md)
+covers the current Codex and Claude ACP v1 extensions.
 
 ## Requirement mapping
 
@@ -57,10 +59,66 @@ That session's fresh raw and normalized captures reported `complete`.
 The bridge can suppress updates when only usage changes, so counters are not live progress.
 Do not render them as a timer or progress percentage in this package.
 
-Recognize the documented Codex extension through the adapter's provider identity.
-Parse goal data defensively into a typed view with objective, status, and provider
-timestamps. Optional usage fields remain optional. Ignore `controlMethod` for UI actions.
-Do not execute methods named by arbitrary metadata or inspect native transcript files.
+### Current bridge negotiation
+
+The [Codex](https://github.com/agentclientprotocol/codex-acp/blob/main/docs/air-extensions.md#goal)
+and [Claude](https://github.com/agentclientprotocol/claude-agent-acp/blob/main/docs/air-extensions.md#goal)
+bridges gate goal delivery on the Air namespace. A slash command advertisement
+or a prompt containing `/goal` carries no state. The live v1 adapter for
+`codex-acp` and `claude-acp` adds the following to `clientCapabilities._meta`
+while preserving the actual Kandev client identity and other capabilities.
+
+```json
+{"jetbrains":{"air":{"version":1,"capabilities":[]}}}
+```
+
+There is no goal-only flag. Keep the optional list empty, including for
+[async tasks](../../../decisions/2026-11-01-claude-async-task-lifecycle-capability.md).
+Leave sessionless probes, other agents, v2 preview and native transports unchanged.
+Do not change protocol preference or restart a running agent for goal support.
+
+Following [ADR 0044](../../../decisions/0044-acp-agent-compatibility-dialects.md),
+use pure dialect functions for wire recognition. The adapter owns connection state.
+Check the matching official bridge name and version-1 goal declaration in the
+initialize **result** `_meta.jetbrains.air.goal` (separate from `agentCapabilities`).
+Require the known `_session/goal` method and a string action list. Keep the
+decision local to the connection. Never issue a goal RPC. Missing, unknown or
+malformed declarations leave the legacy path available.
+
+Air changes other defaults even with an empty list. Preserve existing permission,
+tool, terminal, subagent and prompt handling. In particular, keep the current
+[prompt suggestion](native-prompt-suggestion-capability.md#session-configuration)
+policy on all session creation and restore paths. Ignore unrelated Air metadata
+for goal decisions. Never request child sessions or enable background work
+from an agent's extra subagent advertisement.
+
+### Wire normalization
+
+For a negotiated bridge, read `session_info_update._meta.jetbrains.air.goal`
+from a version-1 envelope. Project it into the existing `SessionMeta["goal"]`
+on a copy. Remove the consumed nested goal to avoid retaining a second objective.
+Preserve unrelated siblings. A present nested key takes precedence over a flat
+key, including null and invalid replacements. An absent key leaves the flat
+path intact. Unknown envelopes alone have no effect. Keep the legacy Codex
+timestamp checks and optional usage validation. Never read native transcript files.
+
+Claude may first publish only `objective`, `status: active` and `controlMethod`.
+Its later snapshot may supply `createdAt`, `iterations` and `lastReason`
+without `updatedAt`. The bridge may revert to the prior snapshot or null when
+a command fails. Accept these snapshots in current attachment delivery order.
+Only the verified Claude dialect may admit missing timestamps. Validate present
+values and the bounded objective and known status before projecting. Drop unused
+reason and iteration details. Do not equate null with successful completion.
+
+For these partial Claude snapshots use adapter observation time in milliseconds
+as the existing ordering pair. Use the same rule for initial, enriched and
+rollback snapshots so an earlier provider creation time cannot defeat an
+accepted replacement. Advance monotonically within the ordered adapter stream
+even for same-millisecond updates. These are local ordering values only and
+must never be displayed as provider times. Keep full provider timestamp pairs
+on the existing timestamped path. Keep transport generation and session guards
+ahead of acceptance. Neither a browser reload nor sparse metadata may assign
+fresh observation times to stored data.
 
 ## Retention and delivery
 
@@ -69,9 +127,8 @@ Current flow: `adapter_updates.go` converts the frame to `session_info` and carr
 `metadata.acp` and publishes `SessionInfoEventPayload`. The session broadcaster sends
 `session.info_updated`; `registerSessionInfoHandlers` updates the frontend session row.
 
-Both `mergedACPSessionInfo` and the frontend currently replace `meta` on unrelated
-updates. A frame containing only `codex.threadStatus` can erase the goal.
-Extend this path with a narrow, typed goal-retention rule. Keep the public location
+`mergedACPSessionInfo` and the frontend retain the goal across unrelated updates
+such as `codex.threadStatus`. Keep the public location
 `metadata.acp.meta.goal` and the existing `session_meta` payload. Do not deep-merge
 all opaque metadata or create a competing task-level goal store.
 
@@ -105,7 +162,7 @@ Historical sessions without a retained goal show no chip until a supported snaps
 
 ## Composer disclosure
 
-Add `AgentGoalChip` and shared detail content under `components/task/chat/`.
+Use `AgentGoalChip` and shared detail content under `components/task/chat/`.
 Use `ChatStatusBar.sessionId`, not a global active task/session selector, to resolve it.
 Place the chip after `RegisteredChangeRequestStatus` and before the queue chip.
 Keep the existing Todos, autopilot, dependency, and PR ordering unchanged.

@@ -868,7 +868,7 @@ func (a *Adapter) convertACPSessionNotification(n acp.SessionNotification) (*Age
 			SessionID:        sessionID,
 			SessionTitle:     derefStr(u.SessionInfoUpdate.Title),
 			SessionUpdatedAt: derefStr(u.SessionInfoUpdate.UpdatedAt),
-			SessionMeta:      u.SessionInfoUpdate.Meta,
+			SessionMeta:      a.sessionInfoMeta(u.SessionInfoUpdate.Meta),
 		}, true
 
 	case u.UsageUpdate != nil:

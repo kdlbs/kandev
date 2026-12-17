@@ -33,6 +33,7 @@ const (
 // "started" activity are creation signals.
 func newCodexACPDialect() acpDialect {
 	return acpDialect{
+		goalBridge:                  "@agentclientprotocol/codex-acp",
 		capacityContinuationSupport: streams.CapacityContinuationCodexLiveSessionV2,
 		subagentFrame:               parseCodexSubagentFrame,
 		subagentControl:             codexSubagentControl,

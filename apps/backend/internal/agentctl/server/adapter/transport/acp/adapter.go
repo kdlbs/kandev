@@ -220,6 +220,8 @@ type Adapter struct {
 	// rather than re-read from `capabilities` because the untyped metadata map
 	// would race with concurrent readers.
 	promptSuggestionSupport bool
+	airGoals                bool
+	lastGoalObservation     int64
 
 	// Update channel
 	updatesCh chan AgentEvent
@@ -850,6 +852,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	a.availableAuthMethods = authMethods
 	a.promptQueueing = promptQueueing
 	a.promptSuggestionSupport = promptSuggestionSupport
+	a.airGoals = a.dialect.supportsAirGoals(a.agentInfo.Name, resp.Meta)
 	a.mu.Unlock()
 
 	// Emit agent capabilities event with prompt capabilities and auth methods.
