@@ -245,6 +245,36 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "session-config",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "d8483a8194d2c8df8b13a0bcf063c922b0fb4057e5dd1b25fc352b1b406a6e89",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-merge1.txt": "f64c5d25b86401a81d9381cff93c1057a6fe7ad46ef1812757fefb3979fff07c"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "recipient-preview",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "d8483a8194d2c8df8b13a0bcf063c922b0fb4057e5dd1b25fc352b1b406a6e89",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-merge1.txt": "2ab2d4ba6dc00d7e26f702ff1802e233e66d2d812d47240c05082b82271e871d"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```

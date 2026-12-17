@@ -507,6 +507,101 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "preflight",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "17ede093f8015f9dc5e41daf4dc01819770d80c2f0dcf3d2caf703b7e136d9e1",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-merge1.txt": "ddb394905987298ac82ca71e00092864bec209dc607a58059458536543137318"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "option-keys",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "17ede093f8015f9dc5e41daf4dc01819770d80c2f0dcf3d2caf703b7e136d9e1",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-merge1.txt": "d11cb87d1f760e6fed5f59f1d7d8846704e3317ebf6fd118fae7294eddebbbae"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "plan-mode",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "17ede093f8015f9dc5e41daf4dc01819770d80c2f0dcf3d2caf703b7e136d9e1",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-merge1.txt": "4f88beb0a0e79183bfb66750e0d8170215b768257ab13798eaa947b18d28bb6e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png": "6dd9f0e83284d841701c01ce74f3131d61ef76a76db7df410fb82d76fa9662be"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The chat shows plan mode through the existing Plan badge, composer state, and Plan panel; no new control.",
+        "visual": "Plan mode badge and composer state match a step that enables plan mode; the Plan panel's loading text briefly overlaps its intro, an existing loading state."
+      }
+    },
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "deferred",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "17ede093f8015f9dc5e41daf4dc01819770d80c2f0dcf3d2caf703b7e136d9e1",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-merge1.txt": "69f05b7eb1bdbec764d0f332bdcbb0d94f3d3ff55a266c885cbecb4bdb2afe7d"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "defaults",
+    "attempt": 4,
+    "revision": "5c574d4a07",
+    "digest": "17ede093f8015f9dc5e41daf4dc01819770d80c2f0dcf3d2caf703b7e136d9e1",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-merge1.txt": "be6cc3df08074b978b80774cb033448c51a1bc9e2214ebec6fa4a84338058642",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png": "7d9edc7bcd50d6e7292b54d09f53bf54b99bd465047b1804524b92a2d357bc20"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Controls open on the predicted values with no change count.",
+        "visual": "Profile, mode, and toggles show predicted values; the model picker was still loading its options when captured."
+      }
+    },
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```

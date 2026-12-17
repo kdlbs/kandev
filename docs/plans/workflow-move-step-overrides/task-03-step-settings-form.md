@@ -292,6 +292,41 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "The declared workflow-stepper.test.tsx failed on a stale mock; the mock was fixed and the stepper test was added to this attempt's evidence."
+  },
+  {
+    "id": "form",
+    "attempt": 5,
+    "revision": "5c574d4a07",
+    "digest": "edb7a2e0fc952368adbd9265b86657b6126848ab680515c08da6aaf2b4cf2831",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-merge1.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-merge1.txt": "821b0bd52805cfccdd6fb2590430287c83845e09642e0182f3e89cc4b69998d1",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-merge1.txt": "50a3378c778dc5574c68467973d85e52b0bb72e9241f2857039297b3201eaeeb",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    },
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```

@@ -855,6 +855,131 @@ source session, so a failed preview keeps it visible.
     },
     "verdict": "pass",
     "resolution": "Work order 09 changed the linked requirements and system design and shared move inputs. Every check was rerun; the rendered layout these captures show did not change."
+  },
+  {
+    "id": "deferred",
+    "attempt": 6,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-deferred-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-deferred-merge1.txt": "b6b7092c585b0858b70b63cb5db4c1bf971a4dea82a1d0944741a90d80fb8033"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "instructions",
+    "attempt": 6,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-instructions-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-instructions-merge1.txt": "39d44b598be768791d776fb7ddcbb5ab80f752c24954a33a4f8b334c9a4f52df"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "recipient",
+    "attempt": 6,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-recipient-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-recipient-merge1.txt": "8219518339f98f862b4a24cfd912c7862752dcd7068c8b05bdd7e0df7363e223"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "preview",
+    "attempt": 6,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-preview-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-preview-merge1.txt": "6368618b24848e0a0195988f53c675d5f5b219c883b6e86711c1d221f1d488e3"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "rebase",
+    "attempt": 6,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-rebase-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-rebase-merge1.txt": "499e980fb81debc63c4cc294c6347734809833f17d3fc16ddcb952edbddff3d8",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png": "4ed4e1723bab091be8c72f9fc0391df81fab61316f9c9c290449984d1f1e7fee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/rebase-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One changed control and no extra hint; the model shows the new profile's default without a change marker.",
+        "visual": "Amber marks only the profile; the model, mode, and toggles keep their normal styling and alignment."
+      }
+    },
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "touch",
+    "attempt": 6,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-touch-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-touch-merge1.txt": "4bcc5554c8a1a67fe73adc660ed8f5ccd204ad0e09ccdca4367abaa7df0d6df8",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png": "4a5c645ecbc56418d3a2796360243d3d304b7289fcc921f7fcfbfb77f5545c11"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/touch-selected-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column, the same controls as desktop, and a single changed marker.",
+        "visual": "Rows are touch-sized with readable labels and no horizontal overflow."
+      }
+    },
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "transport",
+    "attempt": 3,
+    "revision": "5c574d4a07",
+    "digest": "b74a6e269feae13bedd3f08714f18855d158df6890d1bdc6e2f859a5f69f4916",
+    "observed": "Same outcome as the previous attempt. Every recorded check of this scenario was rerun after merging upstream main and passed.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-transport-merge1.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/08-transport-merge1.txt": "f4f8cb228bf949a5253225dd9fc706134f106e110675c6fac41e270df40421fa"
+    },
+    "verdict": "pass",
+    "resolution": "Merging upstream main changed declared inputs of this work order (orchestrator service.go and task_operations.go, and the task locale catalogs). Every recorded check of this scenario was rerun on the merged tree. The merge changed no rendered move UI, so the earlier reviewed captures still show the current UI."
   }
 ]
 ```
