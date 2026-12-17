@@ -162,6 +162,8 @@ export type {
   UserSettingsState,
   AgentProfileRecentUseState,
   AgentProfileRecentUseRecord,
+  RepositoryRecentUseState,
+  RepositoryRecentUseRecord,
 } from "./settings/types";
 export type {
   MessagesState,

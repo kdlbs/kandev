@@ -7,6 +7,7 @@ import type {
 } from "@/hooks/domains/integrations/use-remote-repositories";
 import type { LocalRepositoryChoice } from "@/components/task-create-dialog-repository-picker";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
+import type { RepositoryPickerChoice } from "@/components/task-create-dialog-repository-picker-ranking";
 import { IconDeviceDesktop } from "@tabler/icons-react";
 import {
   RemoteRepositoryProviderIcon,
@@ -153,18 +154,93 @@ export function RemoteChoiceList({
   return (
     <div>
       {repositories.map((repository) => (
-        <button
-          type="button"
+        <RemoteChoiceButton
           key={`${repository.provider}:${repository.id}`}
-          onClick={() => onPick(repository)}
-          data-testid="task-repository-remote-option"
-          className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8"
-        >
-          <RemoteRepositoryProviderIcon provider={repository.provider} />
-          <RemoteChoiceDetails repository={repository} />
-        </button>
+          repository={repository}
+          onPick={onPick}
+        />
       ))}
     </div>
+  );
+}
+
+export function UnifiedChoiceList({
+  choices,
+  cloneSourceStates,
+  remoteOriginMode = false,
+  loading,
+  error,
+  onSelectLocal,
+  onSelectRemote,
+  onRetry,
+}: {
+  choices: RepositoryPickerChoice[];
+  cloneSourceStates: Record<string, RepositoryCloneSourceState>;
+  remoteOriginMode?: boolean;
+  loading: boolean;
+  error?: Error;
+  onSelectLocal: (choice: LocalRepositoryChoice) => void;
+  onSelectRemote: (repository: RemoteRepository) => void;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  const hasRemoteChoices = choices.some((choice) => choice.kind === "remote");
+  if (error) return <SourceError error={error} onRetry={onRetry} />;
+  if (choices.length === 0 && loading) {
+    return (
+      <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
+        <Spinner className="size-3" />
+        <span>{t("task:loadingRepositories")}</span>
+      </div>
+    );
+  }
+  if (choices.length === 0) return <EmptyPickerMessage message={t("task:noRepositoriesFound")} />;
+  return (
+    <div>
+      {choices.map((choice) =>
+        choice.kind === "local" ? (
+          <LocalChoiceButton
+            key={choice.key}
+            choice={choice}
+            state={cloneSourceStates[choice.key]}
+            remoteOriginMode={remoteOriginMode}
+            onSelect={onSelectLocal}
+          />
+        ) : (
+          <RemoteChoiceButton
+            key={choice.key}
+            repository={choice.repository}
+            onPick={onSelectRemote}
+          />
+        ),
+      )}
+      {loading && !hasRemoteChoices ? (
+        <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
+          <Spinner className="size-3" />
+          <span>{t("task:loadingRepositories")}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function RemoteChoiceButton({
+  repository,
+  onPick,
+}: {
+  repository: RemoteRepository;
+  onPick: (repository: RemoteRepository) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onPick(repository)}
+      data-testid="task-repository-remote-option"
+      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8"
+    >
+      <RemoteRepositoryProviderIcon provider={repository.provider} />
+      <RemoteChoiceDetails repository={repository} />
+    </button>
   );
 }
 

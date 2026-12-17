@@ -62,6 +62,7 @@ import type { TaskMR, TaskMRDeletedEvent, TaskMRAutomationOptions } from "@/lib/
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
 import type { AgentProfileRecentUseApiRecord } from "@/lib/types/http-agent-profile-recent-use";
+import type { RepositoryRecentUseApiRecord } from "@/lib/types/http-repository-recent-use";
 import type { SystemMetricsSnapshot, StorageAnalysisUpdatedPayload } from "./system";
 import type { AgentRuntimeAvailability } from "./agent-runtime";
 import type {
@@ -595,6 +596,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "user.agent_profile_recent_use.updated": BackendMessage<
       "user.agent_profile_recent_use.updated",
       AgentProfileRecentUseApiRecord
+    >;
+    "user.repository_recent_use.updated": BackendMessage<
+      "user.repository_recent_use.updated",
+      RepositoryRecentUseApiRecord
     >;
     "auth.session.hostname.resolved": BackendMessage<
       "auth.session.hostname.resolved",

@@ -31,6 +31,7 @@ import type { HydrationState } from "./store";
 import { seedSettledSessionBoundaries } from "@/lib/state/slices/session/turn-actions";
 import { migrateSidebarViewDraft, migrateView } from "./slices/ui/ui-slice";
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
+import { mergeRepositoryRecentUseState } from "@/lib/repository-recent-use";
 import { normalizeThreadViews } from "./slices/ui/thread-view-builtins";
 import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
 import { hydrateSelectorProfileOptions } from "@/lib/settings/agent-profile-selector-order";
@@ -86,6 +87,7 @@ export const defaultState = {
   sleepInhibition: defaultSettingsState.sleepInhibition,
   userSettings: defaultSettingsState.userSettings,
   agentProfileRecentUse: defaultSettingsState.agentProfileRecentUse,
+  repositoryRecentUse: defaultSettingsState.repositoryRecentUse,
   messages: defaultSessionState.messages,
   messagePrompts: defaultSessionState.messagePrompts,
   turns: defaultSessionState.turns,
@@ -514,6 +516,10 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     agentProfileRecentUse: mergeAgentProfileRecentUseState(
       defaultState.agentProfileRecentUse,
       initialState.agentProfileRecentUse ?? {},
+    ),
+    repositoryRecentUse: mergeRepositoryRecentUseState(
+      defaultState.repositoryRecentUse,
+      initialState.repositoryRecentUse ?? {},
     ),
     messages: { ...defaultState.messages, ...initialState.messages },
     messagePrompts: mergePromptHistoryState(initialState),

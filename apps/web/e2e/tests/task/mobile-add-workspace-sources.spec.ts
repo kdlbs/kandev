@@ -8,7 +8,10 @@ import path from "node:path";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
-import { openWorkspaceSourceRepositoryPicker } from "../../helpers/workspace-source-picker";
+import {
+  assertRepositoryPickerSurfaceUnclipped,
+  openWorkspaceSourceRepositoryPicker,
+} from "../../helpers/workspace-source-picker";
 import { SessionPage } from "../../pages/session-page";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 
@@ -221,7 +224,14 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   expect(addFolderBox?.height).toBeGreaterThanOrEqual(44);
   await expect(submit).toBeDisabled();
   const picker = await openWorkspaceSourceRepositoryPicker(testPage, drawer, { mobile: true });
-  await expect(picker.getByTestId("task-repository-source-local")).toBeVisible();
+  await prCapture.screenshot("mobile-add-workspace-repository-picker-unclipped", {
+    caption: "The repository picker fits inside the Add Workspace Sources phone flow.",
+  });
+  await assertRepositoryPickerSurfaceUnclipped(testPage, picker);
+  const sourceFilter = picker.getByTestId("task-repository-source-filter");
+  await expect(sourceFilter).toBeVisible();
+  await expect(sourceFilter).toHaveValue("");
+  await expect(picker.getByTestId("task-repository-source-local")).toHaveCount(1);
   const refreshRepositories = picker.getByTestId("task-repository-picker-refresh");
   const createRepository = picker.getByTestId("create-local-repository-button");
   await expect(refreshRepositories).toBeVisible();

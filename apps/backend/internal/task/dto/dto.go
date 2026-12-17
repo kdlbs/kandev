@@ -70,6 +70,9 @@ type RepositoryDTO struct {
 	Name                   string                       `json:"name"`
 	SourceType             string                       `json:"source_type"`
 	LocalPath              string                       `json:"local_path"`
+	LastUsedAt             *time.Time                   `json:"last_used_at,omitempty"`
+	ManagedClone           bool                         `json:"managed_clone"`
+	TaskWorktree           bool                         `json:"task_worktree"`
 	Provider               string                       `json:"provider"`
 	ProviderRepoID         string                       `json:"provider_repo_id"`
 	ProviderHost           string                       `json:"provider_host"`
@@ -1004,6 +1007,9 @@ func FromRepository(repository *models.Repository) RepositoryDTO {
 		Name:                   repository.Name,
 		SourceType:             repository.SourceType,
 		LocalPath:              repository.LocalPath,
+		LastUsedAt:             repository.LastUsedAt,
+		ManagedClone:           repository.ManagedClone,
+		TaskWorktree:           repository.TaskWorktree,
 		Provider:               repository.Provider,
 		ProviderRepoID:         repository.ProviderRepoID,
 		ProviderHost:           repository.ProviderHost,

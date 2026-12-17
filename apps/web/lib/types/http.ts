@@ -23,6 +23,7 @@ import type { TaskStatusSummary } from "./task-status-summary";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
 
 export type { TaskStatusSummary } from "./task-status-summary";
+export type { RepositoryRecentUseApiRecord } from "./http-repository-recent-use";
 export type * from "./http-mcp";
 
 export type { ExecutorProvider, ExecutorProviderCapabilities, ExecutorType } from "./executor";
@@ -352,6 +353,12 @@ export type Repository = {
   provider_name: string;
   /** Canonical credential-free clone URL for provider-backed repositories. */
   remote_url?: string;
+  /** Latest task use within this workspace, when one has been recorded. */
+  last_used_at?: string;
+  /** Backend-owned checkout excluded from local picker choices. */
+  managed_clone?: boolean;
+  /** Backend-owned task worktree excluded from local picker choices. */
+  task_worktree?: boolean;
   default_branch: string;
   scripts?: RepositoryScript[];
   worktree_branch_prefix: string;

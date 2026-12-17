@@ -232,14 +232,15 @@ type IssueSearchPage struct {
 
 // Project represents a GitLab project (lightweight, for autocomplete).
 type Project struct {
-	ID                int64  `json:"id"`
-	PathWithNamespace string `json:"path_with_namespace"`
-	Namespace         string `json:"namespace"`
-	Path              string `json:"path"`
-	Name              string `json:"name"`
-	Visibility        string `json:"visibility"` // private, internal, public
-	WebURL            string `json:"web_url"`
-	DefaultBranch     string `json:"default_branch"`
+	ID                int64      `json:"id"`
+	PathWithNamespace string     `json:"path_with_namespace"`
+	Namespace         string     `json:"namespace"`
+	Path              string     `json:"path"`
+	Name              string     `json:"name"`
+	Visibility        string     `json:"visibility"` // private, internal, public
+	WebURL            string     `json:"web_url"`
+	DefaultBranch     string     `json:"default_branch"`
+	LastActivityAt    *time.Time `json:"last_activity_at,omitempty"`
 }
 
 // Group represents a GitLab group the authenticated user belongs to.

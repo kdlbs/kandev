@@ -39,6 +39,7 @@ export type RemoteRepository = {
   url: string;
   providerHost?: string;
   providerScope?: string;
+  activityAt?: string;
   defaultBranch: string;
   private: boolean;
 };

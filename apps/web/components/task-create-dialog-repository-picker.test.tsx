@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
+import { StateProvider } from "@/components/state-provider";
 import type { UseRemoteRepositoriesResult } from "@/hooks/domains/integrations/use-remote-repositories";
 import type { Repository } from "@/lib/types/http";
+import type { HydrationState } from "@/lib/state/store";
 import { RepositoryPicker } from "./task-create-dialog-repository-picker";
 
 const inspectRepositoryCloneSource = vi.hoisted(() => vi.fn());
@@ -10,6 +12,9 @@ const REMOTE_OPTION_TEST_ID = "task-repository-remote-option";
 const LOCAL_OPTION_TEST_ID = "task-repository-local-option";
 
 vi.mock("@/lib/api/domains/workspace-api", () => ({ inspectRepositoryCloneSource }));
+vi.mock("@/lib/api/domains/repository-recent-use-api", () => ({
+  fetchRepositoryRecentUse: vi.fn().mockResolvedValue([]),
+}));
 
 afterEach(() => {
   cleanup();
@@ -109,6 +114,84 @@ it("lists local and eligible plugin repositories together and filters without lo
   fireEvent.change(filter, { target: { value: "local" } });
   expect(screen.queryByTestId(REMOTE_OPTION_TEST_ID)).toBeNull();
   expect(screen.getByDisplayValue("app")).toBe(input);
+});
+
+it("renders one ranked list using the selected workspace's repository history", () => {
+  const managed = {
+    ...workspaceRepository,
+    id: "repo-new",
+    name: "remote-new",
+    local_path: "/internal/clone/new",
+    provider: "github",
+    provider_host: "github.com",
+    provider_owner: "acme",
+    provider_name: "remote-new",
+    managed_clone: true,
+  } as Repository;
+  const older = {
+    ...managed,
+    id: "repo-old",
+    name: "remote-old",
+    provider_name: "remote-old",
+  } as Repository;
+  const userCheckout = {
+    ...workspaceRepository,
+    id: "repo-user",
+    name: "user-checkout",
+    local_path: "/work/user-checkout",
+  } as Repository;
+  const data = accessible();
+  data.repos = [
+    { ...data.repos[0], id: "new", name: "remote-new", fullName: "acme/remote-new" },
+    { ...data.repos[0], id: "old", name: "remote-old", fullName: "acme/remote-old" },
+  ];
+  const initialState = {
+    repositoryRecentUse: {
+      loaded: true,
+      records: {
+        "workspace-1": {
+          repositoryIds: ["repo-new", "repo-old"],
+          revision: 3,
+          updatedAt: "2026-12-17T10:00:00Z",
+        },
+      },
+    },
+  } as unknown as HydrationState;
+  render(
+    <StateProvider initialState={initialState}>
+      <TooltipProvider>
+        <RepositoryPicker
+          combinedSources
+          repositories={[managed, older, userCheckout]}
+          discoveredRepositories={[]}
+          accessible={data}
+          workspaceId="workspace-1"
+          onSelectLocal={vi.fn()}
+          onSelectRemote={vi.fn()}
+          onPasteRemote={vi.fn()}
+          onRefresh={vi.fn()}
+        />
+      </TooltipProvider>
+    </StateProvider>,
+  );
+
+  const results = screen.getByTestId("task-repository-picker-results");
+  const options = Array.from(
+    results.querySelectorAll<HTMLButtonElement>(
+      `[data-testid="${LOCAL_OPTION_TEST_ID}"], [data-testid="${REMOTE_OPTION_TEST_ID}"]`,
+    ),
+  );
+  expect(options.map((option) => option.textContent)).toEqual([
+    expect.stringContaining("acme/remote-new"),
+    expect.stringContaining("acme/remote-old"),
+    expect.stringContaining("user-checkout"),
+  ]);
+  expect(screen.getAllByTestId(REMOTE_OPTION_TEST_ID)).toHaveLength(2);
+  expect(screen.getAllByTestId(LOCAL_OPTION_TEST_ID)).toHaveLength(1);
+
+  options[0]?.focus();
+  fireEvent.keyDown(options[0]!, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(options[1]);
 });
 
 describe("RepositoryPicker", () => {

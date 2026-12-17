@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestPATClientSearchMRsPagedClampsPaginationAndReadsTotal(t *testing.T) {
@@ -123,6 +124,28 @@ func TestPATClientProjectDiscovery(t *testing.T) {
 				t.Fatalf("projects = %#v, want %#v", projects, want)
 			}
 		})
+	}
+}
+
+func TestPATClientListUserProjectsReturnsLastActivityAt(t *testing.T) {
+	host, stop := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[
+			{"id":1,"path_with_namespace":"acme/active","name":"Active","last_activity_at":"2026-12-17T10:15:30Z"},
+			{"id":2,"path_with_namespace":"acme/quiet","name":"Quiet"}
+		]`))
+	}))
+	t.Cleanup(stop)
+
+	projects, err := NewPATClient(host, "tok").ListUserProjects(t.Context())
+	if err != nil {
+		t.Fatalf("ListUserProjects: %v", err)
+	}
+	want := time.Date(2026, 12, 17, 10, 15, 30, 0, time.UTC)
+	if len(projects) != 2 || projects[0].LastActivityAt == nil || !projects[0].LastActivityAt.Equal(want) {
+		t.Fatalf("active projects = %+v, want activity timestamp %s", projects, want)
+	}
+	if projects[1].LastActivityAt != nil {
+		t.Fatalf("missing last_activity_at = %s, want nil", projects[1].LastActivityAt)
 	}
 }
 

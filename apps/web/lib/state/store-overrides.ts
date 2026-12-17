@@ -33,6 +33,7 @@ export function buildStateOverrides(m: DefaultState) {
     sleepInhibition: m.sleepInhibition,
     userSettings: m.userSettings,
     agentProfileRecentUse: m.agentProfileRecentUse,
+    repositoryRecentUse: m.repositoryRecentUse,
     messages: m.messages,
     turns: m.turns,
     taskSessions: m.taskSessions,

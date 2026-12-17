@@ -100,6 +100,9 @@ func (h *TaskHandlers) httpAttachWorkspaceSources(c *gin.Context) {
 		h.writeWorkspaceSourceError(c, err)
 		return
 	}
+	if result.Changed {
+		h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), result.Task.WorkspaceID, result.AddedRepositoryIDs)
+	}
 	response := gin.H{"task_id": result.Task.ID, "repositories": result.Task.Repositories, "workspace_folders": result.Task.WorkspaceFolders, "workspace_path": result.WorkspacePath, "session_ids": result.SessionIDs}
 	c.JSON(http.StatusOK, response)
 }
@@ -1544,6 +1547,7 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}, true
 	}
 
+	h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), taskDTO.WorkspaceID, taskRepositoryIDs(taskDTO.Repositories))
 	h.dispatchTaskSession(c.Request.Context(), taskDTO.ID, taskDTO.Description, body, dispatch)
 	h.recordTaskCreateLastUsed(c.Request.Context(), body, repos, workspaceSources)
 

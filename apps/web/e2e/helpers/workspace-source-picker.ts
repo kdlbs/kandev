@@ -3,6 +3,44 @@ import { waitForFiniteAnimations } from "./animations";
 
 export type WorkspaceSourcePickerOptions = { mobile?: boolean };
 
+/** Verifies that a repository picker surface escapes overflow-clipping ancestors. */
+export async function assertRepositoryPickerSurfaceUnclipped(
+  page: Page,
+  popover: Locator,
+): Promise<void> {
+  await expect(popover).toBeVisible();
+  const layout = await popover.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const clippedBy: string[] = [];
+    for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const style = window.getComputedStyle(ancestor);
+      const clipsX = style.overflowX !== "visible";
+      const clipsY = style.overflowY !== "visible";
+      if (!clipsX && !clipsY) continue;
+      const bounds = ancestor.getBoundingClientRect();
+      const left = bounds.left + ancestor.clientLeft;
+      const top = bounds.top + ancestor.clientTop;
+      const right = left + ancestor.clientWidth;
+      const bottom = top + ancestor.clientHeight;
+      if (
+        (clipsX && (rect.left < left || rect.right > right)) ||
+        (clipsY && (rect.top < top || rect.bottom > bottom))
+      ) {
+        clippedBy.push(
+          ancestor.dataset.testid || ancestor.className.toString() || ancestor.tagName,
+        );
+      }
+    }
+    return { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom, clippedBy };
+  });
+  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  expect(layout.clippedBy, `popover clipped by ${layout.clippedBy.join(", ")}`).toEqual([]);
+  expect(layout.x).toBeGreaterThanOrEqual(0);
+  expect(layout.y).toBeGreaterThanOrEqual(0);
+  expect(layout.right).toBeLessThanOrEqual(viewport.width);
+  expect(layout.bottom).toBeLessThanOrEqual(viewport.height);
+}
+
 async function activate(locator: Locator, mobile: boolean): Promise<void> {
   if (mobile) {
     await waitForFiniteAnimations(locator);
