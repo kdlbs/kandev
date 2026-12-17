@@ -145,3 +145,37 @@ test("offers touch-sized profile and mode rows in a mobile move", async ({
   );
   await apiClient.deleteAgentProfile(moveProfile.id, true).catch(() => undefined);
 });
+
+/** @covers AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.1, AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5 */
+test("turns Start agent off from the mobile task-switcher Move menu", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const name = "Mobile Switcher Step Settings";
+  const fixture = await seedMoveOverrideFixture(testPage, apiClient, seedData, name);
+  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
+  const taskRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: `${name} Task` });
+  await taskRow.getByRole("button", { name: "Task actions" }).tap();
+  await testPage.getByTestId("task-context-move-to").tap();
+  await testPage.getByTestId("task-context-move-step").tap();
+  const targetStep = testPage.getByTestId(`task-context-step-${fixture.targetStepId}`);
+  await targetStep.locator("..").getByRole("button", { name: "Move with options" }).tap();
+  await testPage.getByTestId(`task-context-step-options-${fixture.targetStepId}`).tap();
+
+  await expect(testPage.getByTestId("workflow-move-options")).toBeVisible();
+  await expandStepSettings(testPage);
+  const startAgentOff = testPage.getByTestId("workflow-move-start-agent-off");
+  await startAgentOff.scrollIntoViewIfNeeded();
+  expect((await startAgentOff.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await startAgentOff.tap();
+  await assertNoDocumentHorizontalOverflow(testPage);
+
+  const moveRequest = waitForMoveRequest(testPage, fixture.taskId);
+  await testPage.getByTestId("workflow-move-submit").tap();
+  expect((await moveRequest).postDataJSON()).toMatchObject({
+    workflow_step_id: fixture.targetStepId,
+    entry_options: { auto_start: false },
+  });
+});

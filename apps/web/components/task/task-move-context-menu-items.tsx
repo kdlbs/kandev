@@ -16,6 +16,7 @@ import {
   StepMenuItem,
   TASK_MOVE_MENU_WIDTH,
   taskMoveOptions,
+  type TaskMovePreviewTask,
   type TaskMoveStep,
   type TaskMoveWorkflow,
 } from "./task-move-context-menu";
@@ -37,6 +38,8 @@ type TaskMoveContextMenuItemsProps = {
   isBulkSelection?: boolean;
   progressByStepId?: Readonly<Record<string, WorkflowStepProgress>>;
   agentLabelsByProfileId?: Readonly<Record<string, string>>;
+  /** The single task whose options form previews its move. */
+  previewTask?: TaskMovePreviewTask;
   onChangeWorkflow?: () => void;
   /** Opens the single-task workspace transfer form; ignored for bulk selection. */
   onChangeWorkspace?: () => void;
@@ -192,6 +195,7 @@ function StepSubmenu(
       isMoving={props.isMoving}
       progressByStepId={props.progressByStepId}
       agentLabelsByProfileId={props.agentLabelsByProfileId}
+      previewTask={props.previewTask}
       nested={props.nested}
     />
   );
