@@ -242,6 +242,9 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 		return workflowMovePreviewInput{}, fmt.Errorf("failed to list task sessions: %w", err)
 	}
 	current := previewCurrentSession(sessions)
+	if s.MoveEntryAwaitsFirstStart(ctx, task, current) {
+		current = nil
+	}
 	var source *wfmodels.WorkflowStep
 	if task.WorkflowStepID != "" {
 		source, err = s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
@@ -300,7 +303,8 @@ func (s *Service) resolveWorkflowMovePreviewRecipient(
 			input.TargetProfileID = profileID
 		}
 	} else {
-		profileID, err := s.previewStepAgentProfile(ctx, destination, profileTask, input.SourceSession == nil)
+		routed := workflowmove.OverlayStep(destination, input.EntryOptions)
+		profileID, err := s.moveEntryProfile(ctx, routed, profileTask, input.SourceSession == nil)
 		input.TargetProfileID = profileID
 		if err != nil {
 			input.Notices = append(input.Notices, workflowMovePreviewNotice("profile_unavailable", nil))

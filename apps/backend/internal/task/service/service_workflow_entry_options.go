@@ -24,7 +24,7 @@ func (s *Service) validateMoveEntryOptions(
 	if options == nil || targetStep == nil {
 		return nil
 	}
-	session := s.resolvePrimaryOrActiveSession(ctx, task.ID)
+	session := s.moveEntrySession(ctx, task)
 	waitingStart := models.HasStartWhenUnblockedIntent(task)
 	if workflowmove.EntryOptionsRequireRecipient(options) &&
 		!workflowmove.ShouldAutoStartAgent(targetStep, options) && session == nil && !waitingStart {
@@ -41,7 +41,8 @@ func (s *Service) validateMoveEntryOptions(
 		return fmt.Errorf("%w: session_mode needs an existing agent session",
 			workflowmove.ErrEntryOptionsUnsupported)
 	}
-	recipientPassthrough, err := s.moveRecipientPassthrough(ctx, recipientTask, targetStep, options, session)
+	recipientStep := workflowmove.OverlayStep(targetStep, options)
+	recipientPassthrough, err := s.moveRecipientPassthrough(ctx, recipientTask, recipientStep, options, session)
 	if err != nil {
 		return err
 	}
@@ -52,12 +53,25 @@ func (s *Service) validateMoveEntryOptions(
 	return nil
 }
 
-// MoveRecipientResolver reports whether the session that will receive a move's
-// entry runs as a CLI passthrough, routing the entry the way the orchestrator
+// moveEntrySession returns the session a move's entry reaches, or nil when the
+// entry is the task's first start, including a prepared primary the
+// orchestrator routes as one.
+func (s *Service) moveEntrySession(ctx context.Context, task *models.Task) *models.TaskSession {
+	session := s.resolvePrimaryOrActiveSession(ctx, task.ID)
+	if resolver, ok := s.workflowMovePreflight.(MoveRecipientResolver); ok && resolver.MoveEntryAwaitsFirstStart(ctx, task, session) {
+		return nil
+	}
+	return session
+}
+
+// MoveRecipientResolver routes a move's entry the way the orchestrator
 // dispatches it (explicit session targets, routed step profiles, and the
-// session-less first start).
+// session-less first start) to classify its recipient.
 type MoveRecipientResolver interface {
 	MoveRecipientPassthrough(ctx context.Context, task *models.Task, currentSession *models.TaskSession, step *wfmodels.WorkflowStep) (bool, error)
+	// MoveEntryAwaitsFirstStart reports whether session is a prepared primary
+	// whose entry the orchestrator routes as the task's first start.
+	MoveEntryAwaitsFirstStart(ctx context.Context, task *models.Task, session *models.TaskSession) bool
 }
 
 // moveRecipientPassthrough reports whether the session that will receive the

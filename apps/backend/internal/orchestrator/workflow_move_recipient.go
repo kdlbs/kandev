@@ -10,12 +10,12 @@ import (
 )
 
 // MoveRecipientPassthrough reports whether the session that will receive a
-// move's entry runs as a CLI passthrough. It routes like the move preview: an
+// move's entry runs as a CLI passthrough. It routes like the entry itself: an
 // explicit session target names its session (or the profile that would start
-// it); otherwise a routed step profile that differs from the current session's
-// starts a new session on that profile; otherwise the current session keeps
-// the entry. step must already carry the move's profile override, and task
-// carries any candidate workflow change.
+// it); otherwise the current session keeps the entry when the step routes to
+// no profile or to the current one under the reuse policy; otherwise a new
+// session starts on the routed profile. step must be the move's overlaid
+// step, and task carries any candidate workflow change.
 func (s *Service) MoveRecipientPassthrough(
 	ctx context.Context, task *models.Task, currentSession *models.TaskSession, step *wfmodels.WorkflowStep,
 ) (bool, error) {
@@ -32,14 +32,43 @@ func (s *Service) MoveRecipientPassthrough(
 		}
 		return s.profilePassthrough(ctx, profileID)
 	}
-	profileID, err := s.previewStepAgentProfile(ctx, step, task, currentSession == nil)
+	profileID, err := s.moveEntryProfile(ctx, step, task, currentSession == nil)
 	if err != nil {
 		return false, err
 	}
-	if currentSession != nil && (profileID == "" || profileID == currentSession.AgentProfileID) {
+	if currentSession != nil && shouldKeepCurrentWorkflowStepSession(
+		profileID, currentSession.AgentProfileID, s.resolveStepProfileSessionStartPolicy(step),
+	) {
 		return currentSession.IsPassthrough, nil
 	}
 	return s.profilePassthrough(ctx, profileID)
+}
+
+// moveEntryProfile returns the profile a step entry without an explicit
+// session target routes to, or "" when the entry keeps the current session.
+// A completing entry with no agent work keeps the current session, as
+// resolveWorkflowStepProfileForTask decides at runtime.
+func (s *Service) moveEntryProfile(
+	ctx context.Context, step *wfmodels.WorkflowStep, task *models.Task, sessionless bool,
+) (string, error) {
+	if !sessionless {
+		keepCurrent, err := s.completingEntryKeepsCurrentSession(ctx, task, step)
+		if err != nil {
+			return "", err
+		}
+		if keepCurrent {
+			return "", nil
+		}
+	}
+	return s.previewStepAgentProfile(ctx, step, task, sessionless)
+}
+
+// MoveEntryAwaitsFirstStart reports whether a move's entry is the task's
+// first start although session exists: a workspace-only prepared primary
+// with a pending start-when-unblocked launch. TaskMoved routes such an entry
+// like a session-less one, so validation and preview must too.
+func (s *Service) MoveEntryAwaitsFirstStart(ctx context.Context, task *models.Task, session *models.TaskSession) bool {
+	return session != nil && models.HasStartWhenUnblockedIntent(task) && s.isWorkspaceOnlyPreparedPrimary(ctx, session)
 }
 
 func (s *Service) profilePassthrough(ctx context.Context, profileID string) (bool, error) {

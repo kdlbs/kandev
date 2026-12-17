@@ -34,27 +34,44 @@ type routedRecipientPreflight struct {
 	passthrough bool
 	task        *models.Task
 	session     *models.TaskSession
+	step        *wfmodels.WorkflowStep
+	// awaitsFirstStart classifies the current session as a prepared primary.
+	awaitsFirstStart bool
 }
 
 func (p *routedRecipientPreflight) MoveRecipientPassthrough(
-	_ context.Context, task *models.Task, session *models.TaskSession, _ *wfmodels.WorkflowStep,
+	_ context.Context, task *models.Task, session *models.TaskSession, step *wfmodels.WorkflowStep,
 ) (bool, error) {
-	p.task, p.session = task, session
+	p.task, p.session, p.step = task, session, step
 	return p.passthrough, nil
+}
+
+func (p *routedRecipientPreflight) MoveEntryAwaitsFirstStart(context.Context, *models.Task, *models.TaskSession) bool {
+	return p.awaitsFirstStart
 }
 
 // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5: the passthrough check follows the
 // orchestrator's routing of the entry, not the current session.
+// The routing sees the step as the entry overlays it, and a refused move
+// leaves the task on its step.
 func TestService_MoveTaskStepOverrides_PassthroughFollowsRoutedRecipient(t *testing.T) {
-	svc, ctx := setupStepOverrideMove(t, "task-routed", true)
+	svc, ctx, repo := setupStepOverrideMoveWithRepo(t, "task-routed", true)
 	routed := &routedRecipientPreflight{passthrough: true}
 	svc.SetWorkflowMovePreflight(routed)
-	err := moveWithOptions(svc, ctx, "task-routed", "step-auto", &workflowmove.EntryOptions{Model: "gpt-luna"})
+	err := moveWithOptions(svc, ctx, "task-routed", "step-auto", &workflowmove.EntryOptions{
+		Model: "gpt-luna", ResetContext: true,
+	})
 	if !errors.Is(err, workflowmove.ErrEntryOptionsUnsupported) {
 		t.Fatalf("a model for a routed CLI recipient: expected ErrEntryOptionsUnsupported, got %v", err)
 	}
 	if routed.task == nil || routed.session == nil {
 		t.Fatalf("the routed check did not receive the task and current session")
+	}
+	if routed.step == nil || !routed.step.HasOnEnterAction(wfmodels.OnEnterResetAgentContext) {
+		t.Fatalf("the routed check received the durable step instead of the overlaid entry")
+	}
+	if task, getErr := repo.GetTask(ctx, "task-routed"); getErr != nil || task.WorkflowStepID != "step-source" {
+		t.Fatalf("a refused move changed the task step: %v, %v", task, getErr)
 	}
 	routed.passthrough = false
 	if err := moveWithOptions(svc, ctx, "task-routed", "step-auto", &workflowmove.EntryOptions{Model: "gpt-luna"}); err != nil {
@@ -90,5 +107,20 @@ func TestService_MoveTaskStepOverrides_SessionModeNeedsAnExistingSession(t *test
 	svc, ctx = setupStepOverrideMove(t, "task-mode-session", true)
 	if err := moveWithOptions(svc, ctx, "task-mode-session", "step-auto", &workflowmove.EntryOptions{SessionMode: "plan"}); err != nil {
 		t.Fatalf("a mode for an existing session should be accepted, got %v", err)
+	}
+}
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5: a prepared primary the
+// orchestrator routes as the task's first start cannot take a session mode,
+// and the refused move leaves the task on its step.
+func TestService_MoveTaskStepOverrides_PreparedPrimaryRefusesSessionMode(t *testing.T) {
+	svc, ctx, repo := setupStepOverrideMoveWithRepo(t, "task-prepared", true)
+	svc.SetWorkflowMovePreflight(&routedRecipientPreflight{awaitsFirstStart: true})
+	err := moveWithOptions(svc, ctx, "task-prepared", "step-auto", &workflowmove.EntryOptions{SessionMode: "plan"})
+	if !errors.Is(err, workflowmove.ErrEntryOptionsUnsupported) {
+		t.Fatalf("a session mode for a first start: expected ErrEntryOptionsUnsupported, got %v", err)
+	}
+	if task, getErr := repo.GetTask(ctx, "task-prepared"); getErr != nil || task.WorkflowStepID != "step-source" {
+		t.Fatalf("a refused move changed the task step: %v, %v", task, getErr)
 	}
 }
