@@ -171,6 +171,20 @@ For an assigned implementation phase, finish with the
 If independent review is configured, wait for the reviewer's verdict
 before delivery. A completed plan alone cannot pass Review.
 
+When a required check is blocked, keep its order in progress, record observed
+proof and a Resume checkpoint, recompute `plan.py next <package> --json` for
+the whole authorized scope, and continue every safe independent ready order
+without prompting. Do not select blocked work again. If diagnostics identify
+an unnecessary start dependency, ask the original planner through an
+authorized existing channel; do not rewrite the graph silently. On resume,
+reconcile the current instructions and diff with the package Decisions. Record
+authorized criterion changes and repeat checks there; a failing test alone
+does not authorize a new expectation. A failed
+`handoff --phase implement` cannot pass Implement or signal step completion.
+During Review, return corrections and fresh evidence to the assigned reviewer;
+the implementer cannot approve them. After approval, delivery requires the
+`handoff --phase delivery` check with the complete approved report.
+
 ## Phase 6: Open the PR
 
 After all work-order checks pass, confirm explicit user authorization for
@@ -183,9 +197,10 @@ Run the affected work-order checks after a correction.
 
 ## Stop conditions
 
-Stop and ask the user when specifications and code disagree, implementation
-needs a material new design, a model escalation is necessary, or the same check
-fails after three focused attempts.
+Stop the affected order and preserve its blocker after three focused failed
+attempts. Continue other safe authorized orders. Ask the user when specs and
+code disagree, implementation needs a material new design, or a model
+escalation is necessary.
 
 ## Final report
 

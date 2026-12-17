@@ -31,6 +31,23 @@ Mindset: you are not confirming it works — you are discovering where it breaks
 - **`/tdd`** — Use when unit or integration coverage is missing.
 - **`/e2e`** — Use when a user-facing flow lacks browser coverage.
 
+## Capabilities and proof provenance
+
+Before local controls, run
+`node scripts/kdev-control.mjs doctor --capabilities --json`. It checks local
+tools and installed Chromium without opening an app, reading credentials or
+contacting providers. Exhaust safe local alternatives before pausing. Record
+unavailable hosted, staging or device prerequisites as blockers; do not create
+or request credentials.
+
+Mark local control and synthetic provider results with
+`proof_environment: "local_simulated"` and `simulated_provider: true`.
+They cannot satisfy hosted, staging or physical-device checks. Preserve the
+first failure and allow at most two retries for recognized transient runner
+or build contention on idempotent steps. Stop on authentication, credential,
+product assertion or non-idempotent write failures. Never retry a write
+because its observer timed out.
+
 ---
 
 ## Before starting: create the pipeline

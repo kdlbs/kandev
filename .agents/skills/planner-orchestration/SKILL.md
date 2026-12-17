@@ -144,8 +144,20 @@ order. Check action and next before continuing. Prefer resuming your
 own interrupted order, then use plan order. Check that an active order is
 yours. Never start a second session or delegate based on eligibility.
 Compare the checkpoint with the checkout and recheck changed inputs.
+On resume, reconcile current authority and the package's Decisions with the
+order and actual diff. Record authorized criterion changes and checks to repeat
+in the shared package; a failing test or changed plan alone does not change a
+requirement.
 If a prerequisite, review, permission or retry limit blocks one order,
 preserve the reason and continue independent authorized work where safe.
+
+On a blocker, record observed proof and a valid Resume checkpoint, then
+recompute `python3 scripts/plan.py next <package> --json` across the full
+authorized scope. Continue every safe ready order without prompting and do
+not reselect blocked work. Treat `diagnostics` as read-only advice; when an
+unnecessary `depends_on` edge blocks local work, ask the original planner to
+reconsider it through an authorized existing channel. Never rewrite the graph
+silently.
 
 For version 1 orders keep one fenced JSON array under Results. Copy the
 current digest from next after confirming the declared inputs cover the
@@ -172,3 +184,10 @@ Only mark version 1 done when can_finish is true and the actual evidence
 supports each claim. Update the checklist together with status, validate
 again and recompute next. Stop when scope is complete or no safe authorized
 work remains. Report the first blocker, evidence and next action.
+
+Do not signal Implement completion when the full `handoff --phase implement`
+check fails. After an approved review, use the complete approved report with
+`handoff --phase delivery`; do not treat `validate` or `next` as completion
+proof. A correction requested during Review returns to the assigned reviewer
+with fresh evidence. Only that reviewer may approve the correction or close
+Review.

@@ -33,6 +33,12 @@ blocker. A signal can outlive a turn. If one is already pending when work
 changes, flag it to the coordinator and verify the actual step before
 continuing. A later message does not cancel it.
 
+For Implement, require the entire `handoff --phase implement` check to return
+`action=complete`. For Delivery, require `handoff --phase delivery` with the
+approved report. A failed implementation gate never permits a completion
+signal. During a Review correction loop, only the assigned reviewer may pass
+the corrected inputs.
+
 In a single conversation, apply the same checks to each requested phase.
 Distinguish a fresh check by the same agent from independent agent review.
 If independence is required and unavailable, report the gap. A standalone

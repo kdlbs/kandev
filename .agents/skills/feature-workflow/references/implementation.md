@@ -17,11 +17,17 @@ the first failure while it is observable.
    why neither applies.
 3. Keep the first failure. Fix authorized issues and repeat failed and
    adjacent checks. Follow [recovery and retry limits](../../qa/references/ui-review.md#select-and-recheck).
-   Finish independent checks even if one outcome remains blocked.
+   On a blocker, record observed proof and a Resume checkpoint, recompute
+   `plan.py next <package> --json` across the authorized scope, and continue
+   every safe independent ready order without prompting. Do not reselect
+   blocked work or rewrite dependencies. Ask the original planner through an
+   authorized existing channel when diagnostics identify an unnecessary
+   start dependency. Finish independent checks even if one remains blocked.
 4. Include new helpers and fixtures in the inputs. Update Results and the
    manifest. Mark only verified orders `done` and check their manifest items.
-   For incomplete work, leave the item unchecked, record the blocker and
-   next safe action in Resume, and stop without a completion signal.
+   For incomplete work, leave its item unchecked, record the blocker and next
+   safe action in Resume, and stop that order without signaling completion.
+   Continue other safe authorized ready orders.
 5. Immediately before handing off the versioned package, run the full
    [implementation check](evidence-handoff.md#implementation-check).
    Require exit zero and `action=complete`. Neither `validate` nor `next`

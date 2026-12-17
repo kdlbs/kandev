@@ -11,6 +11,12 @@ on entry. An automatic transition does not establish readiness. If the
 check fails, keep Review open, report the exact gaps and continue feasible
 independent checks. Require a fresh passing check before approval.
 
+Review every scenario whose `blocking_gate` is `implement` or `review`.
+Carry each approved delivery obligation forward in `deferred_obligations`
+exactly as reported by the implementation handoff. Hosted, staging and device
+scenarios need matching proof kinds; simulated proof cannot pass them. Keep
+review-only proof in the approved report for final delivery validation.
+
 Keep the review checkout read-only. Run checks that can write files in an
 isolated disposable checkout matching the reviewed inputs, including local
 changes. If isolation or input parity is unavailable, block that check.

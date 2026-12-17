@@ -44,6 +44,94 @@ class ReviewTest(HandoffFixture):
         result = self.cli("review-handoff.py", self.folder, "--base", self.base,
                           "--report", self.report, ok=ok)
         self.assertEqual(result["action"], "approved" if ok else "blocked")
+        return result
+
+    def refresh_implementation_identity(self):
+        order_text = self.order.read_text()
+        order_prefix, result_section = order_text.split("## Results\n```json\n", 1)
+        attempts = json.loads(result_section.split("\n```", 1)[0])
+        manifest_text = self.manifest.read_text()
+        self.order.write_text(order_prefix.replace("status: done", "status: in_progress", 1) +
+                              "## Results\n")
+        self.manifest.write_text(manifest_text.replace("[x]", "[ ]", 1))
+        digest = self.cli("plan.py", "next", self.folder)["orders"][0]["digest"]
+        for attempt in attempts:
+            attempt["digest"] = digest
+        self.order.write_text(order_prefix + "## Results\n```json\n" + json.dumps(attempts) + "\n```\n")
+        self.manifest.write_text(manifest_text)
+        return self.handoff()
+
+    def prepare_carried_delivery(self):
+        approval_review = dict(approved_by="planner", rationale="Independent hosted QA is assigned to Review",
+                               scope="review")
+        approval_delivery = dict(approved_by="planner", rationale="Preview hosting is assigned to Delivery",
+                                 scope="delivery")
+        scenarios = [
+            dict(id="filesystem-linux", ac=["AC-TEST-001.1"], owner="01-check", setup="Linux filesystem fixture",
+                 action="check startup, UID and permissions", expected="local startup is ready",
+                 check="inspect fixture report", surfaces=[]),
+            dict(id="filesystem-windows", ac=["AC-TEST-001.1"], owner="01-check", setup="Windows filesystem fixture",
+                 action="check startup, UID and permissions", expected="local startup is ready",
+                 check="inspect fixture report", surfaces=[]),
+            dict(id="review-hosted", ac=["AC-TEST-001.1"], owner="01-check", setup="synthetic hosted QA record",
+                 action="verify deployed preview", expected="reviewer confirms hosted preview",
+                 check="inspect independent review report", surfaces=[], phase="review",
+                 prerequisites=["hosted QA environment"], blocking_gate="review",
+                 verification_kind="hosted", approval=approval_review),
+            dict(id="hosted-preview", ac=["AC-TEST-001.1"], owner="01-check", setup="synthetic preview deployment",
+                 action="open deployed preview", expected="preview renders", check="open hosted URL",
+                 surfaces=[], phase="delivery", prerequisites=["preview environment"],
+                 blocking_gate="delivery", verification_kind="hosted", approval=approval_delivery),
+        ]
+        self.config = dict(version=1, inputs=["source.py"], scenarios=scenarios)
+        frontmatter = ("---\nrequirements: [REQ-TEST-001]\n"
+                       "system_design: [../../specs/platform/system-design/pilot.md]\n"
+                       "id: 01-check\nplan: plan.md\nwave: 1\nstatus: in_progress\n"
+                       "specification_version: 1\nacceptance_criteria: [AC-TEST-001.1]\n"
+                       "depends_on: []\nfinishes_after: []\n---\n")
+        body = ("## Scenarios\n```json\n" + json.dumps(self.config) + "\n```\n"
+                "## Verification\n```bash\npython3 source.py\n```\n"
+                "## Resume\n```json\n" + json.dumps(dict(
+                    progress="local filesystem checks are recorded", files="source.py",
+                    evidence="private synthetic proofs", remaining="review and hosted preview",
+                    next="independent review")) + "\n```\n## Results\n")
+        self.order.write_text(frontmatter + body)
+        self.proof.unlink(missing_ok=True)
+        digest = self.cli("plan.py", "next", self.folder)["orders"][0]["digest"]
+        implementation_attempts = []
+        for scenario_id in ("filesystem-linux", "filesystem-windows"):
+            proof = self.artifact("impl-" + scenario_id)
+            implementation_attempts.append(dict(
+                id=scenario_id, attempt=1, observed="local filesystem check passed",
+                evidence=[proof["path"]], verdict="pass", revision=self.base, digest=digest,
+                sha256={proof["path"]: proof["sha256"]},
+            ))
+        self.order.write_text(self.order.read_text() + "```json\n" +
+                              json.dumps(implementation_attempts) + "\n```\n")
+        implementation = self.handoff()
+        self.layouts = {}
+        cases = {}
+        for scenario in scenarios:
+            scenario_id = scenario["id"]
+            if scenario.get("blocking_gate") == "delivery":
+                continue
+            case = dict(action="inspect synthetic result", expected=scenario["expected"],
+                        observed=scenario["expected"], verdict="pass", proof=self.artifact("review-" + scenario_id),
+                        layouts={})
+            if scenario.get("verification_kind") in {"hosted", "staging", "device"}:
+                case["proof_kind"] = scenario["verification_kind"]
+            cases[scenario_id] = case
+        self.data = dict(
+            version=1, identity=implementation["identity"],
+            judgments={key: dict(verdict="pass", reason="review evidence is current")
+                       for key in ("correctness", "coverage", "regression", "evidence")},
+            orders={"01-check": cases},
+            probe=dict(order="01-check", scenario="filesystem-linux", action="vary file ownership",
+                       expected="UID remains stable", observed="owner matches the fixture",
+                       verdict="pass", proof=self.artifact("review-probe")),
+            deferred_obligations=implementation["carried_obligations"],
+        )
+        return implementation
 
     def test_review_handoff(self):
         self.prepare([])
@@ -79,6 +167,225 @@ class ReviewTest(HandoffFixture):
         (self.private / "escape").write_text("different")
         self.verify(False)
 
+    def test_delivery_rejects_work_order_text_changed_after_review(self):
+        self.prepare([])
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+
+        text = self.order.read_text()
+        self.assertIn("python3 source.py", text)
+        self.order.write_text(text.replace("python3 source.py", "echo skipped", 1))
+        current = self.refresh_implementation_identity()
+        self.assertNotEqual(current["reviewed_identity"], approved["identity"])
+
+        result = self.handoff("delivery", ok=False, report=self.report)
+        self.assertEqual(result["action"], "invalid")
+        self.assertIn("reviewed inputs changed", " ".join(result["errors"]))
+
+    def test_delivery_rejects_manifest_decision_changed_after_review(self):
+        self.prepare([])
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+
+        self.manifest.write_text(self.manifest.read_text() + "\n## Decisions\nApproval scope changed.\n")
+        current = self.refresh_implementation_identity()
+        self.assertNotEqual(current["reviewed_identity"], approved["identity"])
+
+        result = self.handoff("delivery", ok=False, report=self.report)
+        self.assertEqual(result["action"], "invalid")
+        self.assertIn("reviewed inputs changed", " ".join(result["errors"]))
+
+    def test_empty_deferred_obligations_round_trip_through_delivery(self):
+        self.prepare([])
+        self.data["deferred_obligations"] = []
+        approved = self.verify()
+        self.assertEqual(approved["deferred_obligations"], [])
+        self.report.write_text(json.dumps(approved))
+
+        delivered = self.handoff("delivery", report=self.report)
+        self.assertEqual(delivered["action"], "complete")
+
+    def _assert_review_dependency_blocks_and_recovers(self, dependency):
+        approval = dict(approved_by="planner", rationale="Independent hosted QA is assigned to Review",
+                        scope="review")
+        self.scenario.update(phase="review", blocking_gate="review", approval=approval)
+        self.prepare([])
+
+        parent = self.root / "docs/plans/parent"
+        parent.mkdir(parents=True)
+        shared = ("requirements: [REQ-TEST-001]\n"
+                  "system_design: [../../specs/platform/system-design/pilot.md]\n")
+        parent_manifest = parent / "plan.md"
+        parent_manifest.write_text("---\n" + shared + "---\n"
+                                   "- [ ] [check](task-01-check.md)\n")
+        parent_order = parent / "task-01-check.md"
+        parent_scenario = dict(
+            id="cancel", ac=["AC-TEST-001.1"], owner="01-check", setup="synthetic hosted review",
+            action="inspect hosted preview", expected="preview is approved", check="inspect review report",
+            surfaces=[], phase="review", prerequisites=["hosted QA environment"],
+            blocking_gate="review", verification_kind="hosted", approval=approval,
+        )
+        parent_resume = dict(progress="local work is ready", files="source.py", evidence="synthetic",
+                             remaining="hosted Review evidence", next="record the hosted review proof")
+        parent_order.write_text(
+            "---\n" + shared + "id: 01-check\nplan: plan.md\nwave: 1\nstatus: in_progress\n"
+            "specification_version: 1\nacceptance_criteria: [AC-TEST-001.1]\n"
+            "depends_on: []\nfinishes_after: []\n---\n"
+            "## Scenarios\n```json\n" + json.dumps(dict(version=1, inputs=["source.py"], scenarios=[parent_scenario])) +
+            "\n```\n## Verification\n```bash\npython3 source.py\n```\n"
+            "## Resume\n```json\n" + json.dumps(parent_resume) + "\n```\n## Results\n"
+        )
+        self.git("add", "docs/plans/parent")
+        self.git("commit", "-qm", "add review-gated parent")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+        text = self.order.read_text()
+        prefix, result_block = text.split("## Results\n```json\n", 1)
+        attempts = json.loads(result_block.split("\n```", 1)[0])
+        prefix = prefix.replace("status: done", "status: in_progress", 1)
+        prefix = prefix.replace("id: 01-check\n", f'{dependency}: ["../parent/task-01-check.md"]\nid: 01-check\n', 1)
+        self.order.write_text(prefix + "## Results\n```json\n" + json.dumps(attempts) + "\n```\n")
+        self.manifest.write_text(self.manifest.read_text().replace("[x]", "[ ]", 1))
+        digest = self.cli("plan.py", "next", self.folder)["orders"][0]["digest"]
+        attempts[0]["digest"] = digest
+        self.order.write_text(prefix.replace("status: in_progress", "status: done", 1) +
+                              "## Results\n```json\n" + json.dumps(attempts) + "\n```\n")
+        self.manifest.write_text(self.manifest.read_text().replace("[ ]", "[x]", 1))
+
+        implementation = self.handoff()
+        self.data["identity"] = implementation["identity"]
+        waiting = self.cli("plan.py", "next", self.folder)
+        self.assertTrue(waiting["readiness"]["implementation"]["ready"])
+        self.assertFalse(waiting["readiness"]["review"]["ready"])
+        self.assertEqual(waiting["orders"][0]["start_blockers"], [])
+        self.assertEqual(waiting["readiness"]["review"]["blockers"][0]["dependencies"],
+                         ["../parent/task-01-check.md"])
+        blocked = self.verify(False)
+        self.assertIn("review gate blocked", " ".join(blocked["errors"]))
+        self.assertIn("../parent/task-01-check.md", " ".join(blocked["errors"]))
+
+        parent_digest = self.cli("plan.py", "next", parent)["orders"][0]["digest"]
+        proof = parent / "evidence/hosted-review.txt"
+        proof.parent.mkdir()
+        proof.write_text("synthetic hosted Review approved")
+        evidence = proof.relative_to(self.root).as_posix()
+        result = dict(
+            id="cancel", attempt=1, observed="preview is approved", evidence=[evidence], verdict="pass",
+            revision=self.base, digest=parent_digest, proof_kind="hosted",
+            sha256={evidence: hashlib.sha256(proof.read_bytes()).hexdigest()},
+        )
+        parent_order.write_text(parent_order.read_text() + "```json\n" + json.dumps([result]) + "\n```\n")
+        parent_order.write_text(parent_order.read_text().replace("status: in_progress", "status: done", 1))
+        parent_manifest.write_text(parent_manifest.read_text().replace("[ ]", "[x]", 1))
+        self.git("add", "docs/plans/parent")
+        self.git("commit", "-qm", "record hosted review proof")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+        implementation = self.handoff()
+        self.data["identity"] = implementation["identity"]
+        self.assertTrue(self.cli("plan.py", "next", self.folder)["readiness"]["review"]["ready"])
+        self.verify()
+
+    def test_depends_on_parent_review_gate_blocks_review_approval(self):
+        self._assert_review_dependency_blocks_and_recovers("depends_on")
+
+    def test_finishes_after_parent_review_gate_blocks_review_approval(self):
+        self._assert_review_dependency_blocks_and_recovers("finishes_after")
+
+    def test_depends_on_parent_delivery_gate_blocks_child_closure(self):
+        self.prepare([])
+
+        parent = self.root / "docs/plans/parent"
+        parent.mkdir(parents=True)
+        shared = ("requirements: [REQ-TEST-001]\n"
+                  "system_design: [../../specs/platform/system-design/pilot.md]\n")
+        parent_manifest = parent / "plan.md"
+        parent_manifest.write_text("---\n" + shared + "---\n"
+                                   "- [ ] [old](task-01-old.md)\n")
+        scenario = dict(
+            id="preview", ac=["AC-TEST-001.1"], owner="01-old", setup="synthetic preview",
+            action="open hosted preview", expected="preview is available", check="inspect preview",
+            surfaces=[], phase="delivery", prerequisites=["preview environment"],
+            blocking_gate="delivery", verification_kind="hosted",
+            approval=dict(approved_by="planner", rationale="Wait for preview access", scope="delivery"),
+        )
+        parent_order = parent / "task-01-old.md"
+        parent_order.write_text(
+            "---\n" + shared + "id: 01-old\nplan: plan.md\nwave: 1\nstatus: in_progress\n"
+            "specification_version: 1\nacceptance_criteria: [AC-TEST-001.1]\n"
+            "depends_on: []\nfinishes_after: []\n---\n"
+            "## Scenarios\n```json\n" + json.dumps(dict(version=1, inputs=["source.py"], scenarios=[scenario])) +
+            "\n```\n## Verification\n```bash\npython3 source.py\n```\n"
+            "## Resume\n```json\n" + json.dumps(dict(
+                progress="local work is ready", files="source.py", evidence="synthetic",
+                remaining="hosted preview", next="record preview proof")) +
+            "\n```\n## Results\n"
+        )
+        self.git("add", "docs/plans/parent")
+        self.git("commit", "-qm", "add delivery-gated parent")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+        child_done = self.order.read_text()
+        child_done = child_done.replace(
+            "id: 01-check\n", 'depends_on: ["../parent/task-01-old.md"]\nid: 01-check\n', 1)
+        child_pending = child_done.replace("status: done", "status: pending", 1).split("## Results", 1)[0]
+        child_pending += "## Results\n"
+        manifest_done = self.manifest.read_text()
+
+        self.order.write_text(child_pending)
+        self.manifest.write_text(manifest_done.replace("[x]", "[ ]", 1))
+        start = self.cli("plan.py", "next", self.folder)
+        self.assertEqual(start["eligible"], ["01-check"])
+        self.assertEqual(start["orders"][0]["start_blockers"], [])
+        self.assertFalse(self.cli("plan.py", "next", parent)["readiness"]["delivery"]["ready"])
+
+        child_proof = self.proof.relative_to(self.root).as_posix()
+        child_result = dict(
+            id="cancel", attempt=1, observed="closed", evidence=[child_proof], verdict="pass",
+            revision=self.base, digest=start["orders"][0]["digest"],
+            sha256={child_proof: hashlib.sha256(self.proof.read_bytes()).hexdigest()},
+        )
+        self.order.write_text(child_pending.replace("status: pending", "status: done", 1) +
+                              "```json\n" + json.dumps([child_result]) + "\n```\n")
+        self.manifest.write_text(manifest_done)
+        implementation = self.handoff()
+        self.data["identity"] = implementation["identity"]
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+
+        waiting = self.cli("plan.py", "next", self.folder)
+        self.assertEqual(waiting["action"], "blocked")
+        self.assertFalse(waiting["readiness"]["delivery"]["ready"])
+        self.assertIn("../parent/task-01-old.md",
+                      waiting["readiness"]["delivery"]["blockers"][0]["dependencies"])
+        blocked = self.handoff("delivery", ok=False, report=self.report)
+        self.assertNotEqual(blocked["action"], "complete")
+        self.assertIn("delivery gate blocked", " ".join(blocked["errors"]))
+
+        parent_digest = self.cli("plan.py", "next", parent)["orders"][0]["digest"]
+        proof = parent / "evidence/preview.txt"
+        proof.parent.mkdir()
+        proof.write_text("synthetic hosted preview passed")
+        relative = proof.relative_to(self.root).as_posix()
+        result = dict(
+            id="preview", attempt=1, observed="preview is available", evidence=[relative],
+            verdict="pass", revision=self.base, digest=parent_digest, proof_kind="hosted",
+            sha256={relative: hashlib.sha256(proof.read_bytes()).hexdigest()},
+        )
+        parent_order.write_text(parent_order.read_text() + "```json\n" + json.dumps([result]) + "\n```\n")
+        parent_order.write_text(parent_order.read_text().replace("status: in_progress", "status: done", 1))
+        parent_manifest.write_text(parent_manifest.read_text().replace("[ ]", "[x]", 1))
+        self.git("add", "docs/plans/parent")
+        self.git("commit", "-qm", "record parent delivery proof")
+        self.base = self.git("rev-parse", "HEAD").strip()
+
+        implementation = self.handoff()
+        self.data["identity"] = implementation["identity"]
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+        self.assertTrue(self.cli("plan.py", "next", parent)["readiness"]["delivery"]["ready"])
+        self.assertEqual(self.handoff("delivery", report=self.report)["action"], "complete")
+
     def test_strict_scope_and_malformed_report(self):
         self.prepare([])
         self.data["orders"]["unexpected"] = {}
@@ -111,6 +418,90 @@ class ReviewTest(HandoffFixture):
                                       recheck="tapped Cancel above keyboard", proof=self.artifact("recheck"))]
         self.verify(False)
         self.case["findings"][0]["verdict"] = "pass"
+        self.verify()
+
+    def test_review_carryover_and_delivery_gate(self):
+        implementation = self.prepare_carried_delivery()
+        deferred = self.data.pop("deferred_obligations")
+        self.verify(False)
+        self.data["deferred_obligations"] = deferred
+        approval = self.data["deferred_obligations"][0]["approval"]
+        self.data["deferred_obligations"][0]["approval"] = dict(approval, rationale="silently changed")
+        self.verify(False)
+        self.data["deferred_obligations"][0]["approval"] = approval
+        self.data["orders"]["01-check"]["review-hosted"]["proof_kind"] = "simulated"
+        self.verify(False)
+        self.data["orders"]["01-check"]["review-hosted"]["proof_kind"] = "hosted"
+        approved = self.verify()
+        self.assertEqual(approved["outstanding_delivery_obligations"], implementation["carried_obligations"])
+        self.assertEqual(approved["reviewed_attempt_counts"], {"01-check/hosted-preview": 0})
+        self.assertEqual(approved["identity"], implementation["reviewed_identity"])
+
+        approved_report = dict(self.data, action="approved",
+                               reviewed_attempt_counts=approved["reviewed_attempt_counts"],
+                               outstanding_delivery_obligations=approved["outstanding_delivery_obligations"],
+                               reviewed_scenarios=approved["reviewed_scenarios"])
+        approved_path = self.private / "approved-review.json"
+        approved_path.write_text(json.dumps(approved_report))
+        command = ["plan.py", "handoff", self.folder, "--phase", "delivery", "--base", self.base,
+                   "--report", approved_path]
+        self.assertIn("delivery gate blocked", str(self.cli(*command, ok=False)))
+
+        digest = self.cli("plan.py", "next", self.folder)["orders"][0]["digest"]
+        proof = self.artifact("delivery-hosted")
+        result = dict(id="hosted-preview", attempt=1, observed="preview renders",
+                      evidence=[proof["path"]], verdict="pass", revision=self.base,
+                      digest=digest, proof_kind="simulated", sha256={proof["path"]: proof["sha256"]})
+        text = self.order.read_text()
+        existing = json.loads(text.split("## Results\n```json\n", 1)[1].split("\n```", 1)[0])
+        existing.append(result)
+        text = text.split("## Results\n", 1)[0] + "## Results\n```json\n" + json.dumps(existing) + "\n```\n"
+        self.order.write_text(text)
+        self.assertIn("proof_kind", " ".join(self.cli("plan.py", "next", self.folder, ok=False)["errors"]))
+
+        result["proof_kind"] = "hosted"
+        existing[-1] = result
+        text = self.order.read_text().split("## Results\n", 1)[0] + "## Results\n```json\n" + json.dumps(existing) + "\n```\n"
+        text = text.replace("status: in_progress", "status: done", 1)
+        self.order.write_text(text)
+        self.manifest.write_text(self.manifest.read_text().replace("[ ]", "[x]", 1))
+        delivered = self.cli(*command)
+        self.assertEqual(delivered["reviewed_identity"], implementation["reviewed_identity"])
+        self.assertNotEqual(delivered["delivery_identity"], implementation["reviewed_identity"])
+
+        approved_report["reviewed_scenarios"] = []
+        approved_path.write_text(json.dumps(approved_report))
+        self.assertIn("review", str(self.cli(*command, ok=False)).lower())
+        approved_report["reviewed_scenarios"] = approved["reviewed_scenarios"]
+
+        approved_report["reviewed_attempt_counts"]["01-check/hosted-preview"] = 1
+        approved_path.write_text(json.dumps(approved_report))
+        self.assertIn("reviewed inputs changed", str(self.cli(*command, ok=False)))
+        approved_report["reviewed_attempt_counts"]["01-check/hosted-preview"] = 0
+
+        source = self.source.read_text()
+        self.source.write_text(source + "# changed after Review\n")
+        approved_path.write_text(json.dumps(approved_report))
+        self.assertIn("stale", str(self.cli(*command, ok=False)))
+        self.source.write_text(source)
+
+    def test_reviewer_correction_loop_and_failed_gate(self):
+        self.package(done=False)
+        result = self.cli("plan.py", "handoff", self.folder, "--phase", "implement",
+                          "--base", self.base, ok=False)
+        self.assertIn("implementation gate blocked", str(result))
+
+        self.prepare([])
+        self.case["findings"] = [dict(issue="Cancel is covered", verdict="blocked",
+                                       correction="Move the footer", recheck="Tap Cancel",
+                                       proof=self.artifact("blocked-finding"))]
+        self.verify(False)
+        self.source.write_text("corrected implementation")
+        self.package(done=True)
+        implementation = self.handoff()
+        self.data["identity"] = implementation["identity"]
+        self.case["findings"][0]["verdict"] = "pass"
+        self.case["findings"][0]["proof"] = self.artifact("reviewer-recheck")
         self.verify()
 
 

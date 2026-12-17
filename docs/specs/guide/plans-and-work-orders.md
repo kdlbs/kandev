@@ -37,9 +37,13 @@ slice can remain functional.
 ## Execution and evidence
 
 Use the exact sibling work-order ID or an explicit relative path to a
-sibling initiative's work order. Only done satisfies a dependency.
-`depends_on` gates starting and optional `finishes_after` gates completion.
-Waves describe opportunities and never authorize execution.
+sibling initiative's work order. `depends_on` blocks starting until the
+predecessor satisfies Implement and remains a prerequisite at each completion
+phase. `finishes_after` does not block local start; it gates completion at each
+phase. Prefer it when the predecessor is needed only for the finished result.
+Versioned orders require evidence from dependencies; legacy-only graphs retain
+status/checklist behavior. Waves describe opportunities and never authorize
+execution.
 
 For new orders use `specification_version: 1` and the
 [scenario template](../../../.agents/skills/plan/SKILL.md#3-write-work-orders).
@@ -75,6 +79,37 @@ conclusion even if artifacts expire. Retain failures and explain retries.
 After edits invalidate and repeat affected checks. Failed, blocked, unrun
 or stale required scenarios prevent done. Check off the matching plan item
 only on completion. Review retained criteria before promoting the package.
+
+## Phased scenarios
+
+Keep product behavior in requirements and phase-specific verification in
+work-order scenarios. A scenario has an `owner` and these optional fields:
+
+| Field | Values and defaults |
+| --- | --- |
+| `phase` | `implement`, `review` or `delivery`; default `implement` |
+| `prerequisites` | Required resource or environment names; external checks need at least one |
+| `blocking_gate` | `implement`, `review` or `delivery`; default `implement`, and not earlier than `phase` |
+| `verification_kind` | `local`, `simulated`, `independent_qa`, `hosted`, `staging` or `device`; default `local` |
+| `approval` | Required when `phase` or `blocking_gate` is later than `implement`; exact fields `approved_by`, `rationale`, `scope`, with scope equal to the gate |
+
+Omitting phase metadata preserves the strict Implement gate for version 1.
+Identify unavailable external prerequisites early. Do not silently defer or
+waive a check, request credentials, or treat a failed result as a pass. A
+passing attempt for hosted, staging or device proof records a matching
+`proof_kind`; local or simulated evidence cannot satisfy those checks.
+
+Plan inspection is read-only. `validate`, `next --json` and
+`handoff --phase plan --json` expose diagnostics; `next --json` also separates
+implementation, review and delivery readiness. Neither `next` nor `validate`
+certifies Implement. Require the complete `handoff --phase implement` check.
+
+When blocked, retain observed evidence and a Resume checkpoint, inspect
+`python3 scripts/plan.py next <package> --json` across the authorized package,
+and continue every safe independent ready order. Do not repeatedly select
+blocked work or silently change its dependencies. Ask the original planner
+through an authorized existing channel when a diagnostic suggests
+`finishes_after` could permit local progress.
 
 ## ASCII UI previews
 

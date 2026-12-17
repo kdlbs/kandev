@@ -12,6 +12,11 @@ package with assigned review, rerun the [review check](review-report.md)
 on the delivery checkout before publication. Return changed inputs or
 missing proof to the reviewer.
 
+Before publishing a versioned package, run the delivery handoff with the
+approved report. Require exit zero and `action=complete`; this rechecks the
+reviewed identity and every carried delivery obligation. Return stale reviewed
+inputs or missing proof to the assigned reviewer.
+
 1. Confirm publishing authorization. Follow [commit](../../commit/SKILL.md),
    [push](../../push/SKILL.md) and [PR](../../pr/SKILL.md). Preserve any
    requested post-creation wait. Report only verified results.

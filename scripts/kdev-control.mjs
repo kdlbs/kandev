@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  statSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -18,6 +19,7 @@ import { createRequire } from "node:module";
 import { join, sep, delimiter, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+import { withContentionRecovery } from "./kdev-verification.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const key = createHash("sha256").update(root).digest("hex").slice(0, 16);
@@ -31,14 +33,54 @@ const dir = join(
   "kdev-control",
   name === "default" ? key : key + "-" + name,
 );
-const capabilities = {
-  platform: process.platform,
-  instance: name,
-  browser: "chromium",
-  shell: windows ? "powershell" : "bash",
-  recipes: ["basic", "active-session", "multi-workspace"],
-};
+const localEnvironment = Object.freeze({
+  proof_kind: "local_simulated",
+  simulated_provider: true,
+  hosted: false,
+  physical_device: false,
+});
 const read = (name) => readFileSync(join(dir, name), "utf8").trim();
+
+function executableAvailable(command) {
+  const extensions = windows
+    ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";")
+    : [""];
+  for (const folder of (process.env.PATH ?? "").split(delimiter)) {
+    if (!folder) continue;
+    for (const extension of extensions) {
+      try {
+        const path = join(folder, command + extension);
+        const stat = statSync(path);
+        if (stat.isFile() && (windows || (stat.mode & 0o111) !== 0)) return true;
+      } catch {}
+    }
+  }
+  return false;
+}
+
+function capabilities() {
+  let chromium = false;
+  try {
+    const { chromium: browser } = createRequire(join(root, "apps/web/package.json"))(
+      "@playwright/test",
+    );
+    chromium = existsSync(browser.executablePath());
+  } catch {}
+  return {
+    platform: process.platform,
+    instance: name,
+    browser: "chromium",
+    shell: windows ? "powershell" : "bash",
+    recipes: ["basic", "active-session", "multi-workspace"],
+    tools: Object.fromEntries(
+      ["go", "node", "pnpm", "python3"].map((tool) => [tool, executableAvailable(tool)]),
+    ),
+    browsers: { playwright_chromium: chromium },
+    environment: localEnvironment,
+    proof_environment: "local_simulated",
+    simulated_provider: true,
+  };
+}
 
 export function owned(pid, owner) {
   if (!Number.isSafeInteger(pid) || pid <= 1 || !owner) return false;
@@ -288,7 +330,7 @@ async function doctor(seed = false, signal) {
     for (let i = 0; i < 50 && !active.size; i++) await sleep(100);
     if (!active.size) throw Error("No live workspace socket received data");
     return {
-      ...capabilities,
+      ...capabilities(),
       workspace: workspaces[0].id,
       sockets: active.size,
       mock: true,
@@ -583,7 +625,7 @@ export function summarize(report, files, storage) {
   };
 }
 
-function smoke(reuseBuild = false) {
+async function smoke(reuseBuild = false) {
   const map = join(root, ".agents/skills/control-kandev/references/features");
   validateMap(readFileSync(join(map, "README.md"), "utf8"), map);
   const output = runDirectory();
@@ -593,6 +635,9 @@ function smoke(reuseBuild = false) {
     version: 1,
     platform: process.platform,
     created: new Date().toISOString(),
+    environment: localEnvironment,
+    proof_environment: "local_simulated",
+    simulated_provider: true,
     review: { simplicity: "unverified", visual: "unverified" },
     revision: git("rev-parse", "HEAD"),
     dirty: !!git("status", "--porcelain"),
@@ -613,15 +658,47 @@ function smoke(reuseBuild = false) {
       "--output",
       captures,
     );
-    const run = spawnSync("pnpm", args, {
-      cwd: join(root, "apps/web"),
-      stdio: ["ignore", 2, 2],
-      env: {
-        ...process.env,
-        KDEV_PILOT_MEDIA: "1",
-        PLAYWRIGHT_JSON_OUTPUT_FILE: raw,
-      },
-    });
+    let run;
+    let recovery = { attempts: 0, retries: 0, firstFailure: null };
+    try {
+      // The managed smoke runner creates and tears down a disposable instance.
+      const recovered = await withContentionRecovery(
+        async () => {
+          rmSync(raw, { force: true });
+          rmSync(captures, { recursive: true, force: true });
+          run = spawnSync("pnpm", args, {
+            cwd: join(root, "apps/web"),
+            encoding: "utf8",
+            maxBuffer: 16 * 1024 * 1024,
+            stdio: ["ignore", "pipe", "pipe"],
+            env: {
+              ...process.env,
+              KDEV_PILOT_MEDIA: "1",
+              PLAYWRIGHT_JSON_OUTPUT_FILE: raw,
+            },
+          });
+          if (run.stdout) process.stderr.write(run.stdout);
+          if (run.stderr) process.stderr.write(run.stderr);
+          if (run.error) throw Error("Could not launch pnpm: " + run.error.code);
+          if (run.status !== 0 && !existsSync(raw))
+            throw Error(run.stderr || run.stdout || "Runner exited before writing a report");
+          return run;
+        },
+        {
+          idempotent: true,
+          maxRetries: 2,
+          wait: (attempt) => sleep(Math.min(250 * attempt, 1000)),
+        },
+      );
+      run = recovered.value;
+      recovery = {
+        attempts: recovered.attempts,
+        retries: recovered.retries,
+        firstFailure: recovered.firstFailure,
+      };
+    } catch (error) {
+      recovery = error.recovery ?? recovery;
+    }
     let result;
     try {
       result = summarize(JSON.parse(readFileSync(raw, "utf8")), files, {
@@ -631,7 +708,7 @@ function smoke(reuseBuild = false) {
     } catch {
       result = {
         ok: false,
-        blocked: run.error
+        blocked: run?.error
           ? "Could not launch pnpm: " + run.error.code
           : "No readable Playwright report",
         missing: files,
@@ -644,8 +721,9 @@ function smoke(reuseBuild = false) {
     summary.projects.push({
       project,
       ...result,
-      exit: run.status,
-      ok: run.status === 0 && result.ok,
+      recovery,
+      exit: run?.status ?? null,
+      ok: run?.status === 0 && result.ok,
     });
     if (result.blocked) break;
   }
@@ -659,6 +737,10 @@ function smoke(reuseBuild = false) {
       (sum, a) => sum + Math.max(0, a.statuses.length - 1),
       0,
     ),
+    contentionRetries: summary.projects.reduce(
+      (sum, project) => sum + (project.recovery?.retries ?? 0),
+      0,
+    ),
     failures: records.filter((a) =>
       a.statuses.some((status) => status !== "passed"),
     ).length,
@@ -666,6 +748,14 @@ function smoke(reuseBuild = false) {
   const report = summary.projects.flatMap((p) => [
     "## " + p.project + " " + (p.ok ? "passed" : "incomplete"),
     ...(p.blocked ? [p.blocked] : []),
+    ...(p.recovery?.firstFailure
+      ? [
+          "Contention recovery retries: " +
+            p.recovery.retries +
+            "; first failure: " +
+            p.recovery.firstFailure.reason,
+        ]
+      : []),
     ...(p.errors ?? []),
     ...p.attempts.flatMap((a) => [
       "- " + a.file + ":" + a.line + " " + a.statuses.join(" then "),
@@ -904,7 +994,7 @@ async function main(args) {
       await browserCommand(["open"]);
       return browserCommand(["new-task", "Active verification"]);
     case "doctor --capabilities --json":
-      return capabilities;
+      return capabilities();
     case "reset":
     case "reset --dry-run":
       verifyOwner();

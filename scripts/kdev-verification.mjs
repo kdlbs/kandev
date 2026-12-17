@@ -193,6 +193,59 @@ export function changed(base) {
     ]),
   );
 }
+const MAX_CONTENTION_RETRIES = 2;
+
+export function classifyFailure(error) {
+  const message = String(error?.message ?? error ?? "");
+  if (/credential|unauthorized|authentication|\b401\b|\b403\b|token/i.test(message))
+    return { retryable: false, reason: "authentication_failure" };
+  if (/AssertionError|assertion failed|product assertion|Playwright assertion/i.test(message))
+    return { retryable: false, reason: "product_failure" };
+  if (/\bEADDRINUSE\b|(?:port|address).{0,60}(?:already in use|in use)/i.test(message))
+    return { retryable: true, reason: "EADDRINUSE" };
+  if (
+    /\b(?:EBUSY|ELOCKED)\b|\bresource (?:temporarily )?busy\b|(?:build|runner|workspace|cache|artifact).{0,80}\b(?:lock|busy|contention|in use)\b|\b(?:lock|busy|contention).{0,80}\b(?:build|runner|workspace|cache|artifact)\b/i.test(
+      message,
+    )
+  )
+    return { retryable: true, reason: "lock_contention" };
+  return { retryable: false, reason: "unclassified_failure" };
+}
+
+export async function withContentionRecovery(
+  operation,
+  { idempotent = false, maxRetries = MAX_CONTENTION_RETRIES, wait = async () => {} } = {},
+) {
+  if (typeof operation !== "function") throw new TypeError("operation must be a function");
+  if (!Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > MAX_CONTENTION_RETRIES)
+    throw new RangeError("maxRetries must be between 0 and 2");
+  let firstFailure = null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return {
+        value: await operation(attempt),
+        attempts: attempt,
+        retries: attempt - 1,
+        firstFailure,
+      };
+    } catch (error) {
+      const failure = classifyFailure(error);
+      firstFailure ??= failure;
+      if (!idempotent || !failure.retryable || attempt > maxRetries) {
+        const wrapped = new Error(error?.message ?? String(error), { cause: error });
+        wrapped.recovery = {
+          attempts: attempt,
+          retries: attempt - 1,
+          firstFailure,
+          exhausted: idempotent && failure.retryable && attempt > maxRetries,
+        };
+        throw wrapped;
+      }
+      await wait(attempt, failure);
+    }
+  }
+}
+
 export function decision(causes, authorized) {
   if (!causes.length) return "verify";
   return !authorized || new Set(causes).size < causes.length
