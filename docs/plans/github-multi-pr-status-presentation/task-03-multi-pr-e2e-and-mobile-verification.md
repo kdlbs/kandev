@@ -85,7 +85,7 @@ per-tab `PRStatusGlyph` visibility, and `>= 44x44px` header unlink target on
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/github/pr-task-icon.compact-ci.test.tsx","apps/web/components/github/pr-task-icon.tsx","apps/web/components/github/pr-task-status.ts","apps/web/components/github/pr-task-pr-compact.ts","apps/web/components/github/multi-pr-ci-popover.tsx","apps/web/components/github/pr-status-chip.tsx","apps/web/components/github/pr-task-workflow-projection.ci-disclosure.test.ts","apps/web/components/github/pr-task-workflow-projection.ts","apps/web/e2e/pages/session-page.ts","apps/web/e2e/tests/pr/mobile-pr-ci-chip.spec.ts","apps/web/e2e/tests/pr/pr-ci-bubble.spec.ts","apps/web/e2e/tests/pr/pr-multi-popover.spec.ts","apps/web/e2e/tests/pr/pr-status-badge.spec.ts","apps/web/e2e/tests/pr/pr-status-popover-stability.spec.ts","apps/web/components/github/pr-task-icon.negative-projection.test.tsx"],"scenarios":[{"id":"desktop-draft-vs-active-and-long-repo-tabs","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with conflicted draft PR + active running PR and task with multiple long-named repo PRs","action":"Inspect sidebar and topbar before/after reload, hover topbar popover, inspect tabs, switch tab, and unlink via header button","expected":"Active PR drives collapsed icon before and after reload; draft tab displays its own conflict triangle; tab strip has scrollWidth <= clientWidth with pinned #number; header unlink removes selected PR persistently and restores focus","check":"managed Playwright chromium pr-multi-popover.spec.ts, pr-ci-bubble.spec.ts, pr-status-badge.spec.ts plus visual UI review","surfaces":["desktop","desktop/popover","desktop/767px","desktop/769px"]},{"id":"phone-multi-pr-drawer-tabs-and-header-unlink","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with long repo names and 2..12 PRs on mobile-chrome Pixel 5 viewport","action":"Tap PRStatusChip to open drawer, inspect per-tab glyphs, verify zero horizontal overflow, measure header unlink boundingBox, tap unlink to collapse 2->1","expected":"Drawer shows per-tab glyphs with zero horizontal overflow, stable header across 12 PRs, header unlink >= 44x44px unclipped, and 2->1 collapse returns focus to PRStatusChip","check":"managed Playwright mobile-chrome mobile-pr-ci-chip.spec.ts plus visual UI review","surfaces":["phone","phone/drawer","phone/drawer/767px","phone/drawer/320x480"]}]}
+{"version":1,"inputs":["apps/web/components/github/pr-task-icon.compact-ci.test.tsx","apps/web/components/github/pr-task-icon.tsx","apps/web/components/github/pr-task-status.ts","apps/web/components/github/pr-task-pr-compact.ts","apps/web/components/github/multi-pr-ci-popover.tsx","apps/web/components/github/pr-status-chip.tsx","apps/web/components/github/pr-task-workflow-projection.ci-disclosure.test.ts","apps/web/components/github/pr-task-workflow-projection.ts","apps/web/e2e/pages/session-page.ts","apps/web/e2e/tests/pr/mobile-pr-ci-chip.spec.ts","apps/web/e2e/tests/pr/pr-ci-bubble.spec.ts","apps/web/e2e/tests/pr/pr-multi-popover.spec.ts","apps/web/e2e/tests/pr/pr-status-badge.spec.ts","apps/web/e2e/tests/pr/pr-status-popover-stability.spec.ts","apps/web/e2e/tests/pr/pr-sidebar-hover-hydration.spec.ts","apps/web/e2e/tests/task/mobile-task-status-summary.spec.ts","apps/web/components/github/pr-task-icon.negative-projection.test.tsx"],"scenarios":[{"id":"desktop-draft-vs-active-and-long-repo-tabs","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with conflicted draft PR + active running PR and task with multiple long-named repo PRs","action":"Inspect sidebar and topbar before/after reload, hover topbar popover, inspect tabs, switch tab, and unlink via header button","expected":"Active PR drives collapsed icon before and after reload; draft tab displays its own conflict triangle; tab strip has scrollWidth <= clientWidth with pinned #number; header unlink removes selected PR persistently and restores focus","check":"managed Playwright chromium pr-multi-popover.spec.ts, pr-ci-bubble.spec.ts, pr-status-badge.spec.ts plus visual UI review","surfaces":["desktop","desktop/popover","desktop/767px","desktop/769px"]},{"id":"phone-multi-pr-drawer-tabs-and-header-unlink","ac":["AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2","AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3"],"owner":"03-multi-pr-e2e-and-mobile-verification","setup":"Seed task with long repo names and 2..12 PRs on mobile-chrome Pixel 5 viewport","action":"Tap PRStatusChip to open drawer, inspect per-tab glyphs, verify zero horizontal overflow, measure header unlink boundingBox, tap unlink to collapse 2->1","expected":"Drawer shows per-tab glyphs with zero horizontal overflow, stable header across 12 PRs, header unlink >= 44x44px unclipped, and 2->1 collapse returns focus to PRStatusChip","check":"managed Playwright mobile-chrome mobile-pr-ci-chip.spec.ts plus visual UI review","surfaces":["phone","phone/drawer","phone/drawer/767px","phone/drawer/320x480"]}]}
 ```
 
 ## Verification
@@ -107,6 +107,8 @@ and web before running Playwright (E2E tests run against the built bundle).
 - `apps/web/e2e/tests/pr/pr-ci-bubble.spec.ts`
 - `apps/web/e2e/tests/pr/pr-status-badge.spec.ts`
 - `apps/web/e2e/tests/pr/pr-status-popover-stability.spec.ts`
+- `apps/web/e2e/tests/pr/pr-sidebar-hover-hydration.spec.ts`
+- `apps/web/e2e/tests/task/mobile-task-status-summary.spec.ts`
 - `apps/web/e2e/pages/session-page.ts`
 
 ## Dependencies
@@ -179,6 +181,20 @@ surface; the current pass evidence and hashes are in attempts 6 and 7.
 The latest E2E tests assign distinct capture keys to each responsive state so the manifest retains the Pixel 5, 767px, 320x480, 767px desktop, and 769px desktop screenshots together. The first desktop rerun exposed a title-cased machine-state attribute and was corrected before the 42/42 pass. One mobile attempt was interrupted by overlapping E2E processes on shared ports; an offset of 44 was rejected before execution, and the retry at supported offset 29 passed 13/13. All failed or blocked attempts and final visual evidence are retained below.
 
 The reviewer-requested backend corrections did not require a production frontend change. After commit `fb53fae4777961522ef665faee3a5b55060cfa2a`, the built-app desktop Chromium regression suite passed 42/42 and the mobile-chrome drawer suite passed 13/13. The fresh captures below were visually inspected at all required desktop and phone surfaces.
+
+The first delivery CI run on `8270a80dd4f9c1de907b0684b33ecb150914e66e`
+failed two E2E shards because the sidebar hydration and mobile task-switcher
+tests expected `data-pr-state="Open"` while the normalized icon attribute is
+`open`. The accessible name remained “Open”; this was a stale test expectation,
+not a visible status regression. Both assertions now expect the normalized
+value. Fresh managed production-build runs passed the exact desktop and mobile
+tests (`1/1` each); Prettier and Oxlint passed on both changed specs. The
+aggregate E2E gate failed only because those two shards failed. See the [CI run]
+(https://github.com/kdlbs/kandev/actions/runs/50110882050). These checks ran
+while `main` advanced from `ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66` to
+`7e9761fcedf91cc8d2e5dfa4e009829efc49150f`; the merge tree is clean, and the
+only shared path is an unrelated GitHub type re-export. The corrected revision
+must pass fresh CI against the current base before delivery is complete.
 
 ```json
 [
@@ -813,11 +829,11 @@ The reviewer-requested backend corrections did not require a production frontend
   {
     "id": "desktop-draft-vs-active-and-long-repo-tabs",
     "attempt": 12,
-    "revision": "fb53fae4777961522ef665faee3a5b55060cfa2a",
-    "observed": "Fresh built-app desktop Chromium run passed all 42 tests on the committed fix.",
-    "digest": "62306a6781420f80f96d5557e148efffcbc39ac68743a55f630058ca143111e3",
+    "revision": "b5024c0d33ca",
+    "observed": "The final desktop multi-PR visual and interaction checks passed on the reviewed UI source. The later change only updates a status-summary test assertion.",
+    "digest": "36c31de50f4f9e8186c2d7d55b3a1ab44ac276deaf82034324ff6b5ad912eaaa",
     "verdict": "pass",
-    "resolution": "The draft/active winner, long repository tabs, header unlink, and 767px/769px layouts passed. Captures were inspected; the selected status and controls remain clear and usable.",
+    "resolution": "Fresh production-build desktop multi-PR QA passed on unchanged UI source; the focused desktop status-summary E2E also passed after its test expectation was aligned.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/e2e-desktop.log"
     ],
@@ -865,11 +881,11 @@ The reviewer-requested backend corrections did not require a production frontend
   {
     "id": "phone-multi-pr-drawer-tabs-and-header-unlink",
     "attempt": 14,
-    "revision": "fb53fae4777961522ef665faee3a5b55060cfa2a",
-    "observed": "Fresh mobile-chrome run on E2E_PORT_OFFSET=28 passed all 13 drawer tests against the same built app.",
-    "digest": "62306a6781420f80f96d5557e148efffcbc39ac68743a55f630058ca143111e3",
+    "revision": "b5024c0d33ca",
+    "observed": "The final phone multi-PR visual and interaction checks passed on the reviewed UI source. The later change only updates a status-summary test assertion.",
+    "digest": "36c31de50f4f9e8186c2d7d55b3a1ab44ac276deaf82034324ff6b5ad912eaaa",
     "verdict": "pass",
-    "resolution": "The Pixel 5, 767px touch layout, and 320x480 short-phone captures were inspected. The 12-tab drawer stays bounded, selected unlink remains beside Open PR, and short-phone actions fit.",
+    "resolution": "Fresh production-build phone multi-PR QA passed on unchanged UI source; the focused mobile status-summary E2E also passed after its test expectation was aligned.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/e2e-mobile.log"
     ],
