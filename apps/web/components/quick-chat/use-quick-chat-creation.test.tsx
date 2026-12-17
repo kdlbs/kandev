@@ -89,7 +89,9 @@ beforeEach(() => {
 it("keeps an uncertain submission and retries with the same identity before clearing its draft", async () => {
   handleSelectAgent
     .mockImplementationOnce(async (...args: unknown[]) => {
-      (args[4] as (error: unknown) => void)(new ApiError("gateway timeout", 502, null));
+      (args[4] as { onFailure: (error: unknown) => void }).onFailure(
+        new ApiError("gateway timeout", 502, null),
+      );
       return false;
     })
     .mockResolvedValueOnce(true);
@@ -102,7 +104,11 @@ it("keeps an uncertain submission and retries with the same identity before clea
       "agent-1",
       [{ repository_id: "repo-1", base_branch: "main" }],
       openingPayload(OPENING_REQUEST),
-      { message: OPENING_REQUEST, attachments: [] },
+      {
+        message: OPENING_REQUEST,
+        attachments: [],
+        destination: { executorId: "cluster", profileId: "dev" },
+      },
     );
   });
   const firstCall = handleSelectAgent.mock.calls[0] as unknown[];
@@ -116,6 +122,7 @@ it("keeps an uncertain submission and retries with the same identity before clea
   });
   const retryCall = handleSelectAgent.mock.calls[1] as unknown[];
   expect(retryCall[3]).toBe(firstCall[3]);
+  expect(retryCall[4]).toMatchObject({ destination: { executorId: "cluster", profileId: "dev" } });
   expect((retryCall[2] as QuickChatOpeningPayload).clientMessageId).toBe(STABLE_MESSAGE_ID);
   expect(result.current.setupDraft.pendingCreation).toBeNull();
   expect(result.current.setupDraft.draft.message).toBe("");
@@ -124,7 +131,9 @@ it("keeps an uncertain submission and retries with the same identity before clea
 it("clears an unchanged uploaded draft after same-token retry and a new setup mount", async () => {
   handleSelectAgent
     .mockImplementationOnce(async (...args: unknown[]) => {
-      (args[4] as (error: unknown) => void)(new ApiError("gateway timeout", 502, null));
+      (args[4] as { onFailure: (error: unknown) => void }).onFailure(
+        new ApiError("gateway timeout", 502, null),
+      );
       return false;
     })
     .mockResolvedValueOnce(true);
@@ -406,7 +415,7 @@ it("does not let a delayed status check steal selection after a tab change", asy
 it("retires only a definitive pre-allocation rejection and permits a corrected retry", async () => {
   handleSelectAgent
     .mockImplementationOnce(async (...args: unknown[]) => {
-      (args[4] as (error: unknown) => void)(
+      (args[4] as { onFailure: (error: unknown) => void }).onFailure(
         new ApiError("repository not found", 404, { error_code: "quick_chat_creation_rejected" }),
       );
       return false;
@@ -444,7 +453,9 @@ it("retires only a definitive pre-allocation rejection and permits a corrected r
 
 it("keeps an untyped 404 uncertain because it does not prove allocation failed", async () => {
   handleSelectAgent.mockImplementationOnce(async (...args: unknown[]) => {
-    (args[4] as (error: unknown) => void)(new ApiError("not found", 404, null));
+    (args[4] as { onFailure: (error: unknown) => void }).onFailure(
+      new ApiError("not found", 404, null),
+    );
     return false;
   });
   getCreation.mockRejectedValue(new ApiError("not found", 404, null));

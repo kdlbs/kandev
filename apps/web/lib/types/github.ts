@@ -462,18 +462,7 @@ export type UpdateGitHubWorkspaceSettingsRequest = {
   default_query_presets?: unknown | null;
 };
 
-export type GitHubOrg = {
-  login: string;
-  avatar_url: string;
-};
-
-export type GitHubRepoInfo = {
-  github_host?: string;
-  full_name: string;
-  owner: string;
-  name: string;
-  private: boolean;
-};
+export type { GitHubOrg, GitHubRepoInfo } from "./github-repositories";
 
 export type ReviewScope = "user" | "user_and_teams";
 

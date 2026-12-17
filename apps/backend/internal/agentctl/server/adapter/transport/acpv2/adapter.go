@@ -33,28 +33,31 @@ type Adapter struct {
 	projectMu sync.Mutex
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
-	commands          chan struct{}
-	mu                sync.Mutex
-	client            *wire.ClientSideConnection
-	info              *wire.InitializeResponse
-	session           wire.SessionID
-	attach            *sessionAttachment
-	state             projection
-	blocked           bool
-	turn              *promptTurn
-	settings          []streams.ConfigOption
-	settingsComplete  bool
-	verifiedOptionIDs []string
-	revision          uint64
-	approval          types.PermissionHandler
-	input             types.UserInputRequestHandler
+	commands           chan struct{}
+	mu                 sync.Mutex
+	client             *wire.ClientSideConnection
+	info               *wire.InitializeResponse
+	session            wire.SessionID
+	attach             *sessionAttachment
+	state              projection
+	blocked            bool
+	turn               *promptTurn
+	settings           []streams.ConfigOption
+	settingsComplete   bool
+	verifiedOptionIDs  []string
+	revision           uint64
+	approval           types.PermissionHandler
+	input              types.UserInputRequestHandler
+	scheduledOwnership *shared.ScheduledTurnOwnership
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Adapter{
 		cfg: cfg, log: log, ctx: ctx, cancel: cancel,
-		commands: make(chan struct{}, 1), updates: make(chan streams.AgentEvent, 128),
+		commands:           make(chan struct{}, 1),
+		updates:            make(chan streams.AgentEvent, 128),
+		scheduledOwnership: shared.NewScheduledTurnOwnership(),
 	}
 }
 
@@ -250,6 +253,9 @@ func (a *Adapter) emit(event streams.AgentEvent) {
 
 func (a *Adapter) Close() error {
 	a.closing.Do(func() {
+		if a.scheduledOwnership != nil {
+			a.scheduledOwnership.Close()
+		}
 		a.cancel()
 		a.emitMu.Lock()
 		defer a.emitMu.Unlock()

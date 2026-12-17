@@ -1,3 +1,4 @@
+import { destinationScenarios } from "./quick-chat-destination-flow";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { startQuickChatFromSetup } from "./quick-chat-helpers";
@@ -14,7 +15,10 @@ test.describe("Quick Chat repository context on mobile", () => {
     await assertDirtyQuickChatDeletion(testPage, apiClient, seedData.repositoryId, true, prCapture);
   });
 
-  test("selects an agent and repository branch without hidden actions", async ({ testPage }) => {
+  test("selects an agent and repository branch without hidden actions", async ({
+    testPage,
+    prCapture,
+  }) => {
     test.setTimeout(90_000);
     await testPage.goto("/");
     await testPage.waitForLoadState("networkidle");
@@ -36,8 +40,11 @@ test.describe("Quick Chat repository context on mobile", () => {
     }
     await dialog.getByTestId("add-repository").click();
     await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
-      "Kandev host",
+      "Uses the selected branch. Uncommitted changes are excluded.",
     );
+    await prCapture.screenshot("repository-help-phone", {
+      caption: "Quick Chat repository isolation guidance on phone",
+    });
     await testPage.getByRole("option").first().click();
     await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main", {
       timeout: 10_000,
@@ -83,3 +90,4 @@ test.describe("Quick Chat repository context on mobile", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 });
+destinationScenarios();

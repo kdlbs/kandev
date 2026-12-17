@@ -107,6 +107,12 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	}
 	taskID := payload.TaskID
 	sessionID := payload.SessionID
+	if eventType == agentEventComplete && streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		// The scheduled AgentReady settlement owns terminal persistence and
+		// queue release; the companion complete frame must not settle a turn a
+		// second time or drain input after uncertainty.
+		return
+	}
 	if eventType == agentEventComplete &&
 		payload.Data.PromptFailureDisposition == streams.PromptFailureDispositionRetainRuntime {
 		// The following AgentTurnFailed event owns this failed turn's durable
@@ -295,6 +301,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	case streams.EventTypeBackgroundWorkOutput:
 		s.handleBackgroundWorkOutputEvent(ctx, payload)
 
+	case streams.EventTypeScheduledTurnUncertain:
+		s.handleScheduledTurnUncertainStreamEvent(ctx, payload)
+		return
+
 	case streams.EventTypeForegroundIdle:
 		if !s.foregroundIdleOwnsCurrentPrompt(payload) {
 			return
@@ -334,6 +344,16 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		s.handleAgentLogEvent(ctx, payload)
 
 	case streams.EventTypeTurnStarted:
+		if streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+			if !s.scheduledTurnStartAllowed(payload.SessionID, payload.Data.OperationID) {
+				s.logger.Debug("ignoring late scheduled turn start after completion",
+					zap.String("task_id", taskID),
+					zap.String("session_id", sessionID),
+					zap.String("scheduled_turn_id", payload.Data.OperationID))
+				return
+			}
+			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
+		}
 		s.persistNativeCodexTurnID(ctx, payload)
 		s.retireCountedEmptyTurn(sessionID)
 		// D3: the single turn boundary for the whole feature. Clearing here,
@@ -846,6 +866,12 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	if created {
 		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	}
+	if payload != nil && payload.Data != nil &&
+		streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		s.recordScheduledTurnTurnID(
+			ctx, payload.SessionID, payload.Data.OperationID, turnID, created,
+		)
+	}
 	return turnID
 }
 
@@ -1015,6 +1041,10 @@ func (s *Service) publishCanonicalMessageEvent(
 	eventType := events.MessageUpdated
 	if !payload.Data.IsAppend {
 		eventType = events.MessageAdded
+	}
+	// The canonical commit already advanced the saved-output cursor.
+	if receipt != nil {
+		s.publishRecoverySummary(ctx, payload.SessionID)
 	}
 	if err := publisher.PublishMessageEvent(ctx, eventType, message, receipt); err != nil {
 		s.logger.Warn("failed to publish canonical message notification",
@@ -2401,6 +2431,7 @@ func (s *Service) publishTaskSessionStateChanged(
 		}
 	}
 	_ = s.eventBus.Publish(ctx, events.TaskSessionStateChanged, bus.NewEvent(events.TaskSessionStateChanged, "task-session", eventData))
+	s.publishRecoverySummary(ctx, sessionID)
 }
 
 // maybePromotePrimary promotes the next best active session to primary when the

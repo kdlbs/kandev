@@ -932,6 +932,36 @@ and durable resource inventory. The provider owns remote compute and provider
 credentials. Disable, uninstall, or upgrade cannot discard retained-resource
 inventory. Cleanup remains retryable until the provider confirms absence.
 
+Retained journal replay is an optional additive capability:
+
+```proto
+message ExecutorJournalStorage {
+  uint32 version = 1;
+  string root = 2;
+  string resource_identity = 3;
+  string lifetime = 4;
+}
+
+message ExecutorResourceDescriptor {
+  // Existing fields 1-7.
+  ExecutorJournalStorage journal_storage = 8;
+}
+```
+
+Omission keeps legacy limited-recovery behavior. Version 1 requires `root` to
+be a private, clean absolute path on the retained resource outside the
+`/workspace` checkout; `resource_identity` must equal the descriptor's
+`resource_handle`; and `lifetime` must be `resource`. Kandev rejects relative
+paths, traversal, workspace roots, unsupported lifetimes, and missing or
+foreign identities before agent launch and cleans up the failed resource.
+Unrecognized versions are treated as unavailable before launch and leave the
+execution on limited recovery. The host derives
+`<root>/<delivery-owner-id>/delivery.bbolt` without probing provider storage and
+records the owner binding. Recovery that expects the journal requires the same
+version, root, identity, and lifetime; a missing capability or changed binding
+blocks reopening the recorded journal rather than starting fresh. Workspace
+lifetime and process survival remain separate facts and guarantees.
+
 SDK types mirror proto but use `map[string]any` for Struct fields. The SDK owns
 all go-plugin/grpc plumbing (handshake, broker for Host, conversions).
 

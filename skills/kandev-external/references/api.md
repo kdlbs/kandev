@@ -25,10 +25,16 @@ body uses `workspace_scope` with `mode: "selected"` and non-empty distinct
 
 The first four are base grants. `configure_execution` and `delete` are
 separate opt-ins and require a matching base grant. The account form shows the
-resource coverage and local-executor risk before minting. A secret is returned
-once, expires after 30 days, and can be revoked from the account API Tokens
-page. Rotate by minting and verifying a replacement before revoking the old
-token.
+resource coverage and local-executor risk before minting. Both request shapes
+accept optional `ttl_hours`: omitted or `null` uses the 30-day default, `0`
+means no expiration, and `1` through `8760` sets whole hours. Invalid values
+return `400` without issuing a token.
+
+A secret is returned once and can be revoked from the account API Tokens page.
+The mint response and token list include nullable `expires_at`; `null` means
+no expiration. No-expiration tokens remain revocable and Kandev still checks
+the owner's current permissions on every request. Rotate by minting and
+verifying a replacement before revoking the old token.
 
 ## Discovery
 

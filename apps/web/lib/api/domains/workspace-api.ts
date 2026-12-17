@@ -339,6 +339,7 @@ export async function listRepositoryScripts(repositoryId: string, options?: ApiR
 
 // Quick Chat operations
 type StartQuickChatCommon = {
+  executor_profile_id?: string;
   creation_id?: string;
   title?: string;
   agent_profile_id?: string;

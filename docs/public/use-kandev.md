@@ -115,6 +115,16 @@ If model discovery requires authentication, the tour's **Settings** link opens t
 saved agent profile without saving the tour draft or marking it complete. Use the
 profile's authentication controls, then return to the tour.
 
+## See which boards need attention
+
+Open the workspace picker and choose **Kanban overview**. The entry appears when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** dashboard keeps its own feature flag.
+
+**Needs your attention** lists tasks across eligible boards with each task's board and recorded reason. Select a task to open it. Boards with more matches link to the full task list. When no tasks need attention across all boards, one quiet-state message names the board count. If part of the overview cannot load, the available results stay visible; select **Retry** to refresh.
+
+**Running** shows the distinct running-task count and the number of boards with running work. Expand it to see the matching tasks and open them. Idle boards stay collapsed until you expand them.
+
+With **Office** enabled, **Recent activity (24 hours)** follows these sections for eligible boards. Choose a board to see its latest changes. Select **Show more** for older events from the same day-long window.
+
 ## Browse coordinator conversations across workspaces
 
 Enable **Integrated control** and **Workspace coordinators** in
@@ -358,6 +368,16 @@ for supported files and reload behavior.
 Large user messages keep their complete source for storage, agent input, copying, editing, and delivery. Kandev shortens the rendered transcript, raw text, workflow instructions, pinned prompt, and queued-message previews when they exceed the display limit. Select **Download full text** below a shortened preview to save the complete message.
 
 See [Sessions and review](sessions-and-review.md) for the workbench and [Tasks and workflows](tasks-and-workflows.md) for transitions, plans, workflow automation, and the current document and label limitations.
+
+## Ask a question with repository context
+
+Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent and use **Add repository** to select imported workspace repositories and their branches. Context contains committed branch state; uncommitted local changes are excluded and your source checkout stays unchanged.
+
+When several environments are available, use **Run on** to choose a host worktree or a Kubernetes profile. On a phone, tap the destination to open the list. If adding a repository changes execution from SSH or Sprites to the Kandev host, you will see a warning before you send. Remove the repository to use your usual chat environment.
+
+Kubernetes requires a cloneable remote for each repository. Configure a missing profile in **Settings > Executors**. A Kubernetes repository chat works with host execution disabled. A clone, credential or cluster failure never switches execution to the host. See [Executors](executors.md#quick-chat-executor-selection).
+
+Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Existing Worktree chats remain Worktree chats. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate it.
 
 ## Credentials and security boundaries
 

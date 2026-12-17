@@ -54,12 +54,16 @@ import { registerRunHandlers } from "@/lib/ws/handlers/run";
 import { registerCanvasesHandlers } from "@/lib/ws/handlers/canvases";
 import { registerSidebarGroupingHandlers } from "@/lib/ws/handlers/sidebar-grouping";
 import { registerAutomationRunHandlers } from "@/lib/ws/handlers/automation-runs";
+import { publishAgentProjectChangedEvent } from "@/lib/ws/handlers/agent-project-events";
+import type { BackendMessageMap } from "@/lib/types/backend";
 
 export function registerWsHandlers(store: StoreApi<AppState>) {
   const messages = createMessagesHandlerRegistration(store);
   const handlers = {
     ...registerKanbanHandlers(store),
     ...registerTasksHandlers(store),
+    "agent_project.changed": (message: BackendMessageMap["agent_project.changed"]) =>
+      publishAgentProjectChangedEvent(message.payload),
     ...registerTaskPlansHandlers(store),
     ...registerTaskPlanCommentsHandlers(store),
     ...registerPreviewFeedbackHandlers(store),

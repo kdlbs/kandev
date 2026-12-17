@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/dto"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
@@ -516,6 +517,70 @@ func TestSessionStreamBroadcaster_BroadcastsRuntimeStorageNotification(t *testin
 			}
 		case <-timeout:
 			t.Fatalf("client did not receive %s", ws.ActionSessionRuntimeStorageChanged)
+		}
+	}
+}
+
+func TestRemoteContinuityRevision(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+	sessionID := "session-recovery-revision"
+	taskID := "task-recovery-revision"
+	client := registerAccessClient(t, hub, "client-recovery", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	other := registerAccessClient(t, hub, "client-other", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	subscribePayload, err := json.Marshal(map[string]interface{}{"session_id": sessionID})
+	require.NoError(t, err)
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: subscribePayload,
+	})
+	otherPayload, err := json.Marshal(map[string]interface{}{"session_id": "session-other"})
+	require.NoError(t, err)
+	other.handleSessionSubscribe(&ws.Message{
+		ID: "2", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: otherPayload,
+	})
+
+	require.NoError(t, eventBus.Publish(ctx, events.BuildSessionRecoverySummarySubject(sessionID), bus.NewEvent(
+		events.TaskSessionRecoverySummaryChanged, "test", dto.RecoverySummaryDTO{
+			TaskID: taskID, SessionID: sessionID, Generation: 2, Revision: 5,
+			WorkspaceLifetime: "resource", OutputRecovery: "journaled",
+			OfflineCancellation: "supported", Connection: "connected",
+			HistoryIntegrity: "verified", TurnDisposition: "completed", SafeAction: "none",
+		},
+	)))
+
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-client.send:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err != nil || msg.Action != ws.ActionSessionRecoverySummaryChanged {
+				continue
+			}
+			var payload map[string]interface{}
+			require.NoError(t, json.Unmarshal(msg.Payload, &payload))
+			require.Equal(t, sessionID, payload["session_id"])
+			require.Equal(t, taskID, payload["task_id"])
+			require.Equal(t, float64(2), payload["generation"])
+			require.Equal(t, float64(5), payload["revision"])
+			require.Equal(t, "verified", payload["history_integrity"])
+			select {
+			case unexpected := <-other.send:
+				t.Fatalf("foreign session subscriber received recovery notification: %s", string(unexpected.data))
+			default:
+			}
+			return
+		case raw := <-client.controlSend:
+			var msg ws.Message
+			if err := json.Unmarshal(raw.data, &msg); err != nil || msg.Action != ws.ActionSessionRecoverySummaryChanged {
+				continue
+			}
+			return
+		case <-timeout:
+			t.Fatalf("client did not receive %s", ws.ActionSessionRecoverySummaryChanged)
 		}
 	}
 }

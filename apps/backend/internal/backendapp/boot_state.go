@@ -75,6 +75,9 @@ func bootInitialState(
 			return state
 		}
 	}
+	if inventory := themeInventoryForBoot(p); inventory != nil {
+		state["themeInventory"] = inventory
+	}
 	if p.agentRuntimeAvailability != nil {
 		if snapshot, ok := p.agentRuntimeAvailability.Snapshot(); ok {
 			state["agentRuntime"] = snapshot
@@ -544,6 +547,7 @@ func (b bootStateBuilder) quickChatSessions(ctx context.Context, workspaceID str
 		if b.p.orchestratorSvc != nil {
 			taskdto.EnrichCancellationPending(&sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichRuntimeStorageHealth(&sessionDTO, b.p.orchestratorSvc)
+			taskdto.EnrichRecoverySummary(ctx, &sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichParkedProjection(&sessionDTO, b.p.orchestratorSvc)
 		}
 		taskSessions[item.SessionID] = sessionDTO

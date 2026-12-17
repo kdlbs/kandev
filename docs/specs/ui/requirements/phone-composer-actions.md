@@ -62,6 +62,12 @@ action before entering a message.
   choices reachable from More if the chip is absent or space is insufficient.
   Preserve existing action eligibility, busy states and upload restrictions.
   Sending plan feedback remains a separate action.
+- **AC-UI-PHONE-COMPOSER-001.8:** In managed task Chat, when the on-screen
+  keyboard reduces the visible area and there is room for the editor and
+  action row, keep both visible and the primary action tappable above the
+  keyboard. When the visible area changes again, keep the draft, leave
+  focus with the user's active control, and position the composer at the
+  visible bottom edge with its normal inset.
 
 ## Out of scope
 

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: release
 requirements:
   - REQ-RELEASE-PR-CHANGELOG-001
@@ -64,6 +64,27 @@ to the group. With no saved baseline or no unseen releases, the dialog starts
 with the current release. View commits toggles the commit list within each
 release. Recent changes for installed plugins sit below one shared heading.
 The dialog body scrolls between its heading and the link to the changelog.
+
+For AC-RELEASE-PR-CHANGELOG-002.2, .4 and .5, mount ReleaseVersionPicker once
+in the fixed ReleaseNotesDialog header when releaseOptions has multiple items.
+Keep selectedVersion and the existing default and catch-up rules. Use the
+localized newReleases count for the empty selection only in catch-up mode.
+Otherwise display the resolved version. Keep the dialog description accessible
+without a second visible count. Remove the picker slot from ReleaseEntryBody
+and ReleaseHeading so each article always identifies its version.
+
+Use the shared dropdown radio menu with a checked option, a separator only
+after the optional group, and a scrollable version history. Give the button
+an accessible name containing changelogHostRelease and its visible value.
+Use a decorative down chevron with 12 px inline padding and a nonshrinking
+icon. Reserve room for dialog close. Use a 28 px desktop trigger aligned to
+the right of the title and a full-width second row on phones. Allow long
+translations to wrap to a second row before colliding. Use the shared phone
+sheet and at least 44 px touch targets. Escape dismisses the menu first and
+focus returns to the trigger. Reset only the notes scroll position on a
+changed selection so readers see the target heading. Dismissal preserves
+scroll and selection. Keep plugin notes and the footer outside the switch
+between grouped and individual host entries.
 
 Both products use inline category labels. Warning uses the yellow warning
 color. Breaking change uses a restrained red accent and heavier text. Inline

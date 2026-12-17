@@ -376,6 +376,7 @@ export function MobilePanelArea({
   onSelectReview,
 }: MobilePanelAreaProps) {
   const { keyboardOpen, bottomOffset } = useVisualViewportOffset();
+  const needsChatClearance = currentMobilePanel === "chat" && (keyboardOpen || isPassthroughMode);
   return (
     <div
       ref={contentRef}
@@ -384,10 +385,9 @@ export function MobilePanelArea({
       className="flex flex-col outline-none"
       style={{
         paddingTop: topPadding,
-        paddingBottom:
-          currentMobilePanel === "chat" && isPassthroughMode
-            ? `max(${BOTTOM_SAFE_AREA}, ${bottomOffset}px)`
-            : BOTTOM_SAFE_AREA,
+        paddingBottom: needsChatClearance
+          ? `max(${BOTTOM_SAFE_AREA}, ${bottomOffset}px)`
+          : BOTTOM_SAFE_AREA,
         height: "100%",
       }}
     >

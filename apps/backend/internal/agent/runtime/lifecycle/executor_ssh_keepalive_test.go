@@ -451,9 +451,13 @@ func TestSSHKeepaliveTeardownNamesAForwarderCloseError(t *testing.T) {
 
 	exec.transportTeardown("instance-1", state, sshTransportLostReasonDeadline, 90*time.Second)
 
-	if _, err := client.NewSession(); err == nil {
-		t.Fatal("client must still be closed despite the forwarder close error")
-	}
+	// Close can return before the SSH mux has finished shutting down.
+	closed := make(chan struct{})
+	go func() {
+		_ = client.Wait()
+		close(closed)
+	}()
+	waitClosedWithin(t, closed, 2*time.Second, "client shutdown despite the forwarder close error")
 
 	var warnings []observer.LoggedEntry
 	for _, entry := range logs.All() {

@@ -1,3 +1,4 @@
+import type { ThemeInventory } from "@/lib/theme/theme-types";
 import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
@@ -22,6 +23,7 @@ import {
   defaultFailedInboxState,
   defaultPreviewFeedbackState,
   defaultInboxHistoryState,
+  defaultAgentProjectsState,
 } from "./slices";
 import { mergeHydratedQuickChatSessions } from "@/lib/state/slices/ui/quick-chat-sync";
 import type { AgentRuntimeAvailability } from "@/lib/types/agent-runtime";
@@ -33,6 +35,7 @@ import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use"
 import { normalizeThreadViews } from "./slices/ui/thread-view-builtins";
 import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
 import { hydrateSelectorProfileOptions } from "@/lib/settings/agent-profile-selector-order";
+import { mergeAgentProjectsState } from "./slices/agent-projects/hydration";
 
 function mergeHydratedSettingsAgents(
   incoming: HydrationState["settingsAgents"],
@@ -55,6 +58,7 @@ function mergeHydratedAgentProfiles(initialState: HydrationState): DefaultState[
 }
 
 export const defaultState = {
+  themeInventory: null as ThemeInventory | null,
   kanban: defaultKanbanState.kanban,
   kanbanMulti: defaultKanbanState.kanbanMulti,
   sidebarArchivedTasks: defaultKanbanState.sidebarArchivedTasks,
@@ -150,6 +154,7 @@ export const defaultState = {
   jiraIssueWatches: defaultJiraState.jiraIssueWatches,
   linearIssueWatches: defaultLinearState.linearIssueWatches,
   office: defaultOfficeState.office,
+  agentProjects: defaultAgentProjectsState.agentProjects,
   features: defaultFeaturesState.features,
   auth: defaultAuthState.auth,
   sessionHostnames: defaultAuthState.sessionHostnames,
@@ -576,6 +581,7 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
       ...initialState.linearIssueWatches,
     },
     office: { ...defaultState.office, ...initialState.office },
+    agentProjects: mergeAgentProjectsState(initialState.agentProjects, defaultState.agentProjects),
     needsYouInbox: { ...defaultState.needsYouInbox, ...initialState.needsYouInbox },
     prAttention: { ...defaultState.prAttention, ...initialState.prAttention },
     failedInbox: {

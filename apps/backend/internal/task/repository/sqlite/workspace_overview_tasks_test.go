@@ -47,12 +47,25 @@ func assertWorkspaceOverviewTaskReasons(t *testing.T, repo *Repository) {
 	require.Equal(t, waiting.Total, page.Total)
 	require.True(t, page.Truncated)
 
+	running, err := repo.ListWorkspaceOverviewTasks(t.Context(), "overview-tasks", "running", 20, now)
+	require.NoError(t, err)
+	require.Equal(t, 2, running.Total)
+	require.Len(t, running.Tasks, 2)
+	require.False(t, running.Truncated)
+	for _, task := range running.Tasks {
+		require.Contains(t, []string{"running", "running-primary"}, task.ID)
+		require.Nil(t, task.WaitReason)
+	}
+	counts, err := repo.CountWorkspaceRunningTasks(t.Context(), []string{"overview-tasks"})
+	require.NoError(t, err)
+	require.Equal(t, 2, counts["overview-tasks"])
+
 	all, err := repo.ListWorkspaceOverviewTasks(t.Context(), "overview-tasks", "all", 20, now)
 	require.NoError(t, err)
-	require.Len(t, all.Tasks, len(want)+3)
+	require.Len(t, all.Tasks, len(want)+4)
 	for _, task := range all.Tasks {
 		if _, isWaiting := want[task.ID]; !isWaiting {
-			require.Contains(t, []string{"terminal-failed", "running", "unexplained"}, task.ID)
+			require.Contains(t, []string{"terminal-failed", "running", "running-primary", "unexplained"}, task.ID)
 			require.Nil(t, task.WaitReason)
 		}
 	}
@@ -109,8 +122,10 @@ func seedOverviewReasonTasks(t *testing.T, repo *Repository, now time.Time) {
 	seedOverviewCountTask(t, repo, "input", "overview-tasks", "", false, false, v1.TaskStateInProgress,
 		overviewCountSession("input-primary", models.TaskSessionStateWaitingForInput, now, true))
 	seedOverviewCountTask(t, repo, "running", "overview-tasks", "", false, false, v1.TaskStateBlocked,
-		overviewCountSession("running-primary", models.TaskSessionStateWaitingForInput, now, true),
+		overviewCountSession("running-waiting-primary", models.TaskSessionStateWaitingForInput, now, true),
 		overviewCountSession("running-secondary", models.TaskSessionStateRunning, now, false))
+	seedOverviewCountTask(t, repo, "running-primary", "overview-tasks", "", false, false, v1.TaskStateInProgress,
+		overviewCountSession("running-primary-session", models.TaskSessionStateRunning, now, true))
 }
 
 func TestWorkspaceOverviewTaskPageUsesOneSnapshot(t *testing.T) {

@@ -1,6 +1,7 @@
 package backendapp
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/kandev/kandev/internal/task/dto"
 	userdto "github.com/kandev/kandev/internal/user/dto"
@@ -72,6 +73,9 @@ func (p bootSessionRuntimeFixture) ParkedSnapshot(id string) (bool, uint64) {
 }
 func (p bootSessionRuntimeFixture) ParkedEpoch() uint64 { return 42 }
 func (p bootSessionRuntimeFixture) RuntimeStorageHealth(string) *dto.RuntimeStorageHealthDTO {
+	return nil
+}
+func (p bootSessionRuntimeFixture) RecoverySummary(context.Context, string) *dto.RecoverySummaryDTO {
 	return nil
 }
 

@@ -14,6 +14,16 @@ An executor determines where Kandev creates a task environment and runs `agentct
 3. Choose Docker, Kubernetes, SSH, or Sprites when the host boundary or remote location is part of the requirement.
 4. Review credentials, scripts, mounts, and network policy as part of the executor trust boundary.
 
+## Quick Chat executor selection
+
+After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
+
+API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
+
+Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
+
+Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+
 ## Stable remote helpers
 
 Stable standard installs include a manifest for remote helpers. They do not include the helper
@@ -297,6 +307,33 @@ Provider expiration and external process termination can still stop a remote
 agent. Backend tools and credential services require connectivity to Kandev.
 If the retained journal is unavailable, Kandev blocks unsafe prompt admission.
 It does not silently use a less durable path.
+
+### Recovery guarantees and status
+
+When you select a remote executor, look below its name to see how long your
+files stay available and whether Kandev can restore missed messages. These
+are separate. The agent can save changes on the remote machine even if some
+messages never reach Kandev.
+
+If Kandev goes offline, the remote agent can keep working while its machine
+and tools are available. When Kandev reconnects, it checks the original
+session and restores saved messages. Wait for **Restoring messages** to
+finish before sending the same request again. If messages are missing,
+check the files for changes the agent already made.
+
+**Details** opens an anchored panel on desktop or a phone sheet with focus
+return and touch-sized controls. While a verified live reattachment is in
+progress, recovery actions stay hidden. A verified stopped session offers the
+existing **Resume** action on the same workspace. Only a confirmed missing
+Sprite replaces **Resume** with **Start fresh**, together with a warning that
+unpushed files in the lost Sprite cannot be recovered. Timeouts, authorization
+errors, and unavailable journals never qualify as confirmed loss. When delivery
+storage is blocked, unsafe sending is disabled and storage details remain
+available.
+
+When everything is back in sync, the task shows **Connected** and **Last
+saved**. This time refers to saved messages. It tells you nothing about when
+your files were last committed or pushed.
 
 ### Offline budget
 
