@@ -583,14 +583,14 @@ export function ChatInputBody({
         <ChatInputContextArea {...contextAreaProps} {...phone.context} />
         <div
           ref={containerRef}
-          style={{ height }}
+          style={phone.context.compact ? { minHeight: height } : { height }}
           data-testid="chat-input-editor-shell"
-          className="composer-editor-shell flex flex-col min-h-0 overflow-hidden"
+          className="flex flex-col min-h-0 overflow-hidden"
         >
           <ChatInputEditorArea
             {...editorAreaProps}
             onImplementPlan={phone.toolbarImplement}
-            editorClassName={cn(editorAreaProps.editorClassName, focusHintVisible && "pr-28")}
+            editorClassName={cn(editorAreaProps.editorClassName, { "pr-28": focusHintVisible })}
           />
         </div>
       </div>
