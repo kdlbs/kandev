@@ -70,6 +70,9 @@ export function useRepositoryBranchData({
     onBranchChange,
     preferredDefaultBranch,
     preferredDefaultBranchLoading,
+    // Rows applied from a repository set carry the set's saved base; it beats
+    // the global last-used branch when picking the row's checkout branch.
+    savedBaseBranch: row.baseBranch,
     lastUsedBranch,
     userSettingsLoaded,
   });

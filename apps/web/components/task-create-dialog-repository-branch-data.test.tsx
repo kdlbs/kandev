@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Branch } from "@/lib/types/http";
 import type { TaskRepoRow } from "./task-create-dialog-types";
 
+const WORKSPACE_ID = "workspace-1";
+
 const hostBranches: Branch[] = [{ name: "local-only", type: "local" }];
 
 vi.mock("@/hooks/domains/workspace/use-repository-branches", () => ({
@@ -19,6 +21,7 @@ vi.mock("./task-create-dialog-repo-branch-autoselect", () => ({
 }));
 
 import { useRepositoryBranchData } from "./task-create-dialog-repository-branch-data";
+import { useRepoBranchAutoselect } from "./task-create-dialog-repo-branch-autoselect";
 
 const row: TaskRepoRow = {
   key: "row-1",
@@ -31,7 +34,7 @@ describe("useRepositoryBranchData remote-origin branches", () => {
     const { result } = renderHook(() =>
       useRepositoryBranchData({
         row,
-        workspaceId: "workspace-1",
+        workspaceId: WORKSPACE_ID,
         onBranchChange: vi.fn(),
         remoteBranches: undefined,
         remoteOriginMode: true,
@@ -49,7 +52,7 @@ describe("useRepositoryBranchData remote-origin branches", () => {
     const { result } = renderHook(() =>
       useRepositoryBranchData({
         row,
-        workspaceId: "workspace-1",
+        workspaceId: WORKSPACE_ID,
         onBranchChange: vi.fn(),
         remoteBranches,
         remoteOriginMode: true,
@@ -66,7 +69,7 @@ describe("useRepositoryBranchData remote-origin branches", () => {
     const { result } = renderHook(() =>
       useRepositoryBranchData({
         row,
-        workspaceId: "workspace-1",
+        workspaceId: WORKSPACE_ID,
         onBranchChange: vi.fn(),
         remoteBranches: staleRemoteBranches,
         remoteOriginMode: false,
@@ -74,5 +77,28 @@ describe("useRepositoryBranchData remote-origin branches", () => {
     );
 
     expect(result.current.branches).toEqual(hostBranches);
+  });
+});
+
+describe("useRepositoryBranchData saved base passthrough", () => {
+  it("passes the row's saved base branch to branch autoselect", () => {
+    const setRow: TaskRepoRow = {
+      key: "row-2",
+      repositoryId: "repo-1",
+      branch: "",
+      baseBranch: "origin/develop",
+    };
+
+    renderHook(() =>
+      useRepositoryBranchData({
+        row: setRow,
+        workspaceId: WORKSPACE_ID,
+        onBranchChange: vi.fn(),
+      }),
+    );
+
+    expect(useRepoBranchAutoselect).toHaveBeenCalledWith(
+      expect.objectContaining({ savedBaseBranch: "origin/develop" }),
+    );
   });
 });

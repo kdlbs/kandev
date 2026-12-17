@@ -59,8 +59,25 @@ export function toMessageAttachments(
 export function autoSelectBranch(
   branchList: Branch[],
   setBranch: (value: string) => void,
-  options: { lastUsedBranch?: string | null; userSettingsLoaded?: boolean } = {},
+  options: {
+    savedBaseBranch?: string | null;
+    lastUsedBranch?: string | null;
+    userSettingsLoaded?: boolean;
+  } = {},
 ): void {
+  // A repository set carries an explicit saved base for this repository. It
+  // outranks the global last-used branch (which usually belongs to a different
+  // repository) and the local main/master fallback.
+  const savedBase = options.savedBaseBranch ?? null;
+  if (savedBase && isBranchSelectable(branchList, savedBase)) {
+    selectionDebug(BRANCH_AUTOPICK_DEBUG, {
+      source: "set:savedBase",
+      pick: savedBase,
+      branch_count: branchList.length,
+    });
+    setBranch(savedBase);
+    return;
+  }
   const settingsBranch = options.lastUsedBranch ?? null;
   const settingsValid = isBranchSelectable(branchList, settingsBranch);
   if (settingsBranch && settingsValid) {
