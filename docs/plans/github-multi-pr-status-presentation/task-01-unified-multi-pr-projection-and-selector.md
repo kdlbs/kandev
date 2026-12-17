@@ -220,6 +220,10 @@ The final compact fallback keeps `data-pr-state` as a lower-case machine token e
 
 A delivery commit hook exposed one cognitive-complexity limit, two repeated GitHub review-state literals, and two now-unused single-PR helpers. The repair flow is split into focused helpers, existing package constants are reused, and dead helpers are removed without changing the compact or hydrated status rules. The failed hook output is retained as attempt 10; the changed-package Go lint and regression suites pass in attempt 11.
 
+The independent re-review of handoff identity `750a2051a10bd3adb4f9b28903cce4c640347d943a0bb2f8c9b5ff19be8b971d` found three Go projection defects: the summary JSON omitted `PRProjectionVersion`, live PR events read a field name no publisher emits, and multi-PR helpers ignored authoritative review decisions when configured review counts were zero or incomplete. The fix persists the projection version, reads `review_decision_required` from serialized `github.TaskPR`, and honors explicit review decisions in both Go readiness helpers. SQLite reload tests cover zero and unchanged single-PR rows; an external projector test covers the actual TaskPR wire field; paired Go and TypeScript cases cover the review-decision boundaries. These corrections preserve AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3; no acceptance criterion or expected behavior was replaced. The initial test-only import cycle is retained in the red evidence and was resolved by moving the wire-format case to an external test package.
+
+For this renewed review, `origin/main` is `7e9761fcedf91cc8d2e5dfa4e009829efc49150f`, advanced from the approved base `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713`. The intervening target changes do not touch these projection or selector files, and `git merge-tree --write-tree origin/main HEAD` completed cleanly.
+
 ```json
 [
   {
@@ -697,6 +701,100 @@ A delivery commit hook exposed one cognitive-complexity limit, two repeated GitH
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/web-lint-final2.log": "9a0144252f3f0e71834262b1e0a7881206e08858f952468a5e94f6e629ea387a",
       "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20"
     }
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 12,
+    "observed": "The re-review regression tests reproduced the persistence, live-event wire-key, and multi-PR readiness mismatches before the fixes.",
+    "revision": "78c6cf9c1b0c58f1aa0f5224b59f91308676b947 with regression tests added before the production fixes",
+    "digest": "ea91ef828f2a47a852eaffa7a6077ebcc21d4615c9552039e3c034956abd5b22",
+    "verdict": "fail",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/service.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go.log": "d4a0556b0b30dd4d81757ab37859f1352521e3d8ec4b952b79aeb92482c7262d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary.log": "444105796c2ed1df3dbe1b6410c4e7a8d33a1cb2d3b783c224a5ba2798a3fece",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/service.log": "03d9fa5989b74a2afc09aa58e00b1fc36df615a2fb5f0d6e0b75e9621bc806cc"
+    },
+    "resolution": "Persisting PRProjectionVersion and reading the serialized TaskPR review_decision_required field fixed the persistence and live-event failures. The initial test-only import cycle is retained in go.log and was resolved by moving the wire-format case to an external test package."
+  },
+  {
+    "id": "draft-plus-active-precedence",
+    "attempt": 13,
+    "observed": "The committed fix passes the reload, live TaskPR event, Go/TypeScript parity, package test, lint, formatting, and commit-hook checks.",
+    "revision": "fb53fae4777961522ef665faee3a5b55060cfa2a",
+    "digest": "ea91ef828f2a47a852eaffa7a6077ebcc21d4615c9552039e3c034956abd5b22",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/backend-tests-after-fix.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/service-after-fix.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go-lint-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/vitest-targeted-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/web-oxlint-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/prettier.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/commit-hook.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/backend-tests-after-fix.log": "e60bbc8528e57c2a94a6202f8c8a3373e9d1bee57e39688c37fa69838d9392b7",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary-final.log": "ea46aff497fdd845e5a612424637fac8767bd5f4d778d04ab80b5ba949fa1a3d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/service-after-fix.log": "38d4e67310c7385db9c5772536e86bf635d5b9b81daed4519232b79d05a35c22",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/vitest-targeted-final.log": "f36eaae78cbdc4a8aa47abb11c522ecca5311b4ff3ea443f4ea544c6c8cab026",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/web-oxlint-final.log": "bde294368bfed77c2cddf8cec271d398aee9cdbab3b26e1059281bd33adb0120",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/commit-hook.log": "9e7b41cad1df5f0bb6cb1c8f441e8aed2bd7b7609a1b199df90b6deb52c01adf"
+    },
+    "resolution": "PRProjectionVersion now round-trips and persists, so zero-PR and unchanged-PR legacy rows upgrade once and are skipped after reload. Live TaskPR events read review_decision_required. Explicit true and false review decisions now apply independently of required_reviews, matching the hydrated selector. No acceptance criterion was changed."
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 12,
+    "observed": "The re-review regression cases reproduced both explicit review-decision boundary mismatches in multi-PR winner state.",
+    "revision": "78c6cf9c1b0c58f1aa0f5224b59f91308676b947 with regression tests added before the production fixes",
+    "digest": "ea91ef828f2a47a852eaffa7a6077ebcc21d4615c9552039e3c034956abd5b22",
+    "verdict": "fail",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go.log": "d4a0556b0b30dd4d81757ab37859f1352521e3d8ec4b952b79aeb92482c7262d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary.log": "444105796c2ed1df3dbe1b6410c4e7a8d33a1cb2d3b783c224a5ba2798a3fece"
+    },
+    "resolution": "Applying explicit review decisions regardless of required_reviews fixed both Go/TypeScript readiness mismatches; paired cases pass in attempt 13."
+  },
+  {
+    "id": "mixed-open-single-winner-parity",
+    "attempt": 13,
+    "observed": "The committed fix passes the reload, live TaskPR event, Go/TypeScript parity, package test, lint, formatting, and commit-hook checks.",
+    "revision": "fb53fae4777961522ef665faee3a5b55060cfa2a",
+    "digest": "ea91ef828f2a47a852eaffa7a6077ebcc21d4615c9552039e3c034956abd5b22",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/backend-tests-after-fix.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/service-after-fix.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go-lint-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/vitest-targeted-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/web-oxlint-final.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/prettier.log",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/commit-hook.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/backend-tests-after-fix.log": "e60bbc8528e57c2a94a6202f8c8a3373e9d1bee57e39688c37fa69838d9392b7",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/statussummary-final.log": "ea46aff497fdd845e5a612424637fac8767bd5f4d778d04ab80b5ba949fa1a3d",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/service-after-fix.log": "38d4e67310c7385db9c5772536e86bf635d5b9b81daed4519232b79d05a35c22",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/vitest-targeted-final.log": "f36eaae78cbdc4a8aa47abb11c522ecca5311b4ff3ea443f4ea544c6c8cab026",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/web-oxlint-final.log": "bde294368bfed77c2cddf8cec271d398aee9cdbab3b26e1059281bd33adb0120",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/review-fix-red/commit-hook.log": "9e7b41cad1df5f0bb6cb1c8f441e8aed2bd7b7609a1b199df90b6deb52c01adf"
+    },
+    "resolution": "The Go multi-PR readiness helpers now honor explicit review_decision_required values regardless of required_reviews, matching the TypeScript selector for zero-count and incomplete-count cases. Paired regression tests pass. No acceptance criterion was changed."
   }
 ]
 ```

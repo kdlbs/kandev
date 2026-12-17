@@ -178,6 +178,8 @@ surface; the current pass evidence and hashes are in attempts 6 and 7.
 
 The latest E2E tests assign distinct capture keys to each responsive state so the manifest retains the Pixel 5, 767px, 320x480, 767px desktop, and 769px desktop screenshots together. The first desktop rerun exposed a title-cased machine-state attribute and was corrected before the 42/42 pass. One mobile attempt was interrupted by overlapping E2E processes on shared ports; an offset of 44 was rejected before execution, and the retry at supported offset 29 passed 13/13. All failed or blocked attempts and final visual evidence are retained below.
 
+The reviewer-requested backend corrections did not require a production frontend change. After commit `fb53fae4777961522ef665faee3a5b55060cfa2a`, the built-app desktop Chromium regression suite passed 42/42 and the mobile-chrome drawer suite passed 13/13. The fresh captures below were visually inspected at all required desktop and phone surfaces.
+
 ```json
 [
   {
@@ -805,6 +807,110 @@ The latest E2E tests assign distinct capture keys to each responsive state so th
         "visual_verdict": "pass",
         "simplicity": "The short phone layout keeps the selected PR and both actions in view.",
         "visual": "At 320x480, repository text truncates, PR numbers stay visible, and Open PR and unlink fit within the viewport."
+      }
+    }
+  },
+  {
+    "id": "desktop-draft-vs-active-and-long-repo-tabs",
+    "attempt": 12,
+    "revision": "fb53fae4777961522ef665faee3a5b55060cfa2a",
+    "observed": "Fresh built-app desktop Chromium run passed all 42 tests on the committed fix.",
+    "digest": "62306a6781420f80f96d5557e148efffcbc39ac68743a55f630058ca143111e3",
+    "verdict": "pass",
+    "resolution": "The draft/active winner, long repository tabs, header unlink, and 767px/769px layouts passed. Captures were inspected; the selected status and controls remain clear and usable.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/e2e-desktop.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/e2e-desktop.log": "f6218fa8a43b451ddbfe0a53b22f3c6a7f6ae132ddf00ae6d74a7fe1570616f7",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-draft-active--desktop-draft-active-popover.png": "84867fa04d73a8cb911a8e96094b33f1ead044c0a670cdece0953f6cd2444698",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-long-tabs--desktop-long-repository-tabs-four.png": "7161a187af262f1027d8a8016cef7f002051502db6025d5126281b54a9ef006b",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-long-tabs--desktop-multi-pr-tabs-767px.png": "b3199f009f20e71710d01e23e13b2d39f2cd9ee0a8d912bb5c1d9cc28a9f8141",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-long-tabs--desktop-multi-pr-tabs-769px.png": "ec82929764bfc033d0b18525e7f16868bc6da27b0e28565993d2ba88c61518c3"
+    },
+    "simplicity_verdict": "pass",
+    "visual_verdict": "pass",
+    "observations": "The draft/active winner, long repository tabs, header unlink, and 767px/769px layouts passed. Captures were inspected; the selected status and controls remain clear and usable.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-draft-active--desktop-draft-active-popover.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The task row and selected PR detail stay connected while linked PRs remain visible in the popover.",
+        "visual": "The active running PR remains selected; the conflicted draft retains its own tab glyph."
+      },
+      "desktop/popover": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-long-tabs--desktop-long-repository-tabs-four.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The bounded tab area and selected-PR header are separate and easy to scan.",
+        "visual": "Long repository labels truncate, PR numbers remain visible, and the selected Open PR and unlink actions stay reachable."
+      },
+      "desktop/767px": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-long-tabs--desktop-multi-pr-tabs-767px.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The narrow fine-pointer layout keeps tabs and selected actions easy to locate.",
+        "visual": "At 767px, the tab area has no horizontal overflow and the selected header controls remain visible."
+      },
+      "desktop/769px": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/desktop-after-review-fix/pr-multi-popover-long-tabs--desktop-multi-pr-tabs-769px.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop breakpoint preserves the same bounded popover structure.",
+        "visual": "At 769px, long tabs stay bounded and the selected header actions remain visible."
+      }
+    }
+  },
+  {
+    "id": "phone-multi-pr-drawer-tabs-and-header-unlink",
+    "attempt": 14,
+    "revision": "fb53fae4777961522ef665faee3a5b55060cfa2a",
+    "observed": "Fresh mobile-chrome run on E2E_PORT_OFFSET=28 passed all 13 drawer tests against the same built app.",
+    "digest": "62306a6781420f80f96d5557e148efffcbc39ac68743a55f630058ca143111e3",
+    "verdict": "pass",
+    "resolution": "The Pixel 5, 767px touch layout, and 320x480 short-phone captures were inspected. The 12-tab drawer stays bounded, selected unlink remains beside Open PR, and short-phone actions fit.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/e2e-mobile.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/e2e-mobile.log": "a881a722799c2f6901f55f7036c181d00896c76d51734df629593253fd6dccf0",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip--mobile-two-pr-header-unlink.png": "30be460a8db42a2527514cf8733c2e37595fc925b21372abddbe4b291021feb0",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip-long-tabs--mobile-long-repo-tabs-twelve.png": "c3e48ee3c3ebc73b487368aff961b61b27d0319cd5a5f1255e470ba0054d46f4",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip-long-tabs--mobile-multi-pr-tabs-767px.png": "57c23d86a36f3a70c8879b2252a95d1bee80ffd824009e369a39f7c4dca57916",
+      "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip-long-tabs--mobile-short-phone-320x480.png": "a98c1fe5802b3680578bbf637f1a34dcbd91a01acbfbc3080a0d03277b526a9b"
+    },
+    "simplicity_verdict": "pass",
+    "visual_verdict": "pass",
+    "observations": "The Pixel 5, 767px touch layout, and 320x480 short-phone captures were inspected. The 12-tab drawer stays bounded, selected unlink remains beside Open PR, and short-phone actions fit.",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip--mobile-two-pr-header-unlink.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The selected PR and its actions stay grouped in the drawer header.",
+        "visual": "The unlink control remains beside Open PR at a touch-sized target."
+      },
+      "phone/drawer": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip-long-tabs--mobile-long-repo-tabs-twelve.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The drawer keeps the header fixed while the long tab list scrolls vertically.",
+        "visual": "The Pixel 5 drawer shows twelve PRs with visible numbers and reachable selected-PR actions."
+      },
+      "phone/drawer/767px": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip-long-tabs--mobile-multi-pr-tabs-767px.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The 767px touch layout retains clear grouping between tabs and actions.",
+        "visual": "Tabs remain bounded without horizontal overflow and selected header controls stay reachable."
+      },
+      "phone/drawer/320x480": {
+        "capture": "/root/.cache/kdev-control/runs/20261217-multi-pr-status-delivery/mobile-after-review-fix/mobile-pr-ci-chip-long-tabs--mobile-short-phone-320x480.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The short-phone layout keeps the selected PR and both actions in view.",
+        "visual": "At 320x480, repository text truncates, PR numbers remain visible, and Open PR and unlink fit."
       }
     }
   }
