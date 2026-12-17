@@ -25,11 +25,15 @@ func TestNormalize(t *testing.T) {
 		{"ja-JP", "ja"},
 		{"ko", "ko"},
 		{"ko-KR", "ko"},
+		{"fr", "fr"},
+		{"fr-FR", "fr"},
+		{"fr-CA", "fr"},
+		{"fr-CH", "fr"},
 		{localePtPT, localePtPT},
 		{"pt-PT", localePtPT},
 		{"pseudo", "pseudo"},
 		{"", "en"},
-		{"fr", "en"},
+		{"de", "en"},
 		{"EN", "en"},
 	} {
 		if got := Normalize(tc.in); got != tc.want {
@@ -64,6 +68,9 @@ func TestTranslatesAndFallsBack(t *testing.T) {
 	if korean := T("ko", "webapp.shellUnavailable"); korean == en {
 		t.Fatalf("ko message should differ from en, both %q", en)
 	}
+	if french := T("fr", "webapp.shellUnavailable"); french == en {
+		t.Fatalf("fr message should differ from en, both %q", en)
+	}
 	if portuguese := T(localePtPT, "webapp.shellUnavailable"); portuguese == en {
 		t.Fatalf("pt-pt message should differ from en, both %q", en)
 	}
@@ -94,6 +101,13 @@ func TestTf(t *testing.T) {
 			map[string]any{"count": 0}, "0 messages"},
 		{"count of many selects the plural", "en", "share.messageCount",
 			map[string]any{"count": 12}, "12 messages"},
+		// French CLDR routes an integer part of zero to _one, unlike English.
+		{"french zero selects the singular", "fr", "share.messageCount",
+			map[string]any{"count": 0}, "0 message"},
+		{"french one selects the singular", "fr", "share.messageCount",
+			map[string]any{"count": 1}, "1 message"},
+		{"french many falls back to the plural", "fr", "startup.unit.turns",
+			map[string]any{"count": 1000000}, "tours"},
 		// JSON-decoded numbers arrive as float64; they must still select a form.
 		{"float count selects a form", "en", "share.messageCount",
 			map[string]any{"count": float64(1)}, "1 message"},
@@ -147,7 +161,7 @@ func TestCatalogsHaveMatchingKeys(t *testing.T) {
 	t.Parallel()
 	load()
 	source := catalogs[DefaultLocale]
-	for _, locale := range []string{"pseudo", "zh-cn", "zh-tw", "zh-hk", "ja", "ko", localePtPT} {
+	for _, locale := range []string{"pseudo", "zh-cn", "zh-tw", "zh-hk", "ja", "ko", "fr", localePtPT} {
 		translated := catalogs[locale]
 		if len(translated) != len(source) {
 			t.Fatalf("%s catalog has %d keys, want %d", locale, len(translated), len(source))
@@ -316,6 +330,53 @@ func TestFromRequest(t *testing.T) {
 		r.Header.Set("Accept-Language", "ko-KR,en;q=0.8")
 		if got := FromRequest(r); got != "ko" {
 			t.Fatalf("got %q, want ko", got)
+		}
+	})
+
+	t.Run("fr cookie wins over accept-language", func(t *testing.T) {
+		t.Parallel()
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.AddCookie(&http.Cookie{Name: LocaleCookie, Value: "fr"})
+		r.Header.Set("Accept-Language", "en")
+		if got := FromRequest(r); got != "fr" {
+			t.Fatalf("got %q, want fr", got)
+		}
+	})
+
+	t.Run("fr-FR cookie collapses onto fr", func(t *testing.T) {
+		t.Parallel()
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.AddCookie(&http.Cookie{Name: LocaleCookie, Value: "fr-FR"})
+		r.Header.Set("Accept-Language", "en")
+		if got := FromRequest(r); got != "fr" {
+			t.Fatalf("got %q, want fr", got)
+		}
+	})
+
+	t.Run("accept-language selects fr", func(t *testing.T) {
+		t.Parallel()
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Accept-Language", "fr;q=1.0, en;q=0.5")
+		if got := FromRequest(r); got != "fr" {
+			t.Fatalf("got %q, want fr", got)
+		}
+	})
+
+	t.Run("accept-language fr-CA collapses onto fr", func(t *testing.T) {
+		t.Parallel()
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Accept-Language", "fr-CA,en;q=0.8")
+		if got := FromRequest(r); got != "fr" {
+			t.Fatalf("got %q, want fr", got)
+		}
+	})
+
+	t.Run("accept-language prefers supported French over unsupported German", func(t *testing.T) {
+		t.Parallel()
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Accept-Language", "de;q=1.0, fr-CH;q=0.5")
+		if got := FromRequest(r); got != "fr" {
+			t.Fatalf("got %q, want fr", got)
 		}
 	})
 

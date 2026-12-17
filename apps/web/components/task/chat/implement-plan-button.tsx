@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
  */
 type ImplementPlanButtonProps = {
   onClick: (fresh: boolean) => void | Promise<unknown>;
-  presentation?: "desktop" | "mobile";
+  presentation?: ImplementPlanPresentation;
   disabled?: boolean;
   disabledReason?: string;
   framed?: boolean;
@@ -33,14 +33,14 @@ type ImplementPlanButtonProps = {
   };
 };
 
-type ImplementPlanPresentation = "desktop" | "mobile";
+type ImplementPlanPresentation = "desktop" | "mobile" | "phone-context";
 
 function legacyRootTestId(rootId: string) {
   return rootId === "implement-plan-control" ? undefined : "implement-plan-control";
 }
 
 function controlSizeClass(presentation: ImplementPlanPresentation, framed?: boolean): string {
-  if (presentation === "mobile") return "min-h-11 min-w-11";
+  if (presentation !== "desktop") return "min-h-11 min-w-11";
   if (framed) return "h-5";
   return "h-7";
 }
@@ -93,21 +93,27 @@ export function ImplementPlanButton({
     freshItem: testIds?.freshItem ?? "implement-fresh-menu-item",
   };
   const controlSize = controlSizeClass(presentation, framed);
+  const compact = presentation === "phone-context";
   const splitButton = (
     <div
       data-testid={ids.root}
       data-legacy-testid={legacyRootTestId(ids.root)}
-      className={cn("inline-flex items-center rounded-md", framedRootClass(framed))}
+      className={cn(
+        "inline-flex items-center rounded-md",
+        framedRootClass(framed),
+        compact && "phone-plan-actions gap-2",
+      )}
     >
       <ImplementPrimaryButton
+        compact={compact}
         buttonId={ids.button}
-        controlSize={controlSize}
+        controlSize={cn(controlSize, !compact && coarsePointerClass)}
         disabled={disabled}
         disabledReason={disabledReason}
         onClick={onClick}
       />
       <ImplementMenuButton
-        controlSize={controlSize}
+        controlSize={cn(controlSize, !compact && coarsePointerClass)}
         disabled={disabled}
         freshItemId={ids.freshItem}
         menuTriggerId={ids.menuTrigger}
@@ -126,12 +132,14 @@ export function ImplementPlanButton({
 }
 
 function ImplementPrimaryButton({
+  compact,
   buttonId,
   controlSize,
   disabled,
   disabledReason,
   onClick,
 }: {
+  compact: boolean;
   buttonId: string;
   controlSize: string;
   disabled?: boolean;
@@ -150,13 +158,12 @@ function ImplementPrimaryButton({
         className={cn(
           "gap-1.5 px-2 text-violet-400 rounded-r-none pr-1.5 border-transparent",
           controlSize,
-          coarsePointerClass,
           "hover:bg-muted/40 focus-visible:border-transparent focus-visible:ring-violet-400/30",
           disabledInteractionClass(disabled),
         )}
         onClick={() => onClick(false)}
       >
-        <IconRocket className="h-4 w-4" />
+        {!compact && <IconRocket className="h-4 w-4" />}
         <span className="text-xs">{t("task:implement")}</span>
       </Button>
     </span>
@@ -198,7 +205,6 @@ function ImplementMenuButton({
           className={cn(
             "px-1 text-violet-400 rounded-l-none border-y-0 border-r-0 border-l border-violet-400/20",
             controlSize,
-            coarsePointerClass,
             "hover:bg-muted/40 focus-visible:border-y-0 focus-visible:border-r-0 focus-visible:border-l-violet-400/20 focus-visible:ring-0",
             disabledInteractionClass(disabled),
           )}

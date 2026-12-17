@@ -140,7 +140,7 @@ test.describe("OpenCode background inspection on a phone", () => {
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
     await expect(testPage.getByTestId("background-work-history-chip")).toHaveCount(0);
 
-    await testPage.getByTestId("mobile-session-nav-panels").tap();
+    await testPage.getByTestId("mobile-task-views-trigger").tap();
     await testPage.getByTestId("mobile-background-work-open").tap();
 
     const panel = testPage.getByTestId("background-work-mobile-panel");
@@ -213,6 +213,6 @@ test.describe("OpenCode background inspection on a phone", () => {
     await testPage.getByTestId("background-work-overview-close").tap();
     await expect(panel).toHaveCount(0);
     await expect(editor).toHaveText(UNSENT_DRAFT);
-    await expect(testPage.getByTestId("mobile-session-nav-panels")).toBeFocused();
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeFocused();
   });
 });

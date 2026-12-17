@@ -16,9 +16,8 @@ export function QuickChatSheetButton({
   const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
   return (
     <Button
-      size="sm"
       variant="outline"
-      className="h-7 gap-1 cursor-pointer"
+      className="phone-action gap-1 cursor-pointer"
       onClick={onClick}
       aria-label={quickChatLabel}
       data-testid="mobile-sheet-quick-chat"

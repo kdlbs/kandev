@@ -70,6 +70,26 @@ describe("bumpSessionCommitsRefetch", () => {
   });
 });
 
+describe("bumpEnvironmentCommitsRefetch", () => {
+  it("increments the trigger for a task environment without a session mapping", () => {
+    const store = makeStore();
+
+    store.getState().bumpEnvironmentCommitsRefetch("env-direct");
+
+    expect(store.getState().sessionCommits.refetchTrigger["env-direct"]).toBe(1);
+  });
+
+  it("shares the counter with session-scoped bumps for the same environment", () => {
+    const store = makeStore();
+    store.getState().registerSessionEnvironment(SESSION, "env-shared");
+
+    store.getState().bumpEnvironmentCommitsRefetch("env-shared");
+    store.getState().bumpSessionCommitsRefetch(SESSION);
+
+    expect(store.getState().sessionCommits.refetchTrigger["env-shared"]).toBe(2);
+  });
+});
+
 describe("setSessionCommits — empty-response guard", () => {
   let useStore: ReturnType<typeof makeStore>;
 

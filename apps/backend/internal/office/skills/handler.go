@@ -50,6 +50,11 @@ func (h *Handler) createSkill(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	authorAgentID := req.CreatedByAgentProfileID
+	if caller := skillAgentCaller(c); caller != nil {
+		// A signed agent cannot attribute its write to another agent.
+		authorAgentID = caller.ID
+	}
 	skill := &models.Skill{
 		WorkspaceID:             c.Param("wsId"),
 		Name:                    req.Name,
@@ -59,7 +64,7 @@ func (h *Handler) createSkill(c *gin.Context) {
 		SourceLocator:           req.SourceLocator,
 		Content:                 req.Content,
 		FileInventory:           req.FileInventory,
-		CreatedByAgentProfileID: req.CreatedByAgentProfileID,
+		CreatedByAgentProfileID: authorAgentID,
 	}
 	ctx := c.Request.Context()
 	if err := h.svc.ValidateAndPrepareSkill(ctx, skill); err != nil {
@@ -92,21 +97,26 @@ func (h *Handler) updateSkill(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	skill, err := h.svc.GetSkillFromConfig(ctx, c.Param("id"))
+	current, err := h.svc.GetSkillFromConfig(ctx, c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
-	applySkillUpdates(skill, &req)
-	if err := h.svc.ValidateSkillUpdate(ctx, skill, req.Slug != nil); err != nil {
+	proposed := *current
+	applySkillUpdates(&proposed, &req)
+	if err := h.svc.ValidateSkillUpdate(ctx, &proposed, req.Slug != nil); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.svc.UpdateSkill(ctx, skill); err != nil {
+	actorAgentID := ""
+	if caller := skillAgentCaller(c); caller != nil {
+		actorAgentID = caller.ID
+	}
+	if err := h.svc.UpdateSkillAsActor(ctx, current, &proposed, actorAgentID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, SkillResponse{Skill: skill})
+	c.JSON(http.StatusOK, SkillResponse{Skill: &proposed})
 }
 
 func (h *Handler) deleteSkill(c *gin.Context) {
@@ -137,7 +147,13 @@ func (h *Handler) importSkill(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "source is required"})
 		return
 	}
-	result, err := h.svc.ImportFromSource(c.Request.Context(), c.Param("wsId"), req.Source, nil)
+	actorAgentID := ""
+	if caller := skillAgentCaller(c); caller != nil {
+		actorAgentID = caller.ID
+	}
+	result, err := h.svc.ImportFromSourceAsActor(
+		c.Request.Context(), c.Param("wsId"), req.Source, actorAgentID, nil,
+	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -170,7 +186,13 @@ func (h *Handler) importUserHomeSkill(c *gin.Context, req ImportSkillRequest) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "key is required"})
 		return
 	}
-	skill, err := h.svc.ImportUserHomeSkill(c.Request.Context(), c.Param("wsId"), req.Provider, req.Key)
+	actorAgentID := ""
+	if caller := skillAgentCaller(c); caller != nil {
+		actorAgentID = caller.ID
+	}
+	skill, err := h.svc.ImportUserHomeSkillAsActor(
+		c.Request.Context(), c.Param("wsId"), req.Provider, req.Key, actorAgentID,
+	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -214,6 +236,19 @@ func applySkillUpdates(skill *models.Skill, req *UpdateSkillRequest) {
 	if req.FileInventory != nil {
 		skill.FileInventory = *req.FileInventory
 	}
+}
+
+// skillAgentCaller returns the authenticated agent caller, if any.
+func skillAgentCaller(c *gin.Context) *models.AgentInstance {
+	val, ok := c.Get("agent_caller")
+	if !ok {
+		return nil
+	}
+	caller, ok := val.(*models.AgentInstance)
+	if !ok {
+		return nil
+	}
+	return caller
 }
 
 // checkSkillPerm verifies the agent caller holds the given permission.

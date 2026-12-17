@@ -61,7 +61,7 @@ func (r *Repository) ListApprovals(ctx context.Context, workspaceID string) ([]*
 func (r *Repository) ListPendingApprovals(ctx context.Context, workspaceID string) ([]*models.Approval, error) {
 	var approvals []*models.Approval
 	err := r.ro.SelectContext(ctx, &approvals, r.ro.Rebind(
-		`SELECT * FROM office_approvals WHERE workspace_id = ? AND status = 'pending' ORDER BY created_at DESC`), workspaceID)
+		`SELECT * FROM office_approvals WHERE workspace_id = ? AND (status = 'pending' OR status LIKE 'applying_%') ORDER BY created_at DESC`), workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -75,8 +75,30 @@ func (r *Repository) ListPendingApprovals(ctx context.Context, workspaceID strin
 func (r *Repository) CountPendingApprovals(ctx context.Context, workspaceID string) (int, error) {
 	var count int
 	err := r.ro.GetContext(ctx, &count, r.ro.Rebind(
-		`SELECT COUNT(*) FROM office_approvals WHERE workspace_id = ? AND status = 'pending'`), workspaceID)
+		`SELECT COUNT(*) FROM office_approvals WHERE workspace_id = ? AND (status = 'pending' OR status LIKE 'applying_%')`), workspaceID)
 	return count, err
+}
+
+// UpdateApprovalIfStatus applies a decision only while the row is still in
+// expectedStatus. It returns false when another decision won the race.
+func (r *Repository) UpdateApprovalIfStatus(
+	ctx context.Context, approval *models.Approval, expectedStatus string,
+) (bool, error) {
+	approval.UpdatedAt = time.Now().UTC()
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE office_approvals SET
+			status = ?, decision_note = ?, decided_by = ?, decided_at = ?, updated_at = ?
+		WHERE id = ? AND status = ?
+	`), approval.Status, approval.DecisionNote, approval.DecidedBy,
+		approval.DecidedAt, approval.UpdatedAt, approval.ID, expectedStatus)
+	if err != nil {
+		return false, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
 }
 
 // UpdateApproval updates an existing approval (used for deciding).

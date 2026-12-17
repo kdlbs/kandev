@@ -143,9 +143,9 @@ its work through complete existing agent profiles.
   `set_session_mode`. Same-candidate retries keep their settings. Mode/model
   events from another concrete profile are stale; revision conflicts reject
   the switch.
-- Mode, model, and config handlers snapshot `(execution_profile_id,
-  route_generation)` before provider I/O. Their metadata update checks both
-  values and `updated_at`; mode and override are one write.
+- Mode, model, and config handlers capture `(execution_profile_id,
+  route_generation)` before provider I/O. A transaction locks the matching
+  row and updates its mode and overrides together.
 - A dynamic profile's candidate list can reference only concrete, launchable
   profiles. It cannot reference itself, another dynamic profile, or a rich
   Office identity in the first version. An Office identity's separate

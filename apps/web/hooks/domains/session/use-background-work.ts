@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useWebSocketClient } from "@/lib/ws/connection";
 import {
   listBackgroundWorkloads,
@@ -112,11 +111,7 @@ function useActiveWorkload(
 
 /** Session-scoped first-read readiness, so an empty initial store does not
  *  resolve the overview before its rows arrive. */
-function useInitialWorkloadReadiness(
-  sessionId: string | null,
-  enabled: boolean,
-  detailActive: boolean,
-) {
+function useInitialWorkloadReadiness(sessionId: string | null, detailActive: boolean) {
   const sessionRef = useRef<string | null>(null);
   const [settledSessionId, setSettledSessionId] = useState<string | null>(null);
   const [failedSessionId, setFailedSessionId] = useState<string | null>(null);
@@ -135,7 +130,7 @@ function useInitialWorkloadReadiness(
   }, []);
 
   const isInitialLoading =
-    Boolean(detailActive && enabled && sessionId) &&
+    Boolean(detailActive && sessionId) &&
     (sessionRef.current !== sessionId || settledSessionId !== sessionId);
   const loadError = Boolean(sessionId) && failedSessionId === sessionId;
 
@@ -143,17 +138,17 @@ function useInitialWorkloadReadiness(
 }
 
 /** Read the session-scoped store projection. */
-function useSessionBackgroundWorkState(sessionId: string | null, enabled: boolean) {
+function useSessionBackgroundWorkState(sessionId: string | null) {
   const workloads = useAppStore((state) => {
-    if (!sessionId || !enabled) return EMPTY_WORKLOADS;
+    if (!sessionId) return EMPTY_WORKLOADS;
     return state.backgroundWork.workloadsBySessionId[sessionId] ?? EMPTY_WORKLOADS;
   });
   const activeWorkId = useAppStore((state) => {
-    if (!sessionId || !enabled) return null;
+    if (!sessionId) return null;
     return state.backgroundWork.activeWorkIdBySessionId[sessionId] ?? null;
   });
   const isLoading = useAppStore((state) => {
-    if (!sessionId || !enabled) return false;
+    if (!sessionId) return false;
     return state.backgroundWork.loadingBySessionId[sessionId] ?? false;
   });
   return { workloads, activeWorkId, isLoading };
@@ -166,9 +161,17 @@ function preserveLiveWorkloads(
   current: WorkloadRunObservation[],
 ): WorkloadRunObservation[] {
   const beforeRead = new Map(baseline.map((work) => [work.work_id, work]));
+  const currentById = new Map(current.map((work) => [work.work_id, work]));
   const snapshotIds = new Set(snapshot.map((work) => work.work_id));
+  const accepted = snapshot.map((work) => {
+    const live = currentById.get(work.work_id);
+    if (!live || live === beforeRead.get(work.work_id)) return work;
+    // Output chunks advance retained output without a durable revision, so an
+    // equal-revision live row carries data the earlier snapshot cannot.
+    return live.revision >= work.revision ? live : work;
+  });
   return [
-    ...snapshot,
+    ...accepted,
     ...current.filter(
       (work) => !snapshotIds.has(work.work_id) && beforeRead.get(work.work_id) !== work,
     ),
@@ -205,12 +208,10 @@ async function readBackgroundWorkloads(
 
 function useBackgroundWorkSubscription({
   detailActive,
-  enabled,
   fetchWorkloads,
   sessionId,
 }: {
   detailActive: boolean;
-  enabled: boolean;
   fetchWorkloads: () => Promise<void>;
   sessionId: string | null;
 }) {
@@ -218,7 +219,7 @@ function useBackgroundWorkSubscription({
   const connectionStatus = useAppStore((state) => state.connection.status);
 
   useEffect(() => {
-    if (!detailActive || !sessionId || !enabled || !client || connectionStatus !== "connected") {
+    if (!detailActive || !sessionId || !client || connectionStatus !== "connected") {
       return;
     }
     const subscription = client.subscribeSessionWithReady(sessionId);
@@ -233,7 +234,7 @@ function useBackgroundWorkSubscription({
       active = false;
       subscription.unsubscribe();
     };
-  }, [client, connectionStatus, detailActive, enabled, fetchWorkloads, sessionId]);
+  }, [client, connectionStatus, detailActive, fetchWorkloads, sessionId]);
 }
 
 export function useBackgroundWork(
@@ -241,37 +242,34 @@ export function useBackgroundWork(
   { detailActive = true }: { detailActive?: boolean } = {},
 ): UseBackgroundWorkReturn {
   const store = useAppStoreApi();
-  const enabled = useFeature("agentBackgroundWork");
-  const { workloads, activeWorkId, isLoading } = useSessionBackgroundWorkState(sessionId, enabled);
+  const { workloads, activeWorkId, isLoading } = useSessionBackgroundWorkState(sessionId);
 
   const lastFetchedSessionIdRef = useRef<string | null>(null);
   const latestFetchIdRef = useRef(0);
   const { isInitialLoading, loadError, settle } = useInitialWorkloadReadiness(
     sessionId,
-    enabled,
     detailActive,
   );
 
   const fetchWorkloads = useCallback(async () => {
-    if (!detailActive || !sessionId || !enabled) return;
+    if (!detailActive || !sessionId) return;
     const requestId = (latestFetchIdRef.current += 1);
     const failed = await readBackgroundWorkloads(store, sessionId);
     if (requestId === latestFetchIdRef.current) settle(sessionId, failed);
-  }, [detailActive, sessionId, enabled, store, settle]);
+  }, [detailActive, sessionId, store, settle]);
 
   useEffect(() => {
-    if (!detailActive || !sessionId || !enabled) {
+    if (!detailActive || !sessionId) {
       lastFetchedSessionIdRef.current = null;
       return;
     }
     if (lastFetchedSessionIdRef.current === sessionId) return;
     lastFetchedSessionIdRef.current = sessionId;
     fetchWorkloads();
-  }, [detailActive, sessionId, enabled, fetchWorkloads]);
+  }, [detailActive, sessionId, fetchWorkloads]);
 
   useBackgroundWorkSubscription({
     detailActive,
-    enabled,
     fetchWorkloads,
     sessionId,
   });

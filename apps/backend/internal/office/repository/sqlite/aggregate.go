@@ -65,7 +65,7 @@ func (r *Repository) CountPendingApprovalsByWorkspaces(ctx context.Context, work
 			SELECT workspace_id, COUNT(*) as count
 			FROM office_approvals
 			WHERE workspace_id IN (` + strings.Join(placeholders, ",") + `)
-			  AND status = 'pending'
+			  AND (status = 'pending' OR status LIKE 'applying_%')
 			GROUP BY workspace_id
 		`
 		err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), args...)

@@ -37,7 +37,7 @@ export function TaskSort({ field, dir, onFieldChange, onDirChange }: IssueSortPr
               aria-label={t("office:sort")}
               variant="ghost"
               size="icon-sm"
-              className={controlSizingClassName("icon", "cursor-pointer")}
+              className={controlSizingClassName("icon", "phone-action cursor-pointer")}
             >
               <IconArrowsSort className="h-4 w-4" />
             </Button>

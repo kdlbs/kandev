@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
@@ -314,6 +314,72 @@ describe("PRTopbarButton entry status", () => {
     expect(button.getAttribute(ATTR_ENTRY)).toBeNull();
     expect(button.getAttribute(ATTR_PR_NUMBER)).toBe("42");
     expect(button.getAttribute("data-pr-ready-to-merge")).toBe("true");
+  });
+});
+
+describe("entry status combined clearance", () => {
+  const combinedSummary = (count: number) =>
+    makeSummary({
+      number: 42,
+      state: "open",
+      count,
+      open_count: count,
+      aggregate_state: "pending",
+      ci_state: "approval_required",
+      corner_has_progress: true,
+      workflow_approval_required: true,
+      workflow_approval_pr_number: 42,
+      workflow_approval_repository: "org/repo",
+    });
+
+  function glyphWidth(testId: string): string {
+    const root = screen.getByTestId(testId);
+    const badge = within(root).getByTestId("pr-ci-bubble-approval-required");
+    return badge.parentElement?.parentElement?.className ?? "";
+  }
+
+  it.each([1, 2])("reserves top-bar and composer clearance for %s PRs before detail", (count) => {
+    renderWithStore(
+      makeState({ summary: combinedSummary(count) }),
+      <>
+        <PRTopbarButton taskId={TASK_ID} />
+        <PRStatusChip taskId={TASK_ID} />
+      </>,
+    );
+    expect(glyphWidth(TOPBAR_TESTID)).toContain("w-[23px]");
+    expect(glyphWidth(CHIP_TESTID)).toContain("w-[21px]");
+  });
+
+  it("keeps the hydrated top-bar clearance", () => {
+    renderWithStore(
+      makeState({
+        prs: [
+          makeTestPR({
+            task_id: TASK_ID,
+            head_sha: "head-a",
+            checks_state: "success",
+            review_state: "pending",
+            pending_review_count: 1,
+            check_summary: {
+              head_sha: "head-a",
+              observed: 2,
+              skipped: 0,
+              display: { state: "pending", observed_at: "2026-12-04T12:00:00Z" },
+            },
+            workflow_attention: {
+              state: "approval_required",
+              head_sha: "head-a",
+              observed_at: "2026-12-04T12:00:00Z",
+              stale: false,
+              runs: [],
+            },
+          }),
+        ],
+      }),
+      <PRTopbarButton taskId={TASK_ID} />,
+    );
+    expect(screen.getByTestId(TOPBAR_TESTID).getAttribute(ATTR_ENTRY)).toBeNull();
+    expect(glyphWidth(TOPBAR_TESTID)).toContain("w-[23px]");
   });
 });
 

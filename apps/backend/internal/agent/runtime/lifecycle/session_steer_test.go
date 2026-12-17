@@ -139,7 +139,7 @@ func newSteerHarness(t *testing.T) *steerHarness {
 	// Attachment materialization is addressed to the ACP session and refuses to
 	// run without one, so every steer harness carries a session identity and a
 	// reader even when the test under it sends no attachments.
-	exec.ACPSessionID = "acp-session-steer"
+	exec.setACPSessionID("acp-session-steer")
 	mgr.sessionManager.SetAttachmentReader(testAttachmentReader{})
 	if err := mgr.executionStore.Add(exec); err != nil {
 		t.Fatalf("add execution: %v", err)

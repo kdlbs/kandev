@@ -40,7 +40,7 @@ async function createClaudeACpProfile(apiClient: ApiClient): Promise<string> {
 
 async function openBackgroundWorkHistory(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByTestId("mobile-session-nav-panels").click();
+    await page.getByTestId("mobile-task-views-trigger").click();
     await page.getByTestId("mobile-background-work-open").tap();
     await expect(page.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {
@@ -56,7 +56,7 @@ async function openBackgroundWorkHistory(page: Page): Promise<void> {
 
 async function openBackgroundWorkActive(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByTestId("mobile-session-nav-panels").click();
+    await page.getByTestId("mobile-task-views-trigger").click();
     await page.getByTestId("mobile-background-work-open").tap();
     await expect(page.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {
@@ -180,7 +180,7 @@ export async function expectClaudeBackgroundTerminalExit(
   // be replayed, so this proves the durable projection rather than the socket.
   await testPage.reload();
   if ((testPage.viewportSize()?.width ?? 0) < 768) {
-    await expect(testPage.getByTestId("mobile-session-nav-panels")).toBeVisible({
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeVisible({
       timeout: 30_000,
     });
   } else {

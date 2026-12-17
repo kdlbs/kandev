@@ -13,7 +13,7 @@ import (
 )
 
 func seedSharedGitSnapshotEnvironment(
-	t *testing.T,
+	t testing.TB,
 	repo *sqliterepo.Repository,
 	taskID, environmentID string,
 	sessionIDs ...string,

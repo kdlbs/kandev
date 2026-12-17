@@ -50,6 +50,7 @@ test.describe("Kanban card — priority indicator", () => {
     const criticalIndicator = criticalCard.getByTestId("kanban-card-priority-indicator");
     await expect(criticalIndicator).toBeVisible();
     await expect(criticalIndicator).toHaveAttribute("aria-label", "Priority Critical");
+    await expect(criticalIndicator.locator("svg")).toHaveClass(/tabler-icon-chevrons-up/);
 
     const lowCard = kanban.taskCard(low.id);
     await expect(lowCard).toBeVisible({ timeout: 20_000 });

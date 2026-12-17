@@ -16,6 +16,7 @@ import {
 } from "@/components/task/chat/use-attachment-file-feedback";
 import type { ImagePasteIssue } from "@/components/task/chat/clipboard-attachments";
 import { deleteAttachment, uploadAttachment } from "@/lib/api/domains/attachment-api";
+import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 import { ApiError } from "@/lib/api/client";
 import { restoreAttachmentPreview } from "@/lib/local-storage";
 import type { StoredFileAttachment } from "@/lib/stored-chat-draft-attachments";
@@ -79,6 +80,7 @@ export function toStoredCreationAttachments(attachments: FileAttachment[]): Stor
 
 export type TaskCreateAttachmentController = {
   attachments: FileAttachment[];
+  validationError?: { title: string; description: string } | null;
   isDragging: boolean;
   isProcessing: boolean;
   isAccepting: boolean;
@@ -87,6 +89,12 @@ export type TaskCreateAttachmentController = {
   handleRemoveAttachment: (id: string) => void;
   handleRetryAttachment: (id: string) => void;
   clearAttachments: (options?: { deleteStaged?: boolean }) => void;
+  /**
+   * Removes claimed attachment ids from the draft while preserving the files
+   * and the earlier task's ownership, so the next submission uploads fresh
+   * copies instead of reusing ids the server rejected for a new task.
+   */
+  resetAttachmentClaims?: () => void;
   setAccepting: (accepting: boolean) => void;
 };
 
@@ -189,10 +197,16 @@ export function useTaskCreateAttachments({
   }, [enabled, uploadPendingAttachment, workspaceId]);
 
   const [isDragging, setIsDragging] = useState(false);
-  const warnAttachmentCountLimit = useAttachmentCountFeedback();
-  const rejectOversizedFile = useAttachmentFileFeedback();
-  const warnAttachmentTotalSizeLimit = useAttachmentTotalSizeFeedback();
-  const warnUnreadablePastedImage = useUnreadablePastedImageFeedback();
+  const [validationError, setValidationError] =
+    useState<TaskCreateAttachmentController["validationError"]>(null);
+  const reportValidationError = useCallback((error: { title: string; description: string }) => {
+    setValidationError(error);
+    scheduleFrontendErrorReport({ source: "toast-provider", ...error });
+  }, []);
+  const warnAttachmentCountLimit = useAttachmentCountFeedback(reportValidationError);
+  const rejectOversizedFile = useAttachmentFileFeedback(reportValidationError);
+  const warnAttachmentTotalSizeLimit = useAttachmentTotalSizeFeedback(reportValidationError);
+  const warnUnreadablePastedImage = useUnreadablePastedImageFeedback(reportValidationError);
 
   useEffect(() => {
     if (!enabled) return;
@@ -204,6 +218,7 @@ export function useTaskCreateAttachments({
   const addFiles = useCallback(
     async (files: File[], issue?: ImagePasteIssue) => {
       if (!enabled || !acceptingRef.current) return;
+      setValidationError(null);
       if (issue === "unreadable-image") {
         warnUnreadablePastedImage();
         return;
@@ -257,6 +272,7 @@ export function useTaskCreateAttachments({
     (id: string) => {
       if (!acceptingRef.current) return;
       const removed = attachmentsRef.current.find((attachment) => attachment.id === id);
+      if (removed) setValidationError(null);
       const next = attachmentsRef.current.filter((att) => att.id !== id);
       attachmentsRef.current = next;
       setAttachments(next);
@@ -269,6 +285,7 @@ export function useTaskCreateAttachments({
   const clearAttachments = useCallback(
     (options?: { deleteStaged?: boolean }) => {
       generationRef.current += 1;
+      setValidationError(null);
       setProcessingCount(0);
       const current = attachmentsRef.current;
       attachmentsRef.current = [];
@@ -282,6 +299,45 @@ export function useTaskCreateAttachments({
     },
     [publishAttachments],
   );
+
+  const resetAttachmentClaims = useCallback(() => {
+    const current = attachmentsRef.current;
+    if (!current.some((attachment) => attachment.attachmentId)) return;
+    const next = current.map((attachment): FileAttachment => {
+      if (!attachment.attachmentId) return attachment;
+      if (attachment.file) {
+        return {
+          ...attachment,
+          attachmentId: undefined,
+          expiresAt: undefined,
+          uploadStatus: "pending",
+          uploadError: undefined,
+        };
+      }
+      if (attachment.data) {
+        return {
+          ...attachment,
+          attachmentId: undefined,
+          expiresAt: undefined,
+          uploadStatus: undefined,
+          uploadError: undefined,
+        };
+      }
+      return {
+        ...attachment,
+        attachmentId: undefined,
+        expiresAt: undefined,
+        uploadStatus: "failed",
+        uploadError: t(UPLOAD_FAILED_KEY),
+      };
+    });
+    attachmentsRef.current = next;
+    setAttachments(next);
+    publishAttachments(next);
+    next.forEach((attachment) => {
+      if (!attachment.attachmentId && attachment.file) void uploadPendingAttachment(attachment);
+    });
+  }, [publishAttachments, uploadPendingAttachment]);
 
   const handleRetryAttachment = useCallback(
     (id: string) => {
@@ -314,6 +370,7 @@ export function useTaskCreateAttachments({
 
   return {
     attachments,
+    validationError,
     isDragging,
     isProcessing: processingCount > 0,
     isAccepting,
@@ -322,6 +379,7 @@ export function useTaskCreateAttachments({
     handleRemoveAttachment,
     handleRetryAttachment,
     clearAttachments,
+    resetAttachmentClaims,
     setAccepting,
   };
 }

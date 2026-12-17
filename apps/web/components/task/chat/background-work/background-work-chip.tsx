@@ -13,7 +13,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { cn } from "@/lib/utils";
@@ -33,7 +32,6 @@ type BackgroundWorkChipProps = {
  */
 export function BackgroundWorkChip(props: BackgroundWorkChipProps) {
   const { sessionId, detailActive = true, onRequestComposerFocus } = props;
-  const enabled = useFeature("agentBackgroundWork");
   const { isFinePointer, isMobile } = useResponsiveBreakpoint();
   const usesDrawer = !isFinePointer || isMobile;
   const [open, setOpen] = useState(false);
@@ -66,7 +64,7 @@ export function BackgroundWorkChip(props: BackgroundWorkChipProps) {
     onRequestComposerFocus?.();
   }, [onRequestComposerFocus, open, phoneInspectionActive, runningCount, usesDrawer]);
 
-  if (!enabled || (!showChip && !keepPhoneSurface)) return null;
+  if (!showChip && !keepPhoneSurface) return null;
 
   const close = (nextOpen: boolean) => {
     setOpen(nextOpen);

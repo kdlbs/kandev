@@ -60,9 +60,21 @@ export async function navigate(page: Page, control: Locator, number: number, tou
   await expectPage(page, number);
 }
 
-export async function expectContained(page: Page, minimum: number) {
-  const footer = page.getByTestId("tasks-pagination");
-  const list = page.getByTestId("tasks-list-view");
+export async function expectContained(page: Page, minimum: number, phone = false) {
+  const list = page.getByTestId(phone ? "mobile-tasks-list-scroll" : "tasks-list-view");
+  const footer = list.getByTestId(phone ? "sidebar-page-controls" : "tasks-pagination");
+  if (!phone) return checkGeometry(page, list, footer, minimum);
+  // Offscreen rows swap their estimated heights for measured ones as they enter the viewport.
+  await expect(async () => {
+    await list.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(footer).toBeInViewport({ ratio: 1, timeout: 500 });
+    await checkGeometry(page, list, footer, minimum);
+  }).toPass({ timeout: 5000 });
+}
+
+async function checkGeometry(page: Page, list: Locator, footer: Locator, minimum: number) {
   const viewport = page.viewportSize()!;
   const surface = (await list.boundingBox())!;
   const footerBox = (await footer.boundingBox())!;
@@ -71,6 +83,7 @@ export async function expectContained(page: Page, minimum: number) {
   expect(footerBox.x).toBeGreaterThanOrEqual(0);
   expect(footerBox.x + footerBox.width).toBeLessThanOrEqual(viewport.width);
   const controls = footer.locator("button:visible");
+  await expect(controls.first()).toBeVisible();
   const boxes = [];
   for (const control of await controls.all()) {
     const box = (await control.boundingBox())!;
@@ -122,4 +135,33 @@ export async function expectContained(page: Page, minimum: number) {
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
+}
+
+export async function checkPhonePagination(page: Page, touch: boolean) {
+  const list = page.getByTestId("mobile-tasks-list-scroll");
+  const rows = list.getByTestId("sidebar-task-item");
+  const footer = list.getByTestId("sidebar-page-controls");
+  const previous = footer.getByRole("button", { name: "Previous" });
+  const next = footer.getByRole("button", { name: "Next" });
+  const showPage = async (number: number, count: number) => {
+    await expect(footer).toContainText(`Page ${number} of 2`);
+    await expect(rows).toHaveCount(count);
+    await expectContained(page, 44, true);
+  };
+  await showPage(1, 100);
+  await expect(previous).toBeDisabled();
+  const ids = await rows.evaluateAll((items) => items.map((item) => item.dataset.taskRowId));
+  if (touch) await next.tap();
+  else await next.click();
+  await showPage(2, 1);
+  await expect(next).toBeDisabled();
+  const lastId = await rows.getAttribute("data-task-row-id");
+  expect(lastId).toBeTruthy();
+  expect(ids).not.toContain(lastId);
+  if (touch) await previous.tap();
+  else await previous.click();
+  await showPage(1, 100);
+  expect(await rows.evaluateAll((items) => items.map((item) => item.dataset.taskRowId))).toEqual(
+    ids,
+  );
 }

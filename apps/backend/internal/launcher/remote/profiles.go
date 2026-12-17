@@ -96,16 +96,21 @@ func parseProfileCommandFlags(
 }
 
 func runGlobalProfilesList(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
-	const usage = "usage: kandev remote profiles list --agent AGENT_ID"
+	const usage = "usage: kandev remote profiles list --agent AGENT_ID [--include-execution]"
 	command := newProfileCommandFlags("profiles list", false, true, false, false)
+	includeExecution := command.flags.Bool("include-execution", false, "include saved execution settings")
 	if !parseProfileCommandFlags(command, args, usage, stderr, command.agent) {
 		return 2
+	}
+	var params *apiv1.ListAgentProfilesParams
+	if *includeExecution {
+		params = &apiv1.ListAgentProfilesParams{IncludeExecution: includeExecution}
 	}
 	ctx, ok := openCommand(stdout, stderr, getenv)
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.ListAgentProfiles(context.Background(), *command.agent)
+	response, err := ctx.client.ListAgentProfiles(context.Background(), *command.agent, params)
 	return ctx.finish(response, err)
 }
 

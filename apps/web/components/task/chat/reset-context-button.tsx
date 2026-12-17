@@ -16,10 +16,14 @@ import { useTranslation } from "react-i18next";
 type ResetContextButtonProps = {
   sessionId: string;
   presentation?: "desktop" | "mobile";
+  showLabel?: boolean;
+  resetPending?: boolean;
+  onResetPendingChange?: (pending: boolean) => void;
   onConfirmationOpenChange?: (open: boolean) => void;
 };
 
 type ResetContextTriggerProps = {
+  showLabel?: boolean;
   actionRef: RefObject<HTMLButtonElement | null>;
   isResetting: boolean;
   ariaLabel: string;
@@ -28,6 +32,7 @@ type ResetContextTriggerProps = {
 };
 
 function ResetContextTrigger({
+  showLabel,
   actionRef,
   isResetting,
   ariaLabel,
@@ -43,9 +48,13 @@ function ResetContextTrigger({
           ref={actionRef}
           type="button"
           variant="ghost"
-          size="icon"
+          size={showLabel ? "default" : "icon"}
           aria-label={ariaLabel}
-          className="h-7 w-7 cursor-pointer text-muted-foreground hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          className={
+            showLabel
+              ? "w-full min-h-11 h-auto whitespace-normal py-2 justify-start gap-3 text-left text-sm text-destructive"
+              : "h-7 w-7 cursor-pointer text-muted-foreground hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          }
           onClick={onOpen}
           disabled={isResetting}
           data-testid="reset-context-button"
@@ -55,6 +64,7 @@ function ResetContextTrigger({
           ) : (
             <IconRotateClockwise2 className="h-4 w-4" />
           )}
+          {showLabel && ariaLabel}
         </Button>
       </TooltipTrigger>
       <TooltipContent>{tooltip}</TooltipContent>
@@ -63,14 +73,17 @@ function ResetContextTrigger({
 }
 
 export function ResetContextButton({
+  showLabel,
   sessionId,
   presentation = "desktop",
+  resetPending,
+  onResetPendingChange,
   onConfirmationOpenChange,
 }: ResetContextButtonProps) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const { isResetting, handleReset } = useContextResetRequest(sessionId);
+  const { isResetting, handleReset } = useContextResetRequest(sessionId, onResetPendingChange);
   const actionRef = useRef<HTMLButtonElement>(null);
   const restoreFocusAfterCancelRef = useRef(false);
   const resetContextLabel = t("task:resetContext");
@@ -105,9 +118,10 @@ export function ResetContextButton({
 
   const resetContextTrigger = (
     <ResetContextTrigger
+      showLabel={showLabel}
       actionRef={actionRef}
-      isResetting={isResetting}
-      ariaLabel={resetContextAriaLabel}
+      isResetting={resetPending ?? isResetting}
+      ariaLabel={showLabel ? resetContextLabel : resetContextAriaLabel}
       tooltip={resetContextTooltip}
       onOpen={() => updateConfirmationOpen(true)}
     />
@@ -158,11 +172,12 @@ export function ResetContextButton({
   );
 }
 
-function useContextResetRequest(sessionId: string) {
+function useContextResetRequest(sessionId: string, onPendingChange?: (pending: boolean) => void) {
   const [isResetting, setIsResetting] = useState(false);
   const clearContextWindow = useAppStore((state) => state.clearContextWindow);
   const handleReset = useCallback(async () => {
-    setIsResetting(true);
+    const setPending = onPendingChange ?? setIsResetting;
+    setPending(true);
     try {
       const client = getWebSocketClient();
       if (!client) return;
@@ -171,8 +186,8 @@ function useContextResetRequest(sessionId: string) {
     } catch (error) {
       console.error("Failed to reset agent context:", error);
     } finally {
-      setIsResetting(false);
+      setPending(false);
     }
-  }, [clearContextWindow, sessionId]);
+  }, [clearContextWindow, sessionId, onPendingChange]);
   return { isResetting, handleReset };
 }

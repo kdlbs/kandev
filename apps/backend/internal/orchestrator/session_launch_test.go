@@ -643,10 +643,11 @@ type continuationGenerationCASFailureRepository struct {
 	commitErr error
 }
 
-func (r *continuationGenerationCASFailureRepository) CommitHarnessSessionGeneration(
+func (r *continuationGenerationCASFailureRepository) CommitHarnessSessionGenerationForExecution(
 	context.Context,
 	*models.HarnessSessionGeneration,
 	int64,
+	string, string,
 ) (bool, error) {
 	return false, r.commitErr
 }

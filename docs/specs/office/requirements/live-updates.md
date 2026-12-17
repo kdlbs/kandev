@@ -29,6 +29,9 @@ Office live updates make concurrent agent work visible through workspace-scoped 
 - **AC-OFFICE-LIVE-UPDATES-001.7:** An **inline session entry** appears at its chronological position in the comments timeline (one entry per session for the task, ordered by `session.startedAt`):
 - **AC-OFFICE-LIVE-UPDATES-001.8:** Active session entry is expanded by default. Header reads `RUNNING * Working * for {elapsed} * ran {N} commands`. Body embeds `<AdvancedChatPanel taskId sessionId hideInput />`. `{N}` is derived from `messages.bySession[sessionId]` filtered for `type === "tool_call"`.
 
+- **AC-OFFICE-LIVE-UPDATES-001.9:** An open dashboard and sidebar must reflect new agents and their current activity without reload. A parent must show a newly delegated child and its current assignee. An open originating chat must show the resulting authorized follow-up once. A workspace switch must never expose another workspace's updates.
+- **AC-OFFICE-LIVE-UPDATES-001.10:** A fresh assignment must not appear finished before it runs. The latest finished duration must remain fixed through unrelated events. A running or completed heartbeat must be distinguishable from no run history without adding a task. On reconnect the visible state must converge to current work without replaying actions.
+
 ### REQ-OFFICE-LIVE-UPDATES-002: Current-workspace diagnostic reads
 
 **Intent:** Existing Office routing-preview and provider-health consumers read the selected workspace and expose only request state belonging to their current selection. Provider-health consumers also retain live updates across outstanding snapshot reads. This applies to the diagnostic surfaces that remain mounted during the routing migration; it does not reinstate the deprecated Office routing policy.

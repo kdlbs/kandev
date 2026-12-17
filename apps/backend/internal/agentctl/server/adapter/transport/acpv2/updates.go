@@ -77,6 +77,14 @@ func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.Updat
 }
 
 func (a *Adapter) projectUpdate(notification wire.UpdateSessionNotification, batch *eventBatch) {
+	// While the scoped plugin owns an attributed scheduled run, its ordered
+	// observations are the sole transcript producer for that run. Suppress
+	// unsolicited ACP frames from the bound root session so the same native
+	// content cannot project twice.
+	if a.turn == nil && notification.SessionID == a.session &&
+		a.scheduledOwnership != nil && a.scheduledOwnership.Active() {
+		return
+	}
 	if notification.SessionID == a.session {
 		switch update := notification.Update.Value.(type) {
 		case *wire.StateUpdate:

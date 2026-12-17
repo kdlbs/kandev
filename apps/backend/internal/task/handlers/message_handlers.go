@@ -299,16 +299,17 @@ func (h *MessageHandlers) injectMessageContext(
 	}
 	includeWorktreeAdoption, _ := h.resolveWorktreeAdoptionGuidance(ctx, req.TaskID, req.TaskSessionID)
 	return sysprompt.InjectKandevContextWithOptions(req.TaskID, req.TaskSessionID, content, sysprompt.KandevContextOptions{
-		BuiltinPackages:                req.builtinPackages,
-		RequiresCompletionSignal:       requiresSignal,
-		IncludeCoordinatorTaskControls: !configMode,
-		IncludeTaskTitleTool:           !configMode && titleOwner,
-		IncludeCanvasGuidance:          includeCanvasGuidance,
-		IncludeWorktreeAdoption:        includeWorktreeAdoption,
-		Autopilot:                      task.Autopilot,
-		IncludeUserQuestionTool:        !task.Autopilot && !sessionResp.Session.IsPassthrough,
-		IncludeParentQuestionTool:      task.Autopilot && task.ParentID != "",
-		IncludePostMessageTool:         h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
+		BuiltinPackages:                  req.builtinPackages,
+		RequiresCompletionSignal:         requiresSignal,
+		IncludeCoordinatorTaskControls:   !configMode,
+		IncludeTaskTitleTool:             !configMode && titleOwner,
+		IncludeCanvasGuidance:            includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !configMode,
+		IncludeWorktreeAdoption:          includeWorktreeAdoption,
+		Autopilot:                        task.Autopilot,
+		IncludeUserQuestionTool:          !task.Autopilot && !sessionResp.Session.IsPassthrough,
+		IncludeParentQuestionTool:        task.Autopilot && task.ParentID != "",
+		IncludePostMessageTool:           h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
 	}, referenceContext, trustedPromptContext, pullRequestTargetContext)
 }
 
@@ -1046,6 +1047,9 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		req.canvasGuidanceResolved = canvasGuidanceResolved
 		req.includeCanvasGuidance = includeCanvasGuidance
 	}
+	if err := h.service.AdmitProjectWorkerChat(admissionCtx, req.TaskID); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), nil)
+	}
 	initialBriefRequest := req
 	initialTaskBrief := h.prepareInitialTaskBriefCandidate(
 		ctx, initialBriefRequest, sessionResp, task, configMode, startCreatedSession, titleOwner, hasMessageContent,
@@ -1590,7 +1594,8 @@ func validateAddMessageRequest(req wsAddMessageRequest) string {
 	if len(req.ClientMessageID) > 128 {
 		return "client_message_id is too long"
 	}
-	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) {
+	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) ||
+		strings.HasPrefix(req.ClientMessageID, models.WorkflowReplacementAttachFailedMessageIDPrefix) {
 		return "client_message_id uses a reserved prefix"
 	}
 	if (len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0) && req.ClientMessageID == "" {

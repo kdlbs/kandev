@@ -30,6 +30,10 @@ func TestDeliveryClientStatusCachesAdoptionDescriptor(t *testing.T) {
 				ID: "submission-1", SessionID: "session-1", IncarnationID: "incarnation-1",
 				HarnessGeneration: 2, State: journal.SubmissionDispatching,
 			}},
+			ScheduledOperations: []journal.ScheduledOperationSummary{{
+				OperationID: "opencode-scheduled:aut_1:1", NativeSessionID: "native-1",
+				Started: true, Uncertain: true, UncertainReason: "recovered", LastSequence: 5,
+			}},
 		})
 	}))
 	t.Cleanup(server.Close)
@@ -50,6 +54,11 @@ func TestDeliveryClientStatusCachesAdoptionDescriptor(t *testing.T) {
 	cached, cachedOK := c.DeliveryRecoveryDescriptor()
 	if !cachedOK || cached == nil || cached.IncarnationID != "incarnation-1" || cached.HarnessGeneration != 2 {
 		t.Fatalf("cached descriptor = %#v, ok = %v", cached, cachedOK)
+	}
+	if len(cached.ScheduledOperations) != 1 ||
+		cached.ScheduledOperations[0].OperationID != "opencode-scheduled:aut_1:1" ||
+		cached.ScheduledOperations[0].UncertainReason != "recovered" {
+		t.Fatalf("cached scheduled operations = %#v", cached.ScheduledOperations)
 	}
 }
 

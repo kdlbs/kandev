@@ -88,9 +88,10 @@ func quickChatParamsForExisting(task *models.Task, fallbackAgentID, fallbackExec
 		})
 	}
 	if len(params.repos) > 0 {
-		params.executorID = models.ExecutorIDWorktree
-		params.executorProfileID = ""
-		delete(params.metadata, models.MetaKeyExecutorProfileID)
+		params.executorID = models.StringFromAny(task.Metadata[models.MetaKeyExecutorID])
+		if params.executorID == "" && params.executorProfileID == "" {
+			params.executorID = models.ExecutorIDWorktree
+		}
 	}
 	if params.agentProfileID != "" {
 		params.metadata[models.MetaKeyAgentProfileID] = params.agentProfileID

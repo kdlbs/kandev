@@ -254,11 +254,12 @@ func newRepeatedNativeResumeLifecycleFixture(t *testing.T, scenario string) *rep
 	f.manager = newTestManager(t)
 	f.manager.SetAgentDeliveryRepository(f.repo)
 	f.execution = &AgentExecution{
-		ID: "execution", SessionID: "session", TaskID: "task", ACPSessionID: "native-conversation",
+		ID: "execution", SessionID: "session", TaskID: "task",
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream",
 		Status:   v1.AgentStatusReady,
 		agentctl: nativeResumeJournalPeer(t, f.store, false),
 	}
+	f.execution.setACPSessionID("native-conversation")
 	f.execution.setSessionInitialized(true)
 	require.NoError(t, f.manager.executionStore.Add(f.execution))
 	return f

@@ -57,6 +57,8 @@ type Config struct {
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
 	LLMProxy               LLMProxyConfig               `mapstructure:"llmProxy"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
+
+	legacyDynamicProfileTiers *bool
 }
 
 // NotificationsConfig contains process-wide notification delivery settings.
@@ -211,6 +213,16 @@ func expandTilde(p string) string {
 		return p
 	}
 	return filepath.Join(home, p[2:])
+}
+
+// LegacyDynamicProfileTiers returns the retired dynamic-profile-tiers value
+// captured from the selected YAML configuration file, if present. It exists
+// only as one-time migration input for saved tier activation state.
+func (c *Config) LegacyDynamicProfileTiers() (bool, bool) {
+	if c == nil || c.legacyDynamicProfileTiers == nil {
+		return false, false
+	}
+	return *c.legacyDynamicProfileTiers, true
 }
 
 // ResolvedHomeDir returns the Kandev root directory — the parent of data,
@@ -562,6 +574,10 @@ type FeaturesConfig struct {
 	// WorkspaceCollaboration narrows conversation callers with explicit grants.
 	WorkspaceCollaboration bool `mapstructure:"workspace_collaboration" json:"workspaceCollaboration"`
 
+	// AgentProjects gates the workflow-free project coordinator and worker
+	// lifecycle, project APIs, and its navigation surfaces.
+	AgentProjects bool `mapstructure:"agent_projects" json:"agentProjects"`
+
 	// Auth is the on/off switch for opt-in authentication and per-user
 	// workspaces. When on, every visitor must sign in (the first becomes the
 	// admin via a setup wizard) and workspaces are private per user; the
@@ -587,7 +603,6 @@ type FeaturesConfig struct {
 	// routing, and the shared route health service. It is disabled in every
 	// embedded profile until the complete feature is ready.
 	DynamicAgentRouting bool `mapstructure:"dynamic_agent_routing" json:"dynamicAgentRouting"`
-	DynamicProfileTiers bool `mapstructure:"dynamic_profile_tiers" json:"dynamicProfileTiers"`
 
 	// ClaudeBackgroundPromptHandoff gates the high-risk experiment that lets a
 	// claude-acp session accept a successor prompt after an adapter-attested
@@ -644,10 +659,6 @@ type FeaturesConfig struct {
 	// ACPV2 opts qualified local structured sessions into ACP v2.
 	ACPV2 bool `mapstructure:"acp_v2" json:"acpV2"`
 
-	// AgentBackgroundWork enables normalized background work tracking,
-	// interactive controls, and subagent observation.
-	AgentBackgroundWork bool `mapstructure:"agent_background_work" json:"agentBackgroundWork"`
-
 	// OpenCodePlugin supplies the Kandev integration plugin to supported
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
@@ -656,11 +667,6 @@ type FeaturesConfig struct {
 	// preservation, the migration worker, Host reads, and the Token Usage
 	// surface. Erasure and task/session completion remain active when it is off.
 	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
-	// OfficeAgentErrorSessionVerdict defers an Office task run's terminal
-	// failure, and its on_agent_error replacement run, until the failed
-	// session records its verdict. A successor launched in the same session
-	// keeps the run instead. Off in every embedded profile.
-	OfficeAgentErrorSessionVerdict bool `mapstructure:"office_agent_error_session_verdict" json:"officeAgentErrorSessionVerdict"`
 }
 
 // LoggingConfig holds logging configuration.
@@ -969,6 +975,7 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
+	cfg.legacyDynamicProfileTiers = legacyDynamicProfileTiersFromYAML(yamlConfig)
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
 	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
 		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"

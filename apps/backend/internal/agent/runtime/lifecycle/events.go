@@ -493,6 +493,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		ToolStatus:                       event.ToolStatus,
 		Error:                            event.Error,
 		PromptFailureDisposition:         event.PromptFailureDisposition,
+		ReplyDisposition:                 event.ReplyDisposition,
 		ProviderError:                    event.ProviderError,
 		SessionStatus:                    event.SessionStatus,
 		SessionSettingsPolicy:            event.SessionSettingsPolicy,

@@ -159,7 +159,7 @@ func testOrgAtomicManagementLockWait(t *testing.T, remove bool) {
 	workers.Add(1)
 	go func() {
 		defer workers.Done()
-		_, updateErr := store.UpdateOrg(admin, item.ID, "tenant", &UpdateSecretRequest{}, func(ids []string) ([]string, error) { close(entered); <-release; return ids, nil })
+		_, updateErr := store.UpdateOrg(admin, item.ID, "tenant", &UpdateSecretRequest{}, func(_ context.Context, ids []string) ([]string, error) { close(entered); <-release; return ids, nil })
 		first <- updateErr
 	}()
 	<-entered

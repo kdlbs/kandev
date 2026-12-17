@@ -6,6 +6,7 @@ import type { ApiClient } from "./api-client";
 import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
 import { SessionPage } from "../pages/session-page";
+import { switchMobileTaskView } from "./mobile-task-views";
 
 export const MARKDOWN_SELECTION_CONTENT = [
   "# Selection comments",
@@ -55,11 +56,8 @@ export async function openMarkdownPreviewForSelectionComment({
   await session.waitForChatIdle({ timeout: 30_000 });
 
   const isMobile = (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) < 768;
-  const filesTab = page.getByRole("button", { name: "Files", exact: true });
-  if (await filesTab.isVisible()) {
-    if (isMobile) await filesTab.tap();
-    else await filesTab.click();
-  } else await session.clickTab("Files");
+  if (isMobile) await switchMobileTaskView(page, "Files");
+  else await session.clickTab("Files");
   await expect(session.files).toBeVisible({ timeout: 10_000 });
   const file = await session.fileTree.waitForFileTreeNode(fileName, 30_000);
   if (isMobile) await file.tap();

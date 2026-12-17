@@ -50,7 +50,7 @@ async function seedWorkloads(
 }
 
 async function openBackgroundWorkFromPanels(page: import("@playwright/test").Page) {
-  await page.getByTestId("mobile-session-nav-panels").click();
+  await page.getByTestId("mobile-task-views-trigger").click();
   await page.getByTestId("mobile-background-work-open").click();
   await expect(page.getByTestId("background-work-mobile-panel")).toBeVisible();
 }

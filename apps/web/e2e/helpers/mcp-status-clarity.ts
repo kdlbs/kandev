@@ -4,7 +4,7 @@ import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
 import { SessionPage } from "../pages/session-page";
-import { openMCPComposerCustomization } from "./mcp-composer";
+import { openComposerMCP, openMCPComposerCustomization } from "./mcp-composer";
 import type { MCPSessionApplyState } from "../../lib/types/http-mcp";
 import { expectMCPSectionHierarchy } from "./mcp-customization-hierarchy";
 import { expectMCPInheritanceBadges } from "./mcp-inheritance-badges";
@@ -104,7 +104,7 @@ export async function checkMCPStatusClarity({
         page.locator('[data-slot="tooltip-content"] > [data-testid="mcp-status-popover"]'),
       );
     }
-    await trigger.click();
+    await openComposerMCP(page);
     const explorer = page.getByTestId("mcp-server-explorer");
     await expect(explorer.getByTestId("mcp-server-row-clarity-1")).toContainText("Not available");
     await expect(explorer.getByTestId("mcp-server-row-clarity-1")).toContainText(

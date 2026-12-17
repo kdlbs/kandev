@@ -263,6 +263,7 @@ type pullRequestObservation struct {
 	checksState               string
 	checkDisplayState         string
 	checkDisplayAuthoritative bool
+	checkDisplayActive        bool
 	mergeableState            string
 	hasMergeConflicts         *bool
 	mergeQueueState           string

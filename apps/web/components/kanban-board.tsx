@@ -433,6 +433,14 @@ export function KanbanBoard({ onPreviewTask, onOpenTask, onBeforeEdit }: KanbanB
     <div className="flex h-full min-h-0 w-full flex-col" data-testid="kanban-board">
       <HomepageCommands onCreateTask={s.handleCreate} />
       <KanbanHeader
+        mobileListingStatus={
+          s.isMobile && (
+            <MobileSelectionToggle
+              active={s.multiSelect.isMultiSelectMode}
+              onToggle={s.multiSelect.toggleMultiSelect}
+            />
+          )
+        }
         workspaceId={s.workspaceState.activeId ?? undefined}
         searchQuery={s.searchQuery}
         onSearchChange={s.setSearchQuery}
@@ -453,12 +461,6 @@ export function KanbanBoard({ onPreviewTask, onOpenTask, onBeforeEdit }: KanbanB
         setMoveError={s.setMoveError}
         handleGoToTask={s.handleGoToTask}
       />
-      {s.isMobile && (
-        <MobileSelectionToggle
-          active={s.multiSelect.isMultiSelectMode}
-          onToggle={s.multiSelect.toggleMultiSelect}
-        />
-      )}
       <KanbanSwimlanes
         viewMode={s.kanbanViewMode || ""}
         workflowFilter={s.workflowsState.activeId}
@@ -628,15 +630,17 @@ function ApprovalWarningDialog({
 function MobileSelectionToggle({ active, onToggle }: { active: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="px-2 py-1">
+    <div className="ml-auto min-w-0 pl-1">
       <Button
         variant="outline"
-        className="cursor-pointer"
+        className="phone-action max-w-full cursor-pointer"
         aria-pressed={active}
         onClick={onToggle}
         data-testid="mobile-select-tasks"
       >
-        {t(active ? "kanban:cancelTaskSelection" : "kanban:selectTasks")}
+        <span className="truncate">
+          {t(active ? "kanban:cancelTaskSelection" : "kanban:selectTasks")}
+        </span>
       </Button>
     </div>
   );
