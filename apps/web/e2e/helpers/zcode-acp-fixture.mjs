@@ -97,6 +97,19 @@ function prompt(id, params) {
     );
   }
 }
+function selectModel(id, params) {
+  if (
+    params.configId !== "model" ||
+    !configOptions()[0].options.some((o) => o.value === params.value) ||
+    scenario() === "rejected"
+  ) {
+    send({ id, error: { code: -32602, message: "ZCode rejected the selected model" } });
+    return;
+  }
+  model = params.value;
+  record({ method: "selected" });
+  send({ id, result: { configOptions: configOptions() } });
+}
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params = {}, result } = JSON.parse(line);
   if (id === undefined) return;
@@ -127,17 +140,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     cwd = params.cwd;
     send({ id, result: { sessionId, configOptions: configOptions() } });
   } else if (method === "session/set_config_option") {
-    if (
-      params.configId !== "model" ||
-      !configOptions()[0].options.some((o) => o.value === params.value) ||
-      scenario() === "rejected"
-    ) {
-      send({ id, error: { code: -32602, message: "ZCode rejected the selected model" } });
-      return;
-    }
-    model = params.value;
-    record({ method: "selected" });
-    send({ id, result: { configOptions: configOptions() } });
+    selectModel(id, params);
   } else if (method === "session/prompt") {
     prompt(id, params);
   } else {

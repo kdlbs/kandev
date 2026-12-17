@@ -5,7 +5,7 @@ import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 
-import { watchWs } from "../../helpers/causal-waits";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { closeModelConfigSheetIfOpen } from "../../helpers/model-config-sheet";
 import {
@@ -105,7 +105,7 @@ export async function exerciseZCodeProfile(setup: Setup) {
     await checkFailure(ctx, profileId, "auth");
     scenario("signed-in");
     await page.goto(profileRoute(profileId));
-    await ctx.activate(page.getByTestId("profile-refresh-capabilities"));
+    await refreshModels(ctx);
     await expect(page.getByTestId("model-config-trigger")).toContainText(label);
     await successfulLaunch(ctx, profileId, "auth-recovered");
     await fallback(ctx, agent.id);
@@ -129,6 +129,16 @@ type Context = Setup & {
   capture: (name: string) => Promise<void>;
 };
 const profileRoute = (profileId: string) => `/settings/agents/${id}/profiles/${profileId}`;
+
+async function refreshModels({ page, activate }: Context) {
+  const refresh = page.getByTestId("profile-refresh-capabilities");
+  const probe = waitForHttp(page, "POST", /\/api\/v1\/agent-models\/zcode-acp\/probe$/, {
+    predicate: (response) => response.request().postDataJSON().refresh === true,
+  });
+  await activate(refresh);
+  expect((await probe).ok()).toBe(true);
+  await expect(refresh).toBeEnabled();
+}
 
 async function editProfile(ctx: Context, profileId: string) {
   const { page, api, activate, mobile, capture, scenario } = ctx;
@@ -169,8 +179,7 @@ async function editProfile(ctx: Context, profileId: string) {
   await expect(selector).toContainText(label);
   await capture("saved");
   scenario("missing");
-  const refresh = page.getByTestId("profile-refresh-capabilities");
-  await activate(refresh);
+  await refreshModels(ctx);
   await expect(selector).toContainText(target, { timeout: 15000 });
   await activate(selector);
   await expect(page.getByRole("option").filter({ hasText: target })).toHaveAttribute(
@@ -182,7 +191,7 @@ async function editProfile(ctx: Context, profileId: string) {
   await closeModelConfigSheetIfOpen(page);
   await page.keyboard.press("Escape");
   scenario("initial");
-  await activate(refresh);
+  await refreshModels(ctx);
   await expect(selector).toContainText(label);
 }
 
