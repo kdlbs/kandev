@@ -11,7 +11,7 @@ import (
 )
 
 // Failed-route automatic retry is the durable bookkeeping behind the
-// per-workspace opt-in that submits one unattended Retry route action for a
+// per-profile opt-in that submits one unattended Retry route action for a
 // route that a classified provider-capacity failure left in manual recovery.
 // The engine only records, fences, and consumes the schedule; the
 // orchestrator owns the timer and submits the route action through the same
@@ -166,12 +166,18 @@ func (e *Engine) ScheduleFailedRouteRetry(
 // candidate held until its owner releases it never recovers by waiting, so a
 // route whose usable candidates are all held is not recoverable.
 func (e *Engine) failedRouteRetryDueLocked(profile Profile, state RouteState, notBefore time.Time) (time.Time, bool) {
+	var paceIDs map[string]bool
+	if e.usesOrderedTiers(profile) {
+		if tiers, err := deriveOrderedTiers(profile.Candidates); err == nil {
+			paceIDs = paceCandidateIDsForTiers(tiers)
+		}
+	}
 	var earliest time.Time
 	for _, candidate := range profile.Candidates {
 		if !candidate.Enabled || (state.Status == routeStatusActionRequired && candidate.ID != state.ExecutionProfileID) {
 			continue
 		}
-		due, recoverable := e.failedRouteRetryCandidateDue(candidate, notBefore)
+		due, recoverable := e.failedRouteRetryCandidateDue(candidate, notBefore, paceIDs[candidate.ID])
 		if recoverable && (earliest.IsZero() || due.Before(earliest)) {
 			earliest = due
 		}
@@ -179,7 +185,7 @@ func (e *Engine) failedRouteRetryDueLocked(profile Profile, state RouteState, no
 	return earliest, !earliest.IsZero()
 }
 
-func (e *Engine) failedRouteRetryCandidateDue(candidate Candidate, notBefore time.Time) (time.Time, bool) {
+func (e *Engine) failedRouteRetryCandidateDue(candidate Candidate, notBefore time.Time, paceTier bool) (time.Time, bool) {
 	if e.circuits.IsHeld(accountBlockKey(candidate.ID)) {
 		return time.Time{}, false
 	}
@@ -195,7 +201,26 @@ func (e *Engine) failedRouteRetryCandidateDue(candidate Candidate, notBefore tim
 			due = until
 		}
 	}
+	if paceTier {
+		due = failedRouteRetryUsageDue(candidate, due)
+	}
 	return due, true
+}
+
+// failedRouteRetryUsageDue keeps a pace-tier retry from firing while selection
+// would still reject the candidate as usage-limited. A fresh limited reading
+// waits for its proved reset, or for the reading to expire; a retry claim that
+// still sees the limited reading defers the same way without spending an attempt.
+func failedRouteRetryUsageDue(candidate Candidate, notBefore time.Time) time.Time {
+	usage := normalizedCandidateUsage(candidate.Usage, notBefore)
+	if !usage.Limited {
+		return notBefore
+	}
+	expiry := candidate.Usage.FetchedAt.Add(maxTierUsageAge)
+	if usage.ResetAtKnown && candidate.Usage.ResetAt.After(notBefore) && candidate.Usage.ResetAt.Before(expiry) {
+		return candidate.Usage.ResetAt
+	}
+	return expiry
 }
 
 // ClaimFailedRouteRetry consumes the schedule recorded for expectedGeneration

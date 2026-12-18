@@ -275,3 +275,53 @@ func TestFailedRouteRetryWaitsForAllCandidateCircuitsAndRechecksAtClaim(t *testi
 		t.Fatalf("claim after expiry: %v", err)
 	}
 }
+
+func TestCancelPendingStopsWaitingFailedRouteRetry(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	generation := f.exhaust(f.now.Add(10*time.Minute), f.now.Add(4*time.Minute))
+	pending, _, err := f.schedule(generation, rateLimitedOnA, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.engine.CancelPending(f.ctx, "session", generation, "manual_stop"); err != nil {
+		t.Fatalf("CancelPending(waiting): %v", err)
+	}
+	state, exists, err := f.engine.LoadState(f.ctx, "session")
+	if err != nil || !exists {
+		t.Fatalf("LoadState: %v exists=%v", err, exists)
+	}
+	if state.Status != routeStatusActionRequired {
+		t.Fatalf("status = %q, want action_required", state.Status)
+	}
+	f.now = pending.Due
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 1); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+		t.Errorf("retry after Stop: %v; want declined", err)
+	}
+	if _, _, err := f.schedule(generation, rateLimitedOnA, 1); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+		t.Errorf("redelivered failure after Stop: %v; want declined", err)
+	}
+}
+
+func TestScheduleFailedRouteRetryWaitsForPaceTierUsageReset(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	pace := usageTierSelectionJSON(t, tierModePace)
+	for i := range f.profile.Candidates {
+		f.profile.Candidates[i].SelectionJSON = pace
+	}
+	b := &f.profile.Candidates[1]
+	b.Usage = CandidateUsage{
+		Bucket:    UsageBucket{Provider: "anthropic", AccountRef: "b", Window: "5h"},
+		FetchedAt: f.now, Known: true, RemainingPct: 0, Limited: true,
+		ResetAtKnown: true, ResetAt: f.now.Add(7 * time.Minute),
+	}
+	generation := f.exhaust(f.now.Add(10*time.Minute), f.now.Add(4*time.Minute))
+	pending, scheduled, err := f.schedule(generation, rateLimitedOnA, 1)
+	if err != nil || !scheduled || !pending.Due.Equal(f.now.Add(7*time.Minute)) {
+		t.Fatalf("schedule = %#v scheduled=%v err=%v, want due at b's usage reset", pending, scheduled, err)
+	}
+	f.now = pending.Due
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 1); err != nil {
+		t.Fatalf("ClaimFailedRouteRetry at usage reset: %v", err)
+	}
+}
+

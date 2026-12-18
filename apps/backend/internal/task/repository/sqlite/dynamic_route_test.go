@@ -496,3 +496,41 @@ func TestCircuitFailureCountSurvivesRealStoreRestore(t *testing.T) {
 		t.Fatalf("next closed failure did not continue restored ladder: %+v", got)
 	}
 }
+
+func TestListRecoveryRouteStatesReturnsActionRequiredAndWaitingRows(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	ids := []string{"recover-required", "recover-waiting", "recover-active", "recover-starting"}
+	for _, sessionID := range ids {
+		taskID := "task-" + sessionID
+		if err := repo.CreateTask(ctx, &models.Task{ID: taskID, Title: sessionID}); err != nil {
+			t.Fatalf("CreateTask(%s): %v", taskID, err)
+		}
+		if err := repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID, State: models.TaskSessionStateWaitingForInput}); err != nil {
+			t.Fatalf("CreateTaskSession(%s): %v", sessionID, err)
+		}
+	}
+	policy := `{"failed_route_retry":{"attempts":1,"pending":{"generation":2,"due":"2099-01-01T00:00:00Z","failure":{"execution_profile_id":"a","code":"rate_limited"}}}}`
+	for _, state := range []dynamicruntime.RouteState{
+		{SessionID: "recover-required", LogicalProfileID: "dynamic", ExecutionProfileID: "a", Generation: 2, Status: "action_required", PolicyStateJSON: policy, UpdatedAt: now},
+		{SessionID: "recover-waiting", LogicalProfileID: "dynamic", Generation: 3, Status: "waiting", PolicyStateJSON: policy, UpdatedAt: now.Add(time.Second)},
+		{SessionID: "recover-active", LogicalProfileID: "dynamic", Generation: 1, Status: "active", PolicyStateJSON: policy, UpdatedAt: now.Add(2 * time.Second)},
+		{SessionID: "recover-starting", LogicalProfileID: "dynamic", Generation: 1, Status: "starting", PolicyStateJSON: policy, UpdatedAt: now.Add(3 * time.Second)},
+	} {
+		if err := repo.SaveRouteState(ctx, state); err != nil {
+			t.Fatalf("SaveRouteState(%s): %v", state.SessionID, err)
+		}
+	}
+	states, err := repo.ListRecoveryRouteStates(ctx)
+	if err != nil {
+		t.Fatalf("ListRecoveryRouteStates: %v", err)
+	}
+	if len(states) != 2 || states[0].SessionID != "recover-required" || states[1].SessionID != "recover-waiting" {
+		t.Fatalf("recovery states = %#v", states)
+	}
+	if states[0].PolicyStateJSON != policy || states[1].PolicyStateJSON != policy {
+		t.Fatalf("policy state not round-tripped: %#v", states)
+	}
+}
+

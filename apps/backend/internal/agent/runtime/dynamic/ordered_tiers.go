@@ -14,6 +14,11 @@ const reasonPolicySkip = "policy_skip"
 // waiting without an eligible candidate.
 const ReasonManualRetry = "manual_retry"
 
+// ReasonAutoFailedRouteRetry is the route reason of the unattended Retry of a
+// route left in recovery by a provider-capacity failure. It reselects a waiting
+// route like a person's Retry.
+const ReasonAutoFailedRouteRetry = "auto_failed_route_retry"
+
 const (
 	orderedTierMode = "order"
 	orderedSameTier = "same_tier_next"
@@ -256,7 +261,8 @@ func retainedSelectionChain(state RouteState, profileID string, generation int64
 // startsFreshManualWaitingRetry reports a person's Retry of a route that is
 // waiting without a candidate, so an exhausted traversal can start over.
 func startsFreshManualWaitingRetry(state RouteState, excluded, preferred, reason string) bool {
-	return reason == ReasonManualRetry && state.Status == routeStatusWaiting &&
+	return (reason == ReasonManualRetry || reason == ReasonAutoFailedRouteRetry) &&
+		state.Status == routeStatusWaiting &&
 		state.ExecutionProfileID == "" && excluded == "" && preferred == ""
 }
 

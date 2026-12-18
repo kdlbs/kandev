@@ -1173,6 +1173,7 @@ func (e *Engine) CancelPending(
 	}
 	if state.Status != string(routingpolicy.DecisionRetry) &&
 		state.Status != string(routingpolicy.DecisionWaitForReset) &&
+		state.Status != routeStatusWaiting &&
 		state.Status != routeStatusActionRequired {
 		return RouteDecision{}, ErrRecoveryPending
 	}

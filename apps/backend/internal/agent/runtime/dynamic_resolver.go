@@ -550,7 +550,7 @@ const (
 	// retry and records its own route reason.
 	RouteActionAutoRetry = "auto_retry"
 	// RouteReasonAutoFailedRouteRetry is the route reason of that retry.
-	RouteReasonAutoFailedRouteRetry = "auto_failed_route_retry"
+	RouteReasonAutoFailedRouteRetry = dynamic.ReasonAutoFailedRouteRetry
 	// routeReasonManualRetry identifies a person restarting a waiting route.
 	routeReasonManualRetry = dynamic.ReasonManualRetry
 )

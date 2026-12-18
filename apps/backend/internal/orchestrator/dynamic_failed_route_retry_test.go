@@ -420,3 +420,25 @@ func TestFailedRouteAutoRetry_StopCancelsDurableScheduleAndTimer(t *testing.T) {
 		t.Fatalf("route actions = %d; want only the user's Stop", got)
 	}
 }
+
+func TestFailedRouteAutoRetry_ReadyTurnStartsNewChain(t *testing.T) {
+	f := newFailedRouteFixture(t, "fr-ready-reset", failedRouteSettings{autoRetry: true, max: 1})
+	generation := f.exhaustWithRateLimit()
+	pending, _ := f.pending()
+	f.advance(pending.Due)
+	f.fire(generation)
+	f.activate(failedRouteB, generation+1)
+	session := f.currentSession()
+	if err := f.repo.UpdateTaskSessionState(f.ctx, f.session, models.TaskSessionStateRunning, ""); err != nil {
+		t.Fatalf("UpdateTaskSessionState: %v", err)
+	}
+	f.svc.handleAgentReady(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, AgentExecutionID: session.AgentExecutionID,
+	})
+	f.openCircuit(failedRouteA, f.now.Add(2*time.Minute))
+	f.failPreResult(rateLimitedUntil(f.now.Add(time.Minute)))
+	if _, scheduled := f.pending(); !scheduled {
+		t.Fatal("after a ready turn the next exhausted failure should schedule a new retry")
+	}
+}
+
