@@ -604,6 +604,19 @@ func TestManager_StopForTeardownCancelsAndDrainsOwnedOperation(t *testing.T) {
 	}
 }
 
+func TestRunningAgentStreamProtectsInstanceFromIdleReclaim(t *testing.T) {
+	mgr := NewManager(&config.InstanceConfig{WorkDir: t.TempDir()}, newTestLogger(t))
+	mgr.status.Store(StatusRunning)
+	_, release, err := mgr.BeginAgentStream(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if mgr.CloseAdmissionIfIdle() {
+		t.Fatal("an agent stream should protect a running instance from idle reclaim")
+	}
+}
+
 func TestManager_TeardownAdmissionDrainHonorsContextAndRetries(t *testing.T) {
 	mgr := NewManager(&config.InstanceConfig{WorkDir: t.TempDir()}, newTestLogger(t))
 	release, err := mgr.admitStart()

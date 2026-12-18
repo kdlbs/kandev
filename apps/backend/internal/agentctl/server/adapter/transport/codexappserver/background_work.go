@@ -118,6 +118,7 @@ func (a *Adapter) ListBackgroundWorkloads(ctx context.Context, sessionID string)
 			RunID:        term.ProcessID,
 			Kind:         streams.WorkloadKindShell,
 			Title:        term.Command,
+			Command:      term.Command,
 			State:        streams.RunStateRunning,
 			SourceCallID: term.ItemID,
 			Capabilities: codexBackgroundTerminalCapabilities(),

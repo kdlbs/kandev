@@ -155,6 +155,10 @@ type CreateInstanceRequest struct {
 	// DurableJournalPath is an owner-scoped path on retained executor storage.
 	// Empty means the instance uses legacy delivery semantics.
 	DurableJournalPath string `json:"durable_journal_path,omitempty"`
+	// DurableJournalInitialize authorizes creation of a fresh owner journal at
+	// DurableJournalPath. Explicit false requires an existing journal; omitted
+	// preserves legacy marker-authorized initialization.
+	DurableJournalInitialize *bool `json:"durable_journal_initialize,omitempty"`
 	// DeliveryStreamID is the generation-scoped stream identity retained across
 	// replacement of the agentctl process.
 	DeliveryStreamID string `json:"delivery_stream_id,omitempty"`

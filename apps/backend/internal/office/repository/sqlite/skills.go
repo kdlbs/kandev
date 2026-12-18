@@ -38,7 +38,7 @@ func (r *Repository) CreateSkill(ctx context.Context, skill *models.Skill) error
 		skill.SourceType, skill.SourceLocator, skill.Content, skill.FileInventory,
 		skill.Version, skill.ContentHash, skill.ApprovalState,
 		skill.CreatedByAgentProfileID,
-		skill.IsSystem, skill.SystemVersion, skill.DefaultForRoles,
+		boolToInt(skill.IsSystem), skill.SystemVersion, skill.DefaultForRoles,
 		skill.CreatedAt, skill.UpdatedAt)
 	return err
 }
@@ -160,7 +160,7 @@ func (r *Repository) UpdateSkill(ctx context.Context, skill *models.Skill) error
 		skill.SourceLocator, skill.Content, skill.FileInventory,
 		skill.Version, skill.ContentHash, skill.ApprovalState,
 		skill.CreatedByAgentProfileID,
-		skill.IsSystem, skill.SystemVersion, skill.DefaultForRoles,
+		boolToInt(skill.IsSystem), skill.SystemVersion, skill.DefaultForRoles,
 		skill.UpdatedAt, skill.ID)
 	return err
 }
@@ -198,13 +198,13 @@ func (r *Repository) UpdateSkillIfRevision(
 		skill.SourceLocator, skill.Content, skill.FileInventory,
 		skill.Version, skill.ContentHash, skill.ApprovalState,
 		skill.CreatedByAgentProfileID,
-		skill.IsSystem, skill.SystemVersion, skill.DefaultForRoles,
+		boolToInt(skill.IsSystem), skill.SystemVersion, skill.DefaultForRoles,
 		skill.UpdatedAt, skill.ID, expected.WorkspaceID,
 		expected.Name, expected.Slug, expected.Description, expected.SourceType,
 		expected.SourceLocator, expected.Content, expected.FileInventory,
 		expected.Version, expected.ContentHash, expected.ApprovalState,
 		expected.CreatedByAgentProfileID,
-		expected.IsSystem, expected.SystemVersion, expected.DefaultForRoles,
+		boolToInt(expected.IsSystem), expected.SystemVersion, expected.DefaultForRoles,
 		expected.UpdatedAt,
 	)
 	if err != nil {

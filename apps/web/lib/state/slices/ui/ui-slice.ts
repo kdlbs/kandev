@@ -14,6 +14,7 @@ import {
   setStoredAutoScrollTop,
 } from "@/lib/local-storage";
 import { buildDismissedAgentErrors } from "./dismissed-agent-errors-actions";
+import { buildEnvironmentApplyActions } from "./environment-apply-actions";
 import {
   DEFAULT_SECTION_EXPANDED,
   buildAppSidebarActions,
@@ -208,6 +209,8 @@ export const defaultUIState: UISliceState = {
   },
   acknowledgedAgentErrors: {},
   dismissedAgentErrors: {},
+  environmentApplyPending: {},
+  environmentFreshnessBySession: {},
 };
 
 type ImmerSet = Parameters<typeof createUISlice>[0];
@@ -452,6 +455,7 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
   ...buildCollapsedSubtaskActions(set, get),
   ...buildSystemHealthActions(set),
   ...buildDismissedAgentErrors(set),
+  ...buildEnvironmentApplyActions(set),
   ...buildNotificationActions(set),
   ...buildQuickTerminalActions(set),
   ...buildQuickChatActions(set, get),

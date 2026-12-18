@@ -122,7 +122,7 @@ func (s *Service) installTheme(result *pkgtar.InstallResult, old *store.Record) 
 		_ = os.RemoveAll(result.InstallPath)
 		return nil, fmt.Errorf("theme_profile: cannot replace an executable plugin")
 	}
-	rec := &store.Record{Manifest: *result.Manifest, Status: StatusActive, InstallPath: result.InstallPath, Signed: result.Signed, InstalledAt: time.Now().UTC(), InstallationID: uuid.NewString()}
+	rec := &store.Record{Manifest: *result.Manifest, Status: StatusActive, InstallPath: result.InstallPath, InstalledAt: time.Now().UTC(), InstallationID: uuid.NewString()}
 	if old != nil {
 		rec.InstallationID = old.InstallationID
 		rec.AutoUpdate = old.AutoUpdate

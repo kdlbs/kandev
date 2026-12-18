@@ -49,6 +49,22 @@ JPG, WebM, TXT or JSON. Keep executable inputs explicit.
 Use `next --only ID` to report partial progress. A partial selection or
 legacy order without verified evidence cannot certify the entire package.
 
+## Delivery check
+
+After independent review, append proof for each approved delivery-gated
+scenario and update its order to done. Preserve the reviewer's complete
+approved JSON report. From the repository root, run:
+
+```sh
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase delivery --base origin/main --report ~/.cache/kdev-control/runs/example/approved-review.json --json
+```
+
+Require exit zero and `action=complete`. The command validates the approved
+report, checks that `reviewed_identity` still matches, and verifies every
+carried obligation. Appending valid delivery proof changes `delivery_identity`
+while keeping the reviewed identity; changes to code, specifications,
+scenarios, approvals or reviewed attempts require fresh independent review.
+
 ## Handoff template
 
 - **Scope** — package path, work orders, acceptance criteria and scenario IDs.

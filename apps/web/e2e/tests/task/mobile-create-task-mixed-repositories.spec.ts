@@ -7,6 +7,11 @@ import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import {
+  getWorkspaceRepositoryRecentUse,
+  registerManagedProviderRepository,
+  registerTaskWorktreeRepository,
+} from "../../helpers/repository-picker-recency";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 
@@ -33,6 +38,13 @@ async function seedRemoteRepository(apiClient: ApiClient): Promise<void> {
       name: "mobile-mixed-alpha",
       private: false,
     },
+    { full_name: "mock-user/kandev", owner: "mock-user", name: "kandev", private: false },
+    {
+      full_name: "mock-user/kandev-plugin-voice",
+      owner: "mock-user",
+      name: "kandev-plugin-voice",
+      private: false,
+    },
   ]);
   await apiClient.mockGitHubAddBranches("mock-user", "mobile-mixed-alpha", [
     { name: "main" },
@@ -44,15 +56,17 @@ async function createLocalTarget(
   apiClient: ApiClient,
   backendTmpDir: string,
   workspaceId: string,
+  name = "Mobile Mixed Local Target",
+  directory = "mobile-mixed-local-target",
 ): Promise<{ id: string }> {
-  const repositoryPath = path.join(backendTmpDir, "repos", "mobile-mixed-local-target");
+  const repositoryPath = path.join(backendTmpDir, "repos", directory);
   fs.mkdirSync(repositoryPath, { recursive: true });
   const gitEnv = makeGitEnv(backendTmpDir);
   execSync("git init -b main", { cwd: repositoryPath, env: gitEnv });
   execSync('git commit --allow-empty -m "init"', { cwd: repositoryPath, env: gitEnv });
   execSync("git checkout -b develop", { cwd: repositoryPath, env: gitEnv });
   return apiClient.createRepository(workspaceId, repositoryPath, "main", {
-    name: "Mobile Mixed Local Target",
+    name,
   });
 }
 
@@ -78,6 +92,7 @@ async function getRepository(
 test.describe("Create task mixed repository selection on mobile", () => {
   test.describe.configure({ retries: 1 });
 
+  // @covers AC-TASKS-REPO-PICKER-RANKING-001.1, AC-TASKS-REPO-PICKER-RANKING-001.5, AC-TASKS-REPO-PICKER-RANKING-002.1, AC-TASKS-REPO-PICKER-RANKING-002.3, AC-TASKS-REPO-PICKER-RANKING-002.4, AC-TASKS-REPO-PICKER-RANKING-004.3
   test("uses one repository sheet and submits ordered mixed rows", async ({
     testPage,
     apiClient,
@@ -88,6 +103,34 @@ test.describe("Create task mixed repository selection on mobile", () => {
     test.setTimeout(90_000);
     await seedRemoteRepository(apiClient);
     const secondLocal = await createLocalTarget(apiClient, backend.tmpDir, seedData.workspaceId);
+    await createLocalTarget(
+      apiClient,
+      backend.tmpDir,
+      seedData.workspaceId,
+      "Mobile Path Only Local",
+      path.join("kandev", "mobile-path-only-local"),
+    );
+    for (let index = 0; index < 8; index += 1) {
+      await createLocalTarget(
+        apiClient,
+        backend.tmpDir,
+        seedData.workspaceId,
+        `Mobile Overflow ${index + 1}`,
+        `mobile-overflow-${index + 1}`,
+      );
+    }
+    const managedClone = await registerManagedProviderRepository(apiClient, backend.tmpDir, {
+      workspaceId: seedData.workspaceId,
+      provider: "github",
+      providerHost: "github.com",
+      owner: "mock-user",
+      name: "mobile-mixed-alpha",
+    });
+    const taskWorktree = await registerTaskWorktreeRepository(
+      apiClient,
+      backend.tmpDir,
+      seedData.workspaceId,
+    );
 
     const mobile = new MobileKanbanPage(testPage);
     await mobile.goto();
@@ -172,10 +215,92 @@ test.describe("Create task mixed repository selection on mobile", () => {
     expect(rows[2].repository_id).toBe(secondLocal.id);
     expect(rows[2].base_branch).toBe("main");
     const remote = await getRepository(apiClient, rows[1].repository_id);
+    expect(rows[1].repository_id).toBe(managedClone.id);
     expect(remote).toMatchObject({
       provider: "github",
       provider_owner: "mock-user",
       provider_name: "mobile-mixed-alpha",
     });
+
+    const listedRepositories = (await apiClient.listRepositories(seedData.workspaceId))
+      .repositories;
+    expect(
+      listedRepositories.find((repository) => repository.id === managedClone.id),
+    ).toMatchObject({
+      local_path: managedClone.localPath,
+      managed_clone: true,
+    });
+    expect(
+      listedRepositories.find((repository) => repository.id === taskWorktree.id),
+    ).toMatchObject({
+      local_path: taskWorktree.localPath,
+      task_worktree: true,
+    });
+    await expect
+      .poll(
+        async () =>
+          (await getWorkspaceRepositoryRecentUse(apiClient, seedData.workspaceId))?.repository_ids,
+      )
+      .toContain(managedClone.id);
+
+    await testPage.reload();
+    await expect(mobile.mobileFab).toBeVisible();
+    await mobile.mobileFab.tap();
+    const reopenedDialog = testPage.getByTestId("create-task-dialog");
+    await expect(reopenedDialog).toBeVisible();
+    await openTaskRepositoryPicker(testPage, { mobile: true });
+    const results = testPage.getByTestId("task-repository-picker-results");
+    const options = results.locator("button");
+    const rankedChoices = await options.evaluateAll((buttons) =>
+      buttons.map((button) => ({
+        testId: button.getAttribute("data-testid"),
+        text: button.textContent ?? "",
+      })),
+    );
+    expect(rankedChoices[0]?.text).toContain("E2E Repo");
+    expect(rankedChoices[1]?.testId).toBe("task-repository-remote-option");
+    expect(rankedChoices[1]?.text).toContain("mock-user/mobile-mixed-alpha");
+    expect(rankedChoices[2]?.text).toContain("Mobile Mixed Local Target");
+    await expect(
+      results
+        .getByTestId("task-repository-local-option")
+        .filter({ hasText: "mock-user/mobile-mixed-alpha" }),
+    ).toHaveCount(0);
+
+    const scrollMetrics = await results.evaluate((element) => ({
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+      overflowY: getComputedStyle(element).overflowY,
+    }));
+    expect(scrollMetrics.overflowY).toBe("auto");
+    expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
+    const rowHeights = await options.evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().height),
+    );
+    expect(rowHeights.length).toBeGreaterThan(10);
+    expect(Math.min(...rowHeights)).toBeGreaterThanOrEqual(44);
+    await waitForFiniteAnimations(repositorySheet);
+    await prCapture.screenshot("mobile-repository-picker-ranked-after-reload", {
+      caption: "The phone bottom sheet interleaves recently used local and remote repositories.",
+    });
+    await options.last().scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () => results.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    await assertNoDocumentHorizontalOverflow(testPage, "mobile ranked repository picker");
+
+    const searchInput = testPage.getByTestId("task-repository-picker-input");
+    await searchInput.fill("kandev");
+    const searchedRows = await options.allTextContents();
+    const remoteRows = await results.getByTestId("task-repository-remote-option").allTextContents();
+    expect(remoteRows[0]).toContain("mock-user/kandev");
+    expect(remoteRows[0]).not.toContain("kandev-plugin-voice");
+    expect(remoteRows[1]).toContain("mock-user/kandev-plugin-voice");
+    const pathOnlyIndex = searchedRows.findIndex((text) => text.includes("Mobile Path Only Local"));
+    expect(pathOnlyIndex).toBeGreaterThan(1);
+    const searchText = (await results.innerText()).toLowerCase();
+    expect(searchText).not.toContain(managedClone.localPath.toLowerCase());
+    expect(searchText).not.toContain(taskWorktree.localPath.toLowerCase());
+    await assertNoDocumentHorizontalOverflow(testPage, "mobile kandev repository search");
   });
 });

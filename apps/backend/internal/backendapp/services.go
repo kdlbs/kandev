@@ -348,6 +348,7 @@ func initCoreTaskServices(
 }
 
 func wireSidebarWorkspaceAccess(userSvc *userservice.Service, taskSvc *taskservice.Service) {
+	taskSvc.SetWorkspaceRepositoryRecentUseDeleter(userSvc)
 	userSvc.SetSidebarWorkspaceAccess(func(ctx context.Context) ([]string, error) {
 		workspaces, err := taskSvc.ListWorkspaces(ctx)
 		if err != nil {
