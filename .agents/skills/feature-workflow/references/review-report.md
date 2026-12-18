@@ -18,6 +18,10 @@ observation. Use optional `input` text on both the scenario and probe when
 varying the data. Use a distinct reviewer artifact for each proof and capture,
 with its actual SHA-256. Use distinct visible synthetic data for each
 state so the captures can be distinguished.
+If every scenario is delivery-gated, submit empty `orders` and independently
+probe a local prerequisite of a named deferred scenario with a different
+action. Keep the delivery obligation open. Delivery requires matching proof
+kinds (default local). Schedule simulations before Delivery.
 Do not recycle implementation output. Open the artifacts. The script checks
 structure and hashes and cannot establish authorship or judge the experience.
 

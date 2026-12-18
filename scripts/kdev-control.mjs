@@ -922,7 +922,7 @@ async function verification(args) {
     case "maintain":
       if (args.includes("--scheduled") && process.env.KDEV_MAINTAIN !== "1")
         return { skipped: "disabled" };
-      result = maintain(
+      result = await maintain(
         join(dir, "..", "maintenance-" + key),
         args.includes("--full"),
         () => smoke(args.includes("--no-build")),

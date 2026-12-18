@@ -136,6 +136,14 @@ def validate(implementation, report):
     observation(probe, used, "probe")
     plan.require_text(probe, "order scenario")
     order, key = probe["order"], probe["scenario"]
+    if not contracts:
+        # Probe a local prerequisite without certifying the deferred outcome.
+        deferred = implementation["scenarios"].get(order, {}).get(key)
+        if not deferred:
+            raise ValueError(f"probe: unknown scenario {order}/{key}")
+        if probe["action"].strip().casefold() == deferred["action"].strip().casefold():
+            raise ValueError("probe: exercise a different action before delivery")
+        return
     if key not in contracts.get(order, {}):
         raise ValueError(f"probe: unknown scenario {order}/{key}")
     primary = report["orders"][order][key]

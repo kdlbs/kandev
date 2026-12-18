@@ -225,6 +225,8 @@ def evidence(task, content, order, linked_specs):
             raise ValueError(f"blocking_gate precedes phase for {scenario['id']}")
         if kind not in VERIFICATION_KINDS:
             raise ValueError(f"invalid verification_kind for {scenario['id']}")
+        if gate == "delivery" and kind == "simulated":
+            raise ValueError(f"simulated proof cannot be assigned to delivery for {scenario['id']}")
         prerequisites = strings(scenario, "prerequisites")
         if kind in EXTERNAL_KINDS and not prerequisites:
             raise ValueError(f"external verification requires prerequisites for {scenario['id']}")
@@ -531,13 +533,17 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
                 order["reasons"][ref] = cache[target]["order"].get(
                     "reason", cache[target]["order"]["state"]
                 )
+        waiting_dependency = any(
+            not dependency_satisfied(file, target, "delivery")
+            for _, target, _ in record["dependencies"]
+        )
         if status == "pending":
             order["state"] = "blocked" if order["start_blockers"] else "ready"
         elif status == "in_progress":
             if order["start_blockers"]:
                 order["state"] = "blocked"
             elif details and not details["input_gaps"] and not details["scenario_gaps"]["implement"] and (
-                order["finish_blockers"] or details["scenario_gaps"]["review"]
+                waiting_dependency or details["scenario_gaps"]["review"]
                 or details["scenario_gaps"]["delivery"]
             ):
                 order["state"] = "waiting"
@@ -549,7 +555,7 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
             order["state"] = status
         all_gaps = bool(order["evidence_gaps"])
         order["can_finish"] = not (
-            all_gaps or order["start_blockers"] or order["finish_blockers"]
+            all_gaps or waiting_dependency
             or status in ("paused", "cancelled")
         )
         visible_gaps = list(order["evidence_gaps"])
@@ -622,7 +628,7 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
             blockers=[dict(id=record["task"]["id"],
                            scenarios=(record["details"]["scenario_gaps"] if record["details"] else {}),
                            dependencies=[ref for _, target, ref in record["dependencies"]
-                                         if not dependency_satisfied(file, target, gate)])
+                                         if not dependency_satisfied(record["file"], target, gate)])
                       for record in not_ready],
         )
     return orders, errors, diagnostics, readiness
@@ -804,7 +810,7 @@ def verify_delivery_report(report_data, contracts, identity, obligations, orders
         for result in attempts:
             if result["digest"] != order_map[name]["digest"]:
                 raise ValueError(f"stale delivery proof for {key}")
-            if result.get("proof_kind") != expected_kind or result.get("proof_kind") == "simulated":
+            if result.get("proof_kind", "local") != expected_kind:
                 raise ValueError(f"invalid delivery proof_kind for {key}")
         if attempts[-1]["verdict"] != "pass":
             raise ValueError(f"delivery obligation remains unresolved for {key}")

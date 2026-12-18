@@ -599,6 +599,66 @@ Round-7 privacy correction: removed reviewer session identifiers from identity-b
       "/root/.cache/kdev-control/runs/phased-verification-gates/package/plan.txt": "7d2c47373809b63eac00baf079e0823e2431a1de39bb14e7a5c76bbeb8bd7a52"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "package-verification",
+    "attempt": 2,
+    "revision": "ab7a81a598becba089b94daf112a3f10cc7d8a2f",
+    "digest": "e699e9b8f8ba349f3563d7599c91d065778985d63fc1c7a414ebaae5347a6912",
+    "observed": "Shared flow eligible once after focused proofs. Unrelated changes preserved it. Shared changes invalidated it. Duplicate IDs, omitted inputs and late checkpoints rejected.",
+    "resolution": "Rechecked after waiting-state, delivery probe and asynchronous maintenance corrections.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt": "9d15ec243df0e5091c7f143539fbb85404db7002515cd62aab6403a065a022d5"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-credential-blocked-transport",
+    "attempt": 10,
+    "revision": "ab7a81a598becba089b94daf112a3f10cc7d8a2f",
+    "digest": "e699e9b8f8ba349f3563d7599c91d065778985d63fc1c7a414ebaae5347a6912",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Rechecked after waiting-state, delivery probe and asynchronous maintenance corrections.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt": "9d15ec243df0e5091c7f143539fbb85404db7002515cd62aab6403a065a022d5"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-preview-deployment-gates",
+    "attempt": 10,
+    "revision": "ab7a81a598becba089b94daf112a3f10cc7d8a2f",
+    "digest": "e699e9b8f8ba349f3563d7599c91d065778985d63fc1c7a414ebaae5347a6912",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Rechecked after waiting-state, delivery probe and asynchronous maintenance corrections.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt": "9d15ec243df0e5091c7f143539fbb85404db7002515cd62aab6403a065a022d5"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "split-identity-and-legacy-resumed",
+    "attempt": 10,
+    "revision": "ab7a81a598becba089b94daf112a3f10cc7d8a2f",
+    "digest": "e699e9b8f8ba349f3563d7599c91d065778985d63fc1c7a414ebaae5347a6912",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Rechecked after waiting-state, delivery probe and asynchronous maintenance corrections.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt": "9d15ec243df0e5091c7f143539fbb85404db7002515cd62aab6403a065a022d5"
+    },
+    "verdict": "pass"
   }
 ]
 ```

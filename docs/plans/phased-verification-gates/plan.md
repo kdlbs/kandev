@@ -89,6 +89,10 @@ Revalidate the revised candidate independently before delivery.
 
 ## Verification results
 
+PR feedback supersedes the earlier package candidate. All checks
+below passed locally on synthetic inputs. Full logs are retained privately
+under the feedback run directory. Independent Review must use the new identity.
+
 Package verification follow-up supersedes the earlier candidate. All checks
 below passed locally on synthetic inputs. Full logs are retained privately
 under the package run directory. Independent Review must use the new identity.

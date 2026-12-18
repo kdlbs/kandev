@@ -281,7 +281,7 @@ export function compare({ before, after, baseline, current, limit }) {
   };
 }
 const cleanCheckout = () => !git("status", "--porcelain");
-export function maintain(folder, full, smoke, isClean = cleanCheckout) {
+export async function maintain(folder, full, smoke, isClean = cleanCheckout) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const cursor = join(folder, "cursor");
   // SQLite releases the exclusive lock even when a sweep exits abruptly.
@@ -309,7 +309,7 @@ export function maintain(folder, full, smoke, isClean = cleanCheckout) {
           : null;
       stage = "journey sweep";
       const run =
-        check.ok && (!selection || selection.selected.length) ? smoke() : null;
+        check.ok && (!selection || selection.selected.length) ? await smoke() : null;
       stage = "final checks";
       const gaps = [];
       if (!check.ok) gaps.push("inventory drift");

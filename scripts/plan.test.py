@@ -144,6 +144,13 @@ class HandoffTest(HandoffFixture):
                         scenarios=[dict(id="local-consumer")])
         return [preview, consumer]
 
+    def test_simulation_cannot_be_a_delivery_requirement(self):
+        orders = self.preview_orders()
+        orders[0]["scenarios"][-1]["verification_kind"] = "simulated"
+        self.write_multi_order_package(orders)
+        result = self.cli("plan.py", "validate", self.folder, ok=False)
+        self.assertIn("simulated", str(result["errors"]))
+
     def test_planning_handoff(self):
         self.config["inputs"].append("future.py")
         self.package()
@@ -244,6 +251,9 @@ class HandoffTest(HandoffFixture):
         self.assertEqual(result["action"], "complete")
         self.assertEqual(len(result["carried_obligations"]), 1)
         self.assertEqual(result["carried_obligations"][0]["scenario"], "hosted-preview")
+        state = self.cli("plan.py", "context", self.folder)
+        self.assertEqual(state["eligible"], [])
+        self.assertTrue(all(o["state"] == "waiting" for o in state["orders"]))
         self.assertTrue(result["readiness"]["implementation"]["ready"])
         self.assertTrue(result["readiness"]["review"]["ready"])
         self.assertFalse(result["readiness"]["delivery"]["ready"])
@@ -599,6 +609,15 @@ class PlanTest(unittest.TestCase):
                 self.assertEqual(child["start_blockers"], [])
                 self.assertEqual(child["finish_blockers"], [dependency])
                 self.assertEqual(result["eligible"], ["02-versioned"])
+
+        self.write_orders([dict(id="02-versioned", wave=2, depends_on=[dependency]),
+                           dict(id="03-legacy", wave=2, depends_on=[dependency])])
+        legacy = self.path / "task-03-legacy.md"
+        legacy.write_text("\n".join(line for line in legacy.read_text().splitlines()
+                                    if not line.startswith("specification_version:")))
+        for gate in self.query()["readiness"].values():
+            blockers = {b["id"]: b["dependencies"] for b in gate["blockers"]}
+            self.assertEqual(blockers, {"02-versioned": [dependency], "03-legacy": []})
 
     def test_document_inputs_are_validated_even_when_hashed_automatically(self):
         self.write_orders([dict(id="01-check", inputs=[str(self.path / "plan.md")])])

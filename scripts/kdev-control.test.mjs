@@ -447,9 +447,9 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   const lease = new DatabaseSync(join(dir, "lease.sqlite"));
   lease.exec("BEGIN EXCLUSIVE");
   writeFileSync(join(dir, "cursor"), "previous");
-  assert.match(maintain(dir, true, () => assert.fail()).blocked, /running/);
+  assert.match((await maintain(dir, true, () => assert.fail())).blocked, /running/);
   lease.close();
-  const dirty = maintain(
+  const dirty = await maintain(
     dir,
     true,
     () => assert.fail(),
@@ -457,7 +457,7 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   );
   assert.deepEqual(dirty.gaps, ["dirty checkout"]);
   let clean = true;
-  const changed = maintain(
+  const changed = await maintain(
     dir,
     true,
     () => {
@@ -467,10 +467,10 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
     () => clean,
   );
   assert.deepEqual(changed.gaps, ["dirty checkout"]);
-  const run = maintain(
+  const run = await maintain(
     dir,
     true,
-    () => ({
+    async () => ({
       ok: false,
       projects: [{ blocked: "unavailable" }],
     }),
@@ -478,6 +478,9 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   );
   assert.ok(run.gaps.includes("fixture unavailable"));
   assert.equal(readFileSync(join(dir, "cursor"), "utf8"), "previous");
+  const success = await maintain(dir, true, async () => ({ ok: true }), () => true);
+  assert.ok(success.ok);
+  assert.equal(readFileSync(join(dir, "cursor"), "utf8"), success.revision);
 });
 
 test("an abandoned browser request stays fenced while its service is live", async (t) => {
@@ -499,7 +502,7 @@ test("maintenance retains a sanitized failure when smoke throws", async (t) => {
   const { maintain } = await import("./kdev-verification.mjs");
   const dir = mkdtempSync(join(tmpdir(), "maintain-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const result = maintain(
+  const result = await maintain(
     dir,
     true,
     () => {

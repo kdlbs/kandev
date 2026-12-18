@@ -61,7 +61,7 @@ class ReviewTest(HandoffFixture):
         self.manifest.write_text(manifest_text)
         return self.handoff()
 
-    def prepare_carried_delivery(self):
+    def prepare_carried_delivery(self, delivery_only=False):
         approval_review = dict(approved_by="planner", rationale="Independent hosted QA is assigned to Review",
                                scope="review")
         approval_delivery = dict(approved_by="planner", rationale="Preview hosting is assigned to Delivery",
@@ -83,6 +83,8 @@ class ReviewTest(HandoffFixture):
                  surfaces=[], phase="delivery", prerequisites=["preview environment"],
                  blocking_gate="delivery", verification_kind="hosted", approval=approval_delivery),
         ]
+        if delivery_only:
+            scenarios = scenarios[-1:]
         self.config = dict(version=1, inputs=["source.py"], scenarios=scenarios)
         frontmatter = ("---\nrequirements: [REQ-TEST-001]\n"
                        "system_design: [../../specs/platform/system-design/pilot.md]\n"
@@ -99,7 +101,7 @@ class ReviewTest(HandoffFixture):
         self.proof.unlink(missing_ok=True)
         digest = self.cli("plan.py", "next", self.folder)["orders"][0]["digest"]
         implementation_attempts = []
-        for scenario_id in ("filesystem-linux", "filesystem-windows"):
+        for scenario_id in ([] if delivery_only else ("filesystem-linux", "filesystem-windows")):
             proof = self.artifact("impl-" + scenario_id)
             implementation_attempts.append(dict(
                 id=scenario_id, attempt=1, observed="local filesystem check passed",
@@ -132,6 +134,16 @@ class ReviewTest(HandoffFixture):
             deferred_obligations=implementation["carried_obligations"],
         )
         return implementation
+
+    def test_delivery_only_still_requires_independent_probe(self):
+        self.prepare_carried_delivery(delivery_only=True)
+        self.data["orders"] = {}
+        self.verify(False)
+        self.data["probe"].update(scenario="hosted-preview", action="omit deployment credential",
+                                  expected="blocked", observed="preview not submitted")
+        self.verify()
+        self.data["probe"]["action"] = "open deployed preview"
+        self.verify(False)
 
     def test_review_handoff(self):
         self.prepare([])

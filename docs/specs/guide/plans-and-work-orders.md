@@ -110,6 +110,11 @@ verification manifest. No second checklist is needed.
   in Resume and use the full phase handoff for approval. A focused pass never
   substitutes for the integrated journey.
 
+Earlier version 1 receipts may predate automatic hashing of the order and
+manifest. If validation reports stale evidence on resume, reopen only the
+affected orders, retain the history and record new attempts. Never copy a
+new digest onto old proof. Archived plans need no bulk rewrite.
+
 ## Phased scenarios
 
 Keep product behavior in requirements and phase-specific verification in
