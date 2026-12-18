@@ -82,7 +82,7 @@ base `5c7be37b66178ccabd1a47f7455308feb98ef9f6`:
 - `go test ./internal/agent/runtime/agentctl/ -run 'TestStreamWrite|TestDispatchMCPRequest|TestStreamUpdates'` — ok
 - `go test ./internal/agent/runtime/lifecycle/ -run TestReconnect` — ok
 
-Final code head `69bcd0f30f80cdd344374afa91556d180001ba12` includes the
+Reviewed recovery implementation `69bcd0f30f80cdd344374afa91556d180001ba12` includes the
 contributor's pending-call correction (`0ecc8baca5e29c1c2e83f29a38410b10609eedb1`)
 and the recovery fixes (`1fe73343d6a2b5d8b485d2fdf23add260ad391f5`,
 `69bcd0f30f80cdd344374afa91556d180001ba12`):
@@ -104,3 +104,19 @@ test verifies that `ReconnectAll` refreshes after the stream attaches. Another
 verifies that idle reattachment refreshes only after the replacement connect
 succeeds. Retained remote recovery uses the same tested connect-and-refresh
 helper.
+
+### CI fixup
+
+Backend Tests (2/4) found a `stopChannelContext.mergeStops` goroutine after
+the lifecycle suite finished. Running `TestReattachUpdatesStreamSucceedsAfterTransientAgentctlFailure`
+alone with `-race` reproduced the leak. The same test passed with the request
+cleanup fix before any fixture changes. Catalog refresh now releases its stop
+watcher when the request ends. The reattach fixtures drain their stream managers
+and release blocked test upgrades during cleanup. The full recovery test checks
+the client connection state when the refresh request arrives.
+
+The focused reconnect and stop cases passed 20 runs with the race detector:
+
+```bash
+go test -trimpath -race -covermode=atomic -p 2 -count=20 -timeout 8m ./internal/agent/runtime/lifecycle -run '^Test(Reattach|ReconnectAllRefreshes|DialReattached|ScheduleStreamReattach|StreamDropReattach|StopChannelContext|StreamContextCancels)'
+```

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -30,11 +31,14 @@ func newReattachTestExecution(t *testing.T, status func(call int) (string, int))
 		w.WriteHeader(code)
 		_, _ = fmt.Fprintf(w, `{"agent_status":%q}`, agentStatus)
 	})
+	t.Cleanup(client.Close)
 	return &AgentExecution{ID: "exec", SessionID: "session", DeliveryMode: DurableDeliveryV1, agentctl: client}, &calls
 }
 
-func newReattachTestManager() *StreamManager {
+func newReattachTestManager(t *testing.T) *StreamManager {
+	t.Helper()
 	sm := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
+	t.Cleanup(sm.Wait)
 	sm.reattachBackoff = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
 	return sm
 }
@@ -49,7 +53,7 @@ func TestReattachUpdatesStreamSucceedsAfterTransientAgentctlFailure(t *testing.T
 		return "running", http.StatusOK
 	})
 	connects := 0
-	ok := newReattachTestManager().reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
+	ok := newReattachTestManager(t).reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
 		connects++
 		return true
 	})
@@ -59,19 +63,21 @@ func TestReattachUpdatesStreamSucceedsAfterTransientAgentctlFailure(t *testing.T
 }
 
 func TestReattachRefreshesMCPCatalogAfterStreamConnect(t *testing.T) {
+	var mu sync.Mutex
 	var events []string
-	connected := false
+	record := func(event string) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, event)
+	}
 	client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/status":
-			events = append(events, "ready")
+			record("ready")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"agent_status":"running"}`))
 		case "/api/v1/mcp/refresh-catalog":
-			if !connected {
-				t.Error("catalog refresh ran before the replacement stream connected")
-			}
-			events = append(events, "refresh")
+			record("refresh")
 			w.WriteHeader(http.StatusOK)
 		default:
 			http.NotFound(w, r)
@@ -79,21 +85,21 @@ func TestReattachRefreshesMCPCatalogAfterStreamConnect(t *testing.T) {
 	})
 	t.Cleanup(client.Close)
 	execution := &AgentExecution{ID: "exec", SessionID: "session", DeliveryMode: DurableDeliveryV1, agentctl: client}
-	manager := newReattachTestManager()
-	t.Cleanup(manager.Wait)
+	manager := newReattachTestManager(t)
 
 	connectedOK := manager.reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
-		connected = true
-		events = append(events, "connect")
+		record("connect")
 		return true
 	})
 
 	require.True(t, connectedOK)
+	mu.Lock()
+	defer mu.Unlock()
 	require.Equal(t, []string{"ready", "connect", "refresh"}, events)
 }
 
-func TestReconnectAllRefreshesCatalogAfterWriterAttaches(t *testing.T) {
-	var streamAttached atomic.Bool
+func TestReconnectAllRefreshesCatalogAfterUpdatesStreamAttaches(t *testing.T) {
+	var clientRef atomic.Pointer[agentctl.Client]
 	var refreshCalls atomic.Int32
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +107,7 @@ func TestReconnectAllRefreshesCatalogAfterWriterAttaches(t *testing.T) {
 		case "/health":
 			w.WriteHeader(http.StatusOK)
 		case "/api/v1/mcp/refresh-catalog":
-			if !streamAttached.Load() {
+			if current := clientRef.Load(); current == nil || !current.HasAgentStream() {
 				t.Error("catalog refresh ran before the replacement stream attached")
 			}
 			refreshCalls.Add(1)
@@ -110,9 +116,6 @@ func TestReconnectAllRefreshesCatalogAfterWriterAttaches(t *testing.T) {
 			conn, err := upgrader.Upgrade(w, r, nil)
 			if err != nil {
 				return
-			}
-			if r.URL.Path == "/api/v1/agent/stream" {
-				streamAttached.Store(true)
 			}
 			defer func() { _ = conn.Close() }()
 			for {
@@ -124,6 +127,7 @@ func TestReconnectAllRefreshesCatalogAfterWriterAttaches(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
+	clientRef.Store(client)
 	t.Cleanup(client.Close)
 	execution := &AgentExecution{ID: "exec", SessionID: "session", DeliveryMode: DurableDeliveryLegacy, agentctl: client}
 	manager := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
@@ -131,13 +135,13 @@ func TestReconnectAllRefreshesCatalogAfterWriterAttaches(t *testing.T) {
 
 	manager.ReconnectAll(execution)
 
-	require.True(t, streamAttached.Load())
+	require.True(t, client.HasAgentStream())
 	require.EqualValues(t, 1, refreshCalls.Load())
 }
 
 func TestReattachUpdatesStreamFailsWhenAgentNotRunning(t *testing.T) {
 	execution, _ := newReattachTestExecution(t, func(int) (string, int) { return "stopped", http.StatusOK })
-	ok := newReattachTestManager().reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
+	ok := newReattachTestManager(t).reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
 		t.Fatal("must not reconnect when agentctl reports no running agent")
 		return false
 	})
@@ -146,7 +150,7 @@ func TestReattachUpdatesStreamFailsWhenAgentNotRunning(t *testing.T) {
 
 func TestReattachUpdatesStreamFailsAfterBoundedAttempts(t *testing.T) {
 	execution, statusCalls := newReattachTestExecution(t, func(int) (string, int) { return "", http.StatusBadGateway })
-	ok := newReattachTestManager().reattachUpdatesStream(execution, 0, errStreamDrop, func() bool { return true })
+	ok := newReattachTestManager(t).reattachUpdatesStream(execution, 0, errStreamDrop, func() bool { return true })
 	require.False(t, ok)
 	require.EqualValues(t, 3, statusCalls.Load(), "one status probe per backoff entry, no more")
 }
@@ -155,6 +159,7 @@ func TestDialReattachedUpdatesStreamDoesNotTreatPendingDialAsAttached(t *testing
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	requestSeen := make(chan struct{})
 	allowUpgrade := make(chan struct{})
+	releaseUpgrade := sync.OnceFunc(func() { close(allowUpgrade) })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/agent/stream" {
 			http.NotFound(w, r)
@@ -174,6 +179,7 @@ func TestDialReattachedUpdatesStreamDoesNotTreatPendingDialAsAttached(t *testing
 		}
 	}))
 	t.Cleanup(server.Close)
+	t.Cleanup(releaseUpgrade)
 	parsed, err := url.Parse(server.URL)
 	require.NoError(t, err)
 	host, portText, err := net.SplitHostPort(parsed.Host)
@@ -183,20 +189,32 @@ func TestDialReattachedUpdatesStreamDoesNotTreatPendingDialAsAttached(t *testing
 	client := agentctl.NewClient(host, port, newTestLogger())
 	t.Cleanup(client.Close)
 	execution := &AgentExecution{ID: "exec-pending", SessionID: "session-pending", DeliveryMode: DurableDeliveryV1, agentctl: client}
-	manager := newReattachTestManager()
-	t.Cleanup(manager.Wait)
+	manager := newReattachTestManager(t)
 	streamDone := make(chan error, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	go func() {
-		streamDone <- client.StreamUpdates(context.Background(), func(agentctl.AgentEvent) {}, nil, nil)
+		streamDone <- client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil)
 	}()
-	<-requestSeen
+	select {
+	case <-requestSeen:
+	case err := <-streamDone:
+		t.Fatalf("stream dial returned before the upgrade request: %v", err)
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for the upgrade request")
+	}
 
 	require.False(t, client.HasAgentStream(), "the socket upgrade is still pending")
 	require.False(t, manager.dialReattachedUpdatesStream(execution, execution.startupAttemptSnapshot()),
 		"a pending dial must not count as an attached socket")
 
-	close(allowUpgrade)
-	require.NoError(t, <-streamDone)
+	releaseUpgrade()
+	select {
+	case err := <-streamDone:
+		require.NoError(t, err)
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for the stream dial to finish")
+	}
 	require.True(t, client.HasAgentStream())
 	require.True(t, manager.dialReattachedUpdatesStream(execution, execution.startupAttemptSnapshot()),
 		"an accepted socket counts as attached")
@@ -209,6 +227,7 @@ func TestScheduleStreamReattachReportsDisconnectWhenExhausted(t *testing.T) {
 	sm := NewStreamManager(newTestLogger(), StreamCallbacks{
 		OnStreamDisconnect: func(_ *AgentExecution, err error, _ uint64) { reported <- err },
 	}, nil, nil)
+	t.Cleanup(sm.Wait)
 	sm.reattachBackoff = []time.Duration{time.Millisecond, time.Millisecond}
 	require.True(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0))
 	select {
@@ -220,7 +239,7 @@ func TestScheduleStreamReattachReportsDisconnectWhenExhausted(t *testing.T) {
 }
 
 func TestStreamDropReattachSkipsNonTransportCauses(t *testing.T) {
-	sm := newReattachTestManager()
+	sm := newReattachTestManager(t)
 	execution := &AgentExecution{ID: "exec", DeliveryMode: DurableDeliveryV1}
 	require.False(t, sm.scheduleStreamReattach(execution, nil, 0))
 	require.False(t, sm.scheduleStreamReattach(execution, fmt.Errorf("%w: x", ErrUncertainPromptDelivery), 0))

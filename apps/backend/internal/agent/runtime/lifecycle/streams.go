@@ -287,11 +287,14 @@ func (sm *StreamManager) refreshMCPCatalogAfterRecovery(execution *AgentExecutio
 		return
 	}
 	defer releaseClient()
-	// The HTTP refresh is bounded by this timeout; do not wrap it in
-	// streamContext, whose merge goroutine is tied to StreamManager.Wait.
 	ctx, cancel := context.WithTimeout(execution.SessionTraceContext(), 10*time.Second)
-	defer cancel()
-	if err := client.RefreshMCPCatalog(ctx); err != nil {
+	refreshCtx := &stopChannelContext{Context: ctx, primary: sm.stopCh, secondary: sm.waitCh}
+	// This request owns its stop watcher and drains it before returning.
+	defer func() {
+		cancel()
+		<-refreshCtx.Done()
+	}()
+	if err := client.RefreshMCPCatalog(refreshCtx); err != nil {
 		if errors.Is(err, agentctl.ErrMCPCatalogRefreshUnsupported) {
 			sm.logger.Debug("agentctl does not support MCP catalog refresh",
 				zap.String("instance_id", execution.ID), zap.Error(err))
