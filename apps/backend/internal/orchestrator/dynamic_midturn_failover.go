@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
