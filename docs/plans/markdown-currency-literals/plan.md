@@ -506,3 +506,25 @@ and fresh checks are tracked separately. No acceptance criterion is replaced.
 Review approval for identity
 `816caa996d3d00a05b338929b7b426af61b6d0d5cdda84e1b0055da957a802be` is stale;
 the corrected candidate requires renewed approval.
+
+## Sixth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`b317ca4212189cf2c7475a9ff6cead2c3fc66f3d` found remaining content-heuristic
+gaps. Indexed roots (`\sqrt[3]{8}`), literal Unicode `π`, and `\text{max}`
+endpoints were rejected because endpoint parsing enumerated TeX tokens. Short
+relative paths with numeric or letter segments (`2025,q/1]$`, `2025,a/b]$`)
+were accepted as TeX, and one-character escaped-unit labels (`**r\%**:`,
+`**1\%**:`) lost their label letter because the suffix scan skipped two
+characters. The boundary now uses structural retry provenance: initial
+rejected closers yield to apparent links, while nested rejected closers from a
+retry after currency connector text preserve the native math candidate (which
+matches the merge base). The escaped-suffix scan steps back over only the
+escape marker, preserving single-character labels. Parser, ReactMarkdown, and
+task-mention regressions cover the cases and prior controls. Attempt 27 passes
+261 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`66c20018488bce4a25e59be082c6032b5ee7f008e96333230bedef1302c4f35d` is stale;
+the corrected candidate requires renewed approval.

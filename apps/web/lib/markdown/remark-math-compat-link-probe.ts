@@ -1,5 +1,3 @@
-import { parenthesisCharacterReference } from "./remark-math-compat-prose-context";
-
 type TokenPoint = {
   line: number;
   column: number;
@@ -54,17 +52,6 @@ type MathTokenizerEffects = {
   enter(type: string): MathToken;
   exit(type: string): MathToken;
 };
-type TextConstructProbe = {
-  context: MathTokenizerContext;
-  effects: MathTokenizerEffects;
-  closeData(): void;
-  consume(code: TokenizerCode): TokenizerState | undefined;
-  code: number;
-  construct?: MarkdownTextConstruct;
-  onSuccess(nextCode: TokenizerCode, source?: string): TokenizerState | undefined;
-  captureSource?: boolean;
-};
-
 export function configuredTextConstructs(
   context: MathTokenizerContext,
   code: number,
@@ -83,136 +70,6 @@ export function configuredTextConstructs(
   );
 }
 
-function scanTextConstruct({
-  context,
-  effects,
-  closeData,
-  consume,
-  code,
-  construct,
-  onSuccess,
-  captureSource = false,
-}: TextConstructProbe): TokenizerState | undefined {
-  if (!construct) return consume(code);
-  const start = context.now();
-  closeData();
-  return effects.attempt(
-    [construct],
-    (nextCode) =>
-      onSuccess(
-        nextCode,
-        captureSource ? context.sliceSerialize({ start, end: context.now() }) : undefined,
-      ),
-    (nextCode) => consume(nextCode ?? code),
-  )(code);
-}
-
-function proseGroupCloseProbe(
-  context: MathTokenizerContext,
-  initialDepth: number,
-  mathTextConstruct?: MarkdownTextConstruct,
-): MarkdownTextConstruct {
-  const characterEscape = registeredTextConstruct(context, 92, "characterEscape");
-  const characterReference = registeredTextConstruct(context, 38, "characterReference");
-
-  return {
-    name: "proseGroupCloseProbe",
-    tokenize(effects, ok, nok) {
-      const probeEffects = effects as MathTokenizerEffects;
-      let depth = initialDepth;
-      let dataToken: MathToken | undefined;
-      const closeData = () => {
-        if (dataToken) probeEffects.exit("data");
-        dataToken = undefined;
-      };
-      const success: TokenizerState = (code) => {
-        closeData();
-        return ok(code);
-      };
-      const consume = (code: TokenizerCode): TokenizerState | undefined => {
-        dataToken ??= probeEffects.enter("data");
-        probeEffects.consume(code);
-        return scan;
-      };
-
-      const scanParenthesis = (code: number): TokenizerState | undefined => {
-        depth += code === 40 ? 1 : -1;
-        return depth === 0 ? success(code) : consume(code);
-      };
-
-      const constructProbe = { context, effects: probeEffects, closeData, consume };
-
-      const scanCharacterEscape = (code: number): TokenizerState | undefined =>
-        scanTextConstruct({
-          ...constructProbe,
-          code,
-          construct: characterEscape,
-          onSuccess: (nextCode, escaped) => {
-            if (escaped === "\\(") depth++;
-            if (escaped === "\\)") {
-              depth--;
-              if (depth === 0) return success(nextCode);
-            }
-            return scan(nextCode);
-          },
-          captureSource: true,
-        });
-
-      const scanCharacterReference = (code: number): TokenizerState | undefined => {
-        return scanTextConstruct({
-          ...constructProbe,
-          code,
-          construct: characterReference,
-          onSuccess: (nextCode, reference) => {
-            const decoded = parenthesisCharacterReference(reference ?? "");
-            if (decoded === "(") depth++;
-            if (decoded === ")") {
-              depth--;
-              if (depth === 0) return success(nextCode);
-            }
-            return scan(nextCode);
-          },
-          captureSource: true,
-        });
-      };
-
-      const scanMath = (code: number): TokenizerState | undefined =>
-        scanTextConstruct({
-          ...constructProbe,
-          code,
-          construct: mathTextConstruct,
-          onSuccess: (nextCode) => scan(nextCode),
-        });
-
-      const scanMarkdownConstruct = (code: number): TokenizerState | undefined => {
-        const constructs = configuredTextConstructs(context, code).filter(
-          (construct) => construct.name !== "characterReference",
-        );
-        if (constructs.length === 0) return consume(code);
-        closeData();
-        return probeEffects.attempt(constructs, scan, consume)(code);
-      };
-
-      function scan(code: TokenizerCode): TokenizerState | undefined {
-        if (code === null) {
-          closeData();
-          return nok(code);
-        }
-        if (code < 0) {
-          return consume(code);
-        }
-        if (code === 36 && mathTextConstruct) return scanMath(code);
-        if (code === 92) return scanCharacterEscape(code);
-        if (code === 38) return scanCharacterReference(code);
-        if (code === 40 || code === 41) return scanParenthesis(code);
-        return scanMarkdownConstruct(code);
-      }
-
-      return scan;
-    },
-  };
-}
-
 function registeredTextConstruct(
   context: MathTokenizerContext,
   code: number,
@@ -226,79 +83,9 @@ function registeredTextConstruct(
   return constructs.find((construct) => construct.name === name);
 }
 
-function resourceDestinationToken(events: MathTokenizerContext["events"]): MathToken | undefined {
-  let resourceStart = -1;
-  for (let index = events.length - 1; index >= 0; index--) {
-    const [kind, token] = events[index];
-    if (kind === "enter" && token.type === "resource") {
-      resourceStart = index;
-      break;
-    }
-  }
-
-  for (let index = events.length - 1; index > resourceStart; index--) {
-    const [kind, token] = events[index];
-    if (kind === "exit" && token.type === "resourceDestination") return token;
-  }
-  return undefined;
-}
-
-// A TeX endpoint consists of control sequences, single-letter variables, or math punctuation.
-const teXFactorEndpointToken = /\\(?:[A-Za-z]+|.)|[0-9.,/+\-*^_={}()]|[A-Za-z](?![A-Za-z])/uy;
-
-function isTeXFactorEndpoint(endpoint: string): boolean {
-  const trimmed = endpoint.trim();
-  if (trimmed.length === 0) return false;
-  let index = 0;
-  while (index < trimmed.length) {
-    teXFactorEndpointToken.lastIndex = index;
-    const token = teXFactorEndpointToken.exec(trimmed);
-    if (!token) return false;
-    index = teXFactorEndpointToken.lastIndex;
-  }
-  return true;
-}
-
-function findIntervalSeparator(body: string): number {
-  let depth = 0;
-  for (let index = 0; index < body.length; index++) {
-    const character = body[index];
-    if (character === "\\") {
-      index++;
-      continue;
-    }
-    if (character === "{" || character === "(") {
-      depth++;
-    } else if (character === "}" || character === ")") {
-      depth--;
-    } else if (depth === 0 && (character === "," || character === ";")) {
-      return index;
-    }
-  }
-  return -1;
-}
-
-function isTeXFactorDestination(source: string): boolean {
-  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
-  if (!destination.endsWith("]")) return false;
-  const body = destination.slice(0, -1);
-  const separator = findIntervalSeparator(body);
-  if (separator <= 0 || separator >= body.length - 1) return false;
-  return (
-    isTeXFactorEndpoint(body.slice(0, separator)) && isTeXFactorEndpoint(body.slice(separator + 1))
-  );
-}
-
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
-  proseDepth: number,
-  mathTextConstruct: MarkdownTextConstruct | undefined,
-  setLinkEnd: (
-    endOffset: number,
-    destinationEndOffset: number | undefined,
-    hasOuterProseClose: boolean,
-    destinationIsTeXFactor: boolean,
-  ) => void,
+  setLinkEnd: (endOffset: number) => void,
 ): MarkdownTextConstruct | undefined {
   const labelStart = registeredTextConstruct(context, 91, "labelStartLink");
   const labelEnd = registeredTextConstruct(context, 93, "labelEnd");
@@ -315,23 +102,8 @@ export function numericBracketLinkProbe(
       let escapeNext = false;
       let labelText: MathToken | undefined;
       const linkEnd: TokenizerState = (code) => {
-        const endOffset = this.now().offset;
-        const destination = resourceDestinationToken(this.events);
-        const destinationEndOffset = destination?.end.offset;
-        const destinationIsTeXFactor =
-          destination !== undefined && isTeXFactorDestination(this.sliceSerialize(destination));
-        const finish = (nextCode: TokenizerCode, hasOuterProseClose: boolean) => {
-          setLinkEnd(endOffset, destinationEndOffset, hasOuterProseClose, destinationIsTeXFactor);
-          return ok(nextCode);
-        };
-
-        if (proseDepth <= 0 || code === null) return finish(code, false);
-        const closeProbe = proseGroupCloseProbe(context, proseDepth, mathTextConstruct);
-        return probeEffects.check(
-          [closeProbe],
-          (nextCode) => finish(nextCode, true),
-          (nextCode) => finish(nextCode, false),
-        )(code);
+        setLinkEnd(this.now().offset);
+        return ok(code);
       };
       const tokenizeLabelEnd = (code: TokenizerCode) => {
         const state = labelEndConstruct.tokenize.call(this, effects, linkEnd, nok);

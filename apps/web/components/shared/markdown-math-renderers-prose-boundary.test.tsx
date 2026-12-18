@@ -234,13 +234,16 @@ describe("currency coordinate and escaped unit boundaries", () => {
           "Compare ($100 and $200 [pricing](2025,archive/prices]$).",
           "Compare ($100 and $200 [pricing](2025,report]$).",
           "Cost: $100 and $200. **Rate \\%**:$x^2$.",
+          "Cost: ($100 and $200, and $2 [f](0,\\sqrt[3]{8}]$).",
+          "Compare ($100 and $200 [pricing](2025,q/1]$).",
+          "Cost: $100 and $200. **r\\%**:$x^2$.",
         ].join("\n\n")}
         onOpenFile={vi.fn()}
       />,
     );
 
     const paragraphs = Array.from(view.container.querySelectorAll("p"));
-    expect(paragraphs).toHaveLength(5);
+    expect(paragraphs).toHaveLength(8);
     for (const [index, annotation] of [
       [0, "2 [f](0.5,1]"],
       [1, "2 [f](1/2,1]"],
@@ -258,5 +261,15 @@ describe("currency coordinate and escaped unit boundaries", () => {
     expect(paragraphs[4].querySelector("strong")?.textContent).toBe("Rate %");
     expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(1);
     expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+
+    expect(paragraphs[5].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe(
+      "2 [f](0,\\sqrt[3]{8}]",
+    );
+    expect(paragraphs[6].querySelector('a[href="2025,q/1%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[6].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[7].querySelector("strong")?.textContent).toBe("r%");
+    expect(paragraphs[7].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[7].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });

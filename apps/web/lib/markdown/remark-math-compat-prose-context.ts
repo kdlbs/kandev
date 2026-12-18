@@ -52,7 +52,7 @@ function skipLabelSuffixCharacters(beforeDollar: string[], startIndex: number): 
       continue;
     }
     if (isEscapedLabelSuffix(beforeDollar, index)) {
-      index -= 2;
+      index--;
       continue;
     }
     break;
