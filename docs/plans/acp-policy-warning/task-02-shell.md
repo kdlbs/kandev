@@ -663,6 +663,110 @@ sequential
       "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log": "b3ba71b6cd3e4e67ec4d782929145fa35c763af905bacb37f13ec2985166805c"
     }
+  },
+  {
+    "id": "shell-pair",
+    "attempt": 7,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Refactored claude-shell-identity E2E helper into options-object entry and focused journey helpers, removing complexity/max-params disables; updated both spec callers. Fresh desktop chromium shell identity passed 1 test (36.9s) and mobile-chrome passed 1 test (19.1s) with Active (0)/History (1) assertions and refreshed captures; typecheck, oxlint, i18n guard passed. Merged-tree Go race, PostgreSQL dialect, storeconformance, sqlguard and incident-probe evidence reused unchanged.",
+    "digest": "cd1a15f119c060bbebc1277a1cf7ddb9e544a956baac5a080991a0656a5086ae",
+    "verdict": "pass",
+    "resolution": "Replaced shell E2E lint suppressions with extracted helpers and options object while preserving all legacy/incident assertions and captures; fresh shell E2E, typecheck and lint pass with helper/spec files declared as inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order02-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order02-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log"
+    ],
+    "review": {
+      "desktop/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/claude-shell-identity--desktop-live.png",
+        "simplicity": "One Background Job chip and one card represent the verified shell launch, with no duplicate job affordances or new controls.",
+        "visual": "Desktop live capture shows the detached shell result and single background-job chip legibly with the composer available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-claude-shell-identity--phone-live.png",
+        "simplicity": "Phone live view collapses the verified launch to one background-job chip using existing controls only.",
+        "visual": "The single Background Job chip and Done composer area remain visible without overflow on phone.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/claude-shell-identity--desktop-reloaded.png",
+        "simplicity": "Reloaded desktop history shows Active(0) and History(1) with a single Shell entry and no extra controls or duplicate rows.",
+        "visual": "Background Work History clearly shows one `go test ./...` Shell card in Ended state with readable metadata and no layout overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-claude-shell-identity--phone-reloaded.png",
+        "simplicity": "Phone Background Work panel shows Active(0)/History(1) with one shell record.",
+        "visual": "The mobile panel lists one `go test ./...` Shell Ended card readable within the phone viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log": "c9fe49270eb43287caf0fd45308fd62711f02e28e6cb2f1ca79bd40c77d7b2cd",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log": "e6d8a3a610840cf1f6941e2693c1faa2ec6eca3debd86e5a3f2616673ed7dc16",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log": "567273b84fd60618506b5ba48d45be0a30007f4b08b8803c528c08d0e2552e86",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log": "5fbdfd63915178db9c8b914afa9825adb0a2219af0e49057501228d4b095c152",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log": "12495383e4581b60447c2d557b7489692e6bd1bc523ec15284e7fb3aaa1df4e9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log": "b3ba71b6cd3e4e67ec4d782929145fa35c763af905bacb37f13ec2985166805c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-claude-shell-identity--phone-live.png": "2a02a8433cd00940f94dce58d396b6b07d64c34a5802a6ab0a14efa4f63bf430",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/claude-shell-identity--desktop-reloaded.png": "899f75eb0ed03284e469452cf7fa7780fb928aaa217b0a2aaad1b1b0c9db7ad9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-claude-shell-identity--phone-reloaded.png": "7b015c7c5ddde7bad9ce9b1af5c137496f341ed68b353a925a416c3f506c785c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order02-mobile.log": "e6ac303020672f4fe3b05ca66e524ae03761432c472066ee996722f13e3a3ff0",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/claude-shell-identity--desktop-live.png": "8528a070a94f405726aeea8886d4584cee3aa40c39ce8cf91fbb55ae8d1e3a10",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order02-desktop.log": "c8ccc531c1264c1f69140c14f1eb05440e9614ad48915957a399b04155020c24",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log": "c44621f4dc59d395667d8dacd122bbf3cbe1169df0a1bc23ef929caf03a6c8cf"
+    }
+  },
+  {
+    "id": "shell-fences",
+    "attempt": 7,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Legacy/incident fences and merged-tree persistence evidence remain unchanged; helper extraction preserved every assertion. Fresh typecheck, oxlint and i18n guard passed.",
+    "digest": "cd1a15f119c060bbebc1277a1cf7ddb9e544a956baac5a080991a0656a5086ae",
+    "verdict": "pass",
+    "resolution": "Refactored E2E helper without behavior change; reused unchanged Go/PostgreSQL proof and added fresh typecheck/lint evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log": "c9fe49270eb43287caf0fd45308fd62711f02e28e6cb2f1ca79bd40c77d7b2cd",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log": "567273b84fd60618506b5ba48d45be0a30007f4b08b8803c528c08d0e2552e86",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log": "5fbdfd63915178db9c8b914afa9825adb0a2219af0e49057501228d4b095c152",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log": "e6d8a3a610840cf1f6941e2693c1faa2ec6eca3debd86e5a3f2616673ed7dc16",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log": "12495383e4581b60447c2d557b7489692e6bd1bc523ec15284e7fb3aaa1df4e9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log": "b3ba71b6cd3e4e67ec4d782929145fa35c763af905bacb37f13ec2985166805c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log": "c44621f4dc59d395667d8dacd122bbf3cbe1169df0a1bc23ef929caf03a6c8cf"
+    }
   }
 ]
 ```

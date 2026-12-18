@@ -71,6 +71,8 @@ Keep the full notice in scrolling history. Ellipses indicate omitted text in thi
   "inputs": [
     "apps/web/hooks/use-processed-messages.ts",
     "apps/web/hooks/use-processed-messages.test.ts",
+    "apps/web/hooks/use-processed-messages-codex-policy-warning.test.ts",
+    "apps/web/hooks/use-processed-messages-codex-policy-warning-negatives.test.ts",
     "apps/web/components/task/chat/messages/action-message.tsx",
     "apps/web/components/task/chat/messages/action-message-turn-error-continue.test.tsx",
     "apps/web/e2e/helpers/acp-prompt-error-continuity.ts",
@@ -124,7 +126,7 @@ Run from repository root. For pair, retain Vitest output showing a forged URL or
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run hooks/use-processed-messages.test.ts components/task/chat/messages/action-message-turn-error-continue.test.tsx)
+(cd apps/web && pnpm exec vitest run hooks/use-processed-messages.test.ts hooks/use-processed-messages-codex-policy-warning.test.ts hooks/use-processed-messages-codex-policy-warning-negatives.test.ts components/task/chat/messages/action-message-turn-error-continue.test.tsx)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/session/acp-prompt-error-continuity.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/session/mobile-acp-prompt-error-continuity.spec.ts)
@@ -137,6 +139,8 @@ git diff --check
 
 - apps/web/hooks/use-processed-messages.ts
 - apps/web/hooks/use-processed-messages.test.ts
+- apps/web/hooks/use-processed-messages-codex-policy-warning.test.ts
+- apps/web/hooks/use-processed-messages-codex-policy-warning-negatives.test.ts
 - apps/web/components/task/chat/messages/action-message.tsx
 - apps/web/components/task/chat/messages/action-message-turn-error-continue.test.tsx
 - apps/web/e2e/helpers/acp-prompt-error-continuity.ts
@@ -519,6 +523,100 @@ Platform continuity 005.13 and 005.14, UI-01 and the existing ACP continuity fix
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-current.png": "c000be7959936e9225a19a5ad73ff715daccbd548d6bbeb7e8aca81f0751b9d1",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-history.png": "d271e029fe094f25a98c74ee5be31e6c9965446ef056ccc2c5962ea1b57bf3e7",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-fallback.png": "3d02f8f1fdac2beb628d6cea962b7220d477f1d76dfcc49e526fdab0939ad87a"
+    }
+  },
+  {
+    "id": "pair",
+    "attempt": 5,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Extracted warning components/helpers and split the added policy-warning tests out of use-processed-messages.test.ts into two focused test files, removing file-wide and per-function lint disables. Fresh Vitest passed all 4 files / 73 tests; web typecheck, oxlint --deny-warnings and i18n guard exited 0.",
+    "digest": "515d953b516f26e9fd5aa20ea0f1aed9ab742a1fa3ccef89c35531a2e3496318",
+    "verdict": "pass",
+    "resolution": "Replaced lint suppressions with extraction and test-file splitting while preserving all positive and negative pairing cases; fresh Vitest, typecheck, lint and i18n checks pass with new files declared as inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-vitest.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log": "e6d8a3a610840cf1f6941e2693c1faa2ec6eca3debd86e5a3f2616673ed7dc16",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-vitest.log": "2a7eedf075f62c57397451cb637d3be3bff59af98c98b7c3e607cbbbffc97dc6"
+    }
+  },
+  {
+    "id": "warning",
+    "attempt": 5,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Extracted settledFailureExtraActions from action-message.tsx and restructured warning tests with no lint disables. Fresh desktop chromium passed all 11 warning tests (1.5m) and mobile-chrome passed all 4 tests (34.6s) with refreshed captures; Vitest 73 tests, typecheck, oxlint and i18n guard passed.",
+    "digest": "515d953b516f26e9fd5aa20ea0f1aed9ab742a1fa3ccef89c35531a2e3496318",
+    "verdict": "pass",
+    "resolution": "Extraction preserved warning rendering and action behavior; fresh desktop/mobile warning specs and captures pass on the lint-clean implementation.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log"
+    ],
+    "review": {
+      "desktop/current": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/acp-prompt-error-continuity--desktop-current.png",
+        "simplicity": "One warning card carries the full explanation, safe access link, and existing Dismiss and continue and Dismiss turn error actions without adding controls.",
+        "visual": "Amber warning cue and single bordered card are legible on desktop; the provider access link wraps cleanly, both manual actions are visible, and the composer remains available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/acp-prompt-error-continuity--desktop-history.png",
+        "simplicity": "Acknowledged history retains one warning explanation with no live controls while preserving stored notice and failure state.",
+        "visual": "Muted historical warning remains readable without competing with active controls, with no overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/fallback": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/acp-prompt-error-continuity--desktop-fallback.png",
+        "simplicity": "A mismatched URL keeps both original rows and the generic foreground failure with no collapsing or lost actions.",
+        "visual": "Original notice and red generic foreground error are visually distinct; the safe link, timestamps, and controls remain visible with no overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/current": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-acp-prompt-error-continuity--phone-current.png",
+        "simplicity": "The warning and its two failure actions adapt to phone without extra controls.",
+        "visual": "Full provider notice and wrapped access link fit the phone width; 44px controls stack vertically and the composer remains available with no horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-acp-prompt-error-continuity--phone-history.png",
+        "simplicity": "Acknowledged phone history retains the explanation without live controls.",
+        "visual": "Muted warning text wraps cleanly in the phone layout with no overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/fallback": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-acp-prompt-error-continuity--phone-fallback.png",
+        "simplicity": "Mismatch on phone preserves the original notice, generic foreground error, and both failure actions.",
+        "visual": "Original warning and red error remain distinguishable on phone; controls stack at 44px and the link wraps without horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/acp-prompt-error-continuity--desktop-history.png": "7187aee7cfcd2e6c57cd704d08607c1f53d98deaa18f8a701528bfe415e09b2c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-acp-prompt-error-continuity--phone-current.png": "f29200d9da2c02292b7a43aaa2f87df411a7139d57f10beb0d71e41c4cec84ba",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/acp-prompt-error-continuity--desktop-current.png": "902f832b51c6f48a6e615a2c1a39e4e4301e5d20b58ef69034877271efdc4b1f",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/acp-prompt-error-continuity--desktop-fallback.png": "8749f350a622a52a88c3b61cfe0cfbc3012766ef24b5643dfbea621e84283880",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/i18n-guard.log": "e6d8a3a610840cf1f6941e2693c1faa2ec6eca3debd86e5a3f2616673ed7dc16",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-acp-prompt-error-continuity--phone-history.png": "09dcb997d05fea8c72bed896a49da299b495e3e1a8ea844b4c16057af0abd5f3",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/mobile-acp-prompt-error-continuity--phone-fallback.png": "c26da06c45440135c39f9ed5add98c2c728388511714650156c97bc07140dec2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-mobile.log": "b1348c2eed6cee368dea7b2eb588a961d72b481598f411819036a9b59b554ba2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-desktop.log": "4c9f1f91410757b2b7bae6732a697f92d97b5d2500c73d118e93bb20dd112284",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4"
     }
   }
 ]

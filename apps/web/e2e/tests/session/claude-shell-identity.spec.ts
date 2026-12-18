@@ -25,13 +25,13 @@ test.describe("Claude shell identity reconciliation (desktop)", () => {
     prCapture,
   }) => {
     test.setTimeout(180_000);
-    await expectClaudeShellIdentityFlow(
+    await expectClaudeShellIdentityFlow({
       testPage,
       apiClient,
       backend,
       seedData,
       signalFile,
       prCapture,
-    );
+    });
   });
 });

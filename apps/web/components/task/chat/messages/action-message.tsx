@@ -199,7 +199,6 @@ function SettledActionMessage({
   );
 }
 
-// eslint-disable-next-line complexity -- coordinates warning, recovery and standard failure presentation.
 function SettledFailureMessage({
   metadata,
   message,
@@ -244,18 +243,7 @@ function SettledFailureMessage({
     actions: renderedMetadata?.actions,
     taskId,
     sessionId,
-    extraContent: (
-      <>
-        {dismissTurnErrorStamp && comment.task_id && comment.session_id && (
-          <TurnErrorActions
-            taskId={comment.task_id}
-            sessionId={comment.session_id}
-            stamp={dismissTurnErrorStamp}
-          />
-        )}
-        <GitPushErrorDismissAction message={comment} />
-      </>
-    ),
+    extraContent: settledFailureExtraActions(dismissTurnErrorStamp, comment),
     isRecoveryMessage: metadata?.recovery_actions === true,
     errorStamp: metadata?.error_stamp ?? metadata?.recovery_stamp,
     metadata,
@@ -329,6 +317,24 @@ function RetainedTurnRecoveryFeedback({ metadata }: { metadata: ActionMeta | und
         </p>
       )}
     </div>
+  );
+}
+
+function settledFailureExtraActions(
+  dismissTurnErrorStamp: string | undefined,
+  comment: Message,
+): ReactElement {
+  return (
+    <>
+      {dismissTurnErrorStamp && comment.task_id && comment.session_id && (
+        <TurnErrorActions
+          taskId={comment.task_id}
+          sessionId={comment.session_id}
+          stamp={dismissTurnErrorStamp}
+        />
+      )}
+      <GitPushErrorDismissAction message={comment} />
+    </>
   );
 }
 

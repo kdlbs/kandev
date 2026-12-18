@@ -205,15 +205,140 @@ async function openBackgroundWorkHistory(page: Page): Promise<void> {
   );
 }
 
-// eslint-disable-next-line complexity, max-params -- end-to-end shell and legacy recovery journey shares one browser fixture.
-export async function expectClaudeShellIdentityFlow(
-  testPage: Page,
-  apiClient: ApiClient,
-  backend: BackendContext,
-  seedData: SeedData,
-  signalFile: string,
-  prCapture?: PrAssetCapture,
+type ClaudeShellIdentityFlowOptions = {
+  testPage: Page;
+  apiClient: ApiClient;
+  backend: BackendContext;
+  seedData: SeedData;
+  signalFile: string;
+  prCapture?: PrAssetCapture;
+};
+
+type ShellJourney = ClaudeShellIdentityFlowOptions & {
+  session: SessionPage;
+  fixture: ShellFixture;
+  surface: string;
+};
+
+async function expectRunningShellJob({
+  testPage,
+  apiClient,
+  fixture,
+  surface,
+  prCapture,
+}: ShellJourney): Promise<ShellWorkload> {
+  await pollUntil(
+    () => listShellWorkloads(apiClient, fixture.sessionId),
+    (workloads) => workloads.length === 1 && workloads[0]?.state === "running",
+    60_000,
+    "waiting for one running Claude shell identity job",
+  );
+  const running = (await listShellWorkloads(apiClient, fixture.sessionId))[0]!;
+  expect(running.source_call_id).toBe(running.work_id);
+  expect(running.work_id).toContain(":shell-launch");
+  const chip = testPage.getByTestId("background-work-chip");
+  await expect(chip).toContainText("1 Background Job");
+  await prCapture?.screenshot(`${surface}-live`, {
+    caption: "One Claude detached shell is tracked before its terminal frame arrives.",
+  });
+  return running;
+}
+
+async function expectTerminalShellJob(
+  { testPage, apiClient, session, fixture, signalFile }: ShellJourney,
+  running: ShellWorkload,
 ): Promise<void> {
+  await testPage.reload();
+  await session.waitForLoad();
+  const afterReconnect = await listShellWorkloads(apiClient, fixture.sessionId);
+  expect(afterReconnect).toHaveLength(1);
+  expect(afterReconnect[0]?.state).toBe("running");
+
+  fs.writeFileSync(signalFile, "release-terminal-frames");
+  const ended = await pollUntil(
+    () => listShellWorkloads(apiClient, fixture.sessionId),
+    (workloads) => workloads.length === 1 && workloads[0]?.state === "ended",
+    60_000,
+    "waiting for the shell identity job to end after terminal replay",
+  );
+  expect(ended).toHaveLength(1);
+  const workload = ended[0]!;
+  expect(workload.work_id).toBe(running.work_id);
+  expect(workload.source_call_id).toBe(running.work_id);
+  expect(workload.exit_code ?? null).toBeNull();
+  expect(workload.origin_turn_id ?? "").not.toBe("");
+  expect(workload.output ?? "").toContain("Mock shell identity output");
+  expect(workload.output ?? "").toContain("finished");
+}
+
+async function expectReloadedShellHistory(
+  { testPage, apiClient, session, fixture, surface, prCapture }: ShellJourney,
+  running: ShellWorkload,
+): Promise<void> {
+  await testPage.reload();
+  await session.waitForLoad();
+  const reloaded = await listShellWorkloads(apiClient, fixture.sessionId);
+  expect(reloaded).toHaveLength(1);
+  expect(reloaded[0]?.work_id).toBe(running.work_id);
+  expect(reloaded[0]?.state).toBe("ended");
+  expect(reloaded[0]?.exit_code ?? null).toBeNull();
+  await openBackgroundWorkHistory(testPage);
+  await expect(testPage.getByTestId(`background-workload-card-${running.work_id}`)).toBeVisible();
+  await expect(testPage.getByTestId(`background-work-state-${running.work_id}`)).toHaveText(
+    "Ended",
+  );
+  await prCapture?.screenshot(`${surface}-reloaded`, {
+    caption: "Reloaded history keeps one ended Claude shell entry with unknown exit code.",
+  });
+}
+
+async function expectLegacyShellPairConvergence({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+  session,
+  fixture,
+}: ShellJourney): Promise<void> {
+  const legacy = await seedLegacyClaudeShellPair(backend, apiClient, seedData, fixture.profileId);
+  const legacyWorkloads = await pollUntil(
+    () => listShellWorkloads(apiClient, legacy.sessionId),
+    (workloads) => workloads.length === 1 && workloads[0]?.state === "ended",
+    30_000,
+    "waiting for the seeded legacy shell pair to converge",
+  );
+  expect(legacyWorkloads[0]?.work_id).toBe(legacy.callID);
+  expect(legacyWorkloads[0]?.source_call_id).toBe(legacy.callID);
+  expect(legacyWorkloads[0]?.origin_turn_id).toBe(legacy.origin);
+  expect(legacyWorkloads[0]?.exit_code ?? null).toBeNull();
+  expect(legacyWorkloads[0]?.output ?? "").toContain("Retained legacy shell output");
+  const database = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"), { readOnly: true });
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    const rows = database
+      .prepare("SELECT id FROM task_session_background_work WHERE session_id = ?")
+      .all(legacy.sessionId) as Array<{ id: string }>;
+    expect(rows.map((row) => row.id)).toEqual([legacy.callID]);
+  } finally {
+    database.close();
+  }
+  await testPage.goto(`/t/${legacy.taskId}`);
+  await session.waitForLoad();
+  await openBackgroundWorkHistory(testPage);
+  await expect(testPage.getByTestId("background-work-tab-active")).toHaveText("Active (0)");
+  await expect(testPage.getByTestId("background-work-tab-history")).toHaveText("History (1)");
+  await expect(testPage.getByTestId(`background-workload-card-${legacy.callID}`)).toBeVisible();
+  await expect(testPage.getByTestId(`background-work-state-${legacy.callID}`)).toHaveText("Ended");
+}
+
+export async function expectClaudeShellIdentityFlow({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+  signalFile,
+  prCapture,
+}: ClaudeShellIdentityFlowOptions): Promise<void> {
   testPage.setDefaultTimeout(30_000);
   const surface = (testPage.viewportSize()?.width ?? 0) < 768 ? "phone" : "desktop";
   const fixture = await createClaudeShellIdentityFixture(backend, apiClient, seedData, signalFile);
@@ -222,90 +347,21 @@ export async function expectClaudeShellIdentityFlow(
     await testPage.goto(`/t/${fixture.taskId}`);
     await session.waitForLoad();
     await session.expectChatResponseVisible("Detached shell identity launched.");
-    await pollUntil(
-      () => listShellWorkloads(apiClient, fixture.sessionId),
-      (workloads) => workloads.length === 1 && workloads[0]?.state === "running",
-      60_000,
-      "waiting for one running Claude shell identity job",
-    );
-    const running = (await listShellWorkloads(apiClient, fixture.sessionId))[0]!;
-    expect(running.source_call_id).toBe(running.work_id);
-    expect(running.work_id).toContain(":shell-launch");
-    const chip = testPage.getByTestId("background-work-chip");
-    await expect(chip).toContainText("1 Background Job");
-    await prCapture?.screenshot(`${surface}-live`, {
-      caption: "One Claude detached shell is tracked before its terminal frame arrives.",
-    });
-
-    await testPage.reload();
-    await session.waitForLoad();
-    const afterReconnect = await listShellWorkloads(apiClient, fixture.sessionId);
-    expect(afterReconnect).toHaveLength(1);
-    expect(afterReconnect[0]?.state).toBe("running");
-
-    fs.writeFileSync(signalFile, "release-terminal-frames");
-    const ended = await pollUntil(
-      () => listShellWorkloads(apiClient, fixture.sessionId),
-      (workloads) => workloads.length === 1 && workloads[0]?.state === "ended",
-      60_000,
-      "waiting for the shell identity job to end after terminal replay",
-    );
-    expect(ended).toHaveLength(1);
-    const workload = ended[0]!;
-    expect(workload.work_id).toBe(running.work_id);
-    expect(workload.source_call_id).toBe(running.work_id);
-    expect(workload.exit_code ?? null).toBeNull();
-    expect(workload.origin_turn_id ?? "").not.toBe("");
-    expect(workload.output ?? "").toContain("Mock shell identity output");
-    expect(workload.output ?? "").toContain("finished");
-
-    await testPage.reload();
-    await session.waitForLoad();
-    const reloaded = await listShellWorkloads(apiClient, fixture.sessionId);
-    expect(reloaded).toHaveLength(1);
-    expect(reloaded[0]?.work_id).toBe(running.work_id);
-    expect(reloaded[0]?.state).toBe("ended");
-    expect(reloaded[0]?.exit_code ?? null).toBeNull();
-    await openBackgroundWorkHistory(testPage);
-    await expect(testPage.getByTestId(`background-workload-card-${running.work_id}`)).toBeVisible();
-    await expect(testPage.getByTestId(`background-work-state-${running.work_id}`)).toHaveText(
-      "Ended",
-    );
-    await prCapture?.screenshot(`${surface}-reloaded`, {
-      caption: "Reloaded history keeps one ended Claude shell entry with unknown exit code.",
-    });
-
-    const legacy = await seedLegacyClaudeShellPair(backend, apiClient, seedData, fixture.profileId);
-    const legacyWorkloads = await pollUntil(
-      () => listShellWorkloads(apiClient, legacy.sessionId),
-      (workloads) => workloads.length === 1 && workloads[0]?.state === "ended",
-      30_000,
-      "waiting for the seeded legacy shell pair to converge",
-    );
-    expect(legacyWorkloads[0]?.work_id).toBe(legacy.callID);
-    expect(legacyWorkloads[0]?.source_call_id).toBe(legacy.callID);
-    expect(legacyWorkloads[0]?.origin_turn_id).toBe(legacy.origin);
-    expect(legacyWorkloads[0]?.exit_code ?? null).toBeNull();
-    expect(legacyWorkloads[0]?.output ?? "").toContain("Retained legacy shell output");
-    const database = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"), { readOnly: true });
-    try {
-      database.exec("PRAGMA busy_timeout = 10000");
-      const rows = database
-        .prepare("SELECT id FROM task_session_background_work WHERE session_id = ?")
-        .all(legacy.sessionId) as Array<{ id: string }>;
-      expect(rows.map((row) => row.id)).toEqual([legacy.callID]);
-    } finally {
-      database.close();
-    }
-    await testPage.goto(`/t/${legacy.taskId}`);
-    await session.waitForLoad();
-    await openBackgroundWorkHistory(testPage);
-    await expect(testPage.getByTestId("background-work-tab-active")).toHaveText("Active (0)");
-    await expect(testPage.getByTestId("background-work-tab-history")).toHaveText("History (1)");
-    await expect(testPage.getByTestId(`background-workload-card-${legacy.callID}`)).toBeVisible();
-    await expect(testPage.getByTestId(`background-work-state-${legacy.callID}`)).toHaveText(
-      "Ended",
-    );
+    const journey: ShellJourney = {
+      testPage,
+      apiClient,
+      backend,
+      seedData,
+      signalFile,
+      prCapture,
+      session,
+      fixture,
+      surface,
+    };
+    const running = await expectRunningShellJob(journey);
+    await expectTerminalShellJob(journey, running);
+    await expectReloadedShellHistory(journey, running);
+    await expectLegacyShellPairConvergence(journey);
   } finally {
     await fixture.dispose();
   }
