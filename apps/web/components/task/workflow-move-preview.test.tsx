@@ -8,7 +8,9 @@ import {
   workflowMovePreviewChangeCount,
 } from "./workflow-move-preview";
 
+const DETAILS_TOGGLE_TEST_ID = "workflow-move-preview-details-toggle";
 const PREVIEW_DETAILS_TEST_ID = "workflow-move-preview-details";
+const PREVIEW_TEST_ID = "workflow-move-preview";
 
 afterEach(async () => {
   cleanup();
@@ -82,7 +84,7 @@ describe("CompactWorkflowMovePreview", () => {
       />,
     );
 
-    expect(screen.queryByTestId("workflow-move-preview")).toBeNull();
+    expect(screen.queryByTestId(PREVIEW_TEST_ID)).toBeNull();
     expect(screen.queryByTestId("workflow-move-preview-loading")).toBeNull();
     expect(screen.queryByTestId("workflow-move-preview-error")).toBeNull();
   });
@@ -152,7 +154,7 @@ describe("WorkflowMovePreviewDisclosure", () => {
       <WorkflowMovePreviewDisclosure state={makeState(makePreview())} isTouchSurface={false} />,
     );
 
-    expect(screen.getByTestId("workflow-move-preview")).toBeTruthy();
+    expect(screen.getByTestId(PREVIEW_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Reuse current session")).toBeTruthy();
     expect(screen.getByText("gpt-5.6-astra to gpt-5.6-luna")).toBeTruthy();
     expect(screen.getByText("+2 changes")).toBeTruthy();
@@ -164,7 +166,7 @@ describe("WorkflowMovePreviewDisclosure", () => {
       <WorkflowMovePreviewDisclosure state={makeState(makePreview())} isTouchSurface={false} />,
     );
 
-    fireEvent.click(screen.getByTestId("workflow-move-preview-details-toggle"));
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
 
     expect(screen.getByTestId(PREVIEW_DETAILS_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Analysis conversation")).toBeTruthy();
@@ -185,9 +187,33 @@ describe("WorkflowMovePreviewDisclosure", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("workflow-move-preview-details-toggle"));
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
 
     expect(screen.getByText("Agent not started")).toBeTruthy();
+  });
+});
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3
+describe("WorkflowMovePreviewDisclosure plan mode", () => {
+  it("shows the predicted plan mode, or unknown when the preview cannot tell", () => {
+    const { rerender } = render(
+      <WorkflowMovePreviewDisclosure
+        state={makeState(makePreview({ plan_mode: { known: true, enabled: true } }))}
+        isTouchSurface={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
+    expect(screen.getByTestId("workflow-move-preview-plan-mode").textContent).toBe("Plan mode: On");
+
+    rerender(
+      <WorkflowMovePreviewDisclosure
+        state={makeState(makePreview({ plan_mode: { known: false, enabled: false } }))}
+        isTouchSurface={false}
+      />,
+    );
+    expect(screen.getByTestId("workflow-move-preview-plan-mode").textContent).toBe(
+      "Plan mode: unknown",
+    );
   });
 });
 
@@ -244,8 +270,28 @@ describe("WorkflowMovePreviewDisclosure model and retry states", () => {
       />,
     );
 
-    expect(screen.getByTestId("workflow-move-preview").textContent).toContain(
-      "gpt-5.6-terra (planned)",
+    expect(screen.getByTestId(PREVIEW_TEST_ID).textContent).toContain("gpt-5.6-terra (planned)");
+  });
+
+  it("labels a model chosen for this move", () => {
+    render(
+      <WorkflowMovePreviewDisclosure
+        state={makeState(
+          makePreview({
+            outcome: "create_new",
+            model: {
+              before: { known: false },
+              after: { known: true, label: "gpt-5.6-sol" },
+              after_source: "move_override",
+            },
+          }),
+        )}
+        isTouchSurface={false}
+      />,
+    );
+
+    expect(screen.getByTestId(PREVIEW_TEST_ID).textContent).toContain(
+      "gpt-5.6-sol (set for this move)",
     );
   });
 
@@ -298,7 +344,7 @@ describe("WorkflowMovePreviewDisclosure localization", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("workflow-move-preview-details-toggle"));
+    fireEvent.click(screen.getByTestId(DETAILS_TOGGLE_TEST_ID));
 
     expect(screen.getByText(/Esforço de raciocínio/)).toBeTruthy();
     expect(screen.getByText(/Médio/)).toBeTruthy();

@@ -8,7 +8,7 @@ import (
 )
 
 // This file pins AC-59/AC-59a for the second writer of the shared
-// deferred_launch record: claimDeferredLaunch/restoreDeferredLaunch, used by
+// deferred_launch record: claimDeferredEntry/restoreDeferredEntry, used by
 // the gate that fires on WIP promotion or dependency resolution. It mirrors
 // deferred_launch_consume_ceiling_test.go, which pins the same contract for
 // the direct-start path (claimDeferredLaunchForStart/releaseIfHeld) — the
@@ -18,6 +18,14 @@ import (
 // gate takes only the launch-intent keys it owns and must not delete a
 // ceiling deferral sharing the record. Deleting it is a silently dropped
 // launch that the AC-17a sweep can no longer find.
+// claimLaunchKeys reports the launch-intent keys a deferred-entry claim took.
+func claimLaunchKeys(claim *models.DeferredEntryClaim) (map[string]interface{}, bool) {
+	if claim == nil {
+		return nil, false
+	}
+	return claim.LaunchKeys, true
+}
+
 func TestClaimDeferredLaunchLeavesACeilingRecordInPlace(t *testing.T) {
 	svc, repo := newServiceWithRealRepo(t)
 	ctx := context.Background()
@@ -32,7 +40,8 @@ func TestClaimDeferredLaunchLeavesACeilingRecordInPlace(t *testing.T) {
 		t.Fatalf("CreateTask: %v", err)
 	}
 
-	wip, claimed := svc.claimDeferredLaunch(ctx, "gate-claim-mixed", "test.event")
+	claim := svc.claimDeferredEntry(ctx, "gate-claim-mixed", deferredEntry{}, "test.event")
+	wip, claimed := claimLaunchKeys(claim)
 	if !claimed {
 		t.Fatal("claim did not succeed; the WIP intent should have been claimable")
 	}
@@ -69,7 +78,8 @@ func TestRestoreDeferredLaunchMergesRatherThanOverwriting(t *testing.T) {
 		t.Fatalf("CreateTask: %v", err)
 	}
 
-	wip, claimed := svc.claimDeferredLaunch(ctx, "gate-claim-release", "test.event")
+	claim := svc.claimDeferredEntry(ctx, "gate-claim-release", deferredEntry{}, "test.event")
+	_, claimed := claimLaunchKeys(claim)
 	if !claimed {
 		t.Fatal("claim did not succeed")
 	}
@@ -85,7 +95,7 @@ func TestRestoreDeferredLaunchMergesRatherThanOverwriting(t *testing.T) {
 		t.Fatalf("SetTaskMetadataKey: %v", err)
 	}
 
-	svc.restoreDeferredLaunch(ctx, "gate-claim-release", wip, "test.event")
+	svc.restoreDeferredEntry(ctx, "gate-claim-release", claim, "test.event")
 
 	after := deferredLaunchOf(t, svc, "gate-claim-release")
 	if after[models.CeilingDeferredKey] != true || after[models.CeilingLaunchKindKey] != "start_task" {
@@ -112,7 +122,8 @@ func TestClaimDeferredLaunchDoesNotClaimACeilingOnlyRecord(t *testing.T) {
 		t.Fatalf("CreateTask: %v", err)
 	}
 
-	wip, claimed := svc.claimDeferredLaunch(ctx, "gate-claim-ceiling-only", "test.event")
+	claim := svc.claimDeferredEntry(ctx, "gate-claim-ceiling-only", deferredEntry{}, "test.event")
+	wip, claimed := claimLaunchKeys(claim)
 	if claimed {
 		t.Fatalf("a ceiling-only record must not be claimed by the gate path, got wip=%+v", wip)
 	}

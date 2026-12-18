@@ -594,6 +594,22 @@ func literalMutatesWorkflowStepID(sql string) bool {
 	// "workflow_step_id = " (not just "= ?") also catches an UPDATE that
 	// assigns a literal value directly, e.g. RemoveTaskFromWorkflow's
 	// "workflow_step_id = ''" — a parameter-only pattern would miss it.
-	updatesColumn := strings.Contains(sql, "UPDATE tasks") && strings.Contains(sql, "workflow_step_id = ")
+	updatesColumn := strings.Contains(sql, "UPDATE tasks") &&
+		strings.Contains(updateAssignments(sql), "workflow_step_id = ")
 	return insertsWithColumn || updatesColumn
+}
+
+// updateAssignments returns the SQL after SET and before the last WHERE, so a
+// WHERE predicate that only reads workflow_step_id is not a mutation. An
+// UPDATE without SET is returned whole.
+func updateAssignments(sql string) string {
+	start := strings.Index(sql, "SET ")
+	if start < 0 {
+		return sql
+	}
+	assignments := sql[start:]
+	if end := strings.LastIndex(assignments, "WHERE "); end >= 0 {
+		assignments = assignments[:end]
+	}
+	return assignments
 }

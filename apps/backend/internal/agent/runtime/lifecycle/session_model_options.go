@@ -145,3 +145,21 @@ func verifiedStartupOptions(options map[string]string, state *CachedModelState) 
 	}
 	return sanitizeRuntimeConfigOptionsWithCatalog(options, state)
 }
+
+// originalStartupModel returns the model the original configuration records.
+// Without a runtime model it is the profile-settled model. A runtime model
+// override, from a move or a start-step session rule, drives the startup
+// selection, but the original stays the profile's own model, or the provider's
+// pre-selection model when the profile names none.
+func originalStartupModel(profileModel, runtimeModel, settledProfileModel string, providerDefault *CachedModelState) string {
+	if runtimeModel == "" {
+		return settledProfileModel
+	}
+	if profileModel != "" {
+		return profileModel
+	}
+	if providerDefault != nil {
+		return providerDefault.CurrentModelID
+	}
+	return ""
+}

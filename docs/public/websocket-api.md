@@ -232,11 +232,14 @@ Task states on the wire are `TODO`, `CREATED`, `SCHEDULING`, `IN_PROGRESS`, `REV
 - Reset is additive. Instructions are appended after the destination step's normal prompt.
 - `skip_step_prompt` suppresses the destination prompt and task-description fallback for this entry. With instructions, the agent starts a turn carrying only those instructions. Without instructions, no turn starts and the task lands idle.
 - A successful response includes the normalized options when supplied, plus a `move_id` correlating options retained for a deferred move.
-- HTTP and WebSocket moves keep the session-or-auto-start acceptance rule.
+- HTTP and WebSocket moves keep the session-or-auto-start acceptance rule. `auto_start` decides the effective auto-start.
+- Human moves can also override the destination step for one entry. `agent_profile_id` routes the entry to another enabled profile. `model` and `config_options` set the receiving session's model and agent options, and `session_mode` sets the mode on an existing session; all three persist on that session like a chat picker choice. `plan_mode` and `auto_start` are booleans that replace the step's own setting for this entry. `config_options` drops blank values and the reserved `model` and `mode` keys, and rejects two keys that are equal after trimming.
+- When the task waits for a start-when-unblocked launch, the move's options apply to that launch, and a later move replaces them. A move that starts the first agent of a task without a session checks the task's executor and managed git credentials before the task changes.
+- An unknown or disabled `agent_profile_id` fails validation. `model`, `config_options`, and `session_mode` are rejected for a passthrough recipient, and every step override is rejected for an Office task.
 
 The agent tool has additional rules:
 
-- `move_task_kandev` accepts the same options. Its legacy `prompt` aliases `entry_options.instructions`; conflicting non-empty values are rejected.
+- `move_task_kandev` accepts `reset_context`, `instructions`, and `skip_step_prompt` only. It rejects the human-only step overrides and names the fields to remove. Its legacy `prompt` aliases `entry_options.instructions`; conflicting non-empty values are rejected.
 - Manual targets reject agent prompts and options, even when the task has a session. See [agent move guidance](agent-communication.md#move-a-task-with-entry-options) for recipient semantics and the workaround.
 - A step change requested by a `RUNNING` or `STARTING` session uses the deferred MCP path. Complete options persist through turn completion, WIP promotion, and restart.
 - A same-step request without options returns `disposition: "applied"` with the stored task; no retry is needed.
@@ -254,7 +257,10 @@ The agent tool has additional rules:
     "entry_options": {
       "reset_context": true,
       "instructions": "Run the checkout regression first.",
-      "skip_step_prompt": true
+      "skip_step_prompt": true,
+      "agent_profile_id": "qa-profile-uuid",
+      "model": "claude-sonnet-5-5",
+      "auto_start": true
     }
   }
 }

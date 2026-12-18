@@ -69,6 +69,9 @@ const STEPS: WorkflowStepperStep[] = [
   { id: "review", name: "Review", color: "#333", position: 2 },
 ];
 
+// Step settings read profile and agent state that this test's store omits.
+vi.mock("./workflow-move-step-settings", () => ({ WorkflowMoveStepSettings: () => null }));
+
 vi.mock("@/hooks/domains/settings/use-custom-prompts", () => ({
   useCustomPrompts: () => ({ prompts: [], loaded: true, loading: false }),
 }));

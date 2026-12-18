@@ -26,6 +26,23 @@ type EntryOptions struct {
 	// agent auto-starts a turn carrying only those instructions; without
 	// instructions, no turn starts and the task lands idle.
 	SkipStepPrompt bool `json:"skip_step_prompt,omitempty"`
+
+	// Session overrides replace the destination step's session settings for
+	// this one entry. They are accepted only from human move surfaces.
+
+	// AgentProfileID routes this entry to the given profile ahead of the task's
+	// workflow agent replacement, the step profile, and its session target.
+	AgentProfileID string `json:"agent_profile_id,omitempty"`
+	// Model and ConfigOptions are applied to the recipient session before the
+	// entry prompt and persist as its durable runtime overrides.
+	Model         string            `json:"model,omitempty"`
+	ConfigOptions map[string]string `json:"config_options,omitempty"`
+	// SessionMode replaces the step's set_session_mode action for this entry.
+	SessionMode string `json:"session_mode,omitempty"`
+	// PlanMode and AutoStart are tri-state: nil keeps the step default, and an
+	// explicit false suppresses the step's action.
+	PlanMode  *bool `json:"plan_mode,omitempty"`
+	AutoStart *bool `json:"auto_start,omitempty"`
 }
 
 // UnmarshalJSON keeps all request transports fail-closed when a caller sends
@@ -137,8 +154,60 @@ func normalizedCopy(options *EntryOptions) *EntryOptions {
 	}
 	copy := *options
 	copy.Instructions = strings.TrimSpace(copy.Instructions)
-	if copy == (EntryOptions{}) {
+	copy.AgentProfileID = strings.TrimSpace(copy.AgentProfileID)
+	copy.Model = strings.TrimSpace(copy.Model)
+	copy.SessionMode = strings.TrimSpace(copy.SessionMode)
+	copy.ConfigOptions = cleanConfigOptions(copy.ConfigOptions)
+	if copy.isEmpty() {
 		return nil
 	}
 	return &copy
+}
+
+// cleanConfigOptions trims keys and values and drops blank entries and the
+// reserved model and mode keys, which travel only through their own fields.
+func cleanConfigOptions(options map[string]string) map[string]string {
+	clean := make(map[string]string, len(options))
+	for key, value := range options {
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if key == "" || value == "" || key == "model" || key == "mode" {
+			continue
+		}
+		clean[key] = value
+	}
+	if len(clean) == 0 {
+		return nil
+	}
+	return clean
+}
+
+func (o EntryOptions) isEmpty() bool {
+	return !o.ResetContext && o.Instructions == "" && !o.SkipStepPrompt && !o.HasSessionOverrides()
+}
+
+// HasSessionOverrides reports whether any human-only session override is set.
+func (o EntryOptions) HasSessionOverrides() bool {
+	return len(HumanOnlyFields(&o)) > 0
+}
+
+// HumanOnlyFields returns, in a stable order, the JSON names of the session
+// override fields that are set. Agent move surfaces reject these fields.
+func HumanOnlyFields(options *EntryOptions) []string {
+	if options == nil {
+		return nil
+	}
+	var fields []string
+	add := func(set bool, name string) {
+		if set {
+			fields = append(fields, name)
+		}
+	}
+	add(strings.TrimSpace(options.AgentProfileID) != "", "agent_profile_id")
+	add(strings.TrimSpace(options.Model) != "", "model")
+	add(len(cleanConfigOptions(options.ConfigOptions)) > 0, "config_options")
+	add(strings.TrimSpace(options.SessionMode) != "", "session_mode")
+	add(options.PlanMode != nil, "plan_mode")
+	add(options.AutoStart != nil, "auto_start")
+	return fields
 }

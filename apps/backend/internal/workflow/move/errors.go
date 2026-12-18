@@ -12,6 +12,12 @@ var (
 	ErrEntryTargetUnavailable         = errors.New("workflow move entry target has no session or auto-start")
 	ErrDestinationExecutorUnavailable = errors.New("workflow destination executor is unavailable")
 	ErrEntryOptionsUnsupported        = errors.New("workflow move entry options unsupported")
+	// ErrEntryProfileUnavailable reports a one-off agent profile override that
+	// does not name an existing, enabled profile.
+	ErrEntryProfileUnavailable = errors.New("workflow move agent profile override is unavailable")
+	// ErrEntryOptionsHumanOnly reports session overrides supplied by an agent
+	// move surface, which accepts only reset, instructions, and skip options.
+	ErrEntryOptionsHumanOnly = errors.New("workflow move session overrides are accepted only from human move surfaces")
 	// ErrEntryTargetIsManual reports agent-facing entry options supplied for a
 	// manual target step: one that does not start work on entry (see
 	// models.StepRunsOnEntry). Such a step cannot receive a one-shot hand-off,

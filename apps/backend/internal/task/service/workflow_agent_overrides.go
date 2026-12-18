@@ -328,6 +328,10 @@ func (s *Service) ValidateAssigneeAgentProfile(ctx context.Context, workspaceID,
 	return nil
 }
 
+// errNoEffectiveExecutor reports that neither the task, its session nor its
+// workspace selects an executor; launch then resolves an implicit one.
+var errNoEffectiveExecutor = errors.New("effective executor is not configured")
+
 func (s *Service) resolveWorkflowAgentOverrideWorkspaceExecutor(
 	ctx context.Context,
 	workspaceID string,
@@ -340,7 +344,7 @@ func (s *Service) resolveWorkflowAgentOverrideWorkspaceExecutor(
 		return "", fmt.Errorf("load workspace default executor: %w", err)
 	}
 	if workspace == nil || workspace.DefaultExecutorID == nil || strings.TrimSpace(*workspace.DefaultExecutorID) == "" {
-		return "", fmt.Errorf("effective executor is not configured")
+		return "", errNoEffectiveExecutor
 	}
 	return strings.TrimSpace(*workspace.DefaultExecutorID), nil
 }

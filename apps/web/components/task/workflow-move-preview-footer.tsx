@@ -11,6 +11,28 @@ export type WorkflowMovePreviewTarget = {
   workflowStepId: string;
 };
 
+/** Live move preview for a target; idle when no target is given. */
+export function useWorkflowMovePreviewForTarget(
+  target: WorkflowMovePreviewTarget | undefined,
+  entryOptions?: WorkflowMoveEntryOptions,
+  workflowChange?: WorkflowChangePayload,
+) {
+  const invalidationKey = useWorkflowMovePreviewRevision(
+    target?.taskId,
+    target?.workflowId,
+    target?.workflowStepId,
+  );
+  return useWorkflowMovePreview({
+    taskId: target?.taskId,
+    workflowId: target?.workflowId,
+    workflowStepId: target?.workflowStepId,
+    entryOptions,
+    workflowChange,
+    invalidationKey,
+    enabled: Boolean(target),
+  });
+}
+
 export function WorkflowMovePreviewFooter({
   target,
   entryOptions,
@@ -22,16 +44,6 @@ export function WorkflowMovePreviewFooter({
   workflowChange?: WorkflowChangePayload;
   isTouchSurface: boolean;
 }) {
-  const invalidationKey = useWorkflowMovePreviewRevision(
-    target.taskId,
-    target.workflowId,
-    target.workflowStepId,
-  );
-  const state = useWorkflowMovePreview({
-    ...target,
-    entryOptions,
-    workflowChange,
-    invalidationKey,
-  });
+  const state = useWorkflowMovePreviewForTarget(target, entryOptions, workflowChange);
   return <WorkflowMovePreviewDisclosure state={state} isTouchSurface={isTouchSurface} />;
 }

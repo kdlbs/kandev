@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -90,7 +91,7 @@ func TestUpdateTaskWithWorkflowStepAdmissionForDeferredMovePersistsQueuedEntryOp
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *decoded != *move.EntryOptions {
+	if !reflect.DeepEqual(decoded, move.EntryOptions) {
 		t.Fatalf("decoded marker options = %+v, want %+v", decoded, move.EntryOptions)
 	}
 	if pending, err := queueRepo.GetPendingMove(ctx, session.ID); err != nil {

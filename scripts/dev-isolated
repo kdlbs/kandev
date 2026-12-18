@@ -251,6 +251,8 @@ fi
 # KANDEV_DEBUG_DEV_MODE=true selects the `dev` profile (mock agent, pprof,
 # feature flags) from profiles.yaml. We also force mock providers so the
 # isolated instance needs no real GitHub/agents.
+# The mock agent profile runs `mock-agent` by name, so the build output
+# directory leads PATH.
 echo "dev-isolated: starting backend on :$BACKEND_PORT ..."
 session=(setsid)
 if ! command -v setsid >/dev/null; then
@@ -263,7 +265,7 @@ fi
 env -i \
   ${flags[@]+"${flags[@]}"} \
   KDEV_CONTROL_OWNER="${KDEV_CONTROL_OWNER:-}" \
-  PATH="$PATH" \
+  PATH="$BIN_DIR:$PATH" \
   HOME="$HOME_ISO" \
   KANDEV_HOME_DIR="$KHOME" \
   KANDEV_DATABASE_PATH="$DB_PATH" \

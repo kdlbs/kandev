@@ -1832,6 +1832,10 @@ type startTaskOptions struct {
 	// composed workflow prompt below because the prompt is rebuilt from the
 	// durable step by ID and cannot see a transient step overlay.
 	EntryOptions *workflowmove.EntryOptions
+	// deferredEntryClaim marks a deferred start bound to the step entry it
+	// claimed. The start runs only while that entry is still the task's latest
+	// one, and it never moves the task.
+	deferredEntryClaim *models.DeferredEntryClaim
 	// WorkflowEntryID pins source bindings and explicit route retries to the
 	// immutable step-entry ledger row that initiated an automatic launch.
 	WorkflowEntryID int64
@@ -2116,6 +2120,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			return nil, nil
 		}
 	}
+	if opts.deferredEntryClaim != nil {
+		if err := s.requireDeferredEntryCurrent(ctx, taskID, workflowStepID, opts.deferredEntryClaim); err != nil {
+			return nil, err
+		}
+	}
 	workflowSessionConfigStepID := workflowStepID
 	// Manual starts often omit workflow_step_id because the task is already
 	// bound to its current step. Resolve that canonical step before profile
@@ -2153,7 +2162,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		}
 	}
 
-	s.moveTaskToWorkflowStep(ctx, taskID, workflowStepID)
+	if opts.deferredEntryClaim == nil {
+		s.moveTaskToWorkflowStep(ctx, taskID, workflowStepID)
+	}
 
 	officeAgentProfileID := ""
 	if isOfficeTask {
@@ -2348,7 +2359,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// startup. The ACP manager applies this durable runtime layer after the
 	// selected profile and before the first prompt, preserving the original
 	// session tab.
-	s.applyWorkflowSessionConfigBeforeLaunchForStep(ctx, taskID, sessionID, workflowSessionConfigStepID)
+	s.applyWorkflowSessionConfigBeforeLaunchForStep(ctx, taskID, sessionID, workflowSessionConfigStepID, opts.EntryOptions)
 	// Surface the newly created session before LaunchPreparedSession performs
 	// potentially slow environment setup (for example, a Docker health check).
 	// The frontend adopts this CREATED session and can render
@@ -2553,7 +2564,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 
 	s.markWorkspaceGroupMaterialized(ctx, taskID)
-	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, planModeActive || configMode, planModeActive, autoStart, attachments)
+	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, promptWorkflowStepID, planModeActive || configMode, planModeActive, autoStart, attachments)
 	execution.TurnID = initialTurnID
 	s.clearTaskLaunchErrorIfStamp(ctx, taskID, launchErrorStamp)
 
@@ -2572,6 +2583,7 @@ func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(
 	taskID string,
 	sessionID string,
 	workflowStepID string,
+	entryOptions *workflowmove.EntryOptions,
 ) {
 	if s.workflowStepGetter == nil || workflowStepID == "" {
 		return
@@ -2580,6 +2592,7 @@ func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(
 	if err != nil {
 		s.logger.Warn("failed to load workflow step for session configuration",
 			zap.String("task_id", taskID), zap.String("step_id", workflowStepID), zap.Error(err))
+		s.warnMoveSessionConfigUnavailable(ctx, taskID, sessionID, workflowStepID, entryOptions, "workflow step")
 		return
 	}
 	if workflowStep == nil {
@@ -2589,9 +2602,26 @@ func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(
 	if err != nil {
 		s.logger.Warn("failed to reload session for session configuration",
 			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		s.warnMoveSessionConfigUnavailable(ctx, taskID, sessionID, workflowStepID, entryOptions, "agent session")
 		return
 	}
+	// A one-off move override replaces the step's configure_session rule for
+	// this entry; the overlay carries it on a transient step copy.
+	workflowStep = workflowmove.OverlayStep(workflowStep, entryOptions)
 	s.applyWorkflowSessionConfigBeforeLaunch(ctx, taskID, preparedSession, workflowStep)
+}
+
+// warnMoveSessionConfigUnavailable reports a move's model and agent options
+// that were not applied before launch because a lookup failed.
+func (s *Service) warnMoveSessionConfigUnavailable(
+	ctx context.Context, taskID, sessionID, stepID string, entryOptions *workflowmove.EntryOptions, lookup string,
+) {
+	if entryOptions == nil || (entryOptions.Model == "" && len(entryOptions.ConfigOptions) == 0) {
+		return
+	}
+	s.warnWorkflowSessionConfig(ctx, taskID, sessionID, stepID, fmt.Sprintf(
+		"The one-time model and agent settings were not applied because the %s could not be read. "+
+			"Change them in the chat before the next message.", lookup))
 }
 
 // launchPromptContext carries what the first turn of a launch needs in order to
@@ -3259,14 +3289,19 @@ func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, work
 }
 
 // postLaunchStart records the initial message and sets plan mode after a successful launch.
-func (s *Service) postLaunchStart(ctx context.Context, taskID string, execution *executor.TaskExecution, prompt string, recordPlanMode, setPlanMode, autoStart bool, attachments []v1.MessageAttachment) {
+// planStepID names the workflow step the launch entered, if any; plan mode it
+// turns on is recorded against that step.
+func (s *Service) postLaunchStart(
+	ctx context.Context, taskID string, execution *executor.TaskExecution, prompt, planStepID string,
+	recordPlanMode, setPlanMode, autoStart bool, attachments []v1.MessageAttachment,
+) {
 	if execution.SessionID != "" {
 		s.recordInitialMessage(ctx, taskID, execution.SessionID, prompt, recordPlanMode, autoStart, attachments)
 
 		if setPlanMode {
 			session, err := s.repo.GetTaskSession(ctx, execution.SessionID)
 			if err == nil {
-				s.setSessionPlanMode(ctx, session, true)
+				s.setSessionPlanModeForStep(ctx, session, planStepID)
 			}
 		}
 
@@ -3290,6 +3325,9 @@ type workflowPromptOptions struct {
 	promptReferencesPrepared bool
 	preserveDirectPrompt     bool
 	moveInstructions         string
+	// planModeOverride replaces the durable step's enable_plan_mode for one
+	// move entry; nil keeps the step default.
+	planModeOverride *bool
 }
 
 func (s *Service) prepareFreshTaskPrompt(
@@ -3307,6 +3345,7 @@ func (s *Service) prepareFreshTaskPrompt(
 		workflowPromptOptions{
 			skipStepPrompt:   entryOptions.SkipStepPrompt,
 			moveInstructions: workflowmove.WrapInstructions(entryOptions.Instructions),
+			planModeOverride: entryOptions.PlanMode,
 		},
 	)
 }
@@ -3402,7 +3441,13 @@ func (s *Service) applyWorkflowAndPlanModeWithPromptContextOptions(
 				zap.Error(err))
 		} else if step != nil {
 			workflowPromptComposed = true
+			// A plan-mode step supplies its own planning prompt. A one-off plan
+			// mode on any other step needs the default planning prefix instead.
 			stepHasPlanMode = step.HasOnEnterAction(wfmodels.OnEnterEnablePlanMode)
+			if options.planModeOverride != nil {
+				planMode = *options.planModeOverride
+				stepHasPlanMode = stepHasPlanMode && planMode
+			}
 			effectivePrompt, promptReferenceContext = s.buildWorkflowPromptWithTrustedContextOptions(
 				ctx, effectivePrompt, step, taskID, sessionID, isPassthrough, options,
 			)

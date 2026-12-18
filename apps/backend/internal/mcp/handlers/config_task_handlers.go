@@ -70,6 +70,10 @@ func (h *Handlers) handleMoveTask(ctx context.Context, msg *ws.Message) (*ws.Mes
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
 	}
+	if fields := workflowmove.HumanOnlyFields(entryOptions); len(fields) > 0 {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation,
+			workflowmove.ErrEntryOptionsHumanOnly.Error()+"; remove entry_options fields: "+strings.Join(fields, ", "), nil)
+	}
 	req.EntryOptions = entryOptions
 	req.Prompt = ""
 	if response, handled, err := h.completeSameStepMove(ctx, msg, req); handled || err != nil {

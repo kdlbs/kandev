@@ -576,6 +576,14 @@ type sessionExecutorStore interface {
 	// without touching the keys another writer owns.
 	TakeTaskDeferredLaunchWIPKeys(ctx context.Context, taskID string) (map[string]interface{}, bool, error)
 	RestoreTaskDeferredLaunchWIPKeys(ctx context.Context, taskID string, wip map[string]interface{}) error
+	// TakeTaskDeferredEntry / RestoreTaskDeferredEntry claim and release a
+	// deferred start together with the move marker of the step entry it was
+	// chosen for, so a start never launches for an entry a later move replaced.
+	TakeTaskDeferredEntry(ctx context.Context, taskID, stepID, moveID string) (*models.DeferredEntryClaim, bool, error)
+	RestoreTaskDeferredEntry(ctx context.Context, taskID string, claim *models.DeferredEntryClaim) error
+	// RemoveTaskMetadataKeyIfField removes a metadata object only while its
+	// string field still holds the expected value.
+	RemoveTaskMetadataKeyIfField(ctx context.Context, taskID, key, field, expected string) (bool, error)
 	// GetTaskDeferredLaunch / SetTaskDeferredLaunchIfUnchanged provide the
 	// row-locked compare-and-set the session ceiling uses to write a
 	// ceiling_deferred record without losing a concurrent refusal's payload.

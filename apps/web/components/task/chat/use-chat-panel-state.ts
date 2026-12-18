@@ -46,6 +46,7 @@ import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
 import { hasPendingClarification } from "./types";
+import { stepPlanModeApplies } from "./plan-mode-step";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
 const EMPTY_CONTEXT_FILES: ContextFile[] = [];
@@ -111,7 +112,8 @@ type AutoApplyPlanLayoutOpts = {
 };
 
 /** Auto-apply plan layout when session metadata has plan_mode enabled AND the current
- *  step actually configures enable_plan_mode. The step check guards against stale
+ *  step puts the session in plan mode, by its own enable_plan_mode action or a move
+ *  that turned plan mode on for this step. The step check guards against stale
  *  sessionMetaPlanMode from deepMerge hydration preserving deleted metadata keys. */
 function useAutoApplyPlanLayout(opts: AutoApplyPlanLayoutOpts) {
   const {
@@ -189,7 +191,8 @@ export function usePlanMode(
     const stepId = task?.workflowStepId;
     if (!stepId) return false;
     const step = s.kanban.steps.find((st) => st.id === stepId);
-    return step?.events?.on_enter?.some((a) => a.type === "enable_plan_mode") ?? false;
+    const metadata = resolvedSessionId ? s.taskSessions.items[resolvedSessionId]?.metadata : null;
+    return stepPlanModeApplies(step, metadata);
   });
   const planModeEnabled = planModeFromStore;
   const planLayoutVisible = activeDocument?.type === "plan";

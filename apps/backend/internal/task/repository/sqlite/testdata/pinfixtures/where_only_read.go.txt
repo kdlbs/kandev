@@ -1,0 +1,8 @@
+package pinfixtures
+
+// A WHERE predicate that only reads workflow_step_id is not a step mutation,
+// so this function must not be reported.
+func (r *FixtureRepo) metadataWriteGuardedByStep(id, step string) error {
+	_, err := r.exec("UPDATE tasks SET metadata = ? WHERE id = ? AND workflow_step_id = ?", "{}", id, step)
+	return err
+}

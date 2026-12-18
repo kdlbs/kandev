@@ -2,7 +2,6 @@ import { expectPreviewFooter } from "./workflow-move-preview-assertions";
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { dwell } from "../../helpers/causal-waits";
 import {
   COMPOSER_HISTORY_PROMPT,
   expectComposerActionKeyboardOrder,
@@ -14,27 +13,12 @@ import {
   expectMoveInstructionsDelivered,
   expectMoveSavedPromptDelivered,
   fillMoveOverrides,
+  longPress,
   seedMoveOverrideFixture,
   selectMoveSavedPrompt,
   TARGET_STEP_MESSAGE,
   waitForMoveRequest,
 } from "./workflow-step-move-overrides-helpers";
-
-async function longPress(page: Page, target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const bounds = await target.boundingBox();
-  if (!bounds) throw new Error("next-step button has no bounding box");
-
-  const cdp = await page.context().newCDPSession(page);
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height / 2;
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y }],
-  });
-  await dwell(page, 600, "library-timer", "workflow move long-press threshold settles");
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
 
 async function expectMoveOptionsDrawer(page: Page): Promise<Locator> {
   const form = page.getByTestId("workflow-move-options");
