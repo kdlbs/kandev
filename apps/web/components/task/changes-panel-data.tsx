@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  groupRootPullRequests,
+  resolveChangesRoots,
+  type RootPullRequest,
+} from "./changes-root-pull-requests";
+import { useTaskRepositories } from "@/hooks/domains/kanban/use-task-repositories";
+import { useReviewPRSelection } from "@/hooks/domains/github/use-review-pr-selection";
+import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
 import { useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useSessionGit } from "@/hooks/domains/session/use-session-git";
@@ -33,7 +41,6 @@ import {
   getBaseBranchDisplay,
   mapPRFilesToChangedFiles,
   mapToChangedFiles,
-  buildPrByRepoMap,
   buildRepoNameById,
   selectPRFilesForReviewProgress,
   type ReviewProgressPRSource,
@@ -171,6 +178,8 @@ export type ChangesPanelBodyProps = {
     pushAhead: number;
     pullBehind: number;
   }>;
+  rootLinks?: Map<string | null, RootPullRequest[]>;
+  rootOrder?: string[];
   prByRepo?: Record<string, string | undefined>;
   workspaceRestoration?: WorkspaceRestorationAttempt | null;
   onRestoreWorkspace?: () => void;
@@ -360,7 +369,7 @@ function useChangesPanelPRData(repositoryNames: string[], sessionId: string | nu
     prFiles,
     useRepositoryKeys,
     relation: relationState.relation,
-    prs,
+    repoNameById,
     repositoryScope: relationState.repositoryScope,
     repositoryName: relationState.repositoryName,
     selectedPR: taskPR,
@@ -482,16 +491,7 @@ export function useChangesPanelData() {
   const dialogs = { ...localDialogs, ...vcsDialogs };
   const repoCallbacks = usePerRepoCallbacks(git, vcsDialogs, gitHandlers);
   const repoDisplayName = useRepoDisplayName(activeSessionId);
-  const reposByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
-  const repoNameById = useMemo(() => buildRepoNameById(reposByWorkspace), [reposByWorkspace]);
-  const pendingByRepo = useAppStore((state) =>
-    activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
-  );
-  const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
-  const prByRepo = useMemo(
-    () => buildPrByRepoMap(prData.prs, repoNameById, pendingByRepo),
-    [prData.prs, repoNameById, pendingByRepo],
-  );
+  const rootData = useChangesRootData(activeTaskId, prData, reviewRepositoryNames);
   return {
     activeTaskId,
     activeSessionId,
@@ -508,8 +508,7 @@ export function useChangesPanelData() {
     dialogs,
     repoCallbacks,
     repoDisplayName,
-    prByRepo,
-    existingPrUrl,
+    ...rootData,
     gitCredentialDisplay,
     resolution,
     resolutionTarget: contributionState.resolutionTarget,
@@ -522,3 +521,42 @@ export function useChangesPanelData() {
 }
 
 export { buildChangesPanelBodyProps } from "./changes-panel-body-props";
+
+function useChangesRootData(
+  activeTaskId: string | null,
+  prData: ReturnType<typeof useChangesPanelPRData>,
+  reviewRepositoryNames: string[],
+) {
+  const { roots: checkouts } = useActiveTaskRepositoryRoots();
+  const repositories = useTaskRepositories(activeTaskId);
+  const { prs } = useReviewPRSelection(activeTaskId);
+  const roots = useMemo(
+    () => resolveChangesRoots(repositories, checkouts, prData.repoNameById, reviewRepositoryNames),
+    [repositories, checkouts, prData.repoNameById, reviewRepositoryNames],
+  );
+  const multi = prData.useRepositoryKeys || roots.length > 1;
+  const rootOrder = useMemo(
+    () => (multi ? roots.map((root) => root.trackerName) : []),
+    [multi, roots],
+  );
+  const pendingByRepo = useAppStore((state) =>
+    activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
+  );
+  const rootLinks = useMemo(
+    () =>
+      groupRootPullRequests(
+        prs.map((pr) => ({ ...pr, prKey: prTaskKey(pr) })),
+        roots,
+        multi,
+        pendingByRepo,
+      ),
+    [prs, roots, multi, pendingByRepo],
+  );
+  const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
+  const prByRepo = useMemo(() => {
+    const urls = { ...pendingByRepo };
+    for (const [name, links] of rootLinks) if (name !== null) urls[name] = links[0].pr_url;
+    return urls;
+  }, [rootLinks, pendingByRepo]);
+  return { prByRepo, rootLinks, rootOrder, existingPrUrl };
+}

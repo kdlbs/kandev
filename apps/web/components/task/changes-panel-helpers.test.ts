@@ -1,6 +1,6 @@
+import { groupRootPullRequests, resolveChangesRoots } from "./changes-root-pull-requests";
 import { describe, it, expect } from "vitest";
 import {
-  buildPrByRepoMap,
   computeReviewProgress,
   mapToChangedFiles,
   mapPRFilesToChangedFiles,
@@ -460,28 +460,34 @@ describe("computeReviewProgress scalability", () => {
   });
 });
 
-describe("buildPrByRepoMap", () => {
-  it("does not copy a multi-repo TaskPR URL into the empty-key fallback", () => {
-    const map = buildPrByRepoMap(
-      [
-        { pr_url: "https://github.com/o/r/pull/1", repository_id: "id-b" },
-        { pr_url: "https://github.com/o/r/pull/2", repository_id: "id-a" },
-      ],
-      { "id-a": "repo-a", "id-b": "repo-b" },
-      undefined,
-    );
-    expect(map[""]).toBeUndefined();
-    expect(map["repo-a"]).toBe("https://github.com/o/r/pull/2");
-    expect(map["repo-b"]).toBe("https://github.com/o/r/pull/1");
+describe("groupRootPullRequests", () => {
+  it("only fills missing links for known roots with pending URLs", () => {
+    const roots = [
+      { repositoryId: "a", trackerName: "one" },
+      { repositoryId: "b", trackerName: "two" },
+    ];
+    const pr = { repository_id: "a", pr_url: "https://github.com/o/r/pull/1", pr_number: 1 };
+    const url = "https://github.com/o/s/pull/23";
+    const links = groupRootPullRequests([pr], roots, true, { one: url, two: url, unknown: url });
+    expect(links.get("one")).toEqual([pr]);
+    expect(links.get("two")?.[0].pr_number).toBe(23);
+    expect(links.has("unknown")).toBe(false);
+  });
+  it("uses the empty key only for single-root legacy PRs", () => {
+    const pr = { pr_url: "https://dev.azure.com/o/p/_git/r/pullrequest/9", pr_number: 9 };
+    expect(groupRootPullRequests([pr], []).get("")).toEqual([pr]);
+    expect(groupRootPullRequests([pr], [], true).get(null)).toEqual([pr]);
   });
 
-  it("uses empty-key fallback only for legacy TaskPR rows without repository_id", () => {
-    const map = buildPrByRepoMap(
-      [{ pr_url: "https://dev.azure.com/o/p/_git/r/pullrequest/9" }],
-      {},
-      undefined,
-    );
-    expect(map[""]).toBe("https://dev.azure.com/o/p/_git/r/pullrequest/9");
+  it("matches repeated checkouts by branch and leaves ambiguous links unassigned", () => {
+    const pr = { repository_id: "a", pr_url: "https://github.com/o/r/pull/1", pr_number: 1 };
+    const roots = [
+      { repositoryId: "a", trackerName: "one", branch: "fix" },
+      { repositoryId: "a", trackerName: "two", branch: "main" },
+    ];
+    const matched = { ...pr, head_branch: "fix" };
+    expect(groupRootPullRequests([pr], roots).get(null)).toEqual([pr]);
+    expect(groupRootPullRequests([matched, matched], roots).get("one")).toEqual([matched]);
   });
 });
 
@@ -539,10 +545,10 @@ describe("firstVisibleSection", () => {
     expect(firstVisibleSection(flags({ showCommitsList: true }))).toBe("commits");
   });
 
-  it("unstaged wins over staged and commits", () => {
+  it("staged precedes unstaged and commits", () => {
     expect(
       firstVisibleSection(flags({ hasUnstaged: true, hasStaged: true, showCommitsList: true })),
-    ).toBe("unstaged");
+    ).toBe("staged");
   });
 
   it("staged is first when there is no unstaged", () => {
@@ -557,4 +563,34 @@ describe("firstVisibleSection", () => {
       firstVisibleSection(flags({ hasPRFiles: true, hasStaged: true, showCommitsList: true })),
     ).toBe("staged");
   });
+});
+
+it("retains matched PR identities", () => {
+  const links = groupRootPullRequests(
+    [
+      { repository_id: "one", pr_url: "https://github.com/x/a/pull/1", pr_number: 1 },
+      { repository_id: "one", pr_url: "https://github.com/x/a/pull/2", pr_number: 2 },
+      { repository_id: "unknown", pr_url: "https://github.com/x/b/pull/3", pr_number: 3 },
+    ],
+    [
+      { repositoryId: "one", trackerName: "a" },
+      { repositoryId: "two", trackerName: "b" },
+    ],
+  );
+  expect(links.get("a")?.map((link) => link.pr_number)).toEqual([1, 2]);
+  expect(links.has("b")).toBe(false);
+  expect(links.get(null)?.[0].pr_number).toBe(3);
+});
+
+it("maps task workspace paths to live Git names while checkouts load", () => {
+  const roots = resolveChangesRoots(
+    [
+      { id: "first", repository_id: "a" },
+      { id: "second", repository_id: "b" },
+    ],
+    [{ taskRepositoryId: "first", repositoryId: "a", trackerName: "task-slug" }],
+    { a: "E2E Repo", b: "plugin" },
+    ["E2E-Repo", "plugin"],
+  );
+  expect(roots.map((root) => root.trackerName)).toEqual(["E2E-Repo", "plugin"]);
 });

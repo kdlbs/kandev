@@ -1,0 +1,63 @@
+---
+status: current
+system: ui
+requirements:
+  - REQ-UI-CHANGES-ROOTS-001
+---
+
+# Changes by repository design
+
+## Purpose and boundaries
+
+UI composes existing Git and PR data in the shared Changes timeline.
+Keep [bounded rendering](bounded-changes-rendering.md) and
+[progressive Git refresh](../../../decisions/2026-09-30-progressive-workspace-git-refresh.md).
+No new queries, storage or action permissions.
+
+## Requirement mapping
+
+REQ-UI-CHANGES-ROOTS-001 maps to grouping (criteria 1 and 2), interaction
+(3 and 4) and responsive rendering (5).
+
+## Grouping
+
+In changes-panel-data.tsx derive header metadata from useReviewPRSelection and active
+repository IDs with groupRootPullRequests before selecting a URL per root.
+Preserve existing URL consumers. Match repository_id to the current root,
+deduplicate by provider identity and retain each distinct PR. Use explicit
+pending URLs only until synced. Allow the empty key as a single-root fallback
+only when unambiguous. Keep unmatched provider items in a separate read-only
+group with their original detail targets. Never assign task-wide PR metadata
+to every root. Display only known states and use existing external link handling.
+
+In ChangesPanelTimelineContent and ChangesWorkingTree group working and
+history inputs before flattening with buildChangesTimelineRows. Use active
+root order and include roots with only history or PRs. Retain the single-root
+path and existing section defaults for clean roots. Keep session-wide content
+outside root repetition. Emit one ordered row stream in the existing viewport.
+Carry the parent identity through group descriptors, focus and measurement.
+Use unfiltered membership and complete counts for actions and defaults.
+
+## Interaction and recovery
+
+Scope expansion, row keys and selection by context, stable root and section,
+then path or commit detail target as applicable. Initialize defaults once per
+group after membership resolves. Keep user overrides through enrichment,
+filter clearing and reorder. Reset on context change. Preserve comparison
+focus and reveal its ancestors. Bind FileSectionActions to onRepoStageAll,
+onRepoUnstageAll and onRepoCommit for the owning repository. Reuse existing
+pending, error and retry paths. Disable mutations when routing is ambiguous.
+Retain existing push, create PR, base comparison and latest-commit behavior.
+Refresh metadata in place without replacing local trees on provider failure.
+
+## Responsive rendering
+
+Use full-width root bands in the existing virtual groups. Retain the active
+header while scrolling until the next root takes over. Separate disclosure
+buttons with aria-expanded from sibling links and actions. Use localized
+status text and accessible names. Keep compact directory chains and preserve
+the saved tree or flat preference. In the mobile task Changes view reuse the
+full-height panel and its safe-area inset and single scroll owner for deep
+trees. Keep the primary action visible, allow additional PRs on their own
+lines and use the shared responsive menu for secondary actions when crowded.
+Use 36px phone header controls inside 44px targets. Restore focus on dismissal.

@@ -826,12 +826,17 @@ on phones. In **Files**, symbolic links use a link icon in place of the usual
 file or folder icon. Each Changes row identifies the entry in that change layer; a deleted
 link keeps its marker. Opening and saving files follows the existing behavior.
 
-Changes are grouped by repository and then by state:
+For tasks with multiple repositories, select a repository name to collapse
+or expand its files and history. Linked pull requests stay visible in the
+heading. Select a PR number to open it on the provider.
 
-- **PR Changes** for the linked pull-request comparison;
-- **Unstaged** working-tree changes;
-- **Staged** changes selected for the next commit;
-- **Commits** on the task branch.
+- **Staged** shows changes selected for the next commit. On phones, open
+  **Show more actions** beside **Commit** to choose **Unstage all**.
+- **Unstaged** shows working-tree edits. If you edit a staged file again,
+  select it in either group to see that part of the diff.
+- **PR Changes** shows the linked pull-request comparison.
+- **Commits** shows branch history. It starts collapsed for repositories
+  with local edits.
 
 Focus a Changes row control. Press Arrow Up or Arrow Down to move between rows.
 Press Home to move to the first row. Press End to move to the last row.
