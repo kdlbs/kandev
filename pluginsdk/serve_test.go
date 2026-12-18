@@ -454,6 +454,12 @@ func TestHostCallContextClassifiesCapabilityVersusConversationCalls(t *testing.T
 		pluginv1.Host_ListSessionUsage_FullMethodName,
 		pluginv1.Host_ListUsageCollectionTargetsV1_FullMethodName,
 		pluginv1.Host_ReportUsageObservationsV1_FullMethodName,
+		pluginv1.Host_BeginUsageOwnershipGenerationV1_FullMethodName,
+		pluginv1.Host_StageUsageOwnershipManifestV1_FullMethodName,
+		pluginv1.Host_StageUsageOwnershipClaimsV1_FullMethodName,
+		pluginv1.Host_SealUsageOwnershipGenerationV1_FullMethodName,
+		pluginv1.Host_GetUsageOwnershipGenerationReceiptV1_FullMethodName,
+		pluginv1.Host_AbortUsageOwnershipGenerationV1_FullMethodName,
 	} {
 		require.False(t, hostOperationNeedsCaller(method), "%s keeps native capability authority", method)
 	}

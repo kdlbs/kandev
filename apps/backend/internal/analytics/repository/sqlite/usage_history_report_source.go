@@ -374,15 +374,39 @@ func usageReportSummarySourceForEngine(scope, generation string, filter models.S
 	return reportSummarySource(scope, generation, filter)
 }
 
-// An undated source with dated coverage is an alternative, not another amount
-// to add to a selected range. Independent lifetime-only work can be disclosed
-// explicitly, without assigning its collection time to the chart.
+// Lifetime coverage clears only when complete dated evidence for the same
+// selected work and metric dimensions has matching exact totals.
 func reportUndatedRangeSourceForEngine(scope, generation string, filter models.SessionUsageFilter, postgres bool) usageReportQuery {
 	pred := reportFactScopePredicateForEngine(scope, generation, filter, postgres)
 	query := `SELECT ` + reportSubjectColumns() + `,'' AS period,'' AS calendar,'unknown' AS calendar_basis,` + usageReportDimensions("c") + `,` + usageReportAmountsSQL("c", false, "1=1") + reportFactJoinForFilter(filter, postgres) + ` WHERE ` + pred.sql + ` AND c.coverage_kind='lifetime' AND NOT EXISTS (
- SELECT 1 FROM usage_canonical_facts d JOIN usage_projection_applied da ON da.scope_id=d.scope_id AND da.generation=d.generation AND da.work_key=d.work_key AND da.build_id=d.build_id
- WHERE d.scope_id=f.scope_id AND d.generation=f.generation AND d.work_key=f.work_key AND (d.bundle_key<>f.bundle_key OR d.segment_key=f.segment_key) AND d.coverage_kind<>'lifetime' AND ((c.metric_kind='tokens' AND d.token_source<>'') OR (c.metric_kind='cost' AND d.cost_source<>'')))`
+	 SELECT COUNT(*) FROM usage_canonical_facts d JOIN usage_projection_applied da ON da.scope_id=d.scope_id AND da.generation=d.generation AND da.work_key=d.work_key AND da.build_id=d.build_id
+	 JOIN usage_projection_contributions dc ON dc.scope_id=d.scope_id AND dc.generation=d.generation AND dc.build_id=d.build_id AND dc.fact_key=d.fact_key
+	 WHERE d.scope_id=f.scope_id AND d.generation=f.generation AND d.work_key=f.work_key
+	 AND (d.bundle_key<>f.bundle_key OR d.segment_key=f.segment_key) AND d.coverage_kind<>'lifetime'
+	 AND dc.metric_kind=c.metric_kind AND dc.model=c.model AND dc.provider=c.provider AND dc.source=c.source
+	 AND dc.usage_date<>'' AND dc.calendar<>'' AND (d.coverage_kind<>'point' OR dc.calendar='UTC')
+	 AND ((c.metric_kind='tokens' AND d.token_source=dc.source) OR (c.metric_kind='cost' AND d.cost_source=dc.source))
+	 HAVING COUNT(*)>0 AND c.partial=0 AND c.stale=0 AND SUM(dc.partial)=0 AND SUM(dc.stale)=0
+	 AND ((c.metric_kind='tokens' AND ` + reportCoverageMetricSumsMatch("tokens") + `)
+	 OR (c.metric_kind='cost' AND ` + reportCoverageMetricSumsMatch("cost") + `)))`
 	return usageReportQuery{sql: query, args: pred.args}
+}
+
+func reportCoverageMetricSumsMatch(metric string) string {
+	columns := usageProjectionAmountColumns[:8]
+	if metric == projectionMetricCost {
+		columns = usageProjectionAmountColumns[8:]
+	}
+	checks := make([]string, 0, len(columns)+2)
+	for _, column := range columns {
+		checks = append(checks, `(SUM(dc.`+column+`)=c.`+column+` OR (SUM(dc.`+column+`) IS NULL AND c.`+column+` IS NULL))`)
+	}
+	if metric == projectionMetricCost {
+		checks = append(checks, `MIN(dc.currency)=MAX(dc.currency) AND MIN(dc.currency)=c.currency`)
+		checks = append(checks, `MIN(dc.cost_basis)=MAX(dc.cost_basis) AND MIN(dc.cost_basis)=c.cost_basis`)
+		checks = append(checks, `MIN(dc.estimated)=MAX(dc.estimated) AND MIN(dc.estimated)=c.estimated`)
+	}
+	return strings.Join(checks, ` AND `)
 }
 
 func reportUsageAppliedCTEPrefix(query usageReportQuery, filter models.SessionUsageFilter, postgres bool, scope, generation string) usageReportQuery {

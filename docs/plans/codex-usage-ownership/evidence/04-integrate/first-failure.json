@@ -1,0 +1,25 @@
+{
+  "scenario": "integrate",
+  "attempt": 1,
+  "observed": "The installed control import failed before a reader process or ownership manifest stage. The importer found 8 eligible sources and imported 0; read_attempts remained 0. Three generations were aborted with schema 1 and no source, manifest, chunk, claim, receipt, or publication rows.",
+  "failure": {
+    "stage": "pre_reader_or_other",
+    "last_error_class": "reader",
+    "grpc_status": null,
+    "reader_processes": 0,
+    "manifest_pages": 0,
+    "manifest_items": 0,
+    "claim_chunks": 0,
+    "claims": 0
+  },
+  "diagnosis": "The pinned Rust reader serialized CostSource using lowercase enum strings, while the Go adapter decoded only TitleCase values. Decoding failed before manifest callbacks.",
+  "private_evidence": {
+    "stage_summary": "/tmp/session-cost-qa.iD5UGr/evidence/installed-stage-failure.json",
+    "stage_summary_sha256": "822d2f25f1f9c3cb185bd03894298427ca139a336caa65b0a9e4feb84e85b5bf",
+    "progress": "/tmp/session-cost-qa.iD5UGr/evidence/installed-progress-control-diagnostic2.jsonl",
+    "progress_sha256": "f5d7ef930312c4680b70995efabf4f421a7584e598daf0c31f7c8a3b4536ae95",
+    "package_sha256": "cce349a268a27e30222322383d90ef44e1402a89ff8d2070b26508b2a417d8c1",
+    "reader_sha256": "4da634436c771cab4659cb786755425cc52c177c8d5ce2aa820e8f5faaf06994"
+  },
+  "resolution": "The Go wire adapter now maps unknown/providerReported/estimated to and from Unknown/ProviderReported/Estimated and rejects any other value. The permanent TestSourceOwnershipClaimCostSourceWireMatchesPinnedReader covers all three emitted strings and unknown rejection. An isolated actual-reader-to-Go-adapter diagnostic passed after the fix; its temporary executable-only test was removed in favor of the permanent golden roundtrip."
+}

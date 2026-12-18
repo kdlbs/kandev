@@ -292,6 +292,14 @@ service Host {
   // collector namespace values.
   rpc ListUsageCollectionTargetsV1(ListUsageCollectionTargetsV1Request) returns (ListUsageCollectionTargetsV1Response);
   rpc ReportUsageObservationsV1(ReportUsageObservationsV1Request) returns (ReportUsageObservationsV1Response);
+  // Optional atomic ownership staging. Old Hosts return Unimplemented; new
+  // collectors negotiate the schema version before sending private claims.
+  rpc BeginUsageOwnershipGenerationV1(BeginUsageOwnershipGenerationV1Request) returns (BeginUsageOwnershipGenerationV1Response);
+  rpc StageUsageOwnershipManifestV1(StageUsageOwnershipManifestV1Request) returns (StageUsageOwnershipManifestV1Response);
+  rpc StageUsageOwnershipClaimsV1(StageUsageOwnershipClaimsV1Request) returns (StageUsageOwnershipClaimsV1Response);
+  rpc SealUsageOwnershipGenerationV1(SealUsageOwnershipGenerationV1Request) returns (SealUsageOwnershipGenerationV1Response);
+  rpc GetUsageOwnershipGenerationReceiptV1(GetUsageOwnershipGenerationReceiptV1Request) returns (GetUsageOwnershipGenerationReceiptV1Response);
+  rpc AbortUsageOwnershipGenerationV1(AbortUsageOwnershipGenerationV1Request) returns (AbortUsageOwnershipGenerationV1Response);
 
   // Conversation content — capability api_read:messages. Historical
   // user/agent message content for a session or task, filterable by a time
@@ -2611,6 +2619,13 @@ message ReportUsageObservationsV1Response {
   repeated UsageObservationWriteResultV1 results = 4;
 }
 
+message UsageOwnershipPriorSourceV1 {
+  uint64 source_order_rank = 1;
+  string source_fingerprint = 2;
+  string reader_semantics_version = 3;
+  int64 source_revision = 4;
+}
+
 message UsageCollectionTargetV1 {
   string subject_binding = 1; // durable, opaque correction/admission authority
   string task_id = 2;
@@ -2623,6 +2638,8 @@ message UsageCollectionTargetV1 {
   optional string coverage_start = 9;
   optional string coverage_end = 10;
   string source_scope_status = 11; // eligible | mixed | unknown; only eligible permits aggregate collection
+  bytes ownership_source_handle = 12; // Host-issued opaque HMAC; may be present when source IDs are redacted
+  UsageOwnershipPriorSourceV1 prior_ownership_source = 13; // Prior committed source metadata; contains no external identifier
 }
 
 message ListUsageCollectionTargetsV1Request {
@@ -2631,6 +2648,9 @@ message ListUsageCollectionTargetsV1Request {
   string snapshot_id = 3;
   string cursor = 4;
   UsageCollectionCurrentTargetQueryV1 current_target = 5;
+  bool validate_snapshot_only = 6; // Read and authorize an existing snapshot without returning targets or changing grants.
+  string snapshot_retention_role = 7; // import_pending | import_current | reconciliation; empty snapshots are ephemeral.
+  bool release_snapshot_retention = 8; // Release the named role only when it still references snapshot_id.
 }
 
 message UsageCollectionCurrentTargetQueryV1 {
@@ -2648,6 +2668,170 @@ message ListUsageCollectionTargetsV1Response {
   bool has_more = 5;
   bool preparing = 6; // bounded durable preparation; no snapshot/items/cursor until false
   bool current_target = 7; // acknowledgement required even for an empty point result
+  bool snapshot_retention_applied = 8; // explicit acknowledgement for role pin/retain/release requests.
+}
+
+enum UsageOwnershipSourceOperationV1 {
+  USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED = 0;
+  USAGE_OWNERSHIP_SOURCE_OPERATION_PRESERVE = 1; // unchanged or currently ineligible; carries no claim chunks
+  USAGE_OWNERSHIP_SOURCE_OPERATION_REPLACE = 2; // complete replacement for one verified source
+  USAGE_OWNERSHIP_SOURCE_OPERATION_RETIRE = 3; // explicit retirement with a matching prior source revision
+}
+
+enum UsageOwnershipCostSourceV1 {
+  USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED = 0;
+  USAGE_OWNERSHIP_COST_SOURCE_UNKNOWN = 1;
+  USAGE_OWNERSHIP_COST_SOURCE_PROVIDER_REPORTED = 2;
+  USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED = 3;
+}
+
+message BeginUsageOwnershipGenerationV1Request {
+  uint32 schema_version = 1;
+  string workspace_id = 2;
+  string target_snapshot_id = 3;
+  int64 target_snapshot_upper_bound = 4;
+  string request_id = 5; // client-generated stable retry identity for a lost Begin acknowledgement
+  bool reconstruct_legacy_observations = 6; // true only for an explicit historical import reconstruction
+}
+
+message BeginUsageOwnershipGenerationV1Response {
+	string status = 1; // accepted | legacy_reconstruction_required | unsupported_version | generation_overflow | source_overflow | scope_changed | rejected
+  uint32 supported_schema_version = 2;
+  string generation_id = 3; // Host-issued opaque generation identity
+  bytes namespace_key = 4; // private 32-byte key; never supplied by a collector or written to logs
+  int64 base_scope_generation = 5; // ownership generation, distinct from usage scope work_version
+  uint32 max_claims_per_chunk = 6;
+  uint32 max_chunk_bytes = 7;
+  uint32 max_manifest_sources_per_page = 8;
+  uint32 max_manifest_pages = 9;
+  uint64 max_manifest_sources = 10; // source-binding manifest rows, including aliases
+  uint64 max_generation_chunks = 11;
+  uint64 max_generation_bytes = 12;
+  uint32 max_manifest_page_bytes = 13;
+  bool legacy_reconstruction_required = 14; // accepted generation must replace old unowned observations
+}
+
+message UsageOwnershipSourceManifestV1 {
+  bytes source_handle = 1; // 32-byte HMAC of the source transcript identity
+  string subject_binding = 2; // Host-issued retained binding
+  uint64 source_order_rank = 3; // zero-based rank in the complete verified inventory
+  string source_fingerprint = 4; // opaque source metadata fingerprint; contains no path
+  string reader_semantics_version = 5;
+  UsageOwnershipSourceOperationV1 operation = 6;
+  uint64 expected_claim_count = 7;
+  uint32 expected_chunk_count = 8;
+  int64 expected_prior_source_revision = 9; // zero for a new source
+  repeated UsageOwnershipDayRangeV1 daily_coverage = 10; // inclusive source-calendar intervals; omitted for preserve/retire
+}
+
+message UsageOwnershipDayRangeV1 {
+  string start_day = 1; // inclusive YYYY-MM-DD in source_timezone
+  string end_day = 2; // inclusive YYYY-MM-DD in source_timezone
+  string source_timezone = 3; // IANA timezone for these source-calendar days
+}
+
+message StageUsageOwnershipManifestV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+  uint32 page_index = 3; // zero-based; pages may arrive out of order
+  repeated UsageOwnershipSourceManifestV1 sources = 4;
+  bytes page_digest = 5; // SHA-256 of deterministic protobuf bytes with this field cleared
+}
+
+message StageUsageOwnershipManifestV1Response {
+	string status = 1; // accepted | unsupported_version | conflict | source_overflow | authorization_changed
+  uint32 supported_schema_version = 2;
+  uint32 accepted_page_index = 3;
+}
+
+message UsageOwnershipCostV1 {
+  optional double exact_usd = 1; // lossless IEEE-754 contribution; presence distinguishes unknown from known zero
+  UsageOwnershipCostSourceV1 source = 2;
+  optional string price_version = 3;
+  bool price_coverage_complete = 4;
+}
+
+message UsageOwnershipClaimV1 {
+  uint64 source_ordinal = 1;
+  uint64 message_count = 2; // keyless aggregates may represent multiple independent occurrences
+  bool key_present = 3; // false is distinct from a present empty dedup key
+  bytes key_digest = 4; // 32-byte HMAC when key_present, otherwise empty
+  string model_group = 5;
+  string raw_model_id = 6;
+  string model_provider = 7;
+  string client = 8;
+  optional string source_day = 9;
+  bool undated = 10;
+  UsageTokenAmountsV1 tokens = 11;
+  UsageOwnershipCostV1 cost = 12;
+  optional string service_tier = 13;
+  string source_timezone = 14; // IANA timezone for source_day; empty only when undated
+}
+
+message StageUsageOwnershipClaimsV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+  bytes source_handle = 3;
+  uint32 chunk_index = 4; // zero-based within this source binding; chunks may precede the manifest and arrive out of order
+  bytes chunk_digest = 5; // SHA-256 of deterministic protobuf bytes with this field cleared
+  repeated UsageOwnershipClaimV1 claims = 6;
+  string subject_binding = 7; // Host-issued owner membership for this transcript
+}
+
+message StageUsageOwnershipClaimsV1Response {
+	string status = 1; // accepted | unsupported_version | conflict | generation_overflow | authorization_changed
+  uint32 supported_schema_version = 2;
+  bytes source_handle = 3;
+  uint32 accepted_chunk_index = 4;
+  string subject_binding = 5;
+}
+
+// Seal validates a complete inventory and durably records its receipt. A
+// sealed generation remains private until the ownership publisher commits it.
+message SealUsageOwnershipGenerationV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+  uint32 manifest_page_count = 3;
+  uint64 source_count = 4; // unique transcript handles; binding manifest rows are counted from pages
+  bytes manifest_digest = 5; // SHA-256 over ordered page indexes and page digests
+}
+
+message UsageOwnershipGenerationReceiptV1 {
+  string generation_id = 1;
+  string receipt_id = 2; // durable opaque acknowledgement identity
+  string state = 3; // sealed | pending | committed | rejected | aborted; only committed is visible
+  int64 base_scope_generation = 4;
+  optional int64 published_scope_generation = 5; // set only after atomic publication succeeds
+  bytes manifest_digest = 6;
+  optional string created_at = 7;
+  optional string completed_at = 8;
+}
+
+message SealUsageOwnershipGenerationV1Response {
+	string status = 1; // sealed | committed | unsupported_version | incomplete | generation_overflow | source_overflow | scope_changed
+  uint32 supported_schema_version = 2;
+  UsageOwnershipGenerationReceiptV1 receipt = 3;
+}
+
+message GetUsageOwnershipGenerationReceiptV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+}
+
+message GetUsageOwnershipGenerationReceiptV1Response {
+  string status = 1; // found | not_found | unsupported_version | authorization_changed | erased
+  uint32 supported_schema_version = 2;
+  UsageOwnershipGenerationReceiptV1 receipt = 3;
+}
+
+message AbortUsageOwnershipGenerationV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+}
+
+message AbortUsageOwnershipGenerationV1Response {
+  string status = 1; // aborted | already_aborted | sealed | committed | unsupported_version | not_found
+  uint32 supported_schema_version = 2;
 }
 
 // ── Messages (conversation content) ──────────────────────────────────────────
