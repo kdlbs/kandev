@@ -4,6 +4,7 @@ import { protectTaskMentionMarkdown } from "./task-mention-markdown";
 
 const task = { title: "Fix **retry** loop", taskId: "task-1" };
 const mention = `@${task.title}`;
+const reviewTask = { title: "Review estimate", taskId: "task-3" };
 
 function prepare(source: string) {
   return protectTaskMentionMarkdown(
@@ -113,37 +114,50 @@ describe("render-only task mention protection", () => {
   });
 
   it("substitutes a task mention after a priced link following three currency amounts", () => {
-    const simpleTask = { title: "Review estimate", taskId: "task-3" };
     const source = `Compare ($100 and $200, or $300 [pricing](/reports/$item)). See @Review estimate.`;
     const prepared = protectTaskMentionMarkdown(
       source,
-      splitMarkdownPromptMentionSegments(source, [simpleTask.title]),
-      [simpleTask],
+      splitMarkdownPromptMentionSegments(source, [reviewTask.title]),
+      [reviewTask],
     );
     const [token] = prepared.tokens.keys();
 
     expect(prepared.content).toBe(
       `Compare ($100 and $200, or $300 [pricing](/reports/$item)). See @${token}.`,
     );
-    expect([...prepared.tokens.values()]).toEqual([simpleTask]);
+    expect([...prepared.tokens.values()]).toEqual([reviewTask]);
   });
 });
 
-describe("escaped-path priced link mentions", () => {
+describe("relative priced link mentions", () => {
   it("substitutes a task mention after an escaped-path priced link", () => {
-    const simpleTask = { title: "Review estimate", taskId: "task-3" };
     const source = `Compare ($100 and $200 [pricing](2025,archive\\(draft\\)/prices]$)). See @Review estimate.`;
     const prepared = protectTaskMentionMarkdown(
       source,
-      splitMarkdownPromptMentionSegments(source, [simpleTask.title]),
-      [simpleTask],
+      splitMarkdownPromptMentionSegments(source, [reviewTask.title]),
+      [reviewTask],
     );
     const [token] = prepared.tokens.keys();
 
     expect(prepared.content).toBe(
       `Compare ($100 and $200 [pricing](2025,archive\\(draft\\)/prices]$)). See @${token}.`,
     );
-    expect([...prepared.tokens.values()]).toEqual([simpleTask]);
+    expect([...prepared.tokens.values()]).toEqual([reviewTask]);
+  });
+
+  it("substitutes a task mention after a short-label relative report link", () => {
+    const source = `Compare ($100 and $200 [1](reports/2025,archive]$)). See @Review estimate.`;
+    const prepared = protectTaskMentionMarkdown(
+      source,
+      splitMarkdownPromptMentionSegments(source, [reviewTask.title]),
+      [reviewTask],
+    );
+    const [token] = prepared.tokens.keys();
+
+    expect(prepared.content).toBe(
+      `Compare ($100 and $200 [1](reports/2025,archive]$)). See @${token}.`,
+    );
+    expect([...prepared.tokens.values()]).toEqual([reviewTask]);
   });
 });
 
@@ -180,12 +194,13 @@ describe("numeric task mention protection after currency", () => {
     `Compare ($100 and $200 [@Review estimate pricing](2025,archive\\(draft\\)/prices]$)).`,
     `Cost: $100 and $200, or $ab + @Review estimate$.`,
     `Cost: ($100 and $200, and $2 [f](0,x/y + @Review estimate]$).`,
+    `Cost: ($100 and $200, and $2 [f + g](0, @Review estimate]$).`,
+    `Compare ($100 and $200 [@Review estimate](reports/2025,archive]$)).`,
   ])("keeps a plain task mention inside bracketed numeric TeX protected", (source) => {
-    const simpleTask = { title: "Review estimate", taskId: "task-2" };
     const prepared = protectTaskMentionMarkdown(
       source,
-      splitMarkdownPromptMentionSegments(source, [simpleTask.title]),
-      [simpleTask],
+      splitMarkdownPromptMentionSegments(source, [reviewTask.title]),
+      [reviewTask],
     );
 
     expect(prepared.content).toBe(source);

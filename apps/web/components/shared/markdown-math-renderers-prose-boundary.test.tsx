@@ -349,4 +349,42 @@ describe("currency destination ownership boundaries", () => {
       expect(paragraphs[index].querySelector("a")).toBeNull();
     }
   });
+
+  it("keeps rich TeX labels and complete relative links with short labels", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f + g](0,1]$).",
+          "Cost: ($100 and $200, and $2 [x=y](0,1]$).",
+          "Cost: ($100 and $200, and $2 [ab](0,1]$).",
+          "Compare ($100 and $200 [A](reports/2025,archive]$)).",
+          "Compare ($100 and $200 [1](reports/2025,archive]$)).",
+          "Compare ($100 and $200 [料金](reports/2025,archive]$)).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(6);
+    for (const [index, annotation] of [
+      [0, "2 [f + g](0,1]"],
+      [1, "2 [x=y](0,1]"],
+      [2, "2 [ab](0,1]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, label] of [
+      [3, "A"],
+      [4, "1"],
+      [5, "料金"],
+    ] as const) {
+      expect(
+        paragraphs[index].querySelector('a[href="reports/2025,archive%5D$"]')?.textContent,
+      ).toBe(label);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+  });
 });

@@ -109,19 +109,14 @@ function resourceProbeInfo(events: MathTokenizerContext["events"]): ResourceProb
   return { destination, hasTitle };
 }
 
-const formulaLabelToken =
-  /\\(?:[A-Za-z]+)|[A-Za-z](?![A-Za-z])|[^\x00-\x7f]|[0-9_^{}()[\].,+*/-]/uy;
+function isYearLikeEndpoint(endpoint: string): boolean {
+  return /^\d{4,}$/u.test(endpoint.trim());
+}
 
-function isFormulaLinkLabel(label: string): boolean {
-  const trimmed = label.trim();
-  if (trimmed.length === 0 || /\s/u.test(trimmed)) return false;
-  let index = 0;
-  while (index < trimmed.length) {
-    formulaLabelToken.lastIndex = index;
-    if (!formulaLabelToken.exec(trimmed)) return false;
-    index = formulaLabelToken.lastIndex;
-  }
-  return true;
+function hasWordPathSegment(endpoint: string): boolean {
+  if (!endpoint.includes("/")) return false;
+  const withoutCommands = endpoint.replace(/\\[A-Za-z]+/gu, "");
+  return withoutCommands.split("/").some((segment) => /[A-Za-z]{2,}/u.test(segment));
 }
 
 function hasValidBracesAndCommas(value: string): boolean {
@@ -147,6 +142,7 @@ function isTeXFactorEndpoint(endpoint: string): boolean {
   if (/\\[A-Za-z]/u.test(trimmed)) return true;
   if (trimmed.includes("\\")) return false;
   if (trimmed.startsWith("/") || trimmed.endsWith("/")) return false;
+  if (hasWordPathSegment(trimmed)) return false;
   return texFactorEndpointPattern.test(trimmed) && hasValidBracesAndCommas(trimmed);
 }
 
@@ -169,16 +165,17 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
-function isTeXFactorDestination(source: string, label: string, hasTitle: boolean): boolean {
-  if (hasTitle || !isFormulaLinkLabel(label)) return false;
+function isTeXFactorDestination(source: string, hasTitle: boolean): boolean {
+  if (hasTitle) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
   const separator = findIntervalSeparator(body);
   if (separator <= 0 || separator >= body.length - 1) return false;
-  return (
-    isTeXFactorEndpoint(body.slice(0, separator)) && isTeXFactorEndpoint(body.slice(separator + 1))
-  );
+  const left = body.slice(0, separator);
+  const right = body.slice(separator + 1);
+  if (isYearLikeEndpoint(left)) return false;
+  return isTeXFactorEndpoint(left) && isTeXFactorEndpoint(right);
 }
 
 export function numericBracketLinkProbe(
@@ -203,19 +200,13 @@ export function numericBracketLinkProbe(
       let bracketDepth = 1;
       let escapeNext = false;
       let labelText: MathToken | undefined;
-      let labelStartPoint: TokenPoint | undefined;
-      let labelEndPoint: TokenPoint | undefined;
       const linkEnd: TokenizerState = (code) => {
         const { destination, hasTitle } = resourceProbeInfo(this.events);
-        const label =
-          labelStartPoint && labelEndPoint
-            ? this.sliceSerialize({ start: labelStartPoint, end: labelEndPoint })
-            : "";
         setLinkEnd(
           this.now().offset,
           destination?.end.offset,
           destination !== undefined &&
-            isTeXFactorDestination(this.sliceSerialize(destination), label, hasTitle),
+            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle),
         );
         return ok(code);
       };
@@ -231,7 +222,6 @@ export function numericBracketLinkProbe(
 
       const scanLabel = (code: TokenizerCode): TokenizerState | undefined => {
         if (code === null) return nok(code);
-        labelStartPoint ??= this.now();
         if (escapeNext) {
           escapeNext = false;
           consumeLabelCharacter(code);
@@ -258,7 +248,6 @@ export function numericBracketLinkProbe(
           return scanLabel;
         }
         if (code === 93) {
-          if (bracketDepth === 1) labelEndPoint = this.now();
           bracketDepth--;
           if (bracketDepth > 0) {
             probeEffects.consume(code);

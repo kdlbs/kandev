@@ -2,6 +2,7 @@ import type { CurrencyBoundaryCase } from "./remark-math-compat-currency-boundar
 
 const pricedItemDestination = "/reports/$item";
 const pricedItemLink = `[pricing](${pricedItemDestination})`;
+const relativeReportDestination = "reports/2025,archive]$";
 
 export const currencyReviewCases: CurrencyBoundaryCase[] = [
   {
@@ -486,5 +487,56 @@ export const currencyReviewCases: CurrencyBoundaryCase[] = [
     strong: [],
     code: [],
     links: [],
+  },
+  {
+    name: "a spaced TeX group in a numeric bracket formula label",
+    source: "Cost: ($100 and $200, and $2 [f + g](0,1]$).",
+    formulas: ["$2 [f + g](0,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "an equality in a numeric bracket formula label",
+    source: "Cost: ($100 and $200, and $2 [x=y](0,1]$).",
+    formulas: ["$2 [x=y](0,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a symbolic product in a numeric bracket formula label",
+    source: "Cost: ($100 and $200, and $2 [ab](0,1]$).",
+    formulas: ["$2 [ab](0,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a relative report link with a short letter label",
+    source: "Compare ($100 and $200 [A](reports/2025,archive]$)).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[A](reports/2025,archive]$)"],
+    linkUrls: [relativeReportDestination],
+  },
+  {
+    name: "a relative report link with a numeric label",
+    source: "Compare ($100 and $200 [1](reports/2025,archive]$)).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[1](reports/2025,archive]$)"],
+    linkUrls: [relativeReportDestination],
+  },
+  {
+    name: "a relative report link with a localized label",
+    source: "Compare ($100 and $200 [料金](reports/2025,archive]$)).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[料金](reports/2025,archive]$)"],
+    linkUrls: [relativeReportDestination],
   },
 ];

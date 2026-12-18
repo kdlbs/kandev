@@ -573,3 +573,24 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `61bc91ee5376a6a78499cdcafb3f765d720cf6bc5fbff30dc5b6a1089e0914a2` is stale;
 the corrected candidate requires renewed approval.
+
+## Ninth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`6bf5dd9efcd28e881a05fa6b42532a150c3fcb9b` found that label-spelling and
+endpoint rules misclassified formula labels and relative paths. Spaced,
+operator, and multi-letter formula labels (`f + g`, `x=y`, `ab`) lost their
+formulas, and complete relative links with short, numeric, or localized
+labels (`A`, `1`, `料金`) to `reports/2025,archive]$` became math. The boundary
+no longer uses label spelling for ownership. TeX interval classification
+remains destination-based, rejects titled resources and slash-separated
+multi-letter path segments, rejects leading year-like path endpoints, and
+retains rich formula labels and symbolic endpoints. Parser, ReactMarkdown,
+and task-mention regressions cover the reported cases and prior controls.
+Attempt 30 passes 298 focused tests; all 199 historical renderer probe inputs
+pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`d88521c42431b878df735577a826cfc1cc444057498c3bb9cf5bb906c892b8d7` is stale;
+the corrected candidate requires renewed approval.
