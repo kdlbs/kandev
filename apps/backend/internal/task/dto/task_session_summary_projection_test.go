@@ -18,7 +18,10 @@ func TestTaskSessionSummaryProjectionPreservesCompactFieldsAndErrorClearing(t *t
 		ExecutorProfileID: "executor-profile-dto", EnvironmentID: "environment-dto",
 		RepositoryID: "repository-dto", RepositoryPath: "/repo/task", BaseBranch: "main",
 		BaseCommitSHA: "abc123", WorkspacePath: "/workspace/task", State: models.TaskSessionStateFailed,
-		ErrorMessage: "launch failed", Metadata: map[string]interface{}{models.SessionMetaKeyLastAgentError: nil},
+		ErrorMessage: "launch failed", Metadata: map[string]interface{}{
+			models.SessionMetaKeyLastAgentError:      nil,
+			models.SessionMetaKeyWorkflowReplacement: true,
+		},
 		StartedAt: startedAt, UpdatedAt: startedAt.Add(time.Minute), IsPrimary: true,
 		ReviewStatus: models.ReviewStatusPending, LastReadMessageID: "message-dto",
 		Worktrees: []*models.TaskEnvironmentRepo{{
@@ -50,7 +53,10 @@ func TestTaskSessionSummaryProjectionPreservesCompactFieldsAndErrorClearing(t *t
 	if value, exists := metadata[models.SessionMetaKeyLastAgentError]; !exists || value != nil {
 		t.Fatalf("last_agent_error = %#v, present=%v; want explicit null to clear a retained error", value, exists)
 	}
-	if len(metadata) != 1 {
+	if metadata[models.SessionMetaKeyWorkflowReplacement] != true {
+		t.Fatalf("workflow_replacement = %#v, want true", metadata[models.SessionMetaKeyWorkflowReplacement])
+	}
+	if len(metadata) != 2 {
 		t.Fatalf("metadata contains unrelated keys: %v", metadata)
 	}
 }

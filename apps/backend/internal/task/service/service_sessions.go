@@ -365,6 +365,9 @@ func taskSessionSummaryObservation(session *models.TaskSession) *models.TaskSess
 	if raw, ok := session.Metadata[models.SessionMetaKeyLastAgentError]; ok {
 		observation.Metadata[models.SessionMetaKeyLastAgentError] = raw
 	}
+	if replacement, ok := session.Metadata[models.SessionMetaKeyWorkflowReplacement].(bool); ok && replacement {
+		observation.Metadata[models.SessionMetaKeyWorkflowReplacement] = true
+	}
 	if label := models.ProjectSessionModelLabel(session.Metadata); label != nil {
 		observation.Metadata[models.SessionMetaKeyACPModelState] = label
 	}
