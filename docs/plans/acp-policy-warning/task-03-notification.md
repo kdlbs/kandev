@@ -62,6 +62,7 @@ No live session edits, permission changes, transcript parsing, provider upgrades
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/notification_recovery_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/notification_activity_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/types.go",
     "apps/backend/internal/agent/runtime/lifecycle/durable_delivery_stream.go",
     "apps/backend/cmd/mock-agent/claude_notification_fixture.go",
@@ -599,6 +600,127 @@ sequential
       "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/lint-go-changed.log": "8fd4230d5ff8d7e3a2052e203d8474c39b6daf42f8e15b64696d82941b79f2f2"
     }
+  },
+  {
+    "id": "notification",
+    "attempt": 5,
+    "observed": "Fresh targeted race tests passed for ACP v1/v2 notification settlement, including new regressions that statusless tool metadata/content and terminal-bound tool updates do not arm unsolicited completion. Fresh v1 desktop/mobile (55.9s/46.5s) and ACP v2 mock desktop/mobile (38.6s/31.0s) Playwright specs passed with refreshed captures showing settled follow-up, denied tool activity, queued dispatch and usable composer after reload. Mock-agent and unchanged lifecycle verbose proof are reused; web typecheck, oxlint, i18n and changed-Go lint exited 0.",
+    "verdict": "pass",
+    "resolution": "Addressed the P1 old-metadata completion finding: unsolicited activity now requires turn content or a tool update with a reported active status and ignores statusless or terminal-bound tool updates. Fresh race, verbose v2, four browser specs and static checks pass with refreshed captures.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/acp-v2-notification-recovery--desktop-live.png",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/acp-v2-notification-recovery--desktop-reloaded.png",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/mobile-acp-v2-notification-recovery--phone-live.png",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/mobile-acp-v2-notification-recovery--phone-reloaded.png",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v2-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v2-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v1-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v1-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/blocker-notification-v2-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/i18n-guard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/lint-go-changed.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order03-mock-agent.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/blocker-notification-lifecycle-tests.log"
+    ],
+    "review": {
+      "desktop/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/acp-v2-notification-recovery--desktop-live.png",
+        "simplicity": "One settled conversation reuses existing tool cards and composer without extra recovery controls.",
+        "visual": "Desktop capture shows the detached shell notice, follow-up reply, denied tool activity and usable composer without duplicate replies or overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/acp-v2-notification-recovery--desktop-reloaded.png",
+        "simplicity": "Reloaded desktop conversation retains the single settled follow-up and available composer without duplicate rows or controls.",
+        "visual": "Reloaded desktop capture matches the live conversation and tool activity with the composer ready and no layout regression.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/mobile-acp-v2-notification-recovery--phone-live.png",
+        "simplicity": "Phone layout preserves existing single-column message flow, tool row and composer without extra recovery UI.",
+        "visual": "Phone live capture shows the follow-up messages, denied tool row and full-width composer with readable wrapping and no horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/mobile-acp-v2-notification-recovery--phone-reloaded.png",
+        "simplicity": "Reloaded phone conversation restores the settled follow-up and composer under existing mobile controls without duplicate state.",
+        "visual": "Phone reloaded capture matches live content with readable wrapping, visible composer and no clipping or overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/acp-v2-notification-recovery--desktop-live.png": "575ba30e04677cd3ad450bd89fd61b56f50e98a670765f09c9c6fd74bf096eee",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/acp-v2-notification-recovery--desktop-reloaded.png": "36e179a0d4273c9da6d13fa2ef820b72d7addf18a6df6850ecfc27c59b0460fb",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/mobile-acp-v2-notification-recovery--phone-live.png": "d667faf97143fe5c8a9902a515ae7b9b5346782ce5675d29d1d498934db1495e",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/mobile-acp-v2-notification-recovery--phone-reloaded.png": "d667faf97143fe5c8a9902a515ae7b9b5346782ce5675d29d1d498934db1495e",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-race.log": "c20b822d613fb3e84bb5be3122c61173b8fba56007a37fa458e4d7990bc2b54b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v2-desktop.log": "797dc101918b6bb1aca879e6b69ff4bdea8ffdfbb56a6a9b183d2a2f1fd35014",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v2-mobile.log": "f2807649001a83cdf3b3981a687d34facca12024a4052924e1a5a8b681399b91",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v1-desktop.log": "04dfab73685076a2c5fcf876cd8ebf04352f0b3b61af3c406dc518e1957592ca",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-v1-mobile.log": "769ae0763307568488dc7888dd42432b8d5657501f342f321ba6445b27eeedac",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/blocker-notification-v2-tests.log": "2b0e118c6e94badaf49d923a787b49faa6306ac549bd5fc4b5b636bade49c6e4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/web-lint.log": "aee59d20aed6754e5b649a4d92362896f9245538d2f1530d8e8a4b9095a30b0b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/i18n-guard.log": "75acb5bf93fd82eba4225a2ed500532571363907dc9fefc1e3848bf364726277",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/lint-go-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order03-mock-agent.log": "0f9eda40bcbf51fdec2f34191ae10ba59be0553f6209fd751b875132b9712bf2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/blocker-notification-lifecycle-tests.log": "5485797ac377f4edff937c44cd00410e237522ab31b5744390c1ba2d21cf6fd3"
+    },
+    "revision": "fixup-r8",
+    "digest": "44cbc8ecdb84763007e6b8904ba6ce23cad85f88c557b77ffcae57de8181f3cd"
+  },
+  {
+    "id": "recheck",
+    "attempt": 5,
+    "observed": "Fresh targeted race and verbose v2 tests passed for stale replay suppression, duplicate idle suppression, fresh post-marker cycle settlement once, error settlement and pending reconnect ownership, including the new activity-classification regressions. Missing terminal proof still keeps recovery open and shell-exit traffic alone never proves foreground completion.",
+    "verdict": "pass",
+    "resolution": "Revalidated bounded recheck and replay settlement after tightening unsolicited activity classification; fresh race, verbose v2 and static checks pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/blocker-notification-v2-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/lint-go-changed.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/blocker-notification-lifecycle-tests.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-race.log": "c20b822d613fb3e84bb5be3122c61173b8fba56007a37fa458e4d7990bc2b54b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/blocker-notification-v2-tests.log": "2b0e118c6e94badaf49d923a787b49faa6306ac549bd5fc4b5b636bade49c6e4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/lint-go-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/blocker-notification-lifecycle-tests.log": "5485797ac377f4edff937c44cd00410e237522ab31b5744390c1ba2d21cf6fd3"
+    },
+    "revision": "fixup-r8",
+    "digest": "44cbc8ecdb84763007e6b8904ba6ce23cad85f88c557b77ffcae57de8181f3cd"
+  },
+  {
+    "id": "takeover",
+    "attempt": 5,
+    "observed": "Fresh targeted race and verbose v2 tests passed pending numbered prompt, successor ownership, active foreground tool, teardown cancellation and replacement execution cases. Generation-zero notification errors cannot release a pending successor or replace a failed terminal state with stale success; queued count, turn ID and ownership stay intact.",
+    "verdict": "pass",
+    "resolution": "Revalidated takeover fences after tightening unsolicited activity classification; fresh race, verbose v2 and static checks pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/blocker-notification-v2-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/lint-go-changed.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/blocker-notification-lifecycle-tests.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/order03-race.log": "c20b822d613fb3e84bb5be3122c61173b8fba56007a37fa458e4d7990bc2b54b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/blocker-notification-v2-tests.log": "2b0e118c6e94badaf49d923a787b49faa6306ac549bd5fc4b5b636bade49c6e4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/lint-go-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r8-fixup-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/blocker-notification-lifecycle-tests.log": "5485797ac377f4edff937c44cd00410e237522ab31b5744390c1ba2d21cf6fd3"
+    },
+    "revision": "fixup-r8",
+    "digest": "44cbc8ecdb84763007e6b8904ba6ce23cad85f88c557b77ffcae57de8181f3cd"
   }
 ]
 ```

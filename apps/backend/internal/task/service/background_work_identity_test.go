@@ -400,6 +400,7 @@ func TestClaudeShellAliasRecovery(t *testing.T) {
 		committed, _, err = svc.RecordBackgroundWorkloadObservationWithResult(ctx, bound, taskID, sessionID)
 		require.NoError(t, err)
 		require.Equal(t, callID, committed.WorkID)
+		require.Equal(t, []string{shellID}, committed.ReplacedWorkIDs)
 		require.Equal(t, streams.RunStateEnded, committed.State)
 		workloads, err := svc.ListBackgroundWorkloads(ctx, sessionID)
 		require.NoError(t, err)

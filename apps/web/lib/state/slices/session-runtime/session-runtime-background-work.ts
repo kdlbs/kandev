@@ -1,4 +1,4 @@
-import type { SessionRuntimeSlice } from "./types";
+import type { BackgroundWorkState, SessionRuntimeSlice } from "./types";
 import type { ImmerSet } from "./session-runtime-slice";
 import { buildBackgroundOutputActions, reconcileOutputWindows } from "./background-output-window";
 import {
@@ -39,6 +39,53 @@ function mergeWorkloadCommand(
     return undefined;
   }
   return existing.command;
+}
+
+function applyBackgroundWorkloadUpdate(
+  backgroundWork: BackgroundWorkState,
+  sessionId: string,
+  workload: WorkloadRunObservation,
+) {
+  const list = backgroundWork.workloadsBySessionId[sessionId] ?? [];
+  const previous = [...list];
+  const { replaced_work_ids: replacedWorkIds, ...incoming } = workload;
+  const replaced = new Set((replacedWorkIds ?? []).filter((workId) => workId !== incoming.work_id));
+  const next = replaced.size ? list.filter((work) => !replaced.has(work.work_id)) : [...list];
+  const removed = next.length !== list.length;
+  let applied = false;
+  const idx = next.findIndex((w) => w.work_id === incoming.work_id);
+  if (idx >= 0) {
+    const existing = next[idx]!;
+    if (
+      existing.revision <= incoming.revision &&
+      !(isTerminalRunState(existing.state) && !isTerminalRunState(incoming.state))
+    ) {
+      next[idx] = {
+        ...existing,
+        ...incoming,
+        command: mergeWorkloadCommand(existing, incoming),
+        capabilities: mergeWorkloadCapabilities(existing, incoming),
+        output: incoming.output !== undefined ? incoming.output : existing.output,
+      };
+      applied = true;
+    }
+  } else {
+    next.push({
+      ...incoming,
+      capabilities: applyWorkloadActionAvailability(incoming.capabilities, incoming.state),
+    });
+    applied = true;
+  }
+  const activeWorkId = backgroundWork.activeWorkIdBySessionId[sessionId];
+  const retargetActive = activeWorkId !== undefined && replaced.has(activeWorkId);
+  if (retargetActive) {
+    backgroundWork.activeWorkIdBySessionId[sessionId] = incoming.work_id;
+  }
+  if (!removed && !applied && !retargetActive) {
+    return;
+  }
+  reconcileOutputWindows(backgroundWork, sessionId, previous, next);
+  backgroundWork.workloadsBySessionId[sessionId] = next;
 }
 
 function buildBackgroundWorkLoadActions(set: ImmerSet) {
@@ -96,32 +143,7 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
       workload: Parameters<SessionRuntimeSlice["updateBackgroundWorkload"]>[1],
     ) =>
       set((draft) => {
-        const list = draft.backgroundWork.workloadsBySessionId[sessionId] ?? [];
-        const previous = [...list];
-        const idx = list.findIndex((w) => w.work_id === workload.work_id);
-        if (idx >= 0) {
-          const existing = list[idx]!;
-          if (existing.revision > workload.revision) {
-            return;
-          }
-          if (isTerminalRunState(existing.state) && !isTerminalRunState(workload.state)) {
-            return;
-          }
-          list[idx] = {
-            ...existing,
-            ...workload,
-            command: mergeWorkloadCommand(existing, workload),
-            capabilities: mergeWorkloadCapabilities(existing, workload),
-            output: workload.output !== undefined ? workload.output : existing.output,
-          };
-        } else {
-          list.push({
-            ...workload,
-            capabilities: applyWorkloadActionAvailability(workload.capabilities, workload.state),
-          });
-        }
-        reconcileOutputWindows(draft.backgroundWork, sessionId, previous, list);
-        draft.backgroundWork.workloadsBySessionId[sessionId] = list;
+        applyBackgroundWorkloadUpdate(draft.backgroundWork, sessionId, workload);
       }),
     setActiveBackgroundWorkload: (sessionId: string, workId: string) =>
       set((draft) => {

@@ -5,6 +5,9 @@ import (
 	"time"
 )
 
+// WorkloadOutputNone declares that a provider exposes no workload output.
+const WorkloadOutputNone = "none"
+
 // WorkloadKind identifies the normalized category of a background workload.
 type WorkloadKind string
 
@@ -112,6 +115,9 @@ type WorkloadRunObservation struct {
 	StartedAt       *time.Time           `json:"started_at,omitempty"`
 	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
 	Revision        int64                `json:"revision"`
+	// ReplacedWorkIDs lists retired workload identities consolidated into this
+	// projection. It travels only with live publications and is never stored.
+	ReplacedWorkIDs []string `json:"replaced_work_ids,omitempty"`
 	// LaunchOnly marks an identified launch whose liveness the provider could
 	// not verify. It is in-process evidence for the writer's precedence rule;
 	// the durable row records the resulting Unknown state and the adapter's

@@ -137,7 +137,7 @@ func (a *Adapter) noteUnsolicitedForegroundActivity(
 ) {
 	if !allowSynthetic || !projected || notification.SessionID != a.session ||
 		a.turn != nil || len(batch.events) <= before ||
-		!isUnsolicitedForegroundUpdate(notification.Update.Value) {
+		!a.isUnsolicitedForegroundUpdate(notification) {
 		return
 	}
 	primary := batch.events[before]
@@ -147,24 +147,51 @@ func (a *Adapter) noteUnsolicitedForegroundActivity(
 	a.state.unsolicitedActivity = true
 }
 
-func isUnsolicitedForegroundUpdate(update wire.SessionUpdateValue) bool {
-	switch value := update.(type) {
+func (a *Adapter) isUnsolicitedForegroundUpdate(
+	notification wire.UpdateSessionNotification,
+) bool {
+	switch value := notification.Update.Value.(type) {
 	case *wire.MessageChunk, *wire.MessageUpdate:
 		return true
 	case *wire.ToolCallUpdate:
-		if content, ok := value.Content.Get(); ok {
-			for _, item := range content {
-				if item.TerminalID != nil {
-					return false
-				}
-			}
-		}
-		return true
-	case *wire.ToolCallContentChunk:
-		return value.Content.TerminalID == nil
+		return toolUpdateReportsActiveStatus(value) &&
+			!a.toolIsTerminalBound(notification.SessionID, value.ToolCallID)
 	default:
 		return false
 	}
+}
+
+func toolUpdateReportsActiveStatus(update *wire.ToolCallUpdate) bool {
+	if update == nil {
+		return false
+	}
+	rawStatus, ok := update.Status.Get()
+	if !ok {
+		return false
+	}
+	status := toolStatus(rawStatus)
+	return status == toolStatusRunning || status == "started"
+}
+
+func (a *Adapter) toolIsTerminalBound(session wire.SessionID, toolCallID wire.ToolCallID) bool {
+	if toolCallID == "" {
+		return false
+	}
+	toolID := entityID(session, toolCallID)
+	if tool, ok := a.state.tools[toolID]; ok {
+		content, _ := tool.Content.Get()
+		for _, item := range content {
+			if item.TerminalID != nil {
+				return true
+			}
+		}
+	}
+	for _, terminal := range a.state.terminals {
+		if terminal.sourceCallID == toolID {
+			return true
+		}
+	}
+	return false
 }
 
 // settleUnsolicitedNotification closes one agent-started notification turn

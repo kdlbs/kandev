@@ -435,15 +435,17 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 		return obs, false, nil
 	}
 	aliasMerged := false
+	var replacedWorkIDs []string
 	if obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
 		obs.Kind == streams.WorkloadKindShell {
-		resolvedID, merged, err := s.resolveClaudeShellObservationAlias(ctx, taskID, sessionID, obs)
+		resolution, err := s.resolveClaudeShellObservationAlias(ctx, taskID, sessionID, obs)
 		if err != nil {
 			return streams.WorkloadRunObservation{}, false, err
 		}
-		workID = resolvedID
-		obs.WorkID = resolvedID
-		aliasMerged = merged
+		workID = resolution.workID
+		obs.WorkID = resolution.workID
+		aliasMerged = resolution.merged
+		replacedWorkIDs = resolution.replacedWorkIDs
 	}
 	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
 		existing, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
@@ -482,11 +484,12 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 			committedWork = work
 		}
 		committedWork.RunID = work.RunID
-		changed := aliasMerged || existing == nil ||
+		changed := aliasMerged || len(replacedWorkIDs) > 0 || existing == nil ||
 			backgroundWorkloadDataChanged(existing, committedWork) ||
 			committedWork.Revision != existing.Revision ||
 			backgroundRunDataChanged(existingRun, committedRun)
 		result := committedWorkloadObservation(committedWork)
+		result.ReplacedWorkIDs = replacedWorkIDs
 		if obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
 			obs.Kind == streams.WorkloadKindShell {
 			merged, mergeErr := s.reconcileClaudeShellAliases(ctx, sessionID)
@@ -494,6 +497,7 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 				return streams.WorkloadRunObservation{}, false, mergeErr
 			}
 			result, changed = mergeRecordedAliasObservation(result, changed, merged, workID, obs.SourceCallID)
+			result.ReplacedWorkIDs = mergeReplacedWorkIDs(result.ReplacedWorkIDs, replacedWorkIDs...)
 		}
 		return result, changed, nil
 	}
@@ -513,6 +517,9 @@ func mergeRecordedAliasObservation(
 		if observation.WorkID != workID && observation.WorkID != sourceCallID {
 			continue
 		}
+		observation.ReplacedWorkIDs = mergeReplacedWorkIDs(
+			result.ReplacedWorkIDs, observation.ReplacedWorkIDs...,
+		)
 		return observation, true
 	}
 	return result, changed

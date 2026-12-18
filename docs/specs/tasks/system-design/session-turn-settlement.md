@@ -131,7 +131,9 @@ queue claim and fresh session view after replay, including the no-queue case.
 
 Apply the same ownership in the ACP v2 preview adapter. Only live
 agent-started foreground activity followed by an explicit idle terminal state
-may synthesize completion. An explicit idle error state settles one failure
+may synthesize completion. Turn content or a tool update that reports an active
+status may arm activity; status-free tool patches and tools whose merged
+projection retains a terminal reference do not arm foreground activity. An explicit idle error state settles one failure
 with sequence, native-session, pending-successor and terminal-state safeguards,
 and clears live activity so later stale idle frames cannot synthesize success.
 Replayed, idle-only or stale frames never settle a turn; frames staged after

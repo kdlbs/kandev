@@ -195,9 +195,12 @@ provider IDs by suffix, command text or time.
 Reuse the launch identity for output and completion. For retained duplicate
 rows, reconcile the exact pair on session recovery through the existing
 revision-checked writer. Preserve terminal evidence, output, history and
-references. Expose one job in snapshots and live updates. Do not invent a
-status code, delete history or let a delayed launch reopen a terminal job.
-Ambiguous pairs stay separate. Job accounting has no turn-settlement authority.
+references. Expose one job in snapshots and live updates, including the retired
+provider identity in a replacement publication so connected pages remove the
+duplicate row. A rejected merge or rekey keeps the provider identity; a
+concurrent completion revalidates the canonical row before reusing it. Do not
+invent a status code, delete history or let a delayed launch reopen a terminal
+job. Ambiguous pairs stay separate. Job accounting has no turn-settlement authority.
 
 Persist source provenance with recorded workloads. Read-time recovery repairs
 only an exact unclassified legacy pair and requires positive identity evidence:
