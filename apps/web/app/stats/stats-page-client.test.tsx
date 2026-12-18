@@ -208,7 +208,7 @@ describe("StatsPageClient", () => {
     expect(
       screen
         .getAllByRole("button", { name: "Copy Stats" })
-        .every((button) => button.hasAttribute("disabled")),
-    ).toBe(false);
+        .every((button) => !button.hasAttribute("disabled")),
+    ).toBe(true);
   });
 });
