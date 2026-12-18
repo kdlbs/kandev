@@ -357,6 +357,8 @@ const (
 	// Workspace file operations
 	ActionWorkspaceFileTreeGet       = "workspace.tree.get"
 	ActionWorkspaceRootFilesList     = "workspace.root_files.list"
+	ActionTaskEnvironmentConflicts   = "task.environment.conflicts"
+	ActionTaskEnvironmentPending     = "task.environment.pending"
 	ActionWorkspaceFileContentGet    = "workspace.file.get"
 	ActionWorkspaceFileContentGetRef = "workspace.file.get_at_ref"
 	ActionWorkspaceFileContentUpdate = "workspace.file.update"
@@ -472,6 +474,8 @@ const (
 	ActionSecretReveal = "secrets.reveal"
 	ActionSecretCopy   = "secrets.copy"
 	ActionSecretMove   = "secrets.move"
+	// ActionSecretChanged notifies clients that can list a secret that it changed.
+	ActionSecretChanged = "secret.changed"
 
 	// Sprites actions
 	ActionSpritesStatus              = "sprites.status"
@@ -766,16 +770,17 @@ const (
 
 // Error codes
 const (
-	ErrorCodeBadRequest             = "BAD_REQUEST"
-	ErrorCodeNotFound               = "NOT_FOUND"
-	ErrorCodeInternalError          = "INTERNAL_ERROR"
-	ErrorCodeUnauthorized           = "UNAUTHORIZED"
-	ErrorCodeForbidden              = "FORBIDDEN"
-	ErrorCodeValidation             = "VALIDATION_ERROR"
-	ErrorCodeConflict               = "CONFLICT"
-	ErrorCodeUnavailable            = "UNAVAILABLE"
-	ErrorCodeUnknownAction          = "UNKNOWN_ACTION"
-	ErrorCodePlanCommentsChanged    = "plan_comments_changed"
-	ErrorCodePreviewFeedbackChanged = "preview_feedback_changed"
-	ErrorCodePrimarySessionChanged  = "primary_session_changed"
+	ErrorCodeBadRequest                 = "BAD_REQUEST"
+	ErrorCodeNotFound                   = "NOT_FOUND"
+	ErrorCodeInternalError              = "INTERNAL_ERROR"
+	ErrorCodeUnauthorized               = "UNAUTHORIZED"
+	ErrorCodeForbidden                  = "FORBIDDEN"
+	ErrorCodeValidation                 = "VALIDATION_ERROR"
+	ErrorCodeConflict                   = "CONFLICT"
+	ErrorCodeUnavailable                = "UNAVAILABLE"
+	ErrorCodeUnknownAction              = "UNKNOWN_ACTION"
+	ErrorCodePlanCommentsChanged        = "plan_comments_changed"
+	ErrorCodePreviewFeedbackChanged     = "preview_feedback_changed"
+	ErrorCodePrimarySessionChanged      = "primary_session_changed"
+	ErrorCodeSessionShutdownUnconfirmed = "SESSION_SHUTDOWN_UNCONFIRMED"
 )

@@ -177,6 +177,8 @@ export const defaultState = {
   systemHealth: defaultUIState.systemHealth,
   quickChat: defaultUIState.quickChat,
   sessionFailureNotification: defaultUIState.sessionFailureNotification,
+  environmentApplyPending: defaultUIState.environmentApplyPending,
+  environmentFreshnessBySession: defaultUIState.environmentFreshnessBySession,
   bottomTerminal: defaultUIState.bottomTerminal,
   sidebarViews: defaultUIState.sidebarViews,
   sidebarViewsByWorkspace: defaultUIState.sidebarViewsByWorkspace,

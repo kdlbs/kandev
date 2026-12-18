@@ -105,6 +105,8 @@ export function buildStateOverrides(m: DefaultState) {
     systemHealth: m.systemHealth,
     quickChat: m.quickChat,
     sessionFailureNotification: m.sessionFailureNotification,
+    environmentApplyPending: m.environmentApplyPending,
+    environmentFreshnessBySession: m.environmentFreshnessBySession,
     bottomTerminal: m.bottomTerminal,
     sidebarViews: m.sidebarViews,
     sidebarViewsByWorkspace: m.sidebarViewsByWorkspace,

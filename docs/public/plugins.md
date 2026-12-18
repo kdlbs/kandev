@@ -143,15 +143,12 @@ Either path runs the same pipeline:
 
 1. Verify `checksums.txt` covers every other file in the tarball and every
    hash matches (always enforced).
-2. Check for `checksums.txt.sig`. Signature verification is not currently
-   wired up, so every package, signed or not, installs and is reported
-   as unsigned today (see "Signed vs. unsigned packages" below).
-3. Parse and validate `manifest.yaml` **before any code runs**: schema, `id`
+2. Parse and validate `manifest.yaml` **before any code runs**: schema, `id`
    pattern, the `categories` and UI-surface enums, and that
    `runtime.executables` contains an entry for the host's OS/arch.
-4. Extract to `~/.kandev/plugins/<id>/<version>/` and record the installation
+3. Extract to `~/.kandev/plugins/<id>/<version>/` and record the installation
    in `~/.kandev/plugins/<id>.yml`.
-5. Spawn the platform-matched binary and complete the go-plugin handshake.
+4. Spawn the platform-matched binary and complete the go-plugin handshake.
    Status is `registered` while this is pending, `active` once the
    handshake succeeds, or `error` if spawn/handshake fails (the operator can
    retry via **Enable**). The record keeps a bounded, single-line diagnostic
@@ -159,7 +156,7 @@ Either path runs the same pipeline:
    Before persistence, credential-like values such as PATs, bearer tokens,
    labeled secrets/API keys, and the host home path are redacted; plugin stdout
    is not stored verbatim.
-6. Once the new version is confirmed running, delete the plugin's older
+5. Once the new version is confirmed running, delete the plugin's older
    extracted versions, keeping the version now running plus the one it
    replaced as a rollback target (see "Version retention on disk"). This step
    is skipped entirely when the install or the spawn fails, and a deletion that
@@ -173,10 +170,9 @@ A successful install that failed to spawn returns HTTP 201 with a
 just not yet running.
 
 Once installed, the plugin appears in the list with its category, a status
-badge (`active`), a signing badge (`unsigned` today), and **Disable** and
-**Uninstall** actions. Selecting the row anywhere opens that plugin's own
-settings page; a `Setup required` badge marks a plugin whose manifest declares
-a required setting that has no value yet.
+badge (`active`), and **Disable** and **Uninstall** actions. Selecting the row
+anywhere opens that plugin's own settings page; a `Setup required` badge marks
+a plugin whose manifest declares a required setting that has no value yet.
 
 The Installed tab also gives you an overview of automatic updates, installed
 versions, available updates, and per-plugin controls. **Install plugin** sits
@@ -252,7 +248,7 @@ Saving config **restarts the running plugin** so it re-reads its config.
 `<id>.config.yml` on disk is written with mode `0600` and may hold vault
 references rather than cleartext for secret fields.
 
-![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, signing status, and capabilities.](../screenshots/plugin-settings-page.png)
+![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, declared author, and capabilities.](../screenshots/plugin-settings-page.png)
 
 A plugin can also render its own UI inline on this page. Personal preferences
 use the member-visible `plugin-personal-settings` slot, which appears before
@@ -286,23 +282,13 @@ unaffected, and saved repository metadata is not deleted.
 over HTTP. Use a TLS reverse proxy for production.
 
 <details>
-<summary>Package signing, storage, and security details</summary>
-
-## Signed vs. unsigned packages
-
-Every package's `checksums.txt` is verified at install time: this integrity
-gate is always enforced. Signing (`checksums.txt.sig`, an ed25519 signature
-over `checksums.txt`) is a separate, optional layer, and its verification
-hook is not currently wired up in the shipped product: no signature is
-cryptographically checked today, so every install, signed tarball or not,
-is currently treated and reported as unsigned. A signed package installs
-identically to an unsigned one; signing is not required in v1.
+<summary>Storage and security details</summary>
 
 ## On-disk layout
 
 ```
 ~/.kandev/plugins/
-├── <id>.yml                    # registration record (signed, status, install_path, last_error, last_error_at, ...)
+├── <id>.yml                    # registration record (status, install_path, last_error, last_error_at, ...)
 ├── <id>.config.yml             # operator-editable config (PATCH /api/plugins/{id})
 └── <id>/
     ├── <version>/              # extracted package (InstallPath)
@@ -315,9 +301,9 @@ identically to an unsigned one; signing is not required in v1.
 </details>
 
 Each `<id>.yml` registration record stores the installed package metadata and
-host-managed runtime fields, including `signed`, `last_error`, and
-`last_error_at`. The diagnostic fields are empty until a runtime failure is
-recorded and are cleared after successful recovery.
+host-managed runtime fields, including `last_error` and `last_error_at`. The
+diagnostic fields are empty until a runtime failure is recorded and are cleared
+after successful recovery.
 
 ### Version retention on disk
 
@@ -371,8 +357,8 @@ disk on its first restart after upgrading to this version.
   host DOM access. Kandev protocol routes still expose only the reviewed
   capabilities and exact HTTPS network origins declared for the canvas. There
   is no injected JavaScript API. See [Security and trust](security.md#isolated-web-applications).
-- **Package integrity is always checked; signing is optional.** See
-  "Signed vs. unsigned packages" above.
+- **Package integrity is always checked.** Kandev verifies the SHA-256
+  checksums in `checksums.txt` before installing a package.
 - **Curated marketplace, no auto-install.** The [Plugin
   marketplace](plugins-marketplace.md) adds one-click install from a catalog,
   but the official source is PR-curated (a plugin appears only after a

@@ -560,6 +560,7 @@
     "auth": ["auth_external_agent_grants"],
     "task": [
       "task_session_notices",
+      "task_session_launch_environments",
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",
       "agent_delivery_effects",
