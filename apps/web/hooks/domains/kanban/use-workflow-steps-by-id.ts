@@ -25,23 +25,21 @@ function mapStep(step: StoreStep): WorkflowStepperStep {
 }
 
 /** Resolves loaded board steps or narrow metadata for a task's own workflow. */
-export function useWorkflowStepsById(workflowId: string | null | undefined): WorkflowStepperStep[] {
-  const activeWorkflowId = useAppStore((state) => state.kanban.workflowId);
-  const activeSteps = useAppStore((state) => state.kanban.steps);
-  const snapshotSteps = useAppStore((state) =>
-    workflowId ? state.kanbanMulti.snapshots[workflowId]?.steps : undefined,
-  );
+export function useOrderedWorkflowSteps(workflowId: string | null | undefined) {
+  const cachedSteps = useAppStore((state) => {
+    if (!workflowId) return undefined;
+    if (workflowId === state.kanban.workflowId && state.kanban.steps.length) {
+      return state.kanban.steps;
+    }
+    const snapshot = state.kanbanMulti.snapshots[workflowId];
+    return snapshot?.workflowId === workflowId ? snapshot.steps : undefined;
+  });
+  const metadata = useWorkflowStepMetadata(cachedSteps?.length ? null : (workflowId ?? null));
+  const steps = cachedSteps?.length ? cachedSteps : metadata;
+  return useMemo(() => sortWorkflowStepsByPosition(steps), [steps]);
+}
 
-  const placeholder = useAppStore((state) =>
-    workflowId ? state.kanbanMulti.snapshots[workflowId]?.isPlaceholder === true : false,
-  );
-  const cachedSteps = workflowId === activeWorkflowId ? activeSteps : snapshotSteps;
-  const needsMetadata = cachedSteps === undefined || (placeholder && cachedSteps.length === 0);
-  const metadataSteps = useWorkflowStepMetadata(workflowId && needsMetadata ? workflowId : null);
-  return useMemo(() => {
-    if (!workflowId) return [];
-    const rawSteps = needsMetadata ? metadataSteps : cachedSteps;
-    if (!rawSteps || rawSteps.length === 0) return [];
-    return sortWorkflowStepsByPosition(rawSteps.map(mapStep));
-  }, [workflowId, cachedSteps, metadataSteps, needsMetadata]);
+export function useWorkflowStepsById(workflowId: string | null | undefined): WorkflowStepperStep[] {
+  const steps = useOrderedWorkflowSteps(workflowId);
+  return useMemo(() => steps.map(mapStep), [steps]);
 }
