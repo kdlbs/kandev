@@ -179,12 +179,13 @@ test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
 export KANDEV_TEST_POSTGRES_DSN
 prior=$(mktemp -d)
 trap 'rm -rf "$prior"' EXIT
-git archive --output="$prior/source.tar" a56c3eea74571fd69b15190db39f349849bee6da apps/backend pluginsdk
+git archive --output="$prior/source.tar" 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f apps/backend pluginsdk
 tar -xf "$prior/source.tar" -C "$prior"
 export KANDEV_SSO_UPGRADE_PRIOR_SOURCE="$prior"
 make -C apps/backend test
 (cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)
-(cd apps/backend && go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
+(cd apps/backend && KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f \
+  go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -233,7 +234,7 @@ Attempt 3 covers the review corrections to PR #5950. The independent probes and 
 
 Attempt 4 rechecks the contract and upgrade after integrating the theme manifest changes from main. The PR adds an explicit test decision that theme packages cannot declare the native auth contract.
 
-The shared-input proof was reopened after order 02 changed hashed contract files. Current attempt 7 below revalidates claims, incomplete results, and the complete #5931 compatibility matrix against digest `2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c` and candidate `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty`. All prior attempts, including the earlier timeout and unchanged office/routines fixture failure, remain preserved.
+Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c` for candidate `cca878b6195752a464b7174aa19cb2f78b0eb457-dirty`. Nine of 48 declared order 01 inputs differed from the prior evidence manifest; fresh SDK, contract, fixture and exact-base compatibility checks cover those changes. The three early exact-base matrix failures are retained below with their artifacts and causes; the final ten-cell run passed. Earlier full-suite timeout and unchanged office/routines fixture failure remain recorded.
 
 ```json
 [
@@ -771,6 +772,166 @@ The shared-input proof was reopened after order 02 changed hashed contract files
     },
     "verdict": "pass",
     "resolution": "Revalidated every shared order 01 input against the current candidate and pinned #5931 baseline. All ten cells and applicable checkpoints pass without skips."
+  },
+  {
+    "id": "claims",
+    "attempt": 8,
+    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
+    "digest": "f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c",
+    "observed": "The refreshed Plugin SDK suite passed. In the race JSON transcript, TestSSOV2Contract and the legacy-public-default control produced 147 passing events, all 16 auth-v2 fixture test paths passed, and the host adapter integration is covered by the order 02 backendapp run. No mandatory SSO case skipped or failed.",
+    "commands": [
+      "GOMAXPROCS=1 GOFLAGS=-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock make -C pluginsdk test",
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/output.log",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/exit.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-inputs-order01.sha256",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-input-diff-order01.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/evidence-audit.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/SHA256SUMS"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl": "972f1f7e9df3e6401c105b1c24799badc6831a5af481081742d62370c17e4f6d",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/output.log": "a381b81fb86733e604f2b11c5f59f6107a46d72954ff079f0eb9a229a32809f4",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-inputs-order01.sha256": "529a476612489b8ec374597adcf3006a442016ba2d806ff962095c81ba7d50c8",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-input-diff-order01.txt": "247b81dad4e4ce9e45644b0a2a1f7c1d61bd57cf55c6d9bf8a49134382ed3437",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/evidence-audit.txt": "eecaa34bb9d671fe1dd7f77a7d8b06415c2cad0baa131558adff4233250537c5",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/SHA256SUMS": "95c2e006346944d9fa35a643e8e3e87a8cdc85c7f58dc5bcc264cef9acaed04a"
+    },
+    "verdict": "pass",
+    "resolution": "Current proof; earlier attempts remain preserved."
+  },
+  {
+    "id": "incomplete",
+    "attempt": 8,
+    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
+    "digest": "f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c",
+    "observed": "The complete-empty, populated, exact-duplicate, incomplete, malformed, oversized, transport-error and approval-revision vectors passed in the refreshed contract transcript; TestSSOV2Contract recorded 146 run/pass events with zero skips/failures.",
+    "commands": [
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-inputs-order01.sha256",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-input-diff-order01.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/evidence-audit.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/SHA256SUMS"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl": "972f1f7e9df3e6401c105b1c24799badc6831a5af481081742d62370c17e4f6d",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-inputs-order01.sha256": "529a476612489b8ec374597adcf3006a442016ba2d806ff962095c81ba7d50c8",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-input-diff-order01.txt": "247b81dad4e4ce9e45644b0a2a1f7c1d61bd57cf55c6d9bf8a49134382ed3437",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/evidence-audit.txt": "eecaa34bb9d671fe1dd7f77a7d8b06415c2cad0baa131558adff4233250537c5",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/SHA256SUMS": "95c2e006346944d9fa35a643e8e3e87a8cdc85c7f58dc5bcc264cef9acaed04a"
+    },
+    "verdict": "pass",
+    "resolution": "Current proof; earlier attempts remain preserved."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 8,
+    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
+    "digest": "not-captured",
+    "observed": "The first exact-base attempt failed all ten cells because the pinned populated fixture lacked the intervening Agent Projects schema, including task agent_project_id. This was an upgrade harness fixture failure, not a candidate pass.",
+    "commands": [
+      "KANDEV_SSO_UPGRADE_ORDER=01; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/command.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01.jsonl": "3fcb6ea97fc336d1493a6bcdc9e392f1fcb8943feef7de830b0141874ec7db66",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01.json": "87dd02e6215e1ad392c44195c94d8118e8679a565aebf9a7050e7ef6cffa30ea",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/command.txt": "93fa35029ac360cc530af4df1c1b7baf385cae498f1df8cc6c8aa6e0e03ae1b8"
+    },
+    "verdict": "fail",
+    "resolution": "Preserved as a failed exploratory harness attempt with its exact report and transcript. That run did not record a plan.py fingerprint; it is not used as current passing evidence. The corrected helper and final passing matrix follow."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 9,
+    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
+    "digest": "not-captured",
+    "observed": "After applying the prior schema and migrating before snapshot restore, all ten cells failed because the prior agent delivery retention format marker was absent. The harness was updated to seed the required marker.",
+    "commands": [
+      "KANDEV_SSO_UPGRADE_ORDER=01; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/command.txt",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/summary.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/upgrade-01.jsonl": "8a9361c0b48937a52515a5637501723aa1d5600b5d7e91a7794b6c6e873e2747",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/upgrade-01.json": "87dd02e6215e1ad392c44195c94d8118e8679a565aebf9a7050e7ef6cffa30ea",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/command.txt": "52b92bd659725a4d376a2c7570ebc34142d5fddb3dcb0ea556de5a74980be386",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190027Z/summary.json": "c0ed37c2db66a915cc870ad8eacfd178b88db160e4c0202d4ebcf2fc114ca3ee"
+    },
+    "verdict": "fail",
+    "resolution": "Preserved as a failed exploratory harness attempt with its exact report and transcript. That run did not record a plan.py fingerprint; it is not used as current passing evidence. The corrected helper and final passing matrix follow."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 10,
+    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
+    "digest": "not-captured",
+    "observed": "After seeding the marker, all ten cells failed because snapshot restore reinserted the migration-created marker. The harness was updated to remove startup-created rows before restoring captured data.",
+    "commands": [
+      "KANDEV_SSO_UPGRADE_ORDER=01; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/command.txt",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/summary.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/upgrade-01.jsonl": "14876ecc40905f571eaee698775f4d3e8daaec7398cf0359ef2d11793c68f773",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/upgrade-01.json": "87dd02e6215e1ad392c44195c94d8118e8679a565aebf9a7050e7ef6cffa30ea",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/command.txt": "52b92bd659725a4d376a2c7570ebc34142d5fddb3dcb0ea556de5a74980be386",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-retry-20261218T190830Z/summary.json": "ea3def8ada5cabfdd4801b0bea28264d0a6d51af3119775e5ec8498772b5de0e"
+    },
+    "verdict": "fail",
+    "resolution": "Preserved as a failed exploratory harness attempt with its exact report and transcript. That run did not record a plan.py fingerprint; it is not used as current passing evidence. The corrected helper and final passing matrix follow."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 11,
+    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
+    "digest": "f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c",
+    "observed": "The exact PR-base 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f order 01 matrix passed all ten SQLite 3.51.1 and PostgreSQL 16.16 cells. All 11 expected test pass events and named restart, opt-in, interruption, retry and matched-restore checkpoints are present; no skips, failures or checkpoint gaps.",
+    "commands": [
+      "KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
+      "Assert ten exact cells, eleven pass events, no skips, all named checkpoints and baseline match."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/summary.json",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/command.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-inputs-order01.sha256",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-input-diff-order01.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/evidence-audit.txt",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/SHA256SUMS"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/upgrade-01.jsonl": "7daf99a9870b25a5557df37c813864b5d996867c2a8333c8dcb1af83be4abccb",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/upgrade-01.json": "a464a8e2333949b9b55b6b9d88e63427623b35eddffefa0bbc352e009935af7f",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/summary.json": "a9e9b4f972947fb1b52486a90d83c62ff19ad642cebcaf6cc9a8c37c6d3471ab",
+      "~/.cache/kdev-control/runs/team-sso02-currentbase-20261218.m1Eitb/upgrade-01-final-20261218T192116Z/command.txt": "52b92bd659725a4d376a2c7570ebc34142d5fddb3dcb0ea556de5a74980be386",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-inputs-order01.sha256": "529a476612489b8ec374597adcf3006a442016ba2d806ff962095c81ba7d50c8",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/candidate-input-diff-order01.txt": "247b81dad4e4ce9e45644b0a2a1f7c1d61bd57cf55c6d9bf8a49134382ed3437",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/evidence-audit.txt": "eecaa34bb9d671fe1dd7f77a7d8b06415c2cad0baa131558adff4233250537c5",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/SHA256SUMS": "95c2e006346944d9fa35a643e8e3e87a8cdc85c7f58dc5bcc264cef9acaed04a"
+    },
+    "verdict": "pass",
+    "resolution": "Current proof; earlier attempts remain preserved."
   }
 ]
 ```

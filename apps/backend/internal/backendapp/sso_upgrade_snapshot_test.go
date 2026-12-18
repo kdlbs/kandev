@@ -101,36 +101,83 @@ func (target *ssoUpgradeTarget) schemaVersion(t *testing.T) string {
 	return got
 }
 
+func (h *ssoUpgradeHarness) restoreSnapshot(t *testing.T, target *ssoUpgradeTarget, cell ssoUpgradeCell, snapshot *ssoSnapshot) {
+	t.Helper()
+	target.applyPriorSchema(t)
+	target.seedPriorSchemaMarkers(t)
+	h.runPriorAction(t, target, cell, "snapshot")
+	target.restoreSnapshotData(t, snapshot)
+}
+
 func (target *ssoUpgradeTarget) restoreSnapshot(t *testing.T, snapshot *ssoSnapshot) {
 	t.Helper()
-	script := target.priorSchemaScript(t)
+	target.applyPriorSchema(t)
+	target.restoreSnapshotData(t, snapshot)
+}
+
+func (target *ssoUpgradeTarget) restoreSnapshotData(t *testing.T, snapshot *ssoSnapshot) {
+	t.Helper()
 	raw := target.rawDB(t)
+	tableNames, err := ssoApplicationTables(t.Context(), raw, target.engine)
+	require.NoError(t, err)
+	expectedTables := make([]string, 0, len(snapshot.Tables))
+	for table := range snapshot.Tables {
+		expectedTables = append(expectedTables, table)
+	}
+	sort.Strings(expectedTables)
+	require.Equal(t, expectedTables, tableNames, "prior runtime schema must match the captured snapshot")
+	if target.engine == "sqlite" {
+		_, err = raw.Exec(`PRAGMA foreign_keys = OFF`)
+		require.NoError(t, err)
+	}
 	if target.engine == "postgres" {
 		_, err := raw.Exec(`SET session_replication_role = replica`)
 		require.NoError(t, err)
 	}
 	tx, err := raw.Beginx()
 	require.NoError(t, err)
+	var triggers []struct {
+		Name string `db:"name"`
+		SQL  string `db:"sql"`
+	}
 	if target.engine == "sqlite" {
-		pre, post := script, ""
-		if index := strings.Index(script, "\nCREATE TRIGGER "); index >= 0 {
-			pre, post = script[:index], script[index:]
+		require.NoError(t, tx.Select(&triggers, `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY name`))
+		for _, trigger := range triggers {
+			_, err := tx.Exec(`DROP TRIGGER ` + quoteSQLIdentifier(trigger.Name))
+			require.NoError(t, err)
 		}
-		target.applySchemaScript(t, tx, pre)
+	}
+	for _, table := range tableNames {
+		_, err := tx.Exec(`DELETE FROM ` + quoteSQLIdentifier(table))
+		require.NoError(t, err)
+	}
+	if target.engine == "sqlite" {
 		require.NoError(t, ssoRestoreDatabase(t.Context(), tx, snapshot))
-		if post != "" {
-			target.applySchemaScript(t, tx, post)
+		for _, trigger := range triggers {
+			_, err := tx.Exec(trigger.SQL)
+			require.NoError(t, err)
 		}
 	} else {
-		target.applySchemaScript(t, tx, script)
 		require.NoError(t, ssoRestoreDatabase(t.Context(), tx, snapshot))
 	}
 	require.NoError(t, tx.Commit())
-	if target.engine == "postgres" {
+	if target.engine == "sqlite" {
+		_, err := raw.Exec(`PRAGMA foreign_keys = ON`)
+		require.NoError(t, err)
+	} else {
 		_, err := raw.Exec(`SET session_replication_role = origin`)
 		require.NoError(t, err)
 	}
 	require.NoError(t, ssoWriteRestoredFiles(target.home, snapshot))
+}
+
+func (target *ssoUpgradeTarget) seedPriorSchemaMarkers(t *testing.T) {
+	t.Helper()
+	_, err := target.rawDB(t).Exec(target.rawDB(t).Rebind(`
+		INSERT INTO agent_delivery_retention_state (id, format_version, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT (id) DO NOTHING`), 1, 1, ssoSeedTime())
+	require.NoError(t, err)
 }
 
 func ssoDumpDatabase(ctx context.Context, raw *sqlx.DB, engine string) (*ssoSnapshot, error) {

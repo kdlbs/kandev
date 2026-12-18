@@ -152,7 +152,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	baselineFiles := baselineSnapshot.Files
 	baselineTarget.assertSchemaVersion(t, h.prior.Revision)
 	probeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	probeTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, probeTarget, cell, baselineSnapshot)
 	baselineProbes := h.runPriorAction(t, probeTarget, cell, "probe")
 	baselineProbeDigest := ssoProbeDigest(baselineProbes)
 	cellReport := &ssoUpgradeCellReport{
@@ -224,7 +224,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	// for every restart so indexes, constraints and triggers survive.
 	for restarts, label := range []string{"upgrade", "restart-1", "restart-2"} {
 		target := newSSOUpgradeTarget(t, cell.Engine)
-		target.restoreSnapshot(t, baselineSnapshot)
+		h.restoreSnapshot(t, target, cell, baselineSnapshot)
 		for range restarts {
 			rt, err := h.boot(ctx, h.candidate, target, cell)
 			require.NoError(t, err)
@@ -242,7 +242,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 
 	// Unsupported opt-in: a declaration alone cannot enable v2 or change legacy behavior.
 	optInTarget := newSSOUpgradeTarget(t, cell.Engine)
-	optInTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, optInTarget, cell, baselineSnapshot)
 	extraFiles := optInTarget.seedDeclaredV2Plugin(t)
 	optInRT, err := h.boot(ctx, h.candidate, optInTarget, cell)
 	require.NoError(t, err)
@@ -255,12 +255,12 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 
 	// Matched prior-build restore into a fresh empty target.
 	restoreTarget := newSSOUpgradeTarget(t, cell.Engine)
-	restoreTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, restoreTarget, cell, baselineSnapshot)
 	h.runPriorAction(t, restoreTarget, cell, "snapshot")
 	restoreSnapshot := restoreTarget.snapshot(t)
 	restoreTarget.assertSchemaVersion(t, h.prior.Revision)
 	restoreProbeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	restoreProbeTarget.restoreSnapshot(t, restoreSnapshot)
+	h.restoreSnapshot(t, restoreProbeTarget, cell, restoreSnapshot)
 	restoreProbes := h.runPriorAction(t, restoreProbeTarget, cell, "probe")
 	assertMatchesBaseline("restore", restoreTarget, restoreSnapshot, restoreProbes, nil, h.prior.Revision)
 	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true, nil)
@@ -269,7 +269,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	// fresh copy lacks the latest applicable expansion table, so the retries
 	// prove it completes once and remains duplicate-free.
 	interruptTarget := newSSOUpgradeTarget(t, cell.Engine)
-	interruptTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, interruptTarget, cell, baselineSnapshot)
 	interruptTarget.dropAuthExternalGrantExpansion(t)
 	interruptTarget.assertExpansionAbsent(t)
 	interruptTarget.rollbackRealAuthExpansionBeforeCommit(t)
@@ -308,7 +308,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	// Stop after repository expansion commits but before the version marker is
 	// recorded. A restart must acknowledge the candidate exactly once.
 	postCommitTarget := newSSOUpgradeTarget(t, cell.Engine)
-	postCommitTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, postCommitTarget, cell, baselineSnapshot)
 	postCommitTarget.dropAuthExternalGrantExpansion(t)
 	postCommitTarget.assertExpansionAbsent(t)
 	postCommitCfg := &config.Config{HomeDir: postCommitTarget.home}

@@ -30,7 +30,10 @@ import (
 
 const (
 	ssoUpgradePriorRevision          = "a56c3eea74571fd69b15190db39f349849bee6da"
-	ssoUpgradeFixtureRevision        = "upgrade-01-prior-1"
+	ssoUpgradeOrder02PriorRevision   = "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+	ssoUpgradeFixtureRevision        = "upgrade-01-current-base-1"
+	ssoUpgradeOrder02FixtureRevision = "upgrade-02-current-base-1"
+	ssoUpgradePriorRevisionEnv       = "KANDEV_SSO_UPGRADE_PRIOR_REVISION"
 	ssoUpgradeOrderEnv               = "KANDEV_SSO_UPGRADE_ORDER"
 	ssoUpgradeSQLiteFixture          = "testdata/team-sso/upgrade-01/prior-sqlite.sql"
 	ssoUpgradePostgresFixture        = "testdata/team-sso/upgrade-01/prior-postgres.sql"
@@ -42,9 +45,9 @@ const (
 )
 
 var ssoUpgradePriorSourceDigests = map[string]string{
-	"apps/backend/internal/plugins/sso.go":               "93b9dcfaa285835ffaae2544fd0a544a2ebed52e269017885fe19d58b22a675b",
-	"apps/backend/internal/plugins/manifest/manifest.go": "1ec1100ae4d3fc792f67dc01d686624dc394202e099f97fddfa97ab68af22c7d",
-	"pluginsdk/plugin.go":                                "d59324f1694558ba7bd8869860e853c4db20a81365af35d460a626fdd1faed94",
+	"apps/backend/internal/plugins/sso.go":               "8d2b079bb75dae2af9a6c9dd53039fed8fb504f5317a3737a13804c2fd4aa182",
+	"apps/backend/internal/plugins/manifest/manifest.go": "a9f208508cf59cf8f2bf27aa4a34b1daeee61fd5650a8948fc85bdacb76da60f",
+	"pluginsdk/plugin.go":                                "cd81eddce5bedf414b7d49631d181053f2e34fc9615cecb613987dfe77c0bfdd",
 }
 
 var ssoUpgradeOrder02PriorSourceDigests = map[string]string{
@@ -62,8 +65,11 @@ func ssoUpgradeSelectedOrder() string {
 }
 
 func ssoUpgradeSelectedPriorRevision() string {
+	if revision := strings.TrimSpace(os.Getenv(ssoUpgradePriorRevisionEnv)); revision != "" {
+		return revision
+	}
 	if ssoUpgradeSelectedOrder() == "02" {
-		return "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+		return ssoUpgradeOrder02PriorRevision
 	}
 	return ssoUpgradePriorRevision
 }
@@ -74,7 +80,7 @@ func ssoUpgradeManifestForOrder(t *testing.T, order string) (string, string) {
 	case "01":
 		return ssoUpgradeManifestFixture, ssoUpgradeFixtureRevision
 	case "02":
-		return ssoUpgradeOrder02ManifestFixture, "upgrade-02-predecessor-1"
+		return ssoUpgradeOrder02ManifestFixture, ssoUpgradeOrder02FixtureRevision
 	default:
 		t.Fatalf("unsupported SSO upgrade order %q", order)
 		return "", ""

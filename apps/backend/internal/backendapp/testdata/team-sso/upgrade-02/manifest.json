@@ -1,7 +1,7 @@
 {
-  "fixture_revision": "upgrade-02-predecessor-1",
-  "source_revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713",
-  "basis": "The order 01 prior schema inputs were checked against the pinned #5950 build; order 01 added no database schema, so these populated SQL baselines remain valid for order 02.",
+  "fixture_revision": "upgrade-02-current-base-1",
+  "source_revision": "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f",
+  "basis": "Fresh compatibility evidence compares the candidate with its exact PR base, including merged mainline schema changes after #5950. The earlier #5950 matrix remains historical evidence.",
   "engines": {
     "sqlite": {
       "fixture": "../upgrade-01/prior-sqlite.sql",

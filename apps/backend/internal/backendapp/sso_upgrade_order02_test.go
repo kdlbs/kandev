@@ -50,7 +50,7 @@ func (h *ssoUpgradeHarness) capturePriorBaseline(t *testing.T, cell ssoUpgradeCe
 	require.NotEmpty(t, ssoTableDigests(snapshot))
 	baseline.assertSchemaVersion(t, h.prior.Revision)
 	probeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	probeTarget.restoreSnapshot(t, snapshot)
+	h.restoreSnapshot(t, probeTarget, cell, snapshot)
 	probes := h.runPriorAction(t, probeTarget, cell, "probe")
 	return baseline, probes
 }
@@ -63,7 +63,7 @@ func (h *ssoUpgradeHarness) runSSONormalBoots(
 	labels := []string{"upgrade", "restart-1", "restart-2"}
 	for index, label := range labels {
 		target := newSSOUpgradeTarget(t, cell.Engine)
-		target.restoreSnapshot(t, baseline.snapshot(t))
+		h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
 		for range index {
 			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 			require.NoError(t, err)
@@ -84,7 +84,7 @@ func (h *ssoUpgradeHarness) runSSOUnsupportedOptIn(
 ) {
 	t.Helper()
 	target := newSSOUpgradeTarget(t, cell.Engine)
-	target.restoreSnapshot(t, baseline.snapshot(t))
+	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
 	extraFiles := target.seedDeclaredV2Plugin(t)
 	runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 	require.NoError(t, err)
@@ -101,11 +101,11 @@ func (h *ssoUpgradeHarness) runSSOMatchedPriorRestore(
 ) {
 	t.Helper()
 	restored := newSSOUpgradeTarget(t, cell.Engine)
-	restored.restoreSnapshot(t, baseline.snapshot(t))
+	h.restoreSnapshot(t, restored, cell, baseline.snapshot(t))
 	h.runPriorAction(t, restored, cell, "snapshot")
 	restored.assertSchemaVersion(t, h.prior.Revision)
 	probeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	probeTarget.restoreSnapshot(t, restored.snapshot(t))
+	h.restoreSnapshot(t, probeTarget, cell, restored.snapshot(t))
 	probes := h.runPriorAction(t, probeTarget, cell, "probe")
 	require.Equal(t, baselineProbes, probes)
 	h.recordCheckpoint(t, report, "matched-prior-restore", h.prior, restored, restored.snapshot(t), probes, true, nil)
@@ -117,7 +117,7 @@ func (h *ssoUpgradeHarness) runSSOSchemaFaults(
 ) {
 	t.Helper()
 	interrupted := newSSOUpgradeTarget(t, cell.Engine)
-	interrupted.restoreSnapshot(t, baseline.snapshot(t))
+	h.restoreSnapshot(t, interrupted, cell, baseline.snapshot(t))
 	installSSOVersionFailure(t, interrupted)
 	_, err := authstore.New(interrupted.rawDB(t), interrupted.rawDB(t))
 	require.Error(t, err, "version check must fail after all additive DDL is staged")
@@ -151,7 +151,7 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 ) {
 	t.Helper()
 	target := newSSOUpgradeTarget(t, cell.Engine)
-	target.restoreSnapshot(t, baseline.snapshot(t))
+	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
 	committed, err := authstore.New(target.rawDB(t), target.rawDB(t))
 	require.NoError(t, err)
 	require.NotNil(t, committed)

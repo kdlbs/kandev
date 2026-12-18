@@ -143,7 +143,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Verification results
 
-Order 01 shared-input revalidation is complete at the current candidate digest; all ten #5931 compatibility cells passed. Order 02 implementation is complete and handed to independent Review with refreshed SQLite/PostgreSQL lifecycle, PostgreSQL 16/18 recovery, and ten-cell #5950 compatibility evidence. Review remains open. Orders 03–07 remain pending.
+Order 01 shared-input proof and order 02 lifecycle proof are current. Both ten-cell compatibility matrices passed on the exact PR base `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`; order 01 retains three failed fixture-restore attempts before the final pass. Main has since advanced to `867600e62a21cbba1f2106451c990b355a290e63`; the intervening changes do not touch the backend or plugin SDK trees used by these checks. Independent Review Round 2 on the committed candidate is pending. Orders 03–07 remain pending.
 
 ## Risks
 
