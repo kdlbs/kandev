@@ -123,9 +123,7 @@ export function assertNoTransientRecoveryAdvice(
         expect.objectContaining({ testId: "remote-continuity-summary", history: "unverified" }),
       ]),
     );
-    const recoveryCard = observation.items.find(
-      (item) => item.testId === "session-recovery-card",
-    );
+    const recoveryCard = observation.items.find((item) => item.testId === "session-recovery-card");
     expect(recoveryCard?.text ?? "").not.toContain("Resuming session");
   }
 }

@@ -10,10 +10,7 @@ import { canvasHref, type Canvas } from "@/lib/api/domains/canvas-api";
 import { TaskSheetSelectionProvider } from "./mobile/task-sheet-selection-context";
 import { ResponsiveTaskPicker } from "./mobile/responsive-task-picker";
 import { TaskPanelLayoutProvider } from "./task-panel-context";
-import {
-  hasTaskCloudDisclosure,
-  TaskCloudAvailabilityProvider,
-} from "./task-cloud-availability";
+import { hasTaskCloudDisclosure, TaskCloudAvailabilityProvider } from "./task-cloud-availability";
 import { SessionMobileLayout, SessionTabletLayout } from "./mobile";
 import type { Repository, RepositoryScript } from "@/lib/types/http";
 import type { Terminal } from "@/hooks/domains/session/use-terminals";

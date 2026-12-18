@@ -72,7 +72,7 @@ export function RemoteResourceMetrics({
 
   return (
     <section
-      className="space-y-3 border-t border-border px-3 py-3"
+      className="space-y-2 border-t border-border px-3 py-2"
       data-testid="remote-resource-metrics"
     >
       <div className="space-y-1">
@@ -85,7 +85,7 @@ export function RemoteResourceMetrics({
           </p>
         ) : null}
       </div>
-      <div className="space-y-3" data-testid="remote-resource-usage">
+      <div className="space-y-2" data-testid="remote-resource-usage">
         {selection.metrics.map((metric) => (
           <ResourceMetricRow key={metric.id} metric={metric} locale={i18n.language} t={t} />
         ))}

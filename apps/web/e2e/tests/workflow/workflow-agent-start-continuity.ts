@@ -1097,7 +1097,10 @@ async function createUploadWorkflow(
   outcome: ControlledSpritesUploadOutcome,
   suffix: string,
 ) {
-  const workflow = await apiClient.createWorkflow(workspaceId, `Sprite upload ${outcome} ${suffix}`);
+  const workflow = await apiClient.createWorkflow(
+    workspaceId,
+    `Sprite upload ${outcome} ${suffix}`,
+  );
   const step = await apiClient.createWorkflowStep(workflow.id, "Waiting", 0, {
     is_start_step: true,
   });
@@ -1116,7 +1119,9 @@ async function createFirstStartTask(options: {
   const { apiClient, seedData, profileId, mode, suffix, uploadOutcome, uploadWorkflow } = options;
   return apiClient.createTask(
     seedData.workspaceId,
-    uploadOutcome ? `E2E Sprite upload ${uploadOutcome} ${suffix}` : `Remote first start ${mode} ${suffix}`,
+    uploadOutcome
+      ? `E2E Sprite upload ${uploadOutcome} ${suffix}`
+      : `Remote first start ${mode} ${suffix}`,
     {
       agent_profile_id: profileId,
       workflow_id: uploadWorkflow?.workflowId ?? seedData.workflowId,
@@ -1220,11 +1225,19 @@ async function runControlledUploadFlow(options: ControlledUploadFlowOptions): Pr
   return true;
 }
 
-async function completeFirstStartSuccess(
-  options: FirstStartPromptOptions & { attemptId: string },
-) {
-  const { apiClient, page, prCapture, session, sessionId, taskId, testInfo, tracePath, notify, mode } =
-    options;
+async function completeFirstStartSuccess(options: FirstStartPromptOptions & { attemptId: string }) {
+  const {
+    apiClient,
+    page,
+    prCapture,
+    session,
+    sessionId,
+    taskId,
+    testInfo,
+    tracePath,
+    notify,
+    mode,
+  } = options;
   notify.clear();
   await page.reload();
   await session.waitForLoad();
@@ -1279,8 +1292,18 @@ async function completeFirstStartSuccess(
 }
 
 async function runFirstStartPrompt(options: FirstStartPromptOptions) {
-  const { apiClient, page, prCapture, session, sessionId, taskId, testInfo, tracePath, notify, mode } =
-    options;
+  const {
+    apiClient,
+    page,
+    prCapture,
+    session,
+    sessionId,
+    taskId,
+    testInfo,
+    tracePath,
+    notify,
+    mode,
+  } = options;
   await session.composerReady();
   await markRecoveryObservation(page, sessionId, "before-first-send");
   await assertNoRecoveryAdvice(session);
@@ -1354,8 +1377,21 @@ async function cleanupFirstStartScenario(options: {
   expectFailure: boolean;
   upload?: ControlledSpritesUpload;
 }) {
-  const { apiClient, backend, page, testInfo, profileAId, profileBId, taskId, sessionId, workflowId,
-    mode, tracePath, expectFailure, upload } = options;
+  const {
+    apiClient,
+    backend,
+    page,
+    testInfo,
+    profileAId,
+    profileBId,
+    taskId,
+    sessionId,
+    workflowId,
+    mode,
+    tracePath,
+    expectFailure,
+    upload,
+  } = options;
   if (upload) {
     try {
       await upload.settle(sessionId);
@@ -1375,7 +1411,9 @@ async function cleanupFirstStartScenario(options: {
     });
   }
   await testInfo.attach(`remote-first-start-${mode}-dom-mutations`, {
-    body: Buffer.from(JSON.stringify(await readRecoveryObservations(page).catch(() => []), null, 2)),
+    body: Buffer.from(
+      JSON.stringify(await readRecoveryObservations(page).catch(() => []), null, 2),
+    ),
     contentType: "application/json",
   });
   if (expectFailure) {
@@ -1387,8 +1425,16 @@ async function cleanupFirstStartScenario(options: {
 }
 
 export async function firstStartContinuityScenario(options: FirstStartScenarioOptions) {
-  const { page, apiClient, seedData, backend, testInfo, prCapture, expectFailure, controlledUploadOutcome } =
-    options;
+  const {
+    page,
+    apiClient,
+    seedData,
+    backend,
+    testInfo,
+    prCapture,
+    expectFailure,
+    controlledUploadOutcome,
+  } = options;
   const mode = firstStartMode(expectFailure, controlledUploadOutcome);
   const suffix = `${testInfo.project.name}-${process.pid}-${Date.now()}`;
   const tracePath = path.join(os.tmpdir(), `remote-first-start-${suffix}.jsonl`);

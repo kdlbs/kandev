@@ -18,14 +18,16 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
       prepareProgress: {
-        bySessionId: mockHasPrepareState ? {
-          "session-1": {
-            sessionId: "session-1",
-            status: mockPrepareStatus,
-            steps: mockSteps,
-            errorMessage: mockPrepareError,
-          },
-        } : {},
+        bySessionId: mockHasPrepareState
+          ? {
+              "session-1": {
+                sessionId: "session-1",
+                status: mockPrepareStatus,
+                steps: mockSteps,
+                errorMessage: mockPrepareError,
+              },
+            }
+          : {},
       },
       taskSessions: {
         items: {
@@ -184,7 +186,6 @@ describe("PrepareProgress", () => {
     expect(screen.getByText(/branch feature\/very-long-name not found/)).toBeTruthy();
     expect(screen.getByText(CREATE_WORKTREE)).toBeTruthy();
   });
-
 });
 
 describe("PrepareProgress failed preparation reload", () => {

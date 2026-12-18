@@ -68,10 +68,7 @@ export async function createRecoveryEstimateProfiles(
   }
 }
 
-export async function selectExecutorProfile(
-  page: Page,
-  profileName: string,
-): Promise<void> {
+export async function selectExecutorProfile(page: Page, profileName: string): Promise<void> {
   const selector = page.getByTestId("executor-profile-selector");
   await selector.click();
   const option = page.getByRole("option").filter({ hasText: profileName });

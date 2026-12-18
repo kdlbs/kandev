@@ -144,8 +144,7 @@ const TaskTopBar = memo(function TaskTopBar({
   const repositoryProviderLabel = useRemoteRepositoryProviderLabel(
     topbarRepository?.provider ?? "",
   );
-  const showExecutorSettings =
-    !isArchived && hasTaskCloudDisclosure(remoteExecutorType);
+  const showExecutorSettings = !isArchived && hasTaskCloudDisclosure(remoteExecutorType);
   const repositoryAccessibleName = topbarRepository
     ? t("task:remoteRepositoryIdentity", {
         provider: repositoryProviderLabel,

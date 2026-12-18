@@ -483,7 +483,7 @@ test.describe("Remote task metrics", () => {
         await expect(disk).toBeVisible();
         const machine = disclosure.getByTestId("remote-machine-specifications");
         await expect(machine).toContainText("Controlled AMD EPYC");
-        await cpu.scrollIntoViewIfNeeded();
+        await resourceMetrics.getByTestId("remote-resource-usage").scrollIntoViewIfNeeded();
         await cpu.hover();
         await expect(disclosure).toHaveAttribute("data-state", "open");
         await expect(cpu).toBeInViewport({ ratio: 1 });

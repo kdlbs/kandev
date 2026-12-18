@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { RecoveryEstimate } from "@/lib/types/http";
@@ -14,14 +15,6 @@ const drawerState = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => touchDrawer.enabled,
-}));
-
-vi.mock("@kandev/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  TooltipContent: ({ children }: { children: React.ReactNode }) => (
-    <div role="tooltip">{children}</div>
-  ),
 }));
 
 vi.mock("@kandev/ui/drawer", async () => {
@@ -85,6 +78,19 @@ describe("ExecutorRecoveryEstimate", () => {
 });
 
 describe("ExecutorRecoveryEstimateInfo", () => {
+  it("opens estimates on desktop click and dismisses them with Escape", async () => {
+    render(
+      <TooltipProvider>
+        <ExecutorRecoveryEstimateInfo estimate={JOURNALED} />
+      </TooltipProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "View recovery estimates" });
+    fireEvent.click(trigger);
+    expect((await screen.findByRole("tooltip")).textContent).toContain(JOURNALED_OUTPUT_COPY);
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("opens the estimate pair in a touch sheet", () => {
     touchDrawer.enabled = true;
     render(<ExecutorRecoveryEstimateInfo estimate={JOURNALED} />);

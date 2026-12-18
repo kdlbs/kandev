@@ -1,3 +1,4 @@
+import { clearWorkspaceSources } from "./create-task-workspace-contents-helpers";
 import { expect, test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -15,17 +16,27 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
   apiClient,
 }, testInfo) => {
   test.setTimeout(120_000);
-  const profiles = await createRecoveryEstimateProfiles(apiClient, `phone-${Date.now()}`);
+  const profiles = await createRecoveryEstimateProfiles(
+    apiClient,
+
+    `phone-${Date.now()}`,
+  );
   try {
     const mobile = new MobileKanbanPage(testPage);
     await mobile.goto();
     await mobile.mobileFab.tap();
+    await testPage.getByTestId("mobile-repository-manager").tap();
+    const sheet = testPage.getByTestId("mobile-repository-sheet-content");
+    await expect(sheet).toBeVisible();
+    await clearWorkspaceSources(sheet);
+    await testPage.getByTestId("mobile-repository-done").tap();
     const title = testPage.getByTestId("task-title-input");
     const description = testPage.getByTestId("task-description-input");
     await title.fill("Phone recovery estimate draft");
     await description.fill("Keep this prompt while executor profiles change.");
 
     await selectExecutorProfile(testPage, profiles.sprites.name);
+    await expect(testPage.getByTestId("submit-start-agent")).toBeEnabled();
     const selector = testPage.getByTestId("executor-profile-selector");
     const estimateTrigger = testPage.getByRole("button", { name: "View recovery estimates" });
     await expect(estimateTrigger).toHaveCount(1);

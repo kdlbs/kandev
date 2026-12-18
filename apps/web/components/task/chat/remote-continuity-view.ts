@@ -94,7 +94,9 @@ function hasExplicitRecovery(
   if (hasActiveRecoveryEvidence(session)) return true;
   if (!summary) return false;
   if (hasPriorityRecoverySummary(summary)) return true;
-  return summaryMatchesCurrentAttempt(session, summary, attemptID) && summaryRequestsRecovery(summary);
+  return (
+    summaryMatchesCurrentAttempt(session, summary, attemptID) && summaryRequestsRecovery(summary)
+  );
 }
 
 function shouldDeferToStartup(

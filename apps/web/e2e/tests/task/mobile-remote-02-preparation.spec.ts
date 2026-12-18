@@ -64,43 +64,50 @@ test("a real first launch surfaces its agent initialization failure", async ({
   });
 });
 
-test("a first launch stays in preparation through an actual Sprite controller upload", async ({
-  testPage,
-  apiClient,
-  backend,
-  seedData,
-  prCapture,
-}, testInfo) => {
-  test.setTimeout(180_000);
-  await firstStartContinuityScenario({
-    page: testPage,
-    apiClient,
-    backend,
-    seedData,
-    testInfo,
-    prCapture,
-    expectFailure: false,
-    controlledUploadOutcome: "success",
-  });
-});
+test.describe("controlled Sprite transport", () => {
+  test.skip(
+    !process.env.KANDEV_E2E_SPRITES_UPLOAD_GATE_DIR,
+    "Requires the controlled upload backend overlay",
+  );
 
-test("a first launch surfaces its actual Sprite controller upload failure", async ({
-  testPage,
-  apiClient,
-  backend,
-  seedData,
-  prCapture,
-}, testInfo) => {
-  test.setTimeout(180_000);
-  await firstStartContinuityScenario({
-    page: testPage,
+  test("a first launch stays in preparation through an actual Sprite controller upload", async ({
+    testPage,
     apiClient,
     backend,
     seedData,
-    testInfo,
     prCapture,
-    expectFailure: false,
-    controlledUploadOutcome: "failure",
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await firstStartContinuityScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+      expectFailure: false,
+      controlledUploadOutcome: "success",
+    });
+  });
+
+  test("a first launch surfaces its actual Sprite controller upload failure", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await firstStartContinuityScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+      expectFailure: false,
+      controlledUploadOutcome: "failure",
+    });
   });
 });
 

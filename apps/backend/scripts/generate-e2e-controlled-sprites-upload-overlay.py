@@ -25,7 +25,7 @@ def main() -> None:
     backend_dir = Path(__file__).resolve().parents[1]
     package_dir = backend_dir / "internal/agent/runtime/lifecycle"
     source_path = package_dir / "env_preparer_local.go"
-    helper_path = backend_dir / "e2e/controlled_sprites_upload_overlay.go"
+    helper_path = backend_dir / "e2e/controlled_sprites_upload_overlay.go.in"
     virtual_helper_path = package_dir / "e2e_controlled_sprites_upload_overlay.go"
     generated_source_path = args.output_dir.resolve() / "env_preparer_local.go"
     overlay_path = args.output_dir.resolve() / "overlay.json"

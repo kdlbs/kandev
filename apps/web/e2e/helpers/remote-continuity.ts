@@ -257,7 +257,22 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await durableOption.click();
-    const estimate = dialog.getByTestId("executor-recovery-estimate");
+    const trigger = dialog.getByRole("button", { name: "View recovery estimates" });
+    const estimate = mobile
+      ? page
+          .getByRole("dialog", { name: "Recovery estimates" })
+          .getByTestId("executor-recovery-estimate")
+      : page.locator('[data-slot="tooltip-content"] > [data-testid="executor-recovery-estimate"]');
+    const openEstimate = async () => {
+      if (mobile) await trigger.tap();
+      else await trigger.click();
+      await expect(estimate).toBeVisible();
+    };
+    const closeEstimate = async () => {
+      await page.keyboard.press("Escape");
+      await expect(estimate).toHaveCount(0);
+    };
+    await openEstimate();
     await expect(estimate).toContainText("Files stay until the workspace is removed");
     await expect(estimate).toContainText("Missed messages can be restored");
     await expect(estimate).not.toContainText(
@@ -276,36 +291,43 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       caption: "Executor selector shows concise workspace and message recovery expectations.",
     });
     await expect(
-      page.getByText("Files stay until the workspace is removed", { exact: true }),
+      estimate.getByText("Files stay until the workspace is removed", { exact: true }),
     ).toHaveCount(1);
-    await expect(page.getByText("Missed messages can be restored", { exact: true })).toHaveCount(1);
+    await expect(
+      estimate.getByText("Missed messages can be restored", { exact: true }),
+    ).toHaveCount(1);
     await expect(
       page.getByText(/offline|budget|minutes?|journal|cancellation|output recovery/i),
     ).toHaveCount(0);
 
+    await closeEstimate();
     await selector.click();
     const limitedOption = page.locator(`[role="option"][data-value="${limited.id}"]`);
     await expect(limitedOption).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await limitedOption.click();
+    await openEstimate();
     await expect(estimate).toContainText("Some messages may be lost if the connection drops");
     await expect(estimate).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
 
+    await closeEstimate();
     await selector.click();
     const unknownOption = page.locator(`[role="option"][data-value="${unknown.id}"]`);
     await expect(unknownOption).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await unknownOption.click();
+    await openEstimate();
     await expect(estimate).toContainText("File status is unknown");
     await expect(estimate).toContainText("Message status is unknown");
     await expect(estimate).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
 
+    await closeEstimate();
     await expect(dialog.getByTestId("task-title-input")).toHaveValue(
       "Remote continuity draft title",
     );

@@ -91,7 +91,13 @@ export function ExecutorEnvironmentDisclosure({
         pluginExecutor={pluginExecutor}
       />
       <RemoteContinuityFacts taskId={taskId} sessionId={sessionId} summary={recoverySummary} />
-      <RemoteResourceMetrics taskId={taskId} sessionId={sessionId} remoteSnapshot={remoteMetrics} />
+      {taskId && sessionId ? (
+        <RemoteResourceMetrics
+          taskId={taskId}
+          sessionId={sessionId}
+          remoteSnapshot={remoteMetrics}
+        />
+      ) : null}
       {env?.executor_type === "plugin_remote" && pluginExecutor ? (
         <PluginExecutorStatusDetails status={pluginExecutor} />
       ) : null}

@@ -519,7 +519,10 @@ export function makeRemoteMetrics(
     session_id: fixture.sessionId,
     observed_at: timestamp,
     metrics: [
-      metric("cpu_percent", "CPU", options.cpu ?? 7, undefined, undefined, options.cpuAvailable),
+      {
+        ...metric("cpu_percent", "CPU", options.cpu ?? 7),
+        available: options.cpuAvailable ?? true,
+      },
       metric(
         "memory_percent",
         "Memory",
@@ -576,20 +579,13 @@ export function scopedRemoteSnapshot(
   };
 }
 
-function metric(
-  id: string,
-  label: string,
-  value: number,
-  totalBytes?: number,
-  usedBytes?: number,
-  available?: boolean,
-) {
+function metric(id: string, label: string, value: number, totalBytes?: number, usedBytes?: number) {
   return {
     id,
     label,
     unit: "%",
     value,
-    available: available ?? true,
+    available: true,
     ...(totalBytes === undefined ? {} : { total_bytes: totalBytes }),
     ...(usedBytes === undefined ? {} : { used_bytes: usedBytes }),
   };

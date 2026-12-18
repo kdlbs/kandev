@@ -133,9 +133,9 @@ export function RecoveryDetailRows({
     },
   ];
   return (
-    <dl className="grid min-w-0 gap-2 text-xs">
+    <dl className="grid min-w-0 gap-1 text-xs">
       {rows.map((row) => (
-        <div key={row.key} className="grid min-w-0 grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-2">
+        <div key={row.key} className="grid min-w-0 grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-2">
           <dt className="min-w-0 text-muted-foreground">{row.label}</dt>
           <dd
             className="min-w-0 break-words [overflow-wrap:anywhere]"
@@ -164,10 +164,7 @@ export function RemoteContinuityFacts({
     return null;
   }
   return (
-    <section
-      className="space-y-2 border-b border-border px-3 py-3"
-      data-testid="remote-continuity-facts"
-    >
+    <section className="space-y-1.5 px-3 py-2" data-testid="remote-continuity-facts">
       <h3 className="text-xs font-medium text-muted-foreground">
         {t("task:recoveryDetailsTitle")}
       </h3>

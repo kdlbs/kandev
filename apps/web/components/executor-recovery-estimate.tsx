@@ -28,7 +28,7 @@ export function ExecutorRecoveryEstimate({ estimate }: { estimate?: RecoveryEsti
 export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: RecoveryEstimate | null }) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   if (!estimate) return null;
 
   const label = t("task:recoveryEstimateInfoLabel");
@@ -38,7 +38,7 @@ export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: Recovery
       type="button"
       className={`${controlSizingClassName("icon")} shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0 text-muted-foreground/70 hover:bg-transparent hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
       aria-label={label}
-      aria-expanded={usesTouchDrawer ? drawerOpen : undefined}
+      aria-expanded={usesTouchDrawer ? open : undefined}
       aria-haspopup={usesTouchDrawer ? "dialog" : undefined}
       data-testid="executor-recovery-estimate-info"
     >
@@ -48,7 +48,7 @@ export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: Recovery
 
   if (usesTouchDrawer) {
     return (
-      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+      <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent>
           <DrawerHeader>
@@ -63,8 +63,16 @@ export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: Recovery
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger
+        asChild
+        onClick={(event) => {
+          event.preventDefault();
+          setOpen(true);
+        }}
+      >
+        {trigger}
+      </TooltipTrigger>
       <TooltipContent side="top" className="z-[60] max-w-xs">
         <ExecutorRecoveryEstimate estimate={estimate} />
       </TooltipContent>

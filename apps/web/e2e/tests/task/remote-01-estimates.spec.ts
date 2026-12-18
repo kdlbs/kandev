@@ -1,3 +1,4 @@
+import { clearWorkspaceSources } from "./create-task-workspace-contents-helpers";
 import { expect, test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { openCreateTaskDialog } from "../../helpers/create-task-dialog";
@@ -20,6 +21,7 @@ test("recovery estimates follow the selected profile without moving task control
     await new KanbanPage(testPage).goto();
     await openCreateTaskDialog(testPage);
     const dialog = testPage.getByTestId("create-task-dialog");
+    await clearWorkspaceSources(dialog);
     const title = testPage.getByTestId("task-title-input");
     const description = testPage.getByTestId("task-description-input");
     await title.fill("Recovery estimate draft");
@@ -27,6 +29,7 @@ test("recovery estimates follow the selected profile without moving task control
     const workflowRows = await dialog.getByTestId("workflow-selector-row").count();
 
     await selectExecutorProfile(testPage, profiles.sprites.name);
+    await expect(testPage.getByTestId("submit-start-agent")).toBeEnabled();
     const selector = testPage.getByTestId("executor-profile-selector");
     const estimateTrigger = testPage.getByRole("button", { name: "View recovery estimates" });
     await expect(estimateTrigger).toHaveCount(1);
