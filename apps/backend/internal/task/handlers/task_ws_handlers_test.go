@@ -72,6 +72,18 @@ func (r *wsTaskRepo) GetTask(_ context.Context, id string) (*models.Task, error)
 	return &models.Task{ID: "task-b", WorkspaceID: "ws-b", Title: "Victim", State: v1.TaskStateTODO}, nil
 }
 
+func (r *wsTaskRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
 func (r *wsTaskRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	if id != "ws-b" {
 		return nil, fmt.Errorf("workspace not found: %s", id)
@@ -181,7 +193,8 @@ func newWSTaskHandlers(t *testing.T, repo *wsTaskRepo) *TaskHandlers {
 	log := newTestLogger(t)
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
-		Workflows: repo, Messages: repo, Turns: repo,
+		WorkspaceFolders: repo,
+		Workflows:        repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
