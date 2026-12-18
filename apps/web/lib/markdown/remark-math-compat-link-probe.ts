@@ -83,7 +83,12 @@ function registeredTextConstruct(
   return constructs.find((construct) => construct.name === name);
 }
 
-function resourceDestinationToken(events: MathTokenizerContext["events"]): MathToken | undefined {
+type ResourceProbeInfo = {
+  destination?: MathToken;
+  hasTitle: boolean;
+};
+
+function resourceProbeInfo(events: MathTokenizerContext["events"]): ResourceProbeInfo {
   let resourceStart = -1;
   for (let index = events.length - 1; index >= 0; index--) {
     const [kind, token] = events[index];
@@ -92,38 +97,57 @@ function resourceDestinationToken(events: MathTokenizerContext["events"]): MathT
       break;
     }
   }
-  for (let index = events.length - 1; index > resourceStart; index--) {
+  if (resourceStart < 0) return { hasTitle: false };
+
+  let destination: MathToken | undefined;
+  let hasTitle = false;
+  for (let index = resourceStart + 1; index < events.length; index++) {
     const [kind, token] = events[index];
-    if (kind === "exit" && token.type === "resourceDestination") return token;
+    if (kind === "exit" && token.type === "resourceDestination") destination = token;
+    if (token.type.startsWith("resourceTitle")) hasTitle = true;
   }
-  return undefined;
+  return { destination, hasTitle };
 }
+
+const formulaLabelToken =
+  /\\(?:[A-Za-z]+)|[A-Za-z](?![A-Za-z])|[^\x00-\x7f]|[0-9_^{}()[\].,+*/-]/uy;
+
+function isFormulaLinkLabel(label: string): boolean {
+  const trimmed = label.trim();
+  if (trimmed.length === 0 || /\s/u.test(trimmed)) return false;
+  let index = 0;
+  while (index < trimmed.length) {
+    formulaLabelToken.lastIndex = index;
+    if (!formulaLabelToken.exec(trimmed)) return false;
+    index = formulaLabelToken.lastIndex;
+  }
+  return true;
+}
+
+function hasValidBracesAndCommas(value: string): boolean {
+  let braceDepth = 0;
+  for (const character of value) {
+    if (character === "{") {
+      braceDepth++;
+    } else if (character === "}") {
+      braceDepth--;
+      if (braceDepth < 0) return false;
+    } else if (character === "," && braceDepth === 0) {
+      return false;
+    }
+  }
+  return braceDepth === 0;
+}
+
+const texFactorEndpointPattern = /^[\p{L}\p{N}\p{M}\p{S}.+*^_=()\s/{},-]+$/u;
 
 function isTeXFactorEndpoint(endpoint: string): boolean {
   const trimmed = endpoint.trim();
   if (trimmed.length === 0) return false;
-  if (trimmed.includes("\\")) return true;
-  let index = 0;
-  while (index < trimmed.length) {
-    const character = trimmed[index];
-    if (character === "/") {
-      if (index === 0 || !/[0-9]/u.test(trimmed[index - 1])) return false;
-      index++;
-      continue;
-    }
-    if (/[A-Za-z]/u.test(character)) {
-      const start = index;
-      while (index < trimmed.length && /[A-Za-z]/u.test(trimmed[index])) index++;
-      if (index - start > 1) return false;
-      continue;
-    }
-    if (character.charCodeAt(0) > 0x7f || /[0-9.+*^_={}()\s-]/u.test(character)) {
-      index++;
-      continue;
-    }
-    return false;
-  }
-  return true;
+  if (/\\[A-Za-z]/u.test(trimmed)) return true;
+  if (trimmed.includes("\\")) return false;
+  if (trimmed.startsWith("/") || trimmed.endsWith("/")) return false;
+  return texFactorEndpointPattern.test(trimmed) && hasValidBracesAndCommas(trimmed);
 }
 
 function findIntervalSeparator(body: string): number {
@@ -145,7 +169,8 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
-function isTeXFactorDestination(source: string): boolean {
+function isTeXFactorDestination(source: string, label: string, hasTitle: boolean): boolean {
+  if (hasTitle || !isFormulaLinkLabel(label)) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
@@ -178,12 +203,19 @@ export function numericBracketLinkProbe(
       let bracketDepth = 1;
       let escapeNext = false;
       let labelText: MathToken | undefined;
+      let labelStartPoint: TokenPoint | undefined;
+      let labelEndPoint: TokenPoint | undefined;
       const linkEnd: TokenizerState = (code) => {
-        const destination = resourceDestinationToken(this.events);
+        const { destination, hasTitle } = resourceProbeInfo(this.events);
+        const label =
+          labelStartPoint && labelEndPoint
+            ? this.sliceSerialize({ start: labelStartPoint, end: labelEndPoint })
+            : "";
         setLinkEnd(
           this.now().offset,
           destination?.end.offset,
-          destination !== undefined && isTeXFactorDestination(this.sliceSerialize(destination)),
+          destination !== undefined &&
+            isTeXFactorDestination(this.sliceSerialize(destination), label, hasTitle),
         );
         return ok(code);
       };
@@ -199,6 +231,7 @@ export function numericBracketLinkProbe(
 
       const scanLabel = (code: TokenizerCode): TokenizerState | undefined => {
         if (code === null) return nok(code);
+        labelStartPoint ??= this.now();
         if (escapeNext) {
           escapeNext = false;
           consumeLabelCharacter(code);
@@ -225,6 +258,7 @@ export function numericBracketLinkProbe(
           return scanLabel;
         }
         if (code === 93) {
+          if (bracketDepth === 1) labelEndPoint = this.now();
           bracketDepth--;
           if (bracketDepth > 0) {
             probeEffects.consume(code);

@@ -315,3 +315,38 @@ describe("currency retry ownership boundaries", () => {
     expect(paragraphs[5].querySelector("a")).toBeNull();
   });
 });
+
+describe("currency destination ownership boundaries", () => {
+  it("preserves complete Markdown links and symbolic TeX interval endpoints", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          'Compare ($100 and $200 [pricing](2025,1]$ "Rate sheet")).',
+          "Compare ($100 and $200 [pricing](2025,archive\\(draft\\)/prices]$)).",
+          "Cost: ($100 and $200, and $2 [f](0,x/y]$).",
+          "Cost: ($100 and $200, and $2 [f](0,ab]$).",
+          "Cost: ($100 and $200, and $2 [f](0,x_{1,2}]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    expect(paragraphs[0].querySelector('a[href="2025,1%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[0].querySelectorAll(".katex")).toHaveLength(0);
+    expect(
+      paragraphs[1].querySelector('a[href="2025,archive(draft)/prices%5D$"]')?.textContent,
+    ).toBe("pricing");
+    expect(paragraphs[1].querySelectorAll(".katex")).toHaveLength(0);
+    for (const [index, annotation] of [
+      [2, "2 [f](0,x/y]"],
+      [3, "2 [f](0,ab]"],
+      [4, "2 [f](0,x_{1,2}]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+  });
+});

@@ -129,6 +129,24 @@ describe("render-only task mention protection", () => {
   });
 });
 
+describe("escaped-path priced link mentions", () => {
+  it("substitutes a task mention after an escaped-path priced link", () => {
+    const simpleTask = { title: "Review estimate", taskId: "task-3" };
+    const source = `Compare ($100 and $200 [pricing](2025,archive\\(draft\\)/prices]$)). See @Review estimate.`;
+    const prepared = protectTaskMentionMarkdown(
+      source,
+      splitMarkdownPromptMentionSegments(source, [simpleTask.title]),
+      [simpleTask],
+    );
+    const [token] = prepared.tokens.keys();
+
+    expect(prepared.content).toBe(
+      `Compare ($100 and $200 [pricing](2025,archive\\(draft\\)/prices]$)). See @${token}.`,
+    );
+    expect([...prepared.tokens.values()]).toEqual([simpleTask]);
+  });
+});
+
 describe("numeric task mention protection after currency", () => {
   it.each([
     `Cost: $100 and $200. Check $2[x + @Review estimate]$ for the rate.`,
@@ -158,6 +176,10 @@ describe("numeric task mention protection after currency", () => {
     `Cost: $100 and $200. **r\\%**:$x^2 + @Review estimate$.`,
     `Cost: $100 and $200. **r%**:$x^2 + @Review estimate$.`,
     `Compare ($100 and $200, or $300 [@Review estimate pricing](/reports/$item)).`,
+    `Compare ($100 and $200 [@Review estimate pricing](2025,1]$ "Rate sheet")).`,
+    `Compare ($100 and $200 [@Review estimate pricing](2025,archive\\(draft\\)/prices]$)).`,
+    `Cost: $100 and $200, or $ab + @Review estimate$.`,
+    `Cost: ($100 and $200, and $2 [f](0,x/y + @Review estimate]$).`,
   ])("keeps a plain task mention inside bracketed numeric TeX protected", (source) => {
     const simpleTask = { title: "Review estimate", taskId: "task-2" };
     const prepared = protectTaskMentionMarkdown(

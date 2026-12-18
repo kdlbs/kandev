@@ -551,3 +551,25 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `4fbc12a0ebd3276480bf740e40514efa5a1e52018d34e48810a4e5bfaeb50f53` is stale;
 the corrected candidate requires renewed approval.
+
+## Eighth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`f852f088cca7bb4209fe491a8146f82434553d7b` found two remaining
+destination-ownership regressions. Titled link destinations and destinations
+with Markdown-escaped parentheses were classified as TeX interval factors,
+and alphabetic fractions, products, and subscripts (`x/y`, `ab`, `x_{1,2}`)
+were rejected as links. The boundary now preserves any resource with a title,
+treats Markdown punctuation escapes as destination data instead of TeX
+commands, and requires a formula-like bracket label before treating a
+link-like destination as a TeX factor. Endpoint parsing accepts symbolic
+letters and products, alphabetic fractions, balanced subscripts with commas,
+and TeX control sequences while still preserving path links. Parser,
+ReactMarkdown, and task-mention regressions cover the paired title,
+escaped-path, symbolic-endpoint cases and prior controls. Attempt 29 passes
+288 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`61bc91ee5376a6a78499cdcafb3f765d720cf6bc5fbff30dc5b6a1089e0914a2` is stale;
+the corrected candidate requires renewed approval.
