@@ -223,3 +223,40 @@ describe("currency symbolic TeX and short relative links", () => {
     expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency coordinate and escaped unit boundaries", () => {
+  it("keeps coordinate intervals, comma paths, and escaped percent labels", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0.5,1]$).",
+          "Cost: ($100 and $200, and $2 [f](1/2,1]$).",
+          "Compare ($100 and $200 [pricing](2025,archive/prices]$).",
+          "Compare ($100 and $200 [pricing](2025,report]$).",
+          "Cost: $100 and $200. **Rate \\%**:$x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    for (const [index, annotation] of [
+      [0, "2 [f](0.5,1]"],
+      [1, "2 [f](1/2,1]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[2].querySelector('a[href="2025,archive/prices%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[2].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[3].querySelector('a[href="2025,report%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[4].querySelector("strong")?.textContent).toBe("Rate %");
+    expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

@@ -36,10 +36,26 @@ function isLabelSuffixCharacter(character: string): boolean {
   return /^[*_~%‰°\s]$/u.test(character);
 }
 
+function isEscapedLabelSuffix(beforeDollar: string[], index: number): boolean {
+  return (
+    beforeDollar[index] === "\\" &&
+    index + 1 < beforeDollar.length &&
+    isLabelSuffixCharacter(beforeDollar[index + 1])
+  );
+}
+
 function skipLabelSuffixCharacters(beforeDollar: string[], startIndex: number): number {
   let index = startIndex;
-  while (index >= 0 && isLabelSuffixCharacter(beforeDollar[index])) {
-    index--;
+  while (index >= 0) {
+    if (isLabelSuffixCharacter(beforeDollar[index])) {
+      index--;
+      continue;
+    }
+    if (isEscapedLabelSuffix(beforeDollar, index)) {
+      index -= 2;
+      continue;
+    }
+    break;
   }
   return index;
 }

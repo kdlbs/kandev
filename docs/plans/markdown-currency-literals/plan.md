@@ -483,3 +483,26 @@ workflow validation passed locally and a fresh head run is required. No
 acceptance criterion is replaced. Review approval for identity
 `668741a628ac83e5a9564b54ca19cbc4099f051f4538dc3fcad8a5c85b2bf0fb` is stale;
 the corrected candidate requires renewed approval.
+
+## Fifth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`c42e23c2b8398dcdfd7d2a38853202243c52317a` found three more boundary gaps.
+Decimal, negative, fractional, and TeX-command left endpoints were rejected by
+the interval matcher, and semicolon-separated intervals were not recognized.
+Comma-bearing relative paths such as `2025,archive/prices]$` and
+`2025,report]$` were treated as TeX. A formatted label with a Markdown-escaped
+percent unit, `**Rate \%**:$x^2$`, failed the colon lookback and its mention
+consumer substituted inside the later formula. The destination boundary now
+parses top-level `,` or `;` interval separators and validates each endpoint with
+an explicit TeX token grammar, preserving paths with word segments as links.
+The colon lookback strips escaped unit suffix symbols. Parser, ReactMarkdown,
+and task-mention regressions cover all reported cases and prior controls.
+Attempt 26 passes 252 focused tests; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. The prior c42e CI
+checkout failures were GitHub transport outages; failed workflows were rerun
+and fresh checks are tracked separately. No acceptance criterion is replaced.
+Review approval for identity
+`816caa996d3d00a05b338929b7b426af61b6d0d5cdda84e1b0055da957a802be` is stale;
+the corrected candidate requires renewed approval.

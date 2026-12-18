@@ -137,6 +137,8 @@ describe("numeric task mention protection after currency", () => {
     `Cost: $100 and $200. **Rate (%)**:$x^2 + @Review estimate$.`,
     `Cost: $100 and $200. Rate (%):$x^2 + @Review estimate$.`,
     `Cost: $100 and $200. **Rate %**:$x^2 + @Review estimate$.`,
+    `Cost: $100 and $200. **Rate \\%**:$x^2 + @Review estimate$.`,
+    `Cost: $100 and $200. **Rate &#37;**:$x^2 + @Review estimate$.`,
   ])("keeps a plain task mention inside bracketed numeric TeX protected", (source) => {
     const simpleTask = { title: "Review estimate", taskId: "task-2" };
     const prepared = protectTaskMentionMarkdown(

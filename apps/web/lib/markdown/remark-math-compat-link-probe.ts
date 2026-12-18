@@ -243,24 +243,50 @@ function resourceDestinationToken(events: MathTokenizerContext["events"]): MathT
   return undefined;
 }
 
-function isTeXFactorDestination(source: string): boolean {
-  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
-  if (!/^(?:-?[0-9]+|[A-Za-z])\s*,\s*\S+\]$/u.test(destination)) return false;
+// A TeX endpoint consists of control sequences, single-letter variables, or math punctuation.
+const teXFactorEndpointToken = /\\(?:[A-Za-z]+|.)|[0-9.,/+\-*^_={}()]|[A-Za-z](?![A-Za-z])/uy;
+
+function isTeXFactorEndpoint(endpoint: string): boolean {
+  const trimmed = endpoint.trim();
+  if (trimmed.length === 0) return false;
+  let index = 0;
+  while (index < trimmed.length) {
+    teXFactorEndpointToken.lastIndex = index;
+    const token = teXFactorEndpointToken.exec(trimmed);
+    if (!token) return false;
+    index = teXFactorEndpointToken.lastIndex;
+  }
+  return true;
+}
+
+function findIntervalSeparator(body: string): number {
   let depth = 0;
-  let escaped = false;
-  for (const character of destination) {
-    if (escaped) {
-      escaped = false;
-    } else if (character === "\\") {
-      escaped = true;
-    } else if (character === "[") {
+  for (let index = 0; index < body.length; index++) {
+    const character = body[index];
+    if (character === "\\") {
+      index++;
+      continue;
+    }
+    if (character === "{" || character === "(") {
       depth++;
-    } else if (character === "]") {
+    } else if (character === "}" || character === ")") {
       depth--;
-      if (depth < 0) return true;
+    } else if (depth === 0 && (character === "," || character === ";")) {
+      return index;
     }
   }
-  return false;
+  return -1;
+}
+
+function isTeXFactorDestination(source: string): boolean {
+  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
+  if (!destination.endsWith("]")) return false;
+  const body = destination.slice(0, -1);
+  const separator = findIntervalSeparator(body);
+  if (separator <= 0 || separator >= body.length - 1) return false;
+  return (
+    isTeXFactorEndpoint(body.slice(0, separator)) && isTeXFactorEndpoint(body.slice(separator + 1))
+  );
 }
 
 export function numericBracketLinkProbe(
