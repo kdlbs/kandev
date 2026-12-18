@@ -91,6 +91,8 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/web/src/locales/zh-hk/task.json",
     "apps/web/src/locales/zh-tw/task.json",
     "apps/web/e2e/fixtures/test-base.ts",
+    "apps/web/e2e/helpers/session-resume-settings-recovery.ts",
+    "apps/web/e2e/tests/docker/add-workspace-sources.spec.ts",
     "apps/web/e2e/tests/git/embedded-repository.spec.ts",
     "apps/web/e2e/tests/git/mobile-embedded-repository.spec.ts",
     "apps/web/e2e/tests/git/embedded-repository-helpers.ts"
@@ -615,6 +617,162 @@ Implemented on the candidate based on `0de00412633f682714f61958c9a2930b00ab9be3`
       "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-integrated/captures/mobile-embedded-repository--phone-list.png": "db4d148518c9d43d7f6d3db4388235f85e945c5ce10d8356998bff16648dcfb4",
       "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-integrated/captures/mobile-embedded-repository--phone-help.png": "19a710b01cb6a057efc0320166ead95facc9643dc1953ec267a31d26471f3fbb",
       "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-integrated/captures/mobile-embedded-repository--phone-removed.png": "b1a0b67682d6c7073c1970c775c1abf4aadfe9f25df0e293a9c319f70e39c0c1"
+    }
+  },
+  {
+    "id": "leaf",
+    "attempt": 4,
+    "revision": "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f",
+    "observed": "Remediated post-review CI and review findings: localized embedded-repository help strings now use each locale's task:changes label (zh-tw/zh-hk derived, unrelated catalog drift reverted), cloneEmbeddedRepository removes the nested clone on post-clone validation failure, the Docker workspace-sources spec locates the embedded leaf by its stable path attribute, and the mobile session-recovery touch-height checks use the existing 0.01px tolerance. Fresh focused suite passed 40 tests across 3 files; i18n check, typecheck, lint, build:e2e and git diff check passed.",
+    "digest": "69d1925f21932edbd0767c34d740caed6a1d651dda180175ca49f28b3852e183",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/build-web.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-help.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-list.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-removed.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-tree.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-help.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-list.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-removed.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-tree.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-docker-workspace-sources.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-changes-panel.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-session-recovery.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/i18n-check.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/remediation-candidate-report.json",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/typecheck-lint.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/unit-focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/build-web.log": "06b53d46eda66b45550c6f41588a07b1b7360d3d4231b545ef708f64b35d07f0",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-help.png": "73bf28fc9a1ee4e95d5b22d24fedae4110614802d8a885fc532a544df97adf42",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-list.png": "e0a9f3387adaafe37e400ee82492b8000584085e93bd204d5ec1bff2d0863134",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-removed.png": "6e42ff43f3d1aa8d35230ffe8215328253b92997a8a523710283646825a0c02f",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-tree.png": "be0af135057bbe8c421e901ede71f85b84eaf535423c5947256ecfd46494c650",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-help.png": "19a710b01cb6a057efc0320166ead95facc9643dc1953ec267a31d26471f3fbb",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-list.png": "db4d148518c9d43d7f6d3db4388235f85e945c5ce10d8356998bff16648dcfb4",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-removed.png": "b1a0b67682d6c7073c1970c775c1abf4aadfe9f25df0e293a9c319f70e39c0c1",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-tree.png": "db4d148518c9d43d7f6d3db4388235f85e945c5ce10d8356998bff16648dcfb4",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-desktop.log": "cbddbc261b0d6f18f7f15c1bf103828b2ad8c24cc80068ff229ea97e2715787b",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-docker-workspace-sources.log": "b34f576b9854b284b2f1fc5690ae2d2e7b5db15c921fb489c473880e60ef116c",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-changes-panel.log": "5b19e3a8f305a72918fc214af9f89daa3130d9e063585ece6ffa4045b9962d77",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-session-recovery.log": "44f60e834051fd4c14cadd6908b7c64eddf174f98832b9096d70c9981a0cc2e9",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile.log": "6e0e00e69a6eead47c145c610adb3057fb94a47a8e60d9242368059357563e97",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/i18n-check.log": "8693f4d5671d7aa1573c89f5aa482d0db888dee6ef9f68b70da2e1d2dd67f9c0",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/remediation-candidate-report.json": "d82e27a13307b48b6f226e0e5dcb465ac5010b8d034816c96d17ab48f063fad9",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/typecheck-lint.log": "47ba22678fc513956b95aaca2ba8997af7257ac47411af68165ea7a16348958b",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/unit-focused.log": "66b7170f8ebeaa6e348ca286cc940b981875d34f0eec3b14fb03bbf1bd60ecd6"
+    },
+    "resolution": "Addresses reported CI failures and review findings while preserving the approved embedded-row behavior; fresh static, focused, browser, Docker and recovery checks passed. Renewed independent review is required for the revised candidate digest."
+  },
+  {
+    "id": "review-clone",
+    "attempt": 4,
+    "revision": "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f",
+    "observed": "Fresh Chromium and mobile-chrome Playwright runs on the remediated inputs passed with a real review-demo local clone: Tree, List, desktop hover/focus help, phone 44px menu help/focus return and removal all passed. The adjacent upstream mobile-changes-panel.spec.ts suite passed all 9 tests; Docker workspace-sources passed both tests; the mobile session-recovery spec passed with the tolerance check. Fresh captures were inspected and retain the approved visual and simplicity verdicts.",
+    "digest": "69d1925f21932edbd0767c34d740caed6a1d651dda180175ca49f28b3852e183",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/build-web.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-help.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-list.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-removed.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-tree.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-help.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-list.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-removed.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-tree.png",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-docker-workspace-sources.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-changes-panel.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-session-recovery.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/i18n-check.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/remediation-candidate-report.json",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/typecheck-lint.log",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/unit-focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/build-web.log": "06b53d46eda66b45550c6f41588a07b1b7360d3d4231b545ef708f64b35d07f0",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-help.png": "73bf28fc9a1ee4e95d5b22d24fedae4110614802d8a885fc532a544df97adf42",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-list.png": "e0a9f3387adaafe37e400ee82492b8000584085e93bd204d5ec1bff2d0863134",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-removed.png": "6e42ff43f3d1aa8d35230ffe8215328253b92997a8a523710283646825a0c02f",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-tree.png": "be0af135057bbe8c421e901ede71f85b84eaf535423c5947256ecfd46494c650",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-help.png": "19a710b01cb6a057efc0320166ead95facc9643dc1953ec267a31d26471f3fbb",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-list.png": "db4d148518c9d43d7f6d3db4388235f85e945c5ce10d8356998bff16648dcfb4",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-removed.png": "b1a0b67682d6c7073c1970c775c1abf4aadfe9f25df0e293a9c319f70e39c0c1",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-tree.png": "db4d148518c9d43d7f6d3db4388235f85e945c5ce10d8356998bff16648dcfb4",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-desktop.log": "cbddbc261b0d6f18f7f15c1bf103828b2ad8c24cc80068ff229ea97e2715787b",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-docker-workspace-sources.log": "b34f576b9854b284b2f1fc5690ae2d2e7b5db15c921fb489c473880e60ef116c",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-changes-panel.log": "5b19e3a8f305a72918fc214af9f89daa3130d9e063585ece6ffa4045b9962d77",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile-session-recovery.log": "44f60e834051fd4c14cadd6908b7c64eddf174f98832b9096d70c9981a0cc2e9",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/e2e-mobile.log": "6e0e00e69a6eead47c145c610adb3057fb94a47a8e60d9242368059357563e97",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/i18n-check.log": "8693f4d5671d7aa1573c89f5aa482d0db888dee6ef9f68b70da2e1d2dd67f9c0",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/remediation-candidate-report.json": "d82e27a13307b48b6f226e0e5dcb465ac5010b8d034816c96d17ab48f063fad9",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/typecheck-lint.log": "47ba22678fc513956b95aaca2ba8997af7257ac47411af68165ea7a16348958b",
+      "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/unit-focused.log": "66b7170f8ebeaa6e348ca286cc940b981875d34f0eec3b14fb03bbf1bd60ecd6"
+    },
+    "resolution": "Addresses CI and review remediation on existing approved behavior; fresh static, focused, browser, Docker and recovery checks passed with fresh captures. Renewed independent review is required for the revised candidate digest.",
+    "review": {
+      "desktop/tree": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-tree.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One compact Changes row carries the repository glyph, nested/ name and unchanged trailing metadata at the 180px panel minimum; no extra control is added.",
+        "visual": "The glyph and name remain legible beside the status cue without clipping, overlap or horizontal overflow."
+      },
+      "desktop/list": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-list.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "List keeps the same single identity row and actions as other files while showing the tracked parent prefix only when one exists.",
+        "visual": "The named leaf, glyph and status marker stay separated and readable at the narrow panel width."
+      },
+      "desktop/help": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-help.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Keyboard focus or hover reveals the attached-repository scope and inner-branch review route without navigation; Escape dismisses it and preserves focus.",
+        "visual": "The tooltip wraps cleanly within the viewport, identifies the embedded Git repository and keeps the guidance readable over the workbench."
+      },
+      "desktop/removed": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/embedded-repository--desktop-removed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Moving the clone out leaves the normal empty Changes state with no stale row, count or extra section.",
+        "visual": "The panel shows the centered empty-state message cleanly with no remaining metadata."
+      },
+      "phone/tree": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-tree.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone row keeps the embedded cue beside the basename with upstream compact metadata and one 44px ellipsis trigger.",
+        "visual": "The glyph, nested/ name, status and ellipsis are unobstructed within the Pixel 5 viewport with no horizontal overflow."
+      },
+      "phone/list": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-list.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone List keeps the identity-first row and upstream folder/metadata line while preserving the embedded cue.",
+        "visual": "The root embedded leaf renders cleanly with consistent spacing and a visible 44px action trigger."
+      },
+      "phone/help": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-help.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The existing phone action menu shows the full path, embedded-repository heading and inner-branch guidance; Escape closes it and returns focus to the trigger.",
+        "visual": "The bottom sheet text wraps cleanly, all actions remain inside the viewport and no horizontal overflow appears."
+      },
+      "phone/removed": {
+        "capture": "/root/.cache/kdev-control/runs/embedded-repository-issue-5992-remediation/captures/mobile-embedded-repository--phone-removed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Moving the clone out clears the row and Unstaged count completely and restores the normal empty surface.",
+        "visual": "The empty message is centered and unobstructed with no leftover controls or stale count."
+      }
     }
   }
 ]

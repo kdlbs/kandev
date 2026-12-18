@@ -155,12 +155,17 @@ export function cloneEmbeddedRepository(
     sourcePath,
     clonePath,
   ]);
-  const untracked = execFileSync(
-    "git",
-    ["ls-files", "--others", "--exclude-standard", "--exclude=node_modules/", "-z"],
-    { cwd: worktreePath, env: gitEnv, encoding: "utf8" },
-  );
-  expect(untracked.split("\0")).toContain(EMBEDDED_REPOSITORY_PATH);
+  try {
+    const untracked = execFileSync(
+      "git",
+      ["ls-files", "--others", "--exclude-standard", "--exclude=node_modules/", "-z"],
+      { cwd: worktreePath, env: gitEnv, encoding: "utf8" },
+    );
+    expect(untracked.split("\0")).toContain(EMBEDDED_REPOSITORY_PATH);
+  } catch (error) {
+    fs.rmSync(clonePath, { recursive: true, force: true });
+    throw error;
+  }
   return clonePath;
 }
 
