@@ -17,6 +17,7 @@ package/default generation resets it during startup.
 | Gemini | `@google/gemini-cli` | `--acp` |
 | Pi | `pi-acp` | none |
 | Muse | `@bex-co/muse-code-acp` | none |
+| ZCode | `zcode-acp-server` | `server --backend zcode` |
 
 Normal capability probes, sessions, container commands, and one-shot inference
 use `npx --yes --prefer-offline --prefix ~/.kandev/managed-npm-runtime
@@ -34,6 +35,18 @@ different value casing. The exact top-level
 package is pinned, but npm transitive ranges, its cache, and the registry still
 affect reproducibility. Kandev records the version reported by the ACP
 initialize response instead of inferring it from source.
+
+ZCode uses a separately installed and authenticated native `zcode` CLI.
+The bridge locates the provider catalog relative to `zcode.cjs`. Kandev
+honors an explicit `ZCODE_BIN`, resolves executable links and recognizes a
+two-line `/bin/sh` launcher that directly executes a quoted Node path with
+a quoted `zcode.cjs` path and `"$@"`. It preserves the Node path unless
+`ZCODE_NODE` is set. When the bridge advertises `zcode-credentials`, Kandev
+checks readiness before accepting its single-choice BigModel startup catalog.
+All advertised models use the bridge's exact provider-qualified IDs.
+Kandev selects the ZCode backend and Node runtime for the community bridge.
+It sets `ZCODE_ACP_MODE=build` for new sessions. An explicit `session.mode`
+in the bridge configuration file takes precedence.
 
 OpenCode stores the selected family and exact version in one install-wide
 record. Fresh installations select managed v2. Existing v1 installations

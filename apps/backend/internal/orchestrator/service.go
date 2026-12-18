@@ -1601,6 +1601,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent
@@ -2099,7 +2101,7 @@ func NewService(
 		s.settleBackgroundWorkLocked(ctx, sessionID, "")
 	})
 	exec.SetOnCancelledResumeExecutionCleanup(s.cleanupCancelledResumeExecution)
-	exec.SetOnExecutionStopOwnerRegistration(s.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(s.registerExecutionStopOwnerWithRollback)
 	exec.SetOnExecutionReplacementStopOwnerRegistration(s.RegisterExecutionReplacementStopOwner)
 	exec.SetOnTaskReviewStateReconcile(func(ctx context.Context, taskID, completedSessionID string) {
 		s.writeTaskReviewState(ctx, taskID, completedSessionID)

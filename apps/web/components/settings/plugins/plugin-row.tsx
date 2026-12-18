@@ -335,18 +335,6 @@ function PluginRowIdentity({
             {t("plugins:setupRequired")}
           </Badge>
         )}
-        {plugin.signed === false && (
-          <Badge
-            data-testid="plugin-unsigned-badge"
-            variant="outline"
-            className={
-              "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 " +
-              SETTINGS_TYPOGRAPHY.meta
-            }
-          >
-            {t("plugins:unsigned")}
-          </Badge>
-        )}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="font-mono truncate" title={plugin.id}>

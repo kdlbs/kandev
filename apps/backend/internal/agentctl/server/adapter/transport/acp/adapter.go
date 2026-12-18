@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
@@ -405,6 +406,7 @@ type Adapter struct {
 	// AuthenticationRequired error code so the frontend can surface a picker
 	// without re-running initialize.
 	availableAuthMethods []streams.AuthMethodInfo
+	credentialCheck      acp.AuthMethodId
 
 	// Available modes from the most recent session creation/load.
 	// Used by SetMode to include cached modes in the event so the
@@ -850,6 +852,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	authMethods := convertAuthMethods(resp.AuthMethods)
 	a.mu.Lock()
 	a.availableAuthMethods = authMethods
+	a.credentialCheck = acpcompat.ZCodeCredentialCheckMethod(a.agentID, resp.AuthMethods)
 	a.promptQueueing = promptQueueing
 	a.promptSuggestionSupport = promptSuggestionSupport
 	a.airGoals = a.dialect.supportsAirGoals(a.agentInfo.Name, resp.Meta)

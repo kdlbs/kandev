@@ -501,6 +501,14 @@ func (s *Service) LaunchSession(ctx context.Context, req *LaunchSessionRequest) 
 		return nil, err
 	}
 	ctx = preparedCtx
+	if req.SessionID != "" {
+		admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, req.SessionID)
+		if admitErr != nil {
+			return nil, admitErr
+		}
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if req.QuickChatInitialStart {
 		releaseLifecycleLock, handleStartFailure, err := s.beginQuickChatStartFailureOwnership(ctx, req)
 		if err != nil {

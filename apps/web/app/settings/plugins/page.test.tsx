@@ -130,7 +130,6 @@ function activePlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "/home/user/.kandev/plugins/acme-tools/1.0.0",
-    signed: true,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
     ui: { bundle: "/ui/bundle.js", styles: ["/ui/style.css"] },
@@ -222,10 +221,10 @@ describe("PluginsSettingsPage", () => {
     expect(screen.getByText(/no plugins/i)).toBeTruthy();
   });
 
-  it("lists plugins with their status, version, and an unsigned badge when unverified", () => {
+  it("lists plugins with their status and version without an unsigned badge", () => {
     setStoreState([
       activePlugin(),
-      activePlugin({ id: "unsigned-one", display_name: "Unsigned Plugin", signed: false }),
+      activePlugin({ id: "second-plugin", display_name: "Second Plugin" }),
     ]);
 
     render(<PluginsSettingsPage />);
@@ -235,7 +234,7 @@ describe("PluginsSettingsPage", () => {
       /acme-tools.*v1\.0\.0/,
     );
     expect(screen.getAllByText(/active/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByTestId("plugin-unsigned-badge")).toHaveLength(1);
+    expect(screen.queryAllByTestId("plugin-unsigned-badge")).toHaveLength(0);
   });
 
   it("disables an active plugin: calls the API, unloads the bundle, and updates the store", async () => {
