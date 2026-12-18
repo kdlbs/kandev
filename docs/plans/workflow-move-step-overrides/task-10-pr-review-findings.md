@@ -80,6 +80,7 @@ See the 2026-12-18 entry under Decisions in the plan.
     "apps/backend/internal/task/handlers/task_move_preview_handlers_test.go",
     "apps/backend/internal/task/service/service_workflow_entry_options.go",
     "apps/backend/internal/task/service/service_workflow_step_override_profile_scope_test.go",
+    "apps/backend/internal/task/service/workflow_agent_overrides.go",
     "apps/web/components/task/use-settled-value.ts",
     "apps/web/components/task/workflow-move-draft-reconciliation.test.ts",
     "apps/web/components/task/workflow-move-options.tsx",
@@ -357,6 +358,96 @@ other resolution failure rejects the override.
     },
     "verdict": "pass",
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "profile-scope",
+    "attempt": 3,
+    "revision": "ed3e6a1ede",
+    "digest": "4952c87919c8bc8078a4aa7636a77a7840e799dd066f8e5c356ce34995c79075",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-profile-scope-fixup6.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-profile-scope-fixup6.txt": "739e996973cd59fe9417b45f5b9c9b47861469f884b376d95a4202e23eeb51d3"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after adding the executor resolution source to the declared inputs."
+  },
+  {
+    "id": "promotion-idle",
+    "attempt": 3,
+    "revision": "ed3e6a1ede",
+    "digest": "4952c87919c8bc8078a4aa7636a77a7840e799dd066f8e5c356ce34995c79075",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-promotion-idle-fixup6.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-promotion-idle-fixup6.txt": "ae91f6ed22886f7e0b5663015fb11d51d7cd5c9ff96676f60d7c0214d307ca35"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after adding the executor resolution source to the declared inputs."
+  },
+  {
+    "id": "superseded-start",
+    "attempt": 3,
+    "revision": "ed3e6a1ede",
+    "digest": "4952c87919c8bc8078a4aa7636a77a7840e799dd066f8e5c356ce34995c79075",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-superseded-start-fixup6.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-superseded-start-fixup6.txt": "2e01382c61605eeed763c40d146a1bda21332f31b5f0cf31badffb478a1bb640"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after adding the executor resolution source to the declared inputs."
+  },
+  {
+    "id": "preview-reads",
+    "attempt": 3,
+    "revision": "ed3e6a1ede",
+    "digest": "4952c87919c8bc8078a4aa7636a77a7840e799dd066f8e5c356ce34995c79075",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-preview-reads-fixup6.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-preview-reads-fixup6.txt": "577a076ef968c100798cd9c3cb8a95f04e98dfb6b49c0b2119369a6b97991a85"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after adding the executor resolution source to the declared inputs."
+  },
+  {
+    "id": "lookup-warning",
+    "attempt": 3,
+    "revision": "ed3e6a1ede",
+    "digest": "4952c87919c8bc8078a4aa7636a77a7840e799dd066f8e5c356ce34995c79075",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-lookup-warning-fixup6.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-lookup-warning-fixup6.txt": "093705c88671a7e34301733d245d9dbd2a9213b5ac0738eb54ddd24dc9f629cd"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after adding the executor resolution source to the declared inputs."
+  },
+  {
+    "id": "settle-before-move",
+    "attempt": 3,
+    "revision": "ed3e6a1ede",
+    "digest": "4952c87919c8bc8078a4aa7636a77a7840e799dd066f8e5c356ce34995c79075",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move-fixup6.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move-fixup6.txt": "923cf711b4272e1651700838dbab399524ffa0ca9cc615671d953122ace62070"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after adding the executor resolution source to the declared inputs."
   }
 ]
 ```
