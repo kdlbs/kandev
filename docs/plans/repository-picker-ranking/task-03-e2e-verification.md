@@ -234,7 +234,7 @@ Attempt 2 reruns the production web/backend build and desktop plus Pixel 5 Playw
 
 
 
-Round 3 reproduces and fixes the Add Workspace Sources desktop clipping, retaining the inner scroll container. The production web/backend build passes; the rebuilt desktop Chromium run passes 7 cases, and the current Pixel 5 run passes all 3 New Task, New Subtask, and Add Workspace Sources cases. A failed phone attempt caused by an existing native-option visibility assertion is preserved as attempt 3; the corrected phone run is attempt 4. Desktop and phone captures are visually reviewed.
+Round 3 reproduces and fixes the Add Workspace Sources desktop clipping, retaining the inner scroll container. The production web/backend build passes; the rebuilt desktop Chromium run passes 7 cases, and the current Pixel 5 run passes all 3 New Task, New Subtask, and Add Workspace Sources cases. A failed phone attempt caused by an existing native-option visibility assertion is preserved as attempt 3; the corrected phone run is attempt 4. Desktop and phone captures are visually reviewed. Specification and diff gates ran as `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check`; all passed.
 
 ```json
 [

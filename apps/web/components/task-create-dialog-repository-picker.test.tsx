@@ -83,6 +83,27 @@ function renderPicker(scopeKey?: string, provider: "github" | "gitlab" = "github
   );
 }
 
+it("announces loading repositories through one localized status region", () => {
+  const data = accessible();
+  data.repos = [];
+  data.loading = true;
+  render(
+    <RepositoryPicker
+      combinedSources
+      repositories={[]}
+      discoveredRepositories={[]}
+      accessible={data}
+      onSelectLocal={vi.fn()}
+      onSelectRemote={vi.fn()}
+      onPasteRemote={vi.fn()}
+      onRefresh={vi.fn()}
+    />,
+  );
+  const status = screen.getByRole("status");
+  expect(status.textContent).toContain("Loading repositories");
+  expect(status.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+});
+
 it("lists local and eligible plugin repositories together and filters without losing the query", () => {
   const data = accessible();
   data.providerCatalog = [{ provider: "bitbucket", readiness: "ready" }];

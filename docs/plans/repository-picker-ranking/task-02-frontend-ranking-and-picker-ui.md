@@ -224,6 +224,8 @@ keyboard focus roving, remote-origin clone inspection, or `AddRepositoryPicker`
 store wiring. Run targeted Vitest suites plus TypeScript typecheck.
 
 ```bash
+set -euo pipefail
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps && pnpm --filter @kandev/web test -- components/task-create-dialog-repository-picker-ranking.test.ts components/task-create-dialog-repository-picker.test.tsx lib/state/slices/settings/repository-recent-use.test.ts lib/ws/handlers/users.test.ts hooks/domains/integrations/remote-repository-sources.test.ts)
 (cd apps && pnpm --filter @kandev/web exec tsc --noEmit)
 ```

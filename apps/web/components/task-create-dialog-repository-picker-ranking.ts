@@ -1,5 +1,6 @@
 import type { RemoteRepository } from "@/hooks/domains/integrations/use-remote-repositories";
 import { normalizeRepoPath } from "@/components/task-create-dialog-repo-chip-utils";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import type { LocalRepository, Repository } from "@/lib/types/http";
 import type { TaskRepoRow } from "./task-create-dialog-types";
 
@@ -414,9 +415,9 @@ function addScheme(value: string): string {
 }
 
 function timestamp(value?: string): number | undefined {
-  if (!value) return undefined;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  const parsed = parseStrictRfc3339Timestamp(value);
+  if (parsed === null) return undefined;
+  return Number(parsed / BigInt(1_000_000));
 }
 
 function maxTimestamp(...values: Array<number | undefined>): number | undefined {

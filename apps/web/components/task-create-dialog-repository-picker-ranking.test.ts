@@ -372,6 +372,83 @@ it("matches legacy empty-host rows on the canonical default host and rejects hos
   ]);
 });
 
+// @covers AC-TASKS-REPO-PICKER-RANKING-001.2
+it("ignores malformed and normalized-invalid timestamps in recency ranking", () => {
+  const choices = rankRepositoryPickerChoices({
+    repositories: [
+      workspaceRepository({
+        id: "valid-use",
+        provider: "github",
+        provider_host: GITHUB_HOST,
+        provider_owner: "acme",
+        provider_name: "valid-use",
+        managed_clone: true,
+        last_used_at: "2026-01-05T00:00:00Z",
+      }),
+      workspaceRepository({
+        id: "invalid-use",
+        provider: "github",
+        provider_host: GITHUB_HOST,
+        provider_owner: "acme",
+        provider_name: "invalid-use",
+        managed_clone: true,
+        last_used_at: "2026-02-30T00:00:00Z",
+        updated_at: DEFAULT_TIMESTAMP,
+      }),
+    ],
+    discoveredRepositories: [],
+    remoteRepositories: [
+      remoteRepository({
+        id: "valid-use-remote",
+        name: "valid-use",
+        fullName: "acme/valid-use",
+        activityAt: "2024-01-01T00:00:00Z",
+      }),
+      remoteRepository({
+        id: "valid-activity-remote",
+        name: "valid",
+        fullName: "acme/valid",
+        activityAt: "2026-01-10T00:00:00Z",
+      }),
+      remoteRepository({
+        id: "invalid-use-remote",
+        name: "invalid-use",
+        fullName: "acme/invalid-use",
+        activityAt: "2024-01-01T00:00:00Z",
+      }),
+      remoteRepository({
+        id: "malformed-activity-remote",
+        name: "malformed",
+        fullName: "acme/malformed",
+        activityAt: "2026-02-30T00:00:00Z",
+      }),
+      remoteRepository({
+        id: "missing-activity-remote",
+        name: "missing",
+        fullName: "acme/missing",
+      }),
+      remoteRepository({
+        id: "zero-activity-remote",
+        name: "zero",
+        fullName: "acme/zero",
+        activityAt: "0",
+      }),
+    ],
+    activeSource: "",
+    readyProviderIds: READY_PROVIDERS,
+    query: "",
+  });
+
+  expect(choiceIds(choices)).toEqual([
+    "remote:valid-use-remote",
+    "remote:valid-activity-remote",
+    "remote:invalid-use-remote",
+    "remote:malformed-activity-remote",
+    "remote:missing-activity-remote",
+    "remote:zero-activity-remote",
+  ]);
+});
+
 // @covers AC-TASKS-REPO-PICKER-RANKING-001.2, AC-TASKS-REPO-PICKER-RANKING-004.4
 it("does not inherit recency across mismatched scoped provider IDs at the same name", () => {
   const choices = rankRepositoryPickerChoices({

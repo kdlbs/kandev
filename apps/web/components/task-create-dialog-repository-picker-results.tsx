@@ -141,8 +141,11 @@ export function RemoteChoiceList({
   const { t } = useTranslation();
   if (loading && repositories.length === 0) {
     return (
-      <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-        <Spinner className="size-3" />
+      <div
+        role="status"
+        className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
+      >
+        <Spinner className="size-3" aria-hidden="true" />
         <span>{t("task:loadingRepositories")}</span>
       </div>
     );
@@ -188,8 +191,11 @@ export function UnifiedChoiceList({
   if (error) return <SourceError error={error} onRetry={onRetry} />;
   if (choices.length === 0 && loading) {
     return (
-      <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-        <Spinner className="size-3" />
+      <div
+        role="status"
+        className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
+      >
+        <Spinner className="size-3" aria-hidden="true" />
         <span>{t("task:loadingRepositories")}</span>
       </div>
     );
@@ -215,8 +221,11 @@ export function UnifiedChoiceList({
         ),
       )}
       {loading && !hasRemoteChoices ? (
-        <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-          <Spinner className="size-3" />
+        <div
+          role="status"
+          className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
+        >
+          <Spinner className="size-3" aria-hidden="true" />
           <span>{t("task:loadingRepositories")}</span>
         </div>
       ) : null}
