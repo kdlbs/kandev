@@ -57,8 +57,10 @@ Omit `--write` for inspection, especially on an approved checkout. Inspect
 the diff and reconcile mixed or partially staged edits first. The helper
 uses the hook file selectors and does not stage files. A write can change
 inputs even when a later formatter fails. Review the diff before retrying.
-The implementation handoff also checks formatting read-only for changed
-files. Normal commit hooks still run.
+In a trusted implementation environment, explicitly add `--check-format`
+to the implementation handoff to check changed files. Formatters may load
+executable configuration even in check mode. Run untrusted formatters in
+isolation without credentials. Review handoffs do not invoke formatters. Normal commit hooks still run.
 
 ## Implementation check
 
@@ -85,6 +87,10 @@ Use `next --only ID` to report partial progress. A partial selection or
 legacy order without verified evidence cannot certify the entire package.
 
 ## Delivery check
+
+For [supplementary CI checks](ci.md#exact-github-actions-evidence), add
+`--pr NUMBER` to the final delivery command. The collector supplies CI
+proof live. Never paste an Actions verdict into a local Results attempt.
 
 After independent review, append proof for each approved delivery-gated
 scenario and update its order to done. Preserve the reviewer's complete

@@ -59,7 +59,12 @@ def browser_capture(capture, used, label, implementation, scope):
         raise ValueError(f"{label}: {gap}")
     image = Path(name)
     order, scenario_id, surface = scope
-    run = str(uuid.UUID(data["run"]))
+    if not isinstance(data, dict) or not isinstance(data.get("run"), str):
+        raise ValueError(f"{label}: missing capture run")
+    try:
+        run = str(uuid.UUID(data["run"]))
+    except ValueError as exc:
+        raise ValueError(f"{label}: invalid capture run") from exc
     directory = Path.home() / ".cache/kdev-control/runs" / ("review-" + run)
     if (path != directory / "receipt.json" or image != directory / "capture.png"
             or image.stat().st_nlink != 1 or path.stat().st_nlink != 1):

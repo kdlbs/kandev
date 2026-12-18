@@ -33,7 +33,9 @@ different session's step.
    alone does not wake the reviewer.
 6. On reply check the sender, verdict, base, candidate and approved report
    digest against the live checkout and delivery check. Address findings with the same reviewer. Require the current
-   approved report and a passing delivery handoff before publishing. Resume
+   approved report and a passing delivery handoff before marking ready.
+   Under an authorized [draft workflow](ci.md), publish a corrected draft
+   when required for CI. Keep approval and delivery open for that head. Resume
    at the first incomplete action after checking existing commits, remote
    head and PR. Avoid duplicate pushes, PRs and acknowledgment messages.
 

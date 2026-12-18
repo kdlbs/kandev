@@ -577,6 +577,10 @@ try {
         self.handoff("delivery", report=self.report)
         receipt.write_text("changed")
         self.handoff("delivery", ok=False, report=self.report)
+        record()
+        receipt.write_text("{}")
+        capture["receipt"]["sha256"] = hashlib.sha256(receipt.read_bytes()).hexdigest()
+        self.assertIn("01-check/cancel phone: missing capture run", str(self.verify(False)))
         for key in ("identity", "scenario", "surface", "order", "run", "sha256", "width"):
             record(**{key: 2 if key == "width" else "wrong"})
             self.verify(False)
@@ -598,6 +602,76 @@ try {
         for label in ["01-check/cancel desktop", "01-check/cancel phone", "probe"]:
             self.assertIn(label, str(errors))
         self.assertEqual(len(errors), 3)
+
+    def test_delivery_ci_requires_live_head_and_successful_step(self):
+        self.scenario["ci"] = dict(workflow="backend-tests.yml", job="Backend", step="Tests",
+                                   approval=dict(approved_by="planner", rationale="expensive", scope="delivery"))
+        self.prepare([])
+        self.data["deferred_obligations"] = self.handoff()["carried_obligations"]
+        self.assertFalse(self.handoff()["readiness"]["delivery"]["ready"])
+        self.assertEqual(self.data["deferred_obligations"][0]["verification_kind"], "ci")
+        self.git("add", ".")
+        self.git("commit", "-qm", "candidate")
+        head = self.git("rev-parse", "HEAD").strip()
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+        self.handoff("delivery", ok=False, report=self.report)
+        fake = self.private / "gh"
+        fake.write_text("""#!/usr/bin/env python3
+import os,json,sys
+url = sys.argv[-1]
+assert sys.argv[1:4] == ['api','--hostname','github.com']
+assert url.startswith('repos/kdlbs/kandev/')
+head, state = os.environ['FAKE_HEAD'], os.environ['FAKE_STATE']
+if state == 'forbidden': sys.exit(1)
+if '/pulls/' in url:
+    data = dict(state='open', number=42, created_at='2026-01-01', head=dict(sha=head, ref='topic', repo=dict(full_name='fork/kandev')),
+                base=dict(ref='main',sha='a'*40,repo=dict(full_name='kdlbs/kandev')))
+elif '/pulls?' in url:
+    data = [dict(number=42,head=dict(sha=head))] * (2 if state=='ambiguous' else 1)
+elif '/workflows/' in url:
+    run = dict(id=19,run_attempt=1,event='pull_request',status='completed',conclusion='success',
+               path='.github/workflows/backend-tests.yml',head_sha=head,head_branch='topic',
+               head_repository=dict(full_name='fork/kandev'),pull_requests=[dict(number=42)])
+    if state in ('fork','ambiguous'): run.update(pull_requests=[],created_at='2026-01-02')
+    if state=='held': run.update(status='action_required',conclusion='action_required')
+    if state=='wrong': run['pull_requests']=[dict(number=43)]
+    data=dict(workflow_runs=[run],total_count=1)
+elif '/jobs' in url:
+    step=dict(name='Tests',conclusion='success' if state!='skipped' else 'skipped', status='completed')
+    data=dict(jobs=[dict(id=20,name='Backend',status='completed',conclusion='success',steps=[step])],total_count=1)
+else: sys.exit(1)
+print(json.dumps(data))
+""")
+        fake.chmod(0o700)
+        self.env.update(PATH=str(self.private)+os.pathsep+self.env["PATH"], FAKE_HEAD=head, FAKE_STATE="pass")
+        args = ["plan.py", "handoff", self.folder, "--phase", "delivery", "--base", self.base,
+                "--report", self.report, "--pr", "42"]
+        self.assertEqual(self.cli(*args)["action"], "complete")
+        self.assertEqual(self.cli("plan.py", "ci-evidence", self.folder, "--pr", "42")["checks"][0]["run"], 19)
+        self.env["FAKE_STATE"] = "fork"
+        self.assertEqual(self.cli(*args)["action"], "complete")
+        for state in ("held", "wrong", "skipped", "forbidden", "ambiguous"):
+            self.env["FAKE_STATE"] = state
+            self.assertEqual(self.cli(*args, ok=False)["action"], "invalid")
+        self.env.update(FAKE_STATE="pass", FAKE_HEAD=self.base)
+        self.assertIn("head", str(self.cli(*args, ok=False)))
+        self.env["FAKE_HEAD"] = head
+        self.source.write_text("changed")
+        self.cli("plan.py", "ci-evidence", self.folder, "--pr", "42", ok=False)
+
+    def test_review_validator_does_not_run_candidate_formatter(self):
+        path = self.root / "apps/web/view.ts"
+        path.parent.mkdir(parents=True)
+        path.write_text("export {};")
+        self.config["inputs"].append("apps/web/view.ts")
+        self.prepare([])
+        fake = self.private / "pnpm"
+        fake.write_text("#!/bin/sh\ntouch ../private/ran\nexit 1\n")
+        fake.chmod(0o700)
+        self.env["PATH"] = str(self.private)+os.pathsep+self.env["PATH"]
+        self.verify()
+        self.assertFalse((self.private / "ran").exists())
 
     def test_layout_handoff(self):
         self.prepare(["desktop", "phone/overlay", "phone/resized"])

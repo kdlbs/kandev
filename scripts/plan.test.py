@@ -66,6 +66,41 @@ class HandoffTest(HandoffFixture):
         self.source.write_text("stale")
         self.assertIn("stale", str(self.cli(*args, ok=False)["errors"]))
 
+    def format_handoff(self, ok=True):
+        return self.cli("plan.py", "handoff", self.folder, "--phase", "implement",
+                        "--base", self.base, "--check-format", ok=ok)
+
+    def test_explicit_ci_coverage_and_go_report(self):
+        import io
+        import zipfile
+        import ci_evidence as ci
+
+        spec = dict(workflow="backend-tests.yml", job="Backend", step="Tests",
+                    approval=dict(approved_by="reviewer", rationale="expensive", scope="delivery"),
+                    go=dict(artifact="results", report="go.json", package="example/app", tests=["TestA", "TestA/pg"]))
+        ci.validate(spec)
+        for override in (dict(workflow="../unknown"), dict(step=""), dict(approval={}), dict(go={"tests": []})):
+            with self.assertRaises(ValueError):
+                ci.validate(dict(spec, **override))
+
+        def report(*events):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as archive:
+                archive.writestr("go.json", "".join(json.dumps(dict(Package=p, Test=t, Action=a)) + "\n"
+                                                    for p, t, a in events))
+            ci.go_tests(data.getvalue(), spec["go"])
+
+        parent = ("example/app", "TestA", "pass")
+        child = ("example/app", "TestA/pg", "pass")
+        report(parent, child)
+        for other in ((), (("other", "TestA/pg", "pass"),),
+                      (child, ("example/app", "TestA/pg", "skip")),
+                      (("example/app", "TestA/pg", "fail"),)):
+            with self.assertRaises(ValueError):
+                report(parent, *other)
+        with self.assertRaises(ValueError):
+            ci.go_tests(b"not an archive", spec["go"])
+
     def test_formatting_before_approval(self):
         # A new E2E file must be checked even before it enters the index.
         path = "apps/web/e2e/tests/git/embedded repository.spec.ts"
@@ -86,18 +121,18 @@ exit 1
 """)
         runner.chmod(0o755)
         self.env["PATH"] = str(tools) + ":" + self.env["PATH"]
-        rejected = self.handoff(ok=False)
+        rejected = self.format_handoff(ok=False)
         self.assertIn("prettier-format", str(rejected["errors"]))
         self.assertIn("embedded repository.spec.ts", str(rejected["errors"]))
         self.assertEqual(source.read_text(), "const x=1")
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
         source.write_text("const x = 1;\n")
-        self.handoff(ok=False)  # Existing receipts must still be refreshed.
+        self.format_handoff(ok=False)  # Existing receipts must still be refreshed.
         self.package(done=True)
         self.git("add", path)
-        self.assertEqual(self.handoff()["action"], "complete")
+        self.assertEqual(self.format_handoff()["action"], "complete")
         runner.write_text("#!/bin/sh\necho 'formatter configuration failed' >&2\nexit 2\n")
-        self.assertIn("configuration failed", str(self.handoff(ok=False)["errors"]))
+        self.assertIn("configuration failed", str(self.format_handoff(ok=False)["errors"]))
 
     def test_gofmt_before_approval(self):
         path = "apps/backend/sample.go"
@@ -114,7 +149,7 @@ exit 1
         runner.write_text('#!/bin/sh\ntest "$1" = "-l" || exit 2\necho "$2"\n')
         runner.chmod(0o755)
         self.env["PATH"] = str(tools) + ":" + self.env["PATH"]
-        self.assertIn(path, str(self.handoff(ok=False)["errors"]))
+        self.assertIn(path, str(self.format_handoff(ok=False)["errors"]))
         self.assertEqual(source.read_text(), "package sample\nvar x=1\n")
 
     def test_historical_validation_does_not_authorize_execution(self):

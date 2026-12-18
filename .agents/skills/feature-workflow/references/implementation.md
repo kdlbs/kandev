@@ -11,6 +11,7 @@ Read the selected order, applicable criteria and missing guidance. Reuse
 unchanged sections already in context. Start searches with scoped paths,
 file names or counts. Open only relevant line ranges. Keep verbose command
 output in private logs, preserve exit status and inspect failures selectively.
+Use the [Go queue budget](ci.md#local-go-queue-budget) for contention.
 Wait for active builds and reuse outputs only after checking their inputs.
 Refresh context on a change of scope, blocker or interruption. Avoid polling,
 repeated package validation and broad audits after every local edit.

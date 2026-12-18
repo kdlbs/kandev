@@ -3,6 +3,10 @@
 The existing session assigned to delivery owns commit, push, PR creation
 and fixup. Use the user-started primary conversation by default.
 
+For a pre-review draft follow [draft publication](ci.md#draft-pr-before-final-review).
+For final delivery, reuse that PR and verify [live CI evidence](ci.md#exact-github-actions-evidence)
+before marking it ready. Use the same candidate and approval after the wait.
+
 Check the active workflow step, assigned reviewer and outstanding requests
 on entry. For any change to reviewed inputs, follow [renewal](renewal.md).
 When authorized, send the request to the reviewer before yielding. On a

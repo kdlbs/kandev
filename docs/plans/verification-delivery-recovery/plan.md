@@ -15,6 +15,11 @@ approvals back to the assigned reviewer. Preserve independent QA and validate
 the full private approval at delivery. This work covers repository tooling
 and agent guidance only. It leaves product behavior and accounting unchanged.
 
+Use an authorized draft PR to start expensive checks while the original
+session reviews local evidence. Require live proof for this PR's harness
+test step. Keep contributor permissions separate from maintainer actions.
+The host Go lock and product workflow engine remain unchanged.
+
 ## Work orders
 
 - [x] [Validate review and delivery handoffs](task-01-handoffs.md)
