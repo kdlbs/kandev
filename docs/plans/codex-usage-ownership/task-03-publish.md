@@ -409,6 +409,26 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
     },
     "verdict": "pass",
     "resolution": "Reviewed collector isolation, trusted aggregate repair, partial costs and the sealed and committed cancellation responses. SDK validator helpers preserve the wire format."
+  },
+  {
+    "id": "publish",
+    "attempt": 10,
+    "revision": "14707d953b145833e0352750a4cdfdb38e1480ec",
+    "digest": "8e3bbd39320e4cd92385e189a58b777af0f3be5ba0cb1890635febec0f8642fe",
+    "observed": "Claim transfer and complete history retention passed on SQLite, PostgreSQL 16.16 and 18.6. Only the test version check changed. Prior browser checks still apply.",
+    "commands": [
+      "go test -trimpath -tags fts5 -count=1 -v ./internal/analytics/repository/sqlite -run '^TestUsageOwnership(Postgres)?PublicationMovesClaimsAndRetainsCompleteHistory$' with disposable postgres:16 and postgres:18.6"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg16.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg18.6.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg16.log": "898f139ce8dc876abc1c8ef172c0de73deefe790898f370d96b9b563394c5310",
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg18.6.log": "7f7fd06e0f8729417f0ef8b5ebee77cc5bd40e1b813d5f090769c118ec1e1c5c"
+    },
+    "verdict": "pass",
+    "resolution": "Log the PostgreSQL server version and run the same publication assertions on both supported test images."
   }
 ]
 ```

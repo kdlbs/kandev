@@ -406,6 +406,29 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
     "limitations": [
       "The PostgreSQL transfer and reindex assertions used a temporary package-local probe removed after the passing run."
     ]
+  },
+  {
+    "id": "retain",
+    "attempt": 9,
+    "revision": "14707d953b145833e0352750a4cdfdb38e1480ec",
+    "digest": "587e265c74035966f24efc2435873874065c9929cfb1962a2bbf8389023853aa",
+    "observed": "Claim transfer and complete history retention passed on SQLite, PostgreSQL 16.16 and 18.6. Only the test version check changed. Prior browser checks still apply.",
+    "commands": [
+      "go test -trimpath -tags fts5 -count=1 -v ./internal/analytics/repository/sqlite -run '^TestUsageOwnership(Postgres)?PublicationMovesClaimsAndRetainsCompleteHistory$' with disposable postgres:16 and postgres:18.6"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg16.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg18.6.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg16.log": "898f139ce8dc876abc1c8ef172c0de73deefe790898f370d96b9b563394c5310",
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg18.6.log": "7f7fd06e0f8729417f0ef8b5ebee77cc5bd40e1b813d5f090769c118ec1e1c5c"
+    },
+    "verdict": "pass",
+    "resolution": "Log the PostgreSQL server version and run the same publication assertions on both supported test images.",
+    "limitations": [
+      "The PostgreSQL transfer and reindex assertions used a temporary package-local probe removed after the passing run."
+    ]
   }
 ]
 ```

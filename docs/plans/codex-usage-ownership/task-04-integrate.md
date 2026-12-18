@@ -503,6 +503,26 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
       "~/.cache/kdev-control/runs/ownership-3ff2/fixup-plugin.log": "3119965550245bd732dbf1d67d2a732285ea559d53c22e2cf9979cb6c86d55a1",
       "~/.cache/kdev-control/runs/ownership-3ff2/fixup-sdk.log": "9c72c59ab7b1415763eaa88b8be00d0ae01c86d63ab49137e085a4634ce54086"
     }
+  },
+  {
+    "id": "integrate",
+    "attempt": 10,
+    "observed": "Claim transfer and complete history retention passed on SQLite, PostgreSQL 16.16 and 18.6. Only the test version check changed. Prior browser checks still apply.",
+    "resolution": "Log the PostgreSQL server version and run the same publication assertions on both supported test images.",
+    "revision": "14707d953b145833e0352750a4cdfdb38e1480ec",
+    "digest": "025fc2cc473b166548a0e41d1dbc07d922887fbbb0e38f5abbd03203a48fbd6b",
+    "verdict": "pass",
+    "commands": [
+      "go test -trimpath -tags fts5 -count=1 -v ./internal/analytics/repository/sqlite -run '^TestUsageOwnership(Postgres)?PublicationMovesClaimsAndRetainsCompleteHistory$' with disposable postgres:16 and postgres:18.6"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg16.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg18.6.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg16.log": "898f139ce8dc876abc1c8ef172c0de73deefe790898f370d96b9b563394c5310",
+      "~/.cache/kdev-control/runs/ownership-3ff2/publication-pg18.6.log": "7f7fd06e0f8729417f0ef8b5ebee77cc5bd40e1b813d5f090769c118ec1e1c5c"
+    }
   }
 ]
 ```
