@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,11 +13,11 @@ import (
 
 func TestBundleExtractCommand(t *testing.T) {
 	sprite := &sprites.Sprite{}
-	const bundle = "/tmp/pending preview.tar.gz"
+	bundle := filepath.Join(t.TempDir(), "pending preview.tar.gz")
 	script := buildExtractScript(3000, "https://preview.sprites.app")
 	cmd := bundleExtractCommand(t.Context(), sprite, script, bundle)
 	require.False(t, strings.Contains(strings.Join(cmd.Args, " "), script), "Sprite exec encodes argv in the request URL")
-	require.NotNil(t, cmd.Stdin)
+	require.True(t, cmd.Stdin == nil, "Sprite exec must not depend on stdin")
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("requires bash")
 	}
@@ -23,15 +25,20 @@ func TestBundleExtractCommand(t *testing.T) {
 	// Exercise the same transport without installing a bundle on the test host.
 	script = "printf '%s' \"$1\"\n" + strings.Repeat("# padding\n", len(script)/10)
 	cmd = bundleExtractCommand(t.Context(), sprite, script, bundle)
-	local := exec.CommandContext(t.Context(), cmd.Path, cmd.Args[1:]...)
-	local.Stdin = cmd.Stdin
-	output, err := local.CombinedOutput()
-	require.NoError(t, err)
-	require.Equal(t, bundle, string(output))
+	run := func(content string) (string, error) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(bundle+".sh", []byte(content), 0o600))
+		output, err := exec.CommandContext(t.Context(), cmd.Path, cmd.Args[1:]...).CombinedOutput()
+		return string(output), err
+	}
+	output, err := run(script)
+	require.NoError(t, err, output)
+	require.Equal(t, bundle, output)
 
-	local = exec.CommandContext(t.Context(), cmd.Path, cmd.Args[1:]...)
-	local.Stdin = strings.NewReader(script[:len(script)-1])
-	output, err = local.CombinedOutput()
-	require.Error(t, err)
-	require.NotContains(t, string(output), bundle)
+	for _, invalid := range []string{script[:len(script)-1], strings.Replace(script, "padding", "changed", 1)} {
+		output, err = run(invalid)
+		require.Error(t, err)
+		require.NotContains(t, output, bundle)
+		require.Contains(t, output, "checksum mismatch")
+	}
 }
