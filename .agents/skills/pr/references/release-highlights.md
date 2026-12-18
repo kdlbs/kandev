@@ -7,13 +7,16 @@ breaking change and any action needed. Skip routine fixes, polish, maintenance,
 CI, tests and internal refactors unless the effect warrants an upgrade note.
 Every merged PR is indexed automatically. No skip file is needed.
 
-1. Before opening the PR, draft one specific user outcome in plain English
-   (up to 280 characters). Avoid implementation details and title repetition.
+1. Before opening the PR, write one short sentence in plain English
+   (up to 280 characters). Speak directly to the reader. For a new capability,
+   explain what they can now do and where to find it. For a fix, explain what
+   now works and when it matters. Avoid implementation details and title
+   repetition.
 2. Once GitHub assigns a number, verify the base repository, head repository,
    branch and current head SHA. When a highlight is warranted and the branch
    is writable, add `.changelog/pr-<number>.json` on that same branch. For example:
    ```json
-   {"schemaVersion": 2, "summary": "Find a file by name in the Changes panel."}
+   {"schemaVersion": 2, "summary": "You can now use Kandev in French by choosing Français in Settings > General > Appearance."}
    ```
    Use `category: "breaking"` or `"warning"` for upgrade notices. Optional
    `media` needs a supported URL and descriptive alt text. Follow

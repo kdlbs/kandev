@@ -125,7 +125,7 @@ test("preserves remote attribution and escapes public notes", (t) => {
   const [context] = JSON.parse(
     fixture.run("git-cliff", ["--context", "--tag", "v1.0.1", "v1.0.0..HEAD"]),
   );
-  context.commits[0].github.username = "octocat";
+  context.commits[0].github.username = "zeval";
   const entries = enrichEntries(
     context.commits,
     new Map([
@@ -149,7 +149,7 @@ test("preserves remote attribution and escapes public notes", (t) => {
       "\\# heading \\@name https\\:\\/\\/example\\.com \\<b\\>",
     ),
   );
-  assert.match(rendered, /\/pull\/42\)\) by @octocat/);
+  assert.match(rendered, /\/pull\/42\)\) by @zeval/);
 });
 
 test("recovers only the stamped unpublished version from a verified prior release PR", (t) => {

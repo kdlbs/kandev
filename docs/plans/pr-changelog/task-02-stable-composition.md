@@ -7,8 +7,10 @@ depends_on:
   - "01-pr-note-capture"
 plan: "plan.md"
 requirements:
+  - REQ-RELEASE-PR-CHANGELOG-002
   - REQ-RELEASE-PR-CHANGELOG-003
 acceptance_criteria:
+  - AC-RELEASE-PR-CHANGELOG-002.6
   - AC-RELEASE-PR-CHANGELOG-003.1
   - AC-RELEASE-PR-CHANGELOG-003.2
   - AC-RELEASE-PR-CHANGELOG-003.3
@@ -44,6 +46,11 @@ installation uses the normal Kandev API.
 Release fixture tests cover full reverts of published changes and reverts
 that restore an entry before publication. Browser fixtures check that plugin
 entries link to both the published release and the originating pull request.
+
+In-app release fixtures check that known authors, including maintainers,
+have GitHub profile links and that entries keep their PR links. Generating
+in-app notes from the published v0.109.0 section linked all 12 authors and
+removed the repeated release links.
 
 From the repository root, run `node --test scripts/release/pr-changelog.test.mjs
 scripts/release/user-changelog.test.mjs scripts/release/pr-changelog-consumers.test.mjs

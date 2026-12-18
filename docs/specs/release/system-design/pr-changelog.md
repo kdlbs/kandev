@@ -56,6 +56,9 @@ The Changelog orders host releases and releases for installed plugins by date.
 A filter selects all products, Kandev, or one installed plugin. The timeline
 uses the same release heading for Kandev and plugins, with date and version
 details as supporting text. Dividers mark release boundaries.
+The release heading links to GitHub. Entries keep their PR links and credit
+maintainers and external contributors with linked GitHub usernames. The web
+build fills missing credits from the same release's PR index when available.
 
 What's New opens with the Kandev releases newer than the user's last seen
 version. When several releases are new, it shows them newest first with one
