@@ -33,6 +33,7 @@ func TestPreviewSpriteDeploymentLateSetupFailurePreservesLiveRevision(t *testing
 	failedArchive, err := os.ReadFile(fixture.bundlePath)
 	require.NoError(t, err)
 	binDir := filepath.Join(fixture.root, "usr/local/bin")
+	require.NoError(t, os.Remove(filepath.Join(binDir, "agentctl")))
 	require.NoError(t, os.Chmod(binDir, 0o555))
 	deniedSudo := "#!/bin/sh\nprintf 'permission denied\\n' >&2\nexit 1\n"
 	require.NoError(t, os.WriteFile(filepath.Join(fixture.root, "bin/sudo"), []byte(deniedSudo), 0o755))
@@ -77,6 +78,123 @@ func TestPreviewSpriteDeploymentLateSetupFailurePreservesLiveRevision(t *testing
 	archive, err = os.ReadFile(fixture.liveBundlePath)
 	require.NoError(t, err)
 	require.Equal(t, failedArchive, archive)
+}
+
+// AC-PLATFORM-PREVIEW-SPRITES-001.2: a denied executable-link replacement
+// preserves the prior link and revision, and a fresh attempt succeeds.
+func TestPreviewSpriteDeploymentLinkCreationFailurePreservesPreviousLink(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux shell semantics")
+	}
+	for _, protected := range []bool{false, true} {
+		name := "writable-system-paths"
+		if protected {
+			name = "protected-system-paths"
+		}
+		t.Run(name, func(t *testing.T) {
+			fixture := newPreviewExtractFixture(t, protected)
+			fixture.writeBundle(t, "revision-one")
+			restore := disableExecutableLinkCreation(t, fixture, protected)
+			output, err := fixture.runScript(t, buildExtractScript(12345, "https://preview.example"))
+			require.Error(t, err)
+			require.Contains(t, output, "prepare executable links")
+			systemBin := filepath.Join(fixture.root, "usr/local/bin")
+			linkTarget, err := os.Readlink(filepath.Join(systemBin, "kandev"))
+			require.NoError(t, err)
+			require.Equal(t, fixture.outsideBin, linkTarget)
+			for _, name := range []string{"agentctl", "mock-agent"} {
+				_, err := os.Lstat(filepath.Join(systemBin, name))
+				require.ErrorIs(t, err, os.ErrNotExist)
+			}
+			entries, err := os.ReadDir(systemBin)
+			require.NoError(t, err)
+			for _, entry := range entries {
+				require.NotContains(t, entry.Name(), ".kandev-preview")
+			}
+			_, err = os.Lstat(filepath.Join(fixture.root, "app/apps"))
+			require.ErrorIs(t, err, os.ErrNotExist)
+			restore()
+			output, err = fixture.runScript(t, buildExtractScript(12345, "https://preview.example"))
+			require.NoError(t, err, output)
+			fixture.assertRevisionInstalled(t, "revision-one")
+		})
+	}
+}
+
+func disableExecutableLinkCreation(t *testing.T, fixture previewExtractFixture, protected bool) func() {
+	t.Helper()
+	binDir := filepath.Join(fixture.root, "bin")
+	if protected {
+		sudoPath := filepath.Join(binDir, "sudo")
+		original, err := os.ReadFile(sudoPath)
+		require.NoError(t, err)
+		realPath := filepath.Join(binDir, "sudo-real")
+		require.NoError(t, os.WriteFile(realPath, original, 0o755))
+		denied := `#!/bin/sh
+if [ "$1" = "-n" ] && [ "$2" = "ln" ]; then
+  printf 'denied executable link\n' >&2
+  exit 1
+fi
+exec "$(dirname "$0")/sudo-real" "$@"
+`
+		require.NoError(t, os.WriteFile(sudoPath, []byte(denied), 0o755))
+		return func() {
+			require.NoError(t, os.WriteFile(sudoPath, original, 0o755))
+			require.NoError(t, os.Remove(realPath))
+		}
+	}
+	lnPath := filepath.Join(binDir, "ln")
+	denied := "#!/bin/sh\nprintf 'denied executable link\\n' >&2\nexit 1\n"
+	require.NoError(t, os.WriteFile(lnPath, []byte(denied), 0o755))
+	return func() {
+		require.NoError(t, os.Remove(lnPath))
+	}
+}
+
+// AC-PLATFORM-PREVIEW-SPRITES-001.2: a failed archive staging copy leaves the
+// previous revision and preview data in place and allows a retry.
+func TestPreviewSpriteDeploymentArchiveStagingFailurePreservesData(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux shell semantics")
+	}
+	fixture := newPreviewExtractFixture(t, false)
+	fixture.writeBundle(t, "revision-one")
+	output, err := fixture.runScript(t, buildExtractScript(12345, "https://preview.example"))
+	if err != nil {
+		t.Fatalf("install previous revision: %v: %s", err, output)
+	}
+	fixture.assertRevisionInstalled(t, "revision-one")
+	oldData := filepath.Join(fixture.root, "data/old.db")
+	require.NoError(t, os.WriteFile(oldData, []byte("old preview data"), 0o600))
+	require.NoError(t, os.Chown(oldData, int(fixture.uid), int(fixture.gid)))
+	previousArchive, err := os.ReadFile(fixture.liveBundlePath)
+	require.NoError(t, err)
+
+	fixture.writeBundle(t, "revision-two")
+	candidateArchive, err := os.ReadFile(fixture.bundlePath)
+	require.NoError(t, err)
+	cpPath := filepath.Join(fixture.root, "bin/cp")
+	require.NoError(t, os.WriteFile(cpPath, []byte("#!/bin/sh\nprintf 'disk full\\n' >&2\nexit 1\n"), 0o755))
+	output, err = fixture.runScript(t, buildExtractScript(12345, "https://preview.example"))
+	require.Error(t, err)
+	require.Contains(t, output, "publish preview bundle: could not stage complete archive")
+	fixture.assertRevisionInstalled(t, "revision-one")
+	data, err := os.ReadFile(oldData)
+	require.NoError(t, err)
+	require.Equal(t, "old preview data", string(data))
+	archive, err := os.ReadFile(fixture.liveBundlePath)
+	require.NoError(t, err)
+	require.Equal(t, previousArchive, archive)
+	staged, err := os.ReadFile(fixture.bundlePath)
+	require.NoError(t, err)
+	require.Equal(t, candidateArchive, staged)
+
+	require.NoError(t, os.Remove(cpPath))
+	output, err = fixture.runScript(t, buildExtractScript(12345, "https://preview.example"))
+	require.NoError(t, err, output)
+	fixture.assertRevisionInstalled(t, "revision-two")
+	_, err = os.Lstat(oldData)
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
 // AC-PLATFORM-PREVIEW-SPRITES-001.2: an archive denial cannot expose staged

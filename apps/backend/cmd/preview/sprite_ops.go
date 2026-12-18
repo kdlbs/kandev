@@ -390,6 +390,12 @@ for binary in "$binary_dir/kandev" "$binary_dir/agentctl" "$binary_dir/mock-agen
   chmod +x -- "$binary" || fail "extract application" "could not mark application binary executable"
 done
 
+if [ -e "$backup_apps" ] || [ -L "$backup_apps" ] || [ -e "$backup_start" ] || [ -L "$backup_start" ] || [ -e "$backup_bundle" ] || [ -L "$backup_bundle" ]; then
+  fail "publish preview revision" "backup path already exists"
+fi
+cp -- "$bundle" "$archive_stage" || fail "publish preview bundle" "could not stage complete archive"
+chmod 644 -- "$archive_stage" || fail "publish preview bundle" "could not prepare staged archive"
+
 for path in /usr /usr/local "$system_bin_dir"; do
   ensure_directory "$path" "prepare executable links"
 done
@@ -399,13 +405,26 @@ replace_link() {
   if [ -d "$link" ] && [ ! -L "$link" ]; then
     fail "prepare executable links" "refusing directory at fixed link path"
   fi
+  if [ -L "$link" ] && [ "$(readlink -- "$link")" = "$target" ]; then
+    return 0
+  fi
   parent=$(dirname "$link")
+  link_tmp=$link.kandev-preview.$$
+  if [ -e "$link_tmp" ] || [ -L "$link_tmp" ]; then
+    fail "prepare executable links" "temporary link path already exists"
+  fi
   if [ -w "$parent" ] && [ -x "$parent" ]; then
-    rm -f -- "$link" || fail "prepare executable links" "could not remove prior link"
-    ln -s -- "$target" "$link" || fail "prepare executable links" "could not create executable link"
+    ln -s -- "$target" "$link_tmp" || fail "prepare executable links" "could not create executable link"
+    if ! mv -T -- "$link_tmp" "$link"; then
+      rm -f -- "$link_tmp" || true
+      fail "prepare executable links" "could not replace executable link"
+    fi
   else
-    sudo -n rm -f -- "$link" || fail "prepare executable links" "could not remove prior link"
-    sudo -n ln -s -- "$target" "$link" || fail "prepare executable links" "could not create executable link"
+    sudo -n ln -s -- "$target" "$link_tmp" || fail "prepare executable links" "could not create executable link"
+    if ! sudo -n mv -T -- "$link_tmp" "$link"; then
+      sudo -n rm -f -- "$link_tmp" || true
+      fail "prepare executable links" "could not replace executable link"
+    fi
   fi
 }
 replace_link "$live_binary_dir/agentctl" "$system_bin_dir/agentctl"
@@ -495,12 +514,6 @@ chmod +x -- "$start_script" || fail "write startup script" "could not mark start
 echo "=== kandev binary info ==="
 ldd "$binary_dir/kandev" 2>&1 || true
 echo "==========================="
-
-if [ -e "$backup_apps" ] || [ -L "$backup_apps" ] || [ -e "$backup_start" ] || [ -L "$backup_start" ] || [ -e "$backup_bundle" ] || [ -L "$backup_bundle" ]; then
-  fail "publish preview revision" "backup path already exists"
-fi
-cp -- "$bundle" "$archive_stage" || fail "publish preview bundle" "could not stage complete archive"
-chmod 644 -- "$archive_stage" || fail "publish preview bundle" "could not prepare staged archive"
 
 rollback_revision() {
   rollback_failed=0

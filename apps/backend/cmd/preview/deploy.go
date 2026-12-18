@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -194,12 +195,9 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 		return "", fmt.Errorf("upload bundle: %w", err)
 	}
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-		defer cancel()
-		if err := sprite.CommandContext(cleanupCtx, "rm", "-f", "--", pendingBundle).Run(); err != nil {
-			deployErr = errors.Join(deployErr, fmt.Errorf("clean staged preview bundle: %w", err))
-			resultURL = ""
-		}
+		resultURL, deployErr = finishPreviewDeploymentCleanup(ctx, resultURL, deployErr, func(cleanupCtx context.Context) error {
+			return sprite.CommandContext(cleanupCtx, "rm", "-f", "--", pendingBundle).Run()
+		}, os.Stderr)
 	}()
 
 	// Enable the public URL before extracting the bundle. This sets the auth
@@ -236,6 +234,20 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 
 	fmt.Fprintln(os.Stderr, "checking the public preview route...")
 	return completePreviewDeployment(ctx, previewURL, checkPublicPreview)
+}
+
+func finishPreviewDeploymentCleanup(ctx context.Context, resultURL string, deployErr error, cleanup func(context.Context) error, warn io.Writer) (string, error) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := cleanup(cleanupCtx); err != nil {
+		wrapped := fmt.Errorf("clean staged preview bundle: %w", err)
+		if deployErr == nil {
+			_, _ = fmt.Fprintf(warn, "warning: %v\n", wrapped)
+			return resultURL, nil
+		}
+		return resultURL, errors.Join(deployErr, wrapped)
+	}
+	return resultURL, deployErr
 }
 
 // completePreviewDeployment publishes the URL only after the public check

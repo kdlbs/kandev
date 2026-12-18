@@ -36,7 +36,7 @@ package format, workflow, provider settings and service privileges unchanged.
 ## Tests
 
 In `sprite_ops_test.go`, cover criterion .1 with `TestPreviewSpriteDeployment`
-and `TestBuildExtractScript`. Extend `TestPreviewUploadReplacesArchiveOnlyAfterAllPartsArrive`
+and `TestBuildExtractScript`. Extend `TestPreviewUploadStagesPrivateArchiveOnlyAfterAllPartsArrive`
 for .2. In `sprite_ops_startup_test.go`, exercise two distinct revisions under both
 permission models, ordinary-UID startup, data writes, log redirection, and the real
 readiness checker against a local TLS endpoint. Cover writable foreign-owned logs.
@@ -57,6 +57,12 @@ directories to UID 65534, the full suite passed. Lint, spec validation,
 formatting, and diff checks also passed. Logs are retained under
 `~/.cache/kdev-control/runs/preview-sprite-deployment-20261217/attempt-7/`.
 
+The review fixup added atomic executable-link replacement, pre-reset archive
+staging, ready-deployment cleanup warnings and root-owned upload-part coverage.
+Focused, staging, root, UID 65534, race, lint, specification and whitespace
+checks pass; logs are retained under
+`~/.cache/kdev-control/runs/preview-sprite-deployment-20261217/fixup-5982/`.
+Hosted Sprite checks remain required.
 
 ## Decisions
 
