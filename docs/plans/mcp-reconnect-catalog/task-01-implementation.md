@@ -1,7 +1,7 @@
 ---
 id: "01-implementation"
 title: "fix(mcp): release pending requests and refresh catalog"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -82,11 +82,20 @@ base `5c7be37b66178ccabd1a47f7455308feb98ef9f6`:
 - `go test ./internal/agent/runtime/agentctl/ -run 'TestStreamWrite|TestDispatchMCPRequest|TestStreamUpdates'` — ok
 - `go test ./internal/agent/runtime/lifecycle/ -run TestReconnect` — ok
 
-Current correction was tested from contributor head
-`0ecc8baca5e29c1c2e83f29a38410b10609eedb1` after its base merge:
+Final code head `69bcd0f30f80cdd344374afa91556d180001ba12` includes the
+contributor's pending-call correction (`0ecc8baca5e29c1c2e83f29a38410b10609eedb1`)
+and the recovery fixes (`1fe73343d6a2b5d8b485d2fdf23add260ad391f5`,
+`69bcd0f30f80cdd344374afa91556d180001ba12`):
 
 - `go test ./internal/mcp/server ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TestUnboundCallIsNotFailedByStreamEnd|TestRefreshCatalogNotifiesEachSelectedRegistryWithoutReplacingIt|TestReconnectAllRefreshesCatalogAfterWriterAttaches|TestReattachRefreshesMCPCatalogAfterStreamConnect|TestRefreshCatalogRouteAndMCPClientRecoverAfterStreamAttach|TestDispatchMCPRequest_WritesAnErrorFrameOnHandlerFailure' -count=1` — passed for all four packages.
-- `git diff --check` — passed.
+- `git diff --check` — passed before commit.
+- Commit hooks — passed on both recovery commits, including formatting and
+  applicable Go and architecture checks.
+
+Both recovery commits were pushed over SSH to the contributor branch. The PR
+remains open and mergeable. The requested reviewer and `safe-to-review` label
+remain set. All ten review threads identified during the fix pass were replied
+to and resolved. A top-level PR comment describes the improvements.
 
 The route test rejects an unauthenticated refresh request, accepts the
 authenticated request, then lists and calls a Kandev tool through the real MCP

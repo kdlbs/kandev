@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 created: 2026-12-18
 requirements:
   - REQ-AGENTS-MCP-BRIDGE-RELIABILITY-001
