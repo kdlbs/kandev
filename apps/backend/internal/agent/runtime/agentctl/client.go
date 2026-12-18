@@ -1095,6 +1095,31 @@ func (c *Client) SetPluginTools(ctx context.Context, snapshot plugintools.Snapsh
 	return nil
 }
 
+// RefreshMCPCatalog asks agentctl to re-emit the current MCP tool
+// catalog. Callers invoke it when the transport reconnects (backend
+// restart or socket cut): a bare stream re-dial does not re-inject the
+// kandev MCP servers, so without this refresh an opencode client keeps
+// its stale view and the kandev namespace can stay empty.
+func (c *Client) RefreshMCPCatalog(ctx context.Context) error {
+	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/mcp/refresh-catalog", c.executionID)
+	defer span.End()
+
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/mcp/refresh-catalog", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		respBody, _ := readResponseBody(resp)
+		return fmt.Errorf("refresh MCP catalog failed with status %d: %s", resp.StatusCode, string(respBody))
+	}
+	return nil
+}
+
 // StreamCanvasSource requests the assigned canvas source root from agentctl.
 // The response is a bounded tar stream and must be closed by the caller. The
 // route is deliberately kept in the agentctl client so every executor type

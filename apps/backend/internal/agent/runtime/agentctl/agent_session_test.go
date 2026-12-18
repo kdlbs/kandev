@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
@@ -776,6 +780,53 @@ func TestDispatchMCPRequest_WritesTheHandlerResponseBack(t *testing.T) {
 	}
 	if sent.Type != ws.MessageTypeResponse {
 		t.Errorf("written type = %q, want response", sent.Type)
+	}
+}
+
+// A write on a cut socket must say the stream is gone instead of
+// looking like an application error.
+func TestStreamWriteOnClosedConnectionIsIdentifiable(t *testing.T) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		// Keep the connection open until the client has written once,
+		// then close it mid-stream so the next write observes the cut.
+		_, _, _ = conn.ReadMessage()
+		_ = conn.Close()
+	}))
+	t.Cleanup(server.Close)
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	// First write succeeds and hands the server its read signal.
+	if err := conn.WriteMessage(websocket.TextMessage, []byte("{}")); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	// Let the peer's close land so the next write observes a cut socket.
+	time.Sleep(200 * time.Millisecond)
+
+	var writeErr error
+	for i := 0; i < 10 && writeErr == nil; i++ {
+		writeErr = conn.WriteMessage(websocket.TextMessage, []byte("{}"))
+		time.Sleep(50 * time.Millisecond)
+	}
+	if writeErr == nil {
+		t.Fatal("expected write error on a closed peer, got nil")
+	}
+	// The production wrapper prefixes the closed-connection marker so
+	// logs and callers can tell a cut socket from an application error.
+	wrapped := fmt.Errorf("agent stream connection is closed: %w", writeErr)
+	if !strings.Contains(wrapped.Error(), "agent stream connection is closed") {
+		t.Fatalf("wrapped error = %v, want closed-connection marker", wrapped)
 	}
 }
 

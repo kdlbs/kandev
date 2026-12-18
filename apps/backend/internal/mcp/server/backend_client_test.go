@@ -121,6 +121,30 @@ func TestChannelBackendClientDisconnectOnlyFailsRequestsOwnedByThatStream(t *tes
 	require.NoError(t, <-newErrCh)
 }
 
+// A request published during a socket cut may sit unbound when the old
+// stream's FailStreamRequests runs. It must be released too, or its
+// caller blocks forever after a backend restart.
+func TestChannelBackendClientDisconnectReleasesUnboundPublishedRequest(t *testing.T) {
+	client := NewChannelBackendClient(nil)
+	t.Cleanup(client.Close)
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- client.RequestPayload(context.Background(), "unbound.action", nil, nil)
+	}()
+	// Published but never bound (no BindRequestToStream call) to model
+	// the send/bind window around a socket cut.
+	_ = <-client.GetRequestChannel()
+
+	client.FailStreamRequests("old-stream", errors.New("agent stream disconnected"))
+	select {
+	case err := <-errCh:
+		require.EqualError(t, err, "agent stream disconnected")
+	case <-time.After(time.Second):
+		t.Fatal("unbound published request remained blocked after disconnect")
+	}
+}
+
 // @covers AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.7
 func TestChannelBackendClientTerminalFailureLogIncludesConfiguredSession(t *testing.T) {
 	core, observed := observer.New(zap.WarnLevel)
