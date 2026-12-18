@@ -75,19 +75,17 @@ func (s *Service) prepareTaskTransferRepositoryProof(
 
 // transferRegistrationsEquivalent applies the new-task identity rules. A local
 // registration matches only a local registration with the same physical Git
-// backing; a remote registration matches by provider identity on a host the
-// destination workspace is configured for.
+// backing; a provider registration matches by provider identity on a host the
+// destination workspace is configured for, whatever managed cache path either
+// side has recorded. A mapping is not proof that storage is reusable.
 func (s *Service) transferRegistrationsEquivalent(
 	ctx context.Context,
 	destinationWorkspaceID string,
 	source, candidate models.TaskTransferRepositoryRegistration,
 	backing *transferGitBackingResolver,
 ) bool {
-	if isKandevTaskWorktreePath(candidate.LocalPath, s.discoveryConfig.TaskWorktreeRoots) {
-		return false
-	}
-	sourceLocal := strings.TrimSpace(source.LocalPath) != ""
-	if sourceLocal != (strings.TrimSpace(candidate.LocalPath) != "") {
+	sourceLocal := transferRegistrationIsLocal(source)
+	if sourceLocal != transferRegistrationIsLocal(candidate) {
 		return false
 	}
 	identity := models.CompareTaskTransferProviderIdentity(source, candidate)
@@ -95,10 +93,25 @@ func (s *Service) transferRegistrationsEquivalent(
 		return false
 	}
 	if sourceLocal {
-		return backing.same(source.LocalPath, candidate.LocalPath)
+		return !isKandevTaskWorktreePath(candidate.LocalPath, s.discoveryConfig.TaskWorktreeRoots) &&
+			backing.same(source.LocalPath, candidate.LocalPath)
 	}
 	return identity == models.TaskTransferIdentityMatch &&
 		s.transferProviderHostConfigured(ctx, destinationWorkspaceID, candidate)
+}
+
+// transferRegistrationIsLocal uses the SourceType discriminator. A legacy row
+// without a source type is local when it records a path, the same reading
+// managed-path persistence applies.
+func transferRegistrationIsLocal(registration models.TaskTransferRepositoryRegistration) bool {
+	switch registration.SourceType {
+	case sourceTypeLocal:
+		return true
+	case sourceTypeProvider:
+		return false
+	default:
+		return strings.TrimSpace(registration.LocalPath) != ""
+	}
 }
 
 const transferGitLabDefaultHost = "https://gitlab.com"

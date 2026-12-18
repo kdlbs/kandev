@@ -112,19 +112,23 @@ Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
   that every reference names a destination registration before the census and
   receipt.
 - Service preflight and the reservation share
-  `models.CompareTaskTransferProviderIdentity`. When both registrations carry
-  a provider repository ID, the IDs decide: an explicit scope bounds a scoped
-  ID, and the normalized provider host bounds a bare built-in ID. Unequal IDs
-  never fall back to a name match. Only when either side lacks an ID does the
-  verified host, owner, and name decide. A confirmed different provider
-  resource on a PR/MR observation is `repository_context_unsupported`. An
-  unprovable one, including a one-sided lazy ID backfill whose names do not
-  match, is `repository_mapping_required`. A remote match also requires a
-  verified destination GitHub/GitLab origin. A local registration matches only
-  a local registration with the same Git common directory. Production code
-  never sets `RuntimeQuiescenceProved`, so every repository-backed transfer
-  stays refused as `repository_runtime_busy` until 02 integrates its
-  eligibility gate.
+  `models.CompareTaskTransferProviderIdentity`. An explicit provider scope
+  bounds its identity: when either side is scoped, only two scoped
+  registrations that both carry an ID compare conclusively, and anything less
+  is unproved. Unscoped bare IDs compare within their normalized provider host
+  (an empty host means the public GitHub or GitLab origin). Unequal IDs never
+  fall back to a name match. Only an unscoped side without an ID falls back to
+  the verified host, owner, and name. A confirmed different provider resource
+  on a PR/MR observation is `repository_context_unsupported`; an unprovable
+  one is `repository_mapping_required`.
+- Registration kind comes from `SourceType`; a legacy row without one is local
+  only when it records a path. Provider registrations match by identity and a
+  verified destination GitHub/GitLab origin, whatever managed cache path either
+  side records. A local registration matches only a local registration with the
+  same Git common directory. A mapping is not proof of reusable storage.
+  Production code never sets `RuntimeQuiescenceProved`, so every
+  repository-backed transfer stays refused as `repository_runtime_busy` until
+  02 integrates its eligibility gate.
 - `repository_mapping_required` and `repository_runtime_busy` are non-terminal
   for durable Web attempts. The HTTP adapter allowlists all three codes; MCP is
   unchanged.
@@ -146,7 +150,7 @@ Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
   service test got `repository_runtime_busy` and the mapping table had no proof.
 - GREEN: the verification command passed with
   `go test -race -tags fts5 … -run 'Transfer|ProviderIdentity|ResolveRepoInput'`.
-  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 321 passed,
+  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 325 passed,
   0 skipped, and 17 PostgreSQL tests executed.
 - Remote contribution follow-up: before the guard, a durable transfer with a
   valid or malformed persisted binding committed on both dialects. After it,
@@ -162,4 +166,12 @@ Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
   and no `failed` barrier while unattested. The same key then commits and
   remaps the watch with the internal attestation. Two different IDs stay
   `repository_context_unsupported`.
+- Round-2 follow-up: before the fix, scoped-against-unscoped comparisons
+  matched or mismatched by name. Provider registrations with a recorded cache
+  path on either side or both did not map, and a scoped destination mapped to
+  an unscoped source. After it, `TestCompareTaskTransferProviderIdentity` in
+  `internal/task/models` passes: scoped against no ID or a bare same ID is
+  unproved; scoped equal and different IDs; bare IDs on equivalent and on
+  different hosts; and the default GitLab origin. The cache-path and
+  scoped-against-unscoped preflight cases also pass.
 - `golangci-lint run` passed on the touched packages.
