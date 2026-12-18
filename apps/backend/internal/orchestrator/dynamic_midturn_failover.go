@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
@@ -244,16 +245,22 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	s.dynamicSuccessorWorkers.Add(1)
 	s.dynamicSuccessorMu.Unlock()
 	sessionID, executionID := session.ID, data.AgentExecutionID
+	failure := midTurnFailoverFailure{executionProfileID: session.ExecutionProfileID, code: classified.Code}
 	go func() {
 		defer s.dynamicSuccessorWorkers.Done()
 		runCtx, cancel := context.WithTimeout(workerCtx, dynamicSuccessorDetachedTimeout)
 		defer cancel()
-		s.runMidTurnProviderFailover(runCtx, sessionID, executionID, generation)
+		s.runMidTurnProviderFailover(runCtx, sessionID, executionID, generation, failure)
 	}()
 	return true
 }
 
-func (s *Service) runMidTurnProviderFailover(ctx context.Context, sessionID, executionID string, generation int64) {
+func (s *Service) runMidTurnProviderFailover(
+	ctx context.Context,
+	sessionID, executionID string,
+	generation int64,
+	failure midTurnFailoverFailure,
+) {
 	request := RouteActionRequest{
 		SessionID: sessionID, Action: RouteActionTryNext, ExpectedGeneration: generation, Automatic: true,
 	}
@@ -280,6 +287,13 @@ func (s *Service) runMidTurnProviderFailover(ctx context.Context, sessionID, exe
 	}
 	if result != nil {
 		s.midTurnFailovers.recordSuccessor(sessionID, generation, result.RouteGeneration)
+		if result.State == dynamicRouteStatusWaiting {
+			// No candidate could take over: the route is exhausted, which is
+			// where an opted-in automatic failed-route retry applies.
+			s.scheduleFailedRouteAutoRetry(ctx, sessionID, dynamicruntime.FailedRouteFailure{
+				ExecutionProfileID: failure.executionProfileID, Code: failure.code,
+			})
+		}
 	}
 }
 
