@@ -29,9 +29,10 @@ drops `auto_advance_requires_signal`. Retain the current
 [Proceed visibility rules](workflow-signal-gated-manual-move-visibility.md).
 Read task placement from `taskOverview.byId` with the existing
 `resolveLatestTaskProjection` fallback. Match the task's workflow ID before
-using active steps or a cached snapshot. Reject mismatched snapshots. A task
-detail placeholder can contain real steps even when its task list is partial.
-Use `useWorkflowStepMetadata` for missing steps, including empty placeholders.
+using active steps or a cached snapshot. Reject mismatched, failed and
+placeholder snapshots. A step event can add a single step to a placeholder
+without loading the rest. Use `useWorkflowStepMetadata` until complete steps
+are available.
 Preserve its workspace checks, shared reads, cancellation and late-result
 guards. No board task fetch is needed.
 

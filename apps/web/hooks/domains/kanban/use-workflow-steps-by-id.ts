@@ -1,6 +1,7 @@
 "use client";
 
 import { useWorkflowStepMetadata } from "./use-workflow-step-metadata";
+import { isBootHydratedSnapshot } from "./workflow-snapshot-readiness";
 import { useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import type { KanbanState } from "@/lib/state/slices";
@@ -32,7 +33,9 @@ export function useOrderedWorkflowSteps(workflowId: string | null | undefined) {
       return state.kanban.steps;
     }
     const snapshot = state.kanbanMulti.snapshots[workflowId];
-    return snapshot?.workflowId === workflowId ? snapshot.steps : undefined;
+    // Individual step events can populate a placeholder with an incomplete list.
+    if (snapshot?.workflowId !== workflowId || !isBootHydratedSnapshot(snapshot)) return undefined;
+    return snapshot.steps;
   });
   const metadata = useWorkflowStepMetadata(cachedSteps?.length ? null : (workflowId ?? null));
   const steps = cachedSteps?.length ? cachedSteps : metadata;

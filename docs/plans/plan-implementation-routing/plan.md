@@ -88,7 +88,7 @@ belongs at the component boundary where the selected board is controlled.
 
 ## Verification results
 
-All five scenarios passed on December 17, 2026. The checks covered 169 web
+All five scenarios passed again on December 18, 2026 after the review fix for partial workflow snapshots. The checks covered 169 web
 tests and 11 browser cases, including recovery from a refused move and
 saved plan state after reload. See the [commands](task-01-route-implement.md#verification)
 and [results](task-01-route-implement.md#results).

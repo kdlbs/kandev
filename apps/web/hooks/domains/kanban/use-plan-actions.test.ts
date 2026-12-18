@@ -173,6 +173,7 @@ function setUpPlanActionsState() {
   mockMoveTask.mockResolvedValue(undefined);
   mockAppState.value = {
     ...mockAppState.value,
+    kanbanMulti: { snapshots: {} },
     taskOverview: { byId: {} },
     kanban: {
       workflowId: WORKFLOW_ID,
@@ -488,15 +489,8 @@ describe("usePlanActions", () => {
   // @covers AC-TASKS-PLAN-IMPLEMENTATION-001.1 AC-TASKS-PLAN-IMPLEMENTATION-001.2
   it("routes primary Implement using only task workflow metadata", async () => {
     const { steps } = mockAppState.value.kanban as { steps: unknown[] };
-    mockAppState.value = {
-      ...mockAppState.value,
-      kanbanMulti: { snapshots: {} },
-      taskOverview: {
-        byId: {
-          [TASK_ID]: { id: TASK_ID, workflowId: FEATURE_WORKFLOW_ID, workflowStepId: "plan-step" },
-        },
-      },
-    };
+    const task = { id: TASK_ID, workflowId: FEATURE_WORKFLOW_ID, workflowStepId: "plan-step" };
+    mockAppState.value.taskOverview = { byId: { [TASK_ID]: task } };
     const { result, rerender } = renderHook(renderPlanActions);
     await act(async () => {
       await result.current.implementPlanHandler?.(false);
@@ -504,6 +498,17 @@ describe("usePlanActions", () => {
     expect(request).not.toHaveBeenCalled();
     expect(mockMoveTask).not.toHaveBeenCalled();
     expect(mockToast).toHaveBeenCalled();
+    // A step-created event can populate a placeholder before the board loads.
+    mockAppState.value.kanbanMulti = {
+      snapshots: {
+        [FEATURE_WORKFLOW_ID]: {
+          workflowId: FEATURE_WORKFLOW_ID,
+          isPlaceholder: true,
+          steps: [{ id: "new-step", position: 3 }],
+          tasks: [task],
+        },
+      },
+    };
     metadata.mockImplementation((id) => (id === FEATURE_WORKFLOW_ID ? steps : []));
     rerender();
     await act(async () => {
