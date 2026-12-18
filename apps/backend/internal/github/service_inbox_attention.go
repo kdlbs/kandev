@@ -472,8 +472,66 @@ func inboxWatchHealthTargets(watches []*PRWatch) []string {
 }
 
 func inboxOutcomeIgnored(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, errInboxNoObservation) || errors.Is(err, errGraphQLUnsupported) {
+		return true
+	}
+	err, _ = inboxOutcomeWithoutLocalAdmission(err)
+	if err == nil {
+		return true
+	}
 	var admission *AdmissionDeferredError
-	return errors.Is(err, errInboxNoObservation) || errors.Is(err, errGraphQLUnsupported) || (errors.As(err, &admission) && admission.RetrySource == RetrySourceNone)
+	return errors.As(err, &admission) && admission.RetrySource == RetrySourceNone
+}
+
+func inboxOutcomeWithoutLocalAdmission(err error) (error, bool) {
+	if err == nil {
+		return nil, false
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := joined.Unwrap()
+		filtered := make([]error, 0, len(causes))
+		changed := false
+		for _, cause := range causes {
+			remaining, causeChanged := inboxOutcomeWithoutLocalAdmission(cause)
+			changed = changed || causeChanged
+			if remaining != nil {
+				filtered = append(filtered, remaining)
+			}
+		}
+		if !changed {
+			return err, false
+		}
+		return errors.Join(filtered...), true
+	}
+	if admission, ok := err.(*AdmissionDeferredError); ok {
+		if inboxLocalAdmissionReason(admission.Reason) {
+			return nil, true
+		}
+		return err, false
+	}
+	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
+		remaining, changed := inboxOutcomeWithoutLocalAdmission(wrapped.Unwrap())
+		if changed {
+			return remaining, true
+		}
+	}
+	var admission *AdmissionDeferredError
+	if errors.As(err, &admission) && inboxLocalAdmissionReason(admission.Reason) {
+		return nil, true
+	}
+	return err, false
+}
+
+func inboxLocalAdmissionReason(reason string) bool {
+	switch reason {
+	case rateLimitBlockBackgroundPacing, rateLimitBlockBackgroundBusy, rateLimitBlockInteractiveWaiting:
+		return true
+	default:
+		return false
+	}
 }
 
 func inboxHealthFromError(err error, at time.Time) InboxAttentionHealth {
@@ -518,7 +576,8 @@ func (s *Service) recordInboxSyncOutcome(ctx context.Context, workspace string, 
 	if len(targets) == 0 {
 		targets = []string{"*"}
 	}
-	health := inboxHealthFromError(err, at)
+	healthErr, _ := inboxOutcomeWithoutLocalAdmission(err)
+	health := inboxHealthFromError(healthErr, at)
 	s.inboxHealthMu.Lock()
 	defer s.inboxHealthMu.Unlock()
 	if s.inboxHealth == nil {

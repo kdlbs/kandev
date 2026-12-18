@@ -1058,6 +1058,37 @@ func TestAgentStreamWS_RequestResponseFlow(t *testing.T) {
 	}
 }
 
+func TestStoppedInstanceCanReclaimWithOpenAgentStream(t *testing.T) {
+	s := newTestServer(t)
+	server := httptest.NewServer(s.router)
+	defer server.Close()
+	conn := dialTestWS(t, server)
+	defer func() { _ = conn.Close() }()
+	if got := sendWSRequest(t, conn, "agent.stderr", nil); got.Type != ws.MessageTypeResponse {
+		t.Fatalf("agent stream response type = %q", got.Type)
+	}
+
+	_, release, err := s.procMgr.BeginOwnedOperation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.procMgr.CloseAdmissionIfIdle() {
+		t.Error("workspace operation should prevent reclaim")
+	}
+	release()
+	if !s.procMgr.CloseAdmissionIfIdle() {
+		t.Fatal("an idle delivery stream prevented reclaim of a stopped instance")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.procMgr.StopForTeardown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := conn.ReadMessage(); err == nil {
+		t.Fatal("the old agent stream survived reclaim")
+	}
+}
+
 func TestAgentStreamWS_UnknownActionReturnsError(t *testing.T) {
 	s := newTestServer(t)
 	server := httptest.NewServer(s.router)

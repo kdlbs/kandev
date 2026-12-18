@@ -9,9 +9,6 @@ import { repositoryId, workspaceId } from "@/lib/types/ids";
  * Keeps the `repositorySets` slice current from the backend's
  * `repository_set.created|updated|deleted` events, so a set defined in one tab or
  * in workspace settings shows up in another tab's create dialog without a reload.
- *
- * Repositories themselves publish no WebSocket events, so there is no existing
- * repository-family handler to extend here.
  */
 export function registerRepositorySetsHandlers(store: StoreApi<AppState>): WsHandlers {
   const upsert = (message: { payload: RepositorySetPayload }) => {

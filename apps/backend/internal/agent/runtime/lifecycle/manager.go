@@ -320,6 +320,7 @@ type Manager struct {
 	// vars the agent subprocess gets. See executor_profile_env.go. Nil → the
 	// terminal inherits only the backend process environment.
 	executorProfileReader         ExecutorProfileReader
+	launchEnvironmentStore        LaunchEnvironmentRecordStore
 	sessionSettingsSnapshotWriter SessionSettingsSnapshotWriter
 	pluginExecutorProfileLoader   PluginExecutorProfileLoader
 	pluginRuntimeAPIURL           string

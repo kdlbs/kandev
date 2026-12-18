@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -159,6 +158,16 @@ func (e *Executor) resolveTaskSessionMCPMode(ctx context.Context, taskID string,
 	if task.Origin == models.TaskOriginAutomationRun {
 		return McpModeAutomation, nil
 	}
+	if task.AgentProjectID != "" {
+		switch task.AgentProjectTier {
+		case "coordinator":
+			return McpModeProjectCoordinator, nil
+		case "economy", "frontier":
+			return McpModeProjectWorker, nil
+		default:
+			return "", fmt.Errorf("project task MCP tier is invalid")
+		}
+	}
 	if task.IsFromOffice {
 		return McpModeOffice, nil
 	}
@@ -252,6 +261,20 @@ func (e *Executor) resolveTaskSessionMCPProfile(ctx context.Context, taskID stri
 	}
 	if task.Origin == models.TaskOriginAutomationRun {
 		return e.withTaskCapabilities(mcpprofile.NewAutomation()), nil
+	}
+	if task.AgentProjectID != "" {
+		switch task.AgentProjectTier {
+		case "coordinator":
+			return mcpprofile.New(mcpprofile.SurfaceProjectCoordinator, []mcpprofile.Capability{mcpprofile.CapabilityUserQuestion}, nil), nil
+		case "economy", "frontier":
+			capabilities := []mcpprofile.Capability{mcpprofile.CapabilityParentQuestion}
+			if session == nil || session.IsPassthrough {
+				capabilities = nil
+			}
+			return mcpprofile.New(mcpprofile.SurfaceProjectWorker, capabilities, nil), nil
+		default:
+			return mcpprofile.Context{}, fmt.Errorf("project task MCP tier is invalid")
+		}
 	}
 	surface := mcpprofile.SurfaceKanbanTask
 	if task.IsFromOffice {
@@ -368,13 +391,23 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 ) <-chan error {
 	result := make(chan error, 1)
 	e.auditCeilingBypass(ctx, "runAgentProcessAsync", sessionID, true, zap.String("agent_execution_id", agentExecutionID))
+	releaseAdmission, admissionRetained := retainLaunchAdmission(ctx)
+	if !admissionRetained {
+		result <- ErrSessionDeletionInProgress
+		close(result)
+		return result
+	}
 	var startAttemptID string
 	if len(expectedStartAttemptID) > 0 {
 		startAttemptID = expectedStartAttemptID[0]
 	}
 	go func() {
 		var startupErr error
-		defer func() { result <- startupErr; close(result) }()
+		defer func() {
+			releaseAdmission()
+			result <- startupErr
+			close(result)
+		}()
 		startParent := context.WithoutCancel(ctx)
 		updateCtx := startParent
 		if isCancellableResumeContext(ctx) {
@@ -1442,12 +1475,49 @@ func providerHTTPSCloneURL(repo *models.Repository) string {
 	return cloneURL
 }
 
+// sessionMutex is a per-session mutex whose acquisition can honor a request
+// context while preserving the Lock/Unlock surface used by existing callers.
+type sessionMutex struct {
+	token chan struct{}
+}
+
+func newSessionMutex() *sessionMutex {
+	m := &sessionMutex{token: make(chan struct{}, 1)}
+	m.token <- struct{}{}
+	return m
+}
+
+func (m *sessionMutex) Lock() {
+	<-m.token
+}
+
+func (m *sessionMutex) Unlock() {
+	m.token <- struct{}{}
+}
+
+func (m *sessionMutex) LockContext(ctx context.Context) error {
+	if ctx == nil {
+		m.Lock()
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-m.token:
+	}
+	if err := ctx.Err(); err != nil {
+		m.Unlock()
+		return err
+	}
+	return nil
+}
+
 // getSessionLock returns a per-session mutex, creating one if it doesn't exist.
 // This serializes concurrent resume/launch operations on the same session to prevent
 // duplicate agent processes after backend restart.
-func (e *Executor) getSessionLock(sessionID string) *sync.Mutex {
-	val, _ := e.sessionLocks.LoadOrStore(sessionID, &sync.Mutex{})
-	return val.(*sync.Mutex)
+func (e *Executor) getSessionLock(sessionID string) *sessionMutex {
+	val, _ := e.sessionLocks.LoadOrStore(sessionID, newSessionMutex())
+	return val.(*sessionMutex)
 }
 
 // WithSessionOwnership runs fn while holding the session's launch/stop lock.
@@ -2439,6 +2509,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			profileContext.Providers = deriveMCPProviders(allRepos)
 			req.McpProfile = &profileContext
 		}
+		if err := e.applyAgentProjectDelegationPolicy(ctx, task, session, req); err != nil {
+			return nil, err
+		}
 		if err := e.claimSharedTaskEnvironmentTaskDirName(ctx, existingEnv, req); err != nil {
 			return nil, err
 		}
@@ -3357,6 +3430,16 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 	}
 	if err := validateWorkspaceFoldersForExecutor(req.ExecutorType, req.WorkspaceFolders); err != nil {
 		return nil, execConfig, err
+	}
+	if task.AgentProjectID != "" {
+		contextPath, pathErr := e.resolveAgentProjectContextPath(ctx, task.AgentProjectID)
+		if pathErr != nil {
+			return nil, execConfig, pathErr
+		}
+		if contextPath == "" {
+			return nil, execConfig, fmt.Errorf("agent project context path is unavailable")
+		}
+		req.ProjectWorkspace = &ProjectWorkspaceAccess{ContextPath: contextPath, Tier: task.AgentProjectTier}
 	}
 
 	// Activate config-mode MCP tools when config_mode is set in session metadata.

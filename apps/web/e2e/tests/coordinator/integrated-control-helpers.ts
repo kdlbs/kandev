@@ -180,6 +180,10 @@ async function workspaceOverviewPicker(
     // The e2e profile enables the Needs-you Inbox, so the total links to it.
     await expect(total.getByRole("link")).toHaveAttribute("href", "/needs-you-inbox");
     await expect(overview.getByTestId("workspace-overview-partial")).toHaveCount(0);
+    await expect(overview.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
+    await expect(overview.getByTestId("workspace-overview-running")).toContainText(
+      "No tasks are running.",
+    );
     await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-workspace-overview`);
     const row = overview.getByTestId(`workspace-overview-row-${seedData.workspaceId}`);
     await expect(row).toContainText("Waiting for input");
@@ -199,6 +203,13 @@ async function workspaceOverviewPicker(
       element.scrollTop = 0;
     });
     await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-workspace-overview-partial`);
+    await page.unroute(`**/api/v1/workspaces/${other.id}/overview/tasks*`);
+    await overview.getByRole("button", { name: "Retry" }).click();
+    await expect(total).toContainText("1");
+    await expect(overview.getByTestId("workspace-overview-partial")).toHaveCount(0);
+    await expect(
+      overview.locator("[data-testid^=workspace-overview-row-]").first(),
+    ).toHaveAttribute("data-testid", `workspace-overview-row-${seedData.workspaceId}`);
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/t/${taskId}`));
   } finally {
@@ -220,14 +231,14 @@ async function navigation(page: Page, mobile: boolean): Promise<Locator> {
   return page.getByTestId("app-sidebar").getByTestId("integrated-control-navigation");
 }
 
-async function openPicker(page: Page, mobile: boolean) {
+export async function openPicker(page: Page, mobile: boolean) {
   if (mobile) {
     await page.getByTestId("app-nav-trigger").click();
     await page.getByTestId("app-nav-sheet").getByTestId("mobile-workspace-trigger").click();
   } else await page.getByTestId("sidebar-workspace-trigger").click();
 }
 
-async function assertTarget(target: Locator, touch: boolean, pointer = true) {
+export async function assertTarget(target: Locator, touch: boolean, pointer = true) {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   expect(box).not.toBeNull();
@@ -426,7 +437,7 @@ export function controlNavigationCases(mobile: boolean) {
     await workspaceOverviewPicker({ testPage, backend, apiClient, seedData }, mobile, prCapture);
   });
 
-  test("OFF retains ordinary navigation and does not read another workspace's coordinators", async ({
+  test("OFF hides the dashboard but exposes Kanban overview without reading coordinators", async ({
     testPage,
     backend,
     apiClient,
@@ -446,9 +457,18 @@ export function controlNavigationCases(mobile: boolean) {
       await expect(context.testPage.getByTestId("workspace-picker-integrated-control")).toHaveCount(
         0,
       );
-      await expect(context.testPage.getByTestId("workspace-picker-workspace-overview")).toHaveCount(
-        0,
-      );
+      const overviewEntry = context.testPage.getByTestId("workspace-picker-workspace-overview");
+      await expect(overviewEntry).toBeVisible();
+      await expect(overviewEntry).toContainText("Kanban overview");
+      await overviewEntry.click();
+      await expect(context.testPage).toHaveURL(/\/control\/workspace-overview$/);
+      await expect(context.testPage.getByTestId("workspace-overview")).toBeVisible();
+      await expect(context.testPage.getByTestId("integrated-control-page")).toHaveCount(0);
+      await expect(
+        context.testPage
+          .getByTestId("workspace-overview")
+          .getByRole("heading", { name: "Needs your attention" }),
+      ).toBeVisible();
       expect(reads).toEqual([]);
     } finally {
       await seeded.dispose();
@@ -604,6 +624,51 @@ export function controlCircuitCases() {
       ).toBe(true);
     } finally {
       await seeded.dispose();
+    }
+  });
+}
+
+export function workspaceRecentActivityCase(mobile: boolean) {
+  test("lists a recorded task in the selected workspace's recent activity", async ({
+    apiClient,
+    seedData,
+    testPage,
+    backend,
+    prCapture,
+  }) => {
+    const release = await backend.useEnv({
+      KANDEV_FEATURES_INTEGRATED_CONTROL: "true",
+      KANDEV_FEATURES_OFFICE: "true",
+    });
+    let taskId: string | undefined;
+    try {
+      const other = (await apiClient.listWorkspaces()).workspaces.find(
+        (workspace) => workspace.id !== seedData.workspaceId,
+      );
+      if (!other) throw new Error("Missing second workspace");
+      const task = await apiClient.seedTask(seedData.workspaceId, "Recent activity task");
+      taskId = task.task_id;
+      await testPage.goto(`/kanban?workspace=${seedData.workspaceId}`);
+      await openPicker(testPage, mobile);
+      await testPage.getByTestId("workspace-picker-workspace-overview").click();
+      const activity = testPage.getByRole("region", { name: "Recent activity (24 hours)" });
+      const selector = activity.getByRole("combobox", { name: "Workspace" });
+      await selector.selectOption(seedData.workspaceId);
+      const link = activity
+        .getByRole("link", { name: "Recent activity task", exact: true })
+        .first();
+      await expect(link).toHaveAttribute("href", `/t/${taskId}`);
+      await assertTarget(link, mobile);
+      await prCapture.screenshot(`${mobile ? "phone" : "desktop"}-recent-activity`);
+      await selector.selectOption(other.id);
+      await expect(link).toHaveCount(0);
+      await expect(activity.getByText("No activity in the past 24 hours.")).toBeVisible();
+    } finally {
+      try {
+        if (taskId) await apiClient.deleteTask(taskId);
+      } finally {
+        await release();
+      }
     }
   });
 }

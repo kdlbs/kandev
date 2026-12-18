@@ -1327,7 +1327,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	// execution lifecycle lock indefinitely.
 	mcpStartupGeneration := execution.startupAttemptSnapshot()
 	resetCtx, cancelReset := context.WithTimeout(ctx, resetAgentContextRequestTimeout)
-	resetResult, err := client.ResetSessionWithResult(resetCtx, execution.WorkspacePath, mcpServers)
+	resetResult, err := client.ResetSessionWithResultAndAdditionalDirectories(resetCtx, execution.WorkspacePath, mcpServers, execution.ProjectWritableRoots)
 	newSessionID := resetResult.SessionID
 	resetErr := resetCtx.Err()
 	cancelReset()
@@ -1532,7 +1532,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		if handled, err := m.stopPersistedStandaloneExecution(ctx, executionID, reason, force, stopWatch); handled {
 			return err
 		}
-		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+		return m.missingExecutionStopError(ctx, executionID)
 	}
 	execution.cancelStartupRecovery()
 	stopCtx := ctx
@@ -1715,6 +1715,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		now := time.Now()
 		exec.FinishedAt = &now
 	})
+	m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped: %w", executionID, ErrExecutionNotFound))
 	preservePassthroughConversation := reason == StopReasonBackendShutdown && execution.IsPassthrough
 
 	// Persist terminal runtime state before publishing the stop event so
@@ -2195,7 +2196,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		releaseClient()
 		return fmt.Errorf("agentctl client is unavailable")
 	}
-	result, err := m.sessionManager.InitializeSession(
+	result, err := m.sessionManager.InitializeSessionWithDirectories(
 		ctx,
 		execution,
 		client,
@@ -2203,6 +2204,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		"", // empty — force session/new
 		execution.WorkspacePath,
 		mcpServers,
+		execution.ProjectWritableRoots,
 	)
 	releaseClient()
 	if err != nil {
@@ -3378,6 +3380,7 @@ func (m *Manager) markStoppedDuringShutdownWithTerminalEvent(
 		zap.Int("exit_code", exitCode),
 		zap.String("error", errorMessage))
 
+	m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped during shutdown: %w", execution.ID, ErrExecutionNotFound))
 	execution.EndSessionSpan()
 	m.persistExecutorRunning(context.Background(), execution)
 	m.releaseActivity(executionActivityKey(execution.ID))

@@ -59,6 +59,7 @@ jobs:
       - name: Test PR walkthrough workflow contract
         run: |
           python3 .github/scripts/pr-walkthrough-workflow-contract_test.py
+          python3 .github/scripts/pr-walkthrough-recovery_test.py
           python3 .github/scripts/pr-walkthrough-runner_test.py
           bash .github/scripts/pr-walkthrough-history_test.sh
           python3 scripts/pr-walkthrough-pr-body.test.py

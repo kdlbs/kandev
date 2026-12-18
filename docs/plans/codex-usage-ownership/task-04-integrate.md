@@ -421,6 +421,62 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
       "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/safe-failure-location.json": "47d975a7b3062f4bde1bf31e36965a6e814795882b43e3dbc36b81c3f2557abb",
       "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/launcher-result.json": "220bd47cf7945a4bfe0f927915d9e87d64e874f8bfb76037f87c6ab6ac4f59c1"
     }
+  },
+  {
+    "id": "integrate",
+    "attempt": 8,
+    "observed": "Merged SDK race tests and vet, focused Host tests, 12 reader tests, plugin Go tests, 87 Node tests and plugin vet passed. The previous installed scenario and visual checks remain applicable.",
+    "resolution": "Regenerated the merged protobuf and checked the additive SDK, required store catalog and public contract changes. The usage implementation and tested UI paths are unchanged.",
+    "revision": "Core integration on 5c7be37b6617 and plugin integration on d5e0f77, using a local SDK module override. Earlier installed run revisions are retained above.",
+    "digest": "e38dae4787bd2b5af3b3b0f65b760181c5d39b36a3573981357565e26677d695",
+    "verdict": "pass",
+    "commands": [
+      "make -C pluginsdk proto test vet",
+      "cd apps/backend && go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite ./internal/plugins/... ./internal/persistence/requiredstores ./internal/persistence/storeconformance -run \"UsageHistory|UsageReport|UsageOwnership|UsageCollection|RequiredStores|TestCatalog|TestUpgrade\"",
+      "make sdk-check test vet (plugin with paired SDK override)"
+    ],
+    "evidence": [
+      "docs/plans/codex-usage-ownership/evidence/04-integrate/plugin-contract-inputs.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/plugin-gates.txt",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/verify-package-host.summary.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/pending-seal-recovery.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/scale-api-parity.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/cancellation-teardown.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/restart-readiness.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/import-progress.jsonl",
+      "docs/plans/codex-usage-ownership/evidence/04-integrate/pending-seal-recovery-tests.txt",
+      "docs/plans/codex-usage-ownership/evidence/04-integrate/desktop-phone-pending-seal-smoke.json",
+      "~/.cache/kdev-control/runs/ownership-3ff2/final-smoke.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/smoke-new.txt",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/partial-ui-state.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/safe-failure-location.json",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/launcher-result.json",
+      "~/.cache/kdev-control/runs/ownership-3ff2/sdk-recheck.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/combined-host.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/paired-tests.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/later-tests.log"
+    ],
+    "sha256": {
+      "docs/plans/codex-usage-ownership/evidence/04-integrate/plugin-contract-inputs.json": "084c2309db3cf2f004060bba2a3d75f938edc100d60140a9aa828f6ad495d6b4",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/plugin-gates.txt": "baa3198e2c9768be33ffc7e32959d6b5ff50aa421bf41be9483a58acd66d3534",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/verify-package-host.summary.json": "189e60a7aef61614e52064198dd00f00e1ed451ce098c51691ef24c8d0dcf2d1",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/pending-seal-recovery.json": "aa7b68ba2d749d764e591e9962f99ab004e60e40c5734577350e07819dcebcd3",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/scale-api-parity.json": "9f23815ce9875431ff1baeef04d3caa025be5651007a1261f09313f3463dabe4",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/cancellation-teardown.json": "b4b62ce6a4df683946e966b215a1f76b845b1925c690adca8e4a5563977b3020",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/restart-readiness.json": "f819c6b0050cf7312a3c8a9dfcaeea986f1df327c43d24224346d4e2dcaa81c8",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/import-progress.jsonl": "b8b4ea7819eaaff14c2fc60167d099f8aeeb551adbea68a9be9fb25011a37ab6",
+      "docs/plans/codex-usage-ownership/evidence/04-integrate/pending-seal-recovery-tests.txt": "711e17efa5826ad6ea8c151f383e2c5355600950ac4ea207e42f2f3f90537879",
+      "docs/plans/codex-usage-ownership/evidence/04-integrate/desktop-phone-pending-seal-smoke.json": "719569fda84f36dfc0a40119f7c47841be5516d9b6bfadacf20517fa697f160c",
+      "~/.cache/kdev-control/runs/ownership-3ff2/final-smoke.log": "e3502daf46c87dfbe3ec46a95ac165de63e9bff56416ead764cda3b964e9c8c5",
+      "~/.cache/kdev-control/runs/ownership-3ff2/smoke-new.txt": "a91ae433e08574737161fe0d1dcd89d4385ed8b123f8128d80b5353bcf02676c",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/partial-ui-state.json": "954e0cc8b388e044d094e490f24c37dce84b55948b08b88f1762e4143254e7c4",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/safe-failure-location.json": "47d975a7b3062f4bde1bf31e36965a6e814795882b43e3dbc36b81c3f2557abb",
+      "~/.cache/kdev-control/runs/usage-import-reporting/attempt50/launcher-result.json": "220bd47cf7945a4bfe0f927915d9e87d64e874f8bfb76037f87c6ab6ac4f59c1",
+      "~/.cache/kdev-control/runs/ownership-3ff2/sdk-recheck.log": "72719f6f8041678d3d15b62235d3c1298ddb3353a46a9e790cdfd36195849ac9",
+      "~/.cache/kdev-control/runs/ownership-3ff2/combined-host.log": "2d3d0b20f0e68cd7321712a3144256b11f8448f89a2053c1f2096b65b59f266f",
+      "~/.cache/kdev-control/runs/ownership-3ff2/paired-tests.log": "4291faf21126ca73fb84b8540321d6b4a580f676e99adf02498124e1213186d6",
+      "~/.cache/kdev-control/runs/ownership-3ff2/later-tests.log": "1f9bde2b9c45e04c48309724c147853396ae0f529623af95f9ee8c9a5f26277b"
+    }
   }
 ]
 ```

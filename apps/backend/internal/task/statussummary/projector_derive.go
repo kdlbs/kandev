@@ -11,6 +11,12 @@ import (
 
 func deriveSummary(state *projectionState) TaskStatusSummary {
 	primary, foregroundActivity, activeSubagentCount := deriveSessionFields(state)
+	prProjectionVersion := uint8(0)
+	if state.prObserved {
+		prProjectionVersion = CurrentPRProjectionVersion
+	} else if state.current != nil {
+		prProjectionVersion = state.current.PRProjectionVersion
+	}
 	return TaskStatusSummary{
 		PrimarySession:      primary,
 		HasRunningSession:   deriveHasRunningSession(state),
@@ -22,6 +28,7 @@ func deriveSummary(state *projectionState) TaskStatusSummary {
 		TurnError:           cloneTurnError(state.turnError),
 		Git:                 deriveGitSummary(state),
 		PullRequest:         derivePullRequestSummary(state),
+		PRProjectionVersion: prProjectionVersion,
 		QueuedPromptCount:   state.queuedCount,
 		LastActivityAt:      cloneTimePtr(state.lastActivityAt),
 		LaunchQueue:         cloneLaunchQueue(state.launchQueue),

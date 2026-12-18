@@ -132,6 +132,7 @@ const (
 	ActionSessionWorkspaceRecoveryGet     = "session.workspace_recovery.get"
 	ActionSessionWorkspaceRecoveryChanged = "session.workspace_recovery.changed"
 	ActionSessionRuntimeStorageChanged    = "task_session.runtime_storage_changed"
+	ActionSessionRecoverySummaryChanged   = "task_session.recovery_summary_changed"
 	ActionSessionResetContext             = "session.reset_context"
 	ActionSessionStop                     = "session.stop"
 	ActionSessionDelete                   = "session.delete"
@@ -356,6 +357,8 @@ const (
 	// Workspace file operations
 	ActionWorkspaceFileTreeGet       = "workspace.tree.get"
 	ActionWorkspaceRootFilesList     = "workspace.root_files.list"
+	ActionTaskEnvironmentConflicts   = "task.environment.conflicts"
+	ActionTaskEnvironmentPending     = "task.environment.pending"
 	ActionWorkspaceFileContentGet    = "workspace.file.get"
 	ActionWorkspaceFileContentGetRef = "workspace.file.get_at_ref"
 	ActionWorkspaceFileContentUpdate = "workspace.file.update"
@@ -471,6 +474,8 @@ const (
 	ActionSecretReveal = "secrets.reveal"
 	ActionSecretCopy   = "secrets.copy"
 	ActionSecretMove   = "secrets.move"
+	// ActionSecretChanged notifies clients that can list a secret that it changed.
+	ActionSecretChanged = "secret.changed"
 
 	// Sprites actions
 	ActionSpritesStatus              = "sprites.status"
@@ -526,6 +531,21 @@ const (
 	ActionMCPCancelNativeClarification             = "mcp.cancel_native_clarification"
 	ActionMCPSetTaskTitle                          = "mcp.set_task_title"
 	ActionMCPGetDiagnosticBundle                   = "mcp.get_diagnostic_bundle"
+	ActionMCPGetAgentProject                       = "mcp.get_agent_project"
+	ActionMCPListAgentProjectWorkers               = "mcp.list_agent_project_workers"
+	ActionMCPCreateAgentProjectWorker              = "mcp.create_agent_project_worker"
+	ActionMCPGetAgentProjectTask                   = "mcp.get_agent_project_task"
+	ActionMCPMessageAgentProjectWorker             = "mcp.message_agent_project_worker"
+	ActionMCPStopAgentProjectWorker                = "mcp.stop_agent_project_worker"
+	ActionMCPReportAgentProjectWorker              = "mcp.report_agent_project_worker"
+	ActionMCPAcceptAgentProjectWorker              = "mcp.accept_agent_project_worker"
+	ActionMCPReviseAgentProjectWorker              = "mcp.revise_agent_project_worker"
+	ActionMCPCancelAgentProjectCleanup             = "mcp.cancel_agent_project_cleanup"
+	ActionMCPRetryAgentProjectCleanup              = "mcp.retry_agent_project_cleanup"
+	ActionMCPReadAgentProjectNotes                 = "mcp.read_agent_project_notes"
+	ActionMCPWriteAgentProjectNotes                = "mcp.write_agent_project_notes"
+	ActionAgentProjectChanged                      = "agent_project.changed"
+
 	// Office task handoffs (cross-task context).
 	ActionMCPListRelatedTasks         = "mcp.list_related_tasks"
 	ActionMCPListTaskDocuments        = "mcp.list_task_documents"
@@ -750,16 +770,17 @@ const (
 
 // Error codes
 const (
-	ErrorCodeBadRequest             = "BAD_REQUEST"
-	ErrorCodeNotFound               = "NOT_FOUND"
-	ErrorCodeInternalError          = "INTERNAL_ERROR"
-	ErrorCodeUnauthorized           = "UNAUTHORIZED"
-	ErrorCodeForbidden              = "FORBIDDEN"
-	ErrorCodeValidation             = "VALIDATION_ERROR"
-	ErrorCodeConflict               = "CONFLICT"
-	ErrorCodeUnavailable            = "UNAVAILABLE"
-	ErrorCodeUnknownAction          = "UNKNOWN_ACTION"
-	ErrorCodePlanCommentsChanged    = "plan_comments_changed"
-	ErrorCodePreviewFeedbackChanged = "preview_feedback_changed"
-	ErrorCodePrimarySessionChanged  = "primary_session_changed"
+	ErrorCodeBadRequest                 = "BAD_REQUEST"
+	ErrorCodeNotFound                   = "NOT_FOUND"
+	ErrorCodeInternalError              = "INTERNAL_ERROR"
+	ErrorCodeUnauthorized               = "UNAUTHORIZED"
+	ErrorCodeForbidden                  = "FORBIDDEN"
+	ErrorCodeValidation                 = "VALIDATION_ERROR"
+	ErrorCodeConflict                   = "CONFLICT"
+	ErrorCodeUnavailable                = "UNAVAILABLE"
+	ErrorCodeUnknownAction              = "UNKNOWN_ACTION"
+	ErrorCodePlanCommentsChanged        = "plan_comments_changed"
+	ErrorCodePreviewFeedbackChanged     = "preview_feedback_changed"
+	ErrorCodePrimarySessionChanged      = "primary_session_changed"
+	ErrorCodeSessionShutdownUnconfirmed = "SESSION_SHUTDOWN_UNCONFIRMED"
 )

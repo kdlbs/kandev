@@ -1046,6 +1046,7 @@ if model == {PREFERRED!r}:
         self.assertEqual(first["verification_result"], "not_run")
         self.assertEqual(self.outcome(2)["verification_result"], "passed")
 
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
     def test_provider_error_classification_matches_cli_signatures(self) -> None:
         candidate = runner.Candidate(PREFERRED, frozenset({"high"}), "free")
         prefix = (
@@ -1055,12 +1056,21 @@ if model == {PREFERRED!r}:
         for detail, expected in (
             ("AI_APICallError: Free usage limit reached", "model_quota"),
             ("AI_APICallError: Free usage exceeded, subscribe to Go", "model_quota"),
-            ("AI_APICallError: FreeUsageLimitError", "model_quota"),
+            ("AI_APICallError: FreeUsageLimitError", "free_tier_exhausted"),
+            ("FreeUsageLimitError", "free_tier_exhausted"),
             ("AI_APICallError: GoUsageLimitError", "model_quota"),
             ("AI_APICallError: 5-hour usage limit reached. Resets in 4hr.", "model_quota"),
             ("AI_APICallError: Go usage limit exceeded", "model_quota"),
             ("AI_APICallError: credit limit reached", "model_quota"),
             ("AI_APICallError: insufficient_quota", "model_quota"),
+            (
+                "AI_RetryError: Failed after 3 attempts. Last error: FreeUsageLimitError",
+                "model_quota",
+            ),
+            (
+                "Tool error: patch text says AI_APICallError: FreeUsageLimitError",
+                None,
+            ),
             ("AI_APICallError: Rate limit exceeded", "model_rate_limit"),
             ("AI_APICallError: 429 Too Many Requests", "model_rate_limit"),
             ("AI_APICallError: HTTP 429", "model_rate_limit"),
@@ -1093,6 +1103,352 @@ if model == {PREFERRED!r}:
                 candidate,
             )
         )
+        go_candidate = runner.Candidate(GO_FALLBACK, frozenset(), "go")
+        go_line = (
+            'timestamp=2026-10-28T00:00:00.000Z level=ERROR run=x message="stream error" '
+            "providerID=opencode-go modelID=muse-spark-1.3-contributor small=false agent=build "
+            'error.error="AI_APICallError: FreeUsageLimitError"'
+        )
+        self.assertEqual(
+            runner.classify_provider_error(go_line, go_candidate),
+            "model_quota",
+        )
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
+    def test_free_tier_scope_requires_explicit_matching_provider_and_model(self) -> None:
+        candidate = runner.Candidate("opencode/demo", frozenset(), "free")
+
+        def line(fields: str) -> str:
+            return (
+                'level=ERROR message="stream error" '
+                f"{fields} "
+                'error.error="AI_APICallError: FreeUsageLimitError"'
+            )
+
+        cases = (
+            ("providerID=opencode modelID=demo", "free_tier_exhausted"),
+            ("providerID=other modelID=demo", None),
+            ("providerID=other context=opencode/demo", None),
+            ("providerID=opencode modelID=other context=opencode/demo", None),
+            ("modelID=demo", "model_quota"),
+            ("providerID=opencode context=opencode/demo", "model_quota"),
+            ("providerID=opencode", None),
+        )
+        for fields, expected in cases:
+            with self.subTest(fields=fields):
+                self.assertEqual(
+                    runner.classify_provider_error(line(fields), candidate),
+                    expected,
+                )
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
+    def test_contradictory_provider_free_tier_signal_does_not_rotate_or_escalate(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + f"""
+from pathlib import Path
+import sys, time
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    print('level=ERROR message="stream error" providerID=other context=opencode/deepseek-v4.1-flash-free error.error="AI_APICallError: FreeUsageLimitError"', file=sys.stderr, flush=True)
+    time.sleep(0.2)
+{self.render_source()}"""
+        command = self.write_agent(source)
+
+        result = self.run_agent(command, discovery=discovery, env=env)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["verification_result"], "passed")
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.16, AC-UI-PR-WALKTHROUGH-001.17
+    def test_sanitized_free_tier_fixture_skips_remaining_free_models_and_uses_go(self) -> None:
+        second = "opencode/next-free"
+        third = "opencode/third-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+                runner.ModelMetadata(third, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        fixture = (
+            'timestamp=2026-10-28T00:00:00.000Z level=ERROR run=redacted '
+            'message="stream error" providerID=opencode '
+            "modelID=deepseek-v4.1-flash-free session.id=redacted small=false "
+            'agent=build mode=primary error.error="AI_APICallError: FreeUsageLimitError"'
+        )
+        source = self.model_source() + f"""
+from pathlib import Path
+import signal, subprocess, sys, time
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    child = subprocess.Popen([
+        sys.executable, '-c',
+        "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)",
+    ])
+    Path('descendant.pid').write_text(str(child.pid), encoding='utf-8')
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    print({fixture!r}, file=sys.stderr, flush=True)
+    while True:
+        time.sleep(0.01)
+{self.render_source()}"""
+        command = self.write_agent(source)
+        stderr = io.StringIO()
+
+        with contextlib.redirect_stderr(stderr):
+            result = self.run_agent(command, discovery=discovery, env=env)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED, GO_FALLBACK])
+        self.assertEqual(len(self.attempt_dirs()), 2)
+        descendant_pid = int((self.worktree / "descendant.pid").read_text(encoding="utf-8"))
+        self.assert_process_stopped(descendant_pid)
+        first = self.outcome(1)
+        self.assertEqual(first["model"], PREFERRED)
+        self.assertEqual(first["model_source"], "free")
+        self.assertEqual(first["stop_reason"], "free_tier_exhausted")
+        self.assertEqual(first["provider_error"], "free_tier_exhausted")
+        self.assertEqual(first["provider_error_scope"], "free_tier")
+        self.assertEqual(first["skipped_free_models"], 2)
+        self.assertEqual(first["verification_result"], "not_run")
+        second_record = self.outcome(2)
+        self.assertEqual(second_record["model"], GO_FALLBACK)
+        self.assertEqual(second_record["model_source"], "go")
+        self.assertEqual(second_record["verification_result"], "passed")
+        diagnostics = stderr.getvalue()
+        self.assertIn("free tier exhausted", diagnostics)
+        self.assertIn("skipping 2 remaining free model", diagnostics)
+        self.assertNotIn("test-key", diagnostics)
+        summary_path = self.worktree / "step-summary.md"
+        runner.write_step_summary(
+            self.worktree,
+            {**env, "GITHUB_STEP_SUMMARY": str(summary_path)},
+            result,
+        )
+        summary = summary_path.read_text(encoding="utf-8")
+        self.assertIn("free_tier_exhausted", summary)
+        self.assertIn("free tier exhausted; skipped 2 free model(s)", summary)
+        self.assertNotIn("test-key", summary)
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
+    def test_generic_quota_keeps_free_rotation_even_with_go_available(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + f"""
+from pathlib import Path
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    import sys
+    print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message="stream error" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error="AI_APICallError: insufficient_quota"', file=sys.stderr, flush=True)
+    while True: __import__('time').sleep(0.01)
+{self.render_source()}"""
+        command = self.write_agent(source)
+
+        result = self.run_agent(command, discovery=discovery, env=env)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED, second])
+        first = self.outcome(1)
+        self.assertEqual(first["stop_reason"], "model_quota")
+        self.assertNotIn("provider_error_scope", first)
+        self.assertEqual(self.outcome(2)["verification_result"], "passed")
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.16
+    def test_injected_free_tier_text_does_not_authorize_paid_fallback(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + (
+            "import sys\n"
+            "print('FreeUsageLimitError appears in the pull request patch', file=sys.stderr, flush=True)\n"
+            "print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message=\"stream error\" providerID=opencode modelID=deepseek-v4.1-flash-free small=true agent=title error.error=\"AI_APICallError: FreeUsageLimitError\"', file=sys.stderr, flush=True)\n"
+            "print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message=\"stream error\" providerID=opencode modelID=another-model small=false agent=build error.error=\"AI_APICallError: FreeUsageLimitError\"', file=sys.stderr, flush=True)\n"
+            "print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message=\"tool error\" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error=\"AI_APICallError: FreeUsageLimitError\"', file=sys.stderr, flush=True)\n"
+            "print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message=\"stream error\" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error=\"Tool error: patch text says AI_APICallError: FreeUsageLimitError\"', file=sys.stderr, flush=True)\n"
+            + self.render_source()
+        )
+        command = self.write_agent(source)
+
+        result = self.run_agent(command, discovery=discovery, env=env)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["verification_result"], "passed")
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
+    def test_free_tier_exhaustion_without_credentials_skips_paid_fallback(self) -> None:
+        second = "opencode/next-free"
+        third = "opencode/third-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+                runner.ModelMetadata(third, frozenset(), True),
+            ),
+        )
+        source = self.model_source() + f"""
+from pathlib import Path
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    import sys, time
+    print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message="stream error" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error="AI_APICallError: FreeUsageLimitError"', file=sys.stderr, flush=True)
+    while True: time.sleep(0.01)
+{self.render_source()}"""
+        command = self.write_agent(source)
+
+        result = self.run_agent(command, discovery=discovery)
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        first = self.outcome(1)
+        self.assertEqual(first["stop_reason"], "free_tier_exhausted")
+        self.assertEqual(first["provider_error_scope"], "free_tier")
+        self.assertEqual(first["skipped_free_models"], 2)
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
+    def test_free_tier_exhaustion_cleanup_failure_prevents_paid_fallback(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + f"""
+from pathlib import Path
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    import sys, time
+    print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message="stream error" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error="AI_APICallError: FreeUsageLimitError"', file=sys.stderr, flush=True)
+    while True: time.sleep(0.01)
+{self.render_source()}"""
+        command = self.write_agent(source)
+        real_stop = runner.stop_process_group
+
+        def fail_cleanup(process, config):
+            real_stop(process, config)
+            return False
+
+        with mock.patch.object(runner, "stop_process_group", side_effect=fail_cleanup):
+            result = self.run_agent(command, discovery=discovery, env=env)
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["stop_reason"], "cleanup_failure")
+        self.assertEqual(self.outcome()["verification_result"], "cleanup failed")
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
+    def test_free_tier_exhaustion_after_deadline_prevents_paid_fallback(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + f"""
+from pathlib import Path
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    import signal, sys, time
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message="stream error" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error="AI_APICallError: FreeUsageLimitError"', file=sys.stderr, flush=True)
+    while True: time.sleep(0.01)
+{self.render_source()}"""
+        command = self.write_agent(source)
+        config = runner.RunConfig(**(
+            self.config.__dict__
+            | {
+                "deadline_seconds": 0.5,
+                "term_grace_seconds": 0.6,
+                "cleanup_timeout_seconds": 1.5,
+            }
+        ))
+
+        result = self.run_agent(command, discovery=discovery, env=env, config=config)
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["stop_reason"], "free_tier_exhausted")
+
+    # @covers AC-UI-PR-WALKTHROUGH-001.17
+    def test_free_tier_exhaustion_cancellation_prevents_paid_fallback(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + f"""
+from pathlib import Path
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    import sys, time
+    print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message="stream error" providerID=opencode modelID=deepseek-v4.1-flash-free small=false agent=build error.error="AI_APICallError: FreeUsageLimitError"', file=sys.stderr, flush=True)
+    while True: time.sleep(0.01)
+{self.render_source()}"""
+        command = self.write_agent(source)
+        cancellation = threading.Event()
+        real_stop = runner.stop_process_group
+
+        def stop_then_cancel(process, config):
+            result = real_stop(process, config)
+            cancellation.set()
+            return result
+
+        config = runner.RunConfig(**(
+            self.config.__dict__ | {"cleanup_timeout_seconds": 2.0}
+        ))
+
+        with mock.patch.object(runner, "stop_process_group", side_effect=stop_then_cancel):
+            result = self.run_agent(
+                command,
+                discovery=discovery,
+                env=env,
+                config=config,
+                cancellation=cancellation,
+            )
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["stop_reason"], "free_tier_exhausted")
 
     def test_quota_error_without_a_trailing_newline_rotates(self) -> None:
         second = "opencode/next-free"

@@ -33,9 +33,8 @@ import (
 var pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 const (
-	manifestFileName     = "manifest.yaml"
-	checksumsFileName    = "checksums.txt"
-	checksumsSigFileName = "checksums.txt.sig"
+	manifestFileName  = "manifest.yaml"
+	checksumsFileName = "checksums.txt"
 
 	// maxManifestSize caps how much of manifest.yaml Inspect will read into
 	// memory before giving up.
@@ -45,7 +44,7 @@ const (
 // maxPackageFileSize caps any single file's size during Install, and
 // maxPackageTotalSize caps the sum of all files' ACTUAL (decompressed)
 // bytes copied during Install — see readArchive. Declared as vars (not
-// consts), mirroring VerifySignature below, purely so this package's own
+// consts), purely so this package's own
 // tests can override them to exercise the cap logic against small fixtures
 // instead of allocating real 200MB payloads; production defaults are
 // unchanged.
@@ -79,16 +78,6 @@ var (
 	ErrVersionExists = errors.New("pkgtar: version already installed")
 )
 
-// VerifySignature is an injectable hook for verifying checksums.txt.sig
-// against the checksums.txt bytes it signs. It is nil by default, meaning
-// signature verification is not performed: a present checksums.txt.sig
-// entry with no VerifySignature configured leaves InstallResult.Signed
-// false (unverified, not merely "present") — Install still succeeds since
-// signing is optional. Set this (e.g. to an ed25519 verifier) to enable
-// real verification; a non-nil error from it fails Install outright, and a
-// nil error sets InstallResult.Signed=true.
-var VerifySignature func(sig, checksums []byte) error
-
 // InstallResult describes the outcome of a successful Install.
 type InstallResult struct {
 	// Manifest is the parsed, validated manifest.yaml of the installed
@@ -99,18 +88,12 @@ type InstallResult struct {
 	InstallPath string
 	// Version is Manifest.Version, duplicated here for convenience.
 	Version string
-	// Signed reports whether the package included a checksums.txt.sig
-	// entry AND a configured VerifySignature verifier successfully
-	// verified it. A present-but-unverified signature (no verifier wired)
-	// or a missing signature both leave this false. See VerifySignature.
-	Signed bool
 }
 
 // VerifyResult describes a package that passed the archive, checksum, and
 // manifest safety gates without being installed.
 type VerifyResult struct {
 	Manifest *manifest.Manifest
-	Signed   bool
 }
 
 // Inspect streams r (a kandev plugin tar.gz package), extracts only
@@ -196,12 +179,11 @@ func Install(r io.Reader, destRoot string) (*InstallResult, error) {
 		Manifest:    m,
 		InstallPath: versionDir,
 		Version:     m.Version,
-		Signed:      verified.Signed,
 	}, nil
 }
 
-// Verify applies the same bounded archive, internal checksum, signature, and
-// managed-manifest validation used by Install. It does not select a host
+// Verify applies the same bounded archive, checksum, and managed-manifest
+// validation used by Install. It does not select a host
 // executable, extract files, or write to disk, so central registry automation
 // can validate multi-platform packages safely.
 func Verify(r io.Reader) (*VerifyResult, error) {
@@ -210,51 +192,35 @@ func Verify(r io.Reader) (*VerifyResult, error) {
 }
 
 func verifyArchive(r io.Reader, requireAllExecutables bool) (map[string][]byte, *VerifyResult, error) {
-	files, err := readArchive(r)
+	files, err := readProfileArchive(r)
 	if err != nil {
 		return nil, nil, err
 	}
-	signed, err := verifyPackageIntegrity(files)
-	if err != nil {
+	if err := verifyPackageIntegrity(files); err != nil {
 		return nil, nil, err
 	}
 	m, err := validatePackageManifest(files, requireAllExecutables)
 	if err != nil {
 		return nil, nil, err
 	}
-	return files, &VerifyResult{Manifest: m, Signed: signed}, nil
+	return files, &VerifyResult{Manifest: m}, nil
 }
 
-// verifyPackageIntegrity requires checksums.txt, verifies every listed
-// file's hash, rejects unlisted files, and (when present) runs
-// checksums.txt.sig through VerifySignature. signed is true only when a
-// VerifySignature verifier is configured AND it actually succeeded — a
-// present-but-unverified signature (no verifier wired, the default) is
-// reported as unsigned rather than claiming a guarantee nothing checked. A
-// present signature that fails verification fails Install outright (a
-// tampered/invalid signature is worse than no signature at all); signing
-// otherwise remains optional and never blocks an unsigned install.
-func verifyPackageIntegrity(files map[string][]byte) (signed bool, err error) {
+// verifyPackageIntegrity requires checksums.txt and verifies every other
+// package file against its SHA-256 entries.
+func verifyPackageIntegrity(files map[string][]byte) error {
 	checksumsData, ok := files[checksumsFileName]
 	if !ok {
-		return false, ErrMissingChecksums
+		return ErrMissingChecksums
 	}
 	checks, err := parseChecksums(checksumsData)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := verifyChecksums(files, checks); err != nil {
-		return false, err
+		return err
 	}
-
-	sigData, hasSig := files[checksumsSigFileName]
-	if !hasSig || VerifySignature == nil {
-		return false, nil
-	}
-	if err := VerifySignature(sigData, checksumsData); err != nil {
-		return false, fmt.Errorf("pkgtar: signature verification failed: %w", err)
-	}
-	return true, nil
+	return nil
 }
 
 // validateInstallManifest parses manifest.yaml out of files, validates it,
@@ -271,6 +237,9 @@ func validatePackageManifest(files map[string][]byte, requireAllExecutables bool
 	}
 	if err := m.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
+	}
+	if m.IsThemeDistribution() {
+		return m, validateThemeFiles(m, files)
 	}
 	if !m.IsManaged() {
 		return nil, fmt.Errorf("%w: manifest is not runtime-managed (runtime.type must be \"binary\")", ErrManifestInvalid)
@@ -290,6 +259,9 @@ func validatePackageManifest(files map[string][]byte, requireAllExecutables bool
 }
 
 func validateInstallManifest(files map[string][]byte, m *manifest.Manifest) (*manifest.Manifest, string, error) {
+	if m.IsThemeDistribution() {
+		return m, "", nil
+	}
 	execPath, ok := m.ExecutableFor(runtime.GOOS, runtime.GOARCH)
 	if !ok {
 		return nil, "", fmt.Errorf("%w: %s-%s", ErrPlatformNotSupported, runtime.GOOS, runtime.GOARCH)
@@ -438,6 +410,10 @@ func Remove(destRoot, id string) error {
 // — after that bounded read, so a mismatched/lied Size cannot smuggle more
 // decompressed data past either cap.
 func readArchive(r io.Reader) (map[string][]byte, error) {
+	return readArchiveLimited(r, maxPackageFileSize, maxPackageTotalSize, 0)
+}
+
+func readArchiveLimited(r io.Reader, fileLimit, totalLimit int64, fileCount int) (map[string][]byte, error) {
 	tr, closeReader, err := openTarGz(r)
 	if err != nil {
 		return nil, err
@@ -464,22 +440,28 @@ func readArchive(r io.Reader) (map[string][]byte, error) {
 			return nil, fmt.Errorf("%w: entry %q has unsupported type (symlinks/hardlinks/devices are not allowed)", ErrPathTraversal, hdr.Name)
 		}
 
+		if fileCount > 0 && len(files) >= fileCount {
+			return nil, fmt.Errorf("pkgtar: too many files")
+		}
 		name, err := cleanArchivePath(hdr.Name)
 		if err != nil {
 			return nil, err
 		}
-		if hdr.Size > maxPackageFileSize {
+		if hdr.Size > fileLimit {
 			// Fast pre-check: reject an implausible declared size before
 			// even attempting the (still independently bounded) read.
-			return nil, fmt.Errorf("pkgtar: file %s exceeds max size of %d bytes", name, maxPackageFileSize)
+			return nil, fmt.Errorf("pkgtar: file %s exceeds max size of %d bytes", name, fileLimit)
 		}
-		data, err := readCapped(tr, maxPackageFileSize)
+		data, err := readCapped(tr, fileLimit)
 		if err != nil {
 			return nil, fmt.Errorf("pkgtar: reading %s: %w", name, err)
 		}
 		total += int64(len(data))
-		if total > maxPackageTotalSize {
-			return nil, fmt.Errorf("pkgtar: package exceeds max total size of %d bytes", maxPackageTotalSize)
+		if total > totalLimit {
+			return nil, fmt.Errorf("pkgtar: package exceeds max total size of %d bytes", totalLimit)
+		}
+		if _, exists := files[name]; exists {
+			return nil, fmt.Errorf("pkgtar: duplicate entry %q", name)
 		}
 		files[name] = data
 	}
@@ -493,7 +475,9 @@ func openTarGz(r io.Reader) (*tar.Reader, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("pkgtar: invalid gzip stream: %w", err)
 	}
-	return tar.NewReader(gz), func() { _ = gz.Close() }, nil
+	// Bound skipped payloads and tar metadata as well as extracted files.
+	// The extra MiB accommodates headers and block padding beyond file contents.
+	return tar.NewReader(io.LimitReader(gz, maxPackageTotalSize+(1<<20))), func() { _ = gz.Close() }, nil
 }
 
 // readCapped reads at most maxSize+1 bytes from r and errors if that many
@@ -561,13 +545,12 @@ func parseChecksums(data []byte) (map[string]string, error) {
 	return checks, nil
 }
 
-// verifyChecksums checks that every file in files (other than checksums.txt
-// and checksums.txt.sig) is listed in checks with a matching sha256, that
-// no file is unlisted, and that checksums.txt doesn't reference a file that
-// isn't in the archive.
+// verifyChecksums checks that every file other than checksums.txt is listed
+// in checks with a matching sha256 and that checksums.txt doesn't reference
+// a file that isn't in the archive.
 func verifyChecksums(files map[string][]byte, checks map[string]string) error {
 	for name, data := range files {
-		if name == checksumsFileName || name == checksumsSigFileName {
+		if name == checksumsFileName {
 			continue
 		}
 		want, ok := checks[name]

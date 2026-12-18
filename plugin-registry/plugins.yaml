@@ -92,6 +92,10 @@ plugins:
   - id: kandev-plugin-stl
     repo: kdlbs/kandev-plugin-stl
     categories: [3D]
+  - id: pitch-black
+    repo: kdlbs/kandev-theme-pitch-black
+    kind: theme
+    categories: [theme]
 # Example entry (copy, uncomment, and fill in when adding a plugin):
 #
 # plugins:

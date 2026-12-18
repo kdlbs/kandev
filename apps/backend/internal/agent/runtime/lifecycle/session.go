@@ -182,6 +182,25 @@ func (sm *SessionManager) InitializeSession(
 	)
 }
 
+// InitializeSessionWithDirectories initializes an ACP session with
+// server-granted writable roots.
+func (sm *SessionManager) InitializeSessionWithDirectories(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	agentConfig agents.Agent,
+	existingSessionID string,
+	workspacePath string,
+	mcpServers []agentctltypes.McpServer,
+	additionalDirectories []string,
+	restoreIdentities ...RestoreIdentity,
+) (*InitializeResult, error) {
+	return sm.InitializeSessionWithSettingsPolicyAndDirectories(
+		ctx, execution, client, agentConfig, existingSessionID, workspacePath, mcpServers,
+		SessionSettingsPolicyStrict, additionalDirectories, restoreIdentities...,
+	)
+}
+
 // InitializeSessionWithSettingsPolicy initializes an ACP session with an
 // explicit per-attempt settings policy.
 func (sm *SessionManager) InitializeSessionWithSettingsPolicy(
@@ -198,7 +217,28 @@ func (sm *SessionManager) InitializeSessionWithSettingsPolicy(
 	attempt := deliveryStartupAttemptFor(execution)
 	return sm.initializeSessionWithSettingsPolicy(
 		ctx, execution, client, agentConfig, existingSessionID, workspacePath, mcpServers,
-		settingsPolicy, attempt, restoreIdentities...,
+		settingsPolicy, attempt, nil, restoreIdentities...,
+	)
+}
+
+// InitializeSessionWithSettingsPolicyAndDirectories applies both the host
+// settings policy and server-granted writable roots to an ACP session.
+func (sm *SessionManager) InitializeSessionWithSettingsPolicyAndDirectories(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	agentConfig agents.Agent,
+	existingSessionID string,
+	workspacePath string,
+	mcpServers []agentctltypes.McpServer,
+	settingsPolicy SessionSettingsPolicy,
+	additionalDirectories []string,
+	restoreIdentities ...RestoreIdentity,
+) (*InitializeResult, error) {
+	attempt := deliveryStartupAttemptFor(execution)
+	return sm.initializeSessionWithSettingsPolicy(
+		ctx, execution, client, agentConfig, existingSessionID, workspacePath, mcpServers,
+		settingsPolicy, attempt, additionalDirectories, restoreIdentities...,
 	)
 }
 
@@ -221,6 +261,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	mcpServers []agentctltypes.McpServer,
 	settingsPolicy SessionSettingsPolicy,
 	attempt *deliveryStartupAttempt,
+	additionalDirectories []string,
 	restoreIdentities ...RestoreIdentity,
 ) (*InitializeResult, error) {
 	if settingsPolicy != SessionSettingsPolicyStrict && settingsPolicy != SessionSettingsPolicyProviderRestored {
@@ -288,7 +329,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	if restoreIdentity.OriginalWorkspace == "" {
 		restoreIdentity.OriginalWorkspace = workspacePath
 	}
-	sessionID, err := sm.createOrLoadSession(ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, settingsPolicy, restoreIdentity)
+	sessionID, err := sm.createOrLoadSession(ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, settingsPolicy, restoreIdentity, additionalDirectories)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +398,7 @@ func (sm *SessionManager) createOrLoadSession(
 	mcpServers []agentctltypes.McpServer,
 	settingsPolicy SessionSettingsPolicy,
 	restoreIdentity RestoreIdentity,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	rt := agentConfig.Runtime()
 	sm.logger.Debug("createOrLoadSession decision",
@@ -366,14 +408,14 @@ func (sm *SessionManager) createOrLoadSession(
 		zap.Bool("will_attempt_load", rt.SessionConfig.NativeSessionResume && existingSessionID != ""))
 	if rt.SessionConfig.NativeSessionResume && existingSessionID != "" {
 		sessionID, err := sm.restoreExistingSession(
-			ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, restoreIdentity, settingsPolicy,
+			ctx, client, agentConfig, existingSessionID, workspacePath, mcpServers, restoreIdentity, settingsPolicy, additionalDirectories,
 		)
 		if err != nil && settingsPolicy == SessionSettingsPolicyProviderRestored {
 			return sessionMCPResult{}, fmt.Errorf("provider-restored recovery could not load the stored session: %w", err)
 		}
 		return sessionID, err
 	}
-	return sm.createNewSession(ctx, client, agentConfig, workspacePath, mcpServers)
+	return sm.createNewSession(ctx, client, agentConfig, workspacePath, mcpServers, additionalDirectories)
 }
 
 // restoreExistingSession keeps native restore as the only automatic recovery
@@ -389,6 +431,7 @@ func (sm *SessionManager) restoreExistingSession(
 	mcpServers []agentctltypes.McpServer,
 	identity RestoreIdentity,
 	settingsPolicy SessionSettingsPolicy,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	identity.NativeSessionID = existingSessionID
 	identity.TargetWorkspace = workspacePath
@@ -420,7 +463,7 @@ func (sm *SessionManager) restoreExistingSession(
 		Failure:         identityFailure,
 	}, RestoreCoordinatorHooks{
 		LoadNative: func(loadCtx context.Context, nativeSessionID string) error {
-			loaded, loadErr = sm.loadSession(loadCtx, client, agentConfig, nativeSessionID, mcpServers, settingsPolicy)
+			loaded, loadErr = sm.loadSession(loadCtx, client, agentConfig, nativeSessionID, mcpServers, settingsPolicy, additionalDirectories)
 			return loadErr
 		},
 	})
@@ -490,6 +533,7 @@ func (sm *SessionManager) loadSession(
 	sessionID string,
 	mcpServers []agentctltypes.McpServer,
 	settingsPolicy SessionSettingsPolicy,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	sm.logger.Info("restoring existing ACP session",
 		zap.String("agent_type", agentConfig.ID()),
@@ -499,7 +543,7 @@ func (sm *SessionManager) loadSession(
 	if settingsPolicy == SessionSettingsPolicyProviderRestored {
 		loadSettingsPolicy = streams.SessionSettingsPolicyProviderRestored
 	}
-	attemptID, err := client.LoadSessionWithResult(ctx, sessionID, mcpServers, loadSettingsPolicy)
+	attemptID, err := client.LoadSessionWithResultAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
 	if err != nil {
 		// context.Canceled is caller teardown (WS disconnect, session already
 		// gone) rather than an agent or transport fault, so it does not warrant
@@ -535,12 +579,13 @@ func (sm *SessionManager) createNewSession(
 	agentConfig agents.Agent,
 	workspacePath string,
 	mcpServers []agentctltypes.McpServer,
+	additionalDirectories []string,
 ) (sessionMCPResult, error) {
 	sm.logger.Info("sending ACP session/new request",
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("workspace_path", workspacePath))
 
-	response, err := client.NewSessionWithResult(ctx, workspacePath, mcpServers)
+	response, err := client.NewSessionWithResultAndAdditionalDirectories(ctx, workspacePath, mcpServers, additionalDirectories)
 	if err != nil {
 		sm.logger.Error("ACP session/new failed",
 			zap.String("agent_type", agentConfig.ID()),
@@ -897,6 +942,7 @@ func (sm *SessionManager) initializeACPConnection(
 		mcpServers,
 		execution.sessionSettingsStartupPolicy(),
 		attempt,
+		execution.ProjectWritableRoots,
 		RestoreIdentity{
 			SessionID:            execution.SessionID,
 			NativeSessionID:      acpSessionID,
@@ -2236,10 +2282,20 @@ func (sm *SessionManager) sendPrompt(
 		sm.beforePromptDispatchHook()
 	}
 	transportStarted = true
-	if err := sm.triggerPrompt(
-		preparedCtx, execution, effectivePrompt, materializedAttachments,
-		promptGeneration, steer, callbacks.deliverySubmissionID,
-	); err != nil {
+	for {
+		err = sm.triggerPrompt(
+			preparedCtx, execution, effectivePrompt, materializedAttachments,
+			promptGeneration, steer, callbacks.deliverySubmissionID,
+		)
+		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
+			break
+		}
+		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution, promptGeneration); waitErr != nil {
+			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
+			break
+		}
+	}
+	if err != nil {
 		err = sm.settleUnsentInitialDelivery(preparedCtx, initialDelivery, err)
 		if sm.turnChangeFailed != nil {
 			sm.turnChangeFailed(preparedCtx, execution, promptGeneration, err)
@@ -2453,6 +2509,9 @@ func (sm *SessionManager) triggerPrompt(
 		sm.logger.Info("prompt trigger abandoned after cancel; requeueing",
 			zap.String("execution_id", execution.ID), zap.Error(err))
 		return fmt.Errorf("failed to trigger prompt: %w: %w", err, ErrCancelEscalated)
+	}
+	if errors.Is(err, agentctl.ErrScheduledTurnActive) {
+		return fmt.Errorf("failed to trigger prompt: %w", err)
 	}
 	sm.logger.Error("failed to trigger prompt",
 		zap.String("execution_id", execution.ID), zap.Error(err))

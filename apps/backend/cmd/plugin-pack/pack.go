@@ -12,6 +12,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"io/fs"
@@ -21,15 +22,15 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
 	"gopkg.in/yaml.v3"
 )
 
 const (
-	manifestFileName     = "manifest.yaml"
-	checksumsFileName    = "checksums.txt"
-	checksumsSigFileName = "checksums.txt.sig"
-	serverDirPrefix      = "server/"
+	manifestFileName  = "manifest.yaml"
+	checksumsFileName = "checksums.txt"
+	serverDirPrefix   = "server/"
 )
 
 // PackOptions configures Pack.
@@ -57,6 +58,9 @@ func Pack(dir string, w io.Writer, opts PackOptions) error {
 	}
 	if _, ok := files[manifestFileName]; !ok {
 		return fmt.Errorf("plugin-pack: %s not found under %s", manifestFileName, dir)
+	}
+	if err := verifyThemePackage(files); err != nil {
+		return err
 	}
 	if err := pkgtartest.WritePackage(w, files); err != nil {
 		return fmt.Errorf("plugin-pack: writing package: %w", err)
@@ -92,7 +96,7 @@ func collectPackageFiles(dir string, opts PackOptions) (map[string][]byte, error
 			return fmt.Errorf("plugin-pack: relative path for %s: %w", path, err)
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == checksumsFileName || rel == checksumsSigFileName {
+		if rel == checksumsFileName {
 			return fmt.Errorf("plugin-pack: %s must not be pre-supplied in %s; it is generated", rel, dir)
 		}
 		if opts.PlatformOnly && isServerExecutable(rel) && rel != hostExecPath {
@@ -188,4 +192,20 @@ func packToFile(dir, out string, platformOnly bool) error {
 		return err
 	}
 	return f.Close()
+}
+
+func verifyThemePackage(files map[string][]byte) error {
+	m, err := manifest.Parse(files[manifestFileName])
+	if err != nil {
+		return err
+	}
+	if !m.IsThemeDistribution() {
+		return nil
+	}
+	var archive bytes.Buffer
+	if err = pkgtartest.WritePackage(&archive, files); err != nil {
+		return err
+	}
+	_, err = pkgtar.Verify(&archive)
+	return err
 }

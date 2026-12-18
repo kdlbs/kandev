@@ -133,7 +133,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Work orders
 
-- [ ] [Task 01: Negotiate verified claims](task-01-verified-claims.md)
+- [x] [Task 01: Negotiate verified claims](task-01-verified-claims.md)
 - [ ] [Task 02: Enforce admission, linking and recovery](task-02-account-lifecycle.md)
 - [ ] [Task 03: Preserve independent membership sources](task-03-unit-sources.md)
 - [ ] [Task 04: Reconcile each successful login atomically](task-04-refresh.md)
@@ -143,7 +143,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Verification results
 
-Pending.
+Order 01 passed the SDK race tests, focused plugin checks and all ten SQLite and PostgreSQL upgrade cases on 2026-12-16. [Task 01](task-01-verified-claims.md#results) records the approval and restart rechecks, prior-build comparison, recovery timing limitation and incomplete full backend run. Orders 02–07 remain pending.
 
 ## Risks
 
@@ -151,7 +151,7 @@ A denied former member can retain managed authority for the remainder of eight h
 
 ## Open questions
 
-- Before 01, confirm SDK version floor and compatibility signals against stamped and unstamped hosts.
+- Order 01 keeps the existing SDK handshake. Require explicit contract 2, native auth capability and optional RPC support irrespective of the host version string. Determine the distributable adapter’s minimum stamped host in 06 before publication.
 - Before 02, confirm single binding, independent local authority and group limits. Before 04 confirm the eight-hour deadline across all credentials. Before 07 approve or revise the proposed attended enrollment, v1 retirement and one-time browser reauthentication. Preserve current deployment until explicit activation.
 - Before 06, verify external repository ownership, SDK distribution and publication authority. Contributor participation is unconfirmed. No publication is authorized here.
 - Before rollout, prove Okta group completeness and approve any additional provider matrix, including Authentik. Do not infer support from fixture results.

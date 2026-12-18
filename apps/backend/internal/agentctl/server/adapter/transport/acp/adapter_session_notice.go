@@ -11,8 +11,12 @@ import (
 )
 
 func (a *Adapter) sessionClientCapabilities() acp.ClientCapabilities {
-	return clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil,
+	caps := clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil,
 		a.copilotNativeSessionEvents, a.cfg.SessionNotices)
+	if a.dialect.goalBridge != "" {
+		caps.Meta["jetbrains"] = map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{}}}
+	}
+	return caps
 }
 
 func (a *Adapter) handleACPNotice(n acp.SessionNotification, binding noticeBindingSnapshot) {

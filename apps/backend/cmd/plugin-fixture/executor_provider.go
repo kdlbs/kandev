@@ -528,6 +528,10 @@ func fixtureExecutorDescriptor(resource fixtureExecutorResource) *pluginsdk.Exec
 		ResourceHandle: resource.ResourceHandle, StateJson: string(state), Platform: "linux-amd64",
 		Capabilities: fixtureExecutorCapabilities(), ExpiresAt: resource.ExpiresAt,
 		Retention: "bounded", StateVersion: 1,
+		JournalStorage: &pluginsdk.ExecutorJournalStorage{
+			Version: 1, Root: "/var/lib/kandev/plugin-journals",
+			ResourceIdentity: resource.ResourceHandle, Lifetime: "resource",
+		},
 	}
 }
 

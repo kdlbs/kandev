@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kandev/kandev/internal/task/service"
 	"github.com/kandev/kandev/internal/user/models"
 )
 
@@ -65,5 +66,33 @@ func TestDirectoryReturnsEveryoneWhenOrgsAreOff(t *testing.T) {
 	}
 	if len(got) != 2 {
 		t.Fatalf("directory = %+v, want both accounts on a single-org instance", got)
+	}
+}
+
+func TestLookupStatusesReturnsRequestedAccountState(t *testing.T) {
+	adapter := &userDirectoryAdapter{accounts: stubAccounts{users: []*models.User{
+		{ID: "ada", Role: "admin", OrgID: "org-a", Status: "active"},
+		{ID: "gone", Role: "member", OrgID: "org-a", Status: "disabled"},
+		{ID: "eve", Role: "member", OrgID: "org-b", Status: "active"},
+	}}}
+
+	got, err := adapter.LookupStatuses(context.Background(), []string{"ada", "gone", "missing"})
+	if err != nil {
+		t.Fatalf("lookup statuses: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("statuses = %+v, want only requested existing accounts", got)
+	}
+	if got["ada"] != (service.UserAccountStatus{Status: "active", Role: "admin", OrgID: "org-a"}) {
+		t.Fatalf("ada status = %+v", got["ada"])
+	}
+	if got["gone"].Status != "disabled" || got["gone"].OrgID != "org-a" {
+		t.Fatalf("gone status = %+v", got["gone"])
+	}
+	if _, ok := got["eve"]; ok {
+		t.Fatal("unrequested account returned")
+	}
+	if _, ok := got["missing"]; ok {
+		t.Fatal("missing account returned")
 	}
 }

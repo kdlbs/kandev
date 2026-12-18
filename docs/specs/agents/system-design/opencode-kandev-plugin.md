@@ -3,11 +3,13 @@ status: draft
 system: agents
 created: 2026-10-28
 requirements:
+  - REQ-AGENTS-OPENCODE-PLUGIN-005
   - REQ-AGENTS-OPENCODE-PLUGIN-001
   - REQ-AGENTS-OPENCODE-PLUGIN-002
   - REQ-AGENTS-OPENCODE-PLUGIN-003
   - REQ-AGENTS-OPENCODE-PLUGIN-004
   - REQ-AGENTS-BACKGROUND-WORK-007
+  - REQ-AGENTS-BACKGROUND-WORK-008
   - REQ-AGENTS-BACKGROUND-WORK-009
 ---
 
@@ -208,6 +210,45 @@ Protocol version 1 has four operations:
 4. `events`: send bounded typed observations with lease, native generation,
    behavior ID/version, producer ID, sequence, and stable event ID. The host
    accepts only behaviors negotiated for that lease.
+
+### Scheduled turn observations
+
+For REQ-AGENTS-BACKGROUND-WORK-008, register a separate versioned behavior
+using the existing subscription, configuration, outbox and lease. Bind the
+root session and generation after ACP setup over either negotiated ACP version,
+independently of shell claims. On ACP v2, the scoped binding owns foreground
+admission and suppresses duplicate unsolicited transcript frames for the bound
+root session. Buffer racing observations within existing limits. Discard
+foreign sessions and revoke the binding on replacement. Reject unknown payloads
+and mismatched lease, generation, execution or session before projection.
+
+Verify the installed runtime with an isolated, harmless one-shot automation
+after the originating ACP prompt returns. Compare native plugin events with
+ACP frames through completion. Establish the exact supported mapping for
+automation origin and run, root execution start, message and tool identifiers,
+ordered content and terminal result. Database metadata is a clue only. If the
+native API lacks this evidence, disable this behavior independently and report
+the missing producer contract. Never scrape SQLite or infer origin from text.
+
+After restart, binding configuration may carry bounded committed open-run
+snapshots from the durable journal. The Go receiver reconstructs ordering state
+for those runs only, accepts matching attributed suffixes and terminals, and
+rejects terminals for unknown runs. The plugin emits one stable uncertainty
+observation for each recovered run without waiting for a native event and never
+assigns unverified native executions to a recovered run. The process host
+persists the same deterministic uncertainty identity even when the plugin does
+not connect, preserving queued input until explicit evidence settles the run.
+
+Allow bounded typed lifecycle, visible assistant text and tool updates for
+owned runs only. Apply ordinary transcript limits and redaction, keep raw
+events, credentials, hidden reasoning and prompt text out of diagnostics,
+and grant no prompt, permission or control authority. Split large updates
+within bridge limits with stable part offsets. Reject gaps as uncertain.
+Acknowledge after ordered journal acceptance. Use the
+[automatic turn owner](background-work-opencode.md#automatic-foreground-turns)
+for admission, projection and recovery.
+
+### Shell outcomes
 
 The initial payload is `shell.terminal`: native session ID, shell ID, actual
 native terminal status, optional exit code, and an optional native completion

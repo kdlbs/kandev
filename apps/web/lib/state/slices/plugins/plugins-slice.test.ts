@@ -24,7 +24,6 @@ function plugin(id: string, overrides: Partial<PluginRecord> = {}): PluginRecord
     capabilities: {},
     status: "registered",
     install_path: `/home/user/.kandev/plugins/${id}/1.0.0`,
-    signed: true,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
     ...overrides,
@@ -89,4 +88,16 @@ describe("plugins slice", () => {
     store.getState().removePlugin("b");
     expect(store.getState().plugins.items.map((p) => p.id)).toEqual(["a", "c"]);
   });
+});
+
+// @covers AC-UI-APP-THEMES-002.3
+it("retains newer theme inventory and clears content on identity reset", () => {
+  const store = makeStore();
+  store.getState().setThemeInventory({ boot_id: "boot", revision: 2, themes: [] });
+  store.getState().setThemeInventory({ boot_id: "boot", revision: 1, themes: [] });
+  expect(store.getState().themeInventory?.revision).toBe(2);
+  store.getState().setThemeDefinition("digest", { schema_version: 1, base: "dark" });
+  store.getState().resetThemes();
+  expect(store.getState().themeInventory).toBeNull();
+  expect(store.getState().themeDefinitions).toEqual({});
 });

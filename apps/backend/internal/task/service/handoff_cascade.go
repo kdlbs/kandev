@@ -21,6 +21,8 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
+const projectArchiveCleanupRetryInterval = 100 * time.Millisecond
+
 type workspaceEnvironmentRepository interface {
 	taskEnvironmentOwnerTransferer
 	GetTaskEnvironment(ctx context.Context, id string) (*models.TaskEnvironment, error)
@@ -268,7 +270,27 @@ func cascadePostCommitError(out *CascadeOutcome, err error) error {
 //     archived, stamping the cascade ID on the released row.
 //  6. Evaluate cleanup once per affected group.
 func (s *HandoffService) ArchiveTaskTree(ctx context.Context, rootID string, cascade bool) (*CascadeOutcome, error) {
-	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil, nil)
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil, nil, false)
+}
+
+// ArchiveAgentProjectTree archives a project coordinator and its workers as a
+// single retryable lifecycle operation.
+func (s *HandoffService) ArchiveAgentProjectTree(ctx context.Context, projectID, rootID string) (*CascadeOutcome, error) {
+	if err := s.authorizeAgentProjectRoot(ctx, projectID, rootID); err != nil {
+		return nil, err
+	}
+	return s.archiveTaskTree(ctx, rootID, true, nil, nil, nil, true)
+}
+
+func (s *HandoffService) authorizeAgentProjectRoot(ctx context.Context, projectID, taskID string) error {
+	if projectID == "" || taskID == "" || s.agentProjectActionCheck == nil {
+		return ErrAgentProjectTaskForbidden
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if err != nil || task == nil || task.AgentProjectID != projectID || task.ParentID != "" {
+		return ErrAgentProjectTaskForbidden
+	}
+	return s.agentProjectActionCheck(ctx, projectID, taskID)
 }
 
 // ArchiveTaskCurrentGuard fences an archive to the task placement observed by
@@ -279,6 +301,61 @@ type ArchiveTaskCurrentGuard struct {
 	WorkspaceID string
 	WorkflowID  string
 	UpdatedAt   time.Time
+
+	// Project worker leaf guards extend the same guarded archive path with
+	// empty-workflow, project, parent, accepted-handoff, generation and
+	// cleanup-epoch fencing.
+	ProjectWorker bool
+	ProjectID     string
+	ParentID      string
+	ReportID      string
+	Generation    int64
+	CleanupEpoch  int64
+}
+
+// ProjectWorkerArchiveGuard is the public identity of one accepted project
+// worker handoff eligible for guarded automatic archive.
+type ProjectWorkerArchiveGuard struct {
+	TaskID       string
+	WorkspaceID  string
+	ProjectID    string
+	ParentID     string
+	ReportID     string
+	Generation   int64
+	CleanupEpoch int64
+}
+
+// ArchiveAgentProjectWorkerLeaf archives one accepted project worker leaf
+// through the shared cascade internals with an atomic project-aware stamp.
+func (s *HandoffService) ArchiveAgentProjectWorkerLeaf(
+	ctx context.Context,
+	guard ProjectWorkerArchiveGuard,
+	preflight func(context.Context) error,
+) (*CascadeOutcome, error) {
+	if guard.TaskID == "" || guard.WorkspaceID == "" || guard.ProjectID == "" ||
+		guard.ParentID == "" || guard.ReportID == "" || guard.Generation <= 0 || guard.CleanupEpoch < 0 {
+		return nil, errors.New("project worker archive guard is incomplete")
+	}
+	if preflight == nil {
+		return nil, errors.New("project worker archive preflight is required")
+	}
+	synchronous, ok := s.runCanceller.(SynchronousRunCanceller)
+	if !ok {
+		return nil, errors.New("synchronous project worker runtime cancellation is unavailable")
+	}
+	extended := &ArchiveTaskCurrentGuard{
+		TaskID: guard.TaskID, WorkspaceID: guard.WorkspaceID,
+		ProjectWorker: true, ProjectID: guard.ProjectID, ParentID: guard.ParentID,
+		ReportID: guard.ReportID, Generation: guard.Generation, CleanupEpoch: guard.CleanupEpoch,
+	}
+	return s.archiveTaskTreeWithAdmission(ctx, guard.TaskID, false, nil, nil, extended, false, func(admissionCtx context.Context) error {
+		if err := synchronous.CancelTaskExecutionSynchronously(
+			admissionCtx, guard.TaskID, models.SessionArchiveTreeCancelReason, false,
+		); err != nil {
+			return fmt.Errorf("stop project worker before archive: %w", err)
+		}
+		return preflight(admissionCtx)
+	})
 }
 
 // ArchiveTaskTreeIfCurrent archives a tree only when its root still matches
@@ -292,7 +369,7 @@ func (s *HandoffService) ArchiveTaskTreeIfCurrent(
 	if guard.TaskID != rootID || guard.WorkspaceID == "" || guard.WorkflowID == "" || guard.UpdatedAt.IsZero() {
 		return nil, repoerrors.ErrTaskVersionConflict
 	}
-	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil, &guard)
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil, &guard, false)
 }
 
 // ArchiveTaskTreeForExternalManagement admits each resolved target at its
@@ -306,7 +383,7 @@ func (s *HandoffService) ArchiveTaskTreeForExternalManagement(
 	if authorize == nil {
 		return nil, ErrExternalTaskLifecycleAdmissionRequired
 	}
-	return s.archiveTaskTree(ctx, rootID, cascade, nil, authorize, nil)
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, authorize, nil, false)
 }
 
 // ArchiveAutoTask archives a candidate only if the task row and its current
@@ -315,18 +392,12 @@ func (s *HandoffService) ArchiveAutoTask(ctx context.Context, candidate *models.
 	if candidate == nil {
 		return nil, errors.New("auto-archive candidate is required")
 	}
-	return s.archiveTaskTree(ctx, candidate.ID, false, candidate, nil, nil)
+	return s.archiveTaskTree(ctx, candidate.ID, false, candidate, nil, nil, false)
 }
 
-func (s *HandoffService) acquireArchiveRoot(ctx context.Context, rootID string, guard *ArchiveTaskCurrentGuard) (func(), error) {
-	if err := s.authorizeTask(ctx, rootID); err != nil {
+func (s *HandoffService) acquireArchiveRoot(ctx context.Context, rootID string, guard *ArchiveTaskCurrentGuard, projectLifecycle bool) (func(), error) {
+	if err := s.validateArchiveRootRequest(ctx, rootID); err != nil {
 		return nil, err
-	}
-	if rootID == "" {
-		return nil, errors.New("rootID is required")
-	}
-	if s.tasks == nil {
-		return nil, errors.New("task repo not configured")
 	}
 	unlock, err := s.lockArchiveCascade(ctx, rootID)
 	if err != nil {
@@ -341,12 +412,41 @@ func (s *HandoffService) acquireArchiveRoot(ctx context.Context, rootID string, 
 		unlock()
 		return nil, taskrepo.ErrTaskNotFound
 	}
-	if guard != nil && (root.ArchivedAt != nil || root.WorkspaceID != guard.WorkspaceID ||
-		root.WorkflowID != guard.WorkflowID || !root.UpdatedAt.Equal(guard.UpdatedAt)) {
+	if err := validateArchiveRootLifecycle(root, guard, projectLifecycle); err != nil {
 		unlock()
-		return nil, repoerrors.ErrTaskVersionConflict
+		return nil, err
 	}
 	return unlock, nil
+}
+
+func (s *HandoffService) validateArchiveRootRequest(ctx context.Context, rootID string) error {
+	if err := s.authorizeTask(ctx, rootID); err != nil {
+		return err
+	}
+	if rootID == "" {
+		return errors.New("rootID is required")
+	}
+	if s.tasks == nil {
+		return errors.New("task repo not configured")
+	}
+	return nil
+}
+
+func validateArchiveRootLifecycle(root *models.Task, guard *ArchiveTaskCurrentGuard, projectLifecycle bool) error {
+	if root.AgentProjectID != "" && root.ParentID == "" && !projectLifecycle {
+		return ErrAgentProjectCoordinatorActionRequired
+	}
+	if guard == nil {
+		return nil
+	}
+	if guard.ProjectWorker {
+		return validateProjectWorkerRoot(root, guard)
+	}
+	if root.ArchivedAt != nil || root.WorkspaceID != guard.WorkspaceID ||
+		root.WorkflowID != guard.WorkflowID || !root.UpdatedAt.Equal(guard.UpdatedAt) {
+		return repoerrors.ErrTaskVersionConflict
+	}
+	return nil
 }
 
 func (s *HandoffService) archiveTaskTree(
@@ -356,15 +456,36 @@ func (s *HandoffService) archiveTaskTree(
 	autoArchiveCandidate *models.Task,
 	authorize ExternalTaskLifecycleAuthorizer,
 	guard *ArchiveTaskCurrentGuard,
+	projectLifecycle bool,
+) (*CascadeOutcome, error) {
+	return s.archiveTaskTreeWithAdmission(
+		ctx, rootID, cascade, autoArchiveCandidate, authorize, guard, projectLifecycle, nil,
+	)
+}
+
+func (s *HandoffService) archiveTaskTreeWithAdmission(
+	ctx context.Context,
+	rootID string,
+	cascade bool,
+	autoArchiveCandidate *models.Task,
+	authorize ExternalTaskLifecycleAuthorizer,
+	guard *ArchiveTaskCurrentGuard,
+	projectLifecycle bool,
+	admit func(context.Context) error,
 ) (*CascadeOutcome, error) {
 	archiveDeadline := archivecascade.ArchiveDeadline(ctx)
 	archiveCtx, cancelArchive := context.WithDeadline(ctx, archiveDeadline)
 	defer cancelArchive()
-	unlockCascade, err := s.acquireArchiveRoot(archiveCtx, rootID, guard)
+	unlockCascade, err := s.acquireArchiveRoot(archiveCtx, rootID, guard, projectLifecycle)
 	if err != nil {
 		return nil, err
 	}
 	defer unlockCascade()
+	if admit != nil {
+		if err := admit(archiveCtx); err != nil {
+			return nil, err
+		}
+	}
 	cascadeID, all, err := s.resolveArchiveCascade(archiveCtx, rootID, cascade)
 	if err != nil {
 		return nil, err
@@ -510,7 +631,7 @@ func (s *HandoffService) applyArchiveTaskMutations(
 		if ok {
 			out.ArchivedTaskIDs = append(out.ArchivedTaskIDs, all[i])
 			recordVacatedStep(vacatedStepIDs, vacatedStepID)
-			if autoArchiveCandidate != nil || guard != nil {
+			if autoArchiveCandidate != nil || guard != nil && !guard.ProjectWorker {
 				s.cancelActiveRuns(ctx, []string{all[i]}, models.SessionArchiveTreeCancelReason)
 			}
 			cleanupErrors = appendTaskCleanupError(
@@ -634,12 +755,21 @@ func (s *HandoffService) DeleteTaskTree(ctx context.Context, rootID string, casc
 	return s.DeleteTaskTreeWithOptions(ctx, rootID, cascade, DeleteTaskOptions{})
 }
 
+// DeleteAgentProjectTree deletes a coordinator and every worker after the
+// project service has checked capacity and worktree consent.
+func (s *HandoffService) DeleteAgentProjectTree(ctx context.Context, projectID, rootID string, options DeleteTaskOptions) (*CascadeOutcome, error) {
+	if err := s.authorizeAgentProjectRoot(ctx, projectID, rootID); err != nil {
+		return nil, err
+	}
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, true, "", options, nil, true)
+}
+
 // DeleteTaskTreeWithReason preserves the machine-readable reason on the
 // task.deleted event while using the same cascade lifecycle.
 func (s *HandoffService) DeleteTaskTreeWithReason(
 	ctx context.Context, rootID string, cascade bool, reason string,
 ) (*CascadeOutcome, error) {
-	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, reason, DeleteTaskOptions{}, nil)
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, reason, DeleteTaskOptions{}, nil, false)
 }
 
 // DeleteTaskTreeWithOptions deletes a task tree after all owned worktrees have
@@ -648,7 +778,7 @@ func (s *HandoffService) DeleteTaskTreeWithReason(
 func (s *HandoffService) DeleteTaskTreeWithOptions(
 	ctx context.Context, rootID string, cascade bool, options DeleteTaskOptions,
 ) (*CascadeOutcome, error) {
-	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options, nil)
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options, nil, false)
 }
 
 // DeleteTaskTreeWithOptionsForExternalManagement admits every row the delete
@@ -664,12 +794,13 @@ func (s *HandoffService) DeleteTaskTreeWithOptionsForExternalManagement(
 	if authorize == nil {
 		return nil, ErrExternalTaskLifecycleAdmissionRequired
 	}
-	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options, authorize)
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options, authorize, false)
 }
 
 func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	ctx context.Context, rootID string, cascade bool, reason string, options DeleteTaskOptions,
 	authorize ExternalTaskLifecycleAuthorizer,
+	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	if err := options.validate(); err != nil {
 		return nil, err
@@ -691,6 +822,16 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 		return nil, err
 	}
 	defer unlockCascade()
+	root, err := s.tasks.GetTask(deleteCtx, rootID)
+	if err != nil {
+		return nil, err
+	}
+	if root == nil {
+		return nil, taskrepo.ErrTaskNotFound
+	}
+	if root.AgentProjectID != "" && root.ParentID == "" && !projectLifecycle {
+		return nil, ErrAgentProjectCoordinatorActionRequired
+	}
 	cascadeID := uuid.New().String()
 	out := &CascadeOutcome{CascadeID: cascadeID}
 	all, err := s.resolveDeleteSet(deleteCtx, rootID, cascade)
@@ -989,6 +1130,22 @@ func (s *HandoffService) archiveTaskWithVacatedStep(
 	expectedWorkspaces map[string]string,
 	guard *ArchiveTaskCurrentGuard,
 ) (string, bool, error) {
+	if guard != nil && guard.TaskID == taskID && guard.ProjectWorker {
+		repo, ok := s.tasks.(interface {
+			ArchiveAgentProjectWorkerIfCurrent(context.Context, string, string, string, string, string, string, int64, int64) (bool, error)
+		})
+		if !ok {
+			return "", false, errors.New("task repo cannot fence project worker archive identity")
+		}
+		changed, err := repo.ArchiveAgentProjectWorkerIfCurrent(
+			ctx, taskID, cascadeID, guard.WorkspaceID, guard.ProjectID, guard.ParentID,
+			guard.ReportID, guard.Generation, guard.CleanupEpoch,
+		)
+		if err == nil && !changed {
+			err = repoerrors.ErrTaskVersionConflict
+		}
+		return "", changed, err
+	}
 	if guard != nil && guard.TaskID == taskID {
 		repo, ok := s.tasks.(versionedWorkspaceCascadeArchiveTaskRepository)
 		if !ok {
@@ -1577,7 +1734,16 @@ func (s *HandoffService) finalizeActiveSessions(
 // Manual archives and members of earlier cascades remain archived.
 // The cascade ID scope prevents resurrection of unrelated archive rows.
 func (s *HandoffService) UnarchiveTaskTree(ctx context.Context, rootID string) (*CascadeOutcome, error) {
-	return s.unarchiveTaskTree(ctx, rootID, nil)
+	return s.unarchiveTaskTree(ctx, rootID, nil, false)
+}
+
+// UnarchiveAgentProjectTree restores a project archive through its project
+// lifecycle boundary.
+func (s *HandoffService) UnarchiveAgentProjectTree(ctx context.Context, projectID, rootID string) (*CascadeOutcome, error) {
+	if err := s.authorizeAgentProjectRoot(ctx, projectID, rootID); err != nil {
+		return nil, err
+	}
+	return s.unarchiveTaskTree(ctx, rootID, nil, true)
 }
 
 // UnarchiveTaskTreeForExternalManagement admits the root and every archived
@@ -1590,13 +1756,14 @@ func (s *HandoffService) UnarchiveTaskTreeForExternalManagement(
 	if authorize == nil {
 		return nil, ErrExternalTaskLifecycleAdmissionRequired
 	}
-	return s.unarchiveTaskTree(ctx, rootID, authorize)
+	return s.unarchiveTaskTree(ctx, rootID, authorize, false)
 }
 
 func (s *HandoffService) unarchiveTaskTree(
 	ctx context.Context,
 	rootID string,
 	authorize ExternalTaskLifecycleAuthorizer,
+	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	deadline := archivecascade.ArchiveDeadline(ctx)
 	unarchiveCtx, cancelUnarchive := context.WithDeadline(ctx, deadline)
@@ -1619,6 +1786,9 @@ func (s *HandoffService) unarchiveTaskTree(
 	if root == nil {
 		return nil, fmt.Errorf("task %s not found", rootID)
 	}
+	if root.AgentProjectID != "" && root.ParentID == "" && !projectLifecycle {
+		return nil, ErrAgentProjectCoordinatorActionRequired
+	}
 	operationCtx, cancelOperation := archivecascade.ContinuationContextUntil(ctx, deadline)
 	defer cancelOperation()
 	if root.ArchivedByCascadeID == "" {
@@ -1628,9 +1798,9 @@ func (s *HandoffService) unarchiveTaskTree(
 		if err != nil {
 			return nil, err
 		}
-		return s.unarchiveManualRoot(operationCtx, root, expectedWorkspaces[rootID])
+		return s.unarchiveManualRoot(operationCtx, root, expectedWorkspaces[rootID], projectLifecycle)
 	}
-	return s.unarchiveCascadeTree(ctx, operationCtx, rootID, root.ArchivedByCascadeID, authorize)
+	return s.unarchiveCascadeTree(ctx, operationCtx, rootID, root.ArchivedByCascadeID, authorize, projectLifecycle)
 }
 
 func (s *HandoffService) unarchiveCascadeTree(
@@ -1638,6 +1808,7 @@ func (s *HandoffService) unarchiveCascadeTree(
 	operationCtx context.Context,
 	rootID, cascadeID string,
 	authorize ExternalTaskLifecycleAuthorizer,
+	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	out := &CascadeOutcome{CascadeID: cascadeID}
 	all, err := s.collectArchivedTreeByCascade(operationCtx, rootID, cascadeID)
@@ -1649,7 +1820,7 @@ func (s *HandoffService) unarchiveCascadeTree(
 		return nil, err
 	}
 	cancelledCleanupOperations, err := s.cancelCascadeArchiveCleanup(
-		operationCtx, recoveryCtx, all, cascadeID,
+		operationCtx, recoveryCtx, all, cascadeID, projectLifecycle,
 	)
 	if err != nil {
 		return out, err
@@ -1689,12 +1860,19 @@ func (s *HandoffService) cancelCascadeArchiveCleanup(
 	recoveryCtx context.Context,
 	all []string,
 	cascadeID string,
+	projectLifecycle bool,
 ) ([]string, error) {
 	operations := make([]string, 0, len(all))
 	seen := make(map[string]struct{}, len(all))
 	for _, id := range all {
 		operationID := string(models.TaskResourceCleanupTriggerCascadeArchive) + ":" + cascadeID + ":" + id
-		cancelled, err := s.cancelArchiveResourceCleanup(ctx, id, operationID)
+		var cancelled []string
+		var err error
+		if projectLifecycle {
+			cancelled, err = s.cancelProjectArchiveResourceCleanup(ctx, id, operationID)
+		} else {
+			cancelled, err = s.cancelArchiveResourceCleanup(ctx, id, operationID)
+		}
 		for _, cancelledID := range cancelled {
 			if cancelledID == "" {
 				continue
@@ -1864,15 +2042,22 @@ func (s *HandoffService) unarchiveManualRoot(
 	ctx context.Context,
 	root *models.Task,
 	expectedWorkspaceID string,
+	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	if root.ArchivedAt == nil {
 		return nil, errors.New("task is not archived")
 	}
 	out := &CascadeOutcome{}
 	var restorationErrors []error
-	cancelledCleanupOperations, err := s.cancelArchiveResourceCleanup(ctx, root.ID, "")
-	if err != nil {
-		return out, errors.Join(fmt.Errorf("cancel archive cleanup %s: %w", root.ID, err),
+	var cancelledCleanupOperations []string
+	var cancelErr error
+	if projectLifecycle {
+		cancelledCleanupOperations, cancelErr = s.cancelProjectArchiveResourceCleanup(ctx, root.ID, "")
+	} else {
+		cancelledCleanupOperations, cancelErr = s.cancelArchiveResourceCleanup(ctx, root.ID, "")
+	}
+	if cancelErr != nil {
+		return out, errors.Join(fmt.Errorf("cancel archive cleanup %s: %w", root.ID, cancelErr),
 			s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations))
 	}
 	ok, err := s.unarchiveManualTask(ctx, root.ID, expectedWorkspaceID)
@@ -1955,6 +2140,39 @@ func (s *HandoffService) restoreCancelledCleanupOperations(ctx context.Context, 
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (s *HandoffService) cancelProjectArchiveResourceCleanup(
+	ctx context.Context,
+	taskID, operationID string,
+) ([]string, error) {
+	ticker := time.NewTicker(projectArchiveCleanupRetryInterval)
+	defer ticker.Stop()
+	var cancelledOperations []string
+	seen := make(map[string]struct{})
+	var lastRace error
+	for {
+		if err := ctx.Err(); err != nil {
+			return cancelledOperations, errors.Join(lastRace, err)
+		}
+		cancelled, err := s.cancelArchiveResourceCleanup(ctx, taskID, operationID)
+		for _, id := range cancelled {
+			if _, found := seen[id]; found {
+				continue
+			}
+			seen[id] = struct{}{}
+			cancelledOperations = append(cancelledOperations, id)
+		}
+		if err == nil || !errors.Is(err, ErrCleanupCancellationRace) {
+			return cancelledOperations, err
+		}
+		lastRace = err
+		select {
+		case <-ctx.Done():
+			return cancelledOperations, errors.Join(lastRace, ctx.Err())
+		case <-ticker.C:
+		}
+	}
 }
 
 func (s *HandoffService) cancelArchiveResourceCleanup(ctx context.Context, taskID, operationID string) ([]string, error) {

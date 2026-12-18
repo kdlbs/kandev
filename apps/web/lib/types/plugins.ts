@@ -9,6 +9,10 @@
 import type { BackendMessage } from "./backend-message";
 
 export type PluginBackendMessageMap = {
+  "plugin.themes_changed": BackendMessage<
+    "plugin.themes_changed",
+    { boot_id: string; revision: number }
+  >;
   "plugin.sidebar-grouping.updated": BackendMessage<
     "plugin.sidebar-grouping.updated",
     {
@@ -97,6 +101,8 @@ export interface PluginUISection {
  * /api/plugins/{id}/bundle regardless of that path.
  */
 export interface PluginRecord {
+  installation_id?: string;
+  distribution?: { schema_version: number; kind: "theme" | "canvas" };
   id: string;
   api_version: number;
   version: string;
@@ -123,8 +129,6 @@ export interface PluginRecord {
   status: PluginStatus;
   /** Absolute path the package was extracted to: ~/.kandev/plugins/<id>/<version>/ */
   install_path: string;
-  /** false when checksums.txt.sig was missing/unverifiable at install time. */
-  signed: boolean;
   installed_at: string;
   /** Crash-restart attempts since install (health-check backoff counter). */
   restart_count: number;
@@ -264,7 +268,7 @@ export interface MarketplacePermissions {
 export interface MarketplaceEntry {
   file_extensions?: string[];
   id: string;
-  kind?: "plugin" | "canvas";
+  kind?: "plugin" | "canvas" | "theme";
   name: string;
   description: string;
   author: string;
@@ -311,6 +315,7 @@ export interface MarketplaceSource {
 export interface MarketplaceCatalog {
   plugins: MarketplaceEntry[];
   canvases?: MarketplaceEntry[];
+  themes?: MarketplaceEntry[];
   sources: MarketplaceSource[];
 }
 

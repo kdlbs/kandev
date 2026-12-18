@@ -16,6 +16,8 @@ export type WorkspaceRunningTaskCountsState = {
   scopeRevision: number;
   /** Bumps when any count-affecting task event invalidates the snapshot. */
   revision: number;
+  /** Bumps when an authorized count read is applied. */
+  snapshotRevision: number;
   /** Fences every row when an event cannot name a workspace. */
   allRevision: number;
   /** Per-workspace invalidation fences captured before a read. */
@@ -28,6 +30,8 @@ export type WorkspaceRunningTaskCountsState = {
   retryPending: boolean;
   /** Number of workspace picker surfaces currently open. */
   pickerSurfacesOpen: number;
+  /** Number of workspace overview pages currently mounted. */
+  overviewSurfacesOpen: number;
 };
 
 export type WorkspaceRunningTaskCountsRequest = {
@@ -53,6 +57,7 @@ export type WorkspaceRunningTaskCountsActions = {
   /** Clears authorized rows and advances the scope revision. */
   resetWorkspaceRunningTaskCounts: () => void;
   adjustWorkspacePickerSurfaceCount: (delta: 1 | -1) => void;
+  adjustWorkspaceOverviewSurfaceCount: (delta: 1 | -1) => void;
 };
 
 export const defaultWorkspaceRunningTaskCountsState: WorkspaceRunningTaskCountsState = {
@@ -60,12 +65,14 @@ export const defaultWorkspaceRunningTaskCountsState: WorkspaceRunningTaskCountsS
   loaded: false,
   scopeRevision: 0,
   revision: 0,
+  snapshotRevision: 0,
   allRevision: 0,
   rowRevisionByWorkspaceId: {},
   staleAll: false,
   staleWorkspaceIds: {},
   retryPending: false,
   pickerSurfacesOpen: 0,
+  overviewSurfacesOpen: 0,
 };
 
 type SetWorkspaceSlice = SliceSet<WorkspaceSlice>;
@@ -120,6 +127,7 @@ export function createWorkspaceRunningTaskCountActions(
       set((draft) => {
         const counts = draft.workspaceRunningTaskCounts;
         counts.byWorkspaceId = nextByWorkspaceId;
+        counts.snapshotRevision += 1;
         counts.staleWorkspaceIds = nextStaleIds;
         counts.staleAll = false;
         counts.retryPending = false;
@@ -162,12 +170,18 @@ export function createWorkspaceRunningTaskCountActions(
           ...defaultWorkspaceRunningTaskCountsState,
           scopeRevision: current.scopeRevision + 1,
           pickerSurfacesOpen: current.pickerSurfacesOpen,
+          overviewSurfacesOpen: current.overviewSurfacesOpen,
         };
       }),
     adjustWorkspacePickerSurfaceCount: (delta) =>
       set((draft) => {
         const counts = draft.workspaceRunningTaskCounts;
         counts.pickerSurfacesOpen = Math.max(0, counts.pickerSurfacesOpen + delta);
+      }),
+    adjustWorkspaceOverviewSurfaceCount: (delta) =>
+      set((draft) => {
+        const counts = draft.workspaceRunningTaskCounts;
+        counts.overviewSurfacesOpen = Math.max(0, counts.overviewSurfacesOpen + delta);
       }),
   };
 }

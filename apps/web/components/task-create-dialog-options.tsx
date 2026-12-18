@@ -39,6 +39,8 @@ import {
 } from "@/lib/executor-provider-display";
 import { AgentLogo } from "@/components/agent-logo";
 import { getCapabilityWarning } from "@/lib/capability-warning";
+import { normalizeRecoveryEstimate } from "@/lib/session-recovery-summary";
+import { recoveryEstimateOutputText, recoveryWorkspaceLifetimeText } from "@/lib/recovery-display";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { branchOptionValue, buildBranchKeywords } from "./branch-picker-options";
 import {
@@ -361,6 +363,7 @@ export function useExecutorHint(
 export type ExecutorProfileOptionItem = OptionItem & {
   executorType?: string;
   executorName?: string;
+  recoveryEstimate?: import("@/lib/types/http").RecoveryEstimate | null;
 };
 
 export type ExecutorProfileOptionsConfig = {
@@ -377,6 +380,11 @@ const POLICY_REASON_KEYS = {
   local_dependency: "system:executorPolicyDependency",
   administrator: "system:executorPolicyUnavailable",
 } as const;
+
+function profileRecoveryEstimate(profile: ExecutorProfile) {
+  if (["local", "local_pc", "worktree"].includes(profile.executor_type ?? "local")) return null;
+  return normalizeRecoveryEstimate(profile.recovery_estimate);
+}
 
 export function useExecutorProfileOptions(
   allProfiles: ExecutorProfile[],
@@ -401,32 +409,53 @@ export function useExecutorProfileOptions(
         profile.provider?.display_name ?? profile.executor_name ?? "",
         t,
       );
+      const recoveryEstimate = profileRecoveryEstimate(profile);
+      const recoveryDescription = recoveryEstimate
+        ? [
+            recoveryWorkspaceLifetimeText(recoveryEstimate.workspace_lifetime, t),
+            recoveryEstimateOutputText(recoveryEstimate.output_recovery, t),
+          ].join(" · ")
+        : null;
+      const renderLabelContent = (includeRecovery: boolean) => (
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <span className="truncate">{profile.name}</span>
+              {executorLabel && (
+                <Badge
+                  aria-hidden={executorLabel === profile.name}
+                  variant="outline"
+                  className="shrink-0 text-xs"
+                >
+                  {executorLabel}
+                </Badge>
+              )}
+            </span>
+            {description && (
+              <span className="min-w-0 break-words text-xs text-muted-foreground">
+                {description}
+              </span>
+            )}
+            {includeRecovery && recoveryDescription && (
+              <span className="min-w-0 break-words text-[11px] text-muted-foreground">
+                {recoveryDescription}
+              </span>
+            )}
+          </span>
+        </span>
+      );
       return {
         value: profile.id,
         label: profile.name,
         description,
+        recoveryEstimate,
         executorType: profile.executor_type,
         executorName: profile.executor_name,
         disabled: !!disabledReason,
         disabledReason: disabledReason ?? undefined,
-        renderLabel: () => (
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
-              <span className="flex min-w-0 items-center justify-between gap-2">
-                <span className="truncate">{profile.name}</span>
-                {executorLabel && (
-                  <Badge variant="outline" className="shrink-0 text-xs">
-                    {executorLabel}
-                  </Badge>
-                )}
-              </span>
-              {description && (
-                <span className="truncate text-xs text-muted-foreground">{description}</span>
-              )}
-            </span>
-          </span>
-        ),
+        renderLabel: () => renderLabelContent(true),
+        renderTriggerLabel: () => renderLabelContent(false),
       };
     });
   }, [allProfiles, disabledReasonFor, effective, t]);

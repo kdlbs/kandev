@@ -356,6 +356,34 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
     },
     "verdict": "pass",
     "resolution": "The aggregate returns a known same-currency subtotal when cost coverage is partial, but includes only cost amounts with matched rate evidence in that case. Complete-cost totals retain their existing sum behavior. The mixed-currency guard still prevents cross-currency totals, while the effective rate continues to require complete matched coverage. SQLite daily and monthly summary paths, PostgreSQL 18.6 parity, unknown and known-zero cases, unrelated-price applicability, and the full SQLite repository package passed. Changed-Go lint, gofmt, and diff checks also passed. The paired installed control with the seeded USD custom-pricing fixture is being rechecked separately."
+  },
+  {
+    "id": "publish",
+    "attempt": 8,
+    "revision": "Core integration on 5c7be37b6617 and plugin integration on d5e0f77, using a local SDK module override. Earlier installed run revisions are retained above.",
+    "digest": "cb175d4ed40c1bb967da3e66cf685780ec7f05521b814369b99885520c2e5aaa",
+    "observed": "Merged SDK race tests and vet, focused Host tests, 12 reader tests, plugin Go tests, 87 Node tests and plugin vet passed. The previous installed scenario and visual checks remain applicable.",
+    "commands": [
+      "make -C pluginsdk proto test vet",
+      "cd apps/backend && go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite ./internal/plugins/... ./internal/persistence/requiredstores ./internal/persistence/storeconformance -run \"UsageHistory|UsageReport|UsageOwnership|UsageCollection|RequiredStores|TestCatalog|TestUpgrade\"",
+      "make sdk-check test vet (plugin with paired SDK override)"
+    ],
+    "evidence": [
+      "docs/plans/codex-usage-ownership/evidence/03-publish-partial-cost.json",
+      "~/.cache/kdev-control/runs/ownership-3ff2/sdk-recheck.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/combined-host.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/paired-tests.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/later-tests.log"
+    ],
+    "sha256": {
+      "docs/plans/codex-usage-ownership/evidence/03-publish-partial-cost.json": "131a5b8d7405f6f8fd37c81eeba3946c6def5e176043dc3c7615201ea7496362",
+      "~/.cache/kdev-control/runs/ownership-3ff2/sdk-recheck.log": "72719f6f8041678d3d15b62235d3c1298ddb3353a46a9e790cdfd36195849ac9",
+      "~/.cache/kdev-control/runs/ownership-3ff2/combined-host.log": "2d3d0b20f0e68cd7321712a3144256b11f8448f89a2053c1f2096b65b59f266f",
+      "~/.cache/kdev-control/runs/ownership-3ff2/paired-tests.log": "4291faf21126ca73fb84b8540321d6b4a580f676e99adf02498124e1213186d6",
+      "~/.cache/kdev-control/runs/ownership-3ff2/later-tests.log": "1f9bde2b9c45e04c48309724c147853396ae0f529623af95f9ee8c9a5f26277b"
+    },
+    "verdict": "pass",
+    "resolution": "Regenerated the merged protobuf and checked the additive SDK, required store catalog and public contract changes. The usage implementation and tested UI paths are unchanged."
   }
 ]
 ```

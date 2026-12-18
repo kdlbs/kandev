@@ -167,7 +167,13 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 	} else {
 		meta = mockClaudeCodeMeta()
 	}
+	var goalMeta map[string]any
+	if agentInfo == nil && requestsAirGoals(req.ClientCapabilities.Meta) {
+		agentInfo = &acp.Implementation{Name: "mock-agent", Version: "1.0.0"}
+		goalMeta = airGoalMeta(map[string]any{"version": 1, "controlMethod": "_session/goal", "actions": []string{"set", "clear"}})
+	}
 	return acp.InitializeResponse{
+		Meta:            goalMeta,
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		AgentInfo:       agentInfo,
 		AgentCapabilities: acp.AgentCapabilities{
@@ -177,7 +183,8 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 			},
 			McpCapabilities: acp.McpCapabilities{Sse: true},
 			SessionCapabilities: acp.SessionCapabilities{
-				Close: &acp.SessionCloseCapabilities{},
+				AdditionalDirectories: &acp.SessionAdditionalDirectoriesCapabilities{},
+				Close:                 &acp.SessionCloseCapabilities{},
 			},
 			Meta: meta,
 		},

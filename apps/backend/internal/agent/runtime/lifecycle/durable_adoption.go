@@ -167,8 +167,11 @@ func (m *Manager) restoreRecoveredDelivery(
 
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
 	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
-
-	return m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client)
+	if err := m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client); err != nil {
+		return err
+	}
+	m.restoreRecoveredScheduledTurn(execution, status)
+	return nil
 }
 
 func (m *Manager) restoreStoppedRemoteDelivery(
@@ -338,7 +341,8 @@ func validateRecoveredStream(status *agentctl.DeliveryStatus) error {
 
 func validateRecoveredCursor(cursor uint64, stream *journal.Stream) error {
 	if stream != nil && stream.FirstRetained > 0 && cursor != ^uint64(0) && cursor+1 < stream.FirstRetained {
-		return fmt.Errorf("%w: retained stream no longer covers the SQL projected cursor", ErrDurableAdoptionBlocked)
+		return fmt.Errorf("%w: %w: %s", ErrDurableAdoptionBlocked, ErrAgentDeliveryHistoryGap,
+			models.AgentDeliveryHistoryGapDetails(stream.StreamID, int64(cursor)+1, int64(stream.FirstRetained)-1))
 	}
 	return nil
 }
@@ -726,6 +730,7 @@ func cloneDeliveryStatus(status *agentctl.DeliveryStatus) *agentctl.DeliveryStat
 		copy.Stream = &stream
 	}
 	copy.Submissions = append([]journal.SubmissionSummary(nil), status.Submissions...)
+	copy.ScheduledOperations = append([]journal.ScheduledOperationSummary(nil), status.ScheduledOperations...)
 	return &copy
 }
 

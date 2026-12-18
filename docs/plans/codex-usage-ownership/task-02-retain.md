@@ -335,6 +335,49 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
     "limitations": [
       "The PostgreSQL transfer and reindex assertions used a temporary package-local probe removed after the passing run."
     ]
+  },
+  {
+    "id": "retain",
+    "attempt": 7,
+    "revision": "Core integration on 5c7be37b6617 and plugin integration on d5e0f77, using a local SDK module override. Earlier installed run revisions are retained above.",
+    "digest": "34c60226cc34d1d5e7f3aeb063c06a3f35243370a1322ecf6a822a460be106a3",
+    "observed": "Merged SDK race tests and vet, focused Host tests, 12 reader tests, plugin Go tests, 87 Node tests and plugin vet passed. The previous installed scenario and visual checks remain applicable.",
+    "commands": [
+      "make -C pluginsdk proto test vet",
+      "cd apps/backend && go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite ./internal/plugins/... ./internal/persistence/requiredstores ./internal/persistence/storeconformance -run \"UsageHistory|UsageReport|UsageOwnership|UsageCollection|RequiredStores|TestCatalog|TestUpgrade\"",
+      "make sdk-check test vet (plugin with paired SDK override)"
+    ],
+    "evidence": [
+      "docs/plans/codex-usage-ownership/evidence/02-retain-ownership-regressions.json",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-focused.txt",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-history-report.txt",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-ownership.txt",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-lint.txt",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-postgres-ownership.txt",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-postgres-contract-probe.txt",
+      "~/.cache/kdev-control/runs/ownership-3ff2/sdk-recheck.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/combined-host.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/paired-tests.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/later-tests.log"
+    ],
+    "sha256": {
+      "docs/plans/codex-usage-ownership/evidence/02-retain-ownership-regressions.json": "85fb3a82c6058d455d1229f21b96aa2f53ab19e19fd42febff5ea51556b18de4",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-focused.txt": "c39486ba42cc0c0d6b3943e100c8fd6b582ad399ce7dd52c8c640d42bf12a58c",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-history-report.txt": "275e32020ef992d458406f86988fcb9cca31407d8088a1ed566e30f256b930d2",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-ownership.txt": "7bb7bcca79e5646e91c5d2bd7f51647928853bb44ae286244929a21aadca9617",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-postgres-ownership.txt": "a95ad335aa8578ef4b188b7938745375da6b608439b428de1312592740477701",
+      "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-postgres-contract-probe.txt": "d661b8f69dac7952a0f97e9977b8e3ab03a9dde44fe89cce09dcf102ad563582",
+      "~/.cache/kdev-control/runs/ownership-3ff2/sdk-recheck.log": "72719f6f8041678d3d15b62235d3c1298ddb3353a46a9e790cdfd36195849ac9",
+      "~/.cache/kdev-control/runs/ownership-3ff2/combined-host.log": "2d3d0b20f0e68cd7321712a3144256b11f8448f89a2053c1f2096b65b59f266f",
+      "~/.cache/kdev-control/runs/ownership-3ff2/paired-tests.log": "4291faf21126ca73fb84b8540321d6b4a580f676e99adf02498124e1213186d6",
+      "~/.cache/kdev-control/runs/ownership-3ff2/later-tests.log": "1f9bde2b9c45e04c48309724c147853396ae0f529623af95f9ee8c9a5f26277b"
+    },
+    "verdict": "pass",
+    "resolution": "Regenerated the merged protobuf and checked the additive SDK, required store catalog and public contract changes. The usage implementation and tested UI paths are unchanged.",
+    "limitations": [
+      "The PostgreSQL transfer and reindex assertions used a temporary package-local probe removed after the passing run."
+    ]
   }
 ]
 ```
