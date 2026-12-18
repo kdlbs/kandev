@@ -466,3 +466,41 @@ describe("currency fraction and three-price link boundaries", () => {
     expect(paragraphs[5].querySelectorAll(".katex")).toHaveLength(0);
   });
 });
+
+describe("currency path segment boundaries", () => {
+  it("preserves TeX quotient endpoints and short-directory relative links", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,abc/d]$).",
+          "Cost: ($100 and $200, and $2 [f](0,\\mathrm{USD}/h]$).",
+          "Compare ($100 and $200 [pricing](0,abc/d]$)).",
+          "Compare ($100 and $200 [pricing](qa/2025,archive]$)).",
+          "Compare ($100 and $200 [pricing](ui/2025,archive]$)). Later $x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    for (const [index, annotation] of [
+      [0, "2 [f](0,abc/d]"],
+      [1, "2 [f](0,\\mathrm{USD}/h]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[2].querySelector('a[href="0,abc/d%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[2].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[3].querySelector('a[href="qa/2025,archive%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[4].querySelector('a[href="ui/2025,archive%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

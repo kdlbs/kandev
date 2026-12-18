@@ -87,6 +87,7 @@ type RetryTokenizer = {
   markdownLinkEndOffset?: number;
   markdownLinkDestinationEndOffset?: number;
   markdownLinkDestinationIsTeXFactor?: boolean;
+  nestedRejectedCloser: boolean;
   openingRunLength: number;
   closingRunLength: number;
 };
@@ -449,6 +450,7 @@ function continueGuardedMath(
     let markdownLinkDestinationIsTeXFactor = false;
     const linkProbe = numericBracketLinkProbe(
       retry.context,
+      retry.nestedRejectedCloser,
       (endOffset, destinationEndOffset, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
         markdownLinkDestinationEndOffset = destinationEndOffset;
@@ -531,11 +533,13 @@ function guardRetryState(
 
 export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
   const original = construct.tokenize;
-  const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Set<number>>();
+  const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Map<number, boolean>>();
 
   construct.tokenize = function (effects, ok, nok) {
     const openingOffset = this.now().offset;
-    const followsRejectedCloser = rejectedClosers.get(this.events)?.has(openingOffset) ?? false;
+    const rejectionKind = rejectedClosers.get(this.events)?.get(openingOffset);
+    const followsRejectedCloser = rejectionKind !== undefined;
+    const nestedRejectedCloser = rejectionKind === true;
 
     const guardedOk: TokenizerState = (code) => {
       const token = lastMathTextToken(this.events);
@@ -548,12 +552,13 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
             !followsRejectedCloser ||
             (isCurrencyDelimiterPair(raw, code) && hasCurrencySeparator(raw));
           if (rejected && rememberRejectedCloser) {
+            const closeOffset = token.end.offset - 1;
             let offsets = rejectedClosers.get(this.events);
             if (!offsets) {
-              offsets = new Set<number>();
+              offsets = new Map<number, boolean>();
               rejectedClosers.set(this.events, offsets);
             }
-            offsets.add(token.end.offset - 1);
+            offsets.set(closeOffset, offsets.get(closeOffset) === true || followsRejectedCloser);
           }
           return nok(code);
         }
@@ -568,6 +573,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       effects: effects as MathTokenizerEffects,
       nok,
       openingOffset,
+      nestedRejectedCloser,
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,

@@ -639,3 +639,25 @@ checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
 fresh captures inspected. No acceptance criterion is replaced. Review approval
 for identity `cbc00275d075358ee7e293beebca193c90f3acae08ebc2cd10d4e5814fa0655b`
 is stale; the corrected candidate requires renewed approval.
+
+## Twelfth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`8f085fbf84e42cd2747ad016497cff45e27a9535` found that the word-length
+path predicate misclassified `0,abc/d` and `0,\mathrm{USD}/h` as links, and
+missed two-letter relative directories `qa/2025` and `ui/2025`. Nested
+rejected-candidate provenance was restored only for ambiguous short
+slash-word endpoints. Clear path syntax handles prose-length files and
+directories, word-to-numeric directories, dotted files, localized directories,
+titles, and year-like path prefixes, and command argument groups are not
+counted as path words. The identical `0,abc/d` destination stays math in the
+formula context and remains a link in the adjacent-price link control, while
+`report/summary` and short directory links stay links and numeric-denominator
+or symbolic fractions stay math. Parser, ReactMarkdown, and task-mention
+regressions cover all paired cases and prior controls. Attempt 33 passes 322
+focused tests; all 228 historical renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity `694742382c416da6e1ae789329724bf22dbc3e1adac5ade58e5605d62b16c11b`
+is stale; the corrected candidate requires renewed approval.
