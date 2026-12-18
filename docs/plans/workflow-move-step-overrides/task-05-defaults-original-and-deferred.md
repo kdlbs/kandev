@@ -792,6 +792,101 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "preflight",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "537f94e97a9267673e18c45199af54cdc3cf4323421e02a230a293d62149d742",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-preflight-fixup5.txt": "6d5d1a036654107589f2fe6fd291135fb50236d9742ba09f18c18ba0a380818d"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "option-keys",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "537f94e97a9267673e18c45199af54cdc3cf4323421e02a230a293d62149d742",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-option-keys-fixup5.txt": "22d22754899074103c88c58526c7bf0f3bc37d51e1a9f7d126c22efbeb6e2860"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "plan-mode",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "537f94e97a9267673e18c45199af54cdc3cf4323421e02a230a293d62149d742",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-plan-mode-fixup5.txt": "96ee2dfa8277ba58ab62598d055ed6df7dbcc75e852564353231767a341f67b3",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png": "6dd9f0e83284d841701c01ce74f3131d61ef76a76db7df410fb82d76fa9662be"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/plan-mode-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The chat shows plan mode through the existing Plan badge, composer state, and Plan panel; no new control.",
+        "visual": "Plan mode badge and composer state match a step that enables plan mode; the Plan panel's loading text briefly overlaps its intro, an existing loading state."
+      }
+    },
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "deferred",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "537f94e97a9267673e18c45199af54cdc3cf4323421e02a230a293d62149d742",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-deferred-fixup5.txt": "bc5d6f2c7f6b02f7e2b7a353b4b5fd7c024d3a218c088ba45cb456aa3406ac78"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "defaults",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "537f94e97a9267673e18c45199af54cdc3cf4323421e02a230a293d62149d742",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/05-defaults-fixup5.txt": "af90d87521e4828ab30f2b62c38cc93548a9baba852a17b44e6adb4222996aa7",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png": "7d9edc7bcd50d6e7292b54d09f53bf54b99bd465047b1804524b92a2d357bc20"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/defaults-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Controls open on the predicted values with no change count.",
+        "visual": "Profile, mode, and toggles show predicted values; the model picker was still loading its options when captured."
+      }
+    },
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
   }
 ]
 ```

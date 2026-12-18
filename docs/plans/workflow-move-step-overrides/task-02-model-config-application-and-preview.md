@@ -335,6 +335,36 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "CodeRabbit review fixes changed declared inputs: a failed claim of an idle move's deferred start now keeps the move marker, and a profile lookup storage error keeps its cause instead of reporting the profile unavailable. Both have new regression tests inside this scenario's commands. Every recorded check of this scenario was rerun on the fixed tree. No rendered UI changed, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "session-config",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "8b3eb7cc2fe51833b937e3008d6f87107eb16b533c2d81ae64ab17ed3b22c6eb",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-fixup5.txt": "dcc26a5e9353a5ab695f2316793507bee144c503b3c09eee2473edb44723d6b7"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "recipient-preview",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "8b3eb7cc2fe51833b937e3008d6f87107eb16b533c2d81ae64ab17ed3b22c6eb",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-fixup5.txt": "5a18a453f853292db5d54bd89b6f8161f6dad0b943fdda06406d1e0e4c859fa8"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
   }
 ]
 ```

@@ -362,6 +362,41 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "form",
+    "attempt": 7,
+    "revision": "ce9ca82052",
+    "digest": "d837de601181d7d142df3148f79298cc605c357ab0be2d5090f8601be3740ea5",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-fixup5.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-fixup5.txt": "4469fa7d484cf94dacb6394086aeb594c32afdcba27332f8f4d9bfb23956436b",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup5.txt": "4cf78adbea00843b2e49e8ac9cf5db79eb4078ed996b4bdd29121579f3271852",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    },
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
   }
 ]
 ```

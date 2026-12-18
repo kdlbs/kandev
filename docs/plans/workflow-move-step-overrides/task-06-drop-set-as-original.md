@@ -314,6 +314,51 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "PR review fixes changed the system design and shared move inputs: an option-only change now also sends the predicted model and its other options, and Start agent's default keeps every other chosen setting. Every recorded check of this scenario was rerun on the fixed tree. The fixes changed values, not rendered layout, so the earlier reviewed captures still show the current UI."
+  },
+  {
+    "id": "no-set-as-original",
+    "attempt": 5,
+    "revision": "ce9ca82052",
+    "digest": "609bd013d91ec9c6e9534b304cfbd80f3d0751e273b9cedca1173e27b84506ec",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-fixup5.txt": "6f91f36385ff751bf32fb3c41c6fb4703446aadb3b52fa00f73ee13599c70a96"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "toggles",
+    "attempt": 5,
+    "revision": "ce9ca82052",
+    "digest": "609bd013d91ec9c6e9534b304cfbd80f3d0751e273b9cedca1173e27b84506ec",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-fixup5.txt": "68429854aabe239fb69f49f2650321b789c561a4d917f1cdf692c036a4f1e968"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "original",
+    "attempt": 5,
+    "revision": "ce9ca82052",
+    "digest": "609bd013d91ec9c6e9534b304cfbd80f3d0751e273b9cedca1173e27b84506ec",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-fixup5.txt": "a96a374a261f66959e4e6a00e0c7a56ae689143e0aa09814b73ed08d3fb7fe09"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
   }
 ]
 ```

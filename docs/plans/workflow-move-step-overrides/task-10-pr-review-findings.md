@@ -267,6 +267,96 @@ other resolution failure rejects the override.
       "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move.txt": "039e87a1c4f6a5345f1bcf9588e6d6ed3e863e52f8c7cc1a34ae096bd8b4e51f"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "profile-scope",
+    "attempt": 2,
+    "revision": "ce9ca82052",
+    "digest": "d978b8cb6de45fce8d6410fbef734df4c5b68bcbaa218fd16d14d82be8e7151d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-profile-scope-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-profile-scope-fixup5.txt": "b6036eb9cd24b21b396146a32201fdb4d281980050732ebb71d9828ba58ab6b4"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "promotion-idle",
+    "attempt": 2,
+    "revision": "ce9ca82052",
+    "digest": "d978b8cb6de45fce8d6410fbef734df4c5b68bcbaa218fd16d14d82be8e7151d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-promotion-idle-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-promotion-idle-fixup5.txt": "ae91f6ed22886f7e0b5663015fb11d51d7cd5c9ff96676f60d7c0214d307ca35"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "superseded-start",
+    "attempt": 2,
+    "revision": "ce9ca82052",
+    "digest": "d978b8cb6de45fce8d6410fbef734df4c5b68bcbaa218fd16d14d82be8e7151d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-superseded-start-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-superseded-start-fixup5.txt": "6ff793af590da161dcbe12a06081b1cb00aa216ef39f3ae276fa43daf00823da"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "preview-reads",
+    "attempt": 2,
+    "revision": "ce9ca82052",
+    "digest": "d978b8cb6de45fce8d6410fbef734df4c5b68bcbaa218fd16d14d82be8e7151d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-preview-reads-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-preview-reads-fixup5.txt": "577a076ef968c100798cd9c3cb8a95f04e98dfb6b49c0b2119369a6b97991a85"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "lookup-warning",
+    "attempt": 2,
+    "revision": "ce9ca82052",
+    "digest": "d978b8cb6de45fce8d6410fbef734df4c5b68bcbaa218fd16d14d82be8e7151d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-lookup-warning-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-lookup-warning-fixup5.txt": "11fe6645b9c8acc861a9baba274bc37276e36934b353c8ace42354a6a71517b4"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "settle-before-move",
+    "attempt": 2,
+    "revision": "ce9ca82052",
+    "digest": "d978b8cb6de45fce8d6410fbef734df4c5b68bcbaa218fd16d14d82be8e7151d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move-fixup5.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move-fixup5.txt": "ac11640b801bc55f8e72c163cbb63c0b289812fbcb81eb0b83e505c6d2bbf633"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
   }
 ]
 ```
