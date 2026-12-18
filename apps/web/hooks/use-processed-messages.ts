@@ -157,6 +157,8 @@ export type GroupedRenderOptions = {
 
 export type ProcessedMessagesOptions = {
   initialPromptPreview?: unknown;
+  /** Whether the raw task description may supply the legacy synthetic row. */
+  taskDescriptionEligible?: boolean;
   historyInitialized?: boolean;
   hasOlderMessages?: boolean;
   isPassthrough?: boolean;
@@ -514,11 +516,16 @@ function useVisibleMessages(
 export function shouldShowTaskDescriptionFallback(
   taskDescription: string | null,
   visibleMessages: Message[],
-  options: Pick<ProcessedMessagesOptions, "historyInitialized" | "hasOlderMessages"> = {},
+  options: Pick<
+    ProcessedMessagesOptions,
+    "historyInitialized" | "hasOlderMessages" | "taskDescriptionEligible"
+  > = {},
   hasInitialPreview = false,
 ): boolean {
+  const rawDescriptionEligible =
+    Boolean(taskDescription) && options.taskDescriptionEligible !== false;
   return (
-    (Boolean(taskDescription) || hasInitialPreview) &&
+    (rawDescriptionEligible || hasInitialPreview) &&
     options.historyInitialized === true &&
     options.hasOlderMessages === false &&
     !visibleMessages.some((message) => message.author_type === "user")
@@ -550,6 +557,13 @@ function buildTaskDescriptionMessage(
     type: "message",
     created_at: "",
   };
+}
+
+function pairLocalCodexPolicyWarnings(
+  regularMessages: Message[],
+  localStatusMessages: ProcessedMessagesOptions["localStatusMessages"],
+): Message[] {
+  return pairCodexPolicyWarningMessages(insertLocalMessages(regularMessages, localStatusMessages));
 }
 
 function partitionFooterActionMessages(messages: Message[]) {
@@ -611,6 +625,7 @@ export function useProcessedMessages(
     taskId,
     resolvedSessionId,
     options.initialPromptPreview,
+    options.taskDescriptionEligible,
     taskDescription,
     visibleMessages,
     options.historyInitialized,
@@ -636,9 +651,7 @@ export function useProcessedMessages(
 
   const rawGroupedItems = useMemo<RenderItem[]>(() => {
     return buildGroupedItemsForHook({
-      regularMessages: pairCodexPolicyWarningMessages(
-        insertLocalMessages(regularMessages, options.localStatusMessages),
-      ),
+      regularMessages: pairLocalCodexPolicyWarnings(regularMessages, options.localStatusMessages),
       allSessionMessages: messages,
       resolvedSessionId,
       hasOlderMessages: options.hasOlderMessages ?? false,

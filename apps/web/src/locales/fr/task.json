@@ -754,6 +754,9 @@
   "empty": "(vide)",
   "emptyGroup": "Groupe vide",
   "emptyPlan": "(plan vide)",
+  "embeddedRepository": "Dépôt Git imbriqué",
+  "embeddedRepositoryHelp": "Modifications affiche le dépôt attaché. Pour examiner la branche interne, utilisez une tâche avec le dépôt et la branche internes.",
+  "embeddedRepositoryHelpNamed": "Modifications affiche le dépôt attaché {{repository}}. Pour examiner la branche interne, utilisez une tâche avec le dépôt et la branche internes.",
   "enhancedPromptApplied": "Prompt amélioré appliqué.",
   "enhancedPromptInserted": "Prompt amélioré inséré.",
   "enterAUrlAboveOrStart": "Saisissez une URL ci-dessus ou démarrez le serveur de développement",
@@ -3879,5 +3882,14 @@
   "envPanelNoEnvironment": "Aucun environnement n’a encore été provisionné. Le prochain lancement utilisera les paramètres actuels.",
   "envPanelChatFreshnessNotice": "L’agent a besoin d’un nouvel environnement. Une reprise peut conserver les anciennes valeurs ; remplacer l’environnement peut supprimer le travail non validé.",
   "envPanelChatFreshnessUnverified": "L’agent peut avoir besoin d’un nouvel environnement. Le dernier avertissement n’a pas pu être vérifié. Remplacer l’environnement peut supprimer le travail non validé.",
-  "envPanelViewEnvironment": "Voir l’environnement"
+  "envPanelViewEnvironment": "Voir l’environnement",
+  "toolActionEdit": "Modifier",
+  "toolActionWrite": "Écrire",
+  "toolActionSearch": "Rechercher",
+  "toolSearchQuery": "Rechercher « {{query}} »",
+  "toolFindGlob": "Trouver {{glob}}",
+  "toolSearchIn": "dans",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "Détails indisponibles",
+  "toolFileOpen": "Ouvrir"
 }

@@ -307,6 +307,7 @@ type Adapter struct {
 	// Tool call tracking for result normalization
 	// Maps toolCallId -> NormalizedPayload so we can update with results
 	activeToolCalls                map[string]*streams.NormalizedPayload
+	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
@@ -689,6 +690,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
 		openCodePluginClaims:              make(map[string]opencodeplugin.Claim),

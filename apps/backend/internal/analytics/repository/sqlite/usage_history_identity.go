@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/analytics/models"
@@ -27,8 +28,8 @@ func (r *Repository) registerNativeWorkIdentitiesTx(ctx context.Context, tx *sql
 	return r.enqueueUsageSubjectRepairTx(ctx, tx, m.ScopeID, m.SubjectID, transcriptUsageWork(m.ScopeID, m.SubjectID, m.TranscriptID))
 }
 
-func (r *Repository) resolveContractWorkIdentityTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget, source string, identity *pluginsdk.UsageWorkIdentityV1) (string, string, string, error) {
-	work, status := contractWorkIdentity(target, source, identity)
+func (r *Repository) resolveContractWorkIdentityTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget, source string, identity *pluginsdk.UsageWorkIdentityV1, internalOwnership bool) (string, string, string, error) {
+	work, status := contractWorkIdentityWithProvenance(target, source, identity, internalOwnership)
 	if identity == nil || identity.Scheme != "provider_event" {
 		return work, status, "", nil
 	}
@@ -49,4 +50,53 @@ func (r *Repository) resolveContractWorkIdentityTx(ctx context.Context, tx *sqlx
 		return work, usageIdentityUnproven, "", nil
 	}
 	return proven, usageIdentityProven, event, err
+}
+
+func (r *Repository) isRetainedUsageOwnershipOutputTx(ctx context.Context, tx *sqlx.Tx, row indexedObservation, input pluginsdk.UsageObservationV1) (bool, error) {
+	if input.WorkIdentity == nil || input.WorkIdentity.Scheme != "ownership_key" || input.WorkIdentity.Authority == nil {
+		return false, nil
+	}
+	var output struct {
+		IdentityKey     string `db:"identity_key"`
+		SourceHandle    string `db:"source_handle"`
+		BindingID       string `db:"binding_id"`
+		SourceOrdinal   int64  `db:"source_ordinal"`
+		ReaderSemantics string `db:"reader_semantics_version"`
+		KeyPresent      int    `db:"key_present"`
+		KeyDigest       string `db:"key_digest"`
+		PayloadDigest   string `db:"payload_digest"`
+	}
+	err := tx.GetContext(ctx, &output, r.db.Rebind(`SELECT o.identity_key,o.source_handle,o.binding_id,o.source_ordinal,o.reader_semantics_version,o.key_present,o.key_digest,o.payload_digest
+		FROM usage_ownership_outputs o JOIN usage_observation_items i
+		ON i.scope_id=o.scope_id AND i.source=o.collector AND i.item_id=o.item_id AND i.binding_id=o.binding_id AND i.retired=0
+		WHERE o.scope_id=? AND o.collector=? AND o.item_id=? AND o.binding_id=? AND i.payload_digest=o.payload_digest`),
+		row.Measurement.ScopeID, row.Measurement.Source, row.ItemID, input.SubjectBinding)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if output.PayloadDigest != input.PayloadDigest {
+		return false, nil
+	}
+	if output.ReaderSemantics == ownershipAggregateSemantics {
+		return retainedOwnershipAggregateOutputIdentity(output.IdentityKey, output.KeyPresent, output.KeyDigest, input.WorkIdentity), nil
+	}
+	if output.IdentityKey != ownershipOutputIdentityKey(output.ReaderSemantics, output.SourceHandle, output.KeyPresent, output.KeyDigest, output.SourceOrdinal) {
+		return false, nil
+	}
+	authority, workID := output.ReaderSemantics, output.KeyDigest
+	if output.KeyPresent == 0 {
+		authority = "keyless:" + output.ReaderSemantics
+		workID = output.SourceHandle + ":" + strconv.FormatInt(output.SourceOrdinal, 10)
+	}
+	return *input.WorkIdentity.Authority == authority && input.WorkIdentity.ID == workID, nil
+}
+
+func retainedOwnershipAggregateOutputIdentity(identityKey string, keyPresent int, keyDigest string, identity *pluginsdk.UsageWorkIdentityV1) bool {
+	if keyPresent != 1 || len(identityKey) < 3 || identityKey[:2] != "g:" || keyDigest != identityKey[2:] {
+		return false
+	}
+	return *identity.Authority == ownershipAggregateSemantics && identity.ID == identityKey
 }

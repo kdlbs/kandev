@@ -26,16 +26,8 @@ import type { OpenDiffOptions } from "@/lib/state/diff-target-types";
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TouchFileRowContent } from "./changes-panel-touch-file-row";
-import { ChangesPanelFileFolder, ChangesPanelFileName } from "./changes-panel-file-name";
-
-const splitPath = (path: string) => {
-  const lastSlash = path.lastIndexOf("/");
-  if (lastSlash === -1) return { folder: "", file: path };
-  return {
-    folder: path.slice(0, lastSlash),
-    file: path.slice(lastSlash + 1),
-  };
-};
+import { FileIdentityButton } from "./changes-panel-file-name";
+import { splitChangesFilePath } from "./changes-file-tree-model";
 
 export type FileRowProps = {
   file: ChangedFile;
@@ -162,7 +154,7 @@ export function FileRow(props: FileRowProps) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const copyRepositoryPath = useCopyRepositoryPath();
   const touchMode = isMobile || !isFinePointer;
-  const { folder, file: name } = splitPath(file.path);
+  const { folder, name: fileName } = splitChangesFilePath(file.path);
 
   const handleCopyPath = () => {
     void copyRepositoryPath(file.path);
@@ -177,7 +169,7 @@ export function FileRow(props: FileRowProps) {
       <FileRowDeviceContent
         props={props}
         folder={folder}
-        name={name}
+        name={fileName}
         touchMode={touchMode}
         onCopyPath={handleCopyPath}
       />
@@ -229,12 +221,13 @@ function DesktopFileRowContent({
           />
         )}
         <SymlinkIndicator isSymlink={file.isSymlink} />
-        <button type="button" className="min-w-0 text-left cursor-pointer" title={file.path}>
-          <p className="flex text-foreground text-xs min-w-0">
-            {showFolder && <ChangesPanelFileFolder folder={folder} trailingSlash />}
-            <ChangesPanelFileName name={name} />
-          </p>
-        </button>
+        <FileIdentityButton
+          file={file}
+          folder={folder}
+          name={name}
+          showFolder={Boolean(showFolder)}
+          readOnly={readOnly}
+        />
       </div>
       <div className="grid items-center shrink-0 pointer-events-none [&>*]:col-start-1 [&>*]:row-start-1">
         <FileRowStats file={file} readOnly={readOnly} />

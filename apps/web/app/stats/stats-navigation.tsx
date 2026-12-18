@@ -4,6 +4,7 @@ import { Tabs, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
 import { useTranslation } from "react-i18next";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
+import { cn } from "@kandev/ui/lib/utils";
 import { RANGE_KEYS, type RangeKey } from "./stats-utils";
 import { useOptionalAppStore } from "@/components/state-provider";
 
@@ -58,9 +59,10 @@ export function StatsNavigation({ className }: StatsNavigationProps) {
 type StatsRangeToggleProps = {
   range: RangeKey;
   onChange: (range: RangeKey) => void;
+  className?: string;
 };
 
-export function StatsRangeToggle({ range, onChange }: StatsRangeToggleProps) {
+export function StatsRangeToggle({ range, onChange, className }: StatsRangeToggleProps) {
   const { t } = useTranslation();
   return (
     <ToggleGroup
@@ -70,7 +72,7 @@ export function StatsRangeToggle({ range, onChange }: StatsRangeToggleProps) {
         if (value) onChange(value as RangeKey);
       }}
       variant="outline"
-      className="h-11 shrink-0 md:h-7"
+      className={cn("h-11 shrink-0 md:h-7", className)}
       aria-label={t("stats:dateRange")}
     >
       {RANGE_KEYS.map((key) => (

@@ -90,6 +90,8 @@ export type TurnChangesState = {
 
 export type TaskSessionsState = {
   items: Record<string, TaskSession>;
+  /** Sessions whose full server snapshot has been installed, not just a live partial row. */
+  authoritativeBySessionId?: Record<string, true>;
   /** Client-only deletion evidence; ordinary cache eviction does not record it. */
   confirmedRemovals?: ConfirmedSessionRemovals;
   /** Monotonic client event generation used to order live activity against REST refreshes. */
@@ -472,6 +474,7 @@ export type SessionSliceActions = {
     taskId: string,
     sessions: TaskSession[],
     hydrationEpochsAtRequestStart: Readonly<Record<string, TaskSessionHydrationEpoch>>,
+    fetchedSessionIds?: ReadonlySet<string>,
   ) => void;
   upsertTaskSessionFromEvent: (taskId: string, session: TaskSession) => void;
   setTaskSessionsLoading: (taskId: string, loading: boolean) => void;

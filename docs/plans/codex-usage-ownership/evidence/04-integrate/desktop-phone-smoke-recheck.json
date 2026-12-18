@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "scenario": "paired installed historical-import smoke",
+  "package_sha256": "9be5f8567d3f01b01ae68866369c467ffff46499f789961eeb02d74c7d19c58d",
+  "host_sha256": "c5363a7af534ce1e4ee5a8aeb36dd5dfe2b7fba44fe084e24178d99d434cacc1",
+  "helper_sha256": "172d8a4852546d61fef35d67081ce8b7ac6b8ca07cee58867b2935f6de0d7e00",
+  "node_syntax_check": "passed",
+  "diff_check": "passed",
+  "desktop": {
+    "port_offset": 16,
+    "exit_code": 0,
+    "runner_log_sha256": "3a4e643ce83c534663bedeed7242f60842091886defaac5f557620b66bd7183b"
+  },
+  "phone": {
+    "port_offset": 17,
+    "exit_code": 0,
+    "runner_log_sha256": "817ee9772f6c8308cb77b214b5adda7120957a6377e1a2609539bbedf5ba489a"
+  },
+  "output_directory": "/root/.cache/kdev-control/runs/ownership-3ff2/smoke-self-recheck",
+  "reviewer_recheck": {
+    "pair": {
+      "package_sha256": "9be5f8567d3f01b01ae68866369c467ffff46499f789961eeb02d74c7d19c58d",
+      "host_sha256": "76e6ce5b7b2c6dab48d29da9f5a354a294c8b2f461a7fd70a31fd166ee142e39"
+    },
+    "desktop_exit_code": 0,
+    "phone_exit_code": 0,
+    "private_review_run": "smoke-review-11731",
+    "captures_owned_separately": true
+  }
+}

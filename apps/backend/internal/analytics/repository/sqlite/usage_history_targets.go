@@ -23,26 +23,28 @@ import (
 var ErrUsageNotVisible = usagehistory.ErrNotVisible
 
 type retainedTarget struct {
-	Sequence             int64   `db:"sequence"`
-	BindingID            string  `db:"binding_id"`
-	ScopeID              string  `db:"scope_id"`
-	SubjectID            string  `db:"subject_id"`
-	WorkspaceID          string  `db:"workspace_id"`
-	TaskID               string  `db:"task_id"`
-	SessionID            string  `db:"session_id"`
-	TaskIncarnationID    string  `db:"task_incarnation_id"`
-	SessionIncarnationID string  `db:"session_incarnation_id"`
-	ExternalSessionID    string  `db:"external_session_id"`
-	SessionStartedAt     *string `db:"session_started_at"`
-	SessionEndedAt       *string `db:"session_ended_at"`
-	CoverageStart        *string `db:"coverage_start"`
-	CoverageEnd          *string `db:"coverage_end"`
-	ActorID              string  `db:"actor_id"`
-	ActorStatus          string  `db:"actor_status"`
-	ActorKind            string  `db:"actor_kind"`
-	Fingerprint          string  `db:"fingerprint"`
-	SourceScopeStatus    string  `db:"source_scope_status"`
-	Forked               bool    `db:"-"`
+	Sequence              int64                                  `db:"sequence"`
+	BindingID             string                                 `db:"binding_id"`
+	ScopeID               string                                 `db:"scope_id"`
+	SubjectID             string                                 `db:"subject_id"`
+	WorkspaceID           string                                 `db:"workspace_id"`
+	TaskID                string                                 `db:"task_id"`
+	SessionID             string                                 `db:"session_id"`
+	TaskIncarnationID     string                                 `db:"task_incarnation_id"`
+	SessionIncarnationID  string                                 `db:"session_incarnation_id"`
+	ExternalSessionID     string                                 `db:"external_session_id"`
+	SessionStartedAt      *string                                `db:"session_started_at"`
+	SessionEndedAt        *string                                `db:"session_ended_at"`
+	CoverageStart         *string                                `db:"coverage_start"`
+	CoverageEnd           *string                                `db:"coverage_end"`
+	ActorID               string                                 `db:"actor_id"`
+	ActorStatus           string                                 `db:"actor_status"`
+	ActorKind             string                                 `db:"actor_kind"`
+	Fingerprint           string                                 `db:"fingerprint"`
+	SourceScopeStatus     string                                 `db:"source_scope_status"`
+	OwnershipSourceHandle []byte                                 `db:"-"`
+	PriorOwnershipSource  *pluginsdk.UsageOwnershipPriorSourceV1 `db:"-"`
+	Forked                bool                                   `db:"-"`
 }
 
 func (v retainedTarget) dto() pluginsdk.UsageCollectionTargetV1 {
@@ -55,7 +57,8 @@ func (v retainedTarget) dto() pluginsdk.UsageCollectionTargetV1 {
 		v.SessionStartedAt, v.SessionEndedAt, v.CoverageStart, v.CoverageEnd = nil, nil, nil, nil
 	}
 	return pluginsdk.UsageCollectionTargetV1{SubjectBinding: v.BindingID, TaskID: v.TaskID, SessionID: nonemptyPtr(v.SessionID), SourceScopeStatus: v.SourceScopeStatus,
-		ExternalSessionID: nonemptyPtr(v.ExternalSessionID), SubjectKind: kind, ActorAttributionStatus: v.ActorStatus,
+		ExternalSessionID: nonemptyPtr(v.ExternalSessionID), OwnershipSourceHandle: append([]byte(nil), v.OwnershipSourceHandle...),
+		PriorOwnershipSource: v.PriorOwnershipSource, SubjectKind: kind, ActorAttributionStatus: v.ActorStatus,
 		SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd}
 }
 
@@ -245,8 +248,10 @@ func (r *Repository) captureTargetActorTx(ctx context.Context, tx *sqlx.Tx, v *r
 		v.ActorStatus = usageMixedValue
 	}
 	var first, last sql.NullString
+	// Only native observations establish Host source coverage. External reports
+	// can contain the history being imported and must not rewrite its binding.
 	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT CAST(MIN(coverage_start) AS TEXT), CAST(MAX(coverage_end) AS TEXT)
-		FROM session_usage_buckets WHERE scope_id = ? AND subject_id = ? AND retired = 0`), v.ScopeID, v.SubjectID).Scan(&first, &last); err != nil {
+		FROM session_usage_buckets WHERE scope_id = ? AND subject_id = ? AND source = 'native' AND retired = 0`), v.ScopeID, v.SubjectID).Scan(&first, &last); err != nil {
 		return err
 	}
 	if first.Valid {
@@ -265,6 +270,17 @@ func (r *Repository) ListUsageCollectionTargets(ctx context.Context, collector s
 	if err != nil {
 		return pluginsdk.UsageCollectionTargetPageV1{}, err
 	}
+	if query.SnapshotRetentionRole != "" || query.ReleaseSnapshotRetention {
+		if !validUsageSnapshotRetentionQuery(ctx, query) {
+			return pluginsdk.UsageCollectionTargetPageV1{}, ErrUsageNotVisible
+		}
+		if query.SnapshotID != "" {
+			return r.updateUsageCollectionSnapshotRetention(ctx, source, query)
+		}
+	}
+	if query.ValidateSnapshotOnly {
+		return r.validateExistingUsageTargetSnapshot(ctx, source, query)
+	}
 	if query.SnapshotID == "" && query.Cursor != "" {
 		return pluginsdk.UsageCollectionTargetPageV1{}, ErrUsageNotVisible
 	}
@@ -273,6 +289,11 @@ func (r *Repository) ListUsageCollectionTargets(ctx context.Context, collector s
 		return pluginsdk.UsageCollectionTargetPageV1{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if query.SnapshotID == "" && query.CurrentTarget == nil {
+		if err := r.lockUsageCollectionSnapshotWorkspaceTx(ctx, tx, query.WorkspaceID); err != nil {
+			return pluginsdk.UsageCollectionTargetPageV1{}, ErrUsageNotVisible
+		}
+	}
 	scope, err := r.collectionQueryScopeTx(ctx, tx, query)
 	if err != nil {
 		return pluginsdk.UsageCollectionTargetPageV1{}, err
@@ -309,7 +330,7 @@ func (r *Repository) listUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 			return page, nil
 		}
 	}
-	if err := r.loadUsageTargetSnapshotTx(ctx, tx, source, scope, query.WorkspaceID, &page); err != nil {
+	if err := r.loadUsageTargetSnapshotTx(ctx, tx, source, scope, query.WorkspaceID, query.SnapshotRetentionRole, &page); err != nil {
 		return page, err
 	}
 	last, err := decodeUsageTargetCursor(query.Cursor, page.SnapshotID, page.SnapshotUpperBound)
@@ -370,16 +391,22 @@ func (r *Repository) resolveCollectionBindingTx(ctx context.Context, tx *sqlx.Tx
 	return target, nil
 }
 
-func (r *Repository) loadUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx, source, scope, workspace string, page *pluginsdk.UsageCollectionTargetPageV1) error {
+func (r *Repository) loadUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx, source, scope, workspace, retentionRole string, page *pluginsdk.UsageCollectionTargetPageV1) error {
 	var err error
 	if page.SnapshotID == "" {
 		page.SnapshotID = uuid.NewString()
 		if err := tx.GetContext(ctx, &page.SnapshotUpperBound, r.db.Rebind(`SELECT COALESCE(MAX(sequence), 0) FROM usage_collection_bindings WHERE scope_id = ?`), scope); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_collection_snapshots (snapshot_id, source, workspace_id, scope_id, upper_bound) VALUES (?, ?, ?, ?, ?)`), page.SnapshotID, source, workspace, scope, page.SnapshotUpperBound)
+		now := time.Now().UTC()
+		_, err = tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_collection_snapshots
+			(snapshot_id,source,workspace_id,scope_id,upper_bound,created_at) VALUES (?,?,?,?,?,?)`), page.SnapshotID, source, workspace, scope, page.SnapshotUpperBound, now)
+		if err == nil && retentionRole != "" {
+			err = r.pinUsageCollectionSnapshotTx(ctx, tx, scope, source, retentionRole, page.SnapshotID)
+			page.SnapshotRetentionApplied = err == nil
+		}
 		if err == nil {
-			_, err = tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM usage_collection_snapshots WHERE source = ? AND scope_id = ? AND snapshot_id <> ?`), source, scope, page.SnapshotID)
+			err = r.compactUsageCollectionSnapshotsTx(ctx, tx, source, scope, page.SnapshotID)
 		}
 	} else {
 		err = tx.GetContext(ctx, &page.SnapshotUpperBound, r.db.Rebind(`SELECT upper_bound FROM usage_collection_snapshots WHERE snapshot_id = ? AND source = ? AND workspace_id = ? AND scope_id = ?`), page.SnapshotID, source, workspace, scope)
@@ -392,8 +419,14 @@ func (r *Repository) loadUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 
 func (r *Repository) grantUsageTargetsTx(ctx context.Context, tx *sqlx.Tx, source string, targets []retainedTarget, page *pluginsdk.UsageCollectionTargetPageV1, last int64) (int64, error) {
 	for _, target := range targets {
+		if err := r.attachUsageOwnershipSourceHandleTx(ctx, tx, source, &target); err != nil {
+			return last, err
+		}
 		page.Targets = append(page.Targets, target.dto())
 		if _, err := tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_collection_grants (source, binding_id, scope_id) VALUES (?, ?, ?) ON CONFLICT(source, binding_id) DO NOTHING`), source, target.BindingID, target.ScopeID); err != nil {
+			return last, err
+		}
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_collection_snapshot_grants (snapshot_id,scope_id,source,binding_id,source_handle) VALUES (?,?,?,?,?) ON CONFLICT(snapshot_id,binding_id) DO NOTHING`), page.SnapshotID, target.ScopeID, source, target.BindingID, hex.EncodeToString(target.OwnershipSourceHandle)); err != nil {
 			return last, err
 		}
 		last = target.Sequence
