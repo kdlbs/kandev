@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getThemeDefinition, prepareThemeFile, commitThemeReview } from "./themes-api";
+import { getThemeDefinition, prepareThemeFile, commitThemeReview, removeTheme } from "./themes-api";
 vi.mock("@/lib/config", () => ({ getBackendConfig: () => ({ apiBaseUrl: "http://api.test" }) }));
 afterEach(() => vi.unstubAllGlobals());
 const descriptor = {
@@ -35,4 +35,21 @@ it("uploads exact file bytes and commits only the prepared review identity", asy
   fetch.mockResolvedValue(new Response(JSON.stringify({ plugin: { id: "test" } })));
   await commitThemeReview("review-1");
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ id: "review-1" });
+});
+
+it("removes a theme only at its installed version", async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ deleted: true })));
+  vi.stubGlobal("fetch", fetch);
+  await removeTheme("pitch-black", "1.1.2+local", "first-instance");
+  expect(String(fetch.mock.calls[0][0])).toContain(
+    "/api/plugins/themes/pitch-black?version=1.1.2%2Blocal&installation_id=first-instance",
+  );
+  expect(fetch.mock.calls[0][1].method).toBe("DELETE");
+});
+
+it("requires a first install only for direct marketplace commits", async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ plugin: { id: "test" } })));
+  vi.stubGlobal("fetch", fetch);
+  await commitThemeReview("selected", { createOnly: true });
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ id: "selected", create_only: true });
 });

@@ -599,8 +599,9 @@ func TestHttpStartConfigChat_SetsDeferredStart(t *testing.T) {
 
 type captureCreateTaskRepo struct {
 	mockRepository
-	captured       *models.Task
-	updateStateErr error
+	captured         *models.Task
+	taskRepositories []*models.TaskRepository
+	updateStateErr   error
 }
 
 type missingWorkflowCreateTaskRepo struct {
@@ -622,6 +623,55 @@ func (*missingWorkflowCreateTaskRepo) GetWorkflow(_ context.Context, id string) 
 type captureTaskCreateLastUsedRecorder struct {
 	calls int
 	got   usermodels.TaskCreateLastUsed
+}
+
+type repositoryRecentUseCall struct {
+	workspaceID   string
+	repositoryIDs []string
+}
+
+type captureRepositoryRecentUseRecorder struct {
+	calls chan repositoryRecentUseCall
+	err   error
+}
+
+type blockingRepositoryRecentUseRecorder struct {
+	started   chan struct{}
+	release   chan struct{}
+	completed chan struct{}
+	call      repositoryRecentUseCall
+}
+
+func (r *captureRepositoryRecentUseRecorder) RecordRepositoryRecentUse(
+	_ context.Context,
+	workspaceID string,
+	repositoryIDs []string,
+) (*usermodels.RepositoryRecentUse, error) {
+	r.calls <- repositoryRecentUseCall{workspaceID: workspaceID, repositoryIDs: append([]string(nil), repositoryIDs...)}
+	return nil, r.err
+}
+
+func (r *blockingRepositoryRecentUseRecorder) RecordRepositoryRecentUse(
+	_ context.Context,
+	workspaceID string,
+	repositoryIDs []string,
+) (*usermodels.RepositoryRecentUse, error) {
+	r.call = repositoryRecentUseCall{workspaceID: workspaceID, repositoryIDs: append([]string(nil), repositoryIDs...)}
+	close(r.started)
+	<-r.release
+	close(r.completed)
+	return nil, nil
+}
+
+func requireRepositoryRecentUseCall(t *testing.T, recorder *captureRepositoryRecentUseRecorder, workspaceID string, repositoryIDs []string) {
+	t.Helper()
+	select {
+	case got := <-recorder.calls:
+		assert.Equal(t, workspaceID, got.workspaceID)
+		assert.Equal(t, repositoryIDs, got.repositoryIDs)
+	case <-time.After(time.Second):
+		t.Fatal("successful task mutation did not record repository recency")
+	}
 }
 
 func (m *captureTaskCreateLastUsedRecorder) RecordTaskCreateLastUsed(_ context.Context, patch usermodels.TaskCreateLastUsed) error {
@@ -660,6 +710,10 @@ func (m *captureCreateTaskRepo) GetRepository(_ context.Context, id string) (*mo
 func (m *captureCreateTaskRepo) CreateTask(_ context.Context, task *models.Task) error {
 	m.captured = task
 	return nil
+}
+
+func (m *captureCreateTaskRepo) ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error) {
+	return m.taskRepositories, nil
 }
 
 func (m *captureCreateTaskRepo) GetTask(_ context.Context, id string) (*models.Task, error) {
@@ -792,14 +846,16 @@ func TestHTTPCreateTaskRejectsOverlongTitle(t *testing.T) {
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
 	}, nil, log, service.RepositoryDiscoveryConfig{})
-	h := &TaskHandlers{service: svc, logger: log}
+	repositoryRecorder := &captureRepositoryRecentUseRecorder{calls: make(chan repositoryRecentUseCall, 1), err: errors.New("storage unavailable")}
+	h := &TaskHandlers{service: svc, repositoryRecentUseRecorder: repositoryRecorder, logger: log}
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{
 		"workspace_id": "ws-1",
 		"workflow_id": "wf-1",
-		"title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+		"title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+		"repositories": [{"repository_id":"repo-2"}]
 	}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 
@@ -807,13 +863,18 @@ func TestHTTPCreateTaskRejectsOverlongTitle(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 	assert.Nil(t, repo.captured, "overlong title must not reach repository persistence")
+	select {
+	case call := <-repositoryRecorder.calls:
+		t.Fatalf("rejected task creation recorded repository recency: %+v", call)
+	case <-time.After(50 * time.Millisecond):
+	}
 }
 
 func TestHTTPCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	log := newTestLogger(t)
 
-	repo := &captureCreateTaskRepo{}
+	repo := &captureCreateTaskRepo{taskRepositories: []*models.TaskRepository{{RepositoryID: "repo-2"}}}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
@@ -823,7 +884,18 @@ func TestHTTPCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetWorkflowStepGetter(repo)
 	recorder := &captureTaskCreateLastUsedRecorder{}
-	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, logger: log}
+	repositoryRecorder := &blockingRepositoryRecentUseRecorder{
+		started: make(chan struct{}), release: make(chan struct{}), completed: make(chan struct{}),
+	}
+	releaseRecorder := func() {
+		select {
+		case <-repositoryRecorder.release:
+		default:
+			close(repositoryRecorder.release)
+		}
+	}
+	defer releaseRecorder()
+	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, repositoryRecentUseRecorder: repositoryRecorder, logger: log}
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -842,10 +914,31 @@ func TestHTTPCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	h.httpCreateTask(c)
+	httpDone := make(chan struct{})
+	go func() {
+		h.httpCreateTask(c)
+		close(httpDone)
+	}()
+	select {
+	case <-repositoryRecorder.started:
+	case <-time.After(time.Second):
+		t.Fatal("successful task creation did not start repository recency recording")
+	}
+	select {
+	case <-httpDone:
+	case <-time.After(time.Second):
+		t.Fatal("HTTP task creation waited for repository recency persistence")
+	}
+	releaseRecorder()
+	select {
+	case <-repositoryRecorder.completed:
+	case <-time.After(time.Second):
+		t.Fatal("repository recency recorder did not finish after release")
+	}
 
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 	require.Equal(t, 1, recorder.calls)
+	assert.Equal(t, repositoryRecentUseCall{workspaceID: "ws-1", repositoryIDs: []string{"repo-2"}}, repositoryRecorder.call)
 	assert.Equal(t, usermodels.TaskCreateLastUsed{
 		RepositoryID:           "repo-2",
 		Branch:                 "feature/current",
@@ -1080,7 +1173,7 @@ func TestBuildTaskCreateLastUsedPatchSkipsBranchWithoutWorkspaceRepository(t *te
 func TestWSCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	log := newTestLogger(t)
 
-	repo := &captureCreateTaskRepo{}
+	repo := &captureCreateTaskRepo{taskRepositories: []*models.TaskRepository{{RepositoryID: "repo-2"}}}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
@@ -1090,7 +1183,8 @@ func TestWSCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetWorkflowStepGetter(repo)
 	recorder := &captureTaskCreateLastUsedRecorder{}
-	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, logger: log}
+	repositoryRecorder := &captureRepositoryRecentUseRecorder{calls: make(chan repositoryRecentUseCall, 1), err: errors.New("storage unavailable")}
+	h := &TaskHandlers{service: svc, taskCreateLastUsedRecorder: recorder, repositoryRecentUseRecorder: repositoryRecorder, logger: log}
 
 	msg, err := ws.NewRequest("msg-1", ws.ActionTaskCreate, map[string]any{
 		"workspace_id":        "ws-1",
@@ -1111,6 +1205,7 @@ func TestWSCreateTaskRecordsFinalLastUsedSelections(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, resp.Type)
 	require.Equal(t, 1, recorder.calls)
+	requireRepositoryRecentUseCall(t, repositoryRecorder, "ws-1", []string{"repo-2"})
 	assert.Equal(t, usermodels.TaskCreateLastUsed{
 		RepositoryID:           "repo-2",
 		Branch:                 "feature/current",

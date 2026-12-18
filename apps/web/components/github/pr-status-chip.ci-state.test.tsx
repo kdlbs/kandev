@@ -6,6 +6,7 @@ import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { PRStatusChip } from "./pr-status-chip";
 import { makeTestPR as makePR } from "./pr-status-chip.test-fixtures";
+import { CHANGE_REQUEST_STATUS_COLORS } from "@/components/integrations/change-request-task-status-color";
 import type { AppState } from "@/lib/state/store";
 
 const CHIP_TESTID = "pr-status-chip";
@@ -144,6 +145,48 @@ describe("PRStatusChip draft CI bubble", () => {
     expect(chip.getAttribute(ATTR_STATUS)).toBe("draft");
     expect(screen.getByTestId(CONFLICT_BADGE)).not.toBeNull();
     expect(screen.queryByTestId("pr-ci-bubble-failed")).toBeNull();
+  });
+});
+
+describe("PRStatusChip terminal multi-PR glyph", () => {
+  it("renders the merged glyph when every linked PR is merged", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({ id: "merged-a", state: "merged", pr_number: 1 }),
+              makePR({ id: "merged-b", state: "merged", pr_number: 2 }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+
+    const glyph = screen.getByTestId(CHIP_TESTID).querySelector(".tabler-icon-git-pull-request");
+    expect(glyph).not.toBeNull();
+    expect(glyph?.getAttribute("class")).toContain(CHANGE_REQUEST_STATUS_COLORS.merged);
+  });
+
+  it("selects and renders the closed glyph ahead of a merged sibling", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({ id: "merged", state: "merged", pr_number: 2 }),
+              makePR({ id: "closed", state: "closed", pr_number: 1 }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+
+    const glyph = screen.getByTestId(CHIP_TESTID).querySelector(".tabler-icon-git-pull-request");
+    expect(glyph).not.toBeNull();
+    expect(glyph?.getAttribute("class")).toContain(CHANGE_REQUEST_STATUS_COLORS.danger);
   });
 });
 
@@ -323,7 +366,7 @@ describe("PRStatusChip conflict and progress priority", () => {
 });
 
 describe("PRStatusChip shared conflict priority across siblings", () => {
-  it("shows a sibling conflict triangle even when another PR fails", () => {
+  it("keeps conflict with running work above an idle sibling failure", () => {
     renderWithStore(
       {
         taskPRs: {
@@ -355,9 +398,50 @@ describe("PRStatusChip shared conflict priority across siblings", () => {
       },
       <PRStatusChip taskId="task-1" />,
     );
-    expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_STATUS)).toBe("failed");
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_STATUS)).toBe("conflict");
     const conflict = screen.getByTestId(CONFLICT_BADGE);
     expect(conflict.getAttribute(DATA_COMBINED)).toBe("true");
     expect(screen.queryByTestId("pr-ci-bubble-failed-in-progress")).toBeNull();
+  });
+});
+
+// @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1
+// @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3
+describe("PRStatusChip draft and active sibling selection", () => {
+  it("keeps the active running glyph clear of a conflicted draft sibling", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                id: "draft-conflict",
+                pr_number: 3920,
+                mergeable_state: "draft",
+                has_merge_conflicts: true,
+              }),
+              makePR({
+                id: "active-running",
+                pr_number: 5953,
+                head_sha: HEAD_A,
+                check_summary: {
+                  head_sha: HEAD_A,
+                  observed: 2,
+                  skipped: 0,
+                  display: { state: "pending", observed_at: OBSERVED_AT },
+                },
+              }),
+            ],
+          },
+        },
+        workspaces: { activeId: "workspace-1", items: [] },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    const chip = screen.getByTestId(CHIP_TESTID);
+    expect(chip.getAttribute(ATTR_STATUS)).toBe("in_progress");
+    expect(screen.queryByTestId(CONFLICT_BADGE)).toBeNull();
+    expect(screen.getByTestId(PROGRESS_RING)).not.toBeNull();
+    expect(chip.getAttribute("aria-label")).toContain("Conflicts");
   });
 });

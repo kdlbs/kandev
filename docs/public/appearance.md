@@ -31,11 +31,21 @@ install another copy.
 
 ## Browse and manage themes
 
-The Plugins page's **Themes** tab searches theme listings from the configured
-marketplace sources. Administrators can review and install a listing. Manage
-sources in the existing plugin marketplace. Use the **Installed** tab to enable,
-disable, update or remove a theme package, just like other packages. Manual and
-automatic theme updates verify the selected release's kind, package ID, version
+Open **Settings > Plugins > Themes** to search and sort themes. Administrators
+can select **Install** on a card to make a theme available to everyone on the
+instance. Kandev verifies the package and installs it directly. File imports
+still have a review step.
+
+To use an installed theme, open **Settings > Preferences > Appearance**, choose
+a variant under **Color Theme** and select **Save changes**. Installing a
+package leaves your current colors unchanged.
+
+Select **Remove** on the same card to remove all its variants from the
+instance. If a theme has no marketplace card, as can happen with an imported
+file, open **Settings > Plugins > Installed** and choose **Uninstall** for
+that package. You can also enable, disable or update a theme in **Installed**.
+
+Manual and automatic theme updates verify the selected release's kind, package ID, version
 and SHA-256 digest before installation. A rejected update keeps the installed
 version available.
 

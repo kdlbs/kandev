@@ -14,6 +14,12 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
+const (
+	AgentProjectTierCoordinator = "coordinator"
+	AgentProjectTierEconomy     = "economy"
+	AgentProjectTierFrontier    = "frontier"
+)
+
 // ErrExecutorRunningNotFound is returned when no executor running record exists for a session.
 var ErrExecutorRunningNotFound = errors.New("executor running not found")
 
@@ -1692,6 +1698,7 @@ const (
 	// on popover open and archived/deleted alongside the coordinator.
 	TaskOriginCoordinator     = "coordinator"
 	TaskOriginOfficeAgentChat = "office_agent_chat"
+	TaskOriginAgentProject    = "agent_project"
 )
 
 // IsAutomationTaskOrigin reports whether origin identifies work whose turn
@@ -1769,11 +1776,14 @@ type Task struct {
 	// assignee above: a task can carry both, and setting one never clears the
 	// other. It is advisory and gates nothing; taking a task over is a
 	// reassignment plus a prompt, not a lock.
-	AssigneeUserID string `json:"assignee_user_id,omitempty"`
-	Origin         string `json:"origin,omitempty"`     // manual, agent_created, routine
-	ProjectID      string `json:"project_id,omitempty"` // FK to office project
-	Labels         string `json:"labels,omitempty"`     // JSON array string, default "[]"
-	Identifier     string `json:"identifier,omitempty"` // e.g. "KAN-42"
+	AssigneeUserID        string `json:"assignee_user_id,omitempty"`
+	Origin                string `json:"origin,omitempty"`     // manual, agent_created, routine
+	ProjectID             string `json:"project_id,omitempty"` // FK to office project
+	AgentProjectID        string `json:"agent_project_id,omitempty"`
+	AgentProjectTier      string `json:"agent_project_tier,omitempty"`
+	AgentProjectProfileID string `json:"agent_project_profile_id,omitempty"`
+	Labels                string `json:"labels,omitempty"`     // JSON array string, default "[]"
+	Identifier            string `json:"identifier,omitempty"` // e.g. "KAN-42"
 
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md). Empty when the task
@@ -3051,6 +3061,12 @@ type Repository struct {
 	// LocalPath is the path to a local checkout; for provider-backed repos, this is
 	// populated after the repo is cloned/synced on the agent host.
 	LocalPath string `json:"local_path"`
+	// LastUsedAt is the newest task repository link timestamp in the workspace.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ManagedClone marks paths owned by the configured provider clone root.
+	ManagedClone bool `json:"managed_clone"`
+	// TaskWorktree marks paths owned by Kandev's task worktree roots.
+	TaskWorktree bool `json:"task_worktree"`
 	// Provider fields describe the upstream source (e.g. github/gitlab) for future syncing.
 	Provider               string                    `json:"provider"`
 	ProviderRepoID         string                    `json:"provider_repo_id"`
@@ -4127,6 +4143,8 @@ func (t *Task) ToAPI() *v1.Task {
 		IsEphemeral:            t.IsEphemeral,
 		ParentID:               t.ParentID,
 		Autopilot:              t.Autopilot,
+		AgentProjectID:         t.AgentProjectID,
+		AgentProjectTier:       t.AgentProjectTier,
 	}
 	if t.Identifier != "" {
 		result.Identifier = t.Identifier

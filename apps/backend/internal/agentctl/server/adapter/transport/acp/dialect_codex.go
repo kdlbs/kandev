@@ -13,6 +13,7 @@ import (
 
 const (
 	codexAgentID                   = acpcompat.CodexAgentID
+	codexACPBridgeName             = "@agentclientprotocol/codex-acp"
 	codexCollaborationSpawnAgent   = "spawnAgent"
 	codexSubagentStarted           = "started"
 	codexSystemErrorType           = "systemError"
@@ -33,6 +34,7 @@ const (
 // "started" activity are creation signals.
 func newCodexACPDialect() acpDialect {
 	return acpDialect{
+		goalBridge:                  codexACPBridgeName,
 		capacityContinuationSupport: streams.CapacityContinuationCodexLiveSessionV2,
 		subagentFrame:               parseCodexSubagentFrame,
 		subagentControl:             codexSubagentControl,

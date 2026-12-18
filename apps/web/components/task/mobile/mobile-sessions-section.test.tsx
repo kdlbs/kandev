@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   removeSession: vi.fn(),
   restartSession: vi.fn(),
   isRestarting: false,
+  shutdownBySession: {} as Record<string, unknown>,
+  retryShutdown: vi.fn(),
+  refreshShutdown: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-task-sessions", () => ({
@@ -44,14 +47,23 @@ vi.mock("@/components/agent-logo", () => ({
 }));
 
 vi.mock("@/hooks/domains/session/use-session-actions", () => ({
-  useSessionActions: ({ sessionId }: { sessionId: string }) => ({
-    setPrimary: vi.fn(),
-    stop: vi.fn(),
-    resume: vi.fn(),
-    restart: () => mocks.restartSession(sessionId),
-    isRestarting: mocks.isRestarting,
-    remove: mocks.removeSession,
-  }),
+  useSessionActions: ({ sessionId }: { sessionId: string }) => {
+    const feedback = mocks.shutdownBySession[sessionId] as { phase?: string } | undefined;
+    return {
+      setPrimary: vi.fn(),
+      stop: vi.fn(),
+      resume: vi.fn(),
+      restart: () => mocks.restartSession(sessionId),
+      isRestarting: mocks.isRestarting,
+      isPending: feedback?.phase === "pending" || feedback?.phase === "checking",
+      isBlocked:
+        feedback?.phase === "pending" || feedback?.phase === "checking" || mocks.isRestarting,
+      shutdownFeedback: feedback,
+      retryShutdown: mocks.retryShutdown,
+      refreshShutdown: mocks.refreshShutdown,
+      remove: mocks.removeSession,
+    };
+  },
   isSessionStoppable: (state: string) =>
     ["RUNNING", "STARTING", "WAITING_FOR_INPUT"].includes(state),
   isSessionDeletable: () => true,
@@ -137,6 +149,9 @@ beforeEach(() => {
   mocks.setActiveSession.mockReset();
   mocks.removeSession.mockReset();
   mocks.restartSession.mockReset();
+  mocks.shutdownBySession = {};
+  mocks.retryShutdown.mockReset();
+  mocks.refreshShutdown.mockReset();
   mocks.isRestarting = false;
 });
 
@@ -537,6 +552,38 @@ describe("Mobile session restart", () => {
     for (const name of ["Stop", "Restart session", "Delete"]) {
       expect(screen.getByRole("menuitem", { name }).getAttribute("data-disabled")).not.toBeNull();
     }
+  });
+});
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5
+describe("Mobile session shutdown feedback", () => {
+  it("shows pending progress for the target row and keeps other rows interactive", () => {
+    mocks.sessions = [
+      session(SESSION_A, "profile-a", START_TIME),
+      session("session-b", "profile-b", SECOND_TIME, { state: "RUNNING" }),
+    ];
+    mocks.shutdownBySession = {
+      "session-b": {
+        sessionId: "session-b",
+        taskId: TASK_ID,
+        action: "stop",
+        phase: "pending",
+        retryable: true,
+        canRefresh: false,
+        incarnationId: "inc-b",
+        previousState: "RUNNING",
+      },
+    };
+    render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+    const feedback = screen.getByTestId("session-shutdown-feedback-session-b");
+    expect(feedback.getAttribute("role")).toBe("status");
+    expect(feedback.getAttribute("aria-busy")).toBe("true");
+    expect(feedback.textContent).toContain("Stopping session...");
+    expect(screen.queryByTestId(`session-shutdown-feedback-${SESSION_A}`)).toBeNull();
+    expect(screen.queryByTestId("session-shutdown-retry-session-b")).toBeNull();
+    fireEvent.click(screen.getByTestId(`mobile-session-row-${SESSION_A}`));
+    expect(mocks.setActiveSession).toHaveBeenCalledWith(TASK_ID, SESSION_A);
   });
 });
 

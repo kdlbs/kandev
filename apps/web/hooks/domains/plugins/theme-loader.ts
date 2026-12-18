@@ -30,6 +30,7 @@ export async function refreshThemeInventory(store: StoreApi<AppState>): Promise<
   const state = stateFor(store);
   if (!store.getState().auth.authenticated) return;
   const request = ++state.inventory;
+  store.getState().setThemeInventoryStatus("loading");
   const current = () =>
     state.owner === themeOwner(store) &&
     state.inventory === request &&
@@ -38,10 +39,11 @@ export async function refreshThemeInventory(store: StoreApi<AppState>): Promise<
     const inventory = await listThemes();
     if (current()) store.getState().setThemeInventory(inventory);
   } catch (error) {
-    if (current())
-      store
-        .getState()
-        .setThemeError(error instanceof Error ? error.message : t("plugins:failedToLoadPlugins"));
+    if (!current()) return;
+    store.getState().setThemeInventoryStatus("failed");
+    store
+      .getState()
+      .setThemeError(error instanceof Error ? error.message : t("plugins:failedToLoadPlugins"));
   }
 }
 export async function loadThemeContent(

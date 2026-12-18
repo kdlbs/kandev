@@ -116,6 +116,7 @@ func seedRetainedJournal(t *testing.T, path string) (journal.Event, journal.Subm
 
 func seedRetainedJournalForSession(t *testing.T, path, sessionID string) (journal.Event, journal.Submission) {
 	t.Helper()
+	require.NoError(t, journal.PrepareFreshOwner(path))
 	opened, err := journal.Open(journal.Config{Path: path})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, opened.Close()) }()
@@ -224,6 +225,7 @@ func TestStandaloneReconnectAdoptsLiveJournalOwner(t *testing.T) {
 	statusServer := newReconnectStatusServer(t, control)
 	_, statusPort := parseHTTPURL(t, statusServer.URL)
 	control.addInstance("retained-execution", "task-5165", "session-5165", statusPort, true)
+	require.NoError(t, journal.PrepareFreshOwner(location.Path))
 	control.holdJournal(t, "retained-execution", location.Path)
 	fixture, server := newStandaloneJournalControlServer(t, control)
 	executor := newStandaloneReconnectExecutor(t, server)
@@ -258,6 +260,7 @@ func TestStandaloneReconnectBlocksUnresolvedJournalOwners(t *testing.T) {
 		_, statusPort := parseHTTPURL(t, statusServer.URL)
 		control.addInstance("retained-execution", "task-5165", "session-5165", statusPort, false)
 		control.addInstance("unknown-execution", "task-5165", "session-5165", statusPort, true)
+		require.NoError(t, journal.PrepareFreshOwner(location.Path))
 		control.holdJournal(t, "retained-execution", location.Path)
 		control.mu.Lock()
 		control.statusFailures["unknown-execution"] = true
@@ -349,6 +352,7 @@ func TestStandaloneReconnectBlocksUnresolvedJournalOwners(t *testing.T) {
 		_, statusPort := parseHTTPURL(t, statusServer.URL)
 		control.addInstance("retained-execution-a", "task-5165", "session-5165", statusPort, true)
 		control.addInstance("retained-execution-b", "task-5165", "session-5165", statusPort, true)
+		require.NoError(t, journal.PrepareFreshOwner(location.Path))
 		control.holdJournal(t, "retained-execution-a", location.Path)
 		fixture, server := newStandaloneJournalControlServer(t, control)
 
@@ -478,6 +482,7 @@ func TestStandaloneReconnectBlocksUnresolvedJournalOwners(t *testing.T) {
 		statusServer := newReconnectStatusServer(t, control)
 		_, statusPort := parseHTTPURL(t, statusServer.URL)
 		control.addInstance("retained-execution", "task-5165", "session-5165", statusPort, false)
+		require.NoError(t, journal.PrepareFreshOwner(location.Path))
 		control.holdJournal(t, "retained-execution", location.Path)
 		control.deleteErr = errors.New("teardown failed")
 		fixture, server := newStandaloneJournalControlServer(t, control)
@@ -495,6 +500,7 @@ func TestStandaloneReconnectBlocksUnresolvedJournalOwners(t *testing.T) {
 		statusServer := newReconnectStatusServer(t, control)
 		_, statusPort := parseHTTPURL(t, statusServer.URL)
 		control.addInstance("retained-execution", "task-5165", "session-5165", statusPort, false)
+		require.NoError(t, journal.PrepareFreshOwner(location.Path))
 		control.holdJournal(t, "retained-execution", location.Path)
 		fixture, server := newStandaloneJournalControlServer(t, control)
 		fixture.deleteFailures["retained-execution"] = true
@@ -519,6 +525,7 @@ func TestStandaloneReconnectBlocksUnresolvedJournalOwners(t *testing.T) {
 		statusServer := newReconnectStatusServer(t, control)
 		_, statusPort := parseHTTPURL(t, statusServer.URL)
 		control.addInstance("other-session-execution", "task-5165", "other-session", statusPort, false)
+		require.NoError(t, journal.PrepareFreshOwner(otherLocation.Path))
 		control.holdJournal(t, "other-session-execution", otherLocation.Path)
 		fixture, server := newStandaloneJournalControlServer(t, control)
 

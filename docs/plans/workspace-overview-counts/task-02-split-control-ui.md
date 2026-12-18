@@ -2,6 +2,7 @@
 id: "02-split-control-ui"
 title: "Narrow #4628 to read APIs"
 status: done
+specification_version: 1
 wave: 2
 depends_on:
   - "01-task-owned-counts"
@@ -54,7 +55,47 @@ See [the full preview](plan.md#ascii-ui-preview). The desktop and phone flow
 both retain the existing header and scroll behavior. The picker UX from UI-02
 is delivered in #5682.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/integrated-control/integrated-control-page.tsx",
+    "docs/plans/integrated-control-office-aggregate/plan.md",
+    "docs/plans/integrated-control-office-aggregate/task-01-office-workspace-aggregate-api.md",
+    "docs/plans/integrated-control-office-aggregate/task-04-workspace-recent-activity.md",
+    "docs/specs/office/requirements/workspace-overview.md",
+    "docs/specs/office/system-design/workspace-overview.md"
+  ],
+  "scenarios": [
+    {
+      "id": "control-read-boundaries",
+      "owner": "kandev",
+      "setup": "Prepare Kanban boards and the existing Office aggregate fixture.",
+      "action": "Open Integrated Control in the browser fixture and read the authorized counts and Office aggregate.",
+      "expected": "The flagged Integrated Control route and the Office read remain available independently of Kanban overview.",
+      "check": "(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp -run '^TestWorkspace(Overview|RunningTaskCounts)' -count=1) && (cd apps/backend && go test -trimpath ./internal/office/dashboard ./internal/office/repository/sqlite -run '^Test(GetWorkspacesAggregate|QueryTaskBreakdown|BucketTaskBreakdown)' -count=1) && (cd apps/web && pnpm e2e:run --host --no-build --project chromium e2e/tests/coordinator/integrated-control.spec.ts e2e/tests/layout/workspace-picker-shortcut.spec.ts -- --retries=0) && (cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/coordinator/mobile-integrated-control.spec.ts -- --retries=0)",
+      "ac": [
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1",
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.4",
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.5",
+        "AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6"
+      ],
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
+
+```bash
+(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp -run '^TestWorkspace(Overview|RunningTaskCounts)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/office/dashboard ./internal/office/repository/sqlite -run '^Test(GetWorkspacesAggregate|QueryTaskBreakdown|BucketTaskBreakdown)' -count=1)
+(cd apps/web && pnpm e2e:run --host --no-build --project chromium e2e/tests/coordinator/integrated-control.spec.ts e2e/tests/layout/workspace-picker-shortcut.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/coordinator/mobile-integrated-control.spec.ts -- --retries=0)
+```
 
 ```bash
 (cd apps/backend && go test -trimpath ./internal/office/dashboard ./internal/office/repository/sqlite -run '^Test(GetWorkspacesAggregate|QueryTaskBreakdown|BucketTaskBreakdown)' -count=1)
@@ -88,6 +129,31 @@ projection. Verify their integration against the new head before closing the
 related stack work. Keep base branch fixes when removing branch-only changes.
 
 ## Results
+
+```json
+[
+  {
+    "id": "control-read-boundaries",
+    "attempt": 1,
+    "observed": "The flagged Integrated Control route and the Office read remain available independently of Kanban overview.",
+    "revision": "98505ddbfc91832ac2fce91e5bd41d2f8ec93619 with PR fixup working-tree changes captured in the input digest",
+    "digest": "dbc9e2d5e773e1dcbdd618b275d8d817d29dc137a1519319f289a172e40cf8e1",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-overview-go.log",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-aggregate-go.log",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-desktop.log",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-phone.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-overview-go.log": "5a08e3a938f70b2a9c1b945837ba916d9e10d7fc7a54321ed7af60d92a219ea4",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-aggregate-go.log": "85dfcc8d13230d1c38b102c0825caf7354412ed82c4e65b1fc63413cf7eef203",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-desktop.log": "e20e3aceac16d8f0c1bc896031a8faf49c1e8366cba6c7d4762c040b60475898",
+      "/root/.cache/kdev-control/runs/kanban-overview-delivery/r2-phone.log": "bb91619ea541d71439c9961b8a66792c18cf6f8ea1a26b2e7752f45899131708"
+    }
+  }
+]
+```
 
 - The Office aggregate, dashboard, and route scope tests passed. The Office
   agent-count test exercised batching and soft-deleted profiles.

@@ -21,8 +21,15 @@ import type { OnEnterActionType, StepEvents } from "./workflow-actions";
 import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
+export type {
+  AgentProject,
+  AgentProjectContextEntry,
+  AgentProjectContextFile,
+  AgentProjectTaskSummary,
+} from "./http-agent-projects";
 
 export type { TaskStatusSummary } from "./task-status-summary";
+export type { RepositoryRecentUseApiRecord } from "./http-repository-recent-use";
 export type * from "./http-mcp";
 
 export type { ExecutorProvider, ExecutorProviderCapabilities, ExecutorType } from "./executor";
@@ -352,6 +359,12 @@ export type Repository = {
   provider_name: string;
   /** Canonical credential-free clone URL for provider-backed repositories. */
   remote_url?: string;
+  /** Latest task use within this workspace, when one has been recorded. */
+  last_used_at?: string;
+  /** Backend-owned checkout excluded from local picker choices. */
+  managed_clone?: boolean;
+  /** Backend-owned task worktree excluded from local picker choices. */
+  task_worktree?: boolean;
   default_branch: string;
   scripts?: RepositoryScript[];
   worktree_branch_prefix: string;
@@ -535,6 +548,9 @@ export type Task = ActiveSubagentCountFields & {
   // Office extensions (mirror TaskDTO Go fields). Empty/undefined for kanban-origin tasks.
   origin?: TaskOrigin;
   project_id?: string;
+  /** Workspace-level Agent Project identity. Independent of Office project_id. */
+  agent_project_id?: string;
+  agent_project_tier?: "coordinator" | "economy" | "frontier";
   // Backend-computed "owned by office" flag: true when project_id is set
   // OR workflow_id matches the workspace's office_workflow_id. See
   // isFromOfficeProjection in the Go task repo for the canonical rule.
@@ -727,6 +743,53 @@ export type RuntimeStorageFailure = {
   event_bytes?: number;
 };
 
+export type WorkspaceLifetime = "resource" | "persistent_volume" | "ephemeral" | "unknown";
+export type OutputRecovery = "journaled" | "limited" | "unavailable" | "unknown";
+export type OfflineCancellationSupport = "supported" | "unsupported" | "unknown";
+export type RecoveryConnection =
+  | "connected"
+  | "disconnected"
+  | "reconnecting"
+  | "catching_up"
+  | "stopped"
+  | "unknown";
+export type RecoveryHistoryIntegrity = "verified" | "incomplete" | "unverified" | "unknown";
+export type RecoveryTurnDisposition =
+  | "running"
+  | "completed"
+  | "paused"
+  | "failed"
+  | "stopped"
+  | "unknown";
+export type RecoverySafeAction = "none" | "resume" | "start_fresh" | "storage";
+
+/** Preflight expectations derived from an authorized executor profile. */
+export type RecoveryEstimate = {
+  workspace_lifetime: WorkspaceLifetime;
+  output_recovery: OutputRecovery;
+  offline_budget_minutes?: number | null;
+  offline_cancellation: OfflineCancellationSupport;
+};
+
+/** Revisioned per-session recovery facts. Higher generation supersedes older revisions. */
+export type RecoverySummary = {
+  task_id: string;
+  session_id: string;
+  generation: number;
+  revision: number;
+  workspace_lifetime: WorkspaceLifetime;
+  output_recovery: OutputRecovery;
+  offline_budget_minutes?: number | null;
+  offline_cancellation: OfflineCancellationSupport;
+  connection: RecoveryConnection;
+  last_confirmed_sync_at?: string | null;
+  history_integrity: RecoveryHistoryIntegrity;
+  turn_disposition: RecoveryTurnDisposition;
+  safe_action: RecoverySafeAction;
+  workspace_lost?: boolean;
+  send_blocked?: boolean;
+};
+
 /** Runtime-only advisory storage state owned by the lifecycle observation. */
 export type RuntimeStorageHealth = {
   state: "warning" | "normal" | "unavailable";
@@ -800,6 +863,8 @@ export type TaskSession = ActiveSubagentCountFields & {
    */
   execution_runtime?: string | null;
   executor_id?: string;
+  /** Executor profile selected for this session; empty for legacy sessions. */
+  executor_profile_id?: string;
   environment_id?: string;
   /** Current backend agent process execution identity for this session. */
   agent_execution_id?: string;
@@ -830,6 +895,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   cancellation_revision?: number;
   /** Live advisory capacity; omitted by older backends and healthy peers. */
   runtime_storage_health?: RuntimeStorageHealth | null;
+  /** Revisioned remote recovery projection; omitted by older backends. */
+  recovery_summary?: RecoverySummary | null | undefined;
   /** Fine-grained busy substate; background may outlive the foreground turn (ADR-0049). */
   foreground_activity?: ForegroundActivity | null;
   /**
@@ -1228,6 +1295,7 @@ export type ExecutorProfile = {
   config?: Record<string, string>;
   secret_fields?: Record<string, boolean>;
   provider?: ExecutorProvider;
+  recovery_estimate?: RecoveryEstimate | null;
   prepare_script: string;
   cleanup_script: string;
   env_vars?: ProfileEnvVar[];

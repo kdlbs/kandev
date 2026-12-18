@@ -151,6 +151,10 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		pluginsSvc.SetHostCallContextPolicy(boundary.enabled, boundary.validatePluginCall)
 		taskSvc.SetSidebarGroupingResolver(pluginsSvc)
 	}
+	taskSvc.SetRepositorySelectionResolver(repositorySelectionResolver{
+		github: providers.github, gitlab: providers.gitlab,
+		plugins: pluginsSvc,
+	})
 
 	services := assembleServices(managedRuntimeSelections, core, providers, integrations, credentialRefresh)
 	if services.Plugins != nil {
@@ -343,6 +347,7 @@ func initCoreTaskServices(
 }
 
 func wireSidebarWorkspaceAccess(userSvc *userservice.Service, taskSvc *taskservice.Service) {
+	taskSvc.SetWorkspaceRepositoryRecentUseDeleter(userSvc)
 	userSvc.SetSidebarWorkspaceAccess(func(ctx context.Context) ([]string, error) {
 		workspaces, err := taskSvc.ListWorkspaces(ctx)
 		if err != nil {
@@ -753,7 +758,6 @@ func initPluginsWiring(
 		if githubSvc != nil {
 			pluginsSvc.SetTaskPRSource(githubSvc)
 		}
-		taskSvc.SetRepositorySelectionResolver(pluginRepositorySelectionResolver{inspector: pluginsSvc})
 		taskSvc.SetPluginInsecureHTTPPolicy(pluginsSvc.AllowsInsecureHTTPForProvider)
 	}
 	return pluginsSvc, pluginsCleanup, agentConversationsSvc, nil

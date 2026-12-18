@@ -141,6 +141,10 @@ func themePredecessor(rec *store.Record) string {
 }
 
 func (s *Service) CommitTheme(ctx context.Context, id string) (*store.Record, error) {
+	return s.commitTheme(ctx, id, false)
+}
+
+func (s *Service) commitTheme(ctx context.Context, id string, createOnly bool) (*store.Record, error) {
 	owner, err := themeAdminID(ctx)
 	if err != nil {
 		return nil, err
@@ -158,7 +162,11 @@ func (s *Service) CommitTheme(ctx context.Context, id string) (*store.Record, er
 	if review.result != nil {
 		return review.result, nil
 	}
-	// The predecessor is checked again under Install's existing lifecycle lock.
+	// An empty predecessor means the package was absent at preparation.
+	// Install rechecks that same condition under the package lifecycle lock.
+	if createOnly && review.predecessor != "" {
+		return nil, ErrThemeReviewConflict
+	}
 	rec, err := s.install(ctx, bytes.NewReader(review.archive), review)
 	if errors.Is(err, pkgtar.ErrVersionExists) {
 		rec, err = s.sameInstalledTheme(review)

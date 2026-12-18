@@ -44,6 +44,7 @@ import { registerPromptsHandlers } from "@/lib/ws/handlers/prompts";
 import { registerUsersHandlers } from "@/lib/ws/handlers/users";
 import { registerSessionHostnamesHandlers } from "@/lib/ws/handlers/session-hostnames";
 import { registerWorkspacesHandlers } from "@/lib/ws/handlers/workspaces";
+import { registerRepositoriesHandlers } from "@/lib/ws/handlers/repositories";
 import { registerRepositorySetsHandlers } from "@/lib/ws/handlers/repository-sets";
 import { registerRepositoryBranchPoliciesHandlers } from "@/lib/ws/handlers/repository-branch-policies";
 import { registerGitHubHandlers } from "@/lib/ws/handlers/github";
@@ -53,12 +54,16 @@ import { registerRunHandlers } from "@/lib/ws/handlers/run";
 import { registerCanvasesHandlers } from "@/lib/ws/handlers/canvases";
 import { registerSidebarGroupingHandlers } from "@/lib/ws/handlers/sidebar-grouping";
 import { registerAutomationRunHandlers } from "@/lib/ws/handlers/automation-runs";
+import { publishAgentProjectChangedEvent } from "@/lib/ws/handlers/agent-project-events";
+import type { BackendMessageMap } from "@/lib/types/backend";
 
 export function registerWsHandlers(store: StoreApi<AppState>) {
   const messages = createMessagesHandlerRegistration(store);
   const handlers = {
     ...registerKanbanHandlers(store),
     ...registerTasksHandlers(store),
+    "agent_project.changed": (message: BackendMessageMap["agent_project.changed"]) =>
+      publishAgentProjectChangedEvent(message.payload),
     ...registerTaskPlansHandlers(store),
     ...registerTaskPlanCommentsHandlers(store),
     ...registerPreviewFeedbackHandlers(store),
@@ -67,6 +72,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerWorkflowsHandlers(store),
 
     ...registerWorkspacesHandlers(store),
+    ...registerRepositoriesHandlers(store),
     ...registerRepositorySetsHandlers(store),
     ...registerRepositoryBranchPoliciesHandlers(store),
     ...registerExecutorsHandlers(store),

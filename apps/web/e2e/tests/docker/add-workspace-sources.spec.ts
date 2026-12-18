@@ -105,7 +105,9 @@ test.describe("Docker executor — attach workspace sources", () => {
       await expect(dialog.getByTestId("source-mode-local")).toHaveCount(0);
       await expect(dialog.getByRole("button", { name: "Add folder" })).toHaveCount(0);
       await openWorkspaceSourceRepositoryPicker(testPage, dialog);
-      await expect(testPage.getByTestId("task-repository-source-local")).toBeVisible();
+      await expect(testPage.getByTestId("task-repository-source-filter")).toBeVisible();
+      await expect(testPage.getByTestId("task-repository-source-filter")).toHaveValue("");
+      await expect(testPage.getByTestId("task-repository-source-local")).toHaveCount(1);
       await expect(testPage.getByRole("menuitem")).toHaveCount(0);
       await testPage.keyboard.press("Escape");
       await dialog.getByRole("button", { name: "Cancel" }).click();

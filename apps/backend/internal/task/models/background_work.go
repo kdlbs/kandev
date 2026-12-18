@@ -9,8 +9,11 @@ type BackgroundWorkload struct {
 	ID              string  `json:"id" db:"id"`
 	TaskID          string  `json:"task_id" db:"task_id"`
 	SessionID       string  `json:"session_id" db:"session_id"`
+	RunID           string  `json:"-" db:"run_id"`
 	Kind            string  `json:"kind" db:"kind"`
 	Title           string  `json:"title" db:"title"`
+	Command         string  `json:"command,omitempty" db:"command"`
+	ClearCommand    bool    `json:"-" db:"-"`
 	State           string  `json:"state" db:"state"`
 	ParentWorkID    *string `json:"parent_work_id,omitempty" db:"parent_work_id"`
 	OriginTurnID    string  `json:"origin_turn_id,omitempty" db:"origin_turn_id"`

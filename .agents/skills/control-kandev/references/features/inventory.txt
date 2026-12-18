@@ -84,6 +84,7 @@ panel:chat
 panel:commit-detail
 panel:diff-files
 panel:diff-viewer
+panel:environment
 panel:file-editor
 panel:files
 panel:mr-detail

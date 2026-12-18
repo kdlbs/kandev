@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -315,6 +316,21 @@ func sessionBlocksEnvironmentReset(state models.TaskSessionState) bool {
 // Returns nil if no environment exists yet.
 func (s *Service) GetTaskEnvironmentByTaskID(ctx context.Context, taskID string) (*models.TaskEnvironment, error) {
 	return s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, taskID)
+}
+
+// GetSessionTaskEnvironment returns the environment the session runs in: the
+// task's own, or the one its session inherited from another task, such as an
+// office handoff parent. It returns nil when the session has no environment.
+func (s *Service) GetSessionTaskEnvironment(ctx context.Context, session *models.TaskSession) (*models.TaskEnvironment, error) {
+	env, err := s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, session.TaskID)
+	if err != nil || env != nil || session.TaskEnvironmentID == "" {
+		return env, err
+	}
+	env, err = s.taskEnvironments.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
+		return nil, nil
+	}
+	return env, err
 }
 
 // ResetTaskEnvironment tears down the task's current environment (container/sandbox/worktree)

@@ -167,7 +167,7 @@ describe("compact CI disclosure through the shared projection", () => {
 });
 
 describe("compact CI sibling reconciliation", () => {
-  it("clears sibling check outcomes ruled out by a newer aggregate", () => {
+  it("keeps sibling check outcomes when a compact winner reports in-progress checks", () => {
     const prs = [
       makePR({
         repository_id: "repo-a",
@@ -190,8 +190,54 @@ describe("compact CI sibling reconciliation", () => {
       makePRInfo({ ciState: "in_progress", ciPRNumber: 43, ciRepository: "org/b" }),
       true,
     );
-    expect(result[0].rows).not.toContainEqual(expect.objectContaining({ status: "failed" }));
+    expect(result[0].rows).toContainEqual(expect.objectContaining({ status: "failed" }));
     expect(result[1].rows).toContainEqual(expect.objectContaining({ status: "in_progress" }));
+  });
+
+  it("clears stale CI and approval rows only for the compact winner", () => {
+    const approvalAttention = (headSha: string) => ({
+      state: "approval_required" as const,
+      head_sha: headSha,
+      observed_at: FULL_SYNCED_AT,
+      stale: false,
+      runs: [],
+    });
+    const prs = [
+      makePR({
+        id: "winner",
+        owner: "org",
+        repo: "winner",
+        pr_number: 42,
+        head_sha: "winner-head",
+        checks_state: "failure",
+        workflow_attention: approvalAttention("winner-head"),
+      }),
+      makePR({
+        id: "draft-sibling",
+        owner: "org",
+        repo: "sibling",
+        pr_number: 43,
+        head_sha: "sibling-head",
+        is_draft: true,
+        checks_state: "failure",
+        workflow_attention: approvalAttention("sibling-head"),
+      }),
+    ];
+    const projection = getTaskPRIconDisclosureProjection(
+      prs,
+      summariesFor(prs),
+      makePRInfo({ number: 42, ciState: "none", workflowApprovalRequired: false }),
+      true,
+      true,
+    );
+    const [winner, sibling] = projection.summaries;
+
+    expect(winner.rows).not.toContainEqual(expect.objectContaining({ status: "failed" }));
+    expect(winner.rows).not.toContainEqual(
+      expect.objectContaining({ status: "awaiting_approval" }),
+    );
+    expect(sibling.rows).toContainEqual(expect.objectContaining({ status: "failed" }));
+    expect(sibling.rows).toContainEqual(expect.objectContaining({ status: "awaiting_approval" }));
   });
 });
 

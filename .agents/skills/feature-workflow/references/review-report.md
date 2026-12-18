@@ -18,8 +18,29 @@ observation. Use optional `input` text on both the scenario and probe when
 varying the data. Use a distinct reviewer artifact for each proof and capture,
 with its actual SHA-256. Use distinct visible synthetic data for each
 state so the captures can be distinguished.
+If every scenario is delivery-gated, submit empty `orders` and independently
+probe a local prerequisite of a named deferred scenario with a different
+action. Keep the delivery obligation open. Delivery requires matching proof
+kinds (default local). Schedule simulations before Delivery.
 Do not recycle implementation output. Open the artifacts. The script checks
 structure and hashes and cannot establish authorship or judge the experience.
+
+If the implementation handoff lists `carried_obligations`, include an exact
+matching `deferred_obligations` array in the review input. Include every
+implement- and review-gated scenario, required judgments and a distinct
+adversarial probe. Hosted, staging and device scenarios require matching
+`proof_kind`. Keep the complete approved JSON output, including
+`reviewed_attempt_counts`, `outstanding_delivery_obligations` and
+`reviewed_scenarios`, for delivery:
+
+```bash
+python3 scripts/review-handoff.py docs/plans/verification-handoffs --base origin/main --report ~/.cache/kdev-control/runs/example/review.json --json > ~/.cache/kdev-control/runs/example/approved-review.json
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase delivery --base origin/main --report ~/.cache/kdev-control/runs/example/approved-review.json --json
+```
+
+The delivery command revalidates the full approved report and reviewed inputs,
+then checks every carried obligation. Require exit zero and `action=complete`;
+do not remove fields or replace the report with a short approval note.
 
 This example illustrates a single scenario. Replace the sample values and
 hash placeholders. Record failed or unavailable checks as fail or blocked.

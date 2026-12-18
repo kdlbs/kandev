@@ -165,6 +165,56 @@ func seedWorkspace(t testing.TB, repo *Repository, id string) {
 
 func strptr(value string) *string { return &value }
 
+func TestListRepositoriesAttachesNewestWorkspaceTaskUse(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedWorkspace(t, repo, "ws-repository-last-used")
+	for _, repository := range []*models.Repository{
+		{ID: "repo-last-used", WorkspaceID: "ws-repository-last-used", Name: "Used"},
+		{ID: "repo-never-used", WorkspaceID: "ws-repository-last-used", Name: "Unused"},
+	} {
+		if err := repo.CreateRepository(ctx, repository); err != nil {
+			t.Fatalf("create repository %s: %v", repository.ID, err)
+		}
+	}
+	for _, task := range []struct {
+		id string
+		at string
+	}{
+		{id: "task-last-used-old", at: "2026-12-15T10:00:00Z"},
+		{id: "task-last-used-new", at: "2026-12-17T10:00:00Z"},
+	} {
+		if _, err := repo.db.ExecContext(ctx, repo.db.Rebind(`
+			INSERT INTO tasks (id, workspace_id, title, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?)
+		`), task.id, "ws-repository-last-used", task.id, task.at, task.at); err != nil {
+			t.Fatalf("insert task %s: %v", task.id, err)
+		}
+		if _, err := repo.db.ExecContext(ctx, repo.db.Rebind(`
+			INSERT INTO task_repositories (id, task_id, repository_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?)
+		`), task.id+"-link", task.id, "repo-last-used", task.at, task.at); err != nil {
+			t.Fatalf("insert task repository %s: %v", task.id, err)
+		}
+	}
+
+	repositories, err := repo.ListRepositories(ctx, "ws-repository-last-used")
+	if err != nil {
+		t.Fatalf("list repositories: %v", err)
+	}
+	byID := make(map[string]*models.Repository, len(repositories))
+	for _, repository := range repositories {
+		byID[repository.ID] = repository
+	}
+	want := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	if got := byID["repo-last-used"].LastUsedAt; got == nil || !got.Equal(want) {
+		t.Fatalf("last used = %v, want %s", got, want)
+	}
+	if got := byID["repo-never-used"].LastUsedAt; got != nil {
+		t.Fatalf("unused repository last used = %s, want nil", got)
+	}
+}
+
 func TestListTaskRepositoryProvidersJoinsTaskLinks(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()

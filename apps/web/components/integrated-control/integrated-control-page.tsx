@@ -17,8 +17,8 @@ import type { ControlWorkspace } from "@/hooks/domains/coordinator/use-integrate
 import type { Coordinator } from "@/lib/api/domains/coordinator-api";
 
 export function IntegratedControlPage() {
-  const control = useIntegratedControl();
-  if (isWorkspaceOverviewPath(usePathname())) return control?.active ? <WorkspaceOverview /> : null;
+  const pathname = usePathname();
+  if (isWorkspaceOverviewPath(pathname)) return <WorkspaceOverview />;
   return <IntegratedControlViews />;
 }
 

@@ -578,6 +578,9 @@ func (s *Service) completeTurn(
 		zap.String("turn_id", turnID),
 		zap.String("session_id", turn.TaskSessionID),
 		zap.String("task_id", turn.TaskID))
+	if s.projectTurnCompletedObserver != nil {
+		s.projectTurnCompletedObserver(ctx, turn.TaskSessionID, turn.ID)
+	}
 
 	return nil
 }
@@ -1011,6 +1014,11 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	if taskID == "" {
 		taskID = session.TaskID
 	}
+	task, taskErr := s.tasks.GetTask(ctx, taskID)
+	if taskErr != nil {
+		return nil, fmt.Errorf("load task for workspace recovery: %w", taskErr)
+	}
+	isAgentProject := task != nil && task.AgentProjectID != ""
 
 	// Get a provisional workspace path from the session's worktree(s). A
 	// classified durable task environment replaces this value because explicit
@@ -1020,7 +1028,11 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	// generic environment path before task-root metadata was persisted.
 	var workspacePath string
 	if len(session.Worktrees) > 1 {
-		workspacePath = filepath.Dir(session.Worktrees[0].WorktreePath)
+		if isAgentProject {
+			workspacePath = session.Worktrees[0].WorktreePath
+		} else {
+			workspacePath = filepath.Dir(session.Worktrees[0].WorktreePath)
+		}
 	} else if len(session.Worktrees) == 1 {
 		workspacePath = session.Worktrees[0].WorktreePath
 	}
@@ -1095,6 +1107,14 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 		RuntimeConfigOptions:    runtimeConfig.ConfigOptions,
 		RuntimeConfigOptionsSet: runtimeConfigOptionsSet,
 	}
+	if task != nil {
+		info.AgentProjectID = task.AgentProjectID
+	}
+	projectWorkspace, err := s.resolveAgentProjectWorkspace(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	info.ProjectWorkspace = projectWorkspace
 	incarnationID, generation, err := s.workspaceDeliveryIdentity(ctx, session)
 	if err != nil {
 		return nil, err
@@ -1170,6 +1190,11 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	if err != nil {
 		return nil, err
 	}
+	if info.ProjectWorkspace != nil {
+		if err := populateProjectWorkspacePaths(info, workspaceInventory); err != nil {
+			return nil, err
+		}
+	}
 
 	// Populate executor info for correct runtime selection and remote reconnection
 	running, err := s.executors.GetExecutorRunningBySessionID(ctx, sessionID)
@@ -1212,7 +1237,6 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 			return nil, err
 		}
 	}
-
 	mcpMode, err := s.resolveWorkspaceInfoMcpMode(ctx, taskID)
 	if err != nil {
 		return nil, err
@@ -1230,15 +1254,110 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	return info, nil
 }
 
-// resolveWorkspaceInfoMcpMode derives WorkspaceInfo.McpMode from taskID alone
-// (BUILD DECISION F14 / docs/specs/coordinator/system-design/copilot.md#fail-closed):
-// mcpmode.Coordinator for a coordinator-origin task, empty otherwise. A read
-// error other than "not found" fails the call; a missing task (ErrTaskNotFound
-// or a nil task) leaves the mode empty without error — such an instance starts
-// no agent, and the agent-starting call goes through the executor's own
-// fail-closed resolvers instead. Deliberately independent of
-// populateWorkspaceRepositorySpecs's own gated task lookup, which must keep
-// failing on ErrTaskNotFound.
+func (s *Service) resolveAgentProjectWorkspace(
+	ctx context.Context,
+	task *models.Task,
+) (*lifecycle.ProjectWorkspaceAccess, error) {
+	if task == nil || task.AgentProjectID == "" {
+		return nil, nil
+	}
+	if s.agentProjectContextPathResolver == nil {
+		return nil, errors.New("project context path resolver is unavailable")
+	}
+	contextPath, err := s.agentProjectContextPathResolver(task.AgentProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve project context path: %w", err)
+	}
+	primaryRepositoryID, err := s.resolveAgentProjectPrimaryRepositoryID(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	return &lifecycle.ProjectWorkspaceAccess{
+		ContextPath: contextPath, PrimaryRepositoryID: primaryRepositoryID,
+	}, nil
+}
+
+func (s *Service) resolveAgentProjectPrimaryRepositoryID(ctx context.Context, task *models.Task) (string, error) {
+	if s.agentProjectPrimaryRepositoryIDResolver == nil {
+		return "", nil
+	}
+	primaryRepositoryID, err := s.agentProjectPrimaryRepositoryIDResolver(ctx, task.WorkspaceID, task.AgentProjectID)
+	if err != nil {
+		return "", fmt.Errorf("resolve project primary repository: %w", err)
+	}
+	if task.AgentProjectTier == models.AgentProjectTierCoordinator {
+		return primaryRepositoryID, nil
+	}
+	// Workers can be assigned a subset that excludes the project primary.
+	repositories, err := s.taskRepos.ListTaskRepositories(ctx, task.ID)
+	if err != nil {
+		return "", fmt.Errorf("list worker repositories: %w", err)
+	}
+	for _, repository := range repositories {
+		if repository.RepositoryID == primaryRepositoryID {
+			return primaryRepositoryID, nil
+		}
+	}
+	if len(repositories) > 0 {
+		return repositories[0].RepositoryID, nil
+	}
+	return primaryRepositoryID, nil
+}
+
+func populateProjectWorkspacePaths(info *lifecycle.WorkspaceInfo, inventory []*models.TaskEnvironmentRepo) error {
+	info.WorkspacePath = ""
+	populatePathsFromProjectRepositories(info)
+	if len(info.ProjectWorkspace.RepositoryWorktreePaths) == 0 {
+		populatePathsFromInventory(info, inventory)
+	}
+	if info.ProjectWorkspace.PrimaryRepositoryID != "" && info.WorkspacePath == "" {
+		return fmt.Errorf("primary project repository %q has no workspace worktree", info.ProjectWorkspace.PrimaryRepositoryID)
+	}
+	return nil
+}
+
+func populatePathsFromProjectRepositories(info *lifecycle.WorkspaceInfo) {
+	for _, repository := range info.WorkspaceRepositories {
+		if repository.WorktreePath != "" {
+			info.ProjectWorkspace.RepositoryWorktreePaths = append(
+				info.ProjectWorkspace.RepositoryWorktreePaths,
+				repository.WorktreePath,
+			)
+		}
+		info.WorkspacePath = chooseProjectWorkspacePath(
+			info.WorkspacePath, repository.WorktreePath, repository.RepositoryID, info.ProjectWorkspace.PrimaryRepositoryID,
+		)
+	}
+}
+
+func populatePathsFromInventory(info *lifecycle.WorkspaceInfo, inventory []*models.TaskEnvironmentRepo) {
+	for _, worktree := range inventory {
+		if worktree == nil || worktree.WorktreePath == "" {
+			continue
+		}
+		info.ProjectWorkspace.RepositoryWorktreePaths = append(
+			info.ProjectWorkspace.RepositoryWorktreePaths,
+			worktree.WorktreePath,
+		)
+		info.WorkspacePath = chooseProjectWorkspacePath(
+			info.WorkspacePath, worktree.WorktreePath, worktree.RepositoryID, info.ProjectWorkspace.PrimaryRepositoryID,
+		)
+	}
+}
+
+func chooseProjectWorkspacePath(current, candidate, repositoryID, primaryRepositoryID string) string {
+	if candidate == "" {
+		return current
+	}
+	if repositoryID == primaryRepositoryID && primaryRepositoryID != "" {
+		return candidate
+	}
+	if current == "" && primaryRepositoryID == "" {
+		return candidate
+	}
+	return current
+}
+
 func (s *Service) resolveWorkspaceInfoMcpMode(ctx context.Context, taskID string) (string, error) {
 	if taskID == "" {
 		return "", nil
@@ -1250,10 +1369,7 @@ func (s *Service) resolveWorkspaceInfoMcpMode(ctx context.Context, taskID string
 		}
 		return "", fmt.Errorf("get workspace task for mcp mode: %w", err)
 	}
-	if task == nil {
-		return "", nil
-	}
-	if task.Origin == models.TaskOriginCoordinator {
+	if task != nil && task.Origin == models.TaskOriginCoordinator {
 		return mcpmode.Coordinator, nil
 	}
 	return "", nil

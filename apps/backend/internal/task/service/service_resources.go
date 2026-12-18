@@ -432,6 +432,12 @@ func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspa
 			postCommitErr = errors.Join(postCommitErr, err)
 		}
 	}
+	if s.workspaceRepositoryRecentUseDeleter != nil {
+		if err := s.workspaceRepositoryRecentUseDeleter.DeleteRepositoryRecentUseByWorkspace(ctx, workspace.ID); err != nil {
+			s.logger.Error("failed to delete workspace repository recent use", zap.String("workspace_id", workspace.ID), zap.Error(err))
+			postCommitErr = errors.Join(postCommitErr, err)
+		}
+	}
 	// The edge tables have no foreign key to tasks, so the cascade leaves them behind.
 	for _, task := range deletedTasks {
 		s.deleteDependencyEdgesForTask(ctx, task.ID)
@@ -1805,7 +1811,27 @@ func (s *Service) ListRepositories(ctx context.Context, workspaceID string) ([]*
 			live = append(live, repository)
 		}
 	}
+	for _, repository := range live {
+		s.stampRepositoryPickerFlags(repository)
+	}
 	return dedupeRepositoriesByIdentity(live), nil
+}
+
+func (s *Service) stampRepositoryPickerFlags(repository *models.Repository) {
+	if repository == nil {
+		return
+	}
+	repository.TaskWorktree = repository.LocalPath != "" &&
+		(pathAtOrInsideAnyRoot(repository.LocalPath, s.discoveryConfig.TaskWorktreeRoots) ||
+			isLinkedWorktreeWithinRoots(repository.LocalPath, s.discoveryExcludedRoots()))
+	if s.repoCloneLocation == nil || repository.LocalPath == "" {
+		return
+	}
+	base, err := s.repoCloneLocation.ExpandedBasePath()
+	if err != nil || base == "" {
+		return
+	}
+	repository.ManagedClone = isWithinRoot(repository.LocalPath, base)
 }
 
 // repositoryIdentityKey returns a stable dedup key for repo: local_path when
@@ -1852,10 +1878,24 @@ func dedupeRepositoriesByIdentity(repos []*models.Repository) []*models.Reposito
 		}
 		key := repositoryIdentityKey(repo)
 		current, ok := winners[key]
+		winner := current
 		if !ok || repo.CreatedAt.Before(current.CreatedAt) ||
 			(repo.CreatedAt.Equal(current.CreatedAt) && repo.ID < current.ID) {
-			winners[key] = repo
+			winner = repo
 		}
+		if ok {
+			winner.ManagedClone = winner.ManagedClone || current.ManagedClone || repo.ManagedClone
+			winner.TaskWorktree = winner.TaskWorktree || current.TaskWorktree || repo.TaskWorktree
+			if repo.LastUsedAt != nil && (winner.LastUsedAt == nil || repo.LastUsedAt.After(*winner.LastUsedAt)) {
+				lastUsed := *repo.LastUsedAt
+				winner.LastUsedAt = &lastUsed
+			}
+			if current.LastUsedAt != nil && (winner.LastUsedAt == nil || current.LastUsedAt.After(*winner.LastUsedAt)) {
+				lastUsed := *current.LastUsedAt
+				winner.LastUsedAt = &lastUsed
+			}
+		}
+		winners[key] = winner
 	}
 	deduped := make([]*models.Repository, 0, len(winners))
 	seen := make(map[string]struct{}, len(winners))

@@ -23,6 +23,7 @@ func applyPullRequestInputs(state *projectionState, inputs []PullRequestInput) {
 		)
 		state.prs[key] = pullRequestObservation{
 			state:                     input.State,
+			isDraft:                   cloneBoolPtr(input.IsDraft),
 			owner:                     input.Owner,
 			repo:                      input.Repo,
 			number:                    maxInt(input.Number, 0),
@@ -36,8 +37,10 @@ func applyPullRequestInputs(state *projectionState, inputs []PullRequestInput) {
 			hasMergeConflicts:         input.HasMergeConflicts,
 			mergeQueueState:           input.MergeQueueState,
 			unresolvedReviewCount:     maxInt(input.UnresolvedReviewCount, 0),
+			reviewCount:               maxInt(input.ReviewCount, 0),
 			pendingReviewCount:        maxInt(input.PendingReviewCount, 0),
 			requiredReviews:           maxInt(input.RequiredReviews, 0),
+			requiredReviewsUnmet:      cloneBoolPtr(input.RequiredReviewsUnmet),
 			checksTotal:               maxInt(input.ChecksTotal, 0),
 			checksPassing:             maxInt(input.ChecksPassing, 0),
 			autoFixEnabled:            input.AutoFixEnabled,
@@ -66,10 +69,9 @@ func derivePullRequestSummary(state *projectionState) *PullRequestSummary {
 		return &copy
 	}
 	var summary PullRequestSummary
-	var representative *pullRequestObservation
-	var approvalRepresentative *pullRequestObservation
-	var conflictRepresentative *pullRequestObservation
-	var ciPick ciSelection
+	var activeNonDraft []*pullRequestObservation
+	var activeDraft []*pullRequestObservation
+	var terminal []*pullRequestObservation
 	keys := make([]string, 0, len(state.prs))
 	for key := range state.prs {
 		keys = append(keys, key)
@@ -78,24 +80,10 @@ func derivePullRequestSummary(state *projectionState) *PullRequestSummary {
 	for _, key := range keys {
 		observation := state.prs[key]
 		summary.Count++
-		if pullRequestHasMergeConflict(observation) {
-			summary.HasMergeConflicts = true
-			if conflictRepresentative == nil || betterPRRepresentative(observation, *conflictRepresentative) {
-				copy := observation
-				conflictRepresentative = &copy
-			}
-		}
 		if strings.EqualFold(observation.state, prStateOpen) {
 			summary.OpenCount++
-			ciPick.consider(observation)
-			if workflowApprovalRequired(observation) {
-				if approvalRepresentative == nil ||
-					(approvalRepresentative.workflowAttentionStale && !observation.workflowAttentionStale) ||
-					(approvalRepresentative.workflowAttentionStale == observation.workflowAttentionStale &&
-						betterPRRepresentative(observation, *approvalRepresentative)) {
-					copy := observation
-					approvalRepresentative = &copy
-				}
+			if pullRequestHasMergeConflict(observation) {
+				summary.HasAnyMergeConflicts = true
 			}
 			if observation.autoFixEnabled {
 				summary.AutoFixEnabled = true
@@ -107,74 +95,68 @@ func derivePullRequestSummary(state *projectionState) *PullRequestSummary {
 		if pullRequestNeedsAttention(observation) {
 			summary.Attention = true
 		}
-		if representative == nil || betterPRRepresentative(observation, *representative) {
-			copy := observation
-			representative = &copy
+		copy := observation
+		if strings.EqualFold(observation.state, prStateOpen) {
+			if pullRequestIsDraft(observation) {
+				activeDraft = append(activeDraft, &copy)
+			} else {
+				activeNonDraft = append(activeNonDraft, &copy)
+			}
+		} else {
+			terminal = append(terminal, &copy)
 		}
 	}
-	if representative == nil {
+	candidates := activeNonDraft
+	if len(candidates) == 0 {
+		candidates = activeDraft
+	}
+	if len(candidates) == 0 {
+		candidates = terminal
+	}
+	winner := selectPullRequestWinner(candidates)
+	if winner == nil {
 		return nil
 	}
-	summary.State = representative.state
-	summary.Number = representative.number
-	summary.URL = truncateString(representative.url, maxPullRequestURLBytes)
-	summary.AggregateState = aggregatePullRequestState(state.prs)
-	if approvalRepresentative != nil {
+	summary.State = winner.state
+	summary.Number = winner.number
+	summary.URL = truncateString(winner.url, maxPullRequestURLBytes)
+	summary.AggregateState = pullRequestAggregateState(*winner)
+	if summary.Count > 1 {
+		summary.AggregateState = pullRequestMultiAggregateState(*winner)
+	}
+	summary.HasMergeConflicts = pullRequestHasMergeConflict(*winner)
+	if summary.HasMergeConflicts {
+		summary.MergeConflictPRNumber = winner.number
+		summary.MergeConflictRepository = pullRequestRepositoryIdentity(*winner)
+	}
+	if workflowApprovalRequired(*winner) {
 		summary.WorkflowApprovalRequired = true
-		summary.WorkflowApprovalStale = approvalRepresentative.workflowAttentionStale
-		summary.WorkflowApprovalPRNumber = approvalRepresentative.number
-		summary.WorkflowApprovalRepository = pullRequestRepositoryIdentity(*approvalRepresentative)
+		summary.WorkflowApprovalStale = winner.workflowAttentionStale
+		summary.WorkflowApprovalPRNumber = winner.number
+		summary.WorkflowApprovalRepository = pullRequestRepositoryIdentity(*winner)
 	}
-	if conflictRepresentative != nil {
-		summary.MergeConflictPRNumber = conflictRepresentative.number
-		summary.MergeConflictRepository = pullRequestRepositoryIdentity(*conflictRepresentative)
+	summary.CIState = pullRequestCIState(*winner)
+	if summary.CIState != prCIStateNone {
+		summary.CIPRNumber = winner.number
+		summary.CIRepository = pullRequestRepositoryIdentity(*winner)
+		summary.CIStale = winner.workflowAttentionStale
 	}
-	ciPick.apply(&summary)
-	summary.CornerHasProgress = pullRequestCornerHasProgress(conflictRepresentative, ciPick)
-	summary.CornerHasFailure = conflictRepresentative != nil && conflictRepresentative.hasMixedCI()
+	summary.CIHasActiveChecks = summary.CIState == prCIStateFailed && winner.hasMixedCI()
+	summary.CornerHasProgress = pullRequestCornerHasProgress(*winner)
+	summary.CornerHasFailure = summary.HasMergeConflicts && winner.hasMixedCI()
 	return &summary
 }
 
-// ciSelection keeps the highest-priority CI observation and its state
-// together so the reduction does not track parallel variables.
-type ciSelection struct {
-	observation *pullRequestObservation
-	state       string
-}
-
-func (c *ciSelection) consider(observation pullRequestObservation) {
-	next := pullRequestCIState(observation)
-	if next == prCIStateNone || !betterCIRepresentative(observation, next, c.observation, c.state) {
-		return
+// pullRequestCornerHasProgress reports selected-check activity alongside a
+// non-progress corner symbol. A running CI state draws its own ring.
+func pullRequestCornerHasProgress(pr pullRequestObservation) bool {
+	if pullRequestHasMergeConflict(pr) {
+		return pr.hasCheckProgress()
 	}
-	copy := observation
-	c.observation, c.state = &copy, next
-}
-
-func (c ciSelection) apply(summary *PullRequestSummary) {
-	summary.CIState = prCIStateNone
-	if c.observation == nil {
-		return
-	}
-	summary.CIState = c.state
-	summary.CIHasActiveChecks = c.state == prCIStateFailed && c.observation.hasMixedCI()
-	summary.CIPRNumber = c.observation.number
-	summary.CIRepository = pullRequestRepositoryIdentity(*c.observation)
-	summary.CIStale = c.observation.workflowAttentionStale
-}
-
-// pullRequestCornerHasProgress reports whether the corner's status symbol has
-// concurrent selected-check activity. A conflict owns the corner, so only that
-// conflict's own PR supplies the signal. Otherwise progress belongs to the
-// chosen CI observation and is meaningful alongside a non-progress symbol.
-func pullRequestCornerHasProgress(conflict *pullRequestObservation, ci ciSelection) bool {
-	if conflict != nil {
-		return conflict.hasCheckProgress()
-	}
-	if ci.observation == nil || !ci.observation.hasCheckProgress() {
+	if !pr.hasCheckProgress() {
 		return false
 	}
-	switch ci.state {
+	switch pullRequestCIState(pr) {
 	case prCIStateFailed, prCIStateApprovalRequired, prCIStateAttention:
 		return true
 	default:
@@ -213,6 +195,128 @@ func workflowApprovalRequired(pr pullRequestObservation) bool {
 		pr.headSHA != "" &&
 		strings.EqualFold(pr.headSHA, pr.workflowAttentionHeadSHA) &&
 		strings.EqualFold(pr.workflowAttentionState, "approval_required")
+}
+
+func pullRequestIsDraft(pr pullRequestObservation) bool {
+	if strings.EqualFold(strings.TrimSpace(pr.state), prStateDraft) {
+		return true
+	}
+	if pr.isDraft != nil {
+		return *pr.isDraft
+	}
+	return strings.EqualFold(strings.TrimSpace(pr.mergeableState), prStateDraft)
+}
+
+func selectPullRequestWinner(candidates []*pullRequestObservation) *pullRequestObservation {
+	var winner *pullRequestObservation
+	for _, candidate := range candidates {
+		if candidate == nil {
+			continue
+		}
+		if winner == nil || betterPullRequestWinner(*candidate, *winner) {
+			winner = candidate
+		}
+	}
+	return winner
+}
+
+func betterPullRequestWinner(candidate, current pullRequestObservation) bool {
+	candidateRank := pullRequestAttentionRank(candidate)
+	currentRank := pullRequestAttentionRank(current)
+	if candidateRank != currentRank {
+		return candidateRank > currentRank
+	}
+	if candidate.number != current.number {
+		return candidate.number < current.number
+	}
+	return candidate.url < current.url
+}
+
+func pullRequestAttentionRank(pr pullRequestObservation) int {
+	if !strings.EqualFold(strings.TrimSpace(pr.state), prStateOpen) {
+		return pullRequestTerminalAttentionRank(pr)
+	}
+
+	if rank, ok := pullRequestConflictAttentionRank(pr); ok {
+		return rank
+	}
+	ciState := pullRequestCIState(pr)
+	if rank, ok := pullRequestCIAttentionRank(pr, ciState); ok {
+		return rank
+	}
+	return pullRequestReadinessAttentionRank(pr)
+}
+
+func pullRequestTerminalAttentionRank(pr pullRequestObservation) int {
+	state := strings.ToLower(strings.TrimSpace(pr.state))
+	if state == prStateClosed {
+		return 5
+	}
+	if state == prStateMerged {
+		return 1
+	}
+	return 0
+}
+
+func pullRequestConflictAttentionRank(pr pullRequestObservation) (int, bool) {
+	if !pullRequestHasMergeConflict(pr) {
+		return 0, false
+	}
+	if pullRequestCIState(pr) == prCIStateFailed && pr.hasMixedCI() {
+		return 100, true
+	}
+	if pr.hasCheckProgress() {
+		return 95, true
+	}
+	return 90, true
+}
+
+func pullRequestCIAttentionRank(pr pullRequestObservation, ciState string) (int, bool) {
+	if ciState == prCIStateFailed && pr.hasMixedCI() {
+		return 85, true
+	}
+	if strings.EqualFold(strings.TrimSpace(pr.reviewState), prStateChanges) || ciState == prCIStateFailed {
+		return 80, true
+	}
+	if ciState == prCIStateApprovalRequired {
+		return 70, true
+	}
+	if ciState == prCIStateAttention {
+		return 60, true
+	}
+	if pullRequestHasInProgressAttention(pr, ciState) {
+		return 50, true
+	}
+	return 0, false
+}
+
+func pullRequestHasInProgressAttention(pr pullRequestObservation, ciState string) bool {
+	if strings.EqualFold(strings.TrimSpace(pr.mergeableState), "behind") ||
+		ciState == prCIStateInProgress ||
+		pullRequestHasPendingChecks(pr, pr.effectiveChecksState()) {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(pr.reviewState), prStatePending) &&
+		!pullRequestMultiAwaitsReview(pr)
+}
+
+func pullRequestReadinessAttentionRank(pr pullRequestObservation) int {
+	if pullRequestMultiAwaitsReview(pr) {
+		return 40
+	}
+	if strings.EqualFold(strings.TrimSpace(pr.mergeableState), prStateBlocked) {
+		return 30
+	}
+	if strings.TrimSpace(pr.mergeQueueState) != "" {
+		return 25
+	}
+	if pullRequestMultiIsReadyToMerge(pr) {
+		return 20
+	}
+	if pullRequestMultiChecksPassedWithoutReviewWait(pr) {
+		return 15
+	}
+	return 10
 }
 
 // pullRequestCIState is the ordered display decision table for one pull
@@ -258,49 +362,8 @@ func (pr pullRequestObservation) effectiveChecksState() string {
 	return strings.ToLower(strings.TrimSpace(pr.checksState))
 }
 
-func pullRequestCIStateRank(state string) int {
-	switch state {
-	case prCIStateFailed:
-		return 4
-	case prCIStateApprovalRequired:
-		return 3
-	case prCIStateAttention:
-		return 2
-	case prCIStateInProgress:
-		return 1
-	default:
-		return 0
-	}
-}
-
 func (pr pullRequestObservation) hasMixedCI() bool {
 	return pr.checkDisplayAuthoritative && pr.checkDisplayState == prStateFailure && pr.checkDisplayActive
-}
-
-func betterCIRepresentative(
-	candidate pullRequestObservation,
-	candidateState string,
-	current *pullRequestObservation,
-	currentState string,
-) bool {
-	if current == nil {
-		return true
-	}
-	candidateRank := pullRequestCIStateRank(candidateState)
-	currentRank := pullRequestCIStateRank(currentState)
-	if candidateRank != currentRank {
-		return candidateRank > currentRank
-	}
-	if candidateState == prCIStateFailed && candidate.hasMixedCI() != current.hasMixedCI() {
-		return candidate.hasMixedCI()
-	}
-	if candidate.workflowAttentionStale != current.workflowAttentionStale {
-		return current.workflowAttentionStale
-	}
-	if candidate.number != current.number {
-		return candidate.number < current.number
-	}
-	return candidate.url < current.url
 }
 
 func boundedWorkflowValue(value string) string {
@@ -326,44 +389,13 @@ func pullRequestNeedsAttention(pr pullRequestObservation) bool {
 		pr.unresolvedReviewCount > 0 {
 		return true
 	}
-	if pr.requiredReviews > 0 && pr.pendingReviewCount > 0 {
+	if pr.pendingReviewCount > 0 || pullRequestRequiredReviewsUnmet(pr) {
 		return true
 	}
 	if strings.EqualFold(pr.checksState, prStatePending) {
 		return true
 	}
 	return pr.checksTotal > 0 && pr.checksPassing < pr.checksTotal
-}
-
-func betterPRRepresentative(candidate, current pullRequestObservation) bool {
-	candidateOpen := strings.EqualFold(candidate.state, prStateOpen)
-	currentOpen := strings.EqualFold(current.state, prStateOpen)
-	if candidateOpen != currentOpen {
-		return candidateOpen
-	}
-	candidateAttention := pullRequestNeedsAttention(candidate)
-	currentAttention := pullRequestNeedsAttention(current)
-	if candidateAttention != currentAttention {
-		return candidateAttention
-	}
-	if candidate.number != current.number {
-		return candidate.number < current.number
-	}
-	return candidate.url < current.url
-}
-
-func aggregatePullRequestState(prs map[string]pullRequestObservation) string {
-	best := prStateNeutral
-	bestRank := 0
-	for _, pr := range prs {
-		state := pullRequestAggregateState(pr)
-		rank := pullRequestStateRank(state)
-		if rank > bestRank {
-			best = state
-			bestRank = rank
-		}
-	}
-	return best
 }
 
 func pullRequestAggregateState(pr pullRequestObservation) string {
@@ -422,6 +454,75 @@ func pullRequestAggregateState(pr pullRequestObservation) string {
 	return prStateNeutral
 }
 
+// pullRequestMultiAggregateState mirrors the hydrated PR glyph color mapping.
+// The compact projection keeps its legacy single-PR aggregate state unchanged.
+func pullRequestMultiAggregateState(pr pullRequestObservation) string {
+	state := strings.ToLower(strings.TrimSpace(pr.state))
+	mergeable := strings.ToLower(strings.TrimSpace(pr.mergeableState))
+	checks := pr.effectiveChecksState()
+	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
+	if state == prStateMerged || state == prStateClosed {
+		return pullRequestLifecycleState(state, mergeable)
+	}
+	if state := pullRequestMultiQueueOrDraftState(pr); state != "" {
+		return state
+	}
+	if pullRequestMultiHasFailure(pr, review, checks) {
+		return prStateFailure
+	}
+	if pullRequestHasMergeConflict(pr) {
+		return prStateFailure
+	}
+	if mergeable == "behind" {
+		return prStatePending
+	}
+	if workflowAttentionRequired(pr) {
+		return prStatePending
+	}
+	if pullRequestMultiIsReadyToMerge(pr) {
+		return prStateReady
+	}
+	if pullRequestMultiAwaitsReview(pr) {
+		return prStateAwaiting
+	}
+	if pullRequestMultiWaitingOnBranchProtection(pr) {
+		return prStateBlocked
+	}
+	if pullRequestMultiChecksPassedWithoutReviewWait(pr) {
+		return prStatePassing
+	}
+	if pullRequestHasPendingChecks(pr, checks) || review == prStatePending {
+		return prStatePending
+	}
+	return prStateNeutral
+}
+
+func pullRequestMultiQueueOrDraftState(pr pullRequestObservation) string {
+	if strings.TrimSpace(pr.mergeQueueState) != "" {
+		return prStateQueued
+	}
+	if pullRequestIsDraft(pr) {
+		return prStateDraft
+	}
+	return ""
+}
+
+func pullRequestMultiHasFailure(pr pullRequestObservation, review, checks string) bool {
+	return strings.EqualFold(strings.TrimSpace(review), prStateChanges) || checks == prStateFailure
+}
+
+func pullRequestMultiWaitingOnBranchProtection(pr pullRequestObservation) bool {
+	if !strings.EqualFold(strings.TrimSpace(pr.mergeableState), prStateBlocked) ||
+		pullRequestMultiIsReadyToMerge(pr) ||
+		!pullRequestChecksPassed(pr, pr.effectiveChecksState()) {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(pr.reviewState), prStateChanges) {
+		return false
+	}
+	return !pullRequestMultiAwaitsReview(pr)
+}
+
 func pullRequestLifecycleState(state, mergeable string) string {
 	switch {
 	case state == prStateMerged:
@@ -476,7 +577,51 @@ func pullRequestAwaitsReview(pr pullRequestObservation, review, checks string) b
 	if !pullRequestChecksPassed(pr, checks) {
 		return false
 	}
-	return pr.pendingReviewCount > 0 || (pr.requiredReviews > 0 && review == prStatePending)
+	return pr.pendingReviewCount > 0 ||
+		(pr.requiredReviews > 0 && review == prStatePending)
+}
+
+func pullRequestMultiAwaitsReview(pr pullRequestObservation) bool {
+	if !strings.EqualFold(strings.TrimSpace(pr.state), prStateOpen) ||
+		!pullRequestChecksPassed(pr, pr.effectiveChecksState()) {
+		return false
+	}
+	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
+	return pr.pendingReviewCount > 0 || pullRequestMultiRequiredReviewsUnmet(pr) ||
+		(review != prStateApproved && review == prStatePending)
+}
+
+func pullRequestMultiRequiredReviewsUnmet(pr pullRequestObservation) bool {
+	if pr.requiredReviewsUnmet != nil {
+		return *pr.requiredReviewsUnmet
+	}
+	return pullRequestRequiredReviewsUnmet(pr)
+}
+
+func pullRequestRequiredReviewsUnmet(pr pullRequestObservation) bool {
+	return pr.requiredReviews > 0 && pr.reviewCount < pr.requiredReviews
+}
+
+func pullRequestMultiIsReadyToMerge(pr pullRequestObservation) bool {
+	if !strings.EqualFold(strings.TrimSpace(pr.state), prStateOpen) ||
+		workflowAttentionRequired(pr) ||
+		!strings.EqualFold(strings.TrimSpace(pr.checksState), prStateSuccess) ||
+		!strings.EqualFold(strings.TrimSpace(pr.mergeableState), "clean") ||
+		pullRequestMultiRequiredReviewsUnmet(pr) ||
+		pr.pendingReviewCount > 0 {
+		return false
+	}
+	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
+	return review == prStateApproved || review == ""
+}
+
+func pullRequestMultiChecksPassedWithoutReviewWait(pr pullRequestObservation) bool {
+	review := strings.ToLower(strings.TrimSpace(pr.reviewState))
+	if !pullRequestChecksPassed(pr, pr.effectiveChecksState()) ||
+		pullRequestMultiRequiredReviewsUnmet(pr) || pr.pendingReviewCount > 0 {
+		return false
+	}
+	return review == prStateApproved || review == ""
 }
 
 func pullRequestChecksPassed(pr pullRequestObservation, checks string) bool {
@@ -487,31 +632,4 @@ func pullRequestChecksPassed(pr pullRequestObservation, checks string) bool {
 		return false
 	}
 	return checks == "" && pr.checksTotal > 0 && pr.checksPassing >= pr.checksTotal
-}
-
-func pullRequestStateRank(state string) int {
-	switch state {
-	case prStateFailure:
-		return 100
-	case prStatePending:
-		return 90
-	case prStateAwaiting:
-		return 80
-	case prStateBlocked:
-		return 70
-	case prStateReady:
-		return 60
-	case prStateQueued:
-		return 55
-	case prStatePassing:
-		return 50
-	case prStateDraft:
-		return 40
-	case prStateMerged:
-		return 20
-	case prStateClosed:
-		return 10
-	default:
-		return 0
-	}
 }

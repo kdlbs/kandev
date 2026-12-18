@@ -19,6 +19,12 @@ import {
 import { lastAgentErrorStamp, readLastAgentError } from "@/lib/session-last-agent-error";
 import type { TaskSession } from "@/lib/types/http";
 import { isSessionStoppable } from "./session-action-state";
+import {
+  clearSessionShutdownEntry,
+  getSessionShutdownEntryFromStore,
+  isSessionShutdownBlocked,
+} from "@/lib/session/session-shutdown-state";
+import { releaseRemovalOwner } from "./session-shutdown-coordination";
 
 /** Subscribes to the target's pending entry in the current application store. */
 export function useSessionRestarting(sessionId: string | null | undefined) {
@@ -48,6 +54,63 @@ function restoreRestartSelection(
   }
 }
 
+function sessionGuidanceIdentity(
+  taskId: string,
+  session: TaskSession,
+  error: ReturnType<typeof readLastAgentError>,
+) {
+  return sessionRecoveryGuidanceIdentityFromSession(
+    taskId,
+    session,
+    error ? lastAgentErrorStamp(error) : undefined,
+  );
+}
+
+function isRestartableSession(session: TaskSession | undefined): session is TaskSession {
+  return !!session && isSessionStoppable(session.state);
+}
+
+async function requestSessionRestart(taskId: string, sessionId: string, connectionMessage: string) {
+  const client = getWebSocketClient();
+  if (!client) throw new Error(connectionMessage);
+  await client.request("session.stop", { session_id: sessionId }, 15000);
+  await client.request(
+    "session.launch",
+    { task_id: taskId, intent: "resume", session_id: sessionId },
+    30000,
+  );
+}
+
+type CapturedShutdownFailure = {
+  operationId?: number;
+  toastId?: string;
+};
+
+function captureFailedShutdown(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string,
+  sessionId: string,
+): CapturedShutdownFailure {
+  const entry = getSessionShutdownEntryFromStore(owner, taskId, sessionId);
+  if (entry?.phase !== "failed") return {};
+  return { operationId: entry.operationId, toastId: entry.toastId };
+}
+
+function clearCapturedShutdownFailure(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string,
+  sessionId: string,
+  captured: CapturedShutdownFailure,
+  dismissToast: (id: string) => void,
+): void {
+  if (captured.operationId === undefined) return;
+  const current = getSessionShutdownEntryFromStore(owner, taskId, sessionId);
+  if (current?.operationId !== captured.operationId || current.phase !== "failed") return;
+  clearSessionShutdownEntry(owner, taskId, sessionId);
+  releaseRemovalOwner(owner, taskId, sessionId);
+  if (captured.toastId) dismissToast?.(captured.toastId);
+}
+
 /**
  * Stops and resumes the captured target under one store-owned pending entry.
  * The entry survives consumer unmounts and is released after either request fails
@@ -62,14 +125,14 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
     [owner, sessionId],
   );
   const { t } = useTranslation();
-  const { toast, updateToast } = useToast();
+  const { toast, updateToast, dismissToast } = useToast();
 
   const restart = useCallback(async () => {
-    if (isRestartPending()) return false;
+    if (isRestartPending() || isSessionShutdownBlocked(owner, sessionId)) return false;
     const session = taskId
       ? owner.getState().taskSessionsByTask.itemsByTaskId[taskId]?.find((s) => s.id === sessionId)
       : undefined;
-    if (!sessionId || !taskId || !session || !isSessionStoppable(session.state)) {
+    if (!sessionId || !taskId || !isRestartableSession(session)) {
       toast({
         title: t("task:sessionRestartFailed"),
         description: t("task:sessionRestartUnavailable"),
@@ -78,36 +141,43 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
       return false;
     }
 
+    const restartSessionId = sessionId;
+    const restartTaskId = taskId;
     const initial = owner.getState();
-    const guidanceSession = initial.taskSessions.items[sessionId] ?? session;
-    const initialError = readLastAgentError(guidanceSession.metadata);
+    const capturedFailure = captureFailedShutdown(owner, restartTaskId, restartSessionId);
+    const guidanceSession = initial.taskSessions.items[restartSessionId] ?? session;
     const guidanceOperation = beginSessionRecoveryGuidanceOperation(
       owner,
-      sessionRecoveryGuidanceIdentityFromSession(
-        taskId,
+      sessionGuidanceIdentity(
+        restartTaskId,
         guidanceSession,
-        initialError ? lastAgentErrorStamp(initialError) : undefined,
+        readLastAgentError(guidanceSession.metadata),
       ),
     );
     const wasSelected =
-      initial.tasks.activeTaskId === taskId && initial.tasks.activeSessionId === sessionId;
+      initial.tasks.activeTaskId === restartTaskId &&
+      initial.tasks.activeSessionId === restartSessionId;
     const navigationRevision = initial.taskRemoval.navigationRevision;
-    const wasPinned = initial.tasks.pinnedSessionId === sessionId;
-    pending.setState(new Set([...pending.getState(), sessionId]), true);
+    const wasPinned = initial.tasks.pinnedSessionId === restartSessionId;
+    pending.setState(new Set([...pending.getState(), restartSessionId]), true);
     const toastId = toast({ title: t("task:sessionActionRestart"), variant: "loading" });
     try {
-      const client = getWebSocketClient();
-      if (!client) throw new Error(t("task:sessionRestartConnectionUnavailable"));
-      await client.request("session.stop", { session_id: sessionId }, 15000);
-      await client.request(
-        "session.launch",
-        { task_id: taskId, intent: "resume", session_id: sessionId },
-        30000,
+      await requestSessionRestart(
+        restartTaskId,
+        restartSessionId,
+        t("task:sessionRestartConnectionUnavailable"),
       );
       clearSessionRecoveryGuidance(
         owner,
         guidanceOperation,
-        currentGuidanceIdentity(owner, taskId, sessionId, guidanceSession),
+        currentGuidanceIdentity(owner, restartTaskId, restartSessionId, guidanceSession),
+      );
+      clearCapturedShutdownFailure(
+        owner,
+        restartTaskId,
+        restartSessionId,
+        capturedFailure,
+        dismissToast,
       );
       updateToast(toastId, { title: t("task:sessionRestartRequested"), variant: "success" });
       return true;
@@ -116,7 +186,7 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
         owner,
         guidanceOperation,
         error,
-        currentGuidanceIdentity(owner, taskId, sessionId, guidanceSession),
+        currentGuidanceIdentity(owner, restartTaskId, restartSessionId, guidanceSession),
       );
       updateToast(toastId, {
         title: t("task:sessionRestartFailed"),
@@ -126,12 +196,18 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
       return false;
     } finally {
       if (wasSelected)
-        restoreRestartSelection(owner, taskId, sessionId, navigationRevision, wasPinned);
+        restoreRestartSelection(
+          owner,
+          restartTaskId,
+          restartSessionId,
+          navigationRevision,
+          wasPinned,
+        );
       const next = new Set(pending.getState());
-      next.delete(sessionId);
+      next.delete(restartSessionId);
       pending.setState(next, true);
     }
-  }, [isRestartPending, owner, pending, sessionId, taskId, t, toast, updateToast]);
+  }, [isRestartPending, owner, pending, sessionId, taskId, t, toast, updateToast, dismissToast]);
 
   return { restart, isRestarting, isRestartPending };
 }
@@ -142,12 +218,6 @@ function currentGuidanceIdentity(
   sessionId: string,
   fallback: TaskSession,
 ) {
-  const state = owner.getState();
-  const session = state.taskSessions.items[sessionId] ?? fallback;
-  const error = readLastAgentError(session.metadata);
-  return sessionRecoveryGuidanceIdentityFromSession(
-    taskId,
-    session,
-    error ? lastAgentErrorStamp(error) : undefined,
-  );
+  const session = owner.getState().taskSessions.items[sessionId] ?? fallback;
+  return sessionGuidanceIdentity(taskId, session, readLastAgentError(session.metadata));
 }

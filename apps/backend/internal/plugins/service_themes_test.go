@@ -76,3 +76,25 @@ func TestThemeRestoreRevalidatesAndRevokesTamperedFiles(t *testing.T) {
 		t.Fatal("tampered theme remained eligible")
 	}
 }
+
+func TestThemeRemovalRecoversAfterCleanupFailure(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	theme, err := svc.Install(t.Context(), testThemeArchive(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := svc.pluginsDir
+	svc.pluginsDir = root + "\x00"
+	err = svc.removeTheme(theme.ID, theme.Version, theme.InstallationID)
+	svc.pluginsDir = root
+	if err == nil {
+		t.Fatal("expected filesystem cleanup to fail")
+	}
+	got, err := svc.Get(theme.ID)
+	if err != nil || got == nil || got.Status != StatusDisabled || len(svc.ThemeInventory().Themes) != 0 {
+		t.Fatalf("failed cleanup must leave a disabled package outside inventory: %v, %v", got, err)
+	}
+	if err := svc.removeTheme(theme.ID, theme.Version, theme.InstallationID); err != nil {
+		t.Fatalf("retry removal: %v", err)
+	}
+}

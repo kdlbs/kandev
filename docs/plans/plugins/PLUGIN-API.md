@@ -8,6 +8,16 @@ not add browser APIs or grants. See the
 [remote executor provider contract](GRPC-CONTRACT.md#remote-executor-providers)
 and [manifest declarations](../../public/plugins-manifest.md#remote-executor-providers).
 
+The optional additive `ExecutorJournalStorage` capability on
+`ExecutorResourceDescriptor` declares retained journal support. Version 1
+requires a private clean absolute `root` outside `/workspace`, a
+`resource_identity` equal to the retained `resource_handle`, and
+`lifetime: "resource"`. Omitted or unrecognized support leaves limited recovery
+without failing the launch. Unsafe roots and foreign identities reject the
+launch. Recovery requiring the recorded journal rejects a missing capability or
+changed binding. The host derives and records the owner-scoped journal path;
+providers must not expose the root or journal contents to browser surfaces.
+
 ## Loading model
 
 1. Backend boot payload gains `plugins: ActivePlugin[]` where
