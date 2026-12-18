@@ -17,9 +17,12 @@ window from the visible conversation start. It keeps task opening bounded,
 loads older history only after upward navigation, and preserves prompt `#1` as
 the visible start even when older internal rows remain on the backend.
 
-Session creation records a display hint in existing metadata. Queries,
-message ordering and pagination fields stay unchanged. It keeps transcript pagination separate from plugin prompt-review
-pagination: the plugin conversation facade can request user messages with the
+Session creation records a display hint in existing metadata, and compact
+session-list summaries retain that single hint so list and reconnect paths
+cannot treat a marked replacement as unmarked. Persistence rules, message
+ordering, pagination fields and other queries stay unchanged. It keeps
+transcript pagination separate from plugin prompt-review pagination: the
+plugin conversation facade can request user messages with the
 `author_type=user` filter, while transcript navigation can request an around
 window for a message that is not loaded. The plugin and transcript projections
 use the existing message API and `prompt_index` field, but own separate caches
@@ -98,12 +101,15 @@ For AC-UI-TASK-PROMPT-TRANSCRIPT-VISIBILITY-001.4, .16 and .17, both
 `PrepareSessionForExistingEnvironment` variants set a session-only
 `workflow_replacement: true` through `PreparedSessionSeed` before insertion
 and publication. Apply it alongside the existing preview metadata, clearing
-any inherited task value before applying the seed. Keep the existing
-`origin` key reserved for initial-session detection. Session reuse performs
-no seed write. The task route can change and also targets existing sessions.
+any inherited task value before applying the seed in every session
+constructor, including Office session creation. Keep the existing `origin`
+key reserved for initial-session detection. Session reuse performs no seed
+write. The task route can change and also targets existing sessions.
 
 Carry the hint through the existing session metadata projection on creation,
-reload and reconnect. Preserve it across partial updates to that same session.
+compact list responses, reload and reconnect. Preserve it across partial
+updates to that same session. Shutdown membership reconciliation forwards
+only fetched response IDs as authority, excluding appended live rows.
 In `useSessionData`, withhold the task description from `useProcessedMessages`
 while the matching session snapshot is pending or the hint is true. Track
 authoritative resolution per session from full task-session snapshots and

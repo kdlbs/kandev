@@ -90,14 +90,16 @@ task picker and Move action. See the [verification commands](task-01-session-pro
 
 ## Verification results
 
-Attempt 4 passed all required checks on the frozen working tree at
-`3044a5a369` with the implementation changes, after gating hydration authority
-on actually accepted full rows while preserving newer live state. The focused
-Go test passed and changed-Go lint reported 0 issues. The twelve Vitest files
-passed 155 tests and both reviewer probes passed. Fresh-build desktop and mobile
-focus suites passed all 11 cases (7 Chromium, 4 mobile-chrome), with
-screenshots, row logs and hashes recorded in the work order Results.
-Specification validation, specification lint and `git diff --check` passed.
+Attempt 5 passed all required checks on the frozen working tree at
+`3044a5a369` with the implementation changes, after the PR-review corrections
+for compact summary provenance, Office inherited-marker cleanup, and shutdown
+membership provenance. The focused Go tests passed across executor, summary
+repository projection, DTO, and service fallback checks; changed-Go lint
+reported 0 issues. The thirteen Vitest files passed 171 tests and both reviewer
+probes passed. Fresh-build desktop and mobile focus suites passed all 11 cases
+(7 Chromium, 4 mobile-chrome), with screenshots, row logs and hashes recorded
+in the work order Results. Specification validation, specification lint and
+`git diff --check` passed.
 
 ## Risks
 
