@@ -14,6 +14,9 @@ import {
 } from "./file-tree-geometry";
 
 export const LARGE_FILE_TREE_FOLDER = "large-file-tree";
+export const LARGE_FILE_TREE_NESTED_FOLDER = `${LARGE_FILE_TREE_FOLDER}/nested`;
+export const LARGE_FILE_TREE_DEEP_FOLDER = `${LARGE_FILE_TREE_NESTED_FOLDER}/level-two`;
+export const LARGE_FILE_TREE_DEEP_FILE = `${LARGE_FILE_TREE_DEEP_FOLDER}/nested-entry.txt`;
 export const LARGE_FILE_TREE_COUNT = 600;
 
 export function largeFileTreePath(index: number): string {
@@ -114,6 +117,7 @@ export function seedLargeFileTree(backend: BackendContext, branch: string): void
     for (let index = 0; index < LARGE_FILE_TREE_COUNT; index += 1) {
       git.createFile(largeFileTreePath(index), `large tree entry ${index}\n`);
     }
+    git.createFile(LARGE_FILE_TREE_DEEP_FILE, "nested tree entry\n");
     git.stageAll();
     if (git.exec("git status --short").trim()) {
       git.commit("seed large file tree");

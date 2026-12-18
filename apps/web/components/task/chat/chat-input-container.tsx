@@ -146,6 +146,7 @@ type ChatInputContainerProps = {
   /** Next-prompt suggestion for the current turn, rendered as ghost text. */
   promptSuggestion?: string | null;
   onPromptSuggestionDismiss?: () => void;
+  keyboardDocked?: boolean;
 };
 
 type ContainerState = ReturnType<typeof useChatInputContainer>;
@@ -390,6 +391,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       hasContextComments: props.hasContextComments ?? false,
       showRequestChangesTooltip: p.showRequestChangesTooltip,
       onRequestChangesTooltipDismiss: props.onRequestChangesTooltipDismiss,
+      keyboardDocked: props.keyboardDocked,
       onSubmit: props.onSubmit,
     });
 
@@ -473,6 +475,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       <>
         <DeliveryHistoryNotice sessionId={sessionId} />
         <ChatInputBody
+          keyboardDocked={p.keyboardDocked ?? false}
           containerRef={s.containerRef}
           height={s.height}
           resizeHandleProps={s.resizeHandleProps}

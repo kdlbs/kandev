@@ -13,12 +13,58 @@ import {
   waitForSessionSettledBaseline,
 } from "./quick-chat-helpers";
 
+type SimulatedViewportWindow = Window & {
+  __quickChatOriginalViewport?: {
+    height?: PropertyDescriptor;
+    offsetTop?: PropertyDescriptor;
+  };
+};
+
+async function setKeyboardViewport(page: import("@playwright/test").Page, height: number) {
+  await page.evaluate((viewportHeight) => {
+    const viewport = window.visualViewport;
+    if (!viewport) throw new Error("visualViewport is unavailable");
+    const testWindow = window as SimulatedViewportWindow;
+    testWindow.__quickChatOriginalViewport ??= {
+      height: Object.getOwnPropertyDescriptor(viewport, "height"),
+      offsetTop: Object.getOwnPropertyDescriptor(viewport, "offsetTop"),
+    };
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: viewportHeight },
+      offsetTop: { configurable: true, value: 0 },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+  }, height);
+}
+
+async function restoreKeyboardViewport(page: import("@playwright/test").Page) {
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const testWindow = window as SimulatedViewportWindow;
+    const original = testWindow.__quickChatOriginalViewport;
+    for (const property of ["height", "offsetTop"] as const) {
+      const descriptor = original?.[property];
+      if (descriptor) Object.defineProperty(viewport, property, descriptor);
+      else Reflect.deleteProperty(viewport, property);
+    }
+    delete testWindow.__quickChatOriginalViewport;
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
 test.describe("quick chat activity indicators", () => {
   test("shows the mobile header running and finished states through touch", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     const ws = watchWs(testPage);
+    await testPage.setViewportSize({ width: 669, height: 727 });
     await testPage.goto("/");
     await testPage.getByTestId("app-nav-trigger").tap();
     const menu = testPage.getByTestId("app-nav-sheet");
@@ -48,7 +94,37 @@ test.describe("quick chat activity indicators", () => {
       where: (payload) => payload.session_id === sessionId,
     });
     const settled = waitForSessionSettled(ws, sessionId);
-    await sendQuickChatMessage(dialog, testPage, "/slow 8s");
+    await setKeyboardViewport(testPage, 415);
+    try {
+      await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(415);
+      await expect
+        .poll(() =>
+          dialog.evaluate((element) => {
+            const viewport = window.visualViewport;
+            const composer = element.querySelector<HTMLElement>('[data-testid="chat-input-area"]');
+            const send = element.querySelector<HTMLElement>(
+              '[data-testid="submit-message-button"]',
+            );
+            if (!viewport || !composer || !send) return false;
+            const visibleBottom = viewport.offsetTop + viewport.height;
+            return (
+              element.getBoundingClientRect().top >= viewport.offsetTop &&
+              element.getBoundingClientRect().bottom <= visibleBottom &&
+              composer.getBoundingClientRect().bottom <= visibleBottom &&
+              send.getBoundingClientRect().bottom <= visibleBottom &&
+              getComputedStyle(element).translate === "none"
+            );
+          }),
+        )
+        .toBe(true);
+      await prCapture.screenshot("mobile-quick-chat-keyboard", {
+        caption:
+          "Tablet-width Quick Chat keeps its editor and Send inside the visible keyboard area.",
+      });
+      await sendQuickChatMessage(dialog, testPage, "/slow 8s");
+    } finally {
+      await restoreKeyboardViewport(testPage);
+    }
     const gridStatus = tab.getByRole("status");
     await expect(gridStatus).toBeVisible();
     await expectCompositorGridMotion(gridStatus);
@@ -58,7 +134,8 @@ test.describe("quick chat activity indicators", () => {
       await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
 
-    await dialog.getByTestId("quick-chat-close").tap();
+    await testPage.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
     await expect(indicator).toHaveAttribute("data-state", "running");
 
     await Promise.all([completed, settled]);

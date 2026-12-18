@@ -78,7 +78,9 @@ function getFileRowClassName(props: FileRowProps, touchMode: boolean) {
   const selected = props.isSelected || props.isActive;
   return cn(
     "group flex items-center justify-between rounded-md border border-transparent -mx-1 text-sm cursor-pointer",
-    touchMode ? "gap-1 px-1 py-0.5" : "gap-2 px-2 py-1.5 md:px-1 md:py-0.5",
+    touchMode ? "gap-1 px-1 py-0" : "gap-2 px-2 py-1.5 md:px-1 md:py-0.5",
+    touchMode && "border-0",
+    touchMode && selected && "ring-1 ring-primary/50",
     selected ? "border-primary/50 bg-card text-foreground hover:bg-muted/70" : "hover:bg-muted/60",
   );
 }
