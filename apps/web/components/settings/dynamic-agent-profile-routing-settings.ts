@@ -28,6 +28,15 @@ export function failedRouteAutoRetryMaxNumber(draft: DynamicFailedRouteAutoRetry
 }
 
 /**
+ * Numeric dynamic-document value for a draft that may still be incomplete.
+ * Invalid text stays invalid (NaN) so a parent save boundary never mistakes
+ * "2.0" or an empty field for an accepted limit.
+ */
+export function failedRouteAutoRetryMaxDraftValue(draft: DynamicFailedRouteAutoRetryDraft): number {
+  return isValidFailedRouteAutoRetryMax(draft.max) ? Number(draft.max.trim()) : Number.NaN;
+}
+
+/**
  * Applies an edit. Turning the retry off drops an invalid limit draft, so it
  * cannot block saving a setting the user no longer edits.
  */

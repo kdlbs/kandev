@@ -5,7 +5,7 @@ import { agentProfileId as toAgentProfileId } from "@/lib/types/ids";
 import {
   applyFailedRouteAutoRetryPatch,
   failedRouteAutoRetryFromProfile,
-  failedRouteAutoRetryMaxNumber,
+  failedRouteAutoRetryMaxDraftValue,
   type DynamicFailedRouteAutoRetryDraft,
 } from "@/components/settings/dynamic-agent-profile-routing-settings";
 import { moveTierCandidate, removeTierCandidate, toggleTierJoin } from "./ordered-dynamic-tiers";
@@ -139,7 +139,7 @@ export function useDynamicAgentProfileEditorDraft({
       candidates,
       midTurnFailoverEnabled,
       failedRouteAutoRetryEnabled: failedRouteAutoRetry.enabled,
-      failedRouteAutoRetryMax: failedRouteAutoRetryMaxNumber(failedRouteAutoRetry),
+      failedRouteAutoRetryMax: failedRouteAutoRetryMaxDraftValue(failedRouteAutoRetry),
       ...(storedActivation ? { tiersActivation: storedActivation } : {}),
     },
   };
@@ -163,7 +163,7 @@ export function useDynamicAgentProfileEditorDraft({
         candidates: nextCandidates,
         midTurnFailoverEnabled: nextMidTurnFailover,
         failedRouteAutoRetryEnabled: nextFailedRouteAutoRetry.enabled,
-        failedRouteAutoRetryMax: failedRouteAutoRetryMaxNumber(nextFailedRouteAutoRetry),
+        failedRouteAutoRetryMax: failedRouteAutoRetryMaxDraftValue(nextFailedRouteAutoRetry),
         ...(nextTiersActivation ? { tiersActivation: nextTiersActivation } : {}),
       },
     });

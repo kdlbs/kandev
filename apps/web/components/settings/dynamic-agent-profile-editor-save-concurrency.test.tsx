@@ -542,3 +542,28 @@ describe(SUITE_NAME, () => {
     expect(h.store.getState().settingsAgents.items).toBe(agents);
   });
 });
+
+describe(SUITE_NAME, () => {
+  it("preserves raw retry edits across save settlement", async () => {
+    const h = mountEditor();
+    act(() => h.editor.updateFailedRouteAutoRetry({ enabled: true, max: "2" }));
+    const { saving } = await h.beginSave();
+    act(() => h.editor.updateFailedRouteAutoRetry({ max: "2.0" }));
+    const wire = dynamicWire();
+    const response = {
+      ...wire,
+      name: EDITED_NAME,
+      updated_at: responseRevision,
+      dynamic: {
+        ...wire.dynamic!,
+        version: 2,
+        failed_route_auto_retry_enabled: true,
+        failed_route_auto_retry_max: 2,
+      },
+    };
+    await h.finishSave(saving, response);
+    expect(h.editor.failedRouteAutoRetry.max).toBe("2.0");
+    expect(h.editor.failedRouteAutoRetryMaxValid).toBe(false);
+  });
+});
+

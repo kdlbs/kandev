@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { providerConfigInvalidReasonKey } from "@/lib/settings/provider-config-validation";
+import { isValidFailedRouteAutoRetryMax } from "@/components/settings/dynamic-agent-profile-routing-settings";
 import type { Agent } from "@/lib/types/http";
 import type { DraftAgent } from "./agent-save-helpers";
 
@@ -33,6 +34,14 @@ function areAgentProfilesValid(agent: DraftAgent): boolean {
   });
 }
 
+function areDynamicRetryLimitsValid(agent: DraftAgent): boolean {
+  return agent.profiles.every(
+    (profile) =>
+      profile.kind !== "dynamic" ||
+      isValidFailedRouteAutoRetryMax(String(profile.dynamic?.failedRouteAutoRetryMax ?? 1)),
+  );
+}
+
 function useAgentSaveRevision(agent: DraftAgent) {
   const revision = JSON.stringify(agent);
   const initial = agent.profiles.some((profile) => profile.mcp_config?.dirty) ? "" : revision;
@@ -47,12 +56,14 @@ function useAgentSaveRevision(agent: DraftAgent) {
 function resolveSaveInvalidReason(
   t: (key: string) => string,
   profilesValid: boolean,
+  retryLimitsValid: boolean,
   hasInvalidMcpConfig: boolean,
   dynamic: boolean,
 ): string | undefined {
   if (!profilesValid) {
     return t(dynamic ? "agents:noDynamicCandidates" : "agents:everyProfileNeedsNameAndModel");
   }
+  if (!retryLimitsValid) return t("agents:dynamicFailedRouteAutoRetryMaxRange");
   if (hasInvalidMcpConfig) return t("agents:fixInvalidMcpConfig");
   return undefined;
 }
@@ -75,6 +86,7 @@ export function useAgentSaveContributor(params: {
     params;
   const saveRevision = useAgentSaveRevision(draftAgent);
   const profilesValid = areAgentProfilesValid(draftAgent);
+  const retryLimitsValid = areDynamicRetryLimitsValid(draftAgent);
   const providerBlockKey = providerInvalidKey(
     draftAgent,
     (savedAgent?.profiles ?? []).some((p) => p.providerSupported),
@@ -89,6 +101,7 @@ export function useAgentSaveContributor(params: {
     : (resolveSaveInvalidReason(
         t,
         profilesValid,
+        retryLimitsValid,
         hasInvalidMcpConfig,
         draftAgent.name === "dynamic",
       ) ?? (providerBlockKey ? t(providerBlockKey) : undefined));
@@ -96,7 +109,7 @@ export function useAgentSaveContributor(params: {
     id: `agent:${draftAgent.id}`,
     revision: saveRevision.revision,
     isDirty: isCreateMode ? isAgentDirty : saveRevision.revision !== saveRevision.saved,
-    canSave: canManage && profilesValid && !hasInvalidMcpConfig && !providerBlockKey,
+    canSave: canManage && profilesValid && retryLimitsValid && !hasInvalidMcpConfig && !providerBlockKey,
     invalidReason: saveInvalidReason,
     save: async () => {
       const savedDraft = await handleSave();

@@ -66,14 +66,34 @@ and a pending-retry indicator on the recovery banner.
 
 ## Verification
 
-- `go test ./internal/orchestrator/ -run FailedRouteAutoRetry`
-- `go test ./internal/agent/runtime/dynamic/ -run FailedRouteRetry`
-- `go test ./internal/agent/runtime/ -run "AutoRetry|ScheduleFailedRouteRetry|AutoTryNext|FailedRouteAutoRetryLimit"`
-- `go test ./internal/backendapp/ -run ResolverRouteAction`
-- `go test ./internal/agent/settings/controller/ -run DynamicProfileFailedRouteAutoRetry`
-- `vitest` for `dynamic-agent-profile-editor-state.test.ts`
-- Playwright `e2e/tests/settings/dynamic-profile-failed-route-auto-retry.spec.ts`
-- `validateCoverage` returns `covered` for the changed paths and this package.
+Run from the repository root:
+
+```bash
+cd apps/backend
+go build ./...
+go test -trimpath ./internal/orchestrator/ -run 'TestFailedRouteAutoRetry|TestMidTurnFailover' -count=1
+go test -trimpath ./internal/agent/runtime/dynamic/ -run 'FailedRoute|CancelPending' -count=1
+go test -trimpath ./internal/agent/runtime/ -run 'AutoRetry|ScheduleFailedRouteRetry|AutoTryNext|FailedRouteAutoRetryLimit' -count=1
+go test -trimpath ./internal/backendapp/ -run ResolverRouteAction -count=1
+go test -trimpath ./internal/agent/settings/controller/ -run 'DynamicProfile(FailedRouteAutoRetry|MidTurnFailover)' -count=1
+go test -trimpath ./internal/task/repository/sqlite/ -run ListRecoveryRouteStates -count=1
+cd ../web
+node scripts/check-i18n-keys.mjs
+pnpm exec vitest run components/settings/dynamic-agent-profile-editor-state.test.ts components/settings/dynamic-agent-profile-editor-save-concurrency.test.tsx lib/api/domains/agent-profile-normalize.test.ts
+pnpm exec tsrs --noEmit --fast
+```
+
+Results recorded 2026-12-18 on the split branches: the backend Go commands and the
+web unit checks pass. Scenario mapping: acceptance items 1, 2, 3, 4, 5 are
+covered by the orchestrator, dynamic, and resolver tests, and their durable
+schedule behavior is specified by `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3`;
+item 6 and the editor controls are covered by the controller, normalize, and
+editor tests under `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.4`.
+
+The Playwright `apps/web/e2e/tests/settings/dynamic-profile-failed-route-auto-retry.spec.ts`
+check runs in the web follow-up PR where the editor controls ship; the backend
+branch validates the profile API and retry behavior. `validateCoverage` returns
+`covered` for the changed paths and this package on both branches.
 
 ## Files likely touched
 

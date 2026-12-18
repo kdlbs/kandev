@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { Switch } from "@kandev/ui/switch";
+import { SettingsRow } from "@/components/settings/settings-group";
 import type { DynamicFailedRouteAutoRetryDraft } from "@/components/settings/dynamic-agent-profile-routing-settings";
 
 type Props = {
@@ -23,26 +24,21 @@ export function DynamicFailedRouteAutoRetryField({ draft, maxValid, onChange }: 
       className="space-y-3 rounded-md border p-3"
       data-testid="dynamic-profile-failed-route-auto-retry"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <Label
-            htmlFor="dynamic-profile-failed-route-auto-retry-switch"
-            className="text-sm font-medium"
-          >
-            {t("agents:dynamicFailedRouteAutoRetryEnabled")}
-          </Label>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t("agents:dynamicFailedRouteAutoRetryDescription")}
-          </p>
-        </div>
-        <Switch
-          id="dynamic-profile-failed-route-auto-retry-switch"
-          checked={draft.enabled}
-          onCheckedChange={(enabled) => onChange({ enabled })}
-          className="shrink-0"
-          data-testid="dynamic-profile-failed-route-auto-retry-switch"
-        />
-      </div>
+      <SettingsRow
+        label={t("agents:dynamicFailedRouteAutoRetryEnabled")}
+        description={t("agents:dynamicFailedRouteAutoRetryDescription")}
+        controlId="dynamic-profile-failed-route-auto-retry-switch"
+        touchTarget="switch"
+        control={
+          <Switch
+            id="dynamic-profile-failed-route-auto-retry-switch"
+            checked={draft.enabled}
+            onCheckedChange={(enabled) => onChange({ enabled })}
+            className="shrink-0 cursor-pointer"
+            data-testid="dynamic-profile-failed-route-auto-retry-switch"
+          />
+        }
+      />
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem] sm:items-center sm:gap-4">
         <Label htmlFor="dynamic-profile-failed-route-auto-retry-max" className="text-sm">
           {t("agents:dynamicFailedRouteAutoRetryMax")}
