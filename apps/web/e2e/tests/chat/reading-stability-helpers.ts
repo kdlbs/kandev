@@ -422,6 +422,12 @@ export async function checkThinkingPosition(
   await checkFrames("expand");
   await capture("expanded");
   await startRowFrameProbe(list, row);
+  await activate(toggle);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await activate(toggle);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await checkFrames("toggle");
+  await startRowFrameProbe(list, row);
   await activate(header);
   await checkFrames("collapse");
   await waitForTranscriptEnd(list);

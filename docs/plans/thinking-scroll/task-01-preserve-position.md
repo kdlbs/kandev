@@ -343,12 +343,12 @@ mobile-markdown-wrap.spec.ts fixture and reading-stability-helpers.ts.
     "digest": "7f062b79830e47a437f13096d12bf2d4e62ec4208d15e0e8e25ee32b2b6e000f",
     "observed": "The hook drops the queued resize and animation, resumes at bottom and clears inspection on session change.",
     "evidence": [
-      "~/.cache/kdev-control/runs/thinking-5c7be/unit.txt"
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/unit.txt"
     ],
     "verdict": "pass",
     "resolution": "Moved the inspection callback into useInspectionPause to satisfy the function size check. Repeated the browser and unit checks.",
     "sha256": {
-      "~/.cache/kdev-control/runs/thinking-5c7be/unit.txt": "6f486a8e46d4a97e2f369615423eb94797151227c37e40cd30541cd579ae211f"
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/unit.txt": "6f486a8e46d4a97e2f369615423eb94797151227c37e40cd30541cd579ae211f"
     }
   },
   {
@@ -358,11 +358,158 @@ mobile-markdown-wrap.spec.ts fixture and reading-stability-helpers.ts.
     "digest": "7f062b79830e47a437f13096d12bf2d4e62ec4208d15e0e8e25ee32b2b6e000f",
     "observed": "All six browser configurations held the Thinking row within one CSS pixel through expansion, output and collapse.",
     "evidence": [
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/frames.json",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/browser.txt"
+    ],
+    "verdict": "pass",
+    "resolution": "Moved the inspection callback into useInspectionPause to satisfy the function size check. Repeated the browser and unit checks.",
+    "review": {
+      "desktop/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same header closes the block.",
+        "visual_verdict": "pass",
+        "visual": "The preview and reply are back in place."
+      },
+      "desktop/expanded": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One activation reveals the reasoning below the same header.",
+        "visual_verdict": "pass",
+        "visual": "The first lines fit between the header and composer."
+      },
+      "phone/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same header closes the block.",
+        "visual_verdict": "pass",
+        "visual": "The preview and reply are back in place."
+      },
+      "phone/expanded": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One activation reveals the reasoning below the same header.",
+        "visual_verdict": "pass",
+        "visual": "The first lines fit between the header and composer."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/frames.json": "56ca9f8a479e2152d10f952132ba23bd76bd1f3589557d7de93cb2f35365e354",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/browser.txt": "1b113dd84a25af410a4d06cde9d49816553cdf3a1bc92935ae73391474faefaf",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/collapsed.png": "e3c298046a440e6707317de3fe7b060a439932f79139b30180407afc08a44b1b",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/expanded.png": "653feb8e8553bd8ea97a8fe73e828040ac38c6f11c4438f111e827f98c2282fa",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/collapsed.png": "9db3a8f8dc559672555da187502ac03c4f8470cbb664fe793b380d2af5ed403c",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/expanded.png": "a90a6dd3f020e8babc032bf802336f8c012198a4301622c6d333b597b848ff05"
+    }
+  },
+  {
+    "id": "recover",
+    "attempt": 2,
+    "revision": "5c7be37b66 + working tree",
+    "digest": "7f062b79830e47a437f13096d12bf2d4e62ec4208d15e0e8e25ee32b2b6e000f",
+    "observed": "Collapse at the end, scrolling back to bottom and Jump to latest restored enabled following. Disabled sessions remained frozen after new output.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/frames.json",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/browser.txt"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/reading": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/reading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "New output needs no corrective scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The visible detail stays clear of the composer."
+      },
+      "desktop/returned": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/returned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Jump to latest restores access to the newest reply.",
+        "visual_verdict": "pass",
+        "visual": "The last reply is visible above the composer."
+      },
+      "phone/reading": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/reading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "New output needs no corrective scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The visible detail stays clear of the composer."
+      },
+      "phone/returned": {
+        "capture": "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/returned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Jump to latest restores access to the newest reply.",
+        "visual_verdict": "pass",
+        "visual": "The last reply is visible above the composer."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/frames.json": "56ca9f8a479e2152d10f952132ba23bd76bd1f3589557d7de93cb2f35365e354",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/browser.txt": "1b113dd84a25af410a4d06cde9d49816553cdf3a1bc92935ae73391474faefaf",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/reading.png": "629474159407192020e25e674e8053dd1d8903269b6234b57a93ecbca80e57d0",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/desktop/returned.png": "247a8fd919fbfcce4ec7e8c5f7bcd48b5875d6f1a1bf453ca2cd0c6ea29eabb8",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/reading.png": "c1e0e6dab1a80d2538bd17e2f54454f838f31e082bc8b9ace2f21c36dc7b763e",
+      "~/.cache/kdev-control/runs/thinking-5c7be/first/phone/returned.png": "30c8ec43ea52ab2c57455a4963220ad5455d3e7977fb3c4a86bc8e0c09588b43"
+    },
+    "resolution": "Moved the inspection callback into useInspectionPause to satisfy the function size check. Repeated the browser and unit checks."
+  },
+  {
+    "id": "interrupt",
+    "attempt": 4,
+    "revision": "0ff5da4efd + regression tests",
+    "digest": "027ddda5991cc0a52fb3f75cec26851a1cd92a914c7eef1408599d0259f7fe8b",
+    "observed": "Re-enabling without new content triggered follow. The desktop row moved 1111 CSS pixels.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/thinking-5c7be/toggle-red.txt"
+    ],
+    "verdict": "fail",
+    "sha256": {
+      "~/.cache/kdev-control/runs/thinking-5c7be/toggle-red.txt": "136a5ef7136b5fda70eac6bc9121cc6f6dcd48d1764b8773ee7c9df472f21717"
+    },
+    "resolution": "Extended the test to reproduce review comment 4976020211."
+  },
+  {
+    "id": "recover",
+    "attempt": 3,
+    "revision": "0ff5da4efd + regression tests",
+    "digest": "027ddda5991cc0a52fb3f75cec26851a1cd92a914c7eef1408599d0259f7fe8b",
+    "observed": "Re-enabling without new content triggered follow. The desktop row moved 1111 CSS pixels.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/thinking-5c7be/toggle-red.txt"
+    ],
+    "verdict": "fail",
+    "sha256": {
+      "~/.cache/kdev-control/runs/thinking-5c7be/toggle-red.txt": "136a5ef7136b5fda70eac6bc9121cc6f6dcd48d1764b8773ee7c9df472f21717"
+    },
+    "resolution": "Extended the test to reproduce review comment 4976020211."
+  },
+  {
+    "id": "interrupt",
+    "attempt": 5,
+    "revision": "0ff5da4efd + working tree",
+    "digest": "e5de9f0c50b1cab1ed7b99c209d07ec47b0f9bc9c783324eadd1bc6e7f8108b0",
+    "observed": "The hook drops the queued resize and animation, resumes at bottom and clears inspection on session change.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/thinking-5c7be/unit.txt"
+    ],
+    "verdict": "pass",
+    "resolution": "Keep inspection across preference changes and only resume at the measured bottom. Repeated all checks including the toggle round trip.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/thinking-5c7be/unit.txt": "72f176f6109e52d080628e18656f8d56319dfaaec70f860aaa38e998cd4f2d5d"
+    }
+  },
+  {
+    "id": "expand",
+    "attempt": 4,
+    "revision": "0ff5da4efd + working tree",
+    "digest": "e5de9f0c50b1cab1ed7b99c209d07ec47b0f9bc9c783324eadd1bc6e7f8108b0",
+    "observed": "All six browser configurations held the Thinking row within one CSS pixel through expansion, output and collapse.",
+    "evidence": [
       "~/.cache/kdev-control/runs/thinking-5c7be/frames.json",
       "~/.cache/kdev-control/runs/thinking-5c7be/browser.txt"
     ],
     "verdict": "pass",
-    "resolution": "Moved the inspection callback into useInspectionPause to satisfy the function size check. Repeated the browser and unit checks.",
+    "resolution": "Keep inspection across preference changes and only resume at the measured bottom. Repeated all checks including the toggle round trip.",
     "review": {
       "desktop/collapsed": {
         "capture": "~/.cache/kdev-control/runs/thinking-5c7be/desktop/collapsed.png",
@@ -394,19 +541,19 @@ mobile-markdown-wrap.spec.ts fixture and reading-stability-helpers.ts.
       }
     },
     "sha256": {
-      "~/.cache/kdev-control/runs/thinking-5c7be/frames.json": "56ca9f8a479e2152d10f952132ba23bd76bd1f3589557d7de93cb2f35365e354",
-      "~/.cache/kdev-control/runs/thinking-5c7be/browser.txt": "1b113dd84a25af410a4d06cde9d49816553cdf3a1bc92935ae73391474faefaf",
-      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/collapsed.png": "e3c298046a440e6707317de3fe7b060a439932f79139b30180407afc08a44b1b",
-      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/expanded.png": "653feb8e8553bd8ea97a8fe73e828040ac38c6f11c4438f111e827f98c2282fa",
+      "~/.cache/kdev-control/runs/thinking-5c7be/frames.json": "16493803aec21d8f339308084d6de3a3391cc7a4f66f4fd50a98d6238bbc2ce6",
+      "~/.cache/kdev-control/runs/thinking-5c7be/browser.txt": "5b65daaef34ef9389962f619dfacbddad95a659a9491800202d908a23963892a",
+      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/collapsed.png": "8db6a27bd924b261f059832bb65ebe8ccfd57a6319288c3164461bd300a77ced",
+      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/expanded.png": "5fdfd5a00b08c69f2a090a232e7eb6b1f52ca67be54e2adf64aaaf47c3af9b7f",
       "~/.cache/kdev-control/runs/thinking-5c7be/phone/collapsed.png": "9db3a8f8dc559672555da187502ac03c4f8470cbb664fe793b380d2af5ed403c",
       "~/.cache/kdev-control/runs/thinking-5c7be/phone/expanded.png": "a90a6dd3f020e8babc032bf802336f8c012198a4301622c6d333b597b848ff05"
     }
   },
   {
     "id": "recover",
-    "attempt": 2,
-    "revision": "5c7be37b66 + working tree",
-    "digest": "7f062b79830e47a437f13096d12bf2d4e62ec4208d15e0e8e25ee32b2b6e000f",
+    "attempt": 4,
+    "revision": "0ff5da4efd + working tree",
+    "digest": "e5de9f0c50b1cab1ed7b99c209d07ec47b0f9bc9c783324eadd1bc6e7f8108b0",
     "observed": "Collapse at the end, scrolling back to bottom and Jump to latest restored enabled following. Disabled sessions remained frozen after new output.",
     "evidence": [
       "~/.cache/kdev-control/runs/thinking-5c7be/frames.json",
@@ -444,14 +591,14 @@ mobile-markdown-wrap.spec.ts fixture and reading-stability-helpers.ts.
       }
     },
     "sha256": {
-      "~/.cache/kdev-control/runs/thinking-5c7be/frames.json": "56ca9f8a479e2152d10f952132ba23bd76bd1f3589557d7de93cb2f35365e354",
-      "~/.cache/kdev-control/runs/thinking-5c7be/browser.txt": "1b113dd84a25af410a4d06cde9d49816553cdf3a1bc92935ae73391474faefaf",
-      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/reading.png": "629474159407192020e25e674e8053dd1d8903269b6234b57a93ecbca80e57d0",
-      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/returned.png": "247a8fd919fbfcce4ec7e8c5f7bcd48b5875d6f1a1bf453ca2cd0c6ea29eabb8",
+      "~/.cache/kdev-control/runs/thinking-5c7be/frames.json": "16493803aec21d8f339308084d6de3a3391cc7a4f66f4fd50a98d6238bbc2ce6",
+      "~/.cache/kdev-control/runs/thinking-5c7be/browser.txt": "5b65daaef34ef9389962f619dfacbddad95a659a9491800202d908a23963892a",
+      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/reading.png": "2984b2e54ec68cb0a1e7ce1cc2f6004ca128da0094baf07aa95302c4cfcbe448",
+      "~/.cache/kdev-control/runs/thinking-5c7be/desktop/returned.png": "a3103dd670bb1b718210e24130a508d2c755d89cfe30c53dc89437f66302baea",
       "~/.cache/kdev-control/runs/thinking-5c7be/phone/reading.png": "c1e0e6dab1a80d2538bd17e2f54454f838f31e082bc8b9ace2f21c36dc7b763e",
       "~/.cache/kdev-control/runs/thinking-5c7be/phone/returned.png": "30c8ec43ea52ab2c57455a4963220ad5455d3e7977fb3c4a86bc8e0c09588b43"
     },
-    "resolution": "Moved the inspection callback into useInspectionPause to satisfy the function size check. Repeated the browser and unit checks."
+    "resolution": "Keep inspection across preference changes and only resume at the measured bottom. Repeated all checks including the toggle round trip."
   }
 ]
 ```

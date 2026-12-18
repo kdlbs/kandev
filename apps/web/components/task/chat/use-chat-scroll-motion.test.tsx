@@ -233,6 +233,11 @@ it("inspection interrupts queued resize follow and releases anchoring at the bot
   hook.rerender(fixture.options);
   act(() => hook.result.current.requestResizeFollow());
   expect(fixture.instant).not.toHaveBeenCalled();
+  hook.rerender({ ...fixture.options, enabled: false });
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  expect(fixture.isNearBottomRef.current).toBe(false);
   fixture.el.scrollTop = 800;
   act(() => fixture.el.dispatchEvent(new Event("scroll")));
   expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");

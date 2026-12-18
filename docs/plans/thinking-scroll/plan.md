@@ -105,3 +105,13 @@ all 186 unit tests and both complete browser suites passed again. In an
 isolated Mock Fast chat the header stayed at 486.75 CSS pixels for 50 frames
 each on open, close and reopen. A second client sent a new turn and the
 first retained that position. Jump to latest reduced the 858px gap to zero.
+
+## Preference round trip
+
+PR review identified a second jump when turning auto-scroll off and back on
+without new output. The extended desktop test reproduced 1111px displacement.
+Inspection now survives preference changes. Only measured bottom arrival
+resumes following. Both managed suites passed 13 tests each, including 36
+frame traces with zero displacement. All 186 related unit tests and web type
+checking passed. An interactive check held a visible header at 352.75px
+through open, disable, enable, close and reopen over 250 frames.

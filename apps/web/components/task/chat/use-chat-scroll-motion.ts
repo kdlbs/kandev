@@ -22,7 +22,7 @@ function useInspectionPause(
   pendingResize: RefObject<boolean>,
   userReading: RefObject<boolean>,
 ) {
-  const { scrollRef, sessionId, enabled, isNearBottomRef } = latest.current;
+  const { scrollRef, sessionId, isNearBottomRef } = latest.current;
   const inspecting = useRef(false);
   const pauseForInspection = useCallback(() => {
     const value = latest.current;
@@ -43,24 +43,27 @@ function useInspectionPause(
       inspecting.current = false;
       element.style.removeProperty("overflow-anchor");
       userReading.current = false;
-      isNearBottomRef.current = true;
     },
-    [isNearBottomRef, userReading],
+    [userReading],
   );
   const releaseAtBottom = useCallback(() => {
     const element = scrollRef.current;
     if (!inspecting.current || !element || !element.clientHeight) return;
-    if (element.scrollHeight - element.scrollTop - element.clientHeight < 3) release(element);
-  }, [scrollRef, release]);
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 3) {
+      release(element);
+      isNearBottomRef.current = true;
+    }
+  }, [scrollRef, release, isNearBottomRef]);
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    if (!element || !enabled) return;
+    // Inspection belongs to the session across auto-scroll preference changes.
+    if (!element) return;
     element.addEventListener("scroll", releaseAtBottom);
     return () => {
       element.removeEventListener("scroll", releaseAtBottom);
       if (inspecting.current) release(element);
     };
-  }, [scrollRef, enabled, sessionId, releaseAtBottom, release]);
+  }, [scrollRef, sessionId, releaseAtBottom, release]);
   return { pauseForInspection, releaseAtBottom };
 }
 
