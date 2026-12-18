@@ -46,6 +46,7 @@ No schema, migration, endpoint, or event change is needed.
 - [x] [Task 07: Mark changed step settings and offer resets](task-07-changed-markers-and-resets.md)
 - [x] [Task 08: Fix the review findings in moves, deferred starts, and the form](task-08-review-remediation.md)
 - [x] [Task 09: Step settings in Move menus, and no predicted turn for an empty entry](task-09-move-menus-and-empty-entry.md)
+- [x] [Task 10: Fix the PR review findings in validation, deferred starts, the preview, and the form](task-10-pr-review-findings.md)
 
 Each work order runs in its own wave and depends on the one before it. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so
@@ -193,6 +194,30 @@ controls and offers **Reset all**.
   the form showed the step's model, and Start agent showed Off for an entry
   that plan mode would start.
 - Checks to repeat: every scenario, because the system design changed.
+
+### 2026-12-18: PR review findings
+
+- Source and authority: an independent review of PR #5980 and CodeRabbit's
+  review; the user asked to fix all of them.
+- Affected criteria: AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4, 003.4,
+  003.5, 004.6, 006.4, and 006.7. Scenarios: all of work order 10.
+- Previous expectation: any enabled profile was accepted as an override, with
+  no executor check. An idle move resumed through queue promotion kept the
+  start-when-unblocked start. A deferred start could still move the task back
+  after a later move. Defaults dropped Start agent, the preview read prompt
+  history for every session, a failed pre-launch lookup dropped a move's model
+  silently, and only some surfaces waited for step settings to settle.
+- Current expectation: an override profile must be global or in the task's
+  workspace and run on its executor, in the move and the preview. Promotion
+  cancels an idle move's start-when-unblocked start. A deferred start runs
+  only while its claimed entry is the latest and never moves the task. Defaults
+  keep Start agent, prompt history is read once for the recipient, a failed
+  lookup warns, and every surface reconciles and waits in the draft's owner.
+- Reason: a foreign profile could run on a task, a turned-off start could
+  launch later, a stale start could undo a move, and a collapsed form could
+  hold a move forever.
+- Checks to repeat: every scenario, because the requirements and system
+  design changed.
 
 ## Risks
 

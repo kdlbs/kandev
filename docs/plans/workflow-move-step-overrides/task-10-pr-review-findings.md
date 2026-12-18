@@ -1,0 +1,271 @@
+---
+id: "10-pr-review-findings"
+specification_version: 1
+title: "Fix the PR review findings in validation, deferred starts, the preview, and the form"
+status: done
+wave: 10
+depends_on:
+  - "09-move-menus-and-empty-entry"
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004
+  - REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006
+acceptance_criteria:
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.4
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
+  - AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7
+system_design:
+  - ../../specs/tasks/system-design/workflow-move-step-overrides.md
+---
+
+# Task 10: Fix the PR review findings in validation, deferred starts, the preview, and the form
+
+## Summary
+
+An independent review of the PR and CodeRabbit's review found eleven gaps.
+See the 2026-12-18 entry under Decisions in the plan.
+
+## In scope
+
+- Reject an override profile from another workspace, and one that cannot run
+  on the task's executor, in the move and in the preview.
+- Cancel a start-when-unblocked start when an idle move's entry resumes
+  through queue promotion.
+- Bind a deferred start to the step entry it claimed, so a move committed
+  after the claim wins and the start goes to the current entry.
+- Keep Start agent in the defaults passes, read prompt history once per
+  recipient, and warn when a pre-launch lookup drops a move's model settings.
+- Hold full-stepper moves until step settings settle, and reconcile them in
+  the draft's owner so a collapsed section still settles.
+- Correct the public **Restore original** wording and the requirement's
+  recipient order.
+
+## Out of scope
+
+- A transactional guard that also covers a move committed between the
+  supersession check and session creation.
+
+## Acceptance
+
+- A move or preview with a foreign or executor-incompatible profile returns a
+  validation error and leaves the task unchanged.
+- An idle move resumed through queue promotion, and a move committed after a
+  deferred start's claim, launch nothing for the replaced entry.
+- Every move surface waits for step settings to settle before it submits.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/deferred_start_move_options.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_promotion_test.go",
+    "apps/backend/internal/orchestrator/deferred_start_move_supersede_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/session_launch.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_defaults.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_forced_start_defaults_test.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview_prompt_history_test.go",
+    "apps/backend/internal/orchestrator/workflow_session_config_lookup_warning_test.go",
+    "apps/backend/internal/task/handlers/task_move_preview_handlers.go",
+    "apps/backend/internal/task/handlers/task_move_preview_handlers_test.go",
+    "apps/backend/internal/task/service/service_workflow_entry_options.go",
+    "apps/backend/internal/task/service/service_workflow_step_override_profile_scope_test.go",
+    "apps/web/components/task/use-settled-value.ts",
+    "apps/web/components/task/workflow-move-draft-reconciliation.test.ts",
+    "apps/web/components/task/workflow-move-options.tsx",
+    "apps/web/components/task/workflow-move-step-settings.test.tsx",
+    "apps/web/components/task/workflow-move-step-settings.tsx",
+    "apps/web/components/task/workflow-step-disclosure-move-controls.tsx",
+    "apps/web/components/task/workflow-stepper.test.tsx",
+    "apps/web/components/task/workflow-stepper.tsx",
+    "docs/public/tasks-and-workflows.md"
+  ],
+  "scenarios": [
+    {
+      "id": "profile-scope",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4"],
+      "owner": "10-pr-review-findings",
+      "setup": "Global, same-workspace, other-workspace, and executor-incompatible profiles",
+      "action": "Move and preview with each profile as the override",
+      "expected": "The other-workspace and incompatible profiles are rejected with ErrEntryProfileUnavailable before the task changes; the others are accepted",
+      "check": "go test ./internal/task/service -run 'ProfileWorkspaceScope|ValidateMoveOverrideProfile|ProfileExecutorCompatibility' and ./internal/task/handlers -run TestHTTPMoveTaskPreview",
+      "surfaces": []
+    },
+    {
+      "id": "promotion-idle",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6"],
+      "owner": "10-pr-review-findings",
+      "setup": "A blocked task with a start-when-unblocked start and a WIP-queued idle move",
+      "action": "Resolve the dependency so the entry resumes through queue promotion, then run the startup sweep",
+      "expected": "Nothing launches and the start is cancelled; a WIP-held start without that intent stays",
+      "check": "go test ./internal/orchestrator -run 'TestDeferredStart_QueuePromotionHonorsIdleMove|TestIdleWorkflowChange'",
+      "surfaces": []
+    },
+    {
+      "id": "superseded-start",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-004.6"],
+      "owner": "10-pr-review-findings",
+      "setup": "A deferred start whose claim is followed by a committed move, or by leaving and re-entering the step",
+      "action": "Let the claimed start run",
+      "expected": "The start does not move the task back or create a session; after re-entry the current entry launches once without the earlier move's options",
+      "check": "go test ./internal/orchestrator -run 'TestDeferredStart_LaterMove|TestDeferredStart_LeaveAndReturn'",
+      "surfaces": []
+    },
+    {
+      "id": "preview-reads",
+      "ac": [
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.3",
+        "AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.7"
+      ],
+      "owner": "10-pr-review-findings",
+      "setup": "A sessionless task moved to a manual step with Start agent On, and a task with many sessions",
+      "action": "Preview with session overrides",
+      "expected": "The profile and model defaults show what the forced start uses, and prompt history is read once for the recipient",
+      "check": "go test ./internal/orchestrator -run 'TestPreviewWorkflowMove_ForcedFirstStartKeepsDefaults|TestPreviewWorkflowMove_ReadsPromptHistoryOncePerRecipient'",
+      "surfaces": []
+    },
+    {
+      "id": "lookup-warning",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.4"],
+      "owner": "10-pr-review-findings",
+      "setup": "A launch that carries a move's model and options",
+      "action": "Fail the step read, then the session read, before launch",
+      "expected": "Each failure raises one session-configuration warning naming the move's settings; a launch without them warns nothing",
+      "check": "go test ./internal/orchestrator -run TestApplyWorkflowSessionConfigBeforeLaunch_WarnsWhenLookupFails",
+      "surfaces": []
+    },
+    {
+      "id": "settle-before-move",
+      "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4"],
+      "owner": "10-pr-review-findings",
+      "setup": "Changed step settings while the preview loads",
+      "action": "Click Move here in the full stepper, and reconcile the draft with no section mounted",
+      "expected": "The move waits until the settings settle, and the draft's owner reconciles them",
+      "check": "vitest workflow-stepper.test.tsx workflow-move-draft-reconciliation.test.ts workflow-move-step-settings.test.tsx",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator/... ./internal/task/...)
+(cd apps/web && pnpm exec vitest run components/task/)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+```
+
+## Likely files
+
+The inputs listed in Scenarios.
+
+## Risks
+
+The supersession check runs before scheduling, not in the transaction that
+creates the session, so a move that commits in between still meets a start in
+flight. The executor check resolves the task's executor like a workflow
+change, so a task whose executor cannot be resolved rejects a profile
+override.
+
+## Results
+
+```json
+[
+  {
+    "id": "profile-scope",
+    "attempt": 1,
+    "revision": "ceda0744f2",
+    "digest": "4a75e9d1c5198690a2141c3e7bd4dbddb6dd810568c7fa3d037830697fe147a5",
+    "observed": "Global and same-workspace profiles move the task; the other-workspace and executor-incompatible profiles return ErrEntryProfileUnavailable and the task stays on its step; the preview handler rejects an unavailable profile before previewing.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-profile-scope.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-profile-scope.txt": "a2451ee6cd39a0326f5e5f7678ccf408f789b82803c06a0e056f870076795aea"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "promotion-idle",
+    "attempt": 1,
+    "revision": "ceda0744f2",
+    "digest": "4a75e9d1c5198690a2141c3e7bd4dbddb6dd810568c7fa3d037830697fe147a5",
+    "observed": "Start agent Off and skip without instructions resumed through queue promotion launch nothing, consume the marker, and cancel the start-when-unblocked start, also after the startup sweep; a WIP-held start without that intent stays.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-promotion-idle.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-promotion-idle.txt": "cc2c88344d37cc737f088004766a58b62db5d83354c1ebe2177c763e0ca238b6"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "superseded-start",
+    "attempt": 1,
+    "revision": "ceda0744f2",
+    "digest": "4a75e9d1c5198690a2141c3e7bd4dbddb6dd810568c7fa3d037830697fe147a5",
+    "observed": "A move committed after the claim keeps the task on the later step with no session and returns the start request; after leaving and re-entering, the current entry launches once with the stored profile and without the earlier move's instructions.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-superseded-start.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-superseded-start.txt": "07ea14988e07571592cd775ad8b5be65ad36bb862378285a0f345b5e7599be5b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "preview-reads",
+    "attempt": 1,
+    "revision": "ceda0744f2",
+    "digest": "4a75e9d1c5198690a2141c3e7bd4dbddb6dd810568c7fa3d037830697fe147a5",
+    "observed": "A forced first start into a manual step reports profile-task and gpt-5.6-luna as defaults with Start agent's own default Off; a task with seven sessions reads prompt history once across all passes.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-preview-reads.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-preview-reads.txt": "76e636a08e13925f110786ed4cd4ee58778105a2d2726a105e362286f3baec64"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "lookup-warning",
+    "attempt": 1,
+    "revision": "ceda0744f2",
+    "digest": "4a75e9d1c5198690a2141c3e7bd4dbddb6dd810568c7fa3d037830697fe147a5",
+    "observed": "A failed step read and a failed session read each raise one warning naming the one-time model and agent settings; a launch with instructions only raises none.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-lookup-warning.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-lookup-warning.txt": "86631d7ed20ac22d49867c6200c1fc65cb3aab608bc4d1014a2b47dbea43824c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "settle-before-move",
+    "attempt": 1,
+    "revision": "ceda0744f2",
+    "digest": "4a75e9d1c5198690a2141c3e7bd4dbddb6dd810568c7fa3d037830697fe147a5",
+    "observed": "A full-stepper Move here waits until the draft is ready and then moves once; the owner hook settles changed settings after the preview loads with no section mounted and drops a mode for a first start.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/10-settle-before-move.txt": "039e87a1c4f6a5345f1bcf9588e6d6ed3e863e52f8c7cc1a34ae096bd8b4e51f"
+    },
+    "verdict": "pass"
+  }
+]
+```
