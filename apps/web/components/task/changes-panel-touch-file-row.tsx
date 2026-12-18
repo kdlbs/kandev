@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   IconArrowBackUp,
   IconDots,
+  IconGitFork,
   IconLoader2,
   IconMinus,
   IconPencil,
@@ -24,10 +25,18 @@ import { FileStatusIcon } from "@/components/shared/file-status-icon";
 import { SymlinkIndicator } from "@/components/shared/symlink-indicator";
 import { LineStat } from "@/components/diff-stat";
 import type { FileRowContentProps } from "./changes-panel-file-row";
-import { ChangesPanelFileFolder, ChangesPanelFileName } from "./changes-panel-file-name";
+import {
+  ChangesPanelFileFolder,
+  ChangesPanelFileName,
+  EmbeddedRepositoryIndicator,
+  embeddedRepositoryHelp,
+  isEmbeddedRepositoryFile,
+} from "./changes-panel-file-name";
 
 export function TouchFileRowContent(props: FileRowContentProps) {
   const { file, treeMode, indentPx, isPending, folder, name, readOnly } = props;
+  const { t } = useTranslation();
+  const embeddedRepository = !readOnly && isEmbeddedRepositoryFile(file);
 
   return (
     <>
@@ -44,7 +53,17 @@ export function TouchFileRowContent(props: FileRowContentProps) {
           <FileIcon fileName={name} className="size-3.5 shrink-0" />
         )}
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <ChangesPanelFileName name={name} touchMode />
+          {embeddedRepository ? (
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+              <EmbeddedRepositoryIndicator
+                label={t("task:embeddedRepository")}
+                className="self-center"
+              />
+              <ChangesPanelFileName name={name} touchMode />
+            </span>
+          ) : (
+            <ChangesPanelFileName name={name} touchMode />
+          )}
           {!treeMode && folder ? (
             <span className="flex basis-full min-w-0 items-center gap-2 text-[11px] leading-4 text-muted-foreground">
               <ChangesPanelFileFolder folder={folder} touchMode />
@@ -85,6 +104,8 @@ function TouchFileRowActions({
   const { t } = useTranslation();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const StageIcon = file.staged ? IconMinus : IconPlus;
+  const embeddedRepository = isEmbeddedRepositoryFile(file);
+  const repositoryHelp = embeddedRepositoryHelp(t, file.repositoryName);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -104,7 +125,16 @@ function TouchFileRowActions({
         onClick={(event) => event.stopPropagation()}
       >
         <DropdownMenuLabel className="whitespace-normal [overflow-wrap:anywhere] text-xs font-normal text-muted-foreground">
-          {file.path}
+          <span className="block">{file.path}</span>
+          {embeddedRepository && (
+            <span className="mt-1.5 block">
+              <span className="flex items-center gap-1 font-medium text-foreground">
+                <IconGitFork aria-hidden="true" className="size-3 shrink-0" />
+                {t("task:embeddedRepository")}
+              </span>
+              <span className="mt-0.5 block">{repositoryHelp}</span>
+            </span>
+          )}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="min-h-11 cursor-pointer" onSelect={onCopyPath}>
