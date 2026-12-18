@@ -292,7 +292,7 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int, previe
 	stepCtx, cancel := context.WithTimeout(ctx, spriteStepTimeout)
 	defer cancel()
 
-	out, err := sprite.CommandContext(stepCtx, "bash", "-c", script, "extract", bundlePath).CombinedOutput()
+	out, err := bundleExtractCommand(stepCtx, sprite, script, bundlePath).CombinedOutput()
 	if len(out) > 0 {
 		fmt.Fprintf(os.Stderr, "%s\n", string(out))
 	}
@@ -300,6 +300,16 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int, previe
 		return fmt.Errorf("extract bundle: %w", err)
 	}
 	return nil
+}
+
+func bundleExtractCommand(ctx context.Context, sprite *sprites.Sprite, script, bundlePath string) *sprites.Cmd {
+	// Sprites encodes argv in the exec URL. Read the entire script before
+	// running it so a truncated upload cannot partially install a preview.
+	const run = `LC_ALL=C IFS= read -r -N "$2" script || exit 1
+exec bash -c "$script" extract "$1"`
+	cmd := sprite.CommandContext(ctx, "bash", "-c", run, "extract", bundlePath, strconv.Itoa(len(script)))
+	cmd.Stdin = strings.NewReader(script)
+	return cmd
 }
 
 //nolint:dupword // shell branches contain repeated fi tokens.

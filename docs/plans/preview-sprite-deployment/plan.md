@@ -48,6 +48,10 @@ No UI or layout changes.
 
 ## Verification results
 
+The extraction transport regression covers a script the size of the
+production installer, a path containing spaces, and truncated input.
+The deployment workflow provides the hosted check for this transport.
+
 Implementation checks pass as root and UID 65534. Both local permission models start two fixture revisions, write data and logs, and pass the production readiness checker against a local TLS endpoint. The AC-PLATFORM-PREVIEW-SPRITES-001.2 publication-window regression also pauses and denies final archive promotion while the real handler serves live assets; it returns the prior module with status 200 and the candidate module with status 404, then verifies rollback preserves the prior app and archive. A separate final-app-promotion regression verifies that a denied app switch restores the previous app, startup script and exact archive bytes. This is local implementation evidence only. Hosted Sprite API deployment, service UID, and public-provider readiness remain required for product acceptance and are assigned to the next validation phase; no hosted result is claimed.
 
 The 2026-12-17 recheck reran the focused regressions, full package suite,
