@@ -68,3 +68,10 @@ Final artifact checks for the F3 correction
 - `python3 scripts/lint-spec-files.py --all` — PASS (`r3-spec-lint-final.log`).
 - `git diff --check` — PASS; no output (`r3-diff-check-before-results.txt`).
 - `python3 scripts/plan.py validate docs/plans/folder-task-delete-copy --json` — PASS, both work orders complete with no evidence gaps (`r3-plan-validate-final.json`).
+
+Delivery E2E CI follow-up — 2026-12-17
+
+- Exact PR head `1edd27f867ce7024f984901062fa14ba6bab31dd`, E2E run `50151473530`, shard 2 failed the mobile title test because its metric was read from the parent heading, plus a shared immediate-delete test that expected an empty live region despite background update announcements. The local RED attempt and the intermediate desktop assertion failure are preserved in `evidence/ci-fixup-checks.txt`.
+- After correcting only the E2E assertions, the mobile targeted run passes 2/2 (delete-dialog title span and immediate-delete feedback); the shared desktop immediate-delete case passes 1/1. Both use `--retries=0`.
+- The five focused dialog/cleanup/keep-files/preflight-hook web test files pass 93/93. Prettier, Oxlint, and `git diff --check` pass. Logs and hashes are in `evidence/ci-fixup-checks.txt`.
+- This remediation is test-only. It does not change user-visible behavior, copy, or acceptance criteria. The approved desktop and phone dialog captures remain representative.

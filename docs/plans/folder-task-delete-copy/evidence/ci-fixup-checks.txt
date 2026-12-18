@@ -101,3 +101,29 @@ old head (run 50130766796, job 154580799482). It is outside the required status
 check set and will be re-evaluated by the fresh PR event. No acceptance
 criterion or deletion behavior changed in this fix-up. The pushed revision
 still requires fresh CI and automated-review results.
+
+Follow-up E2E assertion fix — 2026-12-17
+
+The next PR run at head `1edd27f867ce7024f984901062fa14ba6bab31dd` failed
+E2E Shard 2/28 (`50151473530`, job `154661038705`) and its aggregate. The
+Playwright report showed two test failures: the mobile long-title assertion
+read `text-overflow` from the alert heading although a child span owns the
+ellipsis, and the immediate-delete cancellation check treated ambient update
+announcements as delete feedback. The assertion now reads the child span. The
+helper filters announcements to task-delete feedback for the cancellation and
+pending states, and after success still checks specifically that no
+`Deleted ...` announcement was added.
+
+A first local desktop rerun exposed an over-broad version of that final check:
+it counted earlier expected `Failed to delete task` announcements. The failed
+attempt is preserved and the final check now only rejects a success
+announcement. Final mobile and desktop runs pass with retries disabled.
+
+- RED mobile reproduction (title span and original announcement expectation):
+  `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/ci-e2e-shard2-local-red.log`, SHA-256 `06f6ee4d6617ac127285dbd56ccc2e6d6938268461ac7337a96c90eb1bf72661`.
+- RED desktop over-broad assertion: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/ci-e2e-shard2-local-desktop-assertion-red.log`, SHA-256 `f15ae186a18920990fc5091d5e74da96a91d3b1e3f67b49fbe69c9f74628733f`.
+- GREEN mobile command, 2/2: `cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile-create-task-workspace-contents.spec.ts tests/task/mobile-sidebar-immediate-delete.spec.ts -- --grep 'mobile delete explains folder survival and keep-files after reload|delete shows a busy row, recovers on failure, and removes on success' --retries=0`. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/ci-e2e-shard2-local-mobile-green-final2.log`, SHA-256 `6d9a9d06838ab8c2f3cb4747a10c7deaef7d80651ccdb24fff811a430dfd91b9`.
+- GREEN desktop command, 1/1: `cd apps/web && pnpm e2e:run --no-build --project chromium tests/task/sidebar-immediate-delete.spec.ts -- --grep 'delete shows a busy row, recovers on failure, and removes on success' --retries=0`. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/ci-e2e-shard2-local-desktop-green-final.log`, SHA-256 `3732d7d73642b43494c7c0e8017da7e3198a7f77763af05c44b62169eac5f1e7`.
+- Five focused web test files, 93/93: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/ci-e2e-shard2-web-focused-final.log`, SHA-256 `ca38ba4e5f475dccae2e0e89afd44945325f4561a2a4e8363d11ec91215502e2`.
+- Prettier and Oxlint on both changed E2E files: pass; log `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/ci-e2e-shard2-format-lint-final.log`, SHA-256 `17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20`.
+- The first lint attempt flagged a regex-starts-with preference; the helper now uses `String.startsWith`. No production code, UI copy, or acceptance criterion changed.

@@ -124,3 +124,7 @@ Final artifact checks for the F3 correction
 - `git diff --check` — PASS; no output (`r3-diff-check-before-results.txt`).
 - `gofmt -l` on the three changed backend Go files — PASS; no files reported (`r3-gofmt-final.txt`).
 - `python3 scripts/plan.py validate docs/plans/folder-task-delete-copy --json` — PASS, both work orders complete with no evidence gaps (`r3-plan-validate-final.json`).
+
+Delivery E2E assertion follow-up — 2026-12-17
+
+The only order-01 implementation input changed in the CI follow-up is the shared mobile E2E scenario's title assertion, which now measures the nested truncating span. Backend source, service/handler tests, task creation/attachment validation, and cleanup behavior were unchanged. Existing backend proof remains applicable; the focused dialog suite passes 93/93, and the changed mobile test plus the shared desktop/mobile immediate-delete checks were rerun with retries disabled. Exact current logs and the preserved failed desktop assertion are in `evidence/ci-fixup-checks.txt`.

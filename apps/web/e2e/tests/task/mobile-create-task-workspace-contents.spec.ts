@@ -379,7 +379,9 @@ test("mobile delete explains folder survival and keep-files after reload", async
     const repositoryDeleteDialog = testPage.getByRole("alertdialog");
     const heading = repositoryDeleteDialog.getByTestId("task-delete-heading");
     await expect(heading).toHaveAttribute("title", repositoryTitle);
-    const headingMetrics = await heading.evaluate((element) => {
+    const headingText = heading.locator("span");
+    await expect(headingText).toHaveText(`Delete "${repositoryTitle}"`);
+    const headingMetrics = await headingText.evaluate((element) => {
       const style = window.getComputedStyle(element);
       return {
         clientWidth: element.clientWidth,
