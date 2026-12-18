@@ -15,6 +15,11 @@ type MathToken = {
   end: TokenPoint;
 };
 
+type LabelToken = MathToken & {
+  _balanced?: boolean;
+  _inactive?: boolean;
+};
+
 type MathTokenizerContext = {
   events: Array<[string, MathToken, unknown]>;
   now(): TokenPoint;
@@ -78,7 +83,7 @@ type RetryTokenizer = {
   markdownLinkEndOffset?: number;
   markdownLinkDestinationEndOffset?: number;
   markdownLinkHasOuterProseClose?: boolean;
-  markdownLinkDestinationHasUnmatchedClosingBracket?: boolean;
+  markdownLinkDestinationIsTeXFactor?: boolean;
   openingRunLength: number;
   closingRunLength: number;
   proseParenthesisDepth: number;
@@ -321,7 +326,7 @@ function isMathCloserBeforeLinkEnd(retry: RetryTokenizer, offset: number): boole
     retry.proseParenthesisDepth > 0 &&
     !retry.markdownLinkHasOuterProseClose &&
     retry.markdownLinkDestinationEndOffset === offset + 1 &&
-    retry.markdownLinkDestinationHasUnmatchedClosingBracket === true &&
+    retry.markdownLinkDestinationIsTeXFactor === true &&
     retry.followingParenDepth > 0 &&
     retry.recentCharacters.endsWith("]")
   );
@@ -359,19 +364,24 @@ function isRightFlankingDelimiterRun(
   );
 }
 
-function isProseLabelColonOpener(
-  marker: string | undefined,
-  beforeMarker: string | undefined,
-  afterDollar: string | undefined,
-): boolean {
-  if (marker !== ":" || beforeMarker === undefined || afterDollar === undefined) return false;
-  if (!/[\p{L}\p{N}]/u.test(beforeMarker)) return false;
-  return (
-    !isWhitespaceCharacter(afterDollar) &&
-    (!isPunctuationOrSymbol(afterDollar) ||
-      afterDollar === "\\" ||
-      openingPunctuationCharacter.test(afterDollar))
-  );
+function isProseLabelColonOpener(beforeDollar: string[], afterDollar: string | undefined): boolean {
+  if (beforeDollar.at(-1) !== ":" || afterDollar === undefined) return false;
+  if (
+    isWhitespaceCharacter(afterDollar) ||
+    (isPunctuationOrSymbol(afterDollar) &&
+      afterDollar !== "\\" &&
+      !openingPunctuationCharacter.test(afterDollar))
+  ) {
+    return false;
+  }
+  let index = beforeDollar.length - 2;
+  while (
+    index >= 0 &&
+    (beforeDollar[index] === "*" || beforeDollar[index] === "_" || beforeDollar[index] === "~")
+  ) {
+    index--;
+  }
+  return index >= 0 && /[\p{L}\p{N}]/u.test(beforeDollar[index]);
 }
 
 function isSimpleInlineOpener(
@@ -382,7 +392,6 @@ function isSimpleInlineOpener(
   if (marker === "`" || (marker !== undefined && openingPunctuationCharacter.test(marker))) {
     return true;
   }
-  if (isProseLabelColonOpener(marker, beforeMarker, afterDollar)) return true;
 
   return (
     (marker === "'" || marker === '"') && isLeftFlankingDelimiterRun(beforeMarker, afterDollar)
@@ -412,8 +421,49 @@ function endsAtInlineOpener(raw: string, nextCode: number | null): boolean {
   const beforeMarker = beforeDollar.at(-2);
   const afterDollar = tokenizerCodeCharacter(nextCode);
 
+  if (isProseLabelColonOpener(beforeDollar, afterDollar)) return true;
   if (isSimpleInlineOpener(marker, beforeMarker, afterDollar)) return true;
   return isDelimiterRunOpener(beforeDollar, marker, afterDollar);
+}
+
+function snapshotLabelState(
+  events: MathTokenizerContext["events"],
+): Array<{ token: LabelToken; balanced: boolean | undefined; inactive: boolean | undefined }> {
+  const seen = new Set<MathToken>();
+  const snapshot: Array<{
+    token: LabelToken;
+    balanced: boolean | undefined;
+    inactive: boolean | undefined;
+  }> = [];
+  for (const [, eventToken] of events) {
+    if (seen.has(eventToken)) continue;
+    seen.add(eventToken);
+    if (eventToken.type !== "labelLink" && eventToken.type !== "labelImage") continue;
+    const token = eventToken as LabelToken;
+    snapshot.push({ token, balanced: token._balanced, inactive: token._inactive });
+  }
+  return snapshot;
+}
+
+function restoreLabelState(
+  snapshot: Array<{
+    token: LabelToken;
+    balanced: boolean | undefined;
+    inactive: boolean | undefined;
+  }>,
+): void {
+  for (const { token, balanced, inactive } of snapshot) {
+    if (balanced === undefined) {
+      delete token._balanced;
+    } else {
+      token._balanced = balanced;
+    }
+    if (inactive === undefined) {
+      delete token._inactive;
+    } else {
+      token._inactive = inactive;
+    }
+  }
 }
 
 function continueGuardedMath(
@@ -430,16 +480,16 @@ function continueGuardedMath(
     let markdownLinkEndOffset: number | undefined;
     let markdownLinkDestinationEndOffset: number | undefined;
     let markdownLinkHasOuterProseClose = false;
-    let markdownLinkDestinationHasUnmatchedClosingBracket = false;
+    let markdownLinkDestinationIsTeXFactor = false;
     const linkProbe = numericBracketLinkProbe(
       retry.context,
       retry.proseParenthesisDepth,
       retry.mathTextConstruct,
-      (endOffset, destinationEndOffset, hasOuterProseClose, hasUnmatchedClosingBracket) => {
+      (endOffset, destinationEndOffset, hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
         markdownLinkDestinationEndOffset = destinationEndOffset;
         markdownLinkHasOuterProseClose = hasOuterProseClose;
-        markdownLinkDestinationHasUnmatchedClosingBracket = hasUnmatchedClosingBracket;
+        markdownLinkDestinationIsTeXFactor = destinationIsTeXFactor;
       },
     );
     if (linkProbe) {
@@ -451,7 +501,7 @@ function continueGuardedMath(
             markdownLinkEndOffset,
             markdownLinkDestinationEndOffset,
             markdownLinkHasOuterProseClose,
-            markdownLinkDestinationHasUnmatchedClosingBracket,
+            markdownLinkDestinationIsTeXFactor,
           }),
         (nextCode) => guardRetryState(state(nextCode), nextRetry),
       )(code);
@@ -462,10 +512,17 @@ function continueGuardedMath(
   if (!isInsideNumericGroup(retry, nextRetry)) {
     const constructs = configuredTextConstructs(retry.context, code);
     if (constructs.length > 0) {
+      const labelState = snapshotLabelState(retry.context.events);
       return retry.effects.check(
         constructs,
-        (nextCode) => retry.nok(nextCode),
-        (nextCode) => guardRetryState(state(nextCode), nextRetry),
+        (nextCode) => {
+          restoreLabelState(labelState);
+          return retry.nok(nextCode);
+        },
+        (nextCode) => {
+          restoreLabelState(labelState);
+          return guardRetryState(state(nextCode), nextRetry);
+        },
       )(code);
     }
   }

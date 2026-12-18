@@ -417,3 +417,25 @@ The minor repeated-price scan note remains accepted because work stays bounded
 by paragraph length. No acceptance criterion is replaced. The parser behavior
 changed materially, so independent review approval for the previous candidate is
 stale and the corrected inputs require renewed approval before delivery.
+
+## Second PR delivery review correction
+
+The renewed independent review of PR #6000 head
+`77fa50a07c53ecf80b2cf81c10fa836a1f8ae6d0` found three blocking regressions.
+Excluding live `labelEnd` probing consumed real link labels with currency
+before dollar-bearing destinations or titles, including task mentions inside
+those labels. The colon prose-label rule did not look through closing emphasis
+markers, so `**Rate**:$x^2$` lost bold formatting and the later formula. The
+unmatched-bracket exception also treated a path-like destination such as
+`/reports/archive]$` as TeX and removed the link. The parser now snapshots and
+restores label token state around configured construct probes, looks through
+closing emphasis markers for prose-label colons, and allows the
+unmatched-bracket exception only for TeX-like destinations with no path slash.
+Parser, ReactMarkdown, and task-mention regressions cover all three findings
+and the simple-destination, balanced-bracket, plain-label, and formula
+controls. Attempt 23 passes 221 focused tests, typecheck, full and targeted
+lint, Prettier, specification and public-document checks, desktop Chromium
+(3), and Pixel 5 browser emulation (2) with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`1d03d0610af2df72f6cfc38048ba908b9fd4580183845481b57537fb92d0beb5` is stale;
+the corrected candidate requires renewed approval.

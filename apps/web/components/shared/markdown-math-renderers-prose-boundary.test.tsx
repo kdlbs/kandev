@@ -65,7 +65,9 @@ describe("decoded prose boundaries after currency", () => {
       expect(paragraph.querySelector("a")).toBeNull();
     }
   });
+});
 
+describe("currency review regressions", () => {
   it("preserves prose labels, links, display money, and code labels around currency", () => {
     const view = render(
       <MemoizedMarkdown
@@ -105,5 +107,40 @@ describe("decoded prose boundaries after currency", () => {
     const formulaLink = paragraphs[4].querySelector('a[href="/pricing"]');
     expect(formulaLink?.textContent).toContain("Cost $1 and $2, and");
     expect(formulaLink?.querySelector(texAnnotationSelector)?.textContent).toBe("2x]");
+  });
+
+  it("preserves priced link labels, emphasized colon labels, and path-like bracket destinations", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare [monthly costs $100 and $200](/reports/$item).",
+          'Compare [monthly costs $100 and $200](/reports/plain "Plan$version").',
+          "Cost: $100 and $200. **Rate**:$x^2$.",
+          "Compare ($100 and $200 [pricing](/reports/archive]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(4);
+
+    for (const [index, href] of [
+      [0, "/reports/$item"],
+      [1, "/reports/plain"],
+    ] as const) {
+      const link = paragraphs[index].querySelector(`a[href="${href}"]`);
+      expect(link?.textContent).toBe("monthly costs $100 and $200");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+
+    expect(paragraphs[2].querySelector("strong")?.textContent).toBe("Rate");
+    expect(paragraphs[2].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[2].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+
+    expect(paragraphs[3].querySelector('a[href="/reports/archive%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
   });
 });

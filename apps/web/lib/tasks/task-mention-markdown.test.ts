@@ -132,6 +132,8 @@ describe("numeric task mention protection after currency", () => {
     `Cost: $100 and $200, and $2[x + @Review estimate](y)$ is the multiplier.`,
     `Cost: $100 and $200, and $2[0, @Review estimate)$ is a scaled interval.`,
     `Cost: $100 and $200, and $2\\left[0, @Review estimate\\right)$ is a scaled interval.`,
+    `Compare [plan @Review estimate costs $100 and $200](/reports/$item).`,
+    `Compare [plan @Review estimate costs $100 and $200](/reports/plain "Plan$version").`,
   ])("keeps a plain task mention inside bracketed numeric TeX protected", (source) => {
     const simpleTask = { title: "Review estimate", taskId: "task-2" };
     const prepared = protectTaskMentionMarkdown(

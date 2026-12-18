@@ -79,7 +79,6 @@ export function configuredTextConstructs(
       construct.name !== "attention" &&
       construct.name !== "characterEscape" &&
       construct.name !== "emailAutolink" &&
-      construct.name !== "labelEnd" &&
       (!construct.previous || construct.previous.call(context, context.previous)),
   );
 }
@@ -244,7 +243,8 @@ function resourceDestinationToken(events: MathTokenizerContext["events"]): MathT
   return undefined;
 }
 
-function hasUnmatchedClosingBracket(source: string): boolean {
+function isTeXFactorDestination(source: string): boolean {
+  if (source.includes("/")) return false;
   let depth = 0;
   let escaped = false;
   for (const character of source) {
@@ -270,7 +270,7 @@ export function numericBracketLinkProbe(
     endOffset: number,
     destinationEndOffset: number | undefined,
     hasOuterProseClose: boolean,
-    destinationHasUnmatchedClosingBracket: boolean,
+    destinationIsTeXFactor: boolean,
   ) => void,
 ): MarkdownTextConstruct | undefined {
   const labelStart = registeredTextConstruct(context, 91, "labelStartLink");
@@ -291,15 +291,10 @@ export function numericBracketLinkProbe(
         const endOffset = this.now().offset;
         const destination = resourceDestinationToken(this.events);
         const destinationEndOffset = destination?.end.offset;
-        const destinationHasUnmatchedClosingBracket =
-          destination !== undefined && hasUnmatchedClosingBracket(this.sliceSerialize(destination));
+        const destinationIsTeXFactor =
+          destination !== undefined && isTeXFactorDestination(this.sliceSerialize(destination));
         const finish = (nextCode: TokenizerCode, hasOuterProseClose: boolean) => {
-          setLinkEnd(
-            endOffset,
-            destinationEndOffset,
-            hasOuterProseClose,
-            destinationHasUnmatchedClosingBracket,
-          );
+          setLinkEnd(endOffset, destinationEndOffset, hasOuterProseClose, destinationIsTeXFactor);
           return ok(nextCode);
         };
 
