@@ -77,7 +77,13 @@ func (r *Repository) isRetainedUsageOwnershipOutputTx(ctx context.Context, tx *s
 	if err != nil {
 		return false, err
 	}
-	if output.IdentityKey != ownershipOutputIdentityKey(output.ReaderSemantics, output.SourceHandle, output.KeyPresent, output.KeyDigest, output.SourceOrdinal) || output.PayloadDigest != input.PayloadDigest {
+	if output.PayloadDigest != input.PayloadDigest {
+		return false, nil
+	}
+	if output.ReaderSemantics == ownershipAggregateSemantics {
+		return retainedOwnershipAggregateOutputIdentity(output.IdentityKey, output.KeyPresent, output.KeyDigest, input.WorkIdentity), nil
+	}
+	if output.IdentityKey != ownershipOutputIdentityKey(output.ReaderSemantics, output.SourceHandle, output.KeyPresent, output.KeyDigest, output.SourceOrdinal) {
 		return false, nil
 	}
 	authority, workID := output.ReaderSemantics, output.KeyDigest
@@ -86,4 +92,11 @@ func (r *Repository) isRetainedUsageOwnershipOutputTx(ctx context.Context, tx *s
 		workID = output.SourceHandle + ":" + strconv.FormatInt(output.SourceOrdinal, 10)
 	}
 	return *input.WorkIdentity.Authority == authority && input.WorkIdentity.ID == workID, nil
+}
+
+func retainedOwnershipAggregateOutputIdentity(identityKey string, keyPresent int, keyDigest string, identity *pluginsdk.UsageWorkIdentityV1) bool {
+	if keyPresent != 1 || len(identityKey) < 3 || identityKey[:2] != "g:" || keyDigest != identityKey[2:] {
+		return false
+	}
+	return *identity.Authority == ownershipAggregateSemantics && identity.ID == identityKey
 }

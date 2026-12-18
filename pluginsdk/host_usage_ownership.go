@@ -95,25 +95,42 @@ func (c grpcUsageOwnershipClient) SealGeneration(ctx context.Context, request Us
 	if err := validateUsageOwnershipStatusVersion(result.Status, result.SupportedSchemaVersion); err != nil {
 		return UsageOwnershipSealResultV1{}, err
 	}
-	if result.Receipt != nil {
-		if err := validateUsageOwnershipReceipt(result.Receipt); err != nil {
-			return UsageOwnershipSealResultV1{}, err
-		}
-		if result.Receipt.GenerationID != request.GenerationID || !bytes.Equal(result.Receipt.ManifestDigest, request.ManifestDigest) {
-			return UsageOwnershipSealResultV1{}, errors.New("Host returned a receipt for a different usage ownership generation")
-		}
-	}
-	if (result.Status == UsageOwnershipStatusSealedV1 || result.Status == UsageOwnershipStatusCommittedV1) && result.Receipt == nil {
-		return UsageOwnershipSealResultV1{}, errors.New("Host sealed usage ownership without returning a receipt")
-	}
-	if result.Status == UsageOwnershipStatusCommittedV1 && result.Receipt.State != UsageOwnershipReceiptStateCommittedV1 {
-		return UsageOwnershipSealResultV1{}, errors.New("Host reported a committed generation without a committed receipt")
-	}
-	if result.Status == UsageOwnershipStatusSealedV1 && result.Receipt != nil && result.Receipt.State != UsageOwnershipReceiptStateSealedV1 &&
-		result.Receipt.State != UsageOwnershipReceiptStatePendingV1 && result.Receipt.State != UsageOwnershipReceiptStateCommittedV1 {
-		return UsageOwnershipSealResultV1{}, errors.New("Host returned an invalid state for a sealed usage ownership generation")
+	if err := validateUsageOwnershipSealResult(result, request); err != nil {
+		return UsageOwnershipSealResultV1{}, err
 	}
 	return result, nil
+}
+
+func validateUsageOwnershipSealResult(result UsageOwnershipSealResultV1, request UsageOwnershipSealRequestV1) error {
+	if err := validateUsageOwnershipSealReceipt(result.Status, result.Receipt, request); err != nil {
+		return err
+	}
+	if result.Status == UsageOwnershipStatusCommittedV1 && result.Receipt.State != UsageOwnershipReceiptStateCommittedV1 {
+		return errors.New("Host reported a committed generation without a committed receipt")
+	}
+	if result.Status == UsageOwnershipStatusSealedV1 && result.Receipt != nil && !isValidSealedUsageOwnershipReceiptState(result.Receipt.State) {
+		return errors.New("Host returned an invalid state for a sealed usage ownership generation")
+	}
+	return nil
+}
+
+func validateUsageOwnershipSealReceipt(status string, receipt *UsageOwnershipGenerationReceiptV1, request UsageOwnershipSealRequestV1) error {
+	if receipt == nil {
+		if status == UsageOwnershipStatusSealedV1 || status == UsageOwnershipStatusCommittedV1 {
+			return errors.New("Host sealed usage ownership without returning a receipt")
+		}
+		return nil
+	}
+	if err := validateUsageOwnershipReceipt(receipt); err != nil {
+		return err
+	}
+	if receipt.GenerationID != request.GenerationID || !bytes.Equal(receipt.ManifestDigest, request.ManifestDigest) {
+		return errors.New("Host returned a receipt for a different usage ownership generation")
+	}
+	return nil
+}
+func isValidSealedUsageOwnershipReceiptState(state string) bool {
+	return state == UsageOwnershipReceiptStateSealedV1 || state == UsageOwnershipReceiptStatePendingV1 || state == UsageOwnershipReceiptStateCommittedV1
 }
 
 func (c grpcUsageOwnershipClient) GetGenerationReceipt(ctx context.Context, generationID string) (UsageOwnershipReceiptResultV1, error) {

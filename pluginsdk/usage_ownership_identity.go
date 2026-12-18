@@ -95,34 +95,48 @@ func (v UsageOwnershipGenerationV1) validate() error {
 }
 
 func validateUsageOwnershipLimits(limits UsageOwnershipGenerationLimitsV1) error {
-	if limits.MaxClaimsPerChunk == 0 || limits.MaxClaimsPerChunk > UsageOwnershipMaxClaimsPerChunkV1 {
-		return errors.New("Host returned invalid usage ownership claims-per-chunk limit")
+	values := []struct {
+		value uint64
+		limit uint64
+		name  string
+	}{
+		{uint64(limits.MaxClaimsPerChunk), UsageOwnershipMaxClaimsPerChunkV1, "claims-per-chunk"},
+		{uint64(limits.MaxChunkBytes), UsageOwnershipMaxChunkBytesV1, "chunk byte"},
+		{uint64(limits.MaxManifestPageBytes), UsageOwnershipMaxManifestPageBytesV1, "manifest page byte"},
+		{uint64(limits.MaxSourcesPerPage), UsageOwnershipMaxSourcesPerPageV1, "sources-per-page"},
+		{uint64(limits.MaxManifestPages), UsageOwnershipMaxManifestPagesV1, "manifest page"},
+		{limits.MaxSources, UsageOwnershipMaxSourcesV1, "source"},
+		{limits.MaxChunks, UsageOwnershipMaxChunksV1, "chunk count"},
+		{limits.MaxGenerationBytes, UsageOwnershipMaxGenerationBytesV1, "generation byte"},
 	}
-	if limits.MaxChunkBytes == 0 || limits.MaxChunkBytes > UsageOwnershipMaxChunkBytesV1 {
-		return errors.New("Host returned invalid usage ownership chunk byte limit")
-	}
-	if limits.MaxManifestPageBytes == 0 || limits.MaxManifestPageBytes > UsageOwnershipMaxManifestPageBytesV1 {
-		return errors.New("Host returned invalid usage ownership manifest page byte limit")
-	}
-	if limits.MaxSourcesPerPage == 0 || limits.MaxSourcesPerPage > UsageOwnershipMaxSourcesPerPageV1 {
-		return errors.New("Host returned invalid usage ownership sources-per-page limit")
-	}
-	if limits.MaxManifestPages == 0 || limits.MaxManifestPages > UsageOwnershipMaxManifestPagesV1 {
-		return errors.New("Host returned invalid usage ownership manifest page limit")
-	}
-	if limits.MaxSources == 0 || limits.MaxSources > UsageOwnershipMaxSourcesV1 {
-		return errors.New("Host returned invalid usage ownership source limit")
-	}
-	if limits.MaxChunks == 0 || limits.MaxChunks > UsageOwnershipMaxChunksV1 {
-		return errors.New("Host returned invalid usage ownership chunk count limit")
-	}
-	if limits.MaxGenerationBytes == 0 || limits.MaxGenerationBytes > UsageOwnershipMaxGenerationBytesV1 {
-		return errors.New("Host returned invalid usage ownership generation byte limit")
+	for _, value := range values {
+		if value.value == 0 || value.value > value.limit {
+			return fmt.Errorf("Host returned invalid usage ownership %s limit", value.name)
+		}
 	}
 	return nil
 }
 
 func (v UsageOwnershipSourceManifestV1) validate() error {
+	if err := validateUsageOwnershipSourceManifestIdentity(v); err != nil {
+		return err
+	}
+	if err := validateUsageOwnershipSourceManifestOperation(v); err != nil {
+		return err
+	}
+	if err := validateUsageOwnershipSourceManifestFields(v); err != nil {
+		return err
+	}
+	if err := validateUsageOwnershipDayRanges(v.DailyCoverage); err != nil {
+		return err
+	}
+	if v.Operation == UsageOwnershipSourceRetireV1 && len(v.DailyCoverage) != 0 {
+		return errors.New("retired usage ownership source cannot declare daily coverage")
+	}
+	return nil
+}
+
+func validateUsageOwnershipSourceManifestIdentity(v UsageOwnershipSourceManifestV1) error {
 	if err := validateUsageOwnershipDigest(v.SourceHandle); err != nil {
 		return fmt.Errorf("source handle: %w", err)
 	}
@@ -132,6 +146,10 @@ func (v UsageOwnershipSourceManifestV1) validate() error {
 	if v.ExpectedPriorSourceRevision < 0 {
 		return errors.New("usage ownership prior source revision cannot be negative")
 	}
+	return nil
+}
+
+func validateUsageOwnershipSourceManifestOperation(v UsageOwnershipSourceManifestV1) error {
 	switch v.Operation {
 	case UsageOwnershipSourcePreserveV1:
 		if v.ExpectedClaimCount != 0 || v.ExpectedChunkCount != 0 || v.ExpectedPriorSourceRevision == 0 {
@@ -151,14 +169,12 @@ func (v UsageOwnershipSourceManifestV1) validate() error {
 	default:
 		return errors.New("usage ownership manifest has an unsupported source operation")
 	}
+	return nil
+}
+
+func validateUsageOwnershipSourceManifestFields(v UsageOwnershipSourceManifestV1) error {
 	if len(v.ReaderSemanticsVersion) > 1024 || len(v.SourceFingerprint) > 1024 || len(v.SubjectBinding) > 512 {
 		return errors.New("usage ownership manifest field exceeds the size limit")
-	}
-	if err := validateUsageOwnershipDayRanges(v.DailyCoverage); err != nil {
-		return err
-	}
-	if v.Operation == UsageOwnershipSourceRetireV1 && len(v.DailyCoverage) != 0 {
-		return errors.New("retired usage ownership source cannot declare daily coverage")
 	}
 	return nil
 }
@@ -169,17 +185,8 @@ func validateUsageOwnershipDayRanges(ranges []UsageOwnershipDayRangeV1) error {
 	}
 	var previous UsageOwnershipDayRangeV1
 	for i, dayRange := range ranges {
-		if len(dayRange.StartDay) != len("2006-01-02") || len(dayRange.EndDay) != len("2006-01-02") ||
-			len(dayRange.SourceTimezone) > 128 || strings.TrimSpace(dayRange.SourceTimezone) != dayRange.SourceTimezone || dayRange.SourceTimezone == "" {
-			return errors.New("usage ownership daily coverage range identity is invalid")
-		}
-		start, startErr := time.Parse(time.DateOnly, dayRange.StartDay)
-		end, endErr := time.Parse(time.DateOnly, dayRange.EndDay)
-		if startErr != nil || endErr != nil || end.Before(start) {
-			return errors.New("usage ownership daily coverage range must be an inclusive YYYY-MM-DD interval")
-		}
-		if _, err := time.LoadLocation(dayRange.SourceTimezone); err != nil {
-			return errors.New("usage ownership daily coverage timezone is unsupported")
+		if err := validateUsageOwnershipDayRange(dayRange); err != nil {
+			return err
 		}
 		if i > 0 {
 			if dayRange.SourceTimezone < previous.SourceTimezone ||
@@ -188,6 +195,22 @@ func validateUsageOwnershipDayRanges(ranges []UsageOwnershipDayRangeV1) error {
 			}
 		}
 		previous = dayRange
+	}
+	return nil
+}
+
+func validateUsageOwnershipDayRange(dayRange UsageOwnershipDayRangeV1) error {
+	if len(dayRange.StartDay) != len("2006-01-02") || len(dayRange.EndDay) != len("2006-01-02") ||
+		len(dayRange.SourceTimezone) > 128 || strings.TrimSpace(dayRange.SourceTimezone) != dayRange.SourceTimezone || dayRange.SourceTimezone == "" {
+		return errors.New("usage ownership daily coverage range identity is invalid")
+	}
+	start, startErr := time.Parse(time.DateOnly, dayRange.StartDay)
+	end, endErr := time.Parse(time.DateOnly, dayRange.EndDay)
+	if startErr != nil || endErr != nil || end.Before(start) {
+		return errors.New("usage ownership daily coverage range must be an inclusive YYYY-MM-DD interval")
+	}
+	if _, err := time.LoadLocation(dayRange.SourceTimezone); err != nil {
+		return errors.New("usage ownership daily coverage timezone is unsupported")
 	}
 	return nil
 }
@@ -286,6 +309,29 @@ func usageOwnershipMembershipKeyV1(sourceHandle []byte, subjectBinding string) s
 }
 
 func (v UsageOwnershipClaimV1) validate() error {
+	if err := validateUsageOwnershipClaimIdentity(v); err != nil {
+		return err
+	}
+	if err := validateUsageOwnershipClaimEvidence(v); err != nil {
+		return err
+	}
+	if v.SourceDay != nil && len(*v.SourceDay) > 16 {
+		return errors.New("usage ownership source day exceeds the size limit")
+	}
+	if v.SourceDay != nil {
+		if err := validateUsageOwnershipClaimDate(v.SourceDay, v.SourceTimezone); err != nil {
+			return err
+		}
+	} else if v.SourceTimezone != "" {
+		return errors.New("undated usage ownership claims cannot declare a source timezone")
+	}
+	if len(v.ModelGroup) > 512 || len(v.RawModelID) > 512 || len(v.ModelProvider) > 256 || len(v.Client) > 256 {
+		return errors.New("usage ownership claim dimension exceeds the size limit")
+	}
+	return nil
+}
+
+func validateUsageOwnershipClaimIdentity(v UsageOwnershipClaimV1) error {
 	if v.MessageCount == 0 {
 		return errors.New("usage ownership claim message count must be positive")
 	}
@@ -299,6 +345,10 @@ func (v UsageOwnershipClaimV1) validate() error {
 	} else if len(v.KeyDigest) != 0 {
 		return errors.New("keyless usage ownership claim cannot contain a key digest")
 	}
+	return nil
+}
+
+func validateUsageOwnershipClaimEvidence(v UsageOwnershipClaimV1) error {
 	if v.Tokens == nil || v.Cost == nil {
 		return errors.New("usage ownership claim requires token and cost evidence")
 	}
@@ -308,27 +358,18 @@ func (v UsageOwnershipClaimV1) validate() error {
 	if (v.SourceDay == nil) == !v.Undated {
 		return errors.New("usage ownership claim must provide a source day or explicit undated state")
 	}
-	if err := v.Cost.validate(); err != nil {
-		return err
+	return v.Cost.validate()
+}
+
+func validateUsageOwnershipClaimDate(day *string, timezone string) error {
+	if _, err := time.Parse("2006-01-02", *day); err != nil {
+		return errors.New("usage ownership source day must use YYYY-MM-DD")
 	}
-	if v.SourceDay != nil && len(*v.SourceDay) > 16 {
-		return errors.New("usage ownership source day exceeds the size limit")
+	if timezone == "" || len(timezone) > 128 || strings.TrimSpace(timezone) != timezone {
+		return errors.New("dated usage ownership claims require a source timezone")
 	}
-	if v.SourceDay != nil {
-		if _, err := time.Parse("2006-01-02", *v.SourceDay); err != nil {
-			return errors.New("usage ownership source day must use YYYY-MM-DD")
-		}
-		if v.SourceTimezone == "" || len(v.SourceTimezone) > 128 || strings.TrimSpace(v.SourceTimezone) != v.SourceTimezone {
-			return errors.New("dated usage ownership claims require a source timezone")
-		}
-		if _, err := time.LoadLocation(v.SourceTimezone); err != nil {
-			return errors.New("usage ownership source timezone is unsupported")
-		}
-	} else if v.SourceTimezone != "" {
-		return errors.New("undated usage ownership claims cannot declare a source timezone")
-	}
-	if len(v.ModelGroup) > 512 || len(v.RawModelID) > 512 || len(v.ModelProvider) > 256 || len(v.Client) > 256 {
-		return errors.New("usage ownership claim dimension exceeds the size limit")
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return errors.New("usage ownership source timezone is unsupported")
 	}
 	return nil
 }

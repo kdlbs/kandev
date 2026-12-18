@@ -400,8 +400,11 @@ func (r *Repository) AbortUsageOwnershipGeneration(ctx context.Context, collecto
 	if err != nil {
 		return pluginsdk.UsageOwnershipAbortResultV1{}, err
 	}
-	if generation.State == usageOwnershipGenerationSealed || generation.State == usageOwnershipGenerationCommitted {
-		return pluginsdk.UsageOwnershipAbortResultV1{Status: pluginsdk.UsageOwnershipStatusConflictV1, SupportedSchemaVersion: pluginsdk.UsageOwnershipSchemaVersionV1}, tx.Commit()
+	if generation.State == usageOwnershipGenerationSealed {
+		return pluginsdk.UsageOwnershipAbortResultV1{Status: pluginsdk.UsageOwnershipStatusSealedV1, SupportedSchemaVersion: pluginsdk.UsageOwnershipSchemaVersionV1}, tx.Commit()
+	}
+	if generation.State == usageOwnershipGenerationCommitted {
+		return pluginsdk.UsageOwnershipAbortResultV1{Status: pluginsdk.UsageOwnershipStatusCommittedV1, SupportedSchemaVersion: pluginsdk.UsageOwnershipSchemaVersionV1}, tx.Commit()
 	}
 	if generation.State == usageOwnershipGenerationAborted {
 		return pluginsdk.UsageOwnershipAbortResultV1{Status: pluginsdk.UsageOwnershipStatusAlreadyAbortedV1, SupportedSchemaVersion: pluginsdk.UsageOwnershipSchemaVersionV1}, tx.Commit()

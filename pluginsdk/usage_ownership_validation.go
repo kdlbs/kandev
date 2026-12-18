@@ -52,6 +52,13 @@ func validateUsageOwnershipReceipt(receipt *UsageOwnershipGenerationReceiptV1) e
 	if err := validateUsageOwnershipDigest(receipt.ManifestDigest); err != nil {
 		return err
 	}
+	if err := validateUsageOwnershipReceiptPublication(receipt); err != nil {
+		return err
+	}
+	return validateUsageOwnershipReceiptTimestamps(receipt)
+}
+
+func validateUsageOwnershipReceiptPublication(receipt *UsageOwnershipGenerationReceiptV1) error {
 	if receipt.PublishedScopeGeneration != nil && *receipt.PublishedScopeGeneration < 0 {
 		return errors.New("published ownership generation cannot be negative")
 	}
@@ -67,13 +74,14 @@ func validateUsageOwnershipReceipt(receipt *UsageOwnershipGenerationReceiptV1) e
 	if receipt.State != UsageOwnershipReceiptStateCommittedV1 && receipt.PublishedScopeGeneration != nil {
 		return errors.New("uncommitted usage ownership receipt cannot report a published scope generation")
 	}
+	return nil
+}
+
+func validateUsageOwnershipReceiptTimestamps(receipt *UsageOwnershipGenerationReceiptV1) error {
 	if err := validateUsageOwnershipTimestamp(receipt.CreatedAt); err != nil {
 		return err
 	}
-	if err := validateUsageOwnershipTimestamp(receipt.CompletedAt); err != nil {
-		return err
-	}
-	return nil
+	return validateUsageOwnershipTimestamp(receipt.CompletedAt)
 }
 
 func (v UsageOwnershipManifestPageV1) requestProto() (*pluginv1.StageUsageOwnershipManifestV1Request, error) {

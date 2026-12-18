@@ -106,7 +106,13 @@ func runUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal(t *testing.T, 
 	require.Equal(t, pluginsdk.UsageOwnershipReceiptStateSealedV1, receipt.Receipt.State)
 	aborted, err := repo.AbortUsageOwnershipGeneration(ctx, "ownership-reader", started.GenerationID)
 	require.NoError(t, err)
-	require.Equal(t, pluginsdk.UsageOwnershipStatusConflictV1, aborted.Status, "a sealed generation cannot be aborted")
+	require.Equal(t, pluginsdk.UsageOwnershipStatusSealedV1, aborted.Status, "a sealed generation cannot be aborted")
+	committedReceipt, err := requireOwnershipTestPublisher(t, repo).PublishUsageOwnershipGeneration(ctx, "ownership-reader", started.GenerationID)
+	require.NoError(t, err)
+	require.Equal(t, pluginsdk.UsageOwnershipReceiptStateCommittedV1, committedReceipt.State)
+	aborted, err = repo.AbortUsageOwnershipGeneration(ctx, "ownership-reader", started.GenerationID)
+	require.NoError(t, err)
+	require.Equal(t, pluginsdk.UsageOwnershipStatusCommittedV1, aborted.Status, "a committed generation cannot be aborted")
 }
 
 func runUsageOwnershipSealRevalidatesRevokedSourceGrant(t *testing.T, postgres bool) {

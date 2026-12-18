@@ -158,7 +158,29 @@ func usageReportAmountsSQL(alias string, summary bool, partial string) string {
 		}
 		columns = append(columns, `CASE WHEN c.metric_kind = 'tokens' THEN 1 ELSE 0 END AS token_count`, `CASE WHEN c.metric_kind = 'cost' THEN 1 ELSE 0 END AS cost_count`, `CASE WHEN c.partial <> 0 OR (`+partial+`) THEN 1 ELSE 0 END AS partial_count`, `c.estimated AS estimated_count`, `c.stale AS stale_count`, `c.cost_basis`)
 	}
+	columns = append(columns, usageReportPairedCostSubcentsSQL(alias, summary))
 	return strings.Join(columns, ",")
+}
+
+func usageReportPairedCostSubcentsSQL(alias string, summary bool) string {
+	if summary {
+		return `CASE WHEN ` + alias + `.metric_kind='cost' THEN (SELECT SUM(cost_rows.cost_subcents)
+			FROM usage_projection_contributions cost_rows JOIN usage_projection_applied applied
+			ON applied.scope_id=cost_rows.scope_id AND applied.generation=cost_rows.generation
+			AND applied.work_key=cost_rows.work_key AND applied.build_id=cost_rows.build_id
+			WHERE cost_rows.scope_id=` + alias + `.scope_id AND cost_rows.generation=` + alias + `.generation
+			AND cost_rows.summary_key=` + alias + `.summary_key AND cost_rows.metric_kind='cost' AND cost_rows.cost_subcents IS NOT NULL
+			AND EXISTS (SELECT 1 FROM usage_projection_contributions token_rows WHERE token_rows.scope_id=cost_rows.scope_id
+			AND token_rows.generation=cost_rows.generation AND token_rows.build_id=cost_rows.build_id
+			AND token_rows.work_key=cost_rows.work_key AND token_rows.fact_key=cost_rows.fact_key
+			AND token_rows.metric_kind='tokens' AND token_rows.calendar=cost_rows.calendar AND token_rows.usage_date=cost_rows.usage_date)) END AS paired_cost_subcents`
+	}
+	return `CASE WHEN ` + alias + `.metric_kind='cost' AND ` + alias + `.cost_subcents IS NOT NULL AND EXISTS (
+		SELECT 1 FROM usage_projection_contributions token_rows WHERE token_rows.scope_id=` + alias + `.scope_id
+		AND token_rows.generation=` + alias + `.generation AND token_rows.build_id=` + alias + `.build_id
+		AND token_rows.work_key=` + alias + `.work_key AND token_rows.fact_key=` + alias + `.fact_key
+		AND token_rows.metric_kind='tokens' AND token_rows.calendar=` + alias + `.calendar AND token_rows.usage_date=` + alias + `.usage_date
+	) THEN ` + alias + `.cost_subcents END AS paired_cost_subcents`
 }
 
 func reportFactJoin() string {

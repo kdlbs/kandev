@@ -57,12 +57,8 @@ func validateUsageCollectionTargetQuery(query UsageCollectionTargetQueryV1) erro
 }
 
 func validateUsageSnapshotRetentionQuery(query UsageCollectionTargetQueryV1) error {
-	if query.SnapshotRetentionRole != "" && query.SnapshotRetentionRole != "import_pending" &&
-		query.SnapshotRetentionRole != "import_current" && query.SnapshotRetentionRole != "reconciliation" {
-		return status.Error(codes.InvalidArgument, "usage snapshot retention role is unsupported")
-	}
-	if query.ReleaseSnapshotRetention && query.SnapshotRetentionRole == "" {
-		return status.Error(codes.InvalidArgument, "usage snapshot retention release requires a role")
+	if err := validateUsageSnapshotRetentionRole(query.SnapshotRetentionRole, query.ReleaseSnapshotRetention); err != nil {
+		return err
 	}
 	if query.SnapshotRetentionRole == "" && !query.ReleaseSnapshotRetention {
 		return nil
@@ -79,13 +75,23 @@ func validateUsageSnapshotRetentionQuery(query UsageCollectionTargetQueryV1) err
 	return nil
 }
 
+func validateUsageSnapshotRetentionRole(role string, release bool) error {
+	if role != "" && role != "import_pending" && role != "import_current" && role != "reconciliation" {
+		return status.Error(codes.InvalidArgument, "usage snapshot retention role is unsupported")
+	}
+	if release && role == "" {
+		return status.Error(codes.InvalidArgument, "usage snapshot retention release requires a role")
+	}
+	return nil
+}
+
 func validateUsageCurrentTargetPage(query UsageCollectionTargetQueryV1, page UsageCollectionTargetPageV1) error {
 	for _, target := range page.Targets {
 		if len(target.OwnershipSourceHandle) != 0 && len(target.OwnershipSourceHandle) != UsageOwnershipDigestSizeV1 {
 			return status.Error(codes.FailedPrecondition, "the Host returned a malformed ownership source handle")
 		}
 		if prior := target.PriorOwnershipSource; prior != nil &&
-			(len(target.OwnershipSourceHandle) != UsageOwnershipDigestSizeV1 || prior.SourceOrderRank > uint64(^uint64(0)>>1) ||
+			(len(target.OwnershipSourceHandle) != UsageOwnershipDigestSizeV1 || prior.SourceOrderRank > 1<<63-1 ||
 				prior.SourceFingerprint == "" || len(prior.SourceFingerprint) > 1024 || prior.ReaderSemanticsVersion == "" ||
 				len(prior.ReaderSemanticsVersion) > 1024 || prior.SourceRevision <= 0) {
 			return status.Error(codes.FailedPrecondition, "the Host returned malformed prior ownership metadata")

@@ -290,22 +290,18 @@ func (r *Repository) validateUsageOwnershipPreservedManifestTx(ctx context.Conte
 }
 
 func (r *Repository) currentOwnershipSourceManifestTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, manifest ownershipPublishManifest) (ownershipPublishManifest, error) {
-	var current string
-	if err := tx.GetContext(ctx, &current, r.db.Rebind(`SELECT current_generation_id FROM usage_ownership_scope_state
-		WHERE scope_id = ? AND scope_generation = ?`), generation.ScopeID, generation.BaseScopeGeneration); err != nil {
-		return ownershipPublishManifest{}, ErrUsageNotVisible
+	prior, found, err := r.usageOwnershipPriorSourceTx(ctx, tx, generation, manifest.BindingID, manifest.SourceHandle)
+	if err != nil {
+		return ownershipPublishManifest{}, err
 	}
-	if current == "" {
-		return ownershipPublishManifest{}, errors.New("preserved usage ownership source has no committed predecessor")
-	}
-	var prior ownershipPublishManifest
-	if err := tx.GetContext(ctx, &prior, r.db.Rebind(`SELECT binding_id,source_handle,source_order_rank,source_fingerprint,
-		reader_semantics_version,operation,source_revision FROM usage_ownership_manifests
-		WHERE generation_id = ? AND binding_id = ? AND source_handle = ? AND operation IN ('replace','preserve')`),
-		current, manifest.BindingID, manifest.SourceHandle); err != nil {
+	if !found {
 		return ownershipPublishManifest{}, errors.New("preserved usage ownership source is unavailable")
 	}
-	return prior, nil
+	return ownershipPublishManifest{
+		BindingID: prior.BindingID, SourceHandle: prior.SourceHandle, Rank: prior.SourceOrderRank,
+		Fingerprint: prior.Fingerprint, Semantics: prior.Semantics, Operation: prior.Operation,
+		SourceRevision: prior.Revision, DailyCoverage: prior.DailyCoverage,
+	}, nil
 }
 
 func (r *Repository) validateUsageOwnershipMetadataRefreshTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, manifest ownershipPublishManifest) error {
