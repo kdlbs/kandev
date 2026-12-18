@@ -64,6 +64,7 @@ Phone     [All time v]
     "apps/web/app/stats/token-usage-sections.test.tsx",
     "apps/web/app/stats/token-usage-data.ts",
     "apps/web/app/stats/stats-page-client.tsx",
+    "apps/web/app/stats/stats-page-client.test.tsx",
     "apps/web/app/stats/token-usage-page-client.tsx",
     "apps/web/app/stats/token-usage-page-client.test.tsx",
     "apps/web/app/stats/token-usage-table.tsx",
@@ -147,8 +148,6 @@ Use the linked design and the exact scenario inputs above. Record both repositor
 ## Results
 
 ```json
-
-
 [
   {
     "id": "mixed-models",
@@ -489,8 +488,61 @@ Use the linked design and the exact scenario inputs above. Record both repositor
       "~/.cache/kdev-control/runs/ownership-3ff2/partial-cost-ui-red.log": "c5242b544f780f0946478e538e3df47755026404e6da6ca8be07c63589ece0c9",
       "~/.cache/kdev-control/runs/ownership-3ff2/partial-cost-ui-vitest-final.log": "41568a14f8231787d3569cb73f9b613d62dd3f745d965adb115f4c831c8e2ebf"
     }
+  },
+  {
+    "id": "mixed-models",
+    "attempt": 7,
+    "revision": "f8c85e86d7850cadcc404863b72ec822a6783715",
+    "digest": "7cb828169da7464f9ce25ce380850077db6c5264039d0ae76b28fca2177dacf1",
+    "resolution": "Verify both responsive Copy Stats actions while loading and after all sections become ready.",
+    "observed": "Stats tests passed. The responsive controls have matching disabled and enabled states. No product changes since the prior browser checks.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run app/stats/"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ownership-3ff2/controls-final.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/chart": {
+        "capture": "~/.cache/kdev-control/runs/ownership-3ff2/partial-cost-e2e-current-output/desktop-final/layout-stats-usage-history-d9116-ges-metrics-and-table-views-chromium/desktop-usage-chart.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing metric and granularity controls keep the reconciled trend in the chart flow.",
+        "visual_verdict": "pass",
+        "visual": "The current desktop capture shows the exact merged trend with the controls still visible."
+      },
+      "phone/chart": {
+        "capture": "~/.cache/kdev-control/runs/ownership-3ff2/partial-cost-e2e-current-output/phone-final/layout-mobile-stats-usage--1af46-ges-metrics-and-table-views-mobile-chrome/phone-usage-chart.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone chart keeps the same metric and period controls and the visible Copy Stats action.",
+        "visual_verdict": "pass",
+        "visual": "At 393px, the current capture shows the chart and complete Copy Stats label without horizontal overflow."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/ownership-3ff2/controls-final.log": "c975ef78f1a0ee95d0b3a4fb6398746522019c3dbe5ad770e36529cf54ac412a",
+      "~/.cache/kdev-control/runs/ownership-3ff2/partial-cost-e2e-current-output/desktop-final/layout-stats-usage-history-d9116-ges-metrics-and-table-views-chromium/desktop-usage-chart.png": "4e55868d8a1d057a905260c9ee9e76fcd7b4c64a3d749f093d92b24ac02333bc",
+      "~/.cache/kdev-control/runs/ownership-3ff2/partial-cost-e2e-current-output/phone-final/layout-mobile-stats-usage--1af46-ges-metrics-and-table-views-mobile-chrome/phone-usage-chart.png": "c1d9264b97394a218529ae25059d6ba9b5476e2bf96629e8fb492fb960cb2078"
+    }
+  },
+  {
+    "id": "boundary",
+    "attempt": 6,
+    "revision": "f8c85e86d7850cadcc404863b72ec822a6783715",
+    "digest": "7cb828169da7464f9ce25ce380850077db6c5264039d0ae76b28fca2177dacf1",
+    "resolution": "Verify both responsive Copy Stats actions while loading and after all sections become ready.",
+    "observed": "Stats tests passed. The responsive controls have matching disabled and enabled states. No product changes since the prior browser checks.",
+    "commands": [
+      "cd apps/web && pnpm exec vitest run app/stats/"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ownership-3ff2/controls-final.log"
+    ],
+    "verdict": "pass",
+    "review": {},
+    "sha256": {
+      "~/.cache/kdev-control/runs/ownership-3ff2/controls-final.log": "c975ef78f1a0ee95d0b3a4fb6398746522019c3dbe5ad770e36529cf54ac412a"
+    }
   }
 ]
-
-
 ```
