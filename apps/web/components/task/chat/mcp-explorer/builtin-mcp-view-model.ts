@@ -172,3 +172,15 @@ function savedSelectionAlreadyCurrent(view: BuiltinMCPSessionView) {
     desired.every((id) => accepted.includes(id))
   );
 }
+
+export function builtinComposerPhase(view: BuiltinMCPSessionView | undefined) {
+  const status = builtinApplicationStatus(view);
+  if (status.state === "unknown") return null;
+  if (status.state === "failed" || status.state === "applied") return status.state;
+  const stage = view?.application?.stage;
+  if (stage === "preparing") return "preparing";
+  if (stage === "retiring" || stage === "starting") return "restarting";
+  if (stage === "verifying" || stage === "accepting") return "verifying";
+  if (stage === "applied" || stage === "superseded") return "unconfirmed";
+  return status.messageKey === "settings:builtinMcp.applicationPending" ? "waiting" : "deferred";
+}

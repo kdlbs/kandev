@@ -16,6 +16,7 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { NewSessionDialog } from "@/components/task/new-session-dialog";
 import { SessionStoppedBanner } from "./session-stopped-banner";
+import { McpProgressSlot } from "./mcp-explorer/mcp-progress-slot";
 import { DeliveryHistoryNotice } from "./delivery-history-notice";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import {
@@ -470,7 +471,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     }
 
     return (
-      <>
+      <McpProgressSlot>
         <DeliveryHistoryNotice sessionId={sessionId} />
         <ChatInputBody
           containerRef={s.containerRef}
@@ -505,7 +506,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
             escapeCancelsAgent,
           }}
         />
-      </>
+      </McpProgressSlot>
     );
   },
 );

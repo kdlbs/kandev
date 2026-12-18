@@ -95,6 +95,12 @@ Workspace policy saves and automation edits still affect future process starts.
 They do not trigger this task update. If workspace policy changes while a task
 update is pending, save the task selection again to confirm the new effective set.
 
+After you save, you can close the MCP menu. The line above the message box
+shows when the agent is waiting, restarting, or checking tools. You can keep
+typing. During a restart, Kandev queues new messages. Select the line to
+open **Connections**. On a phone, you can also open **More** > **MCP servers**.
+The check mark disappears after three seconds. A failed update stays visible.
+
 Open the task MCP explorer to check the saved request:
 
 - **Saved and pending** means the selection is stored, but the current tools have not changed.

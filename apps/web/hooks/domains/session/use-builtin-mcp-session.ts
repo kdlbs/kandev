@@ -11,7 +11,7 @@ export function useBuiltinMCPSession(
   taskId: string | null,
   sessionId: string | null,
   workspaceId: string,
-  enabled: boolean,
+  enabled: boolean | "background",
   refreshKey?: object,
 ) {
   const history = useAppStore((state) =>
@@ -33,8 +33,8 @@ export function useBuiltinMCPSession(
   if (current.current.key !== key) current.current = { key, sequence: 0 };
   const [loaded, setLoaded] = useState<{
     key: string;
+    receipt?: object;
     view?: BuiltinMCPSessionView;
-    application?: BuiltinMCPSessionView["application"];
     error?: unknown;
   }>();
   const refresh = useCallback(async () => {
@@ -51,25 +51,17 @@ export function useBuiltinMCPSession(
         view.workspace_id !== workspaceId
       )
         return;
-      setLoaded({ key, view, application: view.application });
+      setLoaded({ key, view, receipt: refreshKey });
     } catch (error) {
       if (live())
         setLoaded((previous) => ({
           key,
+          receipt: previous?.key === key ? previous.receipt : undefined,
           error,
-          view: {
-            ...(previous?.key === key && previous.view
-              ? previous.view
-              : {
-                  task_id: taskId,
-                  session_id: sessionId,
-                  workspace_id: workspaceId,
-                  binding_state: "unknown" as const,
-                  walkthrough_availability: "unknown" as const,
-                }),
-            provider_available: false,
-          },
-          application: previous?.key === key ? previous.application : undefined,
+          view:
+            previous?.key === key && previous.view
+              ? { ...previous.view, provider_available: false }
+              : unavailableView(taskId, sessionId, workspaceId),
         }));
     }
   }, [enabled, key, taskId, sessionId, workspaceId, refreshKey]);
@@ -79,31 +71,56 @@ export function useBuiltinMCPSession(
       current.current.sequence += 1;
     };
   }, [refresh]);
-  useApplicationPolling(
-    enabled,
-    loaded?.key === key ? loaded.application : undefined,
-    key,
-    refresh,
-  );
+  const latest = loaded?.key === key ? loaded : undefined;
+  const awaitingReceipt = !!refreshKey && latest?.receipt !== refreshKey;
+  // Never reuse a previous save's success, Retry authority or active catalog.
+  const view = awaitingReceipt ? unavailableView(taskId, sessionId, workspaceId) : latest?.view;
+  useApplicationPolling(enabled, view?.application, awaitingReceipt && !!latest?.error, refresh);
   return {
-    view: enabled && loaded?.key === key ? loaded.view : undefined,
-    error: loaded?.key === key ? loaded.error : undefined,
+    owner: key,
+    awaitingReceipt,
+    view: enabled ? view : undefined,
+    error: latest?.error,
     refresh,
   };
 }
 
+function unavailableView(
+  taskId: string | null,
+  sessionId: string | null,
+  workspaceId: string,
+): BuiltinMCPSessionView | undefined {
+  if (!taskId || !sessionId) return undefined;
+  return {
+    task_id: taskId,
+    session_id: sessionId,
+    workspace_id: workspaceId,
+    binding_state: "unknown",
+    walkthrough_availability: "unknown",
+    provider_available: false,
+  };
+}
+
 function useApplicationPolling(
-  enabled: boolean,
+  enabled: boolean | "background",
   application: BuiltinMCPSessionView["application"],
-  key: string,
+  retryRead: boolean,
   refresh: () => Promise<void>,
 ) {
   useEffect(() => {
     if (
       !enabled ||
       application?.reason === "acceptance_unconfirmed" ||
-      !application?.stage ||
-      ["applied", "failed", "superseded"].includes(application.stage)
+      (!application && !retryRead) ||
+      (application && ["applied", "failed", "superseded"].includes(application.stage)) ||
+      (enabled === "background" &&
+        application?.stage === "pending" &&
+        [
+          "unsupported_resume",
+          "helper_update_required",
+          "access_changed",
+          "policy_changed",
+        ].includes(application.reason ?? ""))
     )
       return;
     let busy = false;
@@ -127,5 +144,5 @@ function useApplicationPolling(
       clearInterval(timer);
       document.removeEventListener("visibilitychange", foreground);
     };
-  }, [enabled, application?.stage, application?.reason, key, refresh]);
+  }, [enabled, application?.stage, application?.reason, retryRead, refresh]);
 }

@@ -67,6 +67,18 @@ Coverage: AC-AGENTS-MCP-APPLY-003.4 and AC-AGENTS-MCP-APPLY-003.5.
 
 Full preview: [UI-01](plan.md#ui-01-saved-task-package-status).
 
+### Composer feedback after closing the menu
+
+| Region | Desktop | Phone |
+| --- | --- | --- |
+| Above the draft | Status opens Connections, authorized Retry beside it | Wrapping status and Retry with 44px targets, existing full-height drawer |
+| Toolbar | MCP marker, inactive tab warning on failure | More marker, MCP entry in the existing picker |
+| Draft and send | Keep editing and current delivery rules | Same, with existing safe area and scroll owner |
+
+Use one session observation for the open and closed states. A clock means waiting.
+Animate only active work. Confirm the catalog before showing a three-second check.
+Keep failures visible. Check transitions in both existing task MCP browser scenarios.
+
 ## Verification
 
 Use TDD for changed logic. Run commands from the repository root. New test paths are targets created by this work order.
@@ -127,3 +139,13 @@ Public docs updated: `docs/public/builtin-mcp-packages.md` (how-to) and the timi
 All 86 focused explorer/session tests pass. The 24 existing settings/walkthrough consumer tests pass. Desktop and phone Playwright checks pass after the final catalog-status correction. Full web lint, typecheck, localization, and copy checks pass. The full frontend suite completes with 3381 passing files and three failures in one unchanged Docker-dependent Git fixture; the host has no Docker executable. Baseline details and exact totals are recorded in the plan.
 
 PR review remediation keeps same-owner saved status after a read failure and marks provider tools unavailable. A first-load error also prevents historical tools from appearing active. Retry request state lives in the session-domain hook; the component renders its result. The 111 focused explorer/session and consumer tests pass. Fresh browser and current-PR-head evidence are tracked in the delivery run.
+
+### Composer verification, 2026-12-18
+
+The composer and explorer share one session observation and one Retry action.
+The two task MCP Playwright scenarios passed on Chromium and mobile Chrome.
+They delay a real preference save, close the menu, and supply provider status
+responses for restart, failure, Retry, verification, and success. They check
+draft retention, tooltip focus, the current catalog, and the 320px layout.
+The focused web suite passed 135 tests. The browser scenarios test the UI.
+Provider conformance remains separate.

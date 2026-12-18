@@ -36,7 +36,8 @@ export async function checkTaskMCPApplication(
   await activate(explorer.getByTestId("mcp-customize-tab"), touch);
   await activate(explorer.getByTestId("builtin-mcp-package-configuration"), touch);
   await chooseBuiltin(page, "configuration", "On", touch);
-  await activate(explorer.getByTestId("builtin-mcp-save"), touch);
+  const progress = page.getByTestId("mcp-composer-progress");
+  await checkSavingProgress(page, task.id, touch);
   await expect
     .poll(
       async () => (await builtinView(api, "tasks", task.id)).preferences?.packages.configuration,
@@ -50,7 +51,7 @@ export async function checkTaskMCPApplication(
   const response = await api.rawRequest("GET", `/api/v1/task-sessions/${session.id}/mcp-built-in`);
   const saved: BuiltinMCPSessionView = await response.json();
   expect(saved.application).toBeDefined();
-  let current = applicationView(saved, "failed");
+  let current = applicationView(saved, "starting");
   let retries = 0;
   await page.route(`**/api/v1/task-sessions/${session.id}/mcp-built-in`, (route) =>
     route.fulfill({ json: current }),
@@ -66,31 +67,49 @@ export async function checkTaskMCPApplication(
     current = applicationView(saved, "verifying");
     await route.fulfill({ json: current });
   });
-  // Reopening also proves that status comes from saved evidence rather than local save state.
   await page.keyboard.press("Escape");
-  await openComposerMCP(page);
-  await expect(feedback).toHaveAttribute("data-state", "failed");
-  const retry = explorer.getByTestId("builtin-mcp-application-retry");
-  if (touch) {
-    for (const width of [320, 393, 767, 768, 900]) {
-      await page.setViewportSize({ width, height: 852 });
-      if (!(await explorer.isVisible())) await openComposerMCP(page);
-      await expect(retry).toBeVisible();
-      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await assertNoDocumentHorizontalOverflow(page, `MCP application Retry ${width}`);
-    }
-    await page.setViewportSize({ width: 393, height: 852 });
-    if (!(await explorer.isVisible())) await openComposerMCP(page);
-    await expect(retry).toBeVisible();
+  await expect(progress).toHaveAttribute("data-phase", "restarting", { timeout: 10000 });
+  await expect(explorer).toBeHidden();
+  await expect(progress).toContainText("queue");
+  if (!touch) {
+    await expect(page.getByTestId("mcp-status-trigger")).toBeFocused();
+    await expect(page.getByTestId("mcp-status-popover").first()).toBeHidden();
   }
-  await explorer.screenshot({ path: info.outputPath("mcp-application-failed.png") });
-  await activate(retry, touch);
-  await expect(feedback).toHaveAttribute("data-state", "applying");
+  const editor = await sessionPage.composerReady();
+  await editor.fill("Draft during the MCP update");
+  await expect(page.getByTestId("mcp-progress-marker")).toBeVisible();
+  if (touch) {
+    await page.setViewportSize({ width: 320, height: 760 });
+    const box = (await progress.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(await progress.evaluate((button) => button.scrollHeight <= button.clientHeight)).toBe(
+      true,
+    );
+    await assertNoDocumentHorizontalOverflow(page, "MCP composer progress");
+  }
+  await page
+    .getByTestId("chat-input-area")
+    .screenshot({ path: info.outputPath("mcp-progress.png") });
+  current = applicationView(saved, "failed");
+  await expect(progress).toHaveAttribute("data-phase", "failed");
+  await activate(progress, touch);
+  await expect(explorer.getByTestId("mcp-connections-tab")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(feedback).toHaveAttribute("data-state", "failed");
+  await checkRetry(page, touch, info);
+  await expect(progress).toHaveAttribute("data-phase", "verifying");
   expect(retries).toBe(1);
   current = applicationView(saved, "applied");
+  await expect(progress).toHaveAttribute("data-phase", "applied");
+  await expect(progress).toHaveCount(0, { timeout: 6000 });
+  await expect(editor).toContainText("Draft during the MCP update");
+  await openComposerMCP(page);
   await expect(feedback).toHaveAttribute("data-state", "applied");
   await expect(feedback).toContainText("saved settings");
-  await expect(retry).toHaveCount(0);
+  await expect(explorer.getByTestId("builtin-mcp-application-retry")).toHaveCount(0);
   await activate(explorer.getByTestId("mcp-connections-tab"), touch);
   const configuration = explorer.getByRole("button", { name: /kandev-configuration/ });
   await activate(configuration, touch);
@@ -99,14 +118,23 @@ export async function checkTaskMCPApplication(
   await explorer.screenshot({ path: info.outputPath("mcp-application-applied.png") });
   if (!touch) {
     await page.keyboard.press("Escape");
-    await page.getByTestId("mcp-status-trigger").hover();
-    await expect(page.getByTestId("mcp-tooltip-server-kandev-configuration").first()).toBeVisible();
+    const trigger = page.getByTestId("mcp-status-trigger");
+    await expect(trigger).toBeFocused();
+    const catalog = page.getByTestId("mcp-tooltip-server-kandev-configuration").first();
+    await page.mouse.move(0, 0);
+    await trigger.blur();
+    await trigger.hover();
+    await expect(catalog).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(catalog).toBeHidden();
+    await trigger.focus();
+    await expect(catalog).toBeVisible();
   }
   expect((await builtinView(api, "tasks", task.id)).preferences?.packages.configuration).toBe("on");
 }
 function applicationView(
   saved: BuiltinMCPSessionView,
-  stage: "failed" | "verifying" | "applied",
+  stage: "starting" | "failed" | "verifying" | "applied",
 ): BuiltinMCPSessionView {
   const applied = stage === "applied";
   const manifest = saved.desired!;
@@ -138,4 +166,58 @@ function applicationView(
         }
       : undefined,
   };
+}
+
+async function checkSavingProgress(page: Page, taskId: string, touch: boolean) {
+  const explorer = page.getByTestId("mcp-server-explorer");
+  const progress = page.getByTestId("mcp-composer-progress");
+  const release = Promise.withResolvers<void>();
+  const savePath = `**/tasks/${taskId}/mcp-built-in/preferences`;
+  await page.route(
+    savePath,
+    async (route) => {
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await activate(explorer.getByTestId("builtin-mcp-save"), touch);
+    await page.keyboard.press("Escape");
+    await expect(progress).toHaveAttribute("data-phase", "saving");
+    await expect(explorer).toBeHidden();
+    await activate(progress, touch);
+  } finally {
+    release.resolve();
+  }
+}
+
+async function checkRetry(page: Page, touch: boolean, info: TestInfo) {
+  const explorer = page.getByTestId("mcp-server-explorer");
+  const feedback = explorer.getByTestId("builtin-mcp-application");
+  const retry = explorer.getByTestId("builtin-mcp-application-retry");
+  if (touch) {
+    for (const width of [320, 393, 767, 768, 900]) {
+      await page.setViewportSize({ width, height: 852 });
+      if (!(await explorer.isVisible())) await openComposerMCP(page);
+      await expect(retry).toBeVisible();
+      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await assertNoDocumentHorizontalOverflow(page, `MCP application Retry ${width}`);
+    }
+    await page.setViewportSize({ width: 393, height: 852 });
+    if (!(await explorer.isVisible())) await openComposerMCP(page);
+    await expect(retry).toBeVisible();
+  }
+  await explorer.screenshot({ path: info.outputPath("mcp-application-failed.png") });
+  if (touch) {
+    await activate(retry, touch);
+    await expect(feedback).toHaveAttribute("data-state", "applying");
+    await page.keyboard.press("Escape");
+  } else {
+    await page.keyboard.press("Escape");
+    await activate(
+      page.getByTestId("chat-input-area").getByRole("button", { name: "Retry", exact: true }),
+      touch,
+    );
+  }
 }

@@ -68,6 +68,18 @@ Phone controls keep at least 44px touch targets. Text wraps without document hor
 Status uses a polite live region. Motion respects reduced-motion preferences.
 English, six translated locales, and the pseudo catalog contain the state and recovery copy.
 
+### Composer feedback after closing the menu
+
+| Region | Desktop | Phone |
+| --- | --- | --- |
+| Above the draft | Status opens Connections, authorized Retry beside it | Wrapping status and Retry with 44px targets, existing full-height drawer |
+| Toolbar | MCP marker, inactive tab warning on failure | More marker, MCP entry in the existing picker |
+| Draft and send | Keep editing and current delivery rules | Same, with existing safe area and scroll owner |
+
+Use one session observation for the open and closed states. A clock means waiting.
+Animate only active work. Confirm the catalog before showing a three-second check.
+Keep failures visible. Check transitions in both existing task MCP browser scenarios.
+
 ## Work orders
 
 - [x] [01: Persist human application intent](task-01-save-intent.md)

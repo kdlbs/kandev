@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
-import { IconStar } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { IconAlertCircle, IconStar } from "@tabler/icons-react";
 import { AgentLogo } from "@/components/agent-logo";
 import { GridSpinner } from "@/components/grid-spinner";
 import { ContextMenu, ContextMenuTrigger } from "@kandev/ui/context-menu";
@@ -157,6 +158,19 @@ function useDockviewTabActiveState(api: IDockviewPanelHeaderProps["api"]) {
   return isActive;
 }
 
+function McpTabWarning({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation();
+  const failed = useAppStore((state) => state.mcpApplicationWarnings[sessionId]);
+  if (!failed) return null;
+  return (
+    <IconAlertCircle
+      role="img"
+      aria-label={t("settings:builtinMcp.progress.failed")}
+      className="ml-1.5 size-3.5 shrink-0 text-destructive"
+    />
+  );
+}
+
 function SessionTabTriggerContent({
   props,
   sessionId,
@@ -206,6 +220,7 @@ function SessionTabTriggerContent({
             className={`ml-1.5 shrink-0${isActive ? "" : " opacity-50"}`}
           />
         ))}
+      {!isActive && sessionId && <McpTabWarning sessionId={sessionId} />}
       <DockviewDefaultTab {...props} hideClose />
       {showDeleteOnClose && (
         <SessionTabCloseAction

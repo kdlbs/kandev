@@ -188,3 +188,67 @@ it("keeps historical built-in tools unavailable after the initial read fails", a
   await waitFor(() => expect(result.current.error).toBeDefined());
   expect(result.current.view?.provider_available).toBe(false);
 });
+
+it("follows a saved change after close without polling deferred providers or old owners", async () => {
+  vi.useFakeTimers();
+  try {
+    const application = {
+      session_id: "session",
+      task_id: "task",
+      workspace_id: "ws",
+      stage: "pending" as const,
+      target_revision: 3,
+      request_id: "saved",
+      row_version: 1,
+    };
+    fixture.read.mockResolvedValue({ ...view(), application });
+    const initialProps: { mode: boolean | "background"; session: string } = {
+      mode: true,
+      session: "session",
+    };
+    const { result, rerender } = renderHook(
+      ({ mode, session }: typeof initialProps) => useBuiltinMCPSession("task", session, "ws", mode),
+      { initialProps },
+    );
+    await act(async () => {});
+    rerender({ mode: "background", session: "session" });
+    await act(async () => {});
+    fixture.read.mockResolvedValue({
+      ...view(),
+      application: { ...application, reason: "unsupported_resume" },
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(result.current.view?.application?.reason).toBe("unsupported_resume");
+    const calls = fixture.read.mock.calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(6000));
+    expect(fixture.read).toHaveBeenCalledTimes(calls);
+    rerender({ mode: false, session: "other" });
+    expect(result.current.view).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("retires the previous receipt immediately on save and ignores a late read", async () => {
+  let finish!: (data: BuiltinMCPSessionView) => void;
+  const { result, rerender } = renderHook(
+    ({ receipt }: { receipt: object }) =>
+      useBuiltinMCPSession("task", "session", "ws", true, receipt),
+    { initialProps: { receipt: {} } },
+  );
+  await waitFor(() => expect(result.current.view).toEqual(view()));
+  fixture.read.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  rerender({ receipt: {} });
+  expect(result.current.awaitingReceipt).toBe(true);
+  expect(result.current.view?.provider_available).toBe(false);
+  fixture.read.mockResolvedValue({ ...view(), execution_id: "current" });
+  rerender({ receipt: {} });
+  await waitFor(() => expect(result.current.view?.execution_id).toBe("current"));
+  await act(async () => finish({ ...view(), execution_id: "old" }));
+  expect(result.current.view?.execution_id).toBe("current");
+  expect(result.current.awaitingReceipt).toBe(false);
+});

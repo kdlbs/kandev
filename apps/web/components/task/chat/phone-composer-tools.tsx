@@ -18,6 +18,7 @@ import { MobilePickerSheet } from "../mobile/mobile-picker-sheet";
 import type { MobileToolbarProps } from "./chat-input-toolbar-mobile";
 import { ContextPopover } from "./context-popover";
 import { ResetContextButton } from "./reset-context-button";
+import { McpProgressMarker } from "./mcp-explorer/mcp-composer-progress";
 import { McpServerExplorer } from "./mcp-explorer/mcp-server-explorer";
 import { buildMcpExplorerServers } from "./mcp-explorer/mcp-explorer-view-model";
 import {
@@ -188,15 +189,17 @@ export function PhoneComposerTools(props: MobileToolbarProps) {
                 {t(mcpSelectionStateLabelKey(props.mcpSelection.state))}
               </span>
             )}
-            {(props.contextCount > 0 || props.planModeEnabled || marker) && (
-              <span
-                data-testid={marker ? "mcp-selection-marker" : undefined}
-                data-state={marker}
-                className="absolute right-0 top-0 rounded-full bg-primary px-1 text-[10px] text-primary-foreground"
-              >
-                {marker ? "!" : props.contextCount || <IconFileTextSpark className="size-3" />}
-              </span>
-            )}
+            <McpProgressMarker>
+              {(props.contextCount > 0 || props.planModeEnabled || marker) && (
+                <span
+                  data-testid={marker ? "mcp-selection-marker" : undefined}
+                  data-state={marker}
+                  className="absolute right-0 top-0 rounded-full bg-primary px-1 text-[10px] text-primary-foreground"
+                >
+                  {marker ? "!" : props.contextCount || <IconFileTextSpark className="size-3" />}
+                </span>
+              )}
+            </McpProgressMarker>
           </Button>
           <MobilePickerSheet
             confirmationHost

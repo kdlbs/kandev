@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type {
+  BuiltinMCPApplication,
+  BuiltinMCPManifest,
+  BuiltinMCPSessionView,
+} from "@/lib/types/builtin-mcp";
 import * as model from "./builtin-mcp-view-model";
 const application = {
   session_id: "session",
@@ -15,7 +20,7 @@ const view = {
   execution_id: "execution",
   can_retry_application: true,
 };
-const manifest = {
+const manifest: BuiltinMCPManifest = {
   version: 1,
   catalog_version: 1,
   surface: "kanban-task",
@@ -28,6 +33,8 @@ const manifest = {
 };
 const applied = {
   ...view,
+  binding_state: "accepted",
+  walkthrough_availability: "unknown",
   desired: manifest,
   provider_available: true,
   provider_binding: {
@@ -45,7 +52,7 @@ const applied = {
     accepted_at: "2026-11-16T19:00:00Z",
   },
   application: { ...application, stage: "applied" },
-};
+} satisfies BuiltinMCPSessionView;
 type Status = { state: string; retry: boolean };
 const status = (value: unknown): Status =>
   (
@@ -122,4 +129,23 @@ it("does not treat an excluded legacy built-in server as a complete applied cata
       },
     }).state,
   ).toBe("pending");
+});
+
+it("only announces a restart after preparation and success after catalog verification", () => {
+  const phase = (stage: BuiltinMCPApplication["stage"], reason?: string, binding = true) =>
+    model.builtinComposerPhase({
+      ...applied,
+      provider_binding: binding ? applied.provider_binding : undefined,
+      application: { ...application, stage, reason },
+    });
+  expect(phase("pending", "waiting_for_safe_boundary")).toBe("waiting");
+  expect(phase("pending", "unsupported_resume")).toBe("deferred");
+  expect(phase("preparing")).toBe("preparing");
+  expect(phase("retiring")).toBe("restarting");
+  expect(phase("starting")).toBe("restarting");
+  expect(phase("verifying")).toBe("verifying");
+  expect(phase("accepting", "acceptance_unconfirmed")).toBe("failed");
+  expect(phase("applied", undefined, false)).toBe("unconfirmed");
+  expect(phase("applied")).toBe("applied");
+  expect(model.builtinComposerPhase(undefined)).toBeNull();
 });

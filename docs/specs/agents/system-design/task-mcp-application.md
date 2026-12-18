@@ -325,18 +325,19 @@ Rollout must not synthesize intents for historical saves during migration.
 
 ## UI and accessibility
 
-Use Task Customize > MCP servers > Built-in packages and the existing Connections evidence panel.
-Keep switches as desired selection. Add an inline application status directly below save feedback.
-Show a per-session list when results differ. A single successful session must not certify the task.
+In Customize > MCP servers > Built-in packages, switches show the desired selection.
+Show per-session status below save feedback and in Connections. Keep a dirty draft
+on save failure. An application failure retains saved choices. Explain whether old
+tools remain active based on live effects permission. Show the next-start reason
+on unsupported agents. Announce status politely without moving focus.
 
-Copy examples: “Saved. Waiting for the current turn to finish.”, “Saved. Applying settings.”,
-“Applied to this session.”, and “Saved. Settings could not be applied. Retry”.
-For pending removal, show “Previous packages remain active until settings apply.”
-For unsupported resume, show “Saved. Applies at the next supported session start.”
-A provider-start failure may say “Saved. Agent restart failed. Terminals and previews remain available.”
-Use the old-active-packages notice only while that old provider is live and its scope still permits effects. After retirement show that the agent is unavailable, not that old tools remain active.
-Save failure retains the dirty draft. Application failure keeps the clean saved selection and exposes a separate Retry action.
-Do not make a spinner or color the sole status indicator. Use a polite live region without moving focus.
+Keep the same session evidence available after the explorer closes. Show a compact
+action above the editor and a marker on the MCP button (More on phones). The action
+opens Connections. Distinguish saving, waiting, preparation, restart with queued
+messages, and catalog checks. Show verified success for three seconds only after
+a change. Keep failures visible with authorized Retry and warn on inactive session
+tabs. Do not write progress to chat or disable the editor. Stop background polling
+at terminal results and when a new start or human action is required.
 
 Reuse `BuiltinPackageSelector`, `BuiltinPackageSave`, `BuiltinSessionEvidence`, and shared control sizing.
 Phone uses the existing one-level package editor with visible Back/Close, one internal scroller, and fixed safe-area actions.
@@ -346,7 +347,7 @@ Use 28px desktop controls and at least 44px phone/coarse-pointer targets.
 Keep existing tokens and icon library. Routine state changes need no decorative motion.
 Any optional transition must respect reduced motion and retain static text.
 Localize all copy in seven shipped languages and generate Traditional Chinese with the existing script.
-Implementation includes browser and visual verification. The current review inspected source only.
+Verify both layouts in a browser.
 
 ## Observability and verification
 

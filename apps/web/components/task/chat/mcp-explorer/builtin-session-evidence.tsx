@@ -5,7 +5,7 @@ import {
   builtinSelectionKey,
   isReservedBuiltinName,
 } from "./builtin-mcp-view-model";
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { IconAlertCircle, IconCheck, IconLoader2, IconClock } from "@tabler/icons-react";
 import { useBuiltinMCPApplicationRetry } from "@/hooks/domains/session/use-builtin-mcp-application-retry";
 import { useTranslation } from "react-i18next";
@@ -21,7 +21,25 @@ type EvidenceContext = {
   refresh: () => void;
 };
 const Context = createContext<EvidenceContext | null>(null);
-export const BuiltinSessionEvidenceProvider = Context.Provider;
+const RetryContext = createContext<ReturnType<typeof useBuiltinMCPApplicationRetry> | null>(null);
+export function useBuiltinRetry() {
+  return useContext(RetryContext);
+}
+
+export function BuiltinSessionEvidenceProvider({
+  value,
+  children,
+}: {
+  value: EvidenceContext | null;
+  children: ReactNode;
+}) {
+  const action = useBuiltinMCPApplicationRetry(value);
+  return (
+    <Context.Provider value={value}>
+      <RetryContext.Provider value={action}>{children}</RetryContext.Provider>
+    </Context.Provider>
+  );
+}
 
 export function BuiltinPendingPackages() {
   const { t } = useTranslation();
@@ -158,8 +176,8 @@ export function BuiltinApplicationFeedback() {
   const view = context?.view;
   const application = view?.application;
   const status = builtinApplicationStatus(view);
-  const action = useBuiltinMCPApplicationRetry(context);
-  if (!context || !view || !application || status.state === "unknown") return null;
+  const action = useBuiltinRetry();
+  if (!action || !context || !view || !application || status.state === "unknown") return null;
   const { pending, failed, retry } = action;
   const spinning = pending || status.state === "applying";
   const Icon = applicationIcon(status.state, spinning);
