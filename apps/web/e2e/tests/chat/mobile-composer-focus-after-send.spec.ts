@@ -776,6 +776,20 @@ test.describe("Mobile composer focus after send", () => {
             await expect
               .poll(() => testPage.evaluate(() => window.visualViewport?.height))
               .toBe(415);
+            const longKeyboardResponse = [
+              "The keyboard-active send completed and this is the latest response.",
+              "The focused draft and Send control remain reachable while the phone keyboard is open.",
+              "This response can exceed the transcript height without moving the scroll position.",
+              "Its visible portion stays hit-testable while the remaining text is reachable by scrolling.",
+              "After the keyboard closes, the complete response is visible again.",
+            ].join("\n\n");
+            await apiClient.seedSessionMessage(sessionId, {
+              type: "message",
+              content: longKeyboardResponse,
+            });
+            await expect(
+              session.activeChat().locator("[data-agent-message-body][data-message-id]").last(),
+            ).toContainText("The keyboard-active send completed");
             await stabilizeTranscriptLayout(testPage, transcript, 1200);
             await assertMobileComposerGeometry(
               session,
@@ -789,13 +803,13 @@ test.describe("Mobile composer focus after send", () => {
               testPage,
               test.info(),
               "keyboard-active-after-send",
-              true,
             );
             await assertTranscriptScrollStable(
               session,
               testPage,
               test.info(),
               "keyboard-active-after-send",
+              true,
             );
             await restoreVisualViewport(testPage);
             visualViewportSimulated = false;

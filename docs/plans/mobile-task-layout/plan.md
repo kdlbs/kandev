@@ -117,7 +117,7 @@ Rendered geometry and touch dispatch need a browser. Use the existing fixtures a
 
 ## Verification results
 
-Implementation and local verification are complete. The current mobile composer correction is awaiting renewed independent review; delivery remains on hold until that review accepts the exact candidate. Typecheck, lint, focused unit tests, production build, mobile and desktop browser tests, specification validation, spec lint, and work-order validation are recorded in the [verification report](evidence/verification.md). The report also preserves failed attempts, screenshots, and the Chromium-only keyboard simulation limitation.
+Implementation and local verification are complete on the current main base, merge commit `15d94308250f`. The integrated candidate is awaiting renewed independent review; delivery remains on hold until that review accepts the exact candidate. Typecheck, lint, focused unit tests, production build, mobile and desktop browser tests, work-order validation, failed attempts, screenshots, and the Chromium-only keyboard simulation limitation are recorded in the [verification report](evidence/verification.md).
 
 ## Risks
 
