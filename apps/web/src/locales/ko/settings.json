@@ -1312,6 +1312,8 @@
   "promptUploadYaml": "YAML 파일 업로드",
   "promptPasteYaml": "또는 YAML 붙여넣기",
   "promptImporting": "가져오는 중...",
+  "promptReadingYaml": "YAML 파일을 읽는 중...",
+  "promptFileReadFailed": "파일을 읽지 못했습니다.",
   "secretOwnership": "소유권",
   "secretOwnerPersonal": "개인",
   "secretOwnerShared": "공유",

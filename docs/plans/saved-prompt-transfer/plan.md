@@ -144,6 +144,8 @@ AC-002.5.
 - The store has no multi-prompt transaction. A concurrent create of the same
   name during an import can leave earlier prompts created and return `409`. A
   retry skips them. This needs two simultaneous writers.
+- A capacity race can occur after the import pre-check. Rollback must preserve
+  any imported row that has since been edited or adopted by Prompt Sync.
 - The import body limit is 8 MiB. A larger export must be split by hand.
 
 ## Exclusions

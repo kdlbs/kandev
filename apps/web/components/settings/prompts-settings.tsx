@@ -258,6 +258,35 @@ function PromptMentionHelp() {
   );
 }
 
+function PromptTransferDialogs({ transfer }: { transfer: ReturnType<typeof usePromptTransfer> }) {
+  return (
+    <>
+      <WorkflowExportDialog
+        open={transfer.exportOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeExport();
+        }}
+        title={transfer.exportTitle}
+        content={transfer.exportContent}
+        fileName="prompts.yaml"
+      />
+      <PromptImportDialog
+        open={transfer.importOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeImport();
+        }}
+        importYaml={transfer.importYaml}
+        fileReadPending={transfer.fileReadPending}
+        fileReadFailed={transfer.fileReadFailed}
+        onImportYamlChange={transfer.setImportYaml}
+        onFileUpload={transfer.handleFileUpload}
+        onImport={transfer.submitImport}
+        importLoading={transfer.importLoading}
+      />
+    </>
+  );
+}
+
 export function PromptsSettings() {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -339,26 +368,7 @@ export function PromptsSettings() {
           </div>
         </div>
       </section>
-      <WorkflowExportDialog
-        open={transfer.exportOpen}
-        onOpenChange={(open) => {
-          if (!open) transfer.closeExport();
-        }}
-        title={transfer.exportTitle}
-        content={transfer.exportContent}
-        fileName="prompts.yaml"
-      />
-      <PromptImportDialog
-        open={transfer.importOpen}
-        onOpenChange={(open) => {
-          if (!open) transfer.closeImport();
-        }}
-        importYaml={transfer.importYaml}
-        onImportYamlChange={transfer.setImportYaml}
-        onFileUpload={transfer.handleFileUpload}
-        onImport={transfer.submitImport}
-        importLoading={transfer.importLoading}
-      />
+      <PromptTransferDialogs transfer={transfer} />
     </SettingsPageTemplate>
   );
 }

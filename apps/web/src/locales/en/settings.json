@@ -1312,6 +1312,8 @@
   "promptUploadYaml": "Upload YAML file",
   "promptPasteYaml": "Or paste YAML",
   "promptImporting": "Importing...",
+  "promptReadingYaml": "Reading YAML file...",
+  "promptFileReadFailed": "Couldn't read this file.",
   "secretOwnership": "Ownership",
   "secretOwnerPersonal": "Personal",
   "secretOwnerShared": "Shared",

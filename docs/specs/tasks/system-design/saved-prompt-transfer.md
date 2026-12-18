@@ -150,10 +150,11 @@ Settings pages refresh from the existing `PromptsChanged` notification.
 - Invalid JSON, invalid YAML, wrong type or version, invalid entry, or
   duplicate name returns `400` (MCP: validation error) with a message that
   names the entry index or name. No prompt is created.
-- A list-limit violation returns `422` (MCP: validation error). No prompt is
-  created. If a concurrent writer fills the last slot mid-import, the import
-  undoes the prompts it created before reporting the violation, so the
-  no-create guarantee also holds for that race.
+- A list-limit violation returns `422` (MCP: validation error). The service
+  removes its new prompts if another writer fills the final slot during import.
+  Cleanup matches the original manual row revision and leaves any prompt that a
+  user edited or Prompt Sync adopted. Surviving rows appear in the partial
+  result and trigger `PromptsChanged` before the limit error is returned.
 - A concurrent create of the same name between step 2 and step 4 makes that
   create fail with `409`. Earlier creates remain, and the response is an error.
   A retry of the same document skips the prompts that now exist. The store has

@@ -11,6 +11,8 @@ type PromptImportDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   importYaml: string;
+  fileReadPending: boolean;
+  fileReadFailed: boolean;
   onImportYamlChange: (value: string) => void;
   onFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onImport: () => void | Promise<void>;
@@ -29,6 +31,8 @@ export function PromptImportDialog({
   open,
   onOpenChange,
   importYaml,
+  fileReadPending,
+  fileReadFailed,
   onImportYamlChange,
   onFileUpload,
   onImport,
@@ -66,9 +70,14 @@ export function PromptImportDialog({
           </div>
         </div>
         <DialogFooter className="shrink-0">
-          {importLoading && (
+          {(importLoading || fileReadPending) && (
             <span className="sr-only" role="status" aria-live="polite">
-              {t("settings:promptImporting")}
+              {t(importLoading ? "settings:promptImporting" : "settings:promptReadingYaml")}
+            </span>
+          )}
+          {fileReadFailed && (
+            <span className="text-sm text-destructive" role="alert">
+              {t("settings:promptFileReadFailed")}
             </span>
           )}
           <Button
@@ -80,7 +89,7 @@ export function PromptImportDialog({
           </Button>
           <Button
             onClick={onImport}
-            disabled={!importYaml.trim() || importLoading}
+            disabled={!importYaml.trim() || importLoading || fileReadPending || fileReadFailed}
             className={settingsActionClassName("cursor-pointer")}
           >
             {t("settings:promptImport")}

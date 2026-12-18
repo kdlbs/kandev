@@ -1312,6 +1312,8 @@
   "promptUploadYaml": "上傳 YAML 檔案",
   "promptPasteYaml": "或貼上 YAML",
   "promptImporting": "正在匯入…",
+  "promptReadingYaml": "正在讀取 YAML 檔案…",
+  "promptFileReadFailed": "無法讀取此檔案。",
   "secretOwnership": "所有權",
   "secretOwnerPersonal": "個人",
   "secretOwnerShared": "共享",

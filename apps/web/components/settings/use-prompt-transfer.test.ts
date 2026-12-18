@@ -50,6 +50,7 @@ class FakeFileReader {
   static instances: FakeFileReader[] = [];
   result = "";
   onload: ((event: { target: { result?: string } }) => void) | null = null;
+  onerror: (() => void) | null = null;
   readAsText(_file: File) {
     FakeFileReader.instances.push(this);
   }
@@ -60,6 +61,10 @@ function finishFileRead(reader: FakeFileReader, content: string) {
   act(() => {
     (reader.onload as (event: unknown) => void)?.({ target: reader });
   });
+}
+
+function failFileRead(reader: FakeFileReader) {
+  act(() => reader.onerror?.());
 }
 
 function fileUploadEvent(file: File) {
@@ -368,5 +373,27 @@ describe("usePromptTransfer import file reads", () => {
     finishFileRead(FakeFileReader.instances[0], YAML_DOC);
 
     expect(result.current.importYaml).toBe("");
+  });
+
+  it("blocks import while a replacement file loads or fails", async () => {
+    vi.stubGlobal("FileReader", FakeFileReader);
+    mocks.importPrompts.mockResolvedValue({ created: [], skipped: [] });
+    const { result } = renderHook(() => usePromptTransfer());
+
+    act(() => {
+      result.current.setImportYaml("previous document");
+      result.current.handleFileUpload(fileUploadEvent(new File([YAML_DOC], "replacement.yaml")));
+    });
+
+    expect(result.current.fileReadPending).toBe(true);
+    await act(async () => result.current.submitImport());
+    expect(mocks.importPrompts).not.toHaveBeenCalled();
+
+    failFileRead(FakeFileReader.instances[0]);
+    expect(result.current.fileReadPending).toBe(false);
+    expect(result.current.fileReadFailed).toBe(true);
+    expect(result.current.importYaml).toBe("");
+    await act(async () => result.current.submitImport());
+    expect(mocks.importPrompts).not.toHaveBeenCalled();
   });
 });

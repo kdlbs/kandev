@@ -99,3 +99,15 @@ cd apps/backend && golangci-lint run ./internal/prompts/...
   an oversized body as 400. Handler tests live in new files
   (`prompt_transfer_test.go`, `prompt_org_scope_test.go`) per the 800-line
   test-file limit.
+
+### Review correction
+
+- Rollback now uses a store delete guarded by ID, manual ownership, name,
+  content, and the original update revision. A row changed during rollback
+  survives, appears in the partial result, and triggers `PromptsChanged`.
+- The parser accepts exactly one YAML or JSON document. It rejects a second
+  valid or malformed YAML document before import starts.
+- Regression cases cover a concurrent edit and Prompt Sync adoption during a
+  capacity failure, plus trailing YAML through HTTP and MCP with no row writes
+  or change events.
+- Verification: `cd apps/backend && go test -trimpath ./internal/prompts/service ./internal/prompts/handlers ./internal/mcp/handlers -run '^(TestParsePromptExportRejectsTrailingDocuments|TestImportPromptsLimitRollbackPreservesConcurrentChanges|TestHTTPImportPromptsRejectsTrailingYAMLDocuments|TestPromptTransferImportRejectsTrailingYAMLDocuments)$' -count=1` passed.

@@ -1331,6 +1331,8 @@
   "promptUploadYaml": "Téléverser un fichier YAML",
   "promptPasteYaml": "Ou collez le YAML",
   "promptImporting": "Importation en cours…",
+  "promptReadingYaml": "Lecture du fichier YAML...",
+  "promptFileReadFailed": "Impossible de lire ce fichier.",
   "secretOwnership": "Propriété",
   "secretOwnerPersonal": "Personnel",
   "secretOwnerShared": "Partagé",

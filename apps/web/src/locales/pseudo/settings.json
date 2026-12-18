@@ -1312,6 +1312,8 @@
   "promptUploadYaml": "Ũƥĺōàď ŶÀḾĹ ƒĩĺē",
   "promptPasteYaml": "Ōŕ ƥàśţē ŶÀḾĹ",
   "promptImporting": "Ĩḿƥōŕţĩńĝ...",
+  "promptReadingYaml": "Ŕēȧḋĩńĝ ẎȦḾĻ ƒĩļē...",
+  "promptFileReadFailed": "Ĉōŭļḋń'ţ ŕēȧḋ ţħĩş ƒĩļē.",
   "secretOwnership": "Ōŵńēŕśĥĩƥ",
   "secretOwnerPersonal": "Ƥēŕśōńàĺ",
   "secretOwnerShared": "Śĥàŕēď",

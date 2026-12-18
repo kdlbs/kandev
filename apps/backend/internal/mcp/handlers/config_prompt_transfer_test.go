@@ -12,6 +12,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/events/bus"
 	promptmodels "github.com/kandev/kandev/internal/prompts/models"
 	promptservice "github.com/kandev/kandev/internal/prompts/service"
 	promptstore "github.com/kandev/kandev/internal/prompts/store"
@@ -123,6 +124,36 @@ func TestPromptTransferImportRejectsInvalidDocuments(t *testing.T) {
 	}
 	_, err := svc.GetPromptByName(context.Background(), "dup")
 	require.ErrorIs(t, err, promptservice.ErrPromptNotFound)
+}
+
+func TestPromptTransferImportRejectsTrailingYAMLDocuments(t *testing.T) {
+	_, svc, dispatcher := newPromptTransferFixture(t)
+	log := testLogger(t)
+	eventBus := bus.NewMemoryEventBus(log)
+	t.Cleanup(eventBus.Close)
+	svc.SetEventBus(eventBus, log)
+	events := 0
+	_, err := eventBus.Subscribe("prompts.changed", func(context.Context, *bus.Event) error {
+		events++
+		return nil
+	})
+	require.NoError(t, err)
+	first := "version: 1\ntype: kandev_prompts\nprompts:\n  - name: must-not-import\n    content: first\n"
+	for name, trailing := range map[string]string{
+		"valid second document":     "---\nversion: 1\ntype: kandev_prompts\nprompts: []\n",
+		"malformed second document": "---\nnot: [valid\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := authn.WithIdentity(context.Background(), authn.Identity{Synthetic: true})
+			resp, err := dispatcher.Dispatch(ctx, makeWSMessage(t, ws.ActionMCPImportSharedPrompts,
+				map[string]any{"document": first + trailing}))
+			require.NoError(t, err)
+			assertWSError(t, resp, ws.ErrorCodeValidation)
+			_, err = svc.GetPromptByName(context.Background(), "must-not-import")
+			require.ErrorIs(t, err, promptservice.ErrPromptNotFound)
+			require.Zero(t, events)
+		})
+	}
 }
 
 // The MCP path enforces the product import limit itself; the HTTP body cap

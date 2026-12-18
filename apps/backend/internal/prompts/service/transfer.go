@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"go.uber.org/zap"
@@ -25,12 +26,20 @@ type ImportResult struct {
 	Skipped []string `json:"skipped"`
 }
 
-// ParsePromptExport decodes a YAML or JSON document into the typed export.
+// ParsePromptExport decodes one YAML or JSON document into the typed export.
 // JSON is valid YAML, so one decode path serves both entry points.
 func ParsePromptExport(text string) (*models.PromptExport, error) {
+	decoder := yaml.NewDecoder(strings.NewReader(text))
 	var document models.PromptExport
-	if err := yaml.Unmarshal([]byte(text), &document); err != nil {
+	if err := decoder.Decode(&document); err != nil {
 		return nil, fmt.Errorf("invalid document: %w", err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return nil, fmt.Errorf("invalid trailing document: %w", err)
+		}
+		return nil, errors.New("multiple YAML documents are not supported")
 	}
 	return &document, nil
 }
@@ -90,9 +99,10 @@ func buildPromptExport(prompts []*models.Prompt) *models.PromptExport {
 // manual prompt, and skips existing names without changing them. It publishes
 // one change event whenever at least one prompt stayed created, including when
 // a later write fails: committed rows survive, so clients must refresh. A
-// list-limit rejection undoes the prompts this import created, leaving the
-// library unchanged. Validation failures and the list-limit pre-check create
-// nothing.
+// list-limit rejection removes prompts that still match their original manual
+// revisions. If a concurrent change prevents cleanup, those rows survive and
+// the service publishes a change event. Validation failures and the list-limit
+// pre-check create nothing.
 func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExport) (*ImportResult, error) {
 	if document == nil {
 		return nil, fmt.Errorf("%w: document is required", ErrInvalidPrompt)
@@ -105,7 +115,7 @@ func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExpo
 		return nil, err
 	}
 	result := &ImportResult{Created: []string{}, Skipped: []string{}}
-	createdIDs := make([]string, 0, len(document.Prompts))
+	createdPrompts := make([]*models.Prompt, 0, len(document.Prompts))
 	for _, entry := range document.Prompts {
 		name := strings.TrimSpace(entry.Name)
 		if existingNames[name] {
@@ -114,8 +124,14 @@ func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExpo
 		}
 		prompt, err := s.persistPrompt(ctx, entry.Name, entry.Content)
 		if err != nil {
-			if errors.Is(err, ErrPromptListLimit) && s.undoCreatedPrompts(ctx, createdIDs) {
-				return nil, err
+			if errors.Is(err, ErrPromptListLimit) {
+				remaining := s.undoCreatedPrompts(ctx, createdPrompts)
+				if len(remaining) == 0 {
+					return nil, err
+				}
+				result.Created = promptNames(remaining)
+				s.publishChanged(ctx)
+				return result, err
 			}
 			// A committed create survives the failure, so clients must refresh
 			// even though the document did not import completely.
@@ -124,7 +140,7 @@ func (s *Service) ImportPrompts(ctx context.Context, document *models.PromptExpo
 			}
 			return result, err
 		}
-		createdIDs = append(createdIDs, prompt.ID)
+		createdPrompts = append(createdPrompts, prompt)
 		result.Created = append(result.Created, name)
 	}
 	if len(result.Created) > 0 {
@@ -163,19 +179,31 @@ func (s *Service) promptImportPlan(ctx context.Context, document *models.PromptE
 	return existingNames, nil
 }
 
-// undoCreatedPrompts deletes the prompts this import created so a rejected
-// import leaves the library unchanged. It reports whether every delete
-// succeeded; rows surviving a partial undo still need the change event.
-func (s *Service) undoCreatedPrompts(ctx context.Context, ids []string) bool {
-	undone := true
-	for _, id := range ids {
-		if err := s.repo.DeletePrompt(ctx, id); err != nil {
-			undone = false
+// undoCreatedPrompts deletes unchanged manual rows and returns rows that
+// survived a concurrent change or a failed delete.
+func (s *Service) undoCreatedPrompts(ctx context.Context, prompts []*models.Prompt) []*models.Prompt {
+	remaining := make([]*models.Prompt, 0, len(prompts))
+	for _, prompt := range prompts {
+		deleted, err := s.repo.DeletePromptIfUnchanged(ctx, prompt)
+		if err != nil {
+			remaining = append(remaining, prompt)
 			if s.logger != nil {
 				s.logger.Error("failed to undo imported prompt",
-					zap.String("prompt_id", id), zap.Error(err))
+					zap.String("prompt_id", prompt.ID), zap.Error(err))
 			}
+			continue
+		}
+		if !deleted {
+			remaining = append(remaining, prompt)
 		}
 	}
-	return undone
+	return remaining
+}
+
+func promptNames(prompts []*models.Prompt) []string {
+	names := make([]string, 0, len(prompts))
+	for _, prompt := range prompts {
+		names = append(names, prompt.Name)
+	}
+	return names
 }

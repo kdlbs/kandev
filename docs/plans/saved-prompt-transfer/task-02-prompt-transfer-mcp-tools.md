@@ -114,3 +114,10 @@ cd apps/backend && golangci-lint run ./internal/mcp/... ./internal/prompts/...
 - Deviation: the work order's verification command omits `-trimpath`; the
   AGENTS.md-required `-trimpath` form was used instead. One staticcheck S1031
   (unnecessary nil check around `range`) was fixed during GREEN.
+
+### Review correction
+
+- The MCP handler regression test confirms that valid or malformed trailing
+  YAML documents are rejected before writes or change events.
+- Verification: the targeted Go command in Task 01 passed, including
+  `TestPromptTransferImportRejectsTrailingYAMLDocuments`.

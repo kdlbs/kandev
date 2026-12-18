@@ -1312,6 +1312,8 @@
   "promptUploadYaml": "Carregar ficheiro YAML",
   "promptPasteYaml": "Ou cole o YAML",
   "promptImporting": "A importar...",
+  "promptReadingYaml": "A ler o ficheiro YAML...",
+  "promptFileReadFailed": "Não foi possível ler este ficheiro.",
   "secretOwnership": "Propriedade",
   "secretOwnerPersonal": "Pessoal",
   "secretOwnerShared": "Partilhado",

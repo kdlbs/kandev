@@ -61,6 +61,20 @@ func TestParsePromptExportAcceptsYAMLAndJSON(t *testing.T) {
 	}
 }
 
+func TestParsePromptExportRejectsTrailingDocuments(t *testing.T) {
+	valid := "version: 1\ntype: kandev_prompts\nprompts: []\n"
+	for name, text := range map[string]string{
+		"valid second document":     valid + "---\nversion: 1\ntype: kandev_prompts\nprompts: []\n",
+		"malformed second document": valid + "---\nnot: [valid\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ParsePromptExport(text); err == nil {
+				t.Fatal("expected trailing YAML document to be rejected")
+			}
+		})
+	}
+}
+
 func TestExportPromptsAllKeepsListOrder(t *testing.T) {
 	ctx := context.Background()
 	svc, cleanup := createService(t)
@@ -303,15 +317,19 @@ func TestImportPromptsPublishesOneEventOnlyWhenCreating(t *testing.T) {
 // partial-import paths a sequential run cannot reach become deterministic.
 type transferRaceRepo struct {
 	promptstore.Repository
-	createErr    error
-	failCreateAt int // 1-based CreatePrompt call that fails; 0 disables
-	deleteErr    error
-	creates      int
+	createErr     error
+	failCreateAt  int // 1-based CreatePrompt call that fails; 0 disables
+	deleteErr     error
+	beforeFailure func(context.Context)
+	creates       int
 }
 
 func (r *transferRaceRepo) CreatePrompt(ctx context.Context, prompt *models.Prompt) error {
 	r.creates++
 	if r.failCreateAt > 0 && r.creates == r.failCreateAt {
+		if r.beforeFailure != nil {
+			r.beforeFailure(ctx)
+		}
 		return r.createErr
 	}
 	return r.Repository.CreatePrompt(ctx, prompt)
@@ -322,6 +340,13 @@ func (r *transferRaceRepo) DeletePrompt(ctx context.Context, id string) error {
 		return r.deleteErr
 	}
 	return r.Repository.DeletePrompt(ctx, id)
+}
+
+func (r *transferRaceRepo) DeletePromptIfUnchanged(ctx context.Context, prompt *models.Prompt) (bool, error) {
+	if r.deleteErr != nil {
+		return false, r.deleteErr
+	}
+	return r.Repository.DeletePromptIfUnchanged(ctx, prompt)
 }
 
 func subscribePromptChanges(t *testing.T, svc *Service) *int {
@@ -462,5 +487,75 @@ func TestImportPromptsFailedUndoStillPublishes(t *testing.T) {
 	}
 	if *published != 1 {
 		t.Fatalf("surviving rows must publish one event, got %d", *published)
+	}
+}
+
+func TestImportPromptsLimitRollbackPreservesConcurrentChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		change      func(context.Context, promptstore.Repository, *models.Prompt) error
+		wantContent string
+		wantSource  string
+	}{
+		{
+			name: "manual edit",
+			change: func(ctx context.Context, repo promptstore.Repository, prompt *models.Prompt) error {
+				prompt.Content = "edited by another user"
+				return repo.UpdatePrompt(ctx, prompt)
+			},
+			wantContent: "edited by another user",
+			wantSource:  models.PromptSourceManual,
+		},
+		{
+			name: "sync adoption",
+			change: func(ctx context.Context, repo promptstore.Repository, prompt *models.Prompt) error {
+				_, err := repo.AdoptPromptAsOverride(ctx, prompt, "prompts/imported.md", "repository version", true)
+				return err
+			},
+			wantContent: "imported content",
+			wantSource:  models.PromptSourceOverride,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, cleanup := createService(t)
+			t.Cleanup(cleanup)
+			published := subscribePromptChanges(t, svc)
+			svc.repo = &transferRaceRepo{
+				Repository:   svc.repo,
+				failCreateAt: 2,
+				createErr:    promptstore.ErrPromptListLimit,
+				beforeFailure: func(ctx context.Context) {
+					prompt, err := svc.repo.GetPromptByName(ctx, "preserve-me")
+					if err != nil {
+						t.Errorf("load imported prompt: %v", err)
+						return
+					}
+					if err := tc.change(ctx, svc.repo, prompt); err != nil {
+						t.Errorf("concurrent change: %v", err)
+					}
+				},
+			}
+			result, err := svc.ImportPrompts(ctx, transferDoc(
+				models.PromptPortable{Name: "preserve-me", Content: "imported content"},
+				models.PromptPortable{Name: "limit-trigger", Content: "extra"},
+			))
+			if !errors.Is(err, ErrPromptListLimit) {
+				t.Fatalf("expected list-limit error, got result=%+v err=%v", result, err)
+			}
+			if result == nil || fmt.Sprint(result.Created) != "[preserve-me]" {
+				t.Fatalf("expected surviving imported prompt in result, got %+v", result)
+			}
+			got, err := svc.GetPromptByName(ctx, "preserve-me")
+			if err != nil {
+				t.Fatalf("concurrent change must survive rollback: %v", err)
+			}
+			if got.Content != tc.wantContent || got.Source != tc.wantSource {
+				t.Fatalf("concurrent state lost: got content=%q source=%q", got.Content, got.Source)
+			}
+			if *published != 1 {
+				t.Fatalf("surviving prompt must publish one change event, got %d", *published)
+			}
+		})
 	}
 }

@@ -11,7 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/prompts/models"
+	"github.com/kandev/kandev/internal/prompts/service"
 	promptstore "github.com/kandev/kandev/internal/prompts/store"
 	"gopkg.in/yaml.v3"
 )
@@ -196,6 +199,44 @@ func TestHTTPImportPromptsRejectsInvalidDocuments(t *testing.T) {
 	listed := getResponse(t, router, "/api/v1/prompts")
 	if strings.Contains(listed.Body.String(), "same") {
 		t.Fatalf("invalid documents must create nothing: %s", listed.Body.String())
+	}
+}
+
+func TestHTTPImportPromptsRejectsTrailingYAMLDocuments(t *testing.T) {
+	router, svc, cleanup := newTestRouterWithService(t, authn.Identity{UserID: "test-admin", Role: authn.RoleAdmin, Synthetic: true})
+	t.Cleanup(cleanup)
+	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
+	if err != nil {
+		t.Fatalf("logger: %v", err)
+	}
+	eventBus := bus.NewMemoryEventBus(log)
+	t.Cleanup(eventBus.Close)
+	svc.SetEventBus(eventBus, log)
+	events := 0
+	_, err = eventBus.Subscribe("prompts.changed", func(context.Context, *bus.Event) error {
+		events++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	first := promptExportYAML(t, models.PromptPortable{Name: "must-not-import", Content: "first"})
+	for name, trailing := range map[string]string{
+		"valid second document":     "---\nversion: 1\ntype: kandev_prompts\nprompts: []\n",
+		"malformed second document": "---\nnot: [valid\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := importPromptsJSON(t, router, first+trailing)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d body %s", rec.Code, rec.Body.String())
+			}
+			if _, err := svc.GetPromptByName(context.Background(), "must-not-import"); err != service.ErrPromptNotFound {
+				t.Fatalf("first document must not be imported: %v", err)
+			}
+			if events != 0 {
+				t.Fatalf("invalid document must not publish changes, got %d", events)
+			}
+		})
 	}
 }
 

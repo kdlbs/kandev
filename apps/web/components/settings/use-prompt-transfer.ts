@@ -27,20 +27,26 @@ function errorDescription(error: unknown) {
   return error instanceof Error ? error.message : "";
 }
 
+type FileReadStatus = "idle" | "loading" | "failed";
+type Toast = ReturnType<typeof useToast>["toast"];
+
 // useImportYamlField owns the import dialog's YAML field. A manual edit and a
 // dialog close supersede any pending file read, so a late FileReader result
 // never overwrites newer user state.
 function useImportYamlField() {
   const [yaml, setYaml] = useState("");
+  const [fileReadStatus, setFileReadStatus] = useState<FileReadStatus>("idle");
   const readSeq = useRef(0);
 
   const setImportYaml = useCallback((value: string) => {
     readSeq.current += 1;
     setYaml(value);
+    setFileReadStatus("idle");
   }, []);
 
   const invalidateReads = useCallback(() => {
     readSeq.current += 1;
+    setFileReadStatus("idle");
   }, []);
 
   const handleFileUpload = useCallback((event: ChangeEvent<HTMLInputElement>) => {
@@ -48,39 +54,43 @@ function useImportYamlField() {
     if (!file) return;
     readSeq.current += 1;
     const seq = readSeq.current;
-    const reader = new FileReader();
-    reader.onload = (loadEvent) => {
-      if (readSeq.current !== seq) return;
-      setYaml(String(loadEvent.target?.result ?? ""));
-    };
-    reader.readAsText(file);
+    setYaml("");
+    setFileReadStatus("loading");
     event.target.value = "";
+    try {
+      const reader = new FileReader();
+      reader.onload = (loadEvent) => {
+        if (readSeq.current !== seq) return;
+        setYaml(String(loadEvent.target?.result ?? ""));
+        setFileReadStatus("idle");
+      };
+      reader.onerror = () => {
+        if (readSeq.current === seq) setFileReadStatus("failed");
+      };
+      reader.onabort = () => {
+        if (readSeq.current === seq) setFileReadStatus("failed");
+      };
+      reader.readAsText(file);
+    } catch {
+      if (readSeq.current === seq) setFileReadStatus("failed");
+    }
   }, []);
 
-  return { yaml, setImportYaml, invalidateReads, handleFileUpload };
-}
-
-// usePromptTransfer owns the Settings > Prompts export and import flow: the
-// shared export dialog, the import dialog, and their toasts. A successful
-// import refreshes the saved list; a failure keeps the dialog and its YAML.
-// Export completions apply only while their request stays the latest user
-// action, so a superseded request never overwrites newer state.
-export function usePromptTransfer() {
-  const { toast } = useToast();
-  const store = useAppStoreApi();
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportContent, setExportContent] = useState("");
-  const [exportTitle, setExportTitle] = useState("");
-  const [importOpen, setImportOpen] = useState(false);
-  const [importLoading, setImportLoading] = useState(false);
-  const exportSeq = useRef(0);
-  const {
-    yaml: importYaml,
+  return {
+    yaml,
     setImportYaml,
     invalidateReads,
     handleFileUpload,
-  } = useImportYamlField();
+    fileReadPending: fileReadStatus === "loading",
+    fileReadFailed: fileReadStatus === "failed",
+  };
+}
 
+function usePromptExport(toast: Toast) {
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportContent, setExportContent] = useState("");
+  const [exportTitle, setExportTitle] = useState("");
+  const exportSeq = useRef(0);
   const closeExport = useCallback(() => setExportOpen(false), []);
 
   const runExport = useCallback(
@@ -125,6 +135,26 @@ export function usePromptTransfer() {
     [runExport],
   );
 
+  return { exportOpen, exportContent, exportTitle, closeExport, exportAll, exportPrompt };
+}
+
+// usePromptTransfer owns the Settings > Prompts import flow. A successful
+// import refreshes the saved list; a failure keeps the dialog and its YAML.
+export function usePromptTransfer() {
+  const { toast } = useToast();
+  const store = useAppStoreApi();
+  const [importOpen, setImportOpen] = useState(false);
+  const [importLoading, setImportLoading] = useState(false);
+  const {
+    yaml: importYaml,
+    setImportYaml,
+    invalidateReads,
+    handleFileUpload,
+    fileReadPending,
+    fileReadFailed,
+  } = useImportYamlField();
+  const exportState = usePromptExport(toast);
+
   const openImport = useCallback(() => setImportOpen(true), []);
   const closeImport = useCallback(() => {
     invalidateReads();
@@ -133,7 +163,7 @@ export function usePromptTransfer() {
 
   const submitImport = useCallback(async () => {
     const yaml = importYaml.trim();
-    if (!yaml) return;
+    if (!yaml || fileReadPending || fileReadFailed) return;
     setImportLoading(true);
     try {
       const result = await importPrompts(yaml, { cache: "no-store" });
@@ -153,19 +183,16 @@ export function usePromptTransfer() {
     } finally {
       setImportLoading(false);
     }
-  }, [importYaml, setImportYaml, toast, store]);
+  }, [fileReadFailed, fileReadPending, importYaml, setImportYaml, toast, store]);
 
   return {
-    exportOpen,
-    exportContent,
-    exportTitle,
-    closeExport,
-    exportAll,
-    exportPrompt,
+    ...exportState,
     openImport,
     closeImport,
     importOpen,
     importYaml,
+    fileReadPending,
+    fileReadFailed,
     setImportYaml,
     importLoading,
     submitImport,

@@ -126,3 +126,11 @@ Done.
   wait for the dialog entrance animation to settle before measuring, and the
   footer Close locator is scoped to `dialog-footer` because the dialog also
   renders a screen-reader-only Close affordance.
+
+### Review correction
+
+- Selecting a replacement file clears the previous document and blocks Import
+  until reading finishes. A failed or aborted read keeps Import disabled and
+  shows a localized error. Editing the text clears the read error. The dialog
+  layout is unchanged, so the existing mobile E2E still covers the phone flow.
+- Verification: `cd apps/web && pnpm exec vitest run components/settings/use-prompt-transfer.test.ts` passed (17 tests). `pnpm run lint`, `pnpm run i18n:check`, `pnpm run i18n:ratchet`, and `pnpm run typecheck` passed.

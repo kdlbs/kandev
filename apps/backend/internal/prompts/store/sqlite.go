@@ -260,6 +260,24 @@ func (r *sqliteRepository) DeletePrompt(ctx context.Context, id string) error {
 	return err
 }
 
+func (r *sqliteRepository) DeletePromptIfUnchanged(ctx context.Context, prompt *models.Prompt) (bool, error) {
+	if prompt == nil {
+		return false, nil
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		DELETE FROM custom_prompts
+		WHERE id = ? AND source = ? AND builtin = 0 AND name = ? AND content = ? AND updated_at = ?
+	`), prompt.ID, models.PromptSourceManual, prompt.Name, prompt.Content, prompt.UpdatedAt)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
+}
+
 // seedBuiltinPrompts inserts the default built-in prompts on first run.
 // Existing prompts are not overwritten, so user customizations are preserved.
 func (r *sqliteRepository) seedBuiltinPrompts() error {
